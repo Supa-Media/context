@@ -10,7 +10,6 @@
 import { createContext, useContext } from "react";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
 import { indexByName, parseLinks, resolveLink } from "@context/shared/src/links";
-import { archiveFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import { RESERVED_CONSOLE_ROOT_SEGMENTS } from "@context/shared/src/cleanUrls.cjs";
 import { commentFromQuery } from "../../files/comments/wantedThread";
 import { mailAddressFrom, sameAddress, MAIL_HOME, type MailAddress } from "../../mailPage/mailAddress";
@@ -63,7 +62,7 @@ export function noteLinks({ slug, paths, origins = [] }: { slug: string; paths: 
   const here = slug.toLowerCase();
   const hosts = [OURS, ...origins.map((each) => each.toLowerCase())];
   const known = once(() => new Set(paths));
-  const names = once(() => indexByName(paths, [archiveFolderNow()]));
+  const names = once(() => indexByName(paths));
   const clean = once<CleanPathIndex>(() => cleanPathIndexOf({}, paths));
 
   const at = (path: string): PageLink | null => {

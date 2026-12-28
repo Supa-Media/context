@@ -10,7 +10,6 @@
  */
 
 import { indexByName, parseLinks, resolveLink } from "@context/shared/src/links";
-import { archiveFolderNow } from "../files/jobIcons/jobFoldersNow";
 
 /** One of the person's recent rows (`places.recentNotes`). */
 export interface GuessRow {
@@ -51,7 +50,7 @@ const isNote = (path: string) => /\.[^./]+$/.test(path.slice(path.lastIndexOf("/
 export function linkedFrom(text: string | undefined, from: string, paths: readonly string[]): string[] {
   if (text === undefined || text === "") return [];
   const known = new Set(paths);
-  const byName = indexByName(paths, [archiveFolderNow()]);
+  const byName = indexByName(paths);
   const seen = new Set<string>();
   const out: string[] = [];
   for (const link of parseLinks(text)) {

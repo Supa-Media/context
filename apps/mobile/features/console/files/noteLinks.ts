@@ -16,7 +16,6 @@ import { tagUnder } from "./tagUnder";
 import { linkHoldGesture, type HeldLink } from "./linkHold";
 import { linkRect, type LinkRect } from "./linkRect";
 import { linkTheme } from "./noteLinkTheme";
-import { archiveFolderNow } from "./jobIcons/jobFoldersNow";
 import { noteUxOn } from "./noteUx";
 import { noteLinkAt, noteLinksIn, notesLinkedIn, unresolvedNoteLinksIn, type NoteLinkSpan } from "./noteLinkSpans";
 
@@ -219,7 +218,7 @@ export function noteLinks(ref: NoteLinkRef): Extension {
 
   /** A name is unresolved because nothing has it, or because several notes do and none is nearest. */
   const tied = (name: string): boolean =>
-    [...indexByName(ref.current.paths ?? [], [archiveFolderNow()]).keys()].some((known) => looseName(known) === looseName(name));
+    [...indexByName(ref.current.paths ?? []).keys()].some((known) => looseName(known) === looseName(name));
 
   /** The links in the text: those that open, and those with no note (`target` is what a press asks for). */
   const linksOf = (text: string): { open: NoteLinkSpan[]; missing: { from: number; to: number; name: string; target: string }[] } => {

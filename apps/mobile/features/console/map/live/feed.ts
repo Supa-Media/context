@@ -1,6 +1,5 @@
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { indexByName, resolveLink } from "@context/shared/src/links";
-import { archiveFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import { fileTitle, folderLabel, noteKey, splitPath } from "./engine/paths";
 import type { MapActor } from "./engine/timeline";
 import type { ActorRef, MapEvent, WorkspaceGraph } from "./types";
@@ -62,7 +61,7 @@ export function nameBook(graphs: readonly WorkspaceGraph[]): NameBook {
   const byName = new Map<string, Map<string, string[]>>();
   const namesIn = (ws: string) => {
     let index = byName.get(ws);
-    if (index === undefined) byName.set(ws, (index = indexByName(paths.get(ws) ?? [], [archiveFolderNow()])));
+    if (index === undefined) byName.set(ws, (index = indexByName(paths.get(ws) ?? [])));
     return index;
   };
   return {

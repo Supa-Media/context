@@ -1,6 +1,5 @@
 import { indexByName, linkAnchor, parseLinks, resolveLink, styleOf } from "@context/shared/src/links";
 
-import { archiveFolderNow } from "./jobIcons/jobFoldersNow";
 import { aboveTop } from "./absentPath";
 import { webUrl } from "./webUrl";
 
@@ -38,7 +37,7 @@ export function noteLinksIn(
   context: { path: string | null; paths?: readonly string[] },
 ): NoteLinkSpan[] {
   if (context.path === null) return [];
-  const byName = indexByName(context.paths ?? [], [archiveFolderNow()]);
+  const byName = indexByName(context.paths ?? []);
   const spans: NoteLinkSpan[] = [];
 
   for (const link of parseLinks(text)) {
@@ -79,7 +78,7 @@ export function unresolvedNoteLinksIn(
   context: { path: string | null; paths?: readonly string[]; climbs?: boolean },
 ): { from: number; to: number; name: string }[] {
   if (context.path === null) return [];
-  const byName = indexByName(context.paths ?? [], [archiveFolderNow()]);
+  const byName = indexByName(context.paths ?? []);
   const out: { from: number; to: number; name: string }[] = [];
   for (const link of parseLinks(text)) {
     const name = link.target.trim().split("#")[0]!;

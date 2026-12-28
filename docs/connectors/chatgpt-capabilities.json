@@ -83,7 +83,6 @@
     "fill_dates",
     "project_ids",
     "mail_archive",
-    "convert_pages",
     "asks",
     "mail_pins",
     "data_sync",
@@ -438,12 +437,6 @@
       "capability": "manage.mail_archive",
       "tools": [
         "mail_archive"
-      ]
-    },
-    {
-      "capability": "manage.convert_pages",
-      "tools": [
-        "convert_pages"
       ]
     },
     {

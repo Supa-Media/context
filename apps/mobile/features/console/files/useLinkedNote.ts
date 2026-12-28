@@ -13,7 +13,7 @@ import { looseName } from "@context/shared/src/links";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
-import { baseName, displayName, isMarkdown, joinPath } from "./paths";
+import { baseName, displayName, isMarkdown } from "./paths";
 import { planLinkedNote } from "./linkedNote";
 import { findEntry } from "./tree";
 import { useNoteUx } from "./useNoteUx";
@@ -144,28 +144,9 @@ export function useLinkedNote({
         if (plan.kind === "open") go(plan.path, anchor);
         else if (plan.kind === "pick") now.ask({ name: plan.name, paths: plan.paths, at });
         else if (plan.kind === "refuse") now.files.say(plan.message);
-        else {
-          // Before making a note, ask the server what is at that path: an address a move forwarded — an old
-          // `.page.md` name, or any note renamed before its links were rewritten — opens at its new path, the way
-          // `useOpenNote.ts` opens one. Only the server's own `FILE_NOT_FOUND` is an absent note; a check that
-          // failed or timed out is not read as absent, so it never writes an empty note at an old link's path.
-          const candidate = joinPath(plan.folder, plan.name);
-          const probe = typeof now.files.probeNotePath === "function" ? await now.files.probeNotePath(candidate) : null;
-          if (stillOn(start) === null) return;
-          if (probe?.kind === "found") {
-            go(probe.path, anchor);
-            return;
-          }
-          if (probe?.kind === "failed") {
-            const name = displayName(baseName(candidate));
-            now.files.say(`Couldn't check whether ${name} already exists, so it was not made.`);
-            now.onSearch?.(name);
-            return;
-          }
-          await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => {
-            if (stillOn(start) !== null) go(path);
-          });
-        }
+        else await now.files.createLinkedNote?.(plan.folder, plan.name, (path) => {
+          if (stillOn(start) !== null) go(path);
+        });
       })().finally(() => asking.current.delete(key));
     },
     [go],

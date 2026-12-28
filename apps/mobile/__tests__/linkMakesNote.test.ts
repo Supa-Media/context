@@ -42,13 +42,6 @@ describe("what a press does", () => {
     expect(plan("Romans_8", paths)).toEqual({ kind: "pick", name: "Romans_8", paths: ["a/Romans 8.md", "b/romans-8.md"] });
   });
 
-  test("an old page name opens its page path, or the note it became, never the copy in the archive", () => {
-    const copy = "archive/pages/bible/romans-8.page.md";
-    expect(plan("romans-8.page", [FROM, copy, "bible/romans-8.md"])).toEqual({ kind: "open", path: "bible/romans-8.page.md" });
-    expect(plan("romans-8.page", [FROM, "bible/romans-8.md"])).toEqual({ kind: "open", path: "bible/romans-8.md" });
-    expect(plan("romans-8.page", [FROM, "bible/romans-8.page.md", copy])).toEqual({ kind: "open", path: "bible/romans-8.page.md" });
-  });
-
   test("a path is made at the path it names, and only in a folder that is there", () => {
     const there = [FROM, "bible/index.md"];
     expect(plan("bible/romans-8", there)).toEqual({ kind: "make", folder: "bible", name: "romans-8.md" });

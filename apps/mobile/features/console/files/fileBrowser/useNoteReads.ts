@@ -15,7 +15,7 @@
    in the same function, so the rule can no longer see they are stable. */
 import { useCallback, useRef } from "react";
 import { ConvexError } from "convex/values";
-import { toFileError, type NotePathProbe } from "../browser";
+import { toFileError } from "../browser";
 import type {
   FormOutcome,
   FormResponseRetract,
@@ -92,32 +92,6 @@ export function useNoteReads(deps: NoteReadsDeps) {
       });
       if (settled.kind !== "value") return null;
       return { text: settled.value.text, etag: settled.value.etag };
-    },
-    [readNote, workspaceId],
-  );
-
-  /**
-   * `probeNotePath` on `FileBrowser`: whether the server has a note at a press's missing path — at that address,
-   * or at the new path a move forwarded it to — before a click makes an empty note there.
-   *
-   * `readNote` follows forwarding on a miss, so a found note's `path` is where it lives now. Only the server's own
-   * `FILE_NOT_FOUND` is `missing`; a refusal, another error, a failed action and the timeout all answer `failed`,
-   * which a caller must not treat as absent.
-   */
-  const probeNotePath = useCallback(
-    async (path: string): Promise<NotePathProbe> => {
-      if (workspaceId === null) return { kind: "failed" };
-      const settled = await raceTimeout(readNote({ workspaceId, path }), {
-        ms: OPERATION_TIMEOUT_MS,
-        schedule: (fn, ms) => setTimeout(fn, ms),
-        cancel: (handle) => clearTimeout(handle),
-      });
-      if (settled.kind === "value") {
-        const read = settled.value as { path?: unknown };
-        return { kind: "found", path: typeof read.path === "string" && read.path !== "" ? read.path : path };
-      }
-      if (settled.kind === "failed" && toFileError(settled.error).code === "FILE_NOT_FOUND") return { kind: "missing" };
-      return { kind: "failed" };
     },
     [readNote, workspaceId],
   );
@@ -199,7 +173,7 @@ export function useNoteReads(deps: NoteReadsDeps) {
   conflictRef.current = conflict;
 
   return {
-    readRaw, probeNotePath, readFormResponses, voteForm, updateFormResponse, retractFormResponse, conflict,
+    readRaw, readFormResponses, voteForm, updateFormResponse, retractFormResponse, conflict,
     conflictRef,
   };
 }
