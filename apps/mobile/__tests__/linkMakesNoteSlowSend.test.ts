@@ -36,7 +36,6 @@ jest.mock("convex/react", () => {
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useLinkedNote } from "../features/console/files/useLinkedNote";
-import { NOTE_UX_FLAG } from "../features/console/files/noteUx";
 import { setCurrentAccount } from "../features/offline/account";
 import { LINKED_CREATE_FLAG, linkedSending } from "../features/offline/linkedCreate";
 
@@ -55,7 +54,7 @@ let linked: LinkedNote;
 let unmount: (() => void) | null = null;
 
 beforeEach(() => {
-  mockFlags = [NOTE_UX_FLAG, LINKED_CREATE_FLAG];
+  mockFlags = [LINKED_CREATE_FLAG];
   linkedSending.reload();
   window.localStorage.clear();
   setCurrentAccount("ana");
@@ -197,7 +196,7 @@ test("two accounts on one device: a waiting press is never sent as the second, a
 
 test("rolled back with a press still waiting: it is sent, with its press", async () => {
   await leftWhileHeld();
-  mockFlags = [NOTE_UX_FLAG];
+  mockFlags = [];
   await open();
   await settle();
   expect(asked).toEqual([MADE, MADE]);
