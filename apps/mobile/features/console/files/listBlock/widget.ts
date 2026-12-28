@@ -217,6 +217,7 @@ export class ListView {
     let group: string | null = null;
     rows.classList.toggle("cm-lp-list-rows-board", config.as === "board" && config.group !== null);
     if (config.as === "board" && config.group !== null) {
+      const shown = this.notes;
       rows.append(
         drawBoard(selection.rows, config, {
           notes: this.notes,
@@ -227,7 +228,8 @@ export class ListView {
             return face;
           },
           move: (path, value) => {
-            void this.setValue(path, config.group!, value).then((problem) => {
+            const original = shown.find(note => note.path === path)?.properties[config.group!];
+            void this.setValue(path, config.group!, value, typeof original === "string" ? original : null).then((problem) => {
               if (problem !== null) this.foot.textContent = problem;
             });
           },
