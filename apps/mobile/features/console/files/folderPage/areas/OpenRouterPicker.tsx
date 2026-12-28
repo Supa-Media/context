@@ -29,6 +29,8 @@ export interface OpenRouterList {
 
 /** The last list read, the same for every bot: a row opened again draws it at once while it is read anew. */
 let last: OpenRouterList["models"] = undefined;
+/** For a test, which starts with no list read. */
+export const forgetOpenRouterModels = () => void (last = undefined);
 
 /** Read once the Model row is drawn on such a bot, so the row can say the model's name rather than its id. */
 export function useOpenRouterModels(io: BotRunIO, bot: string, active: boolean): OpenRouterList {

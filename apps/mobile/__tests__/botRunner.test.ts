@@ -33,6 +33,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
 import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { forgetOpenRouterModels } from "../features/console/files/folderPage/areas/OpenRouterPicker";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -589,6 +590,7 @@ test("an OpenRouter card searches the models in its Model row, says whose host m
     { id: "z-ai/glm-5.4", name: "GLM 5.4", maker: "Z.ai", private: true, inPerM: 1.4, outPerM: 4.4 },
     { id: "moonshotai/kimi-k3.2-flash", name: "Kimi K3.2 Flash", maker: "MoonshotAI", private: false, inPerM: 0.4, outPerM: 1.9 },
   ];
+  forgetOpenRouterModels();
   let answer: typeof models | null = null;
   const { container, writes } = await panel({ props: { ...CARD, billing: "openrouter-key", model: "z-ai/glm-5.4" }, run: { ...fakeIO(status("idle", 0)), openRouterModels: async () => answer } });
   await press(one("bot-run-row-model", container));
@@ -607,6 +609,10 @@ test("an OpenRouter card searches the models in its Model row, says whose host m
   expect(one("bot-run-model-note", container).textContent).toContain("may be outside the US");
   await press(one("bot-run-model-save", container));
   expect(JSON.stringify(writes)).toContain("moonshotai/kimi-k3.2-flash");
+  // Another bot's row draws the last list at once, and keeps it when it can't be read again.
+  answer = null;
+  const again = await panel({ props: { ...CARD, billing: "openrouter-key", model: "z-ai/glm-5.4" }, run: { ...fakeIO(status("idle", 0)), openRouterModels: async () => answer } });
+  expect(one("bot-run-value-model", again.container).textContent).toBe("GLM 5.4");
 });
 
 test("any card can choose OpenRouter as its billing", async () => {
