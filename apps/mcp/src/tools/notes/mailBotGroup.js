@@ -28,6 +28,7 @@ import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
+import { ASKS_PERSON, fourMessagesOn } from "./fourMessages.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 
@@ -154,13 +155,15 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   // A mail line's `to` is a bot or a position. A line for a person goes to everyone, with their name in front: they
   // read the chat, and nothing is waiting on a delivery to them.
   const person = to !== null && isPersonMember(to) ? to : null;
+  const four = fourMessagesOn(store.env);
   if (person !== null) {
     request.to = mail.EVERYONE;
-    if (request.kind === "ask") delete request.kind;
-    if (typeof request.text === "string" && !request.text.toLowerCase().includes(person)) request.text = `${person} ${request.text}`;
+    if (request.kind === "ask" && !four) delete request.kind;
+    if (!four && typeof request.text === "string" && !request.text.toLowerCase().includes(person)) request.text = `${person} ${request.text}`;
   }
   const signed = isPersonMember(target.sender) ? {} : { as: target.sender };
-  const moved = { ...rest, path: target.path, mail: { ...request, ...(to === null || person !== null || request.to === undefined ? {} : { to }), ...signed }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };
+  // Naming a person asks them: the line says whose answer it waits for, since their handle can't be its reader.
+  const moved = { ...rest, ...(four && person !== null ? { [ASKS_PERSON]: person } : {}), path: target.path, mail: { ...request, ...(to === null || person !== null || request.to === undefined ? {} : { to }), ...signed }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };
   const result = await send(moved);
   if (result?.isError || args.path.trim() === target.path) return result;
   const said = target.started ? `mail: started the group ${target.name} (${target.members.join(", ")}) in ${target.path}` : `mail: kept in ${target.path}, the group's note`;

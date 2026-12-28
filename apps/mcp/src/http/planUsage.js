@@ -21,14 +21,24 @@ function take(seen, text) {
   const usage = message?.usage ?? said?.usage;
   if (usage === null || typeof usage !== "object") return;
   // Each count is the total so far, so the largest one said is the answer's.
+  seen.usage.inputCached = Math.max(seen.usage.inputCached, count(usage.input_tokens_details?.cached_tokens));
   for (const [name, field] of [["input", "input_tokens"], ["output", "output_tokens"], ["cacheRead", "cache_read_input_tokens"], ["cacheWrite", "cache_creation_input_tokens"]]) seen.usage[name] = Math.max(seen.usage[name], count(usage[field]));
+}
+
+/**
+ * The same counts as a bot's run on Cloudflare logs them (`infra/bot-runner/src/usage.js`). OpenAI's input includes what
+ * it read from its cache (`inputCached`), Anthropic's does not. The dollars of the daily limit still take all of `input`
+ * at its full price (`spend.js`): changing that moves when a bot stops, which is the owner's to decide.
+ */
+export function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
+  return { fresh: Math.max(0, input - inputCached), cacheWrite, cacheRead: cacheRead + inputCached, output };
 }
 
 /** `body` passed on as it is, with `done` told what it used. */
 export function countedBody(body, done) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+  const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 } };
   let line = "";
   let told = false;
   const tell = async () => {

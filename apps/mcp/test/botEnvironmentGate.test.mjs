@@ -123,6 +123,15 @@ test("injection drops malformed secrets and keeps the first per host", () => {
   assert.equal(out.secrets[1].value, `Bearer ${TOKEN}`);
 });
 
+test("only the bot's own OpenRouter key is marked as its model key, never an environment's secret for that host", () => {
+  const mine = `sk-or-v1-${"k".repeat(30)}`;
+  const own = { host: "openrouter.ai", header: "Authorization", value: "Bearer other", openRouter: true };
+  const marks = (credential) => injectionOf({ credential, model: "deepseek-flash", grant: { accessToken: TOKEN }, env, networkSecrets: [own] })
+    .secrets.filter((each) => each.host === "openrouter.ai").map((each) => [each.value, each.openRouter]);
+  assert.deepEqual(marks({ billing: "deepseek-key", token: mine }), [[`Bearer ${mine}`, true]]);
+  assert.deepEqual(marks({ billing: "anthropic-key", token: "k".repeat(30) }), [["Bearer other", undefined]]);
+});
+
 // ── Sealed in the vault ──
 
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };

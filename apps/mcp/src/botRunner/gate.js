@@ -16,6 +16,7 @@ import { flagOn } from "../flags.js";
  *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
  *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
  *   secret is never in `env`.
+ *   A bot held to a computer that is away is started too, when its card has that backup (`cloudBackup.js`).
  *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
  *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. With
@@ -39,6 +40,7 @@ import { flagOn } from "../flags.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
 import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
+import { readOffer } from "./openRouterCatalog.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
@@ -50,6 +52,7 @@ import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
+import { backupNow } from "./cloudBackup.js";
 import { mayHaveReadOwnFolder, ownFolderOfRun } from "./ownFolder.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
@@ -180,7 +183,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -228,11 +231,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
   let onTex = { usd: 0, limitUsd: 0 };
-  if (body.helper === true) {
+  // A bot whose computer is away, answered here meanwhile (`cloudBackup.js`).
+  const backed = body.helper === true ? null : await standIn(env, { workspaceId: body.workspaceId, bot: body.bot, session, card });
+  if (backed === "unread") return end("workspace busy");
+  if (body.helper === true || backed !== null) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
-    card = { ...card, props: boxPropsOf(card.props) };
-    // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
+    if (backed === null && (!cardOnOurModels(card) || !helpersBoxOn(session))) return end("not on tex");
+    card = backed ?? { ...card, props: boxPropsOf(card.props) };
+    // One day's limit for what runs in its box and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
     if (counted === null) return end("workspace busy");
     onTex = counted;
@@ -287,6 +293,19 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
+  // Any model OpenRouter lists, read live: who may serve it and at what price, or no run (`openRouterCatalog.js`).
+  let offer = null;
+  if (settings.billing === "openrouter-key") {
+    if (body.openRouter !== true) return end("old runner");
+    // A going run keeps the companies and price it started with (`infra/bot-runner/src/refresh.js`), so renewing its other
+    // keys never waits on OpenRouter: this one names nobody, and the runner doesn't use it.
+    offer = body.step !== undefined ? { id: settings.model, private: true, hosts: [], context: Infinity } : await openOffer(settings.model, fetcher).catch(() => undefined);
+    if (offer === undefined) {
+      log({ event: "openrouter_unread", workspaceId: body.workspaceId, bot: body.bot });
+      return end("workspace busy");
+    }
+    if (offer === null) return end("no model");
+  }
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   // A workspace still unreachable after the retries is busy, not a sign-in the person can fix.
@@ -304,7 +323,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
-  const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+  const injected = injectionOf({ credential: offer === null ? credential : { ...credential, offer }, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
@@ -319,6 +338,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       grant: mine.grants[0],
       model: settings.model,
       harness: settings.harness,
+      ...(offer === null ? {} : { price: offer.price ?? null }),
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),

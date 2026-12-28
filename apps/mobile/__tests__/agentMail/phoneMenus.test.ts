@@ -62,7 +62,7 @@ beforeEach(async () => {
   root = createRoot(host);
   mail = peopleMail(0);
   for (const [key, value] of [["clientWidth", 390], ["clientHeight", 844]] as const) Object.defineProperty(document.documentElement, key, { configurable: true, value });
-  const shell = { setMailList: () => {}, texTab: true, openTex: () => {} } as unknown as PhoneShellApi;
+  const shell = { setMailList: () => {} } as unknown as PhoneShellApi;
   await act(async () => {
     window.dispatchEvent(new Event("resize"));
     const page = createElement(MailApp, { ports: fakePorts(mail, { Tex: () => null }), onBack: () => {} });

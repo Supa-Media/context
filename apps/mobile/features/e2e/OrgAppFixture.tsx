@@ -54,7 +54,7 @@ export function OrgAppFixture({ at, address: first = {} }: { at?: string; addres
               publishing={{
                 busy: false,
                 left: stuck ? 2 : null,
-                said: stuck ? "Change DevOps lead didn’t go through. Try again. 2 changes left to publish." : null,
+                said: stuck ? "Change Assistant quality engineer didn’t go through. That note is encrypted, so it can only be changed from inside it. 2 changes left to publish." : null,
                 publish: async (_, next) => (at === "stuck" ? (setStuck(true), false) : (setModel(next), true)),
                 drop: async () => setStuck(false),
               }}

@@ -452,7 +452,7 @@ export class LifecycleMixin {
    * is why the check for it sabotages the *clear* rather than the `finally`.
    *
    * The `await this.sync()` is deliberately outside it. By then the session is
-   * `finalizing` and `MeetingNoteScreen` is drawn, and that screen already says
+   * `finalizing` and `MeetingPage` is drawn, and that screen already says
    * what the drain is doing in its own words; holding "Ending…" over a network
    * round trip would be a second, worse answer to a question already answered.
    */
@@ -478,7 +478,7 @@ export class LifecycleMixin {
 
       Ordered this way the wait is unchanged in length and completely different
       to sit through: `stopAndFold` has already moved the session to
-      `finalizing`, so `[id].tsx` is drawing `MeetingNoteScreen` and that screen
+      `finalizing`, so `[id].tsx` is drawing `MeetingPage` and that screen
       says what is outstanding in its own words.
 
       **Before `sync()`, and that is the reason the wait exists at all.** The
@@ -517,7 +517,7 @@ export class LifecycleMixin {
     /*
       Not awaited. A pass over kept audio is paced by the transcription budget
       — minutes, for a meeting recorded offline — and `end()` is what the
-      recording bar awaits before it navigates. The note does not need this to
+      meeting's foot awaits before it navigates. The note does not need this to
       finish: `sync()` holds a meeting whose audio is still waiting, and the
       drain asks for a sync when it is done.
     */

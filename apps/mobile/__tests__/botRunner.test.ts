@@ -31,7 +31,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { billingsShown, runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
@@ -206,7 +206,7 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
@@ -462,11 +462,14 @@ describe("the Bots page list", () => {
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 
-  test("a healthy bot, or someone else's, has no such line and asks the runner nothing", async () => {
+  test("a healthy bot has no such line; someone else's says whom it needs (Dev, 2026-12-27: everyone sees everything)", async () => {
     expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
-    const io = fakeIO(status("idle", 0, { ok: false, why: "failing", words: "x" }));
-    expect(all("areas-bot-needs-Steve Jobs", await page(io, { me: "@tess" }))).toHaveLength(0);
-    expect(io.calls).toEqual([]);
+    const theirs = await page(fakeIO(status("idle", 0, { ok: false, why: "failing", words: "Its last 3 runs failed." })), { me: "@tess" });
+    expect(strip(one("areas-bot-needs-Steve Jobs", theirs).textContent)).toBe("Needs @nora: Last 3 runs failed");
+    const answer = status("idle", 0);
+    if (!answer.on) throw new Error("on");
+    const unread = await page(fakeIO({ ...answer, run: { ...answer.run, state: "off", unread: true } }), { me: "@tess" });
+    expect(all("areas-bot-health-Steve Jobs", unread)).toHaveLength(0);
   });
 });
 
@@ -579,4 +582,13 @@ test("Google callback waits for discovery and identifies submission failures wit
     expect(result.error).toContain(hint);
     expect(result.error).not.toContain("secret-fixture");
   }
+});
+
+test("an OpenRouter card keeps its model through another edit, and the billing is offered only where a card has it", () => {
+  const card = runSettings({ runs_on: "cloudflare", harness: "claude-code", billing: "openrouter-key", model: "z-ai/glm-5.4", daily_limit: "10" });
+  expect(card.model).toBe("z-ai/glm-5.4");
+  expect(runEdit(card, { dailyLimit: 20 })).toEqual({ changes: [["daily_limit", "20"]] });
+  expect(runEdit(card, { billing: "deepseek-key" })).toEqual({ changes: [["model", "deepseek-flash"], ["billing", "deepseek-key"]] });
+  expect(billingsShown("openrouter-key")).toContain("openrouter-key");
+  expect(billingsShown("subscription")).not.toContain("openrouter-key");
 });

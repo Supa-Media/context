@@ -564,11 +564,11 @@ export class MailStore {
     await this.readThread(thread, true);
     void Promise.all([this.readThreads(this.state.mail[thread]?.thread?.chat ?? chat), this.readChats("inbox", { live: true }), this.readAsks()]);
   }
-  async start(chat: string, topic: string, text: string): Promise<Sent> {
-    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
+  async start(chat: string, topic: string, text: string, asks?: readonly string[]): Promise<Sent> {
+    return this.after(await this.api.start({ chat, topic: topic.trim(), text: text.trim(), asks }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
-  async reply(thread: string, text: string): Promise<Sent> {
-    return this.after(await this.api.reply({ thread, text: text.trim() }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
+  async reply(thread: string, text: string, { to, update, cant }: { to?: string; update?: true; cant?: true } = {}): Promise<Sent> {
+    return this.after(await this.api.reply({ thread, text: text.trim(), to, update, cant }).catch((): Sent => ({ ok: false, problem: MAY_HAVE_SENT })));
   }
   /** Marked done: it leaves the lists as it is asked for, and comes back where the server would not. Answers why not, or null. */
   async close(thread: string, chat = this.state.mail[thread]?.thread?.chat): Promise<string | null> {
@@ -636,8 +636,8 @@ export class MailStore {
     void this.readChats("inbox", { live: true });
   }
   /** Closed for one reason. The rows go as it is asked for, and one that would not close comes back. */
-  closeAsks(asks: readonly string[], reason: string): Promise<AsksDone> {
-    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason), NOT_CLOSED);
+  closeAsks(asks: readonly string[], reason: string, cant = false): Promise<AsksDone> {
+    return this.goingFirst(asks, (some) => this.api.closeAsks(some, reason, cant), NOT_CLOSED);
   }
   private async goingFirst(asks: readonly string[], act: (some: string[]) => Promise<AsksDone>, otherwise: string): Promise<AsksDone> {
     const { asks: left, taken } = take(this.state.asks, new Set(asks));

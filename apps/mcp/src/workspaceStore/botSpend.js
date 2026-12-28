@@ -4,7 +4,8 @@
  * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
  *
  * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
- * - `ws.botspend.add {bot, handles, microUsd, key?, ...reader}` → `{served, bot, usd}`: the same `key` counts once
+ * - `ws.botspend.add {bot, handles, microUsd, key?, use?, ...reader}` → `{served, bot, usd}`: the same `key` counts once;
+ *   `use`, the gateway's own alone, is what one answer used and for which projects (`projectUse.js`)
  *
  * `bot` is the mail name of the bot whose run is asking, read from its grant by the gateway, and answered as its id, or
  * null when it is not that person's bot (`botStores.js` `openStore`). Asking also writes the bot down as one that has run
@@ -15,6 +16,7 @@
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { HOMES } from "./api.js";
+import { addUse, isUse } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
 import { botDayLimit } from "./texLimits.js";
 
@@ -78,6 +80,16 @@ export function dropBotSpend(sql, bot) {
   sql.exec("DELETE FROM ws_bot_spend_keys WHERE bot = ?", bot);
 }
 
+/** The answer on its projects' count. The bot's own, which its limit is held to, is kept whatever happens to it. */
+function countUse(sql, { use, microUsd }, now) {
+  try {
+    if (!isUse(use)) throw new TypeError("not a use");
+    addUse(sql, use, microUsd, now);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "project_use_uncounted", reason: String(error?.name ?? "Error") }));
+  }
+}
+
 /** One of the two ops, only for a member's call and only where the notes live in this object. */
 export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   if (store.rows.home() !== HOMES.OBJECT || fields.audience !== "member" || judge.clearance === null) return { served: false };
@@ -87,7 +99,9 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   if (held === null) return { served: true, bot: null };
   if (op === BOT_SPEND_OPS.ADD) {
     store.transact(() => {
-      if (fields.key === undefined || firstTime(store.sql, held.bot, fields.key, now)) addSpend(store.sql, held.bot, fields.microUsd, now);
+      if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
+      addSpend(store.sql, held.bot, fields.microUsd, now);
+      if (fields.own === true && fields.use !== undefined) countUse(store.sql, fields, now);
     });
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
   }

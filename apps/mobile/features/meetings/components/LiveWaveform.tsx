@@ -5,7 +5,7 @@ import { Waveform } from "./Waveform";
  * The meter, and the only thing in this app that subscribes to a level.
  *
  * It exists as its own component for one reason and it is a load-bearing one:
- * `LiveMeetingScreen`'s whole promise is that **nothing moves while you type**,
+ * `MeetingPage`'s whole promise is that **nothing moves while you type**,
  * and a level arriving ten times a second into that component's own state
  * would re-render the screen — the head, the chips, the transport — at 10Hz for
  * the life of every meeting. Subscribed here, the re-render stops at this leaf.
@@ -18,18 +18,20 @@ import { Waveform } from "./Waveform";
  */
 export function LiveWaveform({
   live,
+  tone = "ok",
   size,
   testID,
 }: {
   /** An input is genuinely open right now. Paused counts as closed. */
   live: boolean;
+  tone?: "ok" | "accent";
   size?: number;
   testID?: string;
 }) {
   const level = useAudioLevel(live);
   return (
     <Waveform
-      tone={live ? "ok" : "muted"}
+      tone={live ? tone : "muted"}
       live={live}
       level={level}
       size={size}

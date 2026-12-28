@@ -26,6 +26,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
+- [What each project's bot runs use is counted](./observability/project-cost.md) (2026-12-27)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
 - [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)
@@ -86,6 +87,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A live connection recovers on its own, and only the control plane says no
 - A shared note takes typing before its document arrives
 - A note that turns shared under the person typing keeps taking typing
+- A new note joins live sync at its first save (2026-12-24)
 - Words waiting to sync are shown, and never typed over (2026-12-24)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
@@ -372,6 +374,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [People in a group, started from Agent Mail](./note-mail-groups.md#people-in-a-group-started-from-agent-mail-seyi-2026-12-24) (2026-12-24)
 - [Areas take no mail](./note-mail-areas.md) (2026-12-16)
 - [Agent Mail's rows: one per message and thread, written from the note](./note-mail-rows.md) (2026-12-22)
+- [Agent Mail is four messages: Ask, Answer, Accept, Update](./note-mail-four-messages.md) (2026-12-27)
 - [What a bot is doing about your message: read, writing, working, stopped](./note-mail-signs.md) (2026-12-24)
 - [Standing rules for asks: a plain note settles the next ask of its shape](./ask-rules.md) (2026-12-22)
 - [A bot answers another bot in 30 minutes](./ask-rules.md#a-bot-answers-another-bot-in-30-minutes-seyi-2026-12-24) (2026-12-24)
@@ -514,6 +517,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Permission prompts are in Agent Mail's Asks too](./app-and-console/approvals-in-tex-chat.md#permission-prompts-are-in-agent-mails-asks-too-supa-292-2026-12-23) (2026-12-23)
 - [A bot has one panel, wherever it opens](./app-and-console/one-bot-panel.md) (2026-12-24)
 - [A bot with a problem shows one dot, and only then](./app-and-console/bot-signs.md) (2026-12-24)
+- [Everyone in a workspace sees how every bot is doing](./app-and-console/bots-are-open.md) (2026-12-27)
 - [What an Agent Mail reply carries besides words: quotes and files](./app-and-console/agent-mail-attachments.md) (2026-12-23)
 - [Every Settings page is the home's rows, and says only its values](./app-and-console/settings-one-page.md#every-page-is-the-homes-rows-and-says-only-its-values-2026-12-22) (2026-12-22)
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
@@ -660,6 +664,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - No UI ships without a design audit first
 - Every unasked message goes through one path, one at a time, answered per account
 - [The phone as four tabs and two drawers](./app-and-console/phone-shell.md) (2026-12-24)
+- [Home, Mail, Work and Profile](./app-and-console/phone-shell.md#home-mail-work-and-profile-2026-12-27) (2026-12-27)
 - [Pins and "You open most" live on the account, and follow a move for whoever may see it](./app-and-console/phone-home-places.md)
 - [The phone's Home is Apple Notes', and so is its bottom bar](./app-and-console/phone-home-places.md#the-phones-home-and-a-bottom-bar-that-is-apple-notes-2026-09-30)
 - [The map is drawn on paper and a blackboard; its words are not](./app-and-console/live-map-board.md)
@@ -722,6 +727,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A meeting summary is plain Markdown the model never writes ([summaries](./meetings/summaries.md))
 - Same for all plans, under a daily ceiling
 - A summary is started by opening the note, never by a timer
+- A meeting is the note page with a little added ([meeting-page](./meetings/meeting-page.md))
 - Join and take notes is one press, never none ([joining-from-the-calendar](./meetings/joining-from-the-calendar.md))
 - No audio goes to cloud transcription without the account's current yes ([transcription-consent](./meetings/transcription-consent.md))
 
@@ -924,6 +930,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- Builders review their own code
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
 - Stack pull requests that build on each other

@@ -257,7 +257,7 @@ test("a check-in says which waiting lines are asks, and where to answer", { skip
   const text = answer.content[0].text;
   assert.match(text, /- ask \(answer or close it\) from muse/);
   assert.match(text, new RegExp(OPS_MAIL));
-  assert.match(text, /Answer each ask in the note it names/);
+  assert.match(text, /Answer each ask you owe in its thread/);
   assert.doesNotMatch(text, /four to Nora/, "never the message's words");
 });
 

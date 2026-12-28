@@ -157,9 +157,11 @@ const antigravity = {
 };
 
 export const harnesses = Object.freeze({ "claude-code": claude, codex, antigravity });
-export const capabilities = Object.freeze(Object.fromEntries(
-  Object.values(harnesses).filter(a => a.capability).map(a => [a.capability, true]),
-));
+export const capabilities = Object.freeze({
+  ...Object.fromEntries(Object.values(harnesses).filter(a => a.capability).map(a => [a.capability, true])),
+  // Holds an OpenRouter key to the model and companies the gateway chose; one that doesn't say so is given no such key.
+  openRouter: true,
+});
 
 // Older gateway payloads omit the harness. An explicit unknown name must never launch Claude.
 export function harnessOf(id = "claude-code") {

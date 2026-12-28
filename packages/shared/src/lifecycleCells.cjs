@@ -6,9 +6,15 @@ function skippedLifecycleReason(cell) {
   return /^skipped\s+\((.+)\)$/i.exec(String(cell ?? "").trim())?.[1].trim() ?? "";
 }
 
+/** Its owner's answer that they can't do the step (SUPA-493): it stands blocked, and goes back to whoever holds the project. */
+function isCantLifecycleState(cell) {
+  return /^can['’]?t$/i.test(String(cell ?? "").trim());
+}
+
 function normalizeLifecycleState(cell) {
   const state = String(cell ?? "").trim().toLowerCase();
   if (skippedLifecycleReason(cell)) return "skipped";
+  if (isCantLifecycleState(cell)) return "blocked";
   return STATES.has(state) ? state : "waiting";
 }
 
@@ -33,4 +39,4 @@ function isHistoricalBrief(step, steps) {
     && steps.some(({ id, state, link }) => id === "live" && state === "done" && Boolean(link?.trim()));
 }
 
-module.exports = { isHistoricalBrief, normalizeLifecycleState, skippedLifecycleReason, splitLifecycleApprovers };
+module.exports = { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, skippedLifecycleReason, splitLifecycleApprovers };

@@ -13,11 +13,12 @@
  * cut says so: an event stream ends with an error event, and an answer of a known length comes up short of it.
  *
  * WHAT IS KEPT. Nothing that passes: no address, header, body or answer is written or logged. The log has ids, which
- * kind of login, how it ended and the website's status. The address comes in a header named so that Cloudflare's own
- * request logs leave it out.
+ * kind of login, how it ended and the website's status, and for a model's answer the model and how many tokens it took.
+ * The address comes in a header named so that Cloudflare's own request logs leave it out.
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
@@ -33,9 +34,12 @@ import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
-import { countedBody } from "./planUsage.js";
+import { countedBody, tokenSplit } from "./planUsage.js";
 
 const { environmentRef } = botEnvironment;
+const { modelOf } = botRunner;
+/** A model as the log names it: only one on our list, whatever an answer calls itself. */
+const listedModel = (name) => modelOf(name.replace(/-\d{4}(-?)\d{2}\1\d{2}$/, ""))?.id ?? "other";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
@@ -177,10 +181,10 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
   return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
 }
 
-/** Whether the bot is over its card's limit for today; the count itself, once an answer says what it used. */
-const spendHere = (env, workspaceId, { owner, bot }) => ({
+/** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
+const spendHere = (env, workspaceId, { owner, bot, use }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key }),
+  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
 });
 
 /** `/machines/out`, any method. */
@@ -210,7 +214,7 @@ export async function handleLoginOut(request, env, deps = {}) {
       return refused(code);
     }
     const { run } = answered;
-    where = { ...where, runId: ask.runId, bot: run.bot };
+    where = { ...where, runId: ask.runId, bot: run.bot, part: run.use?.part, projects: run.use?.projects.length };
     const url = allowedAddress(ask.address, ask.method, run.hosts, run.repos);
     if (url === null) {
       log({ ...where, outcome: "not_allowed" });
@@ -352,6 +356,10 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     return new Response(null, { status: response.status, headers });
   }
   const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+    const tokens = tokenSplit(usage);
+    // An answer cut before its count was read is not one that used nothing.
+    const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
+    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
     if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });

@@ -24,6 +24,11 @@ export interface WaitingMail {
   thread: string | null;
   topic: string;
   text: string;
+  /** Who in a group a new thread asks, by id; none, and it asks nobody. */
+  asks?: readonly string[];
+  /** Who in a group a reply is for, or `update` where it asks nobody. */
+  to?: string;
+  update?: true;
   /** What a send of it would look like and was there before: message ids, or thread ids for a new thread. */
   tried: { at: number; had: string[] } | null;
   /** Why the server would not take it. It then waits for the person. */
@@ -96,7 +101,7 @@ export async function anyMailWaiting(store = openMailStore()): Promise<boolean> 
 }
 
 /** Keep a message until it has gone. `online` says it can go now; one that can't rejects when the device would not hold it. */
-export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text">, store = openMailStore(), online = true): Promise<WaitingMail> {
+export async function keepMail(workspaceId: string, me: string, mail: Pick<WaitingMail, "chat" | "thread" | "topic" | "text" | "asks" | "to" | "update">, store = openMailStore(), online = true): Promise<WaitingMail> {
   const at = new Date().toISOString();
   const kept: WaitingMail = { ...mail, id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, at, tried: null, problem: null };
   const key = keyOf(workspaceId, me, kept.id);
@@ -121,10 +126,24 @@ export async function retryMail(workspaceId: string, me: string, id: string, sto
   tell();
 }
 
-/** One tab at a time: two would each send the same message. Answers null when another has it. */
+/** Held while a pass runs, for where the platform has no lock of its own. */
+let passing = false;
+
+/**
+ * One sender at a time: two would each send the same message. Answers null when another has it. Tabs are kept apart by
+ * the browser's lock. The phone app has no `navigator.locks` but can draw two consoles, each with a sender, in one
+ * JavaScript runtime, so a flag keeps those apart (SUPA-490).
+ */
 async function alone<T>(work: () => Promise<T>): Promise<T | null> {
   const locks = (globalThis as { navigator?: { locks?: { request<R>(name: string, options: { ifAvailable: true }, run: (lock: unknown) => Promise<R>): Promise<R> } } }).navigator?.locks;
-  return locks === undefined ? work() : locks.request(LOCK, { ifAvailable: true }, async (lock) => (lock === null ? null : work()));
+  if (locks !== undefined) return locks.request(LOCK, { ifAvailable: true }, async (lock) => (lock === null ? null : work()));
+  if (passing) return null;
+  passing = true;
+  try {
+    return await work();
+  } finally {
+    passing = false;
+  }
 }
 
 /** Send what is waiting, in the order it was written. Answers whether some of it should be tried again later. */

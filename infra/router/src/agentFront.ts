@@ -5,15 +5,15 @@
  * into that document, ahead of `#root`, so the HTML itself says what Context
  * is, where an agent connects and how. The homepage's site rides at the end of
  * `<body>` (`homeSite.ts`), so this block comes before every large thing in
- * the document: a reader that keeps only the first part still has it. It is clipped out of the layout: the notes
- * page draws the same facts once it loads, and a second visible copy would
+ * the document: a reader that keeps only the first part still has it. It is clipped out of the layout: the
+ * homepage draws the same facts once it loads, and a second visible copy would
  * push the sign-up off the first screen.
  */
 
 export const MCP_ENDPOINT = "https://mcp.context.lc/mcp";
 
-/** The notes page's own headline (`NotesPage.web`). Kept identical on purpose. */
-export const LANDING_H1 = "Context gives your brain that feeling you have when your room is clean.";
+/** The homepage's own headline (`StoryPage.web`). Kept identical on purpose. */
+export const LANDING_H1 = "Your notes, sheets and meetings, in one place you can share.";
 
 export const AGENT_SENTENCE =
   "Context is shared Markdown notes for people, groups, and the AI tools they use. " +
@@ -34,7 +34,8 @@ ${guideLinks}
 </nav>
 <main>
 <h1>${LANDING_H1}</h1>
-<p>It is an opinionated way to put everything away in plain notes that you can always edit and export, and so can the AI tools you connect.</p>
+<h2>What is Context.LC?</h2>
+<p>One place for notes, sheets and meetings that you share with other people. Record a meeting, write a note, keep a sheet, and pick who sees each one. You do not need AI to use it, and any AI tool you connect can read the same notes.</p>
 <h2>For AI agents</h2>
 <p>Context (context.lc) is a shared notes workspace for people, groups, and the AI tools they use. Notes are plain Markdown files the person owns, and every AI client they connect reads and writes the same notes. If a person asks you to connect to Context or to their context.lc, they mean its MCP server: <code>${MCP_ENDPOINT}</code>, remote MCP over streamable HTTP. There is no API key, client id, or client secret to paste.</p>
 <ul>

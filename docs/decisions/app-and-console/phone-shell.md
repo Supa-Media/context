@@ -1,6 +1,39 @@
 # The phone as four tabs and two drawers
 
+## Home, Mail, Work and Profile (2026-12-27)
+
+Dev, on the iPhone app: "there is no way for me to see projects, organization page etc", then "let's change the tabs to
+home, mail (Tex here), work, and profile" and "the organization page does not look at all like the desktop version". A
+playable mock was approved at 2:15 AM ET. It changes these parts of what is under it:
+
+- **Home** is the notes, as Notes was, and **Profile** is You. Only the names moved.
+- **Tex is in Mail**, the first of its chats, and leads "Waiting on you" while it waits for a yes, which the count on
+  Mail's tab says too. It is one page there, the same as on a computer, with everything ever said: the greeting, the
+  cut between talks and the clock key went with the tab.
+- **Work** is the Projects folder and the Organization app, under one bar whose top left says both and switches between
+  them. It opens on whichever was last on screen. A workspace without one of them shows the other alone; with
+  neither, there is no tab. Neither got an address of its own: they are the folder and `/org/<workspace>`, as before.
+- **Organization is the computer's chart**: the same cards on the same paper, dragged with a finger and pinched, where a
+  phone used to have a list of its own (`ChartTree`, deleted). It begins on the top position, large enough to read, and
+  "Fit it all" shows the whole company. What stood at the left of the chart is a page behind the team's name, and a
+  position opens as a page over the chart, which stays where it was. A card has no small button for its menu there: a
+  thumb would press it unseen, and the page it opens has "Change it".
+- **New makes what the page is for** ("the plus should do different things on the different pages though be smart").
+  One thing is made at once: a project on Projects, a workspace on Profile. Several are a short menu titled New, on a
+  tap: Note, CSV and Meeting on Home; Message and Group in Mail; Position and Area on Organization. Nothing is behind a
+  hold any more, and the key is gone for somebody who may make nothing there. A new folder and a photo stay in the ••• on Home.
+
+**What a simplification would cost.** *A list in place of the chart* is what Dev said no to. *The New key's list kept in
+`PhoneShell`* would have it know what each page may make: a page says so itself (`usePhoneWorkPage`), from the same
+rights its own buttons use. *Reading the fingers on the app's own thread* drops frames on a chart of thirty cards, so
+`usePaper.ts` moves it on the gesture thread, by the rules in `view.ts` that the browser's half uses.
+
+**Held by:** `__tests__/phoneShell/work.test.ts`, `tabs.test.ts` (the New key), `orgAppPhone.test.ts`, and "on a phone" in
+`orgAppChartPlan.test.ts`.
+
 ## Four tabs, a New key, and drawers either side of a note (2026-12-24)
+
+*The tabs are now Home, Mail, Work and Profile, Tex is in Mail, and New is a tap and not a hold: see above.*
 
 Dev2 asked for the phone to be rebuilt from the ground up as a cross of Obsidian's phone app and Claude's: a bar at the
 bottom that moves between notes, mail and the account, the file tree a swipe away, and what is useful about a note a
@@ -15,7 +48,10 @@ is actually needed"). This is that mock, built, with the second one Dev2 approve
   have nothing at their foot.
 - **The New key** begins what the tab is for: a note, a message, a new talk with Tex. Held, it offers the rest: a folder,
   a meeting, a photo.
-- **Notes**: pinned notes, then what you wrote, by day. Names and times only.
+- **Notes**: pinned notes, then what you wrote, by day. Names and times only. Mail is not listed there (Dev, 2026-12-27:
+  "for mobile can we not show mail notes"): a note in a folder's `mail/` and a project's `mail.md` are read in Mail, and
+  one shows on Notes only while it is pinned (`isMail`, `home/inboxModel.ts`). The tidy that archives threads
+  closed for a week is saved under the person's own name, which had put bots' mail at the top of the notes they wrote.
 - **Three dots beside Search**, over Notes: a new folder, a meeting, a photo, the order of the list, picking several
   notes, the archive, and whether everything is saved. Picking puts a ring where each note's drawing was, and Move,
   Tags, Pin and Archive where the bar was.
@@ -78,9 +114,6 @@ lists only. Dev2 then approved four (9:14 PM ET). Section 5 says so, and that it
 
 **What a simplification would cost.**
 
-- *Cutting the talk by the clock, or at a text still on its way* hides a line that arrived while a phone's clock was
-  wrong, or brings weeks of texts back when that text gets its real id. The cut is the last answered line before the
-  talk (`chatPage.ts`), and New never clears a text Tex has yet to answer.
 - *Drawing glass on Android* costs frames there, so its bar is the same paper, solid (`Glass.tsx`).
 - *The bar on every screen* takes 76 points from the foot of a note for a control nobody uses while reading.
 - *Moving the drawers through React state* drops frames on a long note, which is the one thing the swipe is for.
@@ -101,8 +134,8 @@ the air. Four things only the app has:
   written keeps every sideways swipe.
 
 **Not yet:** Find in note, Outline and opening a comment from its highlighted words are in the browser only, for the
-same web view. Project pages and the org chart are drawn in the mock and not built.
+same web view. Project pages and the org chart came on 2026-12-27.
 
-**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menus, which talk Tex opens on, where the shell is drawn and that it draws
+**Held by:** `__tests__/phoneShell/` (the swipe's rules, the lists, the menus, where the shell is drawn and that it draws
 nothing anywhere else, in `browserHalves.test.ts` the three things the browser's halves got wrong once, and in `findPlace.test.ts`
 where the find bar is drawn and what closing it leaves).

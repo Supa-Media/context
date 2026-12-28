@@ -182,6 +182,7 @@ export function runStatusOf(body: unknown): RunStatus | null {
     runsToday: num(run.runsToday),
     lastRunAt: typeof run.lastRunAt === "number" ? run.lastRunAt : null,
     lastError: textOr(run.lastError),
+    ...(run.unread === true ? { unread: true as const } : {}),
     health: healthOf(run.health),
     workspace: workspaceOf(run.workspace),
   };

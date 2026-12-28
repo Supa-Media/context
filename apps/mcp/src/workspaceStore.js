@@ -28,8 +28,9 @@ import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
-import { BOT_COMPUTER_OP, botComputers, routeMachineEvent } from "./botRunner/machineRun.js";
+import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
+import { signsOf } from "./workspaceStore/texSigns.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
 import { workspaceMachines } from "./workspaceStore/machines.js";
 import { noteSavers, watchMovedCards } from "./workspaceStore/noteSavers.js";
@@ -102,6 +103,7 @@ import { commentPings } from "./workspaceStore/commentPings.js";
 import { delegateOf, handleSees, noteOwners, propsOf, userOfHandle } from "./workspaceStore/commentReach.js";
 import { commentRoles, commentRolesOn } from "./workspaceStore/commentRoles.js";
 import { areaRoutinesWatch } from "./workspaceStore/areaRoutines.js";
+import { serverWatchHere } from "./workspaceStore/serverWatch.js";
 import { boardWatch } from "./workspaceStore/boardWatch.js";
 import { workspaceDecisionLedger } from "./workspaceStore/decisionLedger.js";
 import { projectStallWatch } from "./workspaceStore/projectStalls.js";
@@ -114,6 +116,7 @@ import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
 import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { shareWorkHere } from "./workspaceStore/shareWork.js";
+import { projectFinishedHere } from "./workspaceStore/projectFinished.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
@@ -273,7 +276,7 @@ export class WorkspaceStore {
         }
         this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
-        if (change?.changed === true && this.store) aboutSaved(this.store, key);
+        if (change?.changed === true && this.store) aboutSaved(this.store, key, change);
       },
     });
     const rows = workspaceRows(sql);
@@ -441,6 +444,8 @@ export class WorkspaceStore {
         botcomputers: { wake: () => store.botComputers?.wake() ?? null },
         // Work sent to a computer that has not said it took it (`workspaceStore/acceptWait.js`).
         acceptwait: { wake: () => store.machineSockets?.wake() ?? null },
+        // Whether the bots' server takes work, looked at every five minutes (`workspaceStore/serverWatch.js`).
+        serverwatch: { wake: () => store.serverWatch?.wake() ?? null },
       },
     });
     // A due routine goes to its bot the way mail does: the control plane calls the bot's webhook if one is saved.
@@ -470,6 +475,7 @@ export class WorkspaceStore {
           cardOfMail: runnerCards,
           clear: (message) => clearForHook(message, reads),
           batch: () => store.texBatch,
+          box: (message, card) => viaRunner(this.env, rows.workspaceId(), forRunner(message), () => card, rows.runnerWorkspace()),
           sent: (message, answer) => {
             store.botWake?.told();
             this.state.waitUntil?.(answer);
@@ -627,7 +633,7 @@ export class WorkspaceStore {
       ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
       seats: () => seatsFromNotes(sql),
       raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
-      shared: (bot, sees, roomFor, at) => store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [],
+      shared: (bot, sees, roomFor, at) => [...(store.projectFinished?.rowsFor(bot, sees) ?? []), ...(store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [])],
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -665,6 +671,7 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      holderOf: (about) => (store.projectHandoff === true ? stalls.heldBy(about) : null),
       // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
       changed: (path) => store.facts.projectStepsNoted?.(path),
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
@@ -680,6 +687,7 @@ export class WorkspaceStore {
       },
     });
     Object.assign(store, projectLadderHere(store));
+    store.projectFinished = projectFinishedHere(store);
     store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
     store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
@@ -733,10 +741,11 @@ export class WorkspaceStore {
     this.store.machines = workspaceMachines(sql, { savers, isMember: (userId) => this.store.members.home() === ACCESS_HOMES.OBJECT && this.store.members.member(userId) !== null });
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
-      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex) }),
+      notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
       arm: () => this.armFor("acceptwait"),
     });
     this.store.machineSockets = this.machines;
+    this.store.serverWatch = serverWatchHere(this.store);
     // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
     this.store.macSockets = this.macs = macSockets(this.state, sql);
     // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
@@ -926,6 +935,7 @@ export class WorkspaceStore {
     await runIfDue("botstores", "bot_stores_failed", () => store.erasedBotStores.run());
     // First, so what a computer never took waits again before what waits is tried.
     await runIfDue("acceptwait", "accept_wait_failed", () => store.machineSockets.giveUp());
+    await runIfDue("serverwatch", "server_watch_failed", () => store.serverWatch.run());
     // Bots waiting for a lent computer are tried again, and a run whose result never came is settled.
     await runIfDue("botcomputers", "bot_computers_failed", () => store.botComputers.run());
     // The search indexes, after Tex's routines, so a build never holds a routine back. Grep's first: it waits on no
@@ -982,14 +992,4 @@ export class WorkspaceStore {
     if (this.mailLive.owns(ws)) return this.mailLive.closed(ws);
     this.tree.closed(ws);
   }
-}
-
-/**
- * A machine run's event, handed to the texting Worker, which passes it to the
- * job's own object. Absent the binding (a self-hosted gateway without Tex, most
- * tests) it is only kept on the run's row, where the job reads it.
- */
-async function machineEvent(env, event) {
-  if (typeof env?.TEXTING?.machineEvent !== "function") return;
-  await env.TEXTING.machineEvent(event);
 }

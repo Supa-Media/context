@@ -177,6 +177,8 @@ function addHandoverColumns(sql) {
   if (!columns.includes("handed_from")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_from TEXT");
   if (!columns.includes("handed_at")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_at INTEGER");
   if (!columns.includes("handed_why")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN handed_why TEXT");
+  // `expects`: 'accept' for an Answer to this bot's own ask, which it accepts or asks again (`mailStanding.js`).
+  if (!columns.includes("expects")) sql.exec("ALTER TABLE ws_bot_asks ADD COLUMN expects TEXT");
 }
 
 /** Whether an item is unread: its bot has not read its note since its newest line. */
@@ -291,7 +293,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
      * (`isOwedAsk`) is kept; every line is still logged as asked, since the scorecard counts the notes too. A new line
      * in the thread of a legacy row makes it a v2 ask, its clock starting with that line.
      */
-    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null, threadKey = null, due = null, seat = null }) {
+    add({ bot, noteId = null, note, kind, area = null, from = null, at = now(), ask = false, addressed = null, thread = null, threadKey = null, due = null, seat = null, expects = null }) {
       if (typeof bot !== "string" || bot === "" || typeof note !== "string" || note === "" || !BOT_INBOX_KINDS.includes(kind)) return;
       const name = mailJoinName(bot);
       const when = Number.isFinite(at) ? Math.min(at, now()) : now();
@@ -307,7 +309,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
       const asked = mailAddressed === TO_GROUP && waitingIn(name, key).some((row) => row.thread_key === rowThreadKey && isOwedAsk(row));
       if (!asked && isListed({ kind, note, addressed: mailAddressed, ask: askFlag })) {
         sql.exec(
-          `INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat), ${reopenSet("ws_bot_asks", "at")}`,
+          `INSERT INTO ws_bot_asks (bot, note_key, thread_key, note_id, note, kind, area, sender, at, ask, thread, addressed, legacy, due, seat, expects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?) ON CONFLICT(bot, note_key, thread_key) DO UPDATE SET note = excluded.note, kind = excluded.kind, area = excluded.area, sender = excluded.sender, at = MAX(at, excluded.at), ask = MAX(ask, excluded.ask), thread = excluded.thread, addressed = CASE WHEN ws_bot_asks.addressed = 'one' OR excluded.addressed = 'one' THEN 'one' ELSE excluded.addressed END, legacy = 0, due = COALESCE(excluded.due, ws_bot_asks.due), seat = COALESCE(excluded.seat, ws_bot_asks.seat), expects = excluded.expects, ${reopenSet("ws_bot_asks", "at")}`,
           name,
           key,
           rowThreadKey,
@@ -322,6 +324,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
           mailAddressed,
           dueAt,
           seat,
+          expects,
         );
         if (kind === "mail" && noteId !== null) obligations(sql).asked({ noteId, thread: rowThreadKey, owedBy: name }, from);
         const owed = queueObligation({ bot: name, note_key: key, thread_key: rowThreadKey, kind, note, area, addressed: mailAddressed, ask: askFlag });
@@ -473,7 +476,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
         if (!note || !sees(note)) continue;
         const blocker = work ? positionBlocker(sql, { noteId: row.note_id, thread: row.thread, position: row.position }, at) : null;
         const due = dueOf(sql, { noteId: row.note_id, thread: row.thread, position: row.position });
-        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),...(due === null ? {} : { due }),
+        items.push({kind:"mail",position:row.position,thread:row.thread,from:row.sender,at:row.at,ask:true,note,...refOfAsk(sql,row),...(row.owedBy ? { owedBy: row.owedBy } : {}),...(due === null ? {} : { due }),...(row.expects ? { expects: row.expects } : {}),
           ...(work ? {workKey:["position",row.position,row.note_id,row.thread]} : {}),
           // Acked is accepted, as on any other mail (`askStates.js`): still owed, but not left unanswered (SUPA-309).
           ...(blocker ? { state: "blocked", blocker } : positionAccepted(sql, row, name, at) ? { state: "accepted" } : {})});
@@ -494,7 +497,7 @@ export function botInbox(sql, { rows = null, objects = null, now = Date.now, dir
         const handed = typeof row.handed_from === "string" && row.handed_from !== "" ? { handedFrom: row.handed_from, handedWhy: row.handed_why ?? null } : {};
         // A blocker its bot recorded (`askBlockers.js`): the work list reads the ask as waiting until it lapses.
         const blocker = work ? blockerOf(row, at) : null;
-        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), ...(blocker ? { state: "blocked", blocker } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: (row.kind === "mail" && !isGroupLine(row)) || row.kind === "doc", ...(isGroupLine(row) ? { group: true } : {}), ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
+        items.push({ ...(work ? { workKey: [row.note_key, row.thread_key] } : {}), ...(blocker ? { state: "blocked", blocker } : {}), kind: row.kind, note: path, area: row.area ?? null, from: row.sender ?? null, at: Number(row.at), ask: (row.kind === "mail" && !isGroupLine(row)) || row.kind === "doc", ...(isGroupLine(row) ? { group: true } : {}), ...(threaded ? { thread: row.thread } : {}), ...(legacy ? { legacy: true } : {}), ...(row.expects ? { expects: row.expects } : {}), ...(Number.isFinite(due) ? { due } : {}), ...handed });
       }
       return items;
     },

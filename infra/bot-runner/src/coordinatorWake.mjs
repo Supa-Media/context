@@ -46,7 +46,7 @@ export function eventText(item) {
  * How to read the one thread a person waits in. A note's mail holds every thread with that person, and a coordinator
  * that read all of it answered "any updates" in one thread with news from the others (2026-12-24).
  */
-function threadRead(person) {
+export function threadRead(person) {
   const note = one(person?.note, 240), thread = one(person?.thread, 80);
   if (!note || !thread || person.kind !== "mail") return [];
   return [`  Their thread, alone: fetch ${JSON.stringify({ id: note, args: { mail: thread } })}. Its first line is the thread's subject; their newest message there is what to answer.`];

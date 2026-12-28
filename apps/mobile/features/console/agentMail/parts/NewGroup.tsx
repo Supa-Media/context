@@ -51,6 +51,7 @@ export function NewGroup({ api, me, yours, group, onGroup, onBack, onStart }: {
         labelHidden
         size="md"
         ref={nameBox}
+        autoFocus
         value={name}
         onChangeText={(next) => (setProblem(null), onGroup({ ...group, name: next }))}
         onKeyPress={(event) => event.nativeEvent.key === "Escape" && onBack()}

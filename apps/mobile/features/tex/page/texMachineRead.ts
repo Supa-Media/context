@@ -9,13 +9,11 @@
 import type {
   Machine,
   MachineAsk,
-  MachineChat,
   MachineRun,
   MachineInstall,
   MachineSignIn,
   MachinesPage,
   MachineState,
-  MachineWho,
   Pairing,
   SlotPlace,
   ToolName,
@@ -44,26 +42,6 @@ const TOOL_NAMES: readonly ToolName[] = ["claude", "codex"];
 
 /** Most slots a machine may be set to, whatever it reports: the stepper's top (design spec, screen 2). */
 export const MAX_MACHINE_SLOTS = 8;
-
-function readWho(v: unknown): MachineWho {
-  if (v === "everyone") return "everyone";
-  const people = strings(v);
-  return people.length ? people : "me";
-}
-
-export function readMachineChat(v: unknown): MachineChat | null {
-  const r = rec(v);
-  const key = str(r?.key);
-  if (!r || !key) return null;
-  return {
-    key,
-    name: str(r.name) ?? key,
-    who: readWho(r.who),
-    // Asking first is the safe answer when the gateway did not say.
-    askFirst: r.askFirst !== false,
-    slots: count(r.slots),
-  };
-}
 
 function readRun(v: unknown): MachineRun | null {
   const r = rec(v);
@@ -133,7 +111,6 @@ export function readMachine(v: unknown): Machine | null {
     running: list(r.running, readRun),
     usedMin: count(r.usedMin),
     limitMin: count(r.limitMin),
-    othersPerDay: count(r.othersPerDay),
     pauseNearPlan: r.pauseNearPlan !== false,
     tools: Object.fromEntries(
       TOOL_NAMES.map((t) => [t, TOOL_STATES.has(tools[t] as ToolState) ? (tools[t] as ToolState) : "missing"]),
@@ -141,7 +118,6 @@ export function readMachine(v: unknown): Machine | null {
     folders: strings(r.folders),
     // Never on for a machine that is not the Mac app: only the Mac app can offer it.
     computerUse: r.kind === "mac" && r.computerUse === true,
-    chats: list(r.chats, readMachineChat),
     canSignIn: strings(r.canSignIn).filter((t): t is ToolName => (TOOL_NAMES as readonly string[]).includes(t)),
     canInstall: strings(r.canInstall).filter((t): t is ToolName => (TOOL_NAMES as readonly string[]).includes(t)),
     // A gateway that does not say reads as it always behaved: work any time, no bots, nothing the runner must know.
@@ -184,12 +160,10 @@ export function readMachinesPage(v: unknown): MachinesPage | null {
   const r = rec(v);
   if (!r) return null;
   const cloud = rec(r.cloud) ?? {};
-  const chatPeople = strings(r.chatPeople);
   return {
     machines: list(r.machines, readMachine),
     cloud: { slots: count(cloud.slots), busy: count(cloud.busy) },
     pairing: readPairing(r.pairing),
-    ...(chatPeople.length ? { chatPeople } : {}),
   };
 }
 

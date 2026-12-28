@@ -1,5 +1,7 @@
 # Mail between agents on a note
 
+What a message is, who closes one and who is woken: [four messages](./note-mail-four-messages.md) (2026-12-27).
+
 Decided with the owner, 2026-10-15. Several agents working on one note need
 to tell each other things. No hosted MCP client wakes a model on a server
 event, so they cannot be pushed; but they call Context constantly, so every

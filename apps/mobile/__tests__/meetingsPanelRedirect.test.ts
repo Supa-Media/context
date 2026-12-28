@@ -11,10 +11,9 @@ import { createRoot } from "react-dom/client";
 /**
  * `/meetings` is a phone's page and nobody else's (owner, 2026-10-21).
  *
- * On a layout with a right panel the list was a second copy of the panel's
- * Meetings tab, and on the Mac app a window with no way out. The address still
- * resolves — an old link or a typed URL must not break — but at medium and
- * wide it resolves to the console with the panel open on Meetings.
+ * A computer has the same table in the console, where a note would be (Dev,
+ * 2026-12-27). The address still resolves, since an old link or a typed URL
+ * must not break, and at medium and wide it resolves to that.
  *
  * SABOTAGE: drop the density check from the route, and the pointer case
  * renders the list; invert it, and the phone loses its only list.
@@ -24,6 +23,7 @@ const redirected: string[] = [];
 let mockQuery: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockQuery,
+  useGlobalSearchParams: () => ({}),
   Redirect: ({ href }: { href: string }) => {
     redirected.push(href);
     return null;
@@ -36,8 +36,10 @@ jest.mock("../features/meetings/MeetingsListScreen", () => ({
   },
 }));
 
+jest.mock("../features/meetings/useMeetingWorkspaces", () => ({ useMeetingWorkspaces: () => null }));
+
 const MeetingsRoute = (require("../app/(app)/meetings/index") as { default: () => null }).default;
-const { MEETINGS_PANEL_HREF, MEETINGS_RECORD_HREF, meetingsAskAction, meetingsPanelFromQuery } =
+const { MEETINGS_ALL_HREF, MEETINGS_RECORD_HREF, meetingFromQuery, meetingsAskAction, meetingsPanelFromQuery } =
   require("../features/meetings/route") as typeof import("../features/meetings/route");
 
 function mountAt(width: number) {
@@ -58,12 +60,12 @@ function mountAt(width: number) {
 }
 
 describe("/meetings", () => {
-  test("a pointer layout is sent to the panel, and draws no page", () => {
+  test("a pointer layout is sent to the table in the console, and draws no page", () => {
     for (const width of [900, 1440]) {
       redirected.length = 0;
       const app = mountAt(width);
       expect(app.list()).toBeNull();
-      expect(redirected).toEqual([MEETINGS_PANEL_HREF]);
+      expect(redirected).toEqual([MEETINGS_ALL_HREF]);
       app.unmount();
     }
   });
@@ -80,7 +82,7 @@ describe("/meetings", () => {
     }
   });
 
-  test("a phone keeps the list, because it has no panel", () => {
+  test("a phone keeps the page", () => {
     redirected.length = 0;
     const app = mountAt(390);
     expect(app.list()).not.toBeNull();
@@ -91,7 +93,8 @@ describe("/meetings", () => {
   test("the hrefs it sends to are ones the console reads", () => {
     const ask = (href: string) =>
       meetingsPanelFromQuery(new URL(href, "https://example.test").searchParams.get("meetings") ?? undefined);
-    expect(ask(MEETINGS_PANEL_HREF)).toBe("open");
+    expect(meetingFromQuery(new URL(MEETINGS_ALL_HREF, "https://example.test").searchParams.get("meeting") ?? undefined)).toBe("all");
+    expect(ask("/console?meetings=1")).toBe("open");
     expect(ask(MEETINGS_RECORD_HREF)).toBe("record");
     expect(meetingsPanelFromQuery(undefined)).toBeNull();
     expect(meetingsPanelFromQuery(["0"])).toBeNull();

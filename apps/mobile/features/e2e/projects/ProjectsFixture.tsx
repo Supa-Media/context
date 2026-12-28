@@ -32,6 +32,8 @@ import type { PeekEditing } from "../../console/files/folderPage/panel/peekEditi
 import type { ProjectCommentsHost } from "../../console/files/folderPage/panel/ProjectComments";
 import type { EditorState } from "../../console/files/editor";
 import { PROJECTS, projectsStore, REDESIGN_BOTS } from "./projectsStore";
+import { barRoomFor } from "../../console/phoneShell/barRoom";
+import { usePhoneShell } from "../../console/phoneShell/PhoneShellContext";
 import { LEADS_BOTS, LEADS_CHART, LEADS_FILES } from "./leadsSeed";
 import type { LeadChart } from "../../console/files/folderPage/projects/projectLeads";
 import type { ProjectLifecycleHost } from "../../console/files/folderPage/projects/LifecycleStatus";
@@ -224,10 +226,11 @@ export function ProjectsFixture({
     [store, tasks, editing, chart, commentsHost, lifecycleHost],
   );
   const listing = store.listing(folder);
+  const inShell = usePhoneShell() !== null;
   return (
     <ChaosProvider value={chaos}>
-    <View style={styles.screen} testID="projects-fixture">
-      <ScrollView contentContainerStyle={styles.page}>
+    <View style={[styles.screen, inShell && styles.onGround]} testID="projects-fixture">
+      <ScrollView contentContainerStyle={inShell ? styles.shellPage : styles.page}>
         <FolderView
           iconOf={(path) => ICONS[path] ?? null}
           nesting={{ listingOf: (path) => store.listing(path), loadListing: () => {} }}
@@ -344,6 +347,9 @@ function useOpenAtOnce(name: string | undefined) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     screen: { flex: 1, backgroundColor: colors.noteSheet },
+    // As the console's own scroller has it (`DocumentSurface`).
+    onGround: { backgroundColor: colors.ground },
+    shellPage: { paddingBottom: barRoomFor(0) },
     page: { paddingHorizontal: space.x6, paddingVertical: space.x8 },
     toasts: { position: "absolute", left: 0, right: 0, bottom: space.x6, alignItems: "center", gap: space.x2 },
     toast: { flexDirection: "row", gap: space.x4, alignItems: "center", paddingHorizontal: space.x4, paddingVertical: space.x2, borderRadius: 8, backgroundColor: colors.text },

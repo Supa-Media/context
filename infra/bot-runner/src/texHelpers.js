@@ -24,7 +24,7 @@ import { boxOf } from "./box.js";
 import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
-import { charge, keepAliveMs, ledgerFor } from "./ledger.js";
+import { charge, keepAliveMs, ledgerFor, priceIn } from "./ledger.js";
 import { grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
 import {
@@ -280,7 +280,7 @@ async function sendReports(runner, who, log) {
   else await storage.delete("texReports");
 }
 
-const askStart = async (runner, who, ledger, extra) => runner.gateway("/runner/start", { ...who, ...ledger, inject: true, codex: true, helper: true, ...extra });
+const askStart = async (runner, who, ledger, extra) => runner.gateway("/runner/start", { ...who, ...ledger, inject: true, openRouter: true, codex: true, helper: true, ...extra });
 
 /** Ends the box's grants, by name. With none to name nothing is sent: that end would be every grant of the bot's. */
 async function endGrants(runner, who, box, log) {
@@ -349,7 +349,7 @@ async function open(runner, who, log) {
   const box = {
     ...(await storage.get("texBox")), state: "open", openedAt: now, idleAt: now,
     run: {
-      coordinator: true, startedAt: now, secretsAt: now, model: run.model, harness: run.harness, grants: grantsOf(run),
+      coordinator: true, startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
       backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true,
       environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true,
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))],
@@ -378,7 +378,7 @@ async function close(runner, who, box, log) {
 
 async function charged(runner, who, box, said, last = false) {
   if (said === null || !Object.keys(said.usageByModel).length) return;
-  const total = costSoFar(box.run.model, said.usageByModel);
+  const total = costSoFar(box.run.model, said.usageByModel, priceIn(box.run));
   await report(runner, who, box, total.usd, last);
   await spend(runner, who, { box: box.id, ...total });
 }

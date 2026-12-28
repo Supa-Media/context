@@ -5,6 +5,7 @@
  * login, and a login or a private word in an answer or a log. The world (`loginOutWorld.mjs`) looks through the log of
  * every request here.
  */
+import { opOf } from "../src/texStore/move.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -35,7 +36,57 @@ test("a Claude request goes on with the person's sign-in, and the answer comes b
   assert.deepEqual([out.response.headers.get("set-cookie"), out.response.headers.get("request-id"), out.response.headers.get("cache-control")], [null, "r1", "no-store"]);
   // Counted on the bot, once for this request.
   assert.equal(out.spent.length, 1);
-  assert.deepEqual(out.spent[0].slice(0, 2), ["claude-test", { input: 5, output: 2, cacheRead: 0, cacheWrite: 0 }]);
+  assert.deepEqual(out.spent[0].slice(0, 2), ["claude-test", { input: 5, output: 2, cacheRead: 0, cacheWrite: 0, inputCached: 0 }]);
+});
+
+test("a model's answer logs its tokens by bot, with what came from cache apart, and a name not on our list as other", async () => {
+  const { w, assign } = await started();
+  const counted = async (said) => {
+    const out = await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify(said)}\n\n`, { headers: { "content-type": "text/event-stream" } }) });
+    return out.lines.map((line) => JSON.parse(line)).filter(({ outcome }) => outcome === "counted").map(({ event, bot, kind, model, fresh, cacheWrite, cacheRead, output }) => [event, bot, kind, model, fresh, cacheWrite, cacheRead, output]);
+  };
+  assert.deepEqual(await counted({ message: { model: "claude-opus-5-6-20261101", usage: { input_tokens: 5, cache_creation_input_tokens: 30, cache_read_input_tokens: 400, output_tokens: 2 } } }), [["login_out", "ledger", "claude", "claude-opus-5-6", 5, 30, 400, 2]]);
+  // OpenAI's input has the cached part in it.
+  assert.deepEqual(await counted({ response: { model: "gpt-6-luna", usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 800 }, output_tokens: 20 } } }), [["login_out", "ledger", "claude", "gpt-6-luna", 200, 0, 800, 20]]);
+  assert.deepEqual(await counted({ message: { model: "nora@example.test", usage: { input_tokens: 1, output_tokens: 1 } } }), [["login_out", "ledger", "claude", "other", 1, 0, 0, 1]]);
+  // More from cache than there was input: never a count below zero. And OpenAI writes a date with dashes.
+  assert.deepEqual(await counted({ response: { model: "gpt-6-luna-2026-11-01", usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 12 }, output_tokens: 1 } } }), [["login_out", "ledger", "claude", "gpt-6-luna", 0, 0, 12, 1]]);
+  assert.deepEqual(await counted({ hello: true }), [], "an answer that isn't a model's has no count");
+});
+
+test("a request is counted on the projects its run was started for", async () => {
+  const { w, assign } = await started();
+  const uses = [];
+  const deps = { spendOf: (_env, _workspace, run) => ({ over: async () => false, add: async () => void uses.push(run.use) }) };
+  const site = () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
+  await w.out(assign, {}, { site, deps });
+  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
+  const out = await w.out(assign, {}, { site, deps });
+  assert.deepEqual(uses, [{ projects: [], part: "turn" }, { projects: ["SUPA-7"], part: "helper" }]);
+  // The log has how many, never which: not even its id.
+  assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("SUPA-7")));
+  assert.equal(JSON.parse(out.lines.at(-1)).projects, 1);
+});
+
+test("the gateway's own count carries the answer's tokens and the run's projects to the workspace", async () => {
+  const { w, assign } = await started();
+  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
+  const calls = [];
+  w.env.WORKSPACE_STORE = {
+    idFromName: (name) => name,
+    get: () => ({ fetch: async (request) => (calls.push({ op: opOf(request), body: JSON.parse(await request.text()) }), Response.json({ served: true, bot: "b1", usd: 0, limitUsd: 5, over: false })) }),
+  };
+  const said = { message: { model: "claude-test", usage: { input_tokens: 5, cache_read_input_tokens: 40, output_tokens: 2 } } };
+  await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify(said)}\n\n`, { headers: { "content-type": "text/event-stream" } }), deps: { spendOf: undefined } });
+  const { body } = calls.find(({ op }) => op === "ws.botspend.add");
+  assert.deepEqual(body.use, { projects: ["SUPA-7"], part: "helper", fresh: 5, cacheWrite: 0, cacheRead: 40, output: 2 });
+});
+
+test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {
+  const { w, assign } = await started();
+  const out = await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify({ response: { model: "gpt-6-luna", usage: null } })}\n\n`, { headers: { "content-type": "text/event-stream" } }) });
+  const said = out.lines.map((line) => JSON.parse(line)).filter(({ outcome }) => /counted/.test(outcome));
+  assert.deepEqual(said.map(({ outcome, model, fresh, output }) => [outcome, model, fresh, output]), [["uncounted", "gpt-6-luna", undefined, undefined]]);
 });
 
 test("another website gets its own login in its own header, any method, and its redirect is handed back", async () => {

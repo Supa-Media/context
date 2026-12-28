@@ -7,6 +7,7 @@ import { PressRow } from "../../../design/components/PressRow";
 import { Text } from "../../../design/components/Text";
 import { layout, radii, space, touchType } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
+import { END_WORDS } from "../data/ends";
 import { CapsuleKey, PhoneCapsule } from "../../phoneShell/PhoneKeys";
 
 export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onDone, more = null, muted = false, status = null }: {
@@ -18,7 +19,7 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onD
   trouble?: string;
   /** Opens who they are; absent for Tex. */
   onInfo?: () => void;
-  /** Marks the topic done; absent where it cannot be. */
+  /** Marks the topic done; absent where it is not theirs to end, or ends another way, which is said in words over the box. */
   onDone?: () => void;
   /** The ••• with the rest, in place of the details, which the name opens. */
   more?: ReactNode;
@@ -42,7 +43,7 @@ export function PhoneChatHead({ back, name, line = "", trouble = "", onInfo, onD
         {status}
         {onInfo === undefined && onDone === undefined ? null : (
           <PhoneCapsule>
-            {onDone === undefined ? null : <CapsuleKey icon="check" label="Mark done" onPress={onDone} testID="agent-mail-close" />}
+            {onDone === undefined ? null : <CapsuleKey icon="check" label={END_WORDS.done.label} onPress={onDone} testID="agent-mail-close" />}
             {more !== null ? more : onInfo === undefined ? null : <CapsuleKey icon="info" label={`About ${name}`} onPress={onInfo} testID="agent-mail-info" />}
           </PhoneCapsule>
         )}

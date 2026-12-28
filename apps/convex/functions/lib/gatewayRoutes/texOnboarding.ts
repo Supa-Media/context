@@ -13,8 +13,8 @@
  *
  * And from the gateway, behind its secret (`TEX_ONBOARDING_GATEWAY_ROUTES`):
  *
- *  - `POST /gateway/tex-onboarding-state` `{ accessToken, expectedWorkspaceId }` → `{ state: { rung, has } | null }`:
- *    the person's own life rung and catalog marks, for their own Tex (`tex_connectors` `onboarding_state`). Only the
+ *  - `POST /gateway/tex-onboarding-state` `{ accessToken, expectedWorkspaceId }` → `{ state: { rung, has, aiApp } | null }`:
+ *    the person's own life rung and catalog marks, and whether an AI app of theirs is connected (null: couldn't tell), for their own Tex (`tex_connectors` `onboarding_state`). Only the
  *    owner of that personal workspace, off the token's grant; null for anyone else.
  */
 

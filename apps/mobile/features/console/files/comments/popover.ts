@@ -33,6 +33,9 @@ import {
   setDraft,
   sendComment,
 } from "./extension";
+import { askLine, mayResolve } from "./askState";
+import { returnFocus } from "./focus";
+import { focusFromKeyboard } from "../../../design/focusModality";
 import { hasMargin } from "./model";
 import { marginColumn } from "./margin";
 import { buildCard, type CardActions, type CardModel } from "./popoverDom";
@@ -59,8 +62,8 @@ class Popover implements PluginValue {
   private input: HTMLInputElement | null = null;
   private key = "";
   private signature = "";
-  /** The input to focus once the card is placed (a new draft, or the one that had focus). */
-  private pendingFocus: HTMLInputElement | null = null;
+  /** What to focus once the card is placed: the input of a new draft or of the card that had focus, else its first key. */
+  private pendingFocus: HTMLElement | null = null;
   private destroyed = false;
   private readonly actions: CardActions;
 
@@ -135,14 +138,19 @@ class Popover implements PluginValue {
     const host = state.facet(texInNoteHost);
     const runs = state.field(texRuns, false);
     const thread = target.kind === "thread" ? target.thread : null;
+    const { author, moderator } = state.facet(commentHost);
+    const people = host ? host.people() : [];
     return {
       draft: target.kind === "draft",
       thread,
       prefill: target.kind === "draft" ? target.prefill : "",
-      viewer: state.facet(commentHost).author(),
+      viewer: author(),
+      ask: thread && askLine(thread, author()),
+      mayResolve: thread === null || mayResolve(thread, author(), moderator?.() ?? false),
+      asks: true,
       editable: canComment(state),
       tex: host !== null,
-      people: host ? host.people() : [],
+      people,
       run: thread && runs ? (runs.get(thread.id) ?? null) : null,
       texStates: thread
         ? thread.events.map((event, index) => (event.kind === "comment" && event.author === TEX_AUTHOR ? texMessageState(thread, index) : null))
@@ -154,7 +162,8 @@ class Popover implements PluginValue {
   private rebuild(model: CardModel, key: string) {
     const doc = this.view.dom.ownerDocument;
     const old = this.input;
-    const hadFocus = old !== null && doc.activeElement === old;
+    // Resolve, Send or Delete pressed from the keyboard goes with the old card, as the box does: the cursor stays in the new one.
+    const hadFocus = this.card !== null && this.card.contains(doc.activeElement) && (doc.activeElement === old || focusFromKeyboard());
     const sameCard = this.card !== null && this.key === key && old !== null;
     const kept = sameCard ? { value: old.value, start: old.selectionStart, end: old.selectionEnd } : null;
 
@@ -179,13 +188,15 @@ class Popover implements PluginValue {
     }
     // A focus still waiting for the card to be placed moves to the new input:
     // the old one is gone, and sending a message must leave the cursor in the box.
-    if (input !== null && ((model.draft && !sameCard) || hadFocus || this.pendingFocus !== null)) this.pendingFocus = input;
+    const wanted = input ?? root.querySelector<HTMLElement>("button");
+    if ((input !== null && model.draft && !sameCard) || hadFocus || this.pendingFocus !== null) this.pendingFocus = wanted;
     this.card = root;
     this.input = input;
     this.key = key;
   }
 
   private remove() {
+    returnFocus(this.view, this.card);
     this.card?.remove();
     this.card = null;
     this.input = null;
