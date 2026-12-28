@@ -5,10 +5,11 @@
  *
  * - A run for several projects has its tokens shared evenly between them, so a day's rows add up to what was used. It is
  *   counted as a run of each.
- * - A project is kept by its id, looked up once as the run starts, so it goes on under one row when its folder is renamed,
+ * - A project is kept by its id, looked up as a run starts or as a box's answer is counted, so it goes on under one row when its folder is renamed,
  *   moved or archived. A folder with no id in it is `UNNUMBERED`.
- * - `part` is `turn` for a bot's own turn, which reads mail and decides, and `helper` for the work it started. Work that
- *   names no project is under the empty name, never guessed.
+ * - `helper` is the work a bot started, and that alone is what a project cost. `turn` is a bot's own turn, which reads mail
+ *   and decides: it is the bot's cost and no project's (Seyi, 2026-12-27), kept under the id of the bot's card whatever
+ *   it names. A helper that names no project is under the empty name, never guessed.
  *
  * It keeps project names, days and counts, and decides nothing: a bot that names the wrong project only miscounts it.
  */
@@ -24,6 +25,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A project's id (`SUPA-12`), and its folder's name. */
 const ID = /^[A-Z][A-Z0-9-]{0,39}-[1-9][0-9]{0,5}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+/** What a bot's own turns are kept under, before the id of its card. */
+export const BOT = "bot:";
 /** Named, but by a folder with no id of the workspace's, or that is not there. */
 export const UNNUMBERED = "?";
 const COUNTS = ["fresh", "cacheWrite", "cacheRead", "output"];
@@ -59,9 +62,9 @@ export const usedFor = (run) => ({ projects: idsOf(run.projects), part: partOf(r
 /** Whether `use` is what one answer used, as `addUse` takes it. */
 export const isUse = (use) => use !== null && typeof use === "object" && Array.isArray(use.projects) && ["turn", "helper"].includes(use.part) && COUNTS.every((name) => Number.isSafeInteger(use[name]) && use[name] >= 0 && use[name] <= MAX_TOKENS);
 
-function add(sql, now, { projects, part }, { runs = 0, answers = 0, microUsd = 0, ...tokens }) {
+function add(sql, now, { projects, part }, bot, { runs = 0, answers = 0, microUsd = 0, ...tokens }) {
   sql.exec(SCHEMA);
-  const named = idsOf(projects);
+  const named = part === "turn" ? (bot === null ? [] : [`${BOT}${bot}`]) : idsOf(projects);
   const shares = named.length === 0 ? [""] : named;
   const share = (value) => (value ?? 0) / shares.length;
   for (const project of shares) {
@@ -72,14 +75,14 @@ function add(sql, now, { projects, part }, { runs = 0, answers = 0, microUsd = 0
   }
 }
 
-/** A run started. */
-export function addRun(sql, run, now) {
-  add(sql, now, usedFor(run), { runs: 1 });
+/** A run of `bot` (its card's id, or null when it isn't known) started. */
+export function addRun(sql, run, now, bot = null) {
+  add(sql, now, usedFor(run), bot, { runs: 1 });
   sql.exec("DELETE FROM ws_project_use WHERE day < ?", spendDay(now - PROJECT_DAYS_KEPT * DAY_MS));
 }
 
-/** One model answer of a run: its tokens, and what they cost at list price. */
-export const addUse = (sql, { projects, part, ...tokens }, microUsd, now) => add(sql, now, { projects, part }, { ...tokens, answers: 1, microUsd });
+/** One model answer of a run of `bot`: its tokens, and what they cost at list price. */
+export const addUse = (sql, { projects, part, ...tokens }, microUsd, now, bot = null) => add(sql, now, { projects, part }, bot, { ...tokens, answers: 1, microUsd });
 
 /** Each day's rows, oldest first. */
 export function projectDays(sql) {
