@@ -14,6 +14,7 @@ register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
 const { BotRunner } = await import("../src/runner.js");
 const { neverReached } = await import("../src/coordinatorPlan.mjs");
 const { errorOf } = await import("../src/ledger.js");
+const { measured, tallyWith } = await import("../src/usage.js");
 const WHO = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" };
 function fake({ start = () => ({ skip: "no key" }), containerStarts = true } = {}) {
   const data = new Map();
@@ -183,4 +184,36 @@ test("after a coordinator that never reached its tools, the next run is an ordin
   assert.equal(neverReached({ startedAt: 1 }, { subtype: "error_no_tools" }), false);
   assert.equal(neverReached(run, { subtype: "error_during_execution" }), false);
   assert.match(errorOf(1, { subtype: "error_no_tools", is_error: true }), /could not reach its tools/);
+});
+
+test("a stopped run is charged for the answers it had, once, and one that wrote its result for that alone", async () => {
+  const tokens = { fresh: 100_000, cacheWrite: 0, cacheRead: 0, output: 10_000 };
+  const spent = async (countId, told) => {
+    const bot = fake();
+    Object.entries({ who: WHO, state: "running", run: { startedAt: Date.now() - 60_000, countId, model: "claude-haiku-5-5", harness: "claude-code", asks: [], unified: true }, queue: [] }).forEach(([key, value]) => bot.data.set(key, value));
+    bot.container.running = true;
+    for (const run of told) await bot.runner.answered({ run, model: "claude-haiku-5-5", tokens });
+    await bot.runner.stop();
+    await bot.runner.alarm();
+    // Late, for a run that has ended: it changes nothing.
+    await bot.runner.answered({ run: "c1", model: "claude-haiku-5-5", tokens });
+    return bot.data.get("ledger");
+  };
+  const none = await spent("c1", []);
+  const one = await spent("c1", ["c1"]);
+  const two = await spent("c1", ["c1", "c1"]);
+  assert.equal(none.spentUsd, 0);
+  assert.ok(one.spentUsd > 0);
+  assert.equal(two.spentUsd, 2 * one.spentUsd);
+  assert.equal(two.tokensOut, 20_000);
+  assert.equal((await spent("c1", ["other"])).spentUsd, 0, "another run's answers are never charged to this one");
+  const usage = { input_tokens: 7 };
+  const tally = tallyWith(null, "c1", { model: "somebody/unlisted", tokens });
+  assert.deepEqual(measured({ countId: "c1" }, { usage }, tally), { usage });
+  assert.deepEqual(measured({ countId: "c1" }, { usageByModel: { "": usage } }, tally), { usageByModel: { "": usage } });
+  assert.deepEqual(measured({ countId: "c2" }, {}, tally), {});
+  assert.deepEqual(measured({}, {}, undefined), {});
+  const both = measured({ countId: "c1" }, {}, tallyWith(tally, "c1", { model: "claude-haiku-5-5-20261001", tokens }));
+  assert.deepEqual(Object.keys(both.usageByModel), ["", "claude-haiku-5-5"], "a coordinator's helpers are priced on their own model");
+  assert.equal(both.usage.output_tokens, 20_000);
 });

@@ -48,7 +48,7 @@ import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
 import { planIn } from "./wakePrompt.js";
-import { accountOf, keepUsage, labelIn, recentDays, runUsage, USAGE_READ_MS, wokenBy } from "./usage.js";
+import { accountOf, keepUsage, labelIn, measured, recentDays, runUsage, tallyWith, USAGE_READ_MS, wokenBy } from "./usage.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
@@ -645,9 +645,10 @@ export class BotRunner extends DurableObject {
       report("keepWorkspace", "skipped", reason);
     }
     if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
-    const spend = runCost(run, result);
+    const took = measured(run, result, await this.read("tally"));
+    const spend = runCost(run, took);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
-    const used = runUsage(run, result);
+    const used = runUsage(run, took);
     // Unread days are left as they are, not written over.
     const days = await this.counted("usageDays");
     const usageDays = days === undefined ? null : keepUsage(days, ledger.day, run, used);
@@ -830,6 +831,11 @@ export class BotRunner extends DurableObject {
   messageHelper(ask) { return messageHelper(this, ask); }
   cancelHelper(ask) { return cancelHelper(this, ask); }
   helperSpend(ask) { return helperSpend(this, ask); }
+
+  /** One answer of the run going now, as its intercept counted it (`answerCount.js`). One for a run that has ended is left out. */
+  async answered({ run, ...answer }) {
+    if ((await this.read("run"))?.countId === run) await this.storage.put("tally", tallyWith(await this.read("tally"), run, answer));
+  }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }

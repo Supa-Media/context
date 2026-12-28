@@ -72,6 +72,27 @@ export function runUsage(run, { usage, usageByModel } = {}) {
   return { ...total, hitRate: hitRate(total), models };
 }
 
+/** A run's answers so far with one more, by model: `tokens` as `tokenSplit` has them (`answerCount.js`). */
+export function tallyWith(tally, run, { model, tokens }) {
+  const models = tally?.run === run ? tally.models : {};
+  // A name that isn't on our list is the run's own model, as `runCost` prices it.
+  const name = modelOf(String(model).replace(/-\d{8}$/, ""))?.id ?? "";
+  const sum = Object.entries(FIELDS).map(([field, key]) => [key, whole(models[name]?.[key]) + whole(tokens[field])]);
+  return { run, models: { ...models, [name]: Object.fromEntries(sum) } };
+}
+
+/**
+ * A run's `result` with the tokens it used: its own, or, for one that wrote none (stopped, out of time, or its container
+ * gone), those its answers were counted at as they passed. Without this it was charged nothing, and the bot's daily limit
+ * never saw it (2026-12-27).
+ */
+export function measured(run, result, tally) {
+  if ([result?.usage, ...Object.values(result?.usageByModel ?? {})].some((each) => used(splitOf(each)))) return result;
+  if (typeof run?.countId !== "string" || tally?.run !== run.countId) return result;
+  const usage = Object.fromEntries(Object.values(FIELDS).map((key) => [key, Object.values(tally.models).reduce((sum, each) => sum + whole(each[key]), 0)]));
+  return { ...result, usage, usageByModel: tally.models };
+}
+
 /** The days no older than `KEPT_DAYS` counting `day` itself: a bot that ran rarely doesn't keep last month. */
 export function recentDays(days, day) {
   if (days === null || typeof days !== "object") return {};

@@ -6,7 +6,8 @@
  *
  * Only Claude Code's answers are read, from the hosts it asks. The box says which helper asks, and for which project, in
  * one header (`threads.mjs` `workHeader`) that never leaves this Worker; the bot could write anything there, and would
- * only miscount itself. The daily limit stays the ledger's: this count is never charged to it.
+ * only miscount itself. The daily limit stays the ledger's: this count is charged to it only for a run that ended with no
+ * result of its own, from the same answers (`usage.js` `measured`).
  */
 
 import { countedBody, tokenSplit } from "../../../packages/shared/src/answerUsage.cjs";
@@ -43,10 +44,10 @@ const dollars = (count, name, usage, billed) => {
 };
 
 /**
- * `response` with its body read as it passes. `tell(report)` answers whether the gateway took it; `later` keeps the Worker
- * alive for it (`ctx.waitUntil`), so the box never waits for a count.
+ * `response` with its body read as it passes. `tell(report)` answers whether the gateway took it, and `keep` hands the bot's
+ * own object its tokens. `later` keeps the Worker alive for both (`ctx.waitUntil`), so the box never waits for a count.
  */
-export function counting(response, { count, header, tell, later, log = () => {}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), id = crypto.randomUUID() }) {
+export function counting(response, { count, header, tell, keep = async () => {}, later, log = () => {}, wait = (ms) => new Promise((done) => setTimeout(done, ms)), id = crypto.randomUUID() }) {
   if (!response.ok || response.body === null) return response;
   const work = workOf(header, count);
   const body = countedBody(response.body, async (name, usage, more) => {
@@ -56,6 +57,7 @@ export function counting(response, { count, header, tell, later, log = () => {},
     const usd = dollars(count, name, usage, more.usd);
     const input = tokens.fresh + tokens.cacheWrite + tokens.cacheRead;
     const fields = { bot, part: work.part, projects: work.named.length, model: count.model, host: COMPANY.test(more.provider ?? "") ? more.provider : null, ...tokens, usd, billed: more.usd !== undefined, hitRate: input === 0 ? null : Math.round((tokens.cacheRead / input) * 1000) / 1000 };
+    later(Promise.resolve(keep({ run: count.run, model: name, tokens })).catch(() => log({ event: "answer_unkept", bot })));
     later((async () => {
       let ok = false;
       for (let tries = 0; !ok && tries <= AGAIN_MS.length; tries += 1) {

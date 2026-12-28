@@ -84,17 +84,18 @@ test("the secret's handler sets its header on its own host and hands redirects b
 });
 
 test("a counted answer passes through the entrypoint and is told to the gateway without holding the box", async (t) => {
-  const told = [], jobs = [];
+  const told = [], jobs = [], kept = [];
   const text = 'event: message_start\ndata: {"message":{"model":"claude-haiku-5-5","usage":{"input_tokens":5,"output_tokens":2}}}\n\n';
   t.mock.method(globalThis, "fetch", async () => new Response(text));
   t.mock.method(console, "log", () => {});
   const count = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", run: "c1", part: "turn", model: "claude-haiku-5-5", price: null };
-  const env = { GATEWAY: { fetch: async (request) => { told.push([new URL(request.url).pathname, await request.json()]); return Response.json({ ok: true }); } } };
+  const env = { GATEWAY: { fetch: async (request) => { told.push([new URL(request.url).pathname, await request.json()]); return Response.json({ ok: true }); } }, BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => ({ answered: async (answer) => { kept.push([name, answer.run, answer.tokens.output]); } }) } };
   const entry = new InjectSecrets({ props: { ...MODEL, count }, waitUntil: (job) => jobs.push(job) }, env);
   const answer = await entry.fetch(new Request("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}", headers: { "x-context-work": "t-2 card-lookup" } }));
   assert.equal(await answer.text(), text);
   await Promise.all(jobs);
   assert.deepEqual([told.length, told[0][0], told[0][1].use.run, told[0][1].use.named, told[0][1].use.output], [1, "/runner/use", "c1:t-2", ["card-lookup"], 2]);
+  assert.deepEqual(kept, [["ws_1:ledger", "c1", 2]], "and to the bot's own object, for the limit of a run that ends with no result");
 });
 
 test("the public gateway health probe can opt out of injected authorization", async () => {
