@@ -32,6 +32,8 @@ import { unwakeable } from "./mailReaders.js";
 import { toolReadNote } from "./read.js";
 import { closing, hashOf, inWorkspace, isConflict, newTicket, oneLine, POSITIONS, postFromSeat, postInProject, runnerOf, seatOf, senderOf, text, textOf, tierUnder, TRIES, wider } from "./seatSubagent.js";
 import { readSheet } from "./sheetRows.js";
+import { canSee } from "../../privacy/engine.js";
+import { getWithLegacyFallback } from "../../storageLayout.js";
 import { toolWriteNote } from "./write.js";
 
 /** How long an awake lead has before a stand-in may answer instead: as long as any bot here has to answer another. */
@@ -84,25 +86,62 @@ async function placeOf(access, project) {
   return place;
 }
 
+/** Loads a sheet for a migration, telling missing from present-but-unreadable: a hidden sheet is an error, never no rows. */
+async function loadForMove(access, path) {
+  const obj = await getWithLegacyFallback(access[0], path);
+  if (obj === null) return { missing: true, sheet: parseSheet(HEADER), rows: [], etag: null };
+  if (!canSee(path, access[1], access[2], access[3])) return { error: `${path} is there but this login cannot read it. Give it the project's access, then try again.` };
+  const sheet = parseSheet(await obj.text());
+  if (sheet.tooLarge || sheet.errors.length) return { error: `${path} does not read back whole, so nothing about this project changed.` };
+  return { sheet, rows: sheet.rows, etag: obj.etag };
+}
+
+/** Combines two copies of one row, keeping every filled cell (a later overturned answer is not lost on a merge). */
+function mergeRow(target, source) {
+  const merged = { ...target };
+  for (const [name, value] of Object.entries(source)) {
+    if ((merged[name] ?? "") === "" && value !== undefined && value !== "") merged[name] = value;
+  }
+  return merged;
+}
+
+function mergeInto(rows, mine) {
+  let changed = false;
+  let added = false;
+  const next = rows.map((row) => ({ ...row }));
+  for (const row of mine) {
+    const id = cellOf(row, "id");
+    const at = next.findIndex((each) => cellOf(each, "id") === id);
+    if (at === -1) {
+      next.push({ ...row });
+      added = true;
+    } else {
+      const merged = mergeRow(next[at], row);
+      if (Object.keys(merged).some((key) => (merged[key] ?? "") !== (next[at][key] ?? ""))) {
+        next[at] = merged;
+        changed = true;
+      }
+    }
+  }
+  return { rows: next, changed, added };
+}
+
 /** Brings a now-shared project's private rows into the organization's sheet, so every project sees the same answer. */
 async function migrateSharedRows(access, place) {
   const ownPath = `${place.folder}/decisions.csv`;
   for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const own = await load(access, ownPath);
+    const own = await loadForMove(access, ownPath);
     if (own.error) return own;
     const mine = own.rows.filter((row) => cellOf(row, "project") === place.folder);
     if (!mine.length) return {};
-    const shared = await load(access, DECISIONS);
+    const shared = await loadForMove(access, DECISIONS);
     if (shared.error) return shared;
-    const have = new Set(shared.rows.map((row) => cellOf(row, "id")));
-    const add = mine.filter((row) => !have.has(cellOf(row, "id")));
-    if (add.length || shared.etag === null) {
-      const next = add.length ? changeRows(shared.sheet, { append: add }) : null;
-      if (next && !next.ok) return { error: `nothing was written: ${next.errors.slice(0, 3).join("; ")}` };
-      const content = serializeSheet(next ? next.sheet : shared.sheet);
+    const merged = mergeInto(shared.rows, mine);
+    if (shared.missing || merged.changed || merged.added) {
+      const next = { ...shared.sheet, rows: merged.rows };
       const saved = await toolWriteNote(...access, {
         path: DECISIONS,
-        content,
+        content: serializeSheet(next),
         ...(shared.etag === null ? {} : { expected_etag: shared.etag }),
         summary: "brought a now-shared project's decisions into the organization sheet",
       }, { askLead: true });
@@ -123,30 +162,27 @@ async function migrateSharedRows(access, place) {
     if (isConflict(removed)) continue;
     return { error: textOf(removed) };
   }
-  return { error: `conflict: ${place.sheet} kept changing while this project's rows were moved out; try again.` };
+  return { error: `conflict: ${ownPath} kept changing while this project's rows were moved out; try again.` };
 }
 
 /** Moves a now-private project's rows from the organization's sheet to its own, so they stay as private as the project.
- *  Copies first, then removes (idempotent on retry); refuses while the project's own sheet is wider than the project. */
+ *  Merges copies by id keeping filled cells first; refuses while the project's own sheet is wider than the project. */
 async function migratePrivateRows(access, place) {
   for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const shared = await load(access, DECISIONS);
+    const shared = await loadForMove(access, DECISIONS);
     if (shared.error) return shared;
     const mine = shared.rows.filter((row) => cellOf(row, "project") === place.folder);
     if (!mine.length) return {};
-    const own = await load(access, place.sheet);
+    const own = await loadForMove(access, place.sheet);
     if (own.error) return own;
     if (own.etag !== null && place.tier.mustMake) return { error: `${place.sheet} is seen by more people than the project. Make it private, then try again.` };
-    const have = new Set(own.rows.map((row) => cellOf(row, "id")));
-    const add = mine.filter((row) => !have.has(cellOf(row, "id")));
-    if (add.length || own.etag === null) {
-      const next = add.length || own.etag === null ? changeRows(own.sheet, add.length ? { append: add } : {}) : null;
-      const content = own.etag === null && !add.length ? serializeSheet(own.sheet) : next?.ok ? serializeSheet(next.sheet) : null;
-      if (content === null) return { error: `nothing was written: ${next?.errors?.slice(0, 3).join("; ") || "could not move the decisions"}` };
-      const visibility = own.etag === null && place.tier.visibility ? { visibility: place.tier.visibility } : {};
+    const merged = mergeInto(own.rows, mine);
+    if (own.missing || merged.changed || merged.added) {
+      const next = { ...own.sheet, rows: merged.rows };
+      const visibility = own.missing && place.tier.visibility ? { visibility: place.tier.visibility } : {};
       const saved = await toolWriteNote(...access, {
         path: place.sheet,
-        content,
+        content: serializeSheet(next),
         ...(own.etag === null ? {} : { expected_etag: own.etag }),
         ...visibility,
         summary: "moved this project's decisions to its private sheet",
@@ -165,7 +201,6 @@ async function migratePrivateRows(access, place) {
       summary: "moved a now-private project's decisions out of the shared sheet",
     }, { askLead: true });
     if (!removed?.isError) {
-      // Its own sheet is now private (or created private while it was absent), so later saves need no make-it-private guard.
       place.tier = {};
       return {};
     }
@@ -187,9 +222,8 @@ async function placeHolding(access, place, find) {
   if (other === place.sheet) return { place, held };
   const alt = await load(access, other);
   if (alt.error) return alt;
-  const rows = alt.rows;
-  if (!find(rows)) return { place, held };
-  return { place: { ...place, sheet: other }, held: { ...alt, rows } };
+  if (!find(alt.rows)) return { place, held };
+  return { place: { ...place, sheet: other }, held: alt };
 }
 
 /** A sheet's rows and the version read, `{rows: []}` where there is none yet, or `{error}`: one that can't be read is never "no answer". */

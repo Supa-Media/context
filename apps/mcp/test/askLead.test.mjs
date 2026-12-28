@@ -16,7 +16,7 @@ import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { DECISIONS, decisionRowsProblem, HEADER, readRun, sameQuestion, writeRun } from "../src/projects/decisionSheet.js";
-import { parseSheet } from "../src/sheets/csv.js";
+import { parseSheet, serializeSheet } from "../src/sheets/csv.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callTool } from "../src/tools/dispatch.js";
 import { readAskLead, toolAskLead } from "../src/tools/notes/askLead.js";
@@ -468,6 +468,31 @@ test("when a project turns private its open question moves out of the organizati
   assert.match(third.text, /^already answered/, third.text);
   assert.equal(w.rows().length, 1, "the shared sheet has the answered row");
   assert.equal(w.rows(OWN).length, 0, "the project sheet no longer duplicates it");
+});
+
+test("a visibility flip merges an overturned copy instead of dropping it, and a hidden own sheet is an error", async () => {
+  const w = world();
+  const brief = briefOf(await w.ask());
+  await w.call({ ...ANSWER, ...brief });
+  w.pin("projects/gate/about.md", "private");
+  w.access[1] = "private";
+  assert.match((await w.ask()).text, /^already answered/);
+  const OWN = "projects/gate/decisions.csv";
+  const own = w.rows(OWN);
+  assert.equal(own.length, 1);
+  w.pin(OWN, "private"); // as the migration's save records it
+  // A copy left in the shared sheet with an overturn (as a stop between copy and delete would leave) must win.
+  const overturned = { ...own[0], overturned: "Ship them separately." };
+  w.put(DECISIONS, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [overturned] }));
+  await w.ask();
+  assert.equal(w.rows(DECISIONS).length, 0);
+  assert.equal(w.rows(OWN)[0].overturned, "Ship them separately.");
+  // Now a team caller cannot read the still-private own sheet: the call says so instead of asking a fresh question.
+  w.access[3].delete("projects/gate/about.md");
+  w.access[1] = "team";
+  const hidden = await w.ask({ question: "Another question?" });
+  assert.equal(hidden.isError, true);
+  assert.match(hidden.text, /cannot read it/);
 });
 
 test("the decisions guard covers custom project roots and case variants", () => {
