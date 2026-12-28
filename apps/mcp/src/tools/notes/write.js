@@ -35,6 +35,7 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { storeNoteImages } from "../../notes/uploadedImages.js";
 import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
@@ -94,7 +95,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       return toolError(`nothing was written: fix the CSV, then save it again. It does not read back whole as a sheet: ${lines}.`);
     }
   }
-  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files");
+  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files"); const capRefusal = botsTotalRefusal(store, [path]); if (capRefusal) return toolError(capRefusal);
   // Tex's memory of the person has a hard size (owner, 2026-10-14), from every writer.
   const tooLong = aboutMeTooLong(path, content);
   if (tooLong) return toolError(tooLong);
