@@ -340,10 +340,34 @@ describe("the page", () => {
     await mount(page(LEADS_CHART, files), store(files).listing("projects"));
     await click(at("projects-focus-place", "Kitchen lead"));
     const row = one("projects-focus-row");
-    expect(row.textContent).toContain("Size S · 25% verified · 10 of 40 estimated min");
-    expect(row.textContent).toContain("Assignee menu-bot");
-    expect(row.textContent).toContain("Owner oven-bot");
-    expect(row.textContent).toContain("Stage · Build");
+    expect(row.getAttribute("aria-label")).toContain("Size S · 25% verified · 10 of 40 estimated min");
+    expect(row.textContent).toContain("25%");
+    expect(row.textContent).toContain("10 / 40 min");
+    if (width === 1440) {
+      expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedLifecycle stageAssigneeOwner");
+      expect(one("project-cell-size").textContent).toBe("S");
+      expect(one("project-cell-name").textContent).not.toContain("25%");
+      expect(one("project-cell-assignee").textContent).toContain("menu-bot");
+      expect(one("project-cell-owner").textContent).toBe("oven-bot");
+    } else expect(all("project-work-head")).toHaveLength(0);
+    expect(row.textContent).toContain("menu-bot");
+    expect(row.textContent).toContain("oven-bot");
+    expect(row.textContent).toContain("Build");
+  });
+
+  test("sorts estimated progress within priority and keeps unknown values last", async () => {
+    const files = [["first", "9","2×XL"], ["second", "75","2×S"], ["third", "","M"]].flatMap(([name,done,size]) => [
+      ["projects/"+name+"/about.md", "---\ntitle: "+name+"\nsize: "+size+"\npriority: p0\nstatus: in progress\nowner: oven-bot\nassignee: menu-bot\n---\n"] as const,
+      ["projects/"+name+"/lifecycle.csv", "id,step,state,estimate_min,link\na,A,done,"+done+",plan.md\nb,B,waiting,"+(100-Number(done))+",\n"] as const,
+    ]);
+    await mount(page(LEADS_CHART, files), store(files).listing("projects"));
+    await click(at("projects-focus-place", "Kitchen lead"));
+    await click(one("table-sort-size"));
+    expect(words("project-cell-size")).toEqual(["M","2×S","2×XL"]);
+    await click(one("table-sort-progress"));
+    expect(words("project-cell-progress")).toEqual(["9%9 / 100 min", "75%75 / 100 min", "Unknown"]);
+    await click(one("table-sort-progress"));
+    expect(words("project-cell-progress")).toEqual(["75%75 / 100 min", "9%9 / 100 min", "Unknown"]);
   });
 
   test("a project parked at its lifecycle's open step is parked, whatever its status says", async () => {

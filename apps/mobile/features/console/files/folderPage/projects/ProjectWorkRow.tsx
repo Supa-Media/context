@@ -1,73 +1,239 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { ListRow, RowFact } from "../../../../design/components/ListRow";
+import { PickedName } from "../../../../design/components/PickedName";
+import { PressRow } from "../../../../design/components/PressRow";
+import { TableHead, columnBox, nextSort, TABLE_ROW, type Column, type Sorted } from "../../../../design/components/Table";
+import { Text } from "../../../../design/components/Text";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { space } from "../../../../design/tokens";
+import { space, pointerType } from "../../../../design/tokens";
+import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 import { assigneeOf } from "../taskProps";
 
-export function workSummary(item: FolderItem) {
-  const { properties: p, projectWork: work } = item;
-  const estimate = String(p.size || p.estimate || "").trim();
-  const size = /^(?:\d+\s*[x×]\s*)?(?:XS|S|M|L|XL|XXL)\b/i.exec(estimate)?.[0];
-  const d = work?.diagnosis;
-  const progress = d && d.percent !== null && d.remaining !== null && d.total
-    ? (d.percent === 0 && d.total > d.remaining ? "<1" : d.percent) + "% verified · " + (d.total - d.remaining) + " of " + d.total + " estimated min"
-    : "Progress unavailable";
-  const effort = (size ? "Size " + size.toUpperCase() : "Size unset") + " · " + progress;
-  const stage = work?.stage || (/^(done|finished|closed|completed)$/i.test(item.status) ? "Finished" : "Unavailable");
-  const assignee = assigneeOf(p);
-  const assigned = assignee ? "Assignee " + assignee : "Not assigned";
-  const owner = "Owner " + (String(p.owner ?? "").trim() || "unset");
-  return { stage: "Stage · " + stage, effort, assigned, owner };
-}
-
-interface Props {
+export interface WorkRow {
   item: FolderItem;
   name: string;
   position?: string;
   face?: ReactNode;
-  columns: boolean;
   status: { tone: StatusTone; words: string } | null;
   picked: boolean;
   onPress: () => void;
 }
+const columns: readonly Column[] = [
+  { label: "Project", sortKey: "name", flex: 2.1 },
+  { label: "Size", sortKey: "size", width: 52, hint: "Declared project size" },
+  {
+    label: "Verified",
+    sortKey: "progress",
+    width: 106,
+    align: "right",
+    hint: "Estimated minutes with evidence of completion divided by total estimated minutes",
+  },
+  { label: "Lifecycle stage", sortKey: "stage", flex: 1.6 },
+  { label: "Assignee", sortKey: "assignee", flex: 1.55 },
+  { label: "Owner", sortKey: "owner", flex: 1.1 },
+];
 
-/** Same data on narrow rows, with the people below the work instead of beside it. */
-export function ProjectWorkRow({ item, name, position, face, columns, status, picked, onPress }: Props) {
-  const { stage, effort, assigned, owner } = workSummary(item);
-  const person = position ? assigned + " · " + position : assigned;
-  const people = (
-    <View style={[styles.people, columns && styles.column]}>
-      {face}
-      <View style={styles.names}>
-        <RowFact wrap>{person}</RowFact>
-        <RowFact wrap>{owner}</RowFact>
-      </View>
-    </View>
-  );
+function summary({ item, name, position, status }: WorkRow) {
+  const { properties: p, projectWork: work } = item;
+  const estimate = String(p.size || p.estimate || "").trim();
+  const size = /^(?:\d+\s*[x×]\s*)?(?:XS|S|M|L|XL|XXL)\b/i.exec(estimate)?.[0]?.toUpperCase();
+  const d = work?.diagnosis;
+  const measured =
+    d && d.percent !== null && d.remaining !== null && d.total ? { part: d.total - d.remaining, total: d.total, percent: d.percent } : null;
+  const percent = measured ? (measured.percent === 0 && measured.part > 0 ? "<1" : measured.percent) + "%" : null;
+  const progress = measured ? percent + " verified · " + measured.part + " of " + measured.total + " estimated min" : "Progress unavailable";
+  const stage = work?.stage || (/^(done|finished|closed|completed)$/i.test(item.status) ? "Finished" : "Unavailable");
+  const assignee = assigneeOf(p);
+  const assigned = assignee ? "Assignee " + assignee : "Not assigned";
+  const owner = String(p.owner ?? "").trim();
+  const label = [
+    name,
+    status?.words,
+    "Stage · " + stage,
+    (size ? "Size " + size : "Size unset") + " · " + progress,
+    position ? assigned + " · " + position : assigned,
+    "Owner " + (owner || "unset"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return { size, measured, percent, stage, assignee, owner, label };
+}
+
+type Cell = ReturnType<typeof summary>;
+const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
+function sortValue(row: WorkRow, s: Cell, key: string) {
+  switch (key) {
+    case "progress":
+      return s.measured ? s.measured.part / s.measured.total : null;
+    case "size":
+      return s.size
+        ? sizes.includes(s.size)
+          ? sizes.indexOf(s.size)
+          : sizes.length * (1 + parseInt(s.size, 10)) + sizes.indexOf(s.size.replace(/^\d+\s*[X×]\s*/, ""))
+        : null;
+    case "stage":
+      return s.stage === "Unavailable" ? null : s.stage;
+    case "assignee":
+      return s.assignee ?? null;
+    case "owner":
+      return s.owner || null;
+    default:
+      return row.name;
+  }
+}
+
+/** Sort inside this priority only. Unknown values stay last in both directions. */
+export function ProjectWorkTable({ rows, wide }: { rows: readonly WorkRow[]; wide: boolean }) {
+  const [sorted, sort] = useState<Sorted | null>(null);
+  const entries = rows.map((row) => ({ row, s: summary(row) }));
+  if (wide && sorted)
+    entries.sort((a, b) => {
+      const left = sortValue(a.row, a.s, sorted.key),
+        right = sortValue(b.row, b.s, sorted.key);
+      if (left === null || right === null) return Number(left === null) - Number(right === null);
+      const delta =
+        typeof left === "number" && typeof right === "number"
+          ? left - right
+          : String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: "base" });
+      return sorted.dir === "asc" ? delta : -delta;
+    });
   return (
-    <ListRow
-      title={name}
-      label={[name, status?.words, stage, effort, person, owner].filter(Boolean).join(", ")}
-      sub={
-        <>
-          <RowFact wrap>{effort}</RowFact>
-          <RowFact wrap>{stage}</RowFact>
-          {status && <StatusWords tone={status.tone} variant="meta">{status.words}</StatusWords>}
-          {!columns && people}
-        </>
-      }
-      side={columns ? people : null}
-      picked={picked}
-      onPress={onPress}
-      testID="projects-focus-row"
-    />
+    <View testID="project-work-table">
+      {wide && (
+        <TableHead
+          plain
+          columns={columns}
+          inset={0}
+          {...(sorted ? { sorted } : {})}
+          onSort={(key) => sort(nextSort(sorted, key))}
+          testID="project-work-head"
+        />
+      )}
+      {entries.map(({ row, s }) => (
+        <ProjectWorkRow key={row.item.path} row={row} s={s} wide={wide} />
+      ))}
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  people: { flexDirection: "row", alignItems: "flex-start", gap: space.x2 },
-  column: { width: 270, maxWidth: "100%" },
-  names: { flexShrink: 1, minWidth: 0, gap: 1 },
-});
+function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean }) {
+  const st = useThemedStyles(styles);
+  const { name, face, position, status, onPress, picked } = row;
+  const minutes = s.measured ? s.measured.part + " / " + s.measured.total + " min" : null;
+  const stage = (
+    <View style={st.words}>
+      {s.stage !== "Unavailable" || !status ? <Text style={st.cell}>{s.stage}</Text> : null}
+      {status && (
+        <StatusWords tone={status.tone} variant="meta">
+          {status.words}
+        </StatusWords>
+      )}
+    </View>
+  );
+  const assignment = (
+    <View style={st.person}>
+      {face}
+      <View style={st.words}>
+        <Text style={st.cell}>{s.assignee || "Not assigned"}</Text>
+        {position && <RowFact wrap>{position}</RowFact>}
+      </View>
+    </View>
+  );
+  const verified = (
+    <View style={st.number}>
+      <Text style={st.value}>{s.percent ?? "Unknown"}</Text>
+      {minutes && <RowFact wrap>{minutes}</RowFact>}
+    </View>
+  );
+  if (!wide)
+    return (
+      <ListRow
+        title={name}
+        picked={picked}
+        onPress={onPress}
+        label={s.label}
+        testID="projects-focus-row"
+        sub={
+          <View style={st.phone}>
+            <View style={st.pair}>
+              <View style={st.half}>
+                <RowFact>Lifecycle stage</RowFact>
+                {stage}
+              </View>
+              <View style={st.small}>
+                <RowFact>Size</RowFact>
+                <Text style={st.cell}>{s.size ?? "Unset"}</Text>
+              </View>
+              <View style={st.number}>
+                <RowFact>Verified</RowFact>
+                {verified}
+              </View>
+            </View>
+            <View style={st.pair}>
+              <View style={st.half}>
+                <RowFact>Assignee</RowFact>
+                {assignment}
+              </View>
+              <View style={st.half}>
+                <RowFact>Owner</RowFact>
+                <Text style={st.cell}>{s.owner || "Unset"}</Text>
+              </View>
+            </View>
+          </View>
+        }
+      />
+    );
+  const cells = [
+    <PickedName on={picked} seed={row.item.path}>
+      <Text style={st.title}>{name}</Text>
+    </PickedName>,
+    <Text style={st.cell}>{s.size ?? "Unset"}</Text>,
+    verified,
+    stage,
+    assignment,
+    <Text style={st.cell}>{s.owner || "Unset"}</Text>,
+  ];
+  return (
+    <PressRow
+      accessibilityLabel={s.label}
+      onPress={onPress}
+      selected={picked}
+      ariaCurrent={picked}
+      style={st.row}
+      hoverStyle={st.hover}
+      testID="projects-focus-row"
+    >
+      {columns.map((column, i) => (
+        <View key={column.label} style={columnBox(column)} testID={"project-cell-" + column.sortKey}>
+          {cells[i]}
+        </View>
+      ))}
+    </PressRow>
+  );
+}
+
+const styles = (c: Colors) =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.x4,
+      minHeight: TABLE_ROW,
+      paddingVertical: space.x2,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: c.line,
+    },
+    title: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text },
+    hover: { backgroundColor: c.chipFill },
+    cell: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text2, flexShrink: 1 },
+    value: { fontSize: pointerType.ui, color: c.text, fontVariant: ["tabular-nums"], fontWeight: "600" },
+    words: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
+    number: { alignItems: "flex-end", width: 106 },
+    person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
+    phone: { gap: space.x2, paddingTop: space.x1 },
+    pair: { flexDirection: "row", gap: space.x3, alignItems: "flex-start" },
+    half: { flex: 1, minWidth: 0 },
+    small: { width: 46 },
+  });

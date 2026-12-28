@@ -10,7 +10,7 @@
  * - Parked and finished projects are counted apart, at the foot, and shown there when asked for.
  */
 
-import { ProjectWorkRow } from "./ProjectWorkRow";
+import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
@@ -58,11 +58,7 @@ export function FocusPage(props: FocusPageProps) {
   const [otherAt, setOtherAt] = useState<string | null>(null);
   const other = otherAt === where && here !== undefined && here.own.length > 0;
   const rows = (items: readonly FolderItem[], saysWho: boolean) => (
-    <ListGroup>
-      {items.map((item) => (
-        <ProjectRow key={item.path} item={item} saysWho={saysWho} columns={columns} {...props} />
-      ))}
-    </ListGroup>
+    <ProjectWorkTable wide={columns} rows={items.map(item => workRow(props, item, saysWho))} />
   );
   /** On a position's own page every row is that position's. */
   const saysWho = !(focus.view === "leads" && focus.trail.length > 1 && here?.inside.length === 0);
@@ -167,23 +163,16 @@ function saidOf(item: FolderItem): { tone: StatusTone; words: string } | null {
   return word === "blocked" || word === "stalled" ? { tone: "blocked", words: healthOf({ ...item, status: "stalled" }, 0).label } : null;
 }
 
-function ProjectRow({ item, saysWho, columns, focus, compact, openPath, onOpen, faceOf }: FocusPageProps & { item: FolderItem; saysWho: boolean; columns: boolean }) {
+function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, item: FolderItem, saysWho: boolean): WorkRow {
   const assignee = assigneeOf(item.properties);
   const seat = assignee === undefined ? null : focus.seatOf(assignee);
   const face = seat !== null ? <HolderFace holder={focus.holderOf(seat)} size={ROW_WHO} /> :
     assignee ? <OwnerFace face={faceOf(assignee)} size={ROW_WHO} /> : null;
-  return (
-    <ProjectWorkRow
-      item={item}
-      name={projectName(item)}
-      face={face}
-      {...(saysWho && seat !== null ? { position: focus.titleOf(seat) } : {})}
-      columns={columns}
-      status={saidOf(item)}
-      picked={!compact && openPath === item.path}
-      onPress={() => onOpen(item)}
-    />
-  );
+  return {
+    item, name: projectName(item), face,
+    ...(saysWho && seat !== null ? { position: focus.titleOf(seat) } : {}),
+    status: saidOf(item), picked: !compact && openPath === item.path, onPress: () => onOpen(item),
+  };
 }
 
 const makeStyles = (colors: Colors) =>
