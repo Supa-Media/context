@@ -480,6 +480,7 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
   before(async () => {
     world = await createEgressWorld();
     await world.controlPlane.addGrant({
+      flags: ["mcp.readonly-execute"],
       accessToken: TOKEN_READ_ONLY,
       workspaceId: "ws_egress",
       role: "owner",
@@ -612,12 +613,78 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
 
   test("tools/list offers a writing connection the six v2 tools and send_to_human", async () => {
     const { body } = await request(world.env, TOKEN_MCP, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
-    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
+    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["execute", "fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
   });
 
   test("tools/list offers a read-only connection orient, search and fetch, and nothing that writes", async () => {
     const { body } = await request(world.env, TOKEN_READ_ONLY, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
+    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["execute", "fetch", "orient", "search"]);
+  });
+
+  test("execute runs read-only tools through the session and cannot reach a write", async () => {
+    const seed = await tool(TOKEN_MCP, "write", { path: "1-projects/exec-seed.md", content: "EXEC-SEED\n" });
+    assert.equal(seed.isError, undefined, textOf(seed));
+    const found = await tool(TOKEN_MCP, "execute", {
+      code: 'const text = await tools.read_note({ path: "1-projects/exec-seed.md" }); return text.includes("EXEC-SEED") ? "found" : "missing";',
+    });
+    assert.equal(found.isError, undefined, textOf(found));
+    assert.equal(textOf(found), "found");
+    const both = await tool(TOKEN_MCP, "execute", {
+      code: 'const hits = await tools.search({ query: "EXEC-SEED" }); const note = await tools.fetch({ id: "1-projects/exec-seed.md" }); return [hits.includes("exec-seed"), note.includes("EXEC-SEED")];',
+    });
+    assert.equal(both.isError, undefined, textOf(both));
+    assert.equal(textOf(both), "[true,true]");
+    const denied = await tool(TOKEN_MCP, "execute", { code: 'return await tools.write({ path: "notes/x.md", content: "x" });' });
+    assert.equal(denied.isError, true);
+    assert.match(textOf(denied), /write/);
+  });
+
+  test("execute refuses stateful orient and mail arguments inside the script", async () => {
+    const seed = await tool(TOKEN_MCP, "write", { path: "1-projects/exec-mail.md", content: "hello\n" });
+    assert.equal(seed.isError, undefined, textOf(seed));
+    const mail = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.read_note({ path: "1-projects/exec-mail.md", mail: true });',
+    });
+    assert.equal(mail.isError, true);
+    assert.match(textOf(mail), /read-only calls: read_note with mail/);
+    const fetchMail = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.fetch({ id: "1-projects/exec-mail.md", args: { mail: true } });',
+    });
+    assert.equal(fetchMail.isError, true);
+    assert.match(textOf(fetchMail), /read-only calls: read_note with mail/);
+    const check = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.orient({ for: "Closer", check: true, wait: 5 });',
+    });
+    assert.equal(check.isError, true);
+    assert.match(textOf(check), /read-only calls: orient/);
+    const render = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.fetch({ id: "map:", args: { render: true } });',
+    });
+    assert.equal(render.isError, true);
+    assert.match(textOf(render), /read-only calls without stored read markers: render_page/);
+    const texts = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.search({ query: "hello", args: { texts: true } });',
+    });
+    assert.equal(texts.isError, true);
+    assert.match(textOf(texts), /read-only calls without stored read markers: search_texts/);
+  });
+
+  test("with the execute flag off, tools/list omits execute and a call is refused", async () => {
+    const token = `cat_v2_no_execute_${"0".repeat(20)}`;
+    await world.controlPlane.addGrant({
+      accessToken: token,
+      workspaceId: "ws_egress",
+      role: "owner",
+      scopes: ["context:read"],
+      clientId: "mcp_client_no_execute",
+      clientName: "No execute",
+      userId: "user_egress",
+    });
+    const { body } = await request(world.env, token, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
     assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "orient", "search"]);
+    const refused = await call(world.env, token, "execute", { code: 'return "x";' });
+    assert.equal(refused.isError, true);
+    assert.match(textOf(refused), /turned off/);
   });
 });
 

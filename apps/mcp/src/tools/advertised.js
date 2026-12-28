@@ -18,6 +18,8 @@ import { editsPinnedContext } from "../context/identity.js";
 import { machineRunRefuses } from "./machineRun.js";
 import { validateArguments } from "../toolArguments.js";
 import { toolsOfShapeBy } from "../../../../packages/shared/src/texContract/toolShapes.cjs";
+import { flagOn } from "../flags.js";
+import { EXECUTE_FLAG } from "./execute/tool.js";
 import { coercedBySchema } from "../../../../packages/shared/src/texShared/argumentCoercion.cjs";
 
 /** The same check, for Tex's actions held to their own schemas (`Supa-Media/tex:tex/gateway/agent/actionArgs.js`), through this seam. */
@@ -72,14 +74,14 @@ export const TOOL_NAME_ALIASES = new Map([["archive_chat", "save_context"]]);
 export const UNLISTED_TOOLS = new Set(["create_form", "search_texts", "list_texts", "read_texts", "read_google_chat", "render_page", "move_folders", "project_authority"]);
 
 /**
- * The six tools an MCP client is offered since v2 (decided 2026-10-16,
+ * The v2 tools an MCP client is offered since 2026-10-16 (plus read-only `execute`,
  * docs/decisions/gateway-protocol/six-tools.md). Every other tool is still
  * defined, still validated and still answered by name, for a client holding
  * a copy of the list from before; it is simply no longer offered. The texting
  * assistant's guards are written against the full list (`shape: "v1"`), and
  * it is shown the six over whatever those guards leave (`agent/sixTools.js`).
  */
-export const V2_TOOLS = new Set(["orient", "search", "fetch", "write", "manage", "send", "send_to_human", "tex_dev"]);
+export const V2_TOOLS = new Set(["orient", "search", "fetch", "write", "manage", "send", "send_to_human", "tex_dev", "execute"]);
 
 /** The v2-only names, which the full (v1) list does not show. */
 export const V2_ONLY_TOOLS = new Set(["write", "manage", "send", "send_to_human"]);
@@ -187,6 +189,8 @@ export async function toolsForSession(session, store, { shape = "v2", disabled =
   const off = disabled instanceof Set ? disabled : await disabledToolNames(store);
   const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name))).filter(
     (tool) => tool.name !== "project_authority" || store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on",
+  ).filter(
+    (tool) => tool.name !== "execute" || flagOn(session, EXECUTE_FLAG),
   ).filter(
     (tool) => !STAFF_ONLY_TOOLS.has(tool.name) || editsPinnedContext(session),
   );

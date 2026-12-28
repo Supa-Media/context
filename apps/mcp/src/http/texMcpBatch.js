@@ -129,7 +129,7 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
       const homeOnly = await mcp.step("home_only", () => texMcpHomeOnlyRefusal(entry.params, store, session, { legacy: entry.legacy }));
       if (homeOnly !== null) return { result: homeOnly };
       if (turn?.refused) return { result: turn.refused };
-      const result = await mcp.step("answer", () => tools.call(entry.params, store, session, entry.legacy ? { legacy: true } : undefined));
+      const result = await mcp.step("answer", () => tools.call(entry.params, store, session, { ...(entry.legacy ? { legacy: true } : {}), door: { meta: meta ?? null } }));
       const marks = activityHintOf(result)?.created === true ? { created: true } : {};
       const preview = await previewMarkFor(entry.params, result, session, { env: workerEnv, contexts: store.contexts });
       if (preview !== null) marks.preview = preview;

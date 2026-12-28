@@ -130,7 +130,7 @@ export async function runToolArgumentRoutingChecks(check, harness) {
     check that fails if somebody moves the validator above the gate.
   */
   const readOnly = `cat_args_readonly_${"0".repeat(23)}`;
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: readOnly,
     workspaceId: WORKSPACE_MINE,
     role: "owner",

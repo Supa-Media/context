@@ -125,7 +125,7 @@ before(async () => {
   pinned.set(SETUP_PATH, { body: SETUP, etag: "s0" });
   const scopes = ["context:read", "context:write", "context:private"];
   const editor = [{ workspaceId: "ws_cread_pinned", role: "editor" }];
-  await controlPlane.addGrant({ workspaceId: "ws_cread_mine", role: "owner", userId: "user_cread", accessToken: CONSOLE_TOKEN, scopes, clientId: "context_console", alsoMemberOf: editor });
+  await controlPlane.addGrant({ workspaceId: "ws_cread_mine", role: "owner", userId: "user_cread", accessToken: CONSOLE_TOKEN, scopes, clientId: "context_console", alsoMemberOf: editor, flags: ["mcp.readonly-execute"] });
   await controlPlane.addGrant({ workspaceId: "ws_cread_mine", role: "owner", userId: "user_cread", accessToken: TEXTS_TOKEN, scopes, clientId: "context_texts", alsoMemberOf: editor });
 });
 after(() => {
@@ -172,6 +172,19 @@ test("a write addressed to @context-lc, where the person is an editor, is refuse
   }
   assert.equal(pinned.get(PLANTED), undefined, "nothing was planted in the pinned workspace");
   assert.equal(pinned.get(SETUP_PATH)?.body, SETUP);
+});
+
+test("the console grant's orient keeps legacy tool wording and does not receive the MCP seven-tool line", async () => {
+  const result = await call(CONSOLE_TOKEN, "orient", {});
+  assert.equal(result.isError, undefined, words(result));
+  assert.ok(!words(result).includes("Seven tools:"));
+  assert.ok(!words(result).includes("write with action"));
+});
+
+test("execute cannot bypass the console read-only door through a read id that translates to a write", async () => {
+  const result = await call(CONSOLE_TOKEN, "execute", { code: 'return await tools.fetch({ id: "chat:" });' });
+  assert.equal(result.isError, true, words(result));
+  assert.match(words(result), /only reads through Tex's door/);
 });
 
 test("the same person's texting grant still writes: the rule is the console's, not the door's for everyone", async () => {

@@ -924,3 +924,5 @@ test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
+test/execute.test.mjs
+test/executeInner.test.mjs

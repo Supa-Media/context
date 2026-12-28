@@ -43,7 +43,9 @@ assert.deepEqual(chatgptCoverage().filter(r => r.exclusion).map(r => r.capabilit
 const documented = JSON.parse(readFileSync(new URL("../../../docs/connectors/chatgpt-capabilities.json", import.meta.url), "utf8"));
 assert.deepEqual(documented.capabilities, chatgptCoverage());
 assert.deepEqual(documented.tool_names, chatgptOperations().map(op => op.name));
-for (const original of toolDefinitions().filter(t => t.annotations.readOnlyHint)) {
+// `execute` is an MCP-only Code Mode tool for SUPA-501; it is not added to ChatGPT's frozen connector contract.
+const MCP_ONLY_READ_TOOLS = new Set(["execute"]);
+for (const original of toolDefinitions().filter(t => t.annotations.readOnlyHint && !MCP_ONLY_READ_TOOLS.has(t.name))) {
   assert.ok(chatgptOperations().some(op => op.name === original.name || op.target === original.name), `Unaccounted read capability: ${original.name}`);
 }
 const definitions = await chatgptTools({ scope: "private", scopes: ["context:read", "context:write", "context:private"], contexts: [] });
@@ -102,7 +104,7 @@ assert.deepEqual([...allTools, ...listed].flatMap(t => staleNames(t).map(name =>
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
 assert.equal((await rpc("tools/list", {}, "priv-token", "/mcp/chatgpt")).tools.length, 10, "Claude's frozen contract changed");
-assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
+assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["execute", "fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
 /*
   NOR AN OPTION THE TOOL DOES NOT TAKE, NOR A TOOL THIS CONNECTION IS NOT OFFERED.
 
@@ -524,7 +526,7 @@ assert.deepEqual(staleNames(text(orientation)), [], "orient");
 assert.ok(!orientation.isError, text(orientation));
 assert.match(text(orientation), /Workspaces|Folders/);
 assert.match(text(orientation), /orient_mark:/);
-assert.ok(!text(orientation).includes("Six tools:"));
+assert.ok(!text(orientation).includes("Seven tools:"));
 const manual = text(await call("orient", { about: "tools" }));
 assert.match(manual, /save_context/);
 assert.ok(!manual.includes("### send\n"));

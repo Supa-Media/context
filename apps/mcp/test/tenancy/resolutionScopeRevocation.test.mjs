@@ -268,7 +268,7 @@ export async function runTenancyResolutionChecks(check, harness) {
   const readOnlyV2 = (await rpc(env, TOKEN_A_READONLY, "tools/list")).body.result.tools.map((tool) => tool.name).sort();
   check(
     "a read-only grant is offered orient, search and fetch, and no v2 tool that writes",
-    JSON.stringify(readOnlyV2) === JSON.stringify(["fetch", "orient", "search"])
+    JSON.stringify(readOnlyV2) === JSON.stringify(["execute", "fetch", "orient", "search"])
   );
   const fullTools = await fullToolList(env, TOKEN_A);
   check("a full grant is shown every tool", fullTools.length > readOnlyTools.length);

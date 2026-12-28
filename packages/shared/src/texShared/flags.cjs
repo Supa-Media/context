@@ -248,6 +248,13 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "mcp.readonly-execute": {
+    label: "Read-only execute",
+    description: "One short confined script can call read-only Context tools (orient, search, fetch, read_note, read_notes) in a single step. Off: only the individual tools are offered.",
+    added: "2026-12-28",
+    expires: "2027-01-04",
+    defaultOn: true,
+  },
   "mcp.waiting-prefetch": {
     label: "Waiting count asked beside a read",
     description: "A bot's read-only call (fetch, search) asks how much mail waits for it while the call runs, instead of after the answer is in.",
@@ -277,8 +284,6 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // On by default and guarded, so it can be turned off if needed (SUPA-486).
-  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
 });
 
 /**

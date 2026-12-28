@@ -31,7 +31,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   // argument in this file would be answered by the routing refusal and the
   // schema would never be asked.
   controlPlane.addWorkspace(WORKSPACE_SHARED, "shared", s3Binding("args-shared", "CC"));
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: TOKEN_OWNER,
     workspaceId: WORKSPACE_MINE,
     role: "owner",
@@ -44,7 +44,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   // A `member` holds no write anywhere, and the unknown-tool path treats an
   // unrecognised name as writing, so a member would be refused for its scope
   // before the masking question could be asked at all.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: TOKEN_TEAM,
     workspaceId: WORKSPACE_MINE,
     role: "editor",
