@@ -3,10 +3,9 @@
  */
 
 /**
- * The refused-report notice behind its off switch (SUPA-424): the real queue
- * and the real notice, two made-up reports, a stubbed transport. Off must leave
- * the older path working: a refused report is deleted, the one behind it still
- * goes, and nothing is shown.
+ * The refused-report notice (SUPA-424): the real queue and the real notice,
+ * two made-up reports, a stubbed transport. A refused report is deleted, the
+ * one behind it still goes, and the writer is told.
  */
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
@@ -37,22 +36,12 @@ jest.mock("../features/feedback/transport", () => ({
   },
 }));
 
-let mockOn = true;
-const mockAsked: string[] = [];
-jest.mock("../features/flags/useFlag", () => ({
-  useFlagOrDefaultWhereConnected: (id: string) => {
-    mockAsked.push(id);
-    return mockOn;
-  },
-}));
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const { RefusedNotice } =
   require("../features/feedback/RefusedNotice") as typeof import("../features/feedback/RefusedNotice");
 const queue = require("../features/feedback/queue") as typeof import("../features/feedback/queue");
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
-const { FLAGS } = require("@context/shared/src/flags.cjs") as typeof import("@context/shared/src/flags.cjs");
 
 let unmount = () => {};
 
@@ -61,7 +50,6 @@ beforeEach(async () => {
   await queue.forgetQueue();
   await queue.clearRefusedNotice();
   mockTried.length = 0;
-  mockAsked.length = 0;
 });
 afterEach(() => {
   unmount();
@@ -92,26 +80,18 @@ async function drainWithARefusal() {
   return () => document.body.querySelector('[data-testid="feedback-refused"]');
 }
 
-describe("the refused-report notice's off switch", () => {
-  test("is on by default", () => {
-    expect(FLAGS["app.feedback-refused-notice"]?.defaultOn).toBe(true);
-  });
-
-  test("on: the writer is told", async () => {
-    mockOn = true;
+describe("the refused-report notice", () => {
+  test("tells the writer when a waiting report was refused", async () => {
     const notice = await drainWithARefusal();
-    expect(mockAsked).toContain("app.feedback-refused-notice");
     expect(notice()).not.toBeNull();
   });
 
-  test("off: the refused report is deleted, the next one still goes, and nothing is shown", async () => {
-    mockOn = false;
-    const notice = await drainWithARefusal();
+  test("deletes the refused report and still sends the one behind it", async () => {
+    await drainWithARefusal();
     await act(async () => {
       await queue.drainQueue();
     });
     expect(mockTried).toEqual(["refused", "taken"]);
     expect(await queue.queuedCount()).toBe(0);
-    expect(notice()).toBeNull();
   });
 });

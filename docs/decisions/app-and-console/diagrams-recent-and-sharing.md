@@ -62,7 +62,10 @@ its own clicks, so without `pointer-events: none` on it there would be no
 pointer route back to the source at all — you could look at the diagram and
 never reach the markup that draws it, which is the "block editor with extra
 steps" failure that file exists to avoid. The preview has nothing to interact
-with anyway: no scripts, and a link in a bare-sandbox frame cannot navigate.
+with anyway: no scripts, and nothing a link in it could usefully open. The
+keyboard is kept out too (`tabindex="-1"`, 2026-12-25): a link's `#` resolves
+against the app's own address, so Enter on one drew the app where the picture
+was. `e2e/webkit/stillKeyboard.spec.ts` tabs past it in both engines.
 
 **The frame's height is a number, and that is an honest gap.** Sizing an iframe
 to its content means script inside it reporting a height out, and script inside

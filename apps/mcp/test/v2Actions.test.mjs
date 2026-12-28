@@ -193,6 +193,7 @@ const MANAGE = [
   ["fill_dates", "fill_dates", { after: "a.md" }],
   ["project_ids", "project_ids", { dry_run: true }],
   ["mail_archive", "mail_archive", { dry_run: true, prefixes: ["areas/devops/mail/"] }],
+  ["convert_pages", "convert_pages", { dry_run: true, paths: ["plans/dinner.page.md"] }],
   ["asks", "asks", { op: "list", for: "@nora" }],
   ["mail_pins", "mail_pins", { op: "pin", chat: "pos-4" }],
   ["data_sync", "data_sync", { op: "status", about: "data/status/about.md" }],

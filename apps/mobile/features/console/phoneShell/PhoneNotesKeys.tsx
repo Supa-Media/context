@@ -4,6 +4,7 @@ import { Menu } from "../../design/components/Menu";
 import { useMenuAnchor } from "../../design/components/menuAnchor";
 import type { Anchor } from "../../design/components/popoverPlacement";
 import { connectionLine, queueLine, type SyncFacts } from "../../offline/copy";
+import { COULDNT_CHECK, olderCount } from "../files/olderEdits/words";
 import { archiveFolderNow } from "../files/jobIcons/jobFoldersNow";
 import type { MenuItem } from "../files/menuItem";
 import type { ConsoleData } from "../types";
@@ -20,7 +21,13 @@ const SORTS: Record<NotesSort, string> = { edited: "Last edited", name: "Name" }
 /** Whether what was written here has been saved, in a word or three. */
 export function syncWords(sync: SyncFacts | undefined): string {
   if (sync === undefined) return "Synced";
-  return queueLine(sync)?.text ?? connectionLine(sync)?.text ?? "Synced";
+  const queue = queueLine(sync)?.text;
+  const connection = connectionLine(sync)?.text;
+  if (queue !== undefined) return queue;
+  if (connection !== undefined) return connection;
+  if (sync.olderUnchecked === true) return COULDNT_CHECK;
+  const older = sync.older ?? 0;
+  return older > 0 ? olderCount(older) : "Synced";
 }
 
 /** What the three dots beside Search offer over Notes: what can be begun, then what can be done with the list. */

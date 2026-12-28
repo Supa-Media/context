@@ -27,7 +27,7 @@ function storeAs(role) {
 const textOf = (result) => result.content.map((part) => part.text).join("\n");
 
 test("an editor cannot write, move or archive the bots folder's about.md; path variants are normalized first", async () => {
-  for (const path of ["bots/about.md", "/bots/about.md", "bots//about.md", "bots/about.md/"]) {
+  for (const path of ["bots/about.md", "/bots/about.md", "bots//about.md", "bots/about.md/", " /bots/about.md", "\t/bots//about.md "]) {
     const store = storeAs("editor");
     const result = await toolWriteNote(store, "team", FOLDERS, new PrivacyOverrides(), { path, content: "---\ndaily_total: 100\n---\n" });
     assert.equal(result.isError, true, path);

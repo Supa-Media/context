@@ -93,8 +93,8 @@ function countUse({ sql, facts }, bot, { use: said, microUsd }, now) {
     if (!isUse(use)) throw new TypeError("not a use");
     const usd = use.microUsd ?? microUsd;
     if (!isMicroUsd(usd) || (use.run !== undefined && !(typeof use.run === "string" && KEY.test(`run:${use.run}`)))) throw new TypeError("not a use");
-    if (use.run !== undefined && firstTime(sql, bot, `run:${use.run}`, now)) addRun(sql, { kind: use.part, projects: use.projects }, now);
-    addUse(sql, use, usd, now);
+    if (use.run !== undefined && firstTime(sql, bot, `run:${use.run}`, now)) addRun(sql, { kind: use.part, projects: use.projects }, now, bot);
+    addUse(sql, use, usd, now, bot);
   } catch (error) {
     console.log(JSON.stringify({ event: "project_use_uncounted", reason: String(error?.name ?? "Error") }));
   }

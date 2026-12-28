@@ -3,8 +3,6 @@
  * copy over, archive, trash, delete or restore it: an editor can save any other note, but not lift the owner's limit.
  */
 
-import { normalizePath } from "../fileOps/paths";
-
 const BOTS_FOLDER = "bots";
 const BOTS_TOTAL = "bots/about.md";
 
@@ -12,7 +10,8 @@ const BOTS_TOTAL = "bots/about.md";
 export function touchesBotsTotal(paths: readonly (string | null | undefined)[]): boolean {
   return paths.some((path) => {
     if (typeof path !== "string") return false;
-    const clean = normalizePath(path);
+    // Trim BEFORE stripping slashes: the file ops trim again later, so " /bots/about.md" must not slip past.
+    const clean = path.trim().replace(/^\/+/, "").replace(/\/{2,}/g, "/").replace(/\/+$/, "").trim();
     return clean === BOTS_TOTAL || clean === BOTS_FOLDER;
   });
 }

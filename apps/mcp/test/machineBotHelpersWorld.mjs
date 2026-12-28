@@ -42,7 +42,7 @@ export async function setup({ notes = {}, mac = { bots: "mine" }, kim = {}, fact
         fetch: async (request) => {
           ops.push(opOf(request));
           if (given !== null && opOf(request) === "ws.machine.given") return Response.json(given);
-          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets, sql, facts: objectFacts, rows: { home: () => "object" }, texGiven: { turnStart: (...said) => noted.push(said) } }, opOf(request), JSON.parse(await request.text()));
+          return await serveMachineCall({ machines: w.machines, machineSockets: w.sockets, sql, facts: objectFacts, rows: { home: () => "object", byPath: (path) => ({ noteId: `id of ${path}` }) }, areaRoutines: { bots: { cardOfMail: (mail) => (mail === "" ? null : { path: `bots/${mail}/about.md` }) } }, texGiven: { turnStart: (...said) => noted.push(said) } }, opOf(request), JSON.parse(await request.text()));
         },
       }),
     },

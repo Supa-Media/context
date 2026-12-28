@@ -6,7 +6,7 @@ import { fixture } from "./fixtures.helpers";
 describe("only an owner changes the bots folder's daily total", { timeout: 60_000 }, () => {
   test("an editor cannot write bots/about.md through equivalent paths; an owner can", async () => {
     const f = await fixture();
-    for (const path of ["bots/about.md", "/bots/about.md", "bots//about.md", "bots/about.md/"]) {
+    for (const path of ["bots/about.md", "/bots/about.md", "bots//about.md", "bots/about.md/", " /bots/about.md"]) {
       const error = await captureError(() =>
         asUser(f.t, f.editor).action(api.functions.files.writeNote, {
           workspaceId: f.workspaceId,

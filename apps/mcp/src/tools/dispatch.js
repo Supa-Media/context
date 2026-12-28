@@ -36,6 +36,7 @@ import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
 import { toolMailArchive } from "./mailArchive.js";
+import { toolConvertPages } from "./convertPages.js";
 import { toolAsks } from "./asks.js";
 import { toolMailPins } from "./mailPins.js";
 import { toolDataSync } from "./dataSync.js";
@@ -114,6 +115,7 @@ import { ORIENT_BATCHED_READS_FLAG } from "./notes/personSeat.js";
 import { CHECK_SWEEP_BEHIND_FLAG } from "../orient/lifecycleSweep.js";
 import { flagOn } from "../flags.js";
 import { WorkspaceBusy } from "../store/objectLookup.js";
+import { withOriginalsTold } from "../notes/originalsTold.js";
 import { reportOpenedNote } from "../search/quality.js";
 import { firstPersonQuery } from "../search/fuse.js";
 import { countAiRead } from "../search/opens.js";
@@ -194,7 +196,8 @@ export async function callTool(name, args, store, scope, options = {}) {
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
-    const result = await runTool(name, args, oriented, scope, options);
+    // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
+    const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
@@ -487,6 +490,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolProjectAuthority(options.session, store, args);
     case "project_ids":
       return toolProjectIds(store, scope, args, rules, overrides);
+    case "convert_pages":
+      return toolConvertPages(store, scope, rules, overrides, args);
     case "mail_archive":
       return toolMailArchive(store, scope, rules, overrides, args);
     case "asks":

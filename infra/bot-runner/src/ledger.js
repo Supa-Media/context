@@ -8,6 +8,7 @@ import { codexFailureWords } from "../../../packages/shared/src/botRunErrors.cjs
  */
 
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { OPENROUTER_PRICE } from "./openRouter.js";
 import { workspaceOf } from "./workspace.js";
 
 const { costOf, modelOf, spendDay, batchMinutesOf, DEFAULT_BATCH_MINUTES } = botRunner;
@@ -167,9 +168,13 @@ export function usageCost(model, usage, price = null) {
 }
 
 const PRICES = ["inPerM", "outPerM", "cachePerM", "cacheWritePerM"];
-/** A run's own prices per million tokens, as the gateway read them from OpenRouter, or null for a run on our list's. */
+/**
+ * A run's own prices per million tokens, or null for a run on our list's: those the gateway read from OpenRouter, or, for a
+ * DeepSeek card whose key is OpenRouter's as it starts, those of the companies it is sent to (`openRouter.js`).
+ */
 export function priceIn(run) {
-  const price = run?.price;
+  const routed = Array.isArray(run?.secrets) && run.secrets.some((secret) => secret?.openRouter === true);
+  const price = run?.price ?? (routed ? OPENROUTER_PRICE : null);
   if (price === null || typeof price !== "object" || !PRICES.every((name) => Number.isFinite(price[name]) && price[name] >= 0)) return null;
   return Object.fromEntries(PRICES.map((name) => [name, price[name]]));
 }

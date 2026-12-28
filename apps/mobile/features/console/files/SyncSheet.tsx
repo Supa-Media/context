@@ -15,6 +15,8 @@ import { describeSyncMark, type OpRow as QueuedOp, type PendingMarks } from "./p
 import { compactSync, syncSheetSections, type StatusSegment, type SyncSheetSection } from "./status";
 import { SyncMarkDot, withSyncMark } from "./SyncMarkDot";
 import { mirrorSheetSection } from "../../offline/mirrorCopy";
+import { OlderEditLost, OlderEditRows } from "./olderEdits/OlderEditRows";
+import type { OlderEditsView } from "./olderEdits/useOlderEditsState";
 import { DownloadsSection, useDownloadRows } from "./Downloads";
 
 /**
@@ -94,6 +96,7 @@ export function SyncSheet({
   save,
   contexts,
   pending,
+  older,
   onOpen,
   onAnswer,
   onDismiss,
@@ -103,6 +106,7 @@ export function SyncSheet({
   /** Every workspace, for the Downloads block. */
   contexts?: readonly { id: string; slug: string }[];
   pending: PendingMarks;
+  older?: OlderEditsView;
   onOpen: (path: string) => void;
   /** A person's answer to a parked op — `FileBrowser.answerOp`. */
   onAnswer?: (id: string, answer: "override" | "retry" | "discard") => void;
@@ -116,6 +120,7 @@ export function SyncSheet({
     and never on its own a reason for the pill that opens this sheet.
   */
   const downloads = useDownloadRows(contexts);
+  const lost = older?.lost === true;
   const sections = [
     ...syncSheetSections(sync, pending, save),
     // The Downloads block says the same per workspace, with the choice beside it.
@@ -128,8 +133,8 @@ export function SyncSheet({
     whose only way out is a scrim somebody has to guess at.
   */
   useEffect(() => {
-    if (sections.length === 0 && downloads.length === 0) onDismiss();
-  }, [sections.length, downloads.length, onDismiss]);
+    if (sections.length === 0 && downloads.length === 0 && !lost) onDismiss();
+  }, [sections.length, downloads.length, lost, onDismiss]);
 
   return (
     <Modal aria-label="Sync" transparent animationType="slide" visible onRequestClose={onDismiss}>
@@ -144,16 +149,19 @@ export function SyncSheet({
         >
           <View style={styles.grabber} aria-hidden />
           <Text variant="railHead" role="heading" aria-level={2} style={styles.sheetHead}>
-            {sections.length === 0 ? "Downloads" : "Sync"}
+            {sections.length === 0 && !lost ? "Downloads" : "Sync"}
           </Text>
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+            {lost ? <OlderEditLost /> : null}
             {sections.map((section) => (
               <Section
                 key={section.id}
                 section={section}
                 pending={pending}
+                older={older}
                 onOpen={onOpen}
                 onAnswer={onAnswer}
+                onDismiss={onDismiss}
               />
             ))}
             <DownloadsSection rows={downloads} />
@@ -167,13 +175,17 @@ export function SyncSheet({
 function Section({
   section,
   pending,
+  older,
   onOpen,
   onAnswer,
+  onDismiss,
 }: {
   section: SyncSheetSection;
   pending: PendingMarks;
+  older?: OlderEditsView;
   onOpen: (path: string) => void;
   onAnswer?: (id: string, answer: "override" | "retry" | "discard") => void;
+  onDismiss: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
   /*
@@ -207,6 +219,7 @@ function Section({
           {section.detail}
         </Text>
       )}
+      {section.id === "older" && older !== undefined ? <OlderEditRows older={older} onOpened={onDismiss} /> : null}
       {section.paths.map((path) => (
         <NoteRow
           key={path}
