@@ -39,22 +39,29 @@ function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
 }
 
 /** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, where the answer says them. */
-function countedBody(body, done) {
+function countedBody(body, done, { requireStop = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
   let line = "";
+  let stopped = false;
   let told = false;
-  const tell = async () => {
+  const tell = async (complete = false) => {
     if (told) return;
     told = true;
+    if (requireStop && (!complete || !stopped)) seen.more.incomplete = true;
     await done(seen.model, seen.usage, seen.more);
   };
   const read = (text) => {
     const lines = `${line}${text}`.split("\n");
     line = lines.pop();
     if (line.length > MAX_LINE) line = "";
-    for (const each of lines) if (each.includes('"usage"')) take(seen, each.replace(/^data:\s*/, ""));
+    for (const each of lines) {
+      if (requireStop && each.startsWith("data:") && each.includes("message_stop")) {
+        try { stopped ||= JSON.parse(each.slice(5))?.type === "message_stop"; } catch { /* Not a stop. */ }
+      }
+      if (each.includes('"usage"')) take(seen, each.replace(/^data:\s*/, ""));
+    }
   };
   return new ReadableStream({
     async pull(controller) {
@@ -67,10 +74,12 @@ function countedBody(body, done) {
       }
       if (part.done) {
         read(`${decoder.decode()}\n`);
-        await tell();
+        await tell(true);
         return controller.close();
       }
       read(decoder.decode(part.value, { stream: true }));
+      // An SSE client may disconnect as soon as the stop event arrives.
+      if (requireStop && stopped) await tell(true);
       controller.enqueue(part.value);
     },
     async cancel(reason) {
