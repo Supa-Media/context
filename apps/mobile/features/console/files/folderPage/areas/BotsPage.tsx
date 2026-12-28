@@ -178,9 +178,11 @@ export function BotsPage(props: BotsPageProps) {
   };
   // On a phone, a bot's settings opened from its chat's header go back to that chat, not to the list.
   const [fromChat, setFromChat] = useState<string | null>(null);
-  const mineCloud = bots.filter((each) => each.mine && each.run?.runsOn === "cloudflare");
+
   const linked = useLinkedEnvironment();
   const linkedOwner = linked && directory?.home ? ownerFolder(me) : null;
+  const cloudPool = linkedOwner ? botsOf(root, directory?.linkedCards ?? [], me) : bots;
+  const mineCloud = cloudPool.filter(each => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = directory ? (linkedOwner ?? directory.folder) + "/environments" : (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
   // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
   const withEnvironments = useNotesUnder(props.source, (toolsHere || linkedOwner) && (!directory || run) ? envFolder : null, notes);
@@ -339,6 +341,11 @@ export function BotsPage(props: BotsPageProps) {
     onPanel?.(panelOpen ? () => <PanelSlotView slot={slot} /> : null);
   }, [onPanel, panelOpen, slot]);
   useEffect(() => () => onPanel?.(null), [onPanel]);
+
+  const release = directory?.release;
+  useEffect(() => {
+    if (!adding && !addPanel && selected === null && chatting === null && helperOpen === null) release?.();
+  }, [adding, addPanel, selected, chatting, helperOpen, release]);
 
   const pushes = onPanel === undefined && listOnly === undefined;
   const arrives = usePushedOver(pushes && panel !== null, pushes);

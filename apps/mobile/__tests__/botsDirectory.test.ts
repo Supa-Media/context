@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import { act } from "react";
 import { afterEach, expect, jest, test } from "@jest/globals";
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,10 +28,16 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
+let mockQuery: Record<string, string> = {};
+jest.mock("expo-router", () => ({ useGlobalSearchParams: () => mockQuery }));
+import { CARD, fakeIO, status } from "./botRunner/fixtures";
 import type { NotePage, NoteQueryInput, NoteRow } from "@context/sdk";
-import { all, entry, host, mount, one, press, strip, unmountAll, windowOf } from "./projectPage/fixtures";
+import { all, entry, host, mount, one, press, strip, type as typeText, key, unmountAll, windowOf } from "./projectPage/fixtures";
 import type { FolderListing } from "../features/console/files/types";
 import { addBotAnswered, addBotAsked, askToAddBot } from "../features/console/files/folderPage/areas/addBotMemory";
+import { refreshAll } from "../features/console/files/folderPage/areas/RefreshAll";
+import { botsOf } from "../features/console/files/folderPage/areas/bots";
+import type { ListNote } from "../features/console/files/listBlock/model";
 import { directoryRows } from "../features/console/files/folderPage/areas/botDirectory";
 import { FLAGS } from "@context/shared/src/flags.cjs";
 
@@ -61,14 +68,14 @@ function setup() {
   });
   const load = jest.fn(page.source.load);
   const live = {
-    ...page, botsByOwner: true,
-    source: { ...page.source, load, queryNotes },
+    ...page, botsByOwner: true, botOwnerHandle: "nora",
+    source: { ...page.source, load, loadFront: async () => [], queryNotes },
     tasks: { ...page.tasks!, io: { ...page.tasks!.io, makeFolder: async (path: string) => { folders.push(path); } } },
   };
   return { live, folders, files, reads, queryNotes, load };
 }
 
-afterEach(() => { unmountAll(); addBotAnswered(); });
+afterEach(() => { mockQuery = {}; unmountAll(); addBotAnswered(); });
 
 test("the root pages the SDK, distinguishes plain folders from direct bots and makes no detail reads", async () => {
   windowOf(1440);
@@ -127,7 +134,7 @@ test("Refresh my bots excludes direct bots and differently owned cards in my fol
 test("a same-path replacement after the list loaded never receives a refresh", async () => {
   const { live, files, queryNotes } = setup();
   await mount(live, owner);
-  queryNotes.mockResolvedValueOnce({ kind: "noteQuery", rows: [{ ...mine, noteId: "replacement" }], nextCursor: null });
+  queryNotes.mockImplementation(async ({ folder }) => ({ kind: "noteQuery", rows: folder === "bots/nora" ? [{ ...mine, noteId: "replacement" }] : [], nextCursor: null }));
   await press(one("bots-refresh-all"));
   expect(files).toEqual([]);
 });
@@ -164,4 +171,122 @@ test("the default is off and keeps legacy cards available", async () => {
   const { container } = await mount({ ...live, botsByOwner: false }, root);
   expect(strip(container.textContent)).toContain("Legacy");
   expect(queryNotes).not.toHaveBeenCalled();
+});
+
+test("a name that looks like a handle is never proof of ownership", async () => {
+  const { live } = setup();
+  // The owner picker still returns @nora when the account has no verified handle.
+  await mount({ ...live, botOwnerHandle: "" }, owner);
+  expect(all("bots-refresh-all")).toHaveLength(0);
+  expect(all("bots-add")).toHaveLength(0);
+});
+
+test("replacing the next card while the first setup is sent stops the second send", async () => {
+  const { live, queryNotes, files } = setup();
+  const next = card("bots/nora/zed", "Zed", "@nora");
+  queryNotes.mockImplementation(async ({ folder }) => ({
+    kind: "noteQuery", nextCursor: null,
+    rows: folder === "bots/nora" ? [mine, files.length ? { ...next, noteId: "new-card" } : next] : [],
+  }));
+  await mount(live, owner);
+  await press(one("bots-refresh-all"));
+  expect(files.map(f => f.split("\n")[0])).toEqual(["create bots/nora/forge/mail/nora.md"]);
+  expect(one("bots-refresh-all-said").textContent).toContain("Zed");
+});
+
+test("a namesake in another folder keeps its own area when I open my bot", async () => {
+  windowOf(1440);
+  const { live, load } = setup();
+  const other = card("bots/tess/forge", "Forge", "@tess");
+  const myCard = { ...mine, properties: { ...mine.properties, mail_name: "forge-nora" } };
+  live.source.queryNotes.mockResolvedValueOnce({ kind: "noteQuery", rows: [myCard], nextCursor: null });
+  load.mockImplementation(async (folder): Promise<{ complete: true; notes: ListNote[] }> => ({
+    complete: true,
+    notes: folder === "areas" ? [
+      { path: "areas/about.md", properties: { agents: ["Forge"] } },
+      { path: "areas/sales/about.md", properties: { owner: "@tess", delegate: "Forge" } },
+      { path: "areas/growth/about.md", properties: { owner: "Forge (@nora)" } },
+    ]
+      : folder === "bots" ? [myCard, other] : folder === "bots/nora/forge" ? [myCard] : [],
+  }));
+  await mount(live, owner);
+  await press(one("areas-bot-Forge"));
+  await press(one("bot-panel-more"));
+  await press(one("bot-panel-tab-works"));
+  expect(all("bot-panel-area-areas/growth")).toHaveLength(1);
+  expect(all("bot-panel-area-areas/sales")).toHaveLength(0);
+});
+
+test("open details keep successive cap changes and pick up removed fields", async () => {
+  windowOf(1440);
+  const { live, load } = setup();
+  const saved: unknown[] = [];
+  const listeners = new Set<() => void>();
+  let paused = true;
+  load.mockImplementation(async (folder): Promise<{ complete: true; notes: ListNote[] }> => ({
+    complete: true,
+    notes: folder === "areas" ? [{ path: "areas/about.md", properties: { agents: ["Forge"] } }, ...["sales", "growth"].map(name => ({ path: "areas/" + name + "/about.md", properties: { owner: "Forge" } }))]
+      : folder.startsWith("bots") ? [{ ...mine, properties: { ...mine.properties, ...(paused ? { paused: "true" } : {}) } }] : [],
+  }));
+  const source = {
+    ...live.source, subscribe: (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; },
+    setProperties: async (_path: string, changes: readonly (readonly [string, unknown])[]) => { saved.push(changes[0][1]); return null; },
+  };
+  await mount({ ...live, source }, owner);
+  await press(one("areas-bot-Forge"));
+  expect(strip(one("bot-panel").textContent)).toContain("Resume");
+  paused = false;
+  await act(async () => { for (const signal of listeners) signal(); });
+  expect(strip(one("bot-panel").textContent)).not.toContain("Resume");
+  await press(one("bot-panel-more"));
+  await press(one("bot-panel-tab-works"));
+  for (const [name, n] of [["Sales", "15"], ["Growth", "35"]]) {
+    const input = one("bot-panel-cap-Weekly cap for " + name);
+    await typeText(input, n);
+    await key(input, "Enter");
+  }
+  expect(saved.at(-1)).toEqual(expect.arrayContaining(["areas/sales · 15%", "areas/growth · 35%"]));
+});
+
+test("a root environment link uses the viewer's nested Cloudflare bot for Add secret", async () => {
+  windowOf(390);
+  mockQuery = { note: "bots", environment: "web-app" };
+  const { live, queryNotes, load } = setup();
+  const cloud = { ...mine, properties: { ...CARD, holder: "Forge" } };
+  queryNotes.mockImplementation(async ({ folder }) => ({
+    kind: "noteQuery", rows: folder === "bots/nora" ? [cloud] : [], nextCursor: null,
+  }));
+  load.mockImplementation(async (folder): Promise<{ complete: true; notes: ListNote[] }> => ({
+    complete: true,
+    notes: folder === "bots/nora/environments"
+      ? [{ path: folder + "/web-app.md", properties: { network: "allowlist", hosts: ["registry.npmjs.org"] } }] : [],
+  }));
+  const botRun = fakeIO(status("idle", 0));
+  await mount({ ...live, botRun }, root);
+  expect(queryNotes.mock.calls.map(([input]) => input.folder)).toEqual(["bots", "bots/nora"]);
+  expect(all("env-panel")).toHaveLength(1);
+  expect(all("env-secret-adding")).toHaveLength(1);
+  expect(document.activeElement).toBe(one("env-secret-value"));
+});
+
+test("a mail conflict rechecks the card after reading the thread again", async () => {
+  const { live, queryNotes } = setup();
+  let reads = 0;
+  const writes: string[] = [];
+  const mail = { path: "bots/nora/forge/mail/nora.md", noteId: "thread", properties: {} };
+  queryNotes.mockImplementation(async ({ folder }) => ({
+    kind: "noteQuery", rows: folder.endsWith("/mail") ? [mail] : [reads < 2 ? mine : { ...mine, noteId: "changed" }], nextCursor: null,
+  }));
+  const result = await refreshAll({
+    bots: botsOf("areas", [mine], "@nora"), notes: [mine], me: "@nora",
+    own: { directory: { folder: "bots/nora", cards: [mine] }, source: live.source, root: "areas", compact: false },
+    create: async () => { writes.push("unexpected create"); },
+    io: {
+      read: async () => ({ text: "# Mail with Forge\n", etag: String(++reads) }),
+      write: async (_path, _text, etag) => { writes.push(String(etag)); throw new Error("conflict"); },
+    },
+  });
+  expect(reads).toBe(2);
+  expect(writes).toEqual(["1"]);
+  expect(result).toContain("Refreshed 0 bots");
 });

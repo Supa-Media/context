@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { handleOf } from "@context/shared/src/botFolders.cjs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FileEntry } from "../../types";
 import type { FolderPageHost } from "../useFolderPage";
 import type { ListNote } from "../../listBlock/model";
 import { readFolder } from "../pageCache";
 import { areaTitle, BOTS_FOLDER } from "./seat";
-import { cardsHere, directoryRows, ownerFolder, viewer } from "./botDirectory";
+import { cardsHere, directoryRows, ownerFolder } from "./botDirectory";
+import { useLinkedEnvironment } from "./linkedEnvironment";
 import { addBotAnswered, addBotAsked, askToAddBot } from "./addBotMemory";
 
-type Info = { cards: readonly ListNote[]; me?: string | undefined; direct?: boolean };
-type Scope = { source: FolderPageHost["source"]; workspace: string; folder: string; root: string; checkFront: boolean };
+type Info = { cards: readonly ListNote[]; linked?: readonly ListNote[]; direct?: boolean };
+type Scope = { source: FolderPageHost["source"]; workspace: string; folder: string; root: string; checkFront: boolean; linked: string | null; me: string | undefined };
 type Result = { scope: Scope; info: Info | null };
 const NONE: readonly ListNote[] = [];
 
@@ -20,14 +22,16 @@ async function directory(scope: Scope, current: () => boolean): Promise<Info> {
     const front = await directoryRows(query, BOTS_FOLDER, ["bot", "kind"], current);
     if (cardsHere(root, BOTS_FOLDER, front).some(row => row.path === folder + "/about.md")) return { direct: true, cards: NONE };
   }
-  const [rows, me] = await Promise.all([directoryRows(query, folder, undefined, current), viewer(source)]);
-  return { cards: cardsHere(root, folder, rows), me };
+  const rows = await directoryRows(query, folder, undefined, current);
+  const linked = scope.linked ? cardsHere(root, scope.linked, await directoryRows(query, scope.linked, undefined, current)) : NONE;
+  return { cards: cardsHere(root, folder, rows), linked };
 }
 
-/** A selected bot needs its own mail and area assignments. Only Add needs other owners' names for uniqueness. */
+/** A selected bot needs its own mail and area assignments. Both Add and area assignments need all visible names to disambiguate namesakes. */
 async function details(scope: Scope, path: string | null, cards: readonly ListNote[]) {
   const { source, root } = scope;
-  const folders = [root, path === null ? BOTS_FOLDER : path.slice(0, -"/about.md".length)];
+  const folders = [root, BOTS_FOLDER];
+  if (path !== null) folders.push(path.slice(0, -"/about.md".length));
   const reads = await Promise.all(folders.map(folder => readFolder(source, folder, true)));
   if (reads.some(read => !read.complete)) throw new Error("Incomplete bot details");
   const notes = new Map(reads.flatMap(read => read.notes).map(note => [note.path, note]));
@@ -49,19 +53,25 @@ export function useBotDirectory(
   const source = host?.source;
   const workspace = host?.workspaceId;
   const checkFront = !home && front !== null;
+  const me = handleOf(host?.botOwnerHandle) || undefined;
+  const link = useLinkedEnvironment();
+  const linked = home && link ? ownerFolder(me) : null;
   const scope = useMemo<Scope | null>(() =>
     source?.queryNotes && workspace !== undefined && (home || /^bots\/[^/]+$/.test(folder))
-      ? { source, workspace, folder, root, checkFront } : null,
-  [source, workspace, home, folder, root, checkFront]);
+      ? { source, workspace, folder, root, checkFront, linked, me } : null,
+  [source, workspace, home, folder, root, checkFront, linked, me]);
   const [result, setResult] = useState<Result>();
   const [extra, setExtra] = useState<{ scope: Scope; notes: readonly ListNote[]; path: string | null }>();
   const [round, setRound] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const request = useRef(0);
+  const active = useRef<{ path: string | null; id: string | undefined } | null>(null);
+  const release = useCallback(() => { active.current = null; setExtra(undefined); }, []);
   const busy = useRef(false);
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     setProblem(null);
+    active.current = null;
     setExtra(undefined);
     setWaiting(false);
     busy.current = false;
@@ -71,11 +81,20 @@ export function useBotDirectory(
     const read = () => {
       const id = ++version;
       const current = () => id === version;
-      void directory(scope, current).then(info => {
-        if (current()) setResult({ scope, info });
-      }, () => {
+      void directory(scope, current).then(async info => {
+        if (!current()) return;
+        const held = active.current;
+        if (held) {
+          if (held.path !== null && !info.cards.some(card => card.path === held.path && card.noteId === held.id)) throw new Error("Bot changed");
+          const notes = await details(scope, held.path, info.cards);
+          if (!current()) return;
+          if (held === active.current) setExtra({ scope, notes, path: held.path });
+        }
+        setResult({ scope, info });
+      }).catch(() => {
         if (!current()) return;
         request.current++;
+        active.current = null;
         busy.current = false;
         setWaiting(false);
         setResult({ scope, info: null });
@@ -90,19 +109,10 @@ export function useBotDirectory(
   const info = result?.scope === scope && !loading ? result.info : undefined;
   const cards = info?.cards ?? NONE;
   const ready = !!info && !info.direct;
-  const own = ownerFolder(info?.me);
+  const own = ownerFolder(me);
   const mine = own === folder;
   const more = ready && extra?.scope === scope ? extra : undefined;
-  const notes = useMemo(() => {
-    if (!more) return cards;
-    const merged = new Map(more.notes.map(note => [note.path, note]));
-    for (const card of cards) {
-      const full = merged.get(card.path);
-      if (full?.noteId && full.noteId !== card.noteId) merged.set(card.path, card);
-      else merged.set(card.path, { ...full, ...card, properties: { ...full?.properties, ...card.properties } });
-    }
-    return [...merged.values()];
-  }, [cards, more]);
+  const notes = more?.notes ?? cards;
   const folders = home ? rows.filter(row => row.kind === "folder" && /^bots\/[^/]+$/.test(row.path) && !cards.some(card => card.path === row.path + "/about.md")) : [];
   const retry = () => setRound(n => n + 1);
   const run = async (task: () => Promise<() => void>) => {
@@ -125,7 +135,11 @@ export function useBotDirectory(
     if (!ready || !scope || (path === null && !mine)) return;
     void run(async () => {
       const notes = await details(scope, path, cards);
-      return () => { setExtra({ scope, notes, path }); next(); };
+      return () => {
+        active.current = { path, id: cards.find(card => card.path === path)?.noteId };
+        setExtra({ scope, notes, path });
+        next();
+      };
     });
   };
   const canWrite = ready && !!host?.tasks && !!source?.setProperty && !!own;
@@ -144,14 +158,14 @@ export function useBotDirectory(
   };
   // Agent Mail uses the same entry point. Visiting Bots alone never creates a folder.
   useEffect(() => {
-    if (!home || !ready || !addBotAsked(workspace)) return;
+    if (!home || !ready || !me || !addBotAsked(workspace)) return;
     addBotAnswered();
     create?.();
-  }, [home, ready, workspace, create]);
+  }, [home, ready, me, workspace, create]);
 
   if (!scope || info?.direct) return undefined;
   return {
-    folder, home, mine, cards, folders, notes, me: info?.me, prepare, create, problem, retry, waiting,
+    folder, home, mine, cards, folders, notes, me, linkedCards: info?.linked, release, prepare, create, problem, retry, waiting,
     ready, failed: info === null, inspecting: more?.path != null, canWrite,
     title: home ? "Bots" : areaTitle(folder.slice(BOTS_FOLDER.length + 1)) + "’s bots",
   };

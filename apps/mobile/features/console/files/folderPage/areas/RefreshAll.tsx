@@ -12,7 +12,7 @@ import { space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMailIO } from "../../../mailPage/useMailIO";
 import type { FolderListSource, ListNote } from "../../listBlock/model";
-import { directoryRows, refreshTargets, viewer } from "./botDirectory";
+import { directoryRows, refreshTargets } from "./botDirectory";
 import type { BotDirectory } from "./useBotDirectory";
 import { botMailNote, type Bot } from "./bots";
 import { noteStarted, refreshBot, startedMail, type RefreshIO } from "./refreshBot";
@@ -30,15 +30,7 @@ export interface RefreshAllProps {
 /** Sends each bot its Refresh and says how it went: "Refreshed 3 bots", or which didn't go. */
 export async function refreshAll({ bots, notes, me, workspace, create, io, own }: RefreshAllProps, current = () => true): Promise<string> {
   const query = own?.source.queryNotes;
-  if (own) {
-    if (!query || await viewer(own.source) !== me) return "Couldn’t verify your bots. Try again.";
-    const { folder, cards } = own.directory;
-    const fresh = await directoryRows(query, folder, undefined, current);
-    const shown = new Map(cards.map(card => [card.path, card.noteId]));
-    const same = fresh.filter(row => row.noteId === shown.get(row.path));
-    bots = refreshTargets(own.root, folder, me, bots, same);
-    if (!bots.length) return "Your bots changed. Reopen the folder.";
-  }
+  if (own && !query) return "Couldn’t verify your bots. Try again.";
   const failed: string[] = [];
   let sent = 0;
   for (const bot of bots) {
@@ -55,7 +47,16 @@ export async function refreshAll({ bots, notes, me, workspace, create, io, own }
         continue;
       }
     }
-    const result = await refreshBot(bot, { me, ...(workspace === undefined ? {} : { workspace }), exists, create, ...(io === undefined ? {} : { io }) });
+    const verify = async () => {
+      if (!own || !query || !current()) return false;
+      const { folder, cards } = own.directory;
+      const shown = cards.find(card => card.path === bot.card.path);
+      const fresh = await directoryRows(query, folder, ["kind", "bot", "belongs_to", "mail_name", "holder"], current);
+      const same = fresh.filter(row => row.noteId === shown?.noteId && row.properties.mail_name === shown.properties.mail_name &&
+        row.properties.holder === shown.properties.holder);
+      return current() && refreshTargets(own.root, folder, me, [bot], same).length === 1;
+    };
+    const result = await refreshBot(bot, { me, ...(own ? { verify } : {}), ...(workspace === undefined ? {} : { workspace }), exists, create, ...(io === undefined ? {} : { io }) });
     if ("error" in result) failed.push(bot.name);
     else {
       sent += 1;

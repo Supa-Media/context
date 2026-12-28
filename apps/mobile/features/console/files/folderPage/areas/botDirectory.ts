@@ -35,12 +35,6 @@ export function ownerFolder(me?: string) {
   return owner ? BOTS_FOLDER + "/" + owner.slice(1) : null;
 }
 
-export async function viewer(source: FolderListSource) {
-  const result = await source.searchOwners?.("", []);
-  const identity = result?.people.find(person => person.isMe)?.value;
-  return identity?.startsWith("@") ? handleOf(identity) || undefined : undefined;
-}
-
 /** An owner's ordinary about note must never turn them into a direct bot. */
 export function cardsHere(root: string, folder: string, rows: readonly ListNote[]) {
   const paths = new Set(botCardsIn(root, rows).filter(card => card.folder.slice(0, card.folder.lastIndexOf("/")) === folder).map(card => card.path));

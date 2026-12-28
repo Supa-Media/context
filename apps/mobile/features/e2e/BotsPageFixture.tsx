@@ -392,6 +392,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
       // No workspace: the panels read and write through what this fixture hands them, never a gateway it has not got.
       workspaceId: "",
       botsByOwner: !!directory,
+      botOwnerHandle: "ada",
       tasks: { io: { create, makeFolder: async () => {} }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),

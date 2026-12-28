@@ -46,6 +46,8 @@ export interface FolderPageHost {
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
+  /** Supplied only from the signed-in membership, never an owner picker or a display name. */
+  readonly botOwnerHandle?: string | undefined;
   readonly botsByOwner?: boolean | "pending";
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
@@ -173,9 +175,11 @@ function settle(notes: readonly ListNote[], chosen: Chosen): void {
   }
 }
 
-export function useFolderNotes(host: FolderPageHost | undefined, folder: string, skipRead = false): FolderNotes {
+export function useFolderNotes(host: FolderPageHost | undefined, folder: string, supplied?: readonly ListNote[]): FolderNotes {
   const source = host?.source;
   const scope = folder;
+  const skipRead = supplied !== undefined;
+  const provided = useMemo(() => supplied && { notes: supplied, complete: true }, [supplied]);
   /*
     Each read is filed under the folder it was for, and a folder with no read
     of its own yet draws what `pageCache` already holds for it: a page that
@@ -184,10 +188,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
   */
   const [loadedFor, setLoaded] = useState<{ folder: string; source: FolderListSource | undefined; read: FolderRead } | null>(null);
   const [frontFor, setFront] = useState<{ folder: string; source: FolderListSource | undefined; notes: readonly ListNote[] } | null>(null);
-  const loaded = skipRead ? null :
+  const loaded: FolderRead | null = provided ?? (
     loadedFor !== null && loadedFor.folder === scope && loadedFor.source === source
       ? loadedFor.read
-      : (cachedFolder(source, scope) ?? null);
+      : (cachedFolder(source, scope) ?? null));
   const front = skipRead ? null :
     frontFor !== null && frontFor.folder === scope && frontFor.source === source
       ? frontFor.notes
@@ -204,7 +208,11 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
   useEffect(() => {
     alive.current = true;
     setProblem(null);
-    if (source === undefined || skipRead) return;
+    if (skipRead) {
+      setChosen(new Map());
+      return () => { alive.current = false; };
+    }
+    if (source === undefined) return;
     let current = true;
     /*
       The description under the title arrived a second after the page

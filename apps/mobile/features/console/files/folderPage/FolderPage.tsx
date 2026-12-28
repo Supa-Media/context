@@ -201,7 +201,7 @@ export function FolderPage({
   const styles = useThemedStyles(makeStyles);
   const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
   const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
-  const loaded = useFolderNotes(host, folder, !!directory);
+  const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
   const pending = usePendingNotes(folder, loaded.notes, rows);
@@ -231,7 +231,7 @@ export function FolderPage({
 
   const now = Date.now();
   // The folder's own front note says what the title and description are, and is read ahead of the rest.
-  const described = notes ?? loaded.front;
+  const described = directory ? null : notes ?? loaded.front;
   const projectsRoot = projectsFolderNow();
   const projectsParent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
   /** The rows here are projects: the Projects folder, or a folder of projects in it with no status of its own. */
@@ -345,7 +345,7 @@ export function FolderPage({
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
   const legacy = useBotsFolderNotes(host?.source, areasFolderNow(), botsShelf !== null && !directory, notes);
-  const botsNotes = directory?.notes ?? legacy;
+  const botsNotes = directory ? loaded.notes : legacy;
   // Agents are the workspace's own short list, and somebody may add to it here (`agents.ts`). The bots folder's page
   // reads and adds to the Areas folder's list, where every area's owner picker finds its bots.
   const agents = useAgents(loaded, botsShelf !== null ? areasFolderNow() : folder, botsShelf !== null ? botsNotes : notes, searchOwners);
@@ -697,7 +697,7 @@ export function FolderPage({
 
   const areasNode = (
     <AreasView
-      key={directory ? host.workspaceId + "/" + folder : undefined}
+      key={directory ? JSON.stringify([host.workspaceId, directory.me, folder]) : undefined}
       folder={botsHere ? areasFolderNow() : folder}
       root={areasFolderNow()}
       rootName={workspaceName}

@@ -177,6 +177,7 @@ export function BrowseDocument({
         : {
             source: folderLists,
             botsByOwner,
+            botOwnerHandle: data.visitor ? undefined : people?.find(member => member.isMe)?.handle,
             workspaceId: current.id,
             people: memberNames,
             // Who "Mine" is on a project's List: this viewer's name and address, never written anywhere.
@@ -190,7 +191,7 @@ export function BrowseDocument({
             ...(botsOnTex === undefined ? {} : { botsOnTex }),
             ...(editing === undefined ? {} : { editing }), personal: current.kind === "personal", ...(commentsHost === undefined ? {} : { comments: commentsHost }), ...(lifecycleHost === undefined ? {} : { lifecycle: lifecycleHost }), ...(leadChart === undefined ? {} : { leadChart }),
           },
-    [folderLists, botsByOwner, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
+    [folderLists, data.visitor, botsByOwner, current?.id, current?.kind, people, memberNames, tasks, seat, botRun, botsOnTex, editing, commentsHost, lifecycleHost, leadChart],
   );
   /**
    * Where a phone starts, when nothing has been opened yet.
