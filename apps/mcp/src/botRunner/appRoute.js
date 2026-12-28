@@ -398,7 +398,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     if (cardOnTex(card)) {
       const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
       if (said === "taken") return ok({ ok: true });
-      if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
+      if (said === "held") return refused("The bot, or all the bots together, reached today's limit. Raise it, then wake the bot.");
       if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {

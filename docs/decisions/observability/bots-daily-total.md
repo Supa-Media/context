@@ -5,17 +5,26 @@ own limits could still add up to any amount.
 
 - **The total is one line of front matter:** `daily_total: 30` in the bots folder's own `about.md`. No line means no total. A
   line that is no amount holds everything, so a typo never lifts it.
-- **Only money that is really paid counts.** A bot whose card bills to a key, and a bot that runs on Tex. A bot on a
-  sign-in has dollars at list price that nobody is charged for, so it is neither counted nor held.
+  A note that is there and can't be read starts no paid run. A workspace whose notes aren't in its own object yet has no
+  total, whatever the line says.
+- **Only money that is really paid counts.** A bot whose card bills to a key, a bot that runs on Tex's own models, and an
+  answer sent from a lent computer with an environment's saved key. A bot on a sign-in has dollars at list price that nobody
+  is charged for, so it is neither counted nor held. A box is judged by its card: a key card on its sign-in fallback
+  counts as paid, and one changed in the middle of a run counts by the new line.
 - **The workspace's object keeps the count** (`workspaceStore/botsTotal.js`), from the same report of each answer that counts a
   project's cost ([project-cost](./project-cost.md)). A report sent twice counts once. It starts again at midnight Eastern.
-- **It is held where a run starts** (`botRunner/gate.js`). At the total no paid run starts. Under it, a run may use at most
-  what was left when it started or last renewed its keys. A bot on Tex is asked before each round. A total that can't be read
-  starts nothing.
-- **"Raise for today" lifts one bot's limit, never the total,** and the pause mail says which of the two was met. An urgent
-  line from the bot's person still starts a bounded number of runs past it, as with a bot's own limit.
+- **It is held where a run starts** (`botRunner/gate.js`). At the total no paid run starts in a box. One already going
+  finishes: taking its keys away would leave it spending with no way to save its work. A coordinator's box is told what is
+  left as its budget, which asks it to stop there. A bot on Tex is asked before each round, and a lent computer before each
+  answer from a key.
+- **"Raise for today" lifts one bot's limit, never the total,** and the pause mail says which of the two was met. After
+  raising the total, that press starts what was held. An urgent line from the bot's person still starts a bounded number of
+  runs past it, as with a bot's own limit.
+- **Whoever can edit the bots folder's note can change the total,** as whoever can edit a card can change its `daily_limit`.
+  The amount is named in the pause mail to the bot's person and manager.
 
-It can be passed by a little: runs already going at the same time are each told the same amount is left. Reserving an
-amount for each run would hold money back from the others, so it isn't done.
+So it can be passed, by what the runs already going still spend, two hours of each at most. Reserving an amount for each
+run would hold money back from the others, so it isn't done.
 
-The tests are in `apps/mcp/test/botSpend.test.mjs` and `apps/mcp/test/botRunnerGate.test.mjs`.
+The tests are in `botSpend.test.mjs`, `botRunnerGate.test.mjs`, `texLimits.test.mjs` and `loginOut.test.mjs` in
+`apps/mcp/test`.

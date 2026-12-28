@@ -85,7 +85,7 @@ export function dropBotSpend(sql, bot) {
 const isMicroUsd = (value) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_MICRO_USD;
 
 /** The answer on its projects' count. The bot's own, which its limit is held to, is kept whatever happens to it. */
-function countUse({ sql, facts }, { bot, props }, { use: said, microUsd }, now) {
+function countUse({ sql, facts }, bot, { use: said, microUsd }, now) {
   try {
     // A box says its projects by folder, its own dollars and which run it is; a computer's run is known by its row.
     const use = Array.isArray(said?.named) ? { ...said, projects: projectsOf(facts, said.named) } : said;
@@ -94,11 +94,19 @@ function countUse({ sql, facts }, { bot, props }, { use: said, microUsd }, now) 
     if (!isMicroUsd(usd) || (use.run !== undefined && !(typeof use.run === "string" && KEY.test(`run:${use.run}`)))) throw new TypeError("not a use");
     if (use.run !== undefined && firstTime(sql, bot, `run:${use.run}`, now)) addRun(sql, { kind: use.part, projects: use.projects }, now);
     addUse(sql, use, usd, now);
-    // The box's own answers, by its card. A lent computer's run is on a sign-in, which nobody pays by the answer.
-    if (use.microUsd !== undefined && paidByKey(props)) addToTotal(sql, usd, now);
   } catch (error) {
     console.log(JSON.stringify({ event: "project_use_uncounted", reason: String(error?.name ?? "Error") }));
   }
+}
+
+/**
+ * What of a report was really paid for. A bot running on Tex spends the workspace's own allowance. A box names its
+ * answer's dollars, paid when its card bills to a key; a lent computer says so itself, by the login the answer was sent with.
+ */
+function paidMicroUsd({ own, use, microUsd }, props) {
+  if (own !== true) return microUsd;
+  if (use?.microUsd !== undefined) return paidByKey(props) && isMicroUsd(use.microUsd) ? use.microUsd : 0;
+  return use?.paid === true ? microUsd : 0;
 }
 
 /** One of the two ops, only for a member's call and only where the notes live in this object. */
@@ -112,9 +120,9 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
     store.transact(() => {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
       addSpend(store.sql, held.bot, fields.microUsd, now);
-      if (fields.own === true && fields.use !== undefined) countUse(store, held, fields, now);
-      // No report from the gateway itself: a bot running on Tex, on the workspace's own allowance.
-      if (fields.own !== true) addToTotal(store.sql, fields.microUsd, now);
+      // Before the projects' count, which may drop a report: money paid is counted whatever it was for.
+      addToTotal(store.sql, paidMicroUsd(fields, held.props), now);
+      if (fields.own === true && fields.use !== undefined) countUse(store, held.bot, fields, now);
     });
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
   }

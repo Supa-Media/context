@@ -276,7 +276,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // A Raise is kept by the runner, or for a bot on Tex in the count's own limit: whichever has it.
   const ownLimit = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
   // What all the bots may still spend together today, for a bot paid by a key. One that can't be read starts nothing.
-  const total = !paidByKey(card.props) ? null : await botsTotal(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => undefined);
+  // A going run (it says its `step`) keeps its keys: without them it would go on spending and could save nothing.
+  const total = !paidByKey(card.props) || body.step !== undefined ? null : await botsTotal(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => undefined);
   if (total === undefined) return end("workspace busy");
   const limitUsd = total === null ? ownLimit : Math.min(ownLimit, spent + total.leftUsd);
   // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
@@ -544,7 +545,7 @@ export async function mailPause(store, session, card, { workspaceId, bot, spent,
   const together = totalUsd !== null;
   const topic = together ? "Paused: the bots' total for today is used up" : "Paused at my daily limit";
   const paused = together ? `I've paused: all the bots together reached their ${money(totalUsd)} total for today.` : `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
-  const raise = together ? "raise `daily_total` in the front matter of the Bots folder's about.md" : "open my panel on the Bots page and press Raise for today";
+  const raise = together ? "raise `daily_total` in the front matter of the Bots folder's about.md, then open my panel on the Bots page and press Raise for today" : "open my panel on the Bots page and press Raise for today";
   const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, ${raise}.`;
   const failed = [];
   const owed = await noticeToPerson(to, card, owner, { text, topic });

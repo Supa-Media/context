@@ -78,7 +78,7 @@ export async function botsTotalHere(env, workspaceId, { owner, bot }) {
   if (client === null) return null;
   const answer = await client.botSpend.check({ own: true, scope: "private", groups: [], audience: "member", bot, handles: [`@${String(owner ?? "").replace(/^@/, "")}`] });
   if (answer?.served === false) return null;
-  if (answer?.served !== true) throw new Error("not read");
+  if (answer?.served !== true || typeof answer.bot !== "string") throw new Error("not read");
   return answer.total ?? null;
 }
 

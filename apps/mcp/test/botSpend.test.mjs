@@ -206,9 +206,10 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
   assert.deepEqual(await botsTotalHere(w.env, WS, kim), { totalUsd: 10, paidUsd: 7, leftUsd: 3 });
-  // A lent computer's run is on a sign-in, and says no dollars of its own.
+  // A lent computer says itself whether a key paid; on a sign-in nobody did.
   await countBotSpend(w.env, WS, { ...box, usd: 5, key: "run-1:h-1", use: { projects: [], part: "helper", fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1 } });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 7);
+  await assert.rejects(botsTotalHere(w.env, WS, { ...box, bot: "nobody" }), "a bot that isn't found is not a bot with no total");
   await model(w, { op: "round", body: BODY });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 9);
   assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true, "under the total still");
@@ -217,6 +218,8 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   assert.deepEqual([over.structuredContent.refused, over.asked], ["bot_limit", []], "past the total, far under its own limit");
   w.sql.exec("UPDATE ws_bots_total SET day = '2020-01-01'");
   assert.equal((await botsTotalHere(w.env, WS, box)).leftUsd, 10, "yesterday's is not today's");
+  await countBotSpend(w.env, WS, { ...box, usd: 1, key: "run-1:h-2", use: { paid: true } });
+  assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 1, "a key on a lent computer, whatever the projects' count made of it");
   w.down(true);
   await assert.rejects(botsTotalHere(w.env, WS, box));
 });
@@ -224,10 +227,12 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
 test("the total is the bots folder's own line, and a line that is no amount holds everything rather than nothing", () => {
   assert.deepEqual([undefined, null, "", "30", "$30", 30, "0", "thirty", "-5"].map(totalOf), [null, null, null, 30, 30, 30, 0, 0, 0]);
   const asked = [];
-  const directory = (props) => botDirectory({ rows: {}, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
+  const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
-  assert.equal(directory([]).dailyTotal(), null);
-  assert.deepEqual(asked, ["bots/about.md", "bots/about.md"]);
+  assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
+  assert.equal(directory([], null).dailyTotal(), null, "no such note");
+  for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
+  assert.deepEqual([...new Set(asked)], ["bots/about.md"]);
 });
 
 test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
