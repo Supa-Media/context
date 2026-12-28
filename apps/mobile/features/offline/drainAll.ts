@@ -1,4 +1,3 @@
-import { linkedSending } from "./linkedCreate";
 import { getOutbox, putOutbox } from "./cache";
 import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
@@ -91,8 +90,6 @@ export interface DrainAllDeps {
    * on screen. Optional: without it every op is left exactly where it was.
    */
   op?: (workspaceId: string, op: PendingOp) => Promise<OpOutcome>;
-  /** The note at a path in that context, for a link's press that had already landed (`sync.ts`). */
-  read?: (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null>;
   /** An op that landed, so the device's copy can follow it. */
   onOpDone?: (workspaceId: string, done: OpSent) => void;
   now: () => number;
@@ -182,8 +179,7 @@ export async function drainOtherContexts(
       const sendOp = deps.op;
       const { outbox: next, report } = await drainOutbox(outbox, {
         write: (write) => deps.write(workspaceId, write),
-        shouldWrite: (write) => !linkedSending.has(write.pressedAt) && (write.baseEtag === null || !owned.has(write.path)),
-        ...(deps.read === undefined ? {} : { read: (path: string) => deps.read!(workspaceId, path) }),
+        shouldWrite: (write) => write.baseEtag === null || !owned.has(write.path),
         ...(deps.stored === undefined ? {} : { stored: (path: string) => deps.stored!(workspaceId, path) }),
         ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
         onOpDone: (done) => deps.onOpDone?.(workspaceId, done),

@@ -13,7 +13,7 @@ import { mirrorActionsFor } from "./mirrorActions";
 import { useSendWaitingMail } from "./useSendWaitingMail";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
-import { queuedOpSender, storedNoteReader, queuedWriteSender, linkedReader } from "../files/queuedWrite";
+import { queuedOpSender, storedNoteReader, queuedWriteSender } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
 
 /**
@@ -71,9 +71,8 @@ export function useOfflineUpkeep({
     [archiveEntryAction, createDirectoryAction, moveEntryAction, trashEntryAction],
   );
   const readNoteAction = useAction(api.functions.files.readNote);
-  const readLinkedIn = useMemo(() => linkedReader(readNoteAction), [readNoteAction]);
   const storedIn = useMemo(() => storedNoteReader(readNoteAction), [readNoteAction]);
-  useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo, read: readLinkedIn, stored: storedIn });
+  useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo, stored: storedIn });
   // The same for shared notes: typing a closed note left on the device, in any context.
   useSendClosedNotes(MCP_ENDPOINT);
   // And mail written on Agent Mail while offline.

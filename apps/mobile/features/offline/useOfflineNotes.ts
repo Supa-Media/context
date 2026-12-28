@@ -1,4 +1,3 @@
-import { linkedSending } from "./linkedCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cachedNoteCopies,
@@ -129,8 +128,6 @@ export function useOfflineNotes(options: {
    * without it, ops are left in the queue untouched.
    */
   op?: (op: PendingOp) => Promise<OpOutcome>;
-  /** The note at a path now, for a link's press that had already landed (`sync.ts` `DrainDeps.read`). */
-  read?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
   stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** A queued new note took the next free name. */
@@ -210,8 +207,6 @@ export function useOfflineNotes(options: {
   onWrittenRef.current = options.onWritten;
   const opRef = useRef(options.op);
   opRef.current = options.op;
-  const readRef = useRef(options.read);
-  readRef.current = options.read;
   const onOpDoneRef = useRef(options.onOpDone);
   onOpDoneRef.current = options.onOpDone;
   const storedRef = useRef(options.stored);
@@ -463,7 +458,6 @@ export function useOfflineNotes(options: {
         writeRef,
         shouldWriteRef,
         opRef,
-        readRef,
         storedRef,
         onMoved: moved,
         onWrittenRef,
@@ -496,12 +490,6 @@ export function useOfflineNotes(options: {
     drain();
   }, [drain, reachability, ready]);
 
-  // A press still being sent is not shown as waiting; the queue itself holds it (`linkedCreate.ts`).
-  const shown = useMemo(
-    () => (outbox.writes.some((write) => linkedSending.has(write.pressedAt)) ? { ...outbox, writes: outbox.writes.filter((write) => !linkedSending.has(write.pressedAt)) } : outbox),
-    [outbox],
-  );
-
   const api = useMemo<OfflineNotes>(
     () =>
       buildOfflineNotesApi({
@@ -510,7 +498,7 @@ export function useOfflineNotes(options: {
         store,
         ready,
         reachability,
-        outbox: shown,
+        outbox,
         unfiled,
         lastDrain,
         browserCopy,
@@ -532,7 +520,7 @@ export function useOfflineNotes(options: {
       drain,
       lastDrain,
       mine,
-      shown,
+      outbox,
       reachability,
       ready,
       rememberSent,

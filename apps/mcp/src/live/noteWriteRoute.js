@@ -19,9 +19,6 @@
  * answer whether or not it exists), an encrypted note or an envelope, a note that is not collaborative Markdown, a
  * form, Tex's folder, a group's folder, a name twinned by case. Each logs a reason, never a path.
  *
- * A save carrying `pressedAt` is a link's new note (SUPA-416): the workspace object makes it once however often it is
- * sent (`workspaceStore/linkedCreate.js`), and a repeat answers 409 `LINKED_REPEAT`, saying nothing about the note.
- *
  * First-party only, as `/approvals` is: the console's own client (`context_console`). An AI client saves with
  * `write_note`, whose gates are for a model's call. The body names the workspace, and a session for any other is
  * refused, so a queue filed under one workspace can never be written into another.
@@ -39,7 +36,6 @@ import { json } from "../http/responses.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { byteSize } from "../notes/format.js";
 import { normalizePath } from "../notes/paths.js";
-import { isPressTime } from "../store/noteIdKeys.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { parseFormBlocks } from "../forms.js";
@@ -112,21 +108,17 @@ async function readBody(request) {
 
 /** The body, checked field by field; unknown keys are refused, so nothing rides along. */
 function parse(body) {
-  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "pressedAt", "onlyCurrent", "expectedNoteId"].includes(key))) return null;
-  const { workspaceId, path, text, expectedEtag, pressedAt, onlyCurrent, expectedNoteId } = body;
+  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "onlyCurrent", "expectedNoteId"].includes(key))) return null;
+  const { workspaceId, path, text, expectedEtag, onlyCurrent, expectedNoteId } = body;
   if (onlyCurrent === true ? typeof expectedNoteId !== "string" || !expectedNoteId || expectedNoteId.length > 64 : expectedNoteId !== undefined) return null;
   if (onlyCurrent !== undefined && (onlyCurrent !== true || expectedEtag === undefined)) return null;
   if (typeof workspaceId !== "string" || workspaceId === "" || workspaceId.length > 128) return null;
   if (typeof path !== "string" || path.length > MAX_PATH || path.includes("\0")) return null;
   if (typeof text !== "string") return null;
   if (expectedEtag !== undefined && (typeof expectedEtag !== "string" || expectedEtag === "" || expectedEtag.length > MAX_ETAG)) return null;
-  // A link's press is a create's alone, so it never travels with a version.
-  if (pressedAt !== undefined && (!isPressTime(pressedAt) || expectedEtag !== undefined)) return null;
   const normalized = normalizePath(path);
   if (!normalized) return null;
-  // `sentPath` is the name as the app sent it, which a link's id is made from on both routes.
-  const linked = pressedAt === undefined ? {} : { pressedAt, sentPath: path };
-  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
+  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }) };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -185,8 +177,6 @@ export async function handleNoteWrite(request, store, session) {
   // Judged on the path alone, before anything about the note is looked up: held back and missing answer alike.
   if (!canSee(path, session.scope, rules, overrides, session.grantedGroups)) return notServed(store, "hidden");
 
-  // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
-  if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
   if (asked.onlyCurrent) {
     const target = await noteWriteTarget(store, path, asked.expectedNoteId);
     if (!target) return conflict("changed");
@@ -287,37 +277,6 @@ async function create(store, session, rules, overrides, { path, text, expectedEt
     const there = await getWithLegacyFallback(store, path).catch(() => null);
     return conflict("exists", there?.etag);
   }
-  return await created(store, session, rules, overrides, path, text, put);
-}
-
-/** A link's new note (SUPA-416): the folder's own checks as a create's, then the object's once-only create. */
-async function createLinked(store, session, rules, overrides, { path, text, sentPath, pressedAt }) {
-  const memo = await memoGate(store, { path, stored: null, next: text, who: memoWho(store) });
-  if (memo) return refusedMemo(memo);
-  const inherited = visibilityOf(path, rules);
-  if (inherited !== "private" && inherited !== "team") return notServed(store, "group_folder");
-  if (session.scope !== "private" && inherited !== "team") return notServed(store, "hidden");
-  // A twin by case stops a new note, never a repeat: the object is told, and answers a repeat first.
-  const twinned = Boolean(await nameTwinRefusal(store, session.scope, rules, overrides, path).catch(() => "unknown"));
-  // No once-only create here: the control plane answers, and it never falls back to an ordinary one.
-  if (typeof store.createLinked !== "function") return notServed(store, "no_linked_create");
-  let answer;
-  try {
-    answer = await store.createLinked({ path, identityPath: sentPath, pressedAt, text, tier: inherited, at: Date.now(), ...(twinned ? { twinned } : {}) });
-  } catch (error) {
-    if (error?.name === "NoteCapReached") return notServed(store, "note_cap");
-    throw error;
-  }
-  if (answer?.outcome === "repeat") return json({ error: "linked_repeat", code: "LINKED_REPEAT" }, 409);
-  if (answer?.outcome === "taken") return conflict("exists", answer.etag);
-  if (answer?.outcome === "refused") return refusedMemo(String(answer.message));
-  if (answer?.outcome === "twin") return notServed(store, "name_twin");
-  if (answer?.outcome !== "created") return notServed(store, "linked_retry");
-  return await created(store, session, rules, overrides, path, text, { etag: answer.etag, noteId: answer.noteId });
-}
-
-/** What follows a note made by this route: the change recorded, indexed, shown and stamped. */
-async function created(store, session, rules, overrides, path, text, put) {
   const visibility = effectiveVisibility(path, rules, overrides);
   await recordChange(store, "create_note", session.scope, [path], {
     etag: put.etag,

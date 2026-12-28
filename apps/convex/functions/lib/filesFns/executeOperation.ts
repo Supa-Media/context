@@ -333,7 +333,6 @@ export async function executeOperation(
           expectedEtag: operation.expectedEtag,
           ...(operation.expectedNoteId !== undefined ? { expectedNoteId: operation.expectedNoteId } : {}),
           ...(operation.onlyCurrent ? { onlyCurrent: true } : {}),
-          ...(operation.pressedAt === undefined ? {} : { linked: { pressedAt: operation.pressedAt, sentPath: operation.sentPath ?? operation.path } }),
           clearance,
           now,
           actorName: actor?.name ?? null,
