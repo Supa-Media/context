@@ -17,7 +17,7 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
@@ -95,34 +95,32 @@ export async function directoryKiB(path, timeout = DU_TIMEOUT_MS) {
   }
 }
 
-/** Make a worktree root and everything under it writable by its owner and group. */
-export async function groupWritable(path) {
+const CHMOD_TREE_SH = 'status=0; for p do chmod -h u+rwX,g+rwX "$p" 2>/dev/null || { if [ -e "$p" ] || [ -L "$p" ]; then status=1; fi; }; done; exit $status';
+
+/**
+ * Make this user's directories and files under `path` group-writable. `find -P` never follows symlinks,
+ * `chmod -h` changes a symlink itself rather than its target, entries that vanish in a concurrent git write
+ * are skipped, and any other chmod failure fails the call.
+ */
+async function chmodTree(path) {
+  const uid = typeof process.getuid === "function" ? String(process.getuid()) : null;
+  const args = ["-P", path, ...(uid === null ? [] : ["-user", uid]), "(", "-type", "d", "-o", "-type", "f", ")", "-exec", "sh", "-c", CHMOD_TREE_SH, "sh", "{}", "+"];
   try {
-    await execFile("chmod", ["-R", "u+rwX,g+rwX", path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    await execFile("find", args, { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return true;
   } catch {
     return false;
   }
 }
 
+/** Make a worktree root and everything under it writable by its owner and group. */
+export async function groupWritable(path) {
+  return chmodTree(path);
+}
+
 /** Make this user's entries under a shared directory group-writable, leaving files made by another user (agy) alone. */
 export async function groupWritableOwned(path) {
-  const uid = typeof process.getuid === "function" ? process.getuid() : null;
-  if (uid === null) return groupWritable(path);
-  const walk = (at) => {
-    let stat;
-    try { stat = lstatSync(at); } catch { return false; }
-    if (stat.isSymbolicLink()) return true;
-    if (stat.uid === uid) {
-      try { chmodSync(at, stat.mode | (stat.isDirectory() ? 0o770 : 0o660)); } catch { /* another owner or gone */ }
-    }
-    if (!stat.isDirectory()) return true;
-    let entries = [];
-    try { entries = readdirSync(at); } catch { return true; }
-    for (const name of entries) walk(join(at, name));
-    return true;
-  };
-  return walk(path);
+  return chmodTree(path);
 }
 
 /** Expected repository directory names from the run's REPOS list, or [] when none were configured. */
