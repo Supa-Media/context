@@ -110,7 +110,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(partial.spent.length, 0);
   assert.ok(partial.lines.some(line => line.includes("uncounted")));
   const missing = await w.out(assign, { body }, { site: () => new Response(null, { status: 204 }) });
-  assert.equal(missing.code, "unreachable");
+  assert.equal(missing.code, "charge_unconfirmed");
   assert.ok(missing.lines.some(line => line.includes("uncounted")));
   const interrupted = await w.out(assign, { body }, { site: () => new Response("data: " + JSON.stringify({ message: reply }) + "\n\n", { headers: { "content-type": "text/event-stream" } }) });
   assert.equal(interrupted.spent.length, 1);
@@ -124,8 +124,13 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const good = await w.out(assign, nonStreaming, { site: json });
   assert.equal(good.text, plain);
   assert.equal(good.spent[0][4], reply.usage.cost);
+  const pretty = JSON.stringify(reply, null, 2);
+  const multiline = await w.out(assign, nonStreaming, { site: () => new Response(pretty, { headers: { "content-type": "application/json" } }) });
+  assert.equal(multiline.text, pretty);
+  assert.equal(multiline.spent[0][4], reply.usage.cost);
   const rejected = await w.out(assign, nonStreaming, { site: json, deps: { spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async () => { throw new Error("not saved"); } }) } });
-  assert.equal(rejected.code, "unreachable");
+  assert.equal(rejected.code, "charge_unconfirmed");
+  assert.ok(rejected.text.includes("Check OpenRouter usage before retrying"));
   assert.ok(!rejected.text.includes(plain));
   const inputOnly = await w.out(assign, { body }, { site: () => new Response('data: {"usage":{"input_tokens":20}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } }) });
   assert.equal(inputOnly.spent.length, 0);
