@@ -138,16 +138,6 @@ async function settle(ms = 0) {
   });
 }
 
-/** What the editor's own keystroke does: the shared document's when there is one, the draft's otherwise. */
-async function type(text: string) {
-  await act(async () => {
-    const shared = room.presence.collaboration;
-    if (shared !== undefined) shared.onChange(text);
-    else browser.setDraft(text);
-  });
-}
-
-
 const OLD = "# \n\nold1 old2 old3\n";
 const MINE = "# \n\nnew1 new2 new3\n";
 let online = true;
@@ -166,14 +156,13 @@ describe("a note made with no signal whose name is taken, opened again as the ap
   let unmount: () => void;
   const files = new Map<string, { text: string; etag: string }>();
   let replacements: { path: string; expectedEtag: string; text: string }[];
-  let creates: number;
   const etagNow = () => files.get(FROM)?.etag;
   beforeEach(async () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date(2026, 10, 4, 22, 0, 0));
     mockQueueReadMs = 0;
     localStorage.clear();
-    typable = []; joined = []; files.clear(); replacements = []; creates = 0;
+    typable = []; joined = []; files.clear(); replacements = [];
     (globalThis as { WebSocket?: unknown }).WebSocket = QuietSocket;
     mockCache = new ConsoleGrantCache(`probe-${Math.random()}`);
     mockIssue.mockReset().mockImplementation(async () => ({ accessToken: "grant", expiresAt: Date.now() + 3_600_000, scopes: [] }));
@@ -207,7 +196,6 @@ describe("a note made with no signal whose name is taken, opened again as the ap
     };
     actions[fn("writeNote")] = async (args: never) => {
       const { path, expectedEtag, text } = args as { path: string; text: string; expectedEtag?: string };
-      creates += 1;
       await new Promise((r) => setTimeout(r, 1500)); // an ordinary answer, a moment after the note opens
       if (expectedEtag !== files.get(path)?.etag) throw new ConvexError({ code: "CONFLICT", message: "taken", currentEtag: files.get(path)?.etag });
       files.set(path, { text, etag: "c2.doc-1.r-w" });
