@@ -249,8 +249,10 @@ on every note is one nobody reads.
 folder page and the Recent sheet ask `files.pending.stateFor(path)` —
 `pendingMarks`, a read-only selector over the open context's live queue, which
 is the only context any of those lists shows — and draw a `warn` ring for a
-queued write and a `crit` target for a parked or refused one, with "waiting to
-sync" / "needs you" in the row's accessible name. Shape before hue, because the
+queued write and the guide's blocked or failed mark, a red ring with an "i"
+(no centre dot; UI guide sections 2 and 7), for a parked or refused one and for
+a new note saved only on this device, with "waiting to sync" / "needs you" /
+"Not saved" in the row's accessible name. Shape before hue, because the
 folder page's exception pip is already a disc. `__tests__/phoneSync.test.ts`
 pins the rules (and that the pill's facts are the strip's, case for case);
 `__tests__/phoneSyncRender.test.ts` fails if the pill draws when there is
