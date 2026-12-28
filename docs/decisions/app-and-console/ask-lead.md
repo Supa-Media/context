@@ -21,8 +21,10 @@ wait for one.
 - **A person overturns one in its `overturned` cell,** which is always open and comes before the answer. Every other cell is
   written by `ask_lead` alone (`decisionRowsProblem`, `ownRowsProblem` in `tools/notes/write.js`). The app's editor, which is people,
   is not held to this.
-- **A project fewer people see keeps its own `decisions.csv`,** no wider than the project. Its lead is not mailed, because
-  other people read that mail, so a reserved question there is refused.
+- **A project fewer people see keeps its own `decisions.csv`,** no wider than the project. Its lead is asked in the
+  project's own `mail.md` too, when that lead can open the project; a lead who cannot open it is never named in its
+  mail, and a reserved question there is refused. The question's row is saved first and the mail second, and one thread
+  per question is found by the question's id, so a call cut short or repeated keeps one row and one thread.
 - **What it is not.** It is not a security boundary, for the reasons [seat checks](./seat-checks.md) are not: a subagent
   has its bot's own login. No access rests on an answer: whoever turns access on still checks for themselves.
 - **Rejected:** a model call in the gateway (a second way to run a stand-in, outside the bot's daily limit); a table of

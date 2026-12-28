@@ -282,13 +282,13 @@ test("a private project's question stays in its folder", async () => {
 test("a private project asks a lead who can open it, in its own mail alone", async () => {
   const w = await privateWorld({ presence: "on" });
   assert.match((await w.ask()).text, /^asked: CTO/);
-  assert.deepEqual([...w.objects.keys()].filter((key) => w.objects.get(key).text.includes("two fixes")).sort(), [OWN, MAIL_PATH]);
+  assert.deepEqual([...w.objects.keys()].filter((key) => !key.startsWith(".context/") && w.objects.get(key).text.includes("two fixes")).sort(), [OWN, MAIL_PATH]);
   assert.ok(w.pinned.some((asked) => asked.includes(MAIL_PATH) && asked.includes("private")));
 });
 
 test("a private project follows the organization's rules, and its sheet is never written while others can read it", async () => {
   const w = world();
-  await w.call({ ...ANSWER, ...briefOf(await w.ask({ project: "other" })) });
+  await w.call({ ...ANSWER, project: "other", ...briefOf(await w.ask({ project: "other" })) });
   w.pin("projects/gate/about.md", "private");
   w.access[1] = "private";
   assert.match((await w.ask()).text, /^already answered by stand-in for CTO.*\(q-\w+ in organization\/decisions.csv/s);
@@ -328,7 +328,9 @@ test("a question its lead closed with no answer is asked again", async () => {
   await w.ask({ kind: "money" });
   const body = w.objects.get(MAIL_PATH).text;
   const closed = mail.appendMail(body, { from: "rook", app: "Context", at: "2026-12-28T16:00:00.000Z", to: "everyone", mailKind: "close", replyTo: w.asks()[0].at, text: "Not now." });
+  // A raw put skips the collaboration document that the next read would sync over it; drop that copy so the edit stands.
   w.put(MAIL_PATH, comments.applyChanges(body, closed.changes));
+  for (const key of [...w.objects.keys()]) if (key.startsWith(".context/")) w.objects.delete(key);
   assert.match((await w.ask({ kind: "money" })).text, /^asked: CTO/);
   assert.equal(w.asks().length, 2);
 });
