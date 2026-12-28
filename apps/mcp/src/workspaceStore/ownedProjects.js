@@ -38,6 +38,8 @@ import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
 import { shortWords } from "./lifecycleAsks.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
+/** What a project somebody else holds waits for: its end, or its coming back from a person who answered or a manager. */
+export const HELD_UNTIL = "the assignee finishes it or gives it back";
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;
 
@@ -183,7 +185,7 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (assignee !== null && !holds) {
       // Someone else holds it, and keeps it until it is finished.
       item.state = "blocked";
-      item.blocker = { owner: shortWords(assignee, 80), doneWhen: "the assignee finishes it", due: projectDue };
+      item.blocker = { owner: shortWords(assignee, 80), doneWhen: HELD_UNTIL, due: projectDue };
     } else if (/^(blocked|failed)\b/i.test(status)) {
       item.blocker = {
         owner: shortWords(said(props.owner), 80),
