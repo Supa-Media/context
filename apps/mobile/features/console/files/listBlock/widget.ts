@@ -123,7 +123,7 @@ export class ListView {
   private panel: ListPanel | null = null;
   private menu: ValueMenu | null = null;
   /** Values chosen from a menu, drawn until the device's copy of the note agrees. */
-  private readonly chosen = new Map<string, string | null>();
+  private readonly chosen = new Map<string, { noteId?: string; value: string | null }>();
   private readonly outside = (event: MouseEvent): void => {
     if (!this.dom.contains(event.target as Node)) this.closePanel(false);
   };
@@ -396,7 +396,7 @@ export class ListView {
     const options = { displayedEtag: displayed.rawEtag, noteId: displayed.noteId };
     const problem = await set(path, key, value, options, displayed.properties);
     if (problem === null) {
-      this.chosen.set(`${path}\n${key}`, value === null ? null : value.trim());
+      this.chosen.set(`${path}\n${key}`, { noteId: displayed.noteId, value: value === null ? null : value.trim() });
       const config = this.fence.config;
       if (config !== null) this.load(config);
     }
@@ -423,11 +423,11 @@ export class ListView {
     if (this.chosen.size === 0) return notes;
     return notes.map((note) => {
       let properties = note.properties;
-      for (const [id, value] of this.chosen) {
+      for (const [id, { noteId, value }] of this.chosen) {
         const [path, key] = id.split("\n");
         if (path !== note.path) continue;
         const have = properties[key];
-        if ((value === null && have === undefined) || have === value) {
+        if (noteId !== note.noteId || (value === null && have === undefined) || have === value) {
           this.chosen.delete(id);
           continue;
         }

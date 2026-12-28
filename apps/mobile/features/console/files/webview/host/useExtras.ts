@@ -22,7 +22,7 @@ export function listSink(current: () => FolderLists): Required<Omit<ExtrasSink, 
       return source == null ? null : wireListSource(source);
     },
     onSetListProperty: (path, key, value, seen, projectId, displayedEtag, noteId) => {
-      const displayed = seen === undefined ? undefined : {
+      const displayed = {
         ...(seen !== null && { [key]: seen }),
         ...(projectId !== undefined && { id: projectId }),
       };

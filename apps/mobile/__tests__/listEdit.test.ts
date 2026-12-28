@@ -541,3 +541,22 @@ test.each(["row-b", undefined])("a cached cell cannot write a replacement even w
   expect(written).toEqual([]);
   expect(error).toBeTruthy();
 });
+
+test("a successful selection never paints its value on a replacement at the same path", async () => {
+  const notes = NOTES.map((note, i) => ({ ...note, noteId: "row-" + i, rawEtag: "same" }));
+  const view = mount(doc("from: p", "show: status"), {
+    notes,
+    source: async () => {
+      notes[0] = { ...notes[0], noteId: "replacement" };
+      return null;
+    },
+  });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    await flush();
+    expect(edits(view)[0].textContent).toBe("active");
+  } finally { view.destroy(); }
+});

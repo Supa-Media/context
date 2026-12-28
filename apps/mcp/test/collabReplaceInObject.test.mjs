@@ -458,3 +458,16 @@ test("a save that finishes one somebody else left half done is nobody's", async 
   await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: answer.result.etag, text: "# Plan\n\nThird words.\n" });
   assert.equal(store.puts.find(({ key }) => key === KEY).own, true);
 });
+
+test("a move while the engine prepares an edit leaves the stored body untouched", async () => {
+  const { store, saved, client } = await started();
+  const { serveInObject } = await import("../src/workspaceStore/collabReplace.js");
+  const before = await text(client.bodies, KEY);
+  const result = await serveInObject(store, { path: PATH, key: KEY, noteId: NOTE_ID }, async (engine, path) => {
+    const edit = await replaceText(engine, path, { expectedEtag: saved.etag, onlyCurrent: true, text: "# Updated" });
+    store.rows.put([{ id: "row-1", noteId: NOTE_ID, path: "moved.md", kind: "file", at: 5, storageKey: KEY }]);
+    return edit;
+  });
+  assert.equal(result.reason, "row_moved");
+  assert.equal(await text(client.bodies, KEY), before);
+});

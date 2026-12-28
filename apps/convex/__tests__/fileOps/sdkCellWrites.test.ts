@@ -63,3 +63,49 @@ test("the fallback cannot edit a moved row after resolving its ID", async () => 
   expect(await textAt(fixture, to)).toBe(template);
   expect(await textAt(fixture, path)).toBe(template);
 });
+
+test("the console sends a form note cell to the same workspace object and never falls back after a move", async () => {
+  const { consoleWorkspaceRouting } = await import("../../functions/lib/rowWatch/consoleRouting");
+  const { withWorkspaceRouting } = await import("../../../mcp/src/store/workspaceRouting.js");
+  const { withIdLayout } = await import("../../../mcp/src/store/idLayout.js");
+  const path = "1-projects/form.md";
+  const noteId = "0199a000-0000-7000-8000-000000000001";
+  const key = "notes/" + noteId + ".md";
+  const clearance = clearanceOf("private");
+  const form = "# Form\n\n```form\nid: rsvp\nfields:\n  - name: who\n    type: text\n```\n";
+  const template = "---\nstatus: planned\n---\n" + form;
+  const bodies = bucket({ conditional: true });
+  bodies.seed(key, template);
+  const etag = (await bodies.get(key))!.etag;
+  const ctx = { runQuery: async () => ({ home: "object", backfilledAt: NOW }), runMutation: async () => {} };
+  const calls: unknown[] = [];
+  let moved = false;
+  const routing = await consoleWorkspaceRouting(ctx as never, "ws1" as never, {
+    cell: true,
+    env: { STORAGE_MOVER_ORIGIN: "https://gateway.example.invalid", GATEWAY_SECRET: "test-secret" },
+    fetchImpl: (async (_url: string, init: RequestInit) => {
+      const { op } = JSON.parse(decodeURIComponent(new Headers(init.headers).get("x-tex-call")!));
+      const fields = JSON.parse(new TextDecoder().decode(init.body as ArrayBuffer));
+      calls.push({ op, ...fields });
+      if (moved) return Response.json({ served: false, reason: "row_moved" });
+      bodies.seed(key, fields.text);
+      return Response.json({ served: true, result: { text: fields.text, etag: "v2" } });
+    }) as typeof fetch,
+  });
+  const client = routing.options.workspaceStore!("ws1")!;
+  const routed = withWorkspaceRouting(bucket({ conditional: true }), {
+    workspaceId: "ws1", client: { ...client, bodies }, known: { home: "object", backfilledAt: NOW },
+  });
+  const store = withIdLayout(routed, {
+    lookup: async () => ({ keyed: true, notes: { [path]: { state: "keyed", noteId, key, etag } } }),
+    wrote: async () => {}, adopt: async () => ({ adopted: false }), removed: async () => {},
+  }) as FileStore;
+  const edit = { path, clearance, now: NOW, text: template.replace("planned", "done"), onlyCurrent: true, expectedNoteId: noteId, expectedEtag: etag };
+  expect((await writeFile(store, edit)).etag).toBe("v2");
+  expect(calls).toEqual([expect.objectContaining({ op: "ws.collab.replace", path, noteId, key, expectedEtag: etag, text: edit.text })]);
+  moved = true;
+  const refused = await capture(() => writeFile(store, { ...edit, expectedEtag: "v2", text: template }));
+  expect(refused.code).toBe("CONFLICT");
+  expect(calls).toHaveLength(2);
+  await expect((await bodies.get(key))!.text()).resolves.toBe(edit.text);
+});

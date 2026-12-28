@@ -190,7 +190,10 @@ export function notHeldHere(error) {
 function liveNoteAt(sql, path) {
   const cursor = sql.exec("SELECT note_id, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
   const row = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
-  return row ? { noteId: row.note_id ?? null, key: row.storage_key ?? null } : null;
+  // A row without an explicit key uses its ID, as on read (collabRead.js).
+  if (!row) return null;
+  const key = row.storage_key ?? (typeof row.note_id === "string" ? `notes/${row.note_id}.md` : null);
+  return { noteId: row.note_id ?? null, key };
 }
 
 /**

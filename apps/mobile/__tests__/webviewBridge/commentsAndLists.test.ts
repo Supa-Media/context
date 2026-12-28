@@ -37,7 +37,7 @@ const LISTED = ["# Projects", "", "```list", "from: 1-projects", "show: owner", 
 const NOTES: WireListSource = {
   complete: true,
   notes: [
-    { path: "1-projects/website.md", updatedAt: 3, properties: { owner: "Nora", title: "Website" } },
+    { path: "1-projects/website.md", noteId: "row-web", rawEtag: "v3", updatedAt: 3, properties: { owner: "Nora", title: "Website" } },
     { path: "1-projects/mobile.md", updatedAt: 5, properties: { owner: "Ada" } },
   ],
 };
@@ -211,10 +211,10 @@ describe("the host's half", () => {
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w0", path: "1-projects/website.md", key: "owner", value: "Ada" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-load", token: "l1", folder: "1-projects", subfolders: false }, reply);
     await settle();
-    extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Maya", projectId: "101" }, reply);
+    extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Nora", projectId: "101", noteId: "row-web", displayedEtag: "v3" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w2", path: "privacy.md", key: "owner", value: "Ada" }, reply);
     await settle();
-    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101", undefined, undefined]]);
+    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Nora", "101", "v3", "row-web"]]);
     const results = replies.filter((message) => message.type === "list-set-result");
     // Refusals answer at once and a write answers when it lands, so by token.
     expect(results.map((message) => [message.token, message.error]).sort()).toEqual([
@@ -224,13 +224,35 @@ describe("the host's half", () => {
     ]);
   });
 
+  test("a stale guest cannot select a replacement by path or drop a cell precondition", async () => {
+    const replies: ToGuest[] = [];
+    const set = jest.fn(async () => null);
+    const extras = hostExtras(() => {}, { onLoadList: async () => NOTES, onSetListProperty: set });
+    const reply = (message: ToGuest) => replies.push(message);
+    extras.setLists(true, true);
+    extras.receive({ v: PROTOCOL_VERSION, type: "list-load", token: "l", folder: "1-projects", subfolders: false }, reply);
+    await settle();
+    const edit = { v: PROTOCOL_VERSION, type: "list-set", path: "1-projects/website.md", key: "owner", value: "Ada" } as const;
+    const shown = { seen: "Nora", displayedEtag: "v3", noteId: "row-web" };
+    const incomplete = [{}, { seen: "Nora" }, { ...shown, seen: undefined }, { ...shown, noteId: "other" }, { ...shown, displayedEtag: "" }];
+    for (const [i, fields] of incomplete.entries()) extras.receive({ ...edit, ...fields, token: String(i) }, reply);
+    await settle();
+    expect(set).not.toHaveBeenCalled();
+    const results = replies.filter(message => message.type === "list-set-result");
+    expect(results).toHaveLength(incomplete.length);
+    for (const result of results) expect(result.error).toContain("Refresh");
+    extras.receive({ ...edit, ...shown, key: "unassigned", seen: null, token: "valid" }, reply);
+    await settle();
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+
   test("a note handed to one page is not writable from the next", async () => {
     const set = jest.fn(async (_path: string, _key: string, _value: string | null) => null);
     const extras = hostExtras(() => {}, { onLoadList: async () => NOTES, onSetListProperty: set });
     const replies: ToGuest[] = [];
     const reply = (message: ToGuest) => replies.push(message);
     const write = (token: string) =>
-      extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token, path: "1-projects/website.md", key: "owner", value: "Ada" }, reply);
+      extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token, path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Nora", noteId: "row-web", displayedEtag: "v3" }, reply);
     extras.setLists(true, true);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-load", token: "l1", folder: "1-projects", subfolders: false }, reply);
     await settle();
@@ -252,7 +274,7 @@ describe("the host's half", () => {
     await settle();
     write("w3");
     await settle();
-    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada"]]);
+    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Nora", undefined, "v3", "row-web"]]);
   });
 
   test("notes off the wire are checked field by field before a list draws them", () => {

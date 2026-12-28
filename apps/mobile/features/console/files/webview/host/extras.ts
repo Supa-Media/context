@@ -18,7 +18,7 @@ export interface ExtrasSink {
   /** The notes under `folder` (and its subfolders), as the web editor's lists read them. */
   onLoadList?: (folder: string, subfolders: boolean) => Promise<WireListSource | null>;
   /** Change one property of one listed note: `null` once written, or why not. */
-  onSetListProperty?: (path: string, key: string, value: string | null, seen?: string | null, projectId?: string, displayedEtag?: string, noteId?: string) => Promise<string | null>;
+  onSetListProperty?: (path: string, key: string, value: string | null, seen: string | null, projectId: string | undefined, displayedEtag: string, noteId: string) => Promise<string | null>;
   /** One embedded CSV's text, as a folder page reads a note's body; `null` when this viewer has no such file. */
   onReadSheet?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
   /** A thread asked for with `setThread` is open, its line `top` pixels below the editor's top edge. */
@@ -94,7 +94,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
     starts over (`ready`) and when lists stop being available, so a path
     handed to one page of the editor is not still writable from the next.
   */
-  const listed = new Set<string>();
+  const listed = new Map<string, { noteId?: string; rawEtag?: string }>();
   let bots: BotFaceMap = {};
   let noteUx = false;
   let noteName = "";
@@ -165,7 +165,7 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
         case "list-load": {
           const { token } = message;
           const answer = (source: WireListSource | null) => {
-            for (const note of source?.notes ?? []) listed.add(note.path);
+            for (const { path, noteId, rawEtag } of source?.notes ?? []) listed.set(path, { noteId, rawEtag });
             reply({ v: PROTOCOL_VERSION, type: "list-loaded", token, source });
           };
           const load = lists.available ? sink.onLoadList : undefined;
@@ -210,8 +210,15 @@ export function hostExtras(post: (message: ToGuest) => void, sink: ExtrasSink): 
             answer("This list can’t be changed here.");
             return true;
           }
-          const { path, key, value, seen } = message;
-          const result = seen === undefined ? set(path, key, value) : set(path, key, value, seen, message.projectId, message.displayedEtag, message.noteId);
+          const { path, key, value, seen, noteId, displayedEtag } = message;
+          const row = listed.get(path);
+          // An older guest may only know a path. Never let an incomplete
+          // menu edit reach the legacy folder writer.
+          if (seen === undefined || !noteId || !displayedEtag || row?.noteId !== noteId || row.rawEtag !== displayedEtag) {
+            answer("The note changed. Refresh the list and try again.");
+            return true;
+          }
+          const result = set(path, key, value, seen, message.projectId, displayedEtag, noteId);
           result.then(answer, (error: unknown) =>
             answer(errorWords(error, "That change wasn’t saved.")),
           );

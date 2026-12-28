@@ -573,3 +573,17 @@ for (const by of ["app", "MCP"]) {
     assert.equal(await stored(w, ROWS[2].storageKey), template);
   }));
 }
+
+test("a live row without an explicit storage key uses its note ID on read and save", { skip }, withBucket(async () => {
+  const w = await world();
+  const { storageKey, ...row } = ROWS[1];
+  w.object.store.rows.put([{ ...row, at: 10 }]);
+  const text = "---\nstatus: planned\n---\n# Task";
+  await w.object.store.objects.put(storageKey, text);
+  const selected = (await open(w, row.path)).body;
+  assert.equal(selected.noteId, row.noteId);
+  const next = text.replace("planned", "done");
+  const saved = await save(w, { path: row.path, text: next, expectedEtag: selected.etag, onlyCurrent: true, expectedNoteId: row.noteId });
+  assert.equal(saved.status, 200);
+  assert.equal(await stored(w, storageKey), next);
+}));
