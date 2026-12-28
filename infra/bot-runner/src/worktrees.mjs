@@ -30,7 +30,6 @@ export const worktreeMaxMiB = sharedWorktrees.worktreeMaxMiB;
 export const worktreesEnabled = sharedWorktrees.worktreesEnabled;
 const GIT_TIMEOUT_MS = 30_000;
 const DU_TIMEOUT_MS = 15_000;
-const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
 const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, rmSync, chmodSync, statSync };
 
 /** Serialize worktree-mutating git commands per shared repository path in this pool process. */
@@ -73,7 +72,6 @@ export function repositoriesUnder(base, fs = DEFAULT_FS) {
 /** A git runner that never throws or waits for input: `{ok, stdout, stderr}`. */
 export async function runGit(args, { cwd, env = process.env, timeout = GIT_TIMEOUT_MS } = {}) {
   const clean = { ...env, GIT_TERMINAL_PROMPT: "0" };
-  for (const key of GIT_ENV_KEYS) delete clean[key];
   for (const key of Object.keys(clean)) if (key.startsWith("GIT_")) delete clean[key];
   clean.GIT_TERMINAL_PROMPT = "0";
   try {
@@ -95,18 +93,75 @@ export async function directoryKiB(path, timeout = DU_TIMEOUT_MS) {
   }
 }
 
-const CHMOD_TREE_SH = 'status=0; for p do chmod -h u+rwX,g+rwX "$p" 2>/dev/null || { if [ -e "$p" ] || [ -L "$p" ]; then status=1; fi; }; done; exit $status';
+/*
+ * The owner walk runs in its own Node process so it can lock each directory with `chdir` and verify an inode before
+ * changing its mode. `find` + `chmod -h` or a path-based chmod can be raced by another group member swapping a
+ * parent directory for a symlink; here the walk enters a directory, checks its dev/ino/uid against the lstat record,
+ * and only then chmods "." and reads its children; files are opened O_NOFOLLOW and fchmod'd only after the fd's
+ * dev/ino/uid match the lstat entry. Vanished entries are skipped, and any identity mismatch, ownership failure or
+ * chmod/open error exits 1.
+ */
+const CHMOD_TREE_JS = `
+const fs = require("node:fs");
+const target = process.argv[1];
+const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+const nofollow = fs.constants.O_NOFOLLOW || 0;
+const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+const fail = () => process.exit(1);
+const modeFor = (st, dir) => (st.mode & 0o7777) | 0o660 | (dir || (st.mode & 0o111) ? 0o110 : 0);
+function walk(st) {
+  if (st.uid === uid) {
+    try { fs.chmodSync(".", modeFor(st, true)); } catch { fail(); }
+  }
+  let names;
+  try { names = fs.readdirSync("."); } catch { fail(); }
+  for (const name of names) {
+    let entry;
+    try { entry = fs.lstatSync(name); }
+    catch (e) { if (e && e.code === "ENOENT") continue; fail(); }
+    if (entry.uid !== uid) continue;
+    if (entry.isDirectory()) {
+      try { process.chdir(name); }
+      catch (e) { if (e && e.code === "ENOENT") continue; fail(); }
+      let here;
+      try { here = fs.statSync("."); } catch { fail(); }
+      if (!here.isDirectory() || !same(here, entry) || here.uid !== entry.uid || here.uid !== uid) fail();
+      walk(here);
+      try { process.chdir(".."); } catch { fail(); }
+      let back;
+      try { back = fs.statSync("."); } catch { fail(); }
+      if (!back.isDirectory() || !same(back, st) || back.uid !== st.uid) fail();
+    } else if (entry.isFile()) {
+      let fd;
+      try { fd = fs.openSync(name, fs.constants.O_RDONLY | nofollow); }
+      catch (e) { if (e && e.code === "ENOENT") continue; fail(); }
+      try {
+        const fst = fs.fstatSync(fd);
+        if (!fst.isFile() || !same(fst, entry) || fst.uid !== uid) fail();
+        fs.fchmodSync(fd, modeFor(fst, false));
+      } catch { fail(); } finally { try { fs.closeSync(fd); } catch {} }
+    }
+  }
+}
+let root;
+try { root = fs.lstatSync(target); } catch { fail(); }
+if (!root.isDirectory()) fail();
+try { process.chdir(target); } catch { fail(); }
+let cwd;
+try { cwd = fs.statSync("."); } catch { fail(); }
+if (!cwd.isDirectory() || !same(cwd, root) || cwd.uid !== root.uid) fail();
+walk(cwd);
+`;
 
 /**
- * Make this user's directories and files under `path` group-writable. `find -P` never follows symlinks,
- * `chmod -h` changes a symlink itself rather than its target, entries that vanish in a concurrent git write
- * are skipped, and any other chmod failure fails the call.
+ * Make this user's directories and files under `path` group-writable. The walk runs cwd-locked in a child process:
+ * each directory is entered and its dev/ino/uid verified against the lstat record before chmod(".") and recursion,
+ * each file is opened O_NOFOLLOW and its dev/ino/uid verified on the fd before fchmod, and the parent identity is
+ * verified on return. Vanished entries are skipped; any mismatch, ownership failure, or chmod/open error fails the call.
  */
 async function chmodTree(path) {
-  const uid = typeof process.getuid === "function" ? String(process.getuid()) : null;
-  const args = ["-P", path, ...(uid === null ? [] : ["-user", uid]), "(", "-type", "d", "-o", "-type", "f", ")", "-exec", "sh", "-c", CHMOD_TREE_SH, "sh", "{}", "+"];
   try {
-    await execFile("find", args, { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    await execFile(process.execPath, ["-e", CHMOD_TREE_JS, path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return true;
   } catch {
     return false;

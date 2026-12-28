@@ -11,7 +11,9 @@ root that cannot be removed fails the helper with reason `worktree` and detail `
 disk for inspection. Git worktree commands on one repository are serialized in the pool process. Roots and files are
 group-writable (`2775` and `g+rwX`); only git's `objects`, `refs`, `logs` subdirs and the helper's own admin dir are
 made group-writable, never hooks or config (`git` hooks could run as `bot`), and `agy` trusts only its worktree via
-`safe.directory`. `HELPER_WORKTREE` reaches Antigravity through the sudoers `env_keep` and `agy-headless.mjs`
+`safe.directory`. The group-writable walk runs cwd-locked: it verifies each directory's dev/ino/uid against its lstat
+record before chmod and recursion, opens files `O_NOFOLLOW` and fchmods only identity-verified fds, and fails on any
+mismatch or error. `HELPER_WORKTREE` reaches Antigravity through the sudoers `env_keep` and `agy-headless.mjs`
 allow-list. Claude Code session files move to the new cwd's project dir before a resumed helper starts, so thread
 resume and thread-more keep their conversation. The prompt is per helper: a code helper is told to work in
 `$HELPER_WORKTREE`; a helper without one keeps the pre-SUPA-501 wording and makes its own git worktree if it needs a
