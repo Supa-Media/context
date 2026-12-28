@@ -27,21 +27,44 @@ export function capOutput(value, limit = EXECUTE_OUTPUT_BYTES) {
   return value.slice(0, end) + marker;
 }
 
+/** Wait for `promise`, rejecting with a timeout error as soon as `signal` aborts. */
+function raceAbort(promise, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new ExecuteError("execution timed out"));
+    const onAbort = () => reject(new ExecuteError("execution timed out"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
+
 /**
- * Run `args.code` with the five read-only tools. `options.innerCall(name, args)` returns the MCP result of one
- * inner call; a tool error rejects the script with the same message a direct call would return.
+ * Run `args.code` with the five read-only tools. `options.innerCall(name, args, { signal })` returns the MCP result
+ * of one inner call; a tool error rejects the script with the same message a direct call would return. The timeout
+ * aborts in-flight inner reads through the signal.
  */
 export async function toolExecute(_store, args, options = {}) {
   if (typeof args?.code !== "string") return toolError("execute needs code: a string");
   if (args.code.trim() === "") return toolError("execute needs code: a non-empty script");
   if (typeof options?.innerCall !== "function") return toolError("execute is not available on this connection");
+  const controller = new AbortController();
   const tools = Object.fromEntries(EXECUTE_TOOLS.map((name) => [name, async (inner) => {
-    const result = await options.innerCall(name, inner);
+    if (controller.signal.aborted) throw new ExecuteError("execution timed out");
+    let result;
+    try {
+      result = await raceAbort(Promise.resolve(options.innerCall(name, inner, { signal: controller.signal })), controller.signal);
+    } catch (error) {
+      if (error instanceof ExecuteError) throw error;
+      throw new ExecuteError(error?.name === "AbortError" ? "execution timed out" : `${name} failed`);
+    }
+    if (controller.signal.aborted) throw new ExecuteError("execution timed out");
     const text = (Array.isArray(result?.content) ? result.content : []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n");
     if (result?.isError === true) throw new ExecuteError(text || `${name} failed`);
     return text;
   }]));
-  const runtime = createRuntime({ tools });
+  const runtime = createRuntime({ tools, onTimeout: () => controller.abort(), ...(options.limits ? { limits: options.limits } : {}) });
   try {
     const { value, logs } = await runtime.run(args.code);
     let output;
@@ -51,7 +74,9 @@ export async function toolExecute(_store, args, options = {}) {
     if (output === undefined) output = "null";
     return toolText(capOutput(output, EXECUTE_OUTPUT_BYTES));
   } catch (error) {
-    if (error instanceof ExecuteError) return toolError(`execute: ${error.message}`);
-    return toolError("execute: execution failed");
+    const message = error instanceof ExecuteError ? error.message : "execution failed";
+    return toolError(capOutput(`execute: ${message}`, EXECUTE_OUTPUT_BYTES));
+  } finally {
+    controller.abort();
   }
 }

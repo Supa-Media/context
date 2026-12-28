@@ -629,6 +629,11 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
     });
     assert.equal(found.isError, undefined, textOf(found));
     assert.equal(textOf(found), "found");
+    const both = await tool(TOKEN_MCP, "execute", {
+      code: 'const hits = await tools.search({ query: "EXEC-SEED" }); const note = await tools.fetch({ id: "1-projects/exec-seed.md" }); return [hits.includes("exec-seed"), note.includes("EXEC-SEED")];',
+    });
+    assert.equal(both.isError, undefined, textOf(both));
+    assert.equal(textOf(both), "[true,true]");
     const denied = await tool(TOKEN_MCP, "execute", { code: 'return await tools.write({ path: "notes/x.md", content: "x" });' });
     assert.equal(denied.isError, true);
     assert.match(textOf(denied), /write/);

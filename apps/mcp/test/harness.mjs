@@ -249,7 +249,7 @@ await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
 // `pub-token` used to be a second static credential and the checks that used it
 // are really checks about the team tier.
 for (const label of ["team-token", "pub-token"]) {
-  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],  flags: ["mcp.readonly-execute"], 
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: ACCESS_TOKENS[label],
     workspaceId: WORKSPACE_ID,
     role: "editor",

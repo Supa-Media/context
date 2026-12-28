@@ -23,8 +23,11 @@ has a hand-written lexer, recursive-descent parser and AST interpreter in `apps/
 allow-list over values the script made.
 
 Limits per call: 8 KB code, 32 tool calls, 16 KB output (cut at a UTF-8 boundary with a marker), 1 second wall time,
-128 loop iterations, 20,000 expression/statement steps, call nesting depth 24. Output is the return value as a string
-(or JSON); `console.log` lines are returned only when there is no return value.
+128 loop iterations, 20,000 expression/statement steps, call nesting depth 24, and bounded values (strings at most
+1,000,000 characters, arrays at most 100,000 items, JSON at most 200,000 nodes; methods check the size before they
+allocate). Output is the return value as a string (or JSON); `console.log` lines are returned only when there is no
+return value. On timeout or abort the runtime stops at the next step and aborts in-flight inner calls through an
+`AbortSignal`; an aborted call records no read receipt, activity or search open.
 
 ## Authority stays where it was
 

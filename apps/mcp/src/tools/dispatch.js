@@ -176,6 +176,7 @@ export function batchedReadsView(view) {
 }
 
 export async function callTool(name, args, store, scope, options = {}) {
+  if (options.signal?.aborted) return toolError("request aborted");
   // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
   {
     const partial = takePartialEtags(name, args);
@@ -197,6 +198,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     const result = await runTool(name, args, oriented, scope, options);
+    if (options.signal?.aborted) return result;
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
     reportOpenedNote(name, args, store, result);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).

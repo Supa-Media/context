@@ -384,6 +384,7 @@ export async function callTexAction(params, store, session, door = {}) {
 export async function callToolForSession(params, store, session, options = {}) {
   let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  if (options.signal?.aborted) return toolError("request aborted");
   // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
   {
     const seatRefused = seatRunRefusal(session, call);
@@ -460,6 +461,7 @@ export async function callToolForSession(params, store, session, options = {}) {
 }
 
 async function routeToolCall(params, store, session, routed, options = {}) {
+  if (options.signal?.aborted) return toolError("request aborted");
   // Read as the advertised types: a stale client sends an argument its copy lacks as text (`advertised.js`).
   const supplied = coercedArguments(params?.name, params?.arguments);
   const args = supplied && typeof supplied === "object" && !Array.isArray(supplied) ? { ...supplied } : {};
@@ -773,7 +775,7 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks", "execute"].includes(params?.name) ? { ...options, session: target, ...(params?.name === "execute" ? { innerCall: (innerName, innerArgs) => callToolForSession({ name: innerName, arguments: { ...(typeof args.mailbox === "string" && args.mailbox ? { mailbox: args.mailbox } : {}), ...innerArgs } }, targetStore, target, { ...options, legacy: false }) } : {}) }
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks", "execute"].includes(params?.name) ? { ...options, session: target, ...(params?.name === "execute" ? { innerCall: (innerName, innerArgs, innerOptions = {}) => callToolForSession({ name: innerName, arguments: { ...(typeof args.mailbox === "string" && args.mailbox ? { mailbox: args.mailbox } : {}), ...innerArgs } }, targetStore, target, { ...options, ...innerOptions, legacy: false }) } : {}) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
@@ -785,13 +787,16 @@ async function routeToolCall(params, store, session, routed, options = {}) {
       RELOCATING_TOOLS.has(params?.name)
         ? asRelocation(targetStore, dispatch)
         : HEAVY_READS.has(canonicalToolName(params?.name))
-          ? heavyReads.run(dispatch)
+          ? heavyReads.run(dispatch, options.signal)
           : dispatch()
     );
   } catch (error) {
     if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
+    if (error?.name === "AbortError") return toolError("request aborted");
     throw error;
   }
+  // A timed-out or cancelled inner call stops before any post-read side effect (receipt, activity, audit).
+  if (options.signal?.aborted) return result;
   // A note the room could not open that the asker alone could (rule A, `roomRefusal.js`): still refused, marked.
   result = await withAskerCanOpen(result, args, { target, targetStore });
   // Whether the model now holds words from outside the workspace, for the turn's ledger.

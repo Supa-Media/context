@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { ExecuteError, Runtime, createRuntime } from "../src/tools/execute/runtime.js";
 import { capOutput, toolExecute, EXECUTE_OUTPUT_BYTES } from "../src/tools/execute/tool.js";
 import { toolDefinitions } from "../src/tools/registry.js";
+import { FLAGS } from "../../../packages/shared/src/texShared/flags.cjs";
 
 const calls = [];
 const tools = {
@@ -84,6 +85,27 @@ test("caps code size, tool calls, loop steps, output shape, recursion and time",
   await assert.rejects(() => run(circular), /assign|not supported/);
 });
 
+test("values the interpreter creates are capped before allocation", async () => {
+  await assert.rejects(() => run('return "x".padStart(2000000);'), /too large/);
+  await assert.rejects(() => run('const s = "x".repeat(1000) + "x".repeat(1000); return s.repeat(1000);'), /too large/);
+  await assert.rejects(() => run('let s = "x".repeat(1000); for (let i = 0; i < 27; i = i + 1) s = s + s; return s;'), /too large/);
+  await assert.rejects(() => run('let a = "x".repeat(1000); for (let i = 0; i < 7; i = i + 1) a = a + a; return a.replaceAll("x", "y".repeat(100));'), /too large/);
+  await assert.rejects(() => run('let s = "x".repeat(1000); for (let i = 0; i < 7; i = i + 1) s = s + s; return [...s].length;'), /too large/);
+  await assert.rejects(() => run('return ({}).hasOwnProperty;'), /not allowed/);
+});
+
+test("a returned function is rejected rather than serialized", async () => {
+  await assert.rejects(() => run('return (a) => a + 1;'), /cannot contain a function/);
+  await assert.rejects(() => run('return { f: (a) => a };'), /cannot contain a function/);
+});
+
+test("32 concurrent map callbacks do not count as nesting", async () => {
+  const ids = JSON.stringify(Array.from({ length: 32 }, (_, i) => String(i)));
+  const result = await run(`const ids = ${ids}; const out = await Promise.all(ids.map(id => tools.fetch({ id }))); return out.length;`);
+  assert.equal(result.value, 32);
+  assert.equal(result.toolCalls, 32);
+});
+
 test("strings and arrays expose bounded safe methods only", async () => {
   const r = await run(`
     const s = "  Hello, World  ";
@@ -123,6 +145,32 @@ test("toolExecute enforces the read-only allowlist, propagates tool errors as te
   assert.match(long.content[0].text, /truncated at 16384 bytes/);
   assert.equal(capOutput("short"), "short");
   assert.equal(capOutput("x".repeat(20000)).length <= 16384 + 30, true);
+  const hugeKey = await toolExecute(null, { code: 'const t = "x".repeat(5000); return ({} )[t];' }, { innerCall });
+  assert.equal(hugeKey.isError, true);
+  assert.ok(new TextEncoder().encode(hugeKey.content[0].text).length < 500, "error messages are bounded too");
+});
+
+test("a timed-out script aborts in-flight inner calls and stops continuing", async () => {
+  let aborted = false;
+  let calls = 0;
+  const innerCall = async (_name, _args, { signal }) => {
+    calls += 1;
+    return await new Promise(() => { signal.addEventListener("abort", () => { aborted = true; }); });
+  };
+  const result = await toolExecute(null, { code: 'return await tools.fetch({ id: "slow" });' }, { innerCall, limits: { timeoutMs: 20 } });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /timed out/);
+  assert.equal(aborted, true);
+  assert.equal(calls, 1);
+  const runtime = createRuntime({ tools: { orient: () => new Promise(() => {}) }, limits: { timeoutMs: 10 } });
+  await assert.rejects(() => runtime.run('await tools.orient({}); return "late";'), /timed out/);
+});
+
+test("read-only execute is default-on behind its seven-day flag", () => {
+  assert.equal(FLAGS["mcp.readonly-execute"].defaultOn, true);
+  assert.equal(FLAGS["mcp.readonly-execute"].added, "2026-12-28");
+  assert.equal(FLAGS["mcp.readonly-execute"].expires, "2027-01-04");
+  assert.equal(FLAGS["mcp.readonly-execute"].longLived, undefined);
 });
 
 test("execute is advertised as read-only with a closed schema", () => {
