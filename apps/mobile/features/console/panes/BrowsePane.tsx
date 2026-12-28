@@ -23,6 +23,7 @@ import { BrowseDocument } from "./browsePane/BrowseDocument";
 import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { PhoneTopPage } from "./browsePane/PhoneTopPage";
 import { notFoundOnScreen } from "../files/notFound";
+import { OlderEditPage } from "../files/olderEdits/OlderEditPage";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
 import { NoteBar } from "./browsePane/NoteBar";
 import { NoteBarExtra } from "./browsePane/NoteBarExtra";
@@ -310,6 +311,7 @@ export function BrowsePane({
     padded down past the chrome and the note began underneath it.
   */
   const padding = useSurfacePadding();
+  const olderEdits = files.olderEdits?.open == null ? null : files.olderEdits;
 
   const {
     noBucket,
@@ -592,42 +594,47 @@ export function BrowsePane({
         />
       ) : null}
 
-      <MeetingNoteFrame
-        note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
-        summary={summary}
-        wide={!compact}
-      >
-      <DocumentSurface
-        selected={selected}
-        compact={compact}
-        commsRoute={commsRoute}
-        padding={padding}
-        openDocument={openDocument}
-        notices={notices}
-        fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
-        flush={writtenNote}
-        centred={didntOpen !== null}
-        noteComing={noteComing}
-        topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
-        home={
-          <PhoneTopPage
-            data={data}
-            files={files}
-            current={current}
-            contextLabel={contextLabel}
-            places={places}
-            homeSource={homeSource}
-            folderLists={folderLists}
-            openFolderActions={openFolderActions}
-            folderMenuFor={folderMenuFor}
-            setFolderDialog={setFolderDialog}
-            holding={false}
-            view="inbox"
+      {olderEdits != null && compact ? <OlderEditPage older={olderEdits} compact /> : null}
+      {olderEdits != null && !compact ? (
+        <OlderEditPage older={olderEdits} compact={false} />
+      ) : (
+        <MeetingNoteFrame
+          note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
+          summary={summary}
+          wide={!compact}
+        >
+          <DocumentSurface
+            selected={selected}
+            compact={compact}
+            commsRoute={commsRoute}
+            padding={padding}
+            openDocument={openDocument}
+            notices={notices}
+            fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
+            flush={writtenNote}
+            centred={didntOpen !== null}
+            noteComing={noteComing}
+            topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
+            home={
+              <PhoneTopPage
+                data={data}
+                files={files}
+                current={current}
+                contextLabel={contextLabel}
+                places={places}
+                homeSource={homeSource}
+                folderLists={folderLists}
+                openFolderActions={openFolderActions}
+                folderMenuFor={folderMenuFor}
+                setFolderDialog={setFolderDialog}
+                holding={false}
+                view="inbox"
+              />
+            }
+            onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
           />
-        }
-        onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
-      />
-      </MeetingNoteFrame>
+        </MeetingNoteFrame>
+      )}
 
       {/*
         The listing's menu and the questions it leads to.

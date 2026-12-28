@@ -246,8 +246,9 @@ export const textStyles = `
 }
 .cm-lp-mock-name { font-family: var(--lp-mono); font-size: ${typeScale.label}px; color: var(--lp-muted); }
 .cm-lp-mock-state { display: inline-flex; align-items: center; gap: 5px; }
-.cm-lp-mock-state::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: var(--lp-ok); }
-.cm-lp-mock-state[data-state="still"]::before { background: var(--lp-warn); }
+.cm-lp-mock-state-mark { display: inline-flex; flex-shrink: 0; width: 14px; height: 14px; color: var(--lp-ok); }
+.cm-lp-mock-state-mark svg { display: block; width: 14px; height: 14px; }
+.cm-lp-mock-state[data-state="still"] .cm-lp-mock-state-mark { color: var(--lp-warn); }
 .cm-lp-html-block-state { margin-left: auto; }
 .cm-lp-mock-body { position: relative; max-height: 80vh; background: var(--lp-bg); }
 .cm-lp-mock-frame { display: block; width: 100%; height: 100%; border: 0; }
