@@ -61,7 +61,8 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
       const sent = Date.now();
       // An object still on code that has no stats ask (a deploy in flight) refuses it: the search goes on without the
       // shared scale rather than failing the workspace.
-      const answer = tables.length > 0 ? await object.search(asks).catch(() => (tables.length = 0, object.search(sent0))) : await object.search(asks);
+      const readOnly = store.readOnlyInner === true;
+      const answer = tables.length > 0 ? await object.search(asks, { readOnly }).catch(() => (tables.length = 0, object.search(sent0, { readOnly }))) : await object.search(asks, { readOnly });
       if (answer?.served !== true || !Array.isArray(answer.answers)) throw new NotServed(answer?.waiting ?? null);
       if (tables.length > 0) {
         const counted = answer.answers.slice(sent0.length);
@@ -107,7 +108,7 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
     if (error instanceof NotServed) {
       trace.set("objectSearch", "catching_up");
       // More notes to index than one search may spend: a pass behind the response, so a later search is served here.
-      if (typeof store.defer === "function" && typeof object.searchBuild === "function") store.defer(buildBehind(object));
+      if (store.readOnlyInner !== true && typeof store.defer === "function" && typeof object.searchBuild === "function") store.defer(buildBehind(object));
       return null;
     }
     trace.set("objectSearch", "failed");

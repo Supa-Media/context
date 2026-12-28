@@ -186,6 +186,7 @@ function readOnlyInnerView(store) {
   const view = Object.create(store);
   const own = (name, value) => Object.defineProperty(view, name, { value, writable: true, enumerable: false, configurable: true });
   own("defer", () => {});
+  own("readOnlyInner", true);
   for (const name of ["reportSearchTiming", "reportSearchOpen", "reportSearchIndexProgress", "reportFormSubmission", "put", "delete", "deleteMany", "syncRoutineAlarms"]) own(name, undefined);
   own("lastSearch", null);
   own("searchRowPending", false);
@@ -218,7 +219,7 @@ export async function callTool(name, args, store, scope, options = {}) {
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
-    if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    if (oriented !== view && !readOnly && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
     const result = await runTool(name, args, oriented, scope, options);
     // An execute inner read returns with its text alone: no open/AI/mail marks, no page-original check or other trailing work.
     if (readOnly) return result;

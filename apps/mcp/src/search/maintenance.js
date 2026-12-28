@@ -84,6 +84,7 @@ export async function listScannableNoteKeys(store, prefix) {
  *   can tell "no work left" from "this host cannot defer".
  */
 export async function maintainIndexAfter(store, budget, isIndexable, found) {
+  if (store.readOnlyInner === true) return "none";
   if (store.searchIndex) return "none";
   const resolvesLater = typeof found === "function";
   if (!resolvesLater && !(indexNeedsAPass(found) && budget.remaining >= DEFERRED_SYNC_FLOOR)) return "none";

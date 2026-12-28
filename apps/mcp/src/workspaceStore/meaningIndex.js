@@ -574,7 +574,7 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
      * before the closest are picked, so a passage the search would drop never takes one of their places
      * (`docs/decisions/search/archive-apart.md`).
      */
-    query(vector, { tiers = null, topK = QUERY_TOP_K, prefix = "" } = {}) {
+    query(vector, { tiers = null, topK = QUERY_TOP_K, prefix = "" } = {}, { readOnly = false } = {}) {
       const asked = unit(vector);
       if (asked === null) throw new MeaningAskRefused("a query is one whole fingerprint");
       if (tiers !== null && (!Array.isArray(tiers) || tiers.some((tier) => !TIERS.includes(tier)))) throw new MeaningAskRefused("tiers are private or team");
@@ -583,7 +583,7 @@ export function workspaceMeaning(sql, { rows, objects, embed, together = (work) 
       if (!Number.isInteger(limit) || limit < 1 || limit > QUERY_TOP_K) throw new MeaningAskRefused(`a query asks for 1 to ${QUERY_TOP_K} matches`);
       schema();
       if (meta("complete") === null) return { served: false, waiting: waitingNow() };
-      settle();
+      if (readOnly !== true) settle();
       // Whether this call read every passage's bits back into memory (an object just woken): told to the gateway,
       // which times the call, so the two kinds of query can be read apart (`search/meaning/objectMeaning.js`).
       const cold = held === null;

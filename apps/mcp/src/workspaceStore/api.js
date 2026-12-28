@@ -424,7 +424,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
                 : { userId },
       ),
     // The object's own word index (`searchIndex.js`): a search's queries, and a catch-up pass behind a response.
-    search: async (asks) => await ask("ws.search", { asks }),
+    search: async (asks, { readOnly = false } = {}) => await ask("ws.search", { asks, ...(readOnly === true ? { readOnly: true } : {}) }),
     searchBuild: async () => await ask("ws.search.build"),
     // How often notes are opened (`opens.js`): one open recorded, and a search's counts for the paths it found.
     opens: {
@@ -433,7 +433,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       of: async (paths, who = null) => await ask("ws.opens.of", { paths, who }),
     },
     // The object's own meaning index (`meaningIndex.js`): the passages closest to a query's fingerprint, and a build.
-    meaningQuery: async (vector, { tiers = null, prefix = "" } = {}) => await ask("ws.meaning.query", { vector, tiers, prefix }),
+    meaningQuery: async (vector, { tiers = null, prefix = "" } = {}, { readOnly = false } = {}) => await ask("ws.meaning.query", { vector, tiers, prefix, ...(readOnly === true ? { readOnly: true } : {}) }),
     meaningWarm: async () => await ask("ws.meaning.warm"),
     meaningBuild: async () => await ask("ws.meaning.build"),
     meaningSnippets: async (asks, chars) => await ask("ws.meaning.snippets", { asks, chars }),

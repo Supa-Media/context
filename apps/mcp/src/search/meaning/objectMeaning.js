@@ -48,6 +48,7 @@ const BUILDS_DEFERRED = new WeakSet();
  * @returns {Promise<void>} the loop's promise where one was deferred, otherwise one already resolved
  */
 export function meaningBuildBehind(store, { calls = MEANING_BUILD_CALLS } = {}) {
+  if (store?.readOnlyInner === true) return Promise.resolve();
   const object = store?.objectMeaning ?? null;
   if (object === null || typeof object.meaningBuild !== "function") return Promise.resolve();
   if (typeof store.defer !== "function" || BUILDS_DEFERRED.has(store)) return Promise.resolve();
@@ -99,7 +100,7 @@ export async function objectMeaningMatches(store, vector, { tiers = null, prefix
   let answer;
   try {
     const sent = Date.now();
-    answer = await object.meaningQuery(vector, { tiers, prefix });
+    answer = await object.meaningQuery(vector, { tiers, prefix }, { readOnly: store.readOnlyInner === true });
     const served = answer?.served === true && Array.isArray(answer.matches);
     // The query's round trip by whether the object had to read its index first (`inside:meaning_query_cold`) or held
     // it (`inside:meaning_query_held`): the object's own clock does not move while it computes, so the gateway times it.

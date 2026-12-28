@@ -565,7 +565,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.search":
         // The gateway's search, over this object's own word index (`searchIndex.js`); its `canSee` filters the rows.
         if (!store.search || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(store.search.search(fields.asks));
+        return Response.json(store.search.search(fields.asks, { readOnly: fields.readOnly === true }));
       case "ws.opens.record":
         // One open of a note: a person's in the app (from the control plane) or an AI client's read (`opens.js`).
         if (!store.opens || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
@@ -582,7 +582,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.meaning.query":
         // The gateway's search by meaning, over this object's own index (`meaningIndex.js`); its `canSee` filters it.
         if (!store.meaning || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
-        return Response.json(store.meaning.query(fields.vector, { tiers: fields.tiers ?? null, topK: fields.topK ?? undefined, prefix: fields.prefix ?? "" }));
+        return Response.json(store.meaning.query(fields.vector, { tiers: fields.tiers ?? null, topK: fields.topK ?? undefined, prefix: fields.prefix ?? "" }, { readOnly: fields.readOnly === true }));
       case "ws.meaning.warm":
         // A search that has just started: the index read into memory ahead of its query (`meaningIndex.js` `warm`).
         if (!store.meaning || rows.home() !== HOMES.OBJECT) return Response.json({ served: false });

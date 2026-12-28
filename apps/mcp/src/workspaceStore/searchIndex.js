@@ -340,7 +340,7 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
      * may spend. Each ask names one of the two tables, its match expression, a folder prefix and a row cap; the SQL is
      * built here (`searchSql`), never taken from the caller.
      */
-    search(asks) {
+    search(asks, { readOnly = false } = {}) {
       if (!Array.isArray(asks) || asks.length === 0 || asks.length > MAX_ASKS) throw new SearchAskRefused(`a search sends 1 to ${MAX_ASKS} queries`);
       const checked = asks.map((ask, at) => {
         if (!ask || typeof ask !== "object" || !TABLES.has(ask.table)) throw new SearchAskRefused("a query names one of the search tables");
@@ -363,9 +363,13 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
       schema();
       // Far behind (a first build, a change of rules): not served, and nothing spent here; the build catches up.
       const before = waiting();
-      if (before > 2 * QUERY_ROWS) return { served: false, waiting: before };
-      const left = catchUp({ rows: QUERY_ROWS, bytes: QUERY_BYTES });
-      if (left === null || left > 0) return { served: false, waiting: left };
+      if (readOnly) {
+        if (before > 0) return { served: false, waiting: before };
+      } else {
+        if (before > 2 * QUERY_ROWS) return { served: false, waiting: before };
+        const left = catchUp({ rows: QUERY_ROWS, bytes: QUERY_BYTES });
+        if (left === null || left > 0) return { served: false, waiting: left };
+      }
       const answers = [];
       // With a stats ask, every row also carries how often each of its words is in the row's title and chunk, counted
       // here where the chunk is, so the chunk itself never travels (`search/sharedWords.js`).
