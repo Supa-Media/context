@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
 import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
+import { baseName } from "../console/files/paths";
 import type { NoteQueryInput } from "@context/sdk";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
@@ -457,7 +458,7 @@ export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixt
         <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
           <View style={styles.inner}>
             <BotLookupsScope lookups={lookups}>
-              <FolderView entry={entry("folder", path, path.split("/").pop()!)} listing={listing} canSetVisibility contextLabel="@supa" onSelect={directory ? setPath : () => {}} page={host} />
+              <FolderView entry={entry("folder", path, baseName(path))} listing={listing} canSetVisibility contextLabel="@supa" onSelect={directory ? setPath : () => {}} page={host} />
             </BotLookupsScope>
           </View>
         </ScrollView>
