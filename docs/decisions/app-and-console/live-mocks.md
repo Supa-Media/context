@@ -177,8 +177,9 @@ the still, script-free preview it always was.
 
 Every deployed web export has a `frame-src` rule in its page, written after the
 export by `scripts/web-frame-policy.mjs`: the app's own pages, sign-in's check,
-the page runtime on the sites domain (that path only) and the live-mock sandbox
-the build names. No other page loads in a frame, whether the app or the page
+the page runtime on the sites domain (that path only), the live-mock sandbox
+the build names, and a preview's separate HTML block address
+(`EXPO_PUBLIC_HTML_BLOCK_ORIGIN`, [html-blocks.md](./html-blocks.md)). No other page loads in a frame, whether the app or the page
 inside it asks. Until now the list was only in the router's report-only policy.
 
 It is a `<meta>` in the page and not the router's header, because the sandbox's

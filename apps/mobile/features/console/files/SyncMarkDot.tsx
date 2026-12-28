@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { useThemedStyles, type Colors } from "../../design/theme";
+import { StatusMark } from "../../design/components/StatusWords";
 import { describeSyncMark, type SyncMark } from "./pendingMarks";
 import { radii } from "../../design/tokens/radii";
 
@@ -19,10 +20,13 @@ import { radii } from "../../design/tokens/radii";
  *
  *  - **waiting to sync** is a ring — an outline with nothing inside it, which
  *    is the state: written down here, not yet there. `warn`.
- *  - **needs you** is the same ring with a dot at its centre — a target,
- *    the heaviest mark a row carries, in `crit`, and a shape neither the
- *    exception pip (a plain disc) nor the waiting ring has. It outranks the ring the way "need you" outranks
- *    "waiting" everywhere else (`queueLine`).
+ *  - **needs you**, and "Not saved", are the guide's blocked or failed mark:
+ *    a drawn red ring with an "i" (`StatusMark`, `blocked`), with no centre
+ *    dot (UI guide sections 2 and 7; Steve Jobs's decision B, 2026-12-27).
+ *    It is the heaviest mark a row carries, in `crit`, and outranks the
+ *    waiting ring the way "need you" outranks "waiting" everywhere else
+ *    (`queueLine`). One list never shows two styles: every "needs you" row
+ *    wears the same mark as "Not saved".
  *
  * Neither is pressable: the row it sits on already opens the note, and opening
  * the note is how a waiting write is checked and a parked one is answered.
@@ -35,17 +39,22 @@ import { radii } from "../../design/tokens/radii";
  */
 export function SyncMarkDot({ mark }: { mark: SyncMark }) {
   const styles = useThemedStyles(makeStyles);
+  // "Not saved" and "needs you" wear the guide's blocked mark; a save on the way wears the plain ring.
+  const loud = mark === "conflict" || mark === "unsaved";
   return (
     <View
       role="img"
       accessibilityLabel={describeSyncMark(mark)}
-      style={[styles.mark, mark === "conflict" ? styles.conflict : styles.queued]}
+      style={loud ? styles.blocked : styles.queued}
       testID={`sync-mark-${mark}`}
     >
-      {mark === "conflict" ? <View style={styles.core} /> : null}
+      {loud ? <StatusMark tone="blocked" size={BLOCKED_SIZE} drawsOn={false} /> : null}
     </View>
   );
 }
+
+/** UI guide section 2's small size, next to row text: the same box as the waiting ring. */
+const BLOCKED_SIZE = 12;
 
 /**
  * A row's accessible name with its sync state appended — `"plan, waiting to
@@ -57,17 +66,21 @@ export function withSyncMark(label: string, mark: SyncMark | null | undefined): 
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
-  mark: {
+  queued: {
     width: 11,
     height: 11,
     borderRadius: radii.sm,
     borderWidth: 2,
+    borderColor: colors.warn,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
+  blocked: {
+    width: BLOCKED_SIZE,
+    height: BLOCKED_SIZE,
     alignItems: "center",
     justifyContent: "center",
     flexGrow: 0,
     flexShrink: 0,
   },
-  queued: { borderColor: colors.warn },
-  conflict: { borderColor: colors.crit },
-  core: { width: 3, height: 3, borderRadius: 2, backgroundColor: colors.crit },
 });
