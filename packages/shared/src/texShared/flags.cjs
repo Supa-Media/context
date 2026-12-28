@@ -279,14 +279,6 @@ const FLAGS = Object.freeze({
   },
   // On by default and guarded, so it can be turned off if needed (SUPA-486).
   "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
-  "app.feedback-refused-notice": {
-    guarded: true,
-    label: "Say when a waiting feedback report was refused",
-    description: "Tells a report's writer that a report waiting on their device was refused and deleted (SUPA-424). Off: it is deleted without a message, as before.",
-    added: "2026-12-26",
-    expires: "2027-01-02",
-    defaultOn: true,
-  },
 });
 
 /**
