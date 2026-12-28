@@ -27,6 +27,12 @@ export interface MailEvent {
   topic?: string | null;
   /** The other positions a line to a position is owed by (`[also: role:pos-5, …]` after its topic); absent when none. */
   also?: string[];
+  /** What this reply says came of the ask it answers; absent on any other line. */
+  answer?: "done" | "cant";
+  /** An `ack` that accepts one answer where somebody else still owes theirs. */
+  accepted?: boolean;
+  /** The person an ask to everyone is on (`[asks @seyi]`), where their handle can't be its reader. */
+  asks?: string;
   text: string;
   /** The entry's lines in the file, `[start, end)`. */
   start: number;
@@ -40,6 +46,11 @@ export declare const SILENT_KINDS: readonly ["ack", "close", "topic"];
 export declare const MAX_TOPIC: 80;
 export declare function threadIdOf(at: string, salt?: number): string;
 export declare function topicOf(text: string): string | null;
+/** What an Answer's text says came of the ask, or null for a line that is no Answer (`[answer]`, `[answer: can't]`). */
+export declare function asksOf(text: string): string | null;
+export declare function answerOf(text: string): "done" | "cant" | null;
+/** A message's own words, without the tag that makes it an Answer or an Accept. */
+export declare function withoutAnswerTag(text: string): string;
 /** Whether a message's text says it is an approval (`[approval]` after its topic). */
 export declare function approvalOf(text: string): boolean;
 export declare function alsoOf(text: string, to?: string | null): string[];
@@ -55,7 +66,7 @@ export declare function appWithOwner(raw: unknown, owner: unknown): string | nul
 export declare function splitApp(signed: unknown): { app: string | null; owner: string | null };
 export declare function appendMail(
   text: string,
-  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null; also?: string | string[] | null },
+  entry: { at?: string; from: string; app?: string | null; kind: "joined" | "left" | "mail"; to?: string; text?: string; mailKind?: MailKind; used?: number | null; replyTo?: string | null; also?: string | string[] | null; approval?: boolean; answer?: "done" | "cant"; accepted?: boolean; asks?: string },
 ): { changes: CommentChange[]; error?: undefined } | { error: string; changes?: undefined };
 export declare function stripMail(text: string): string;
 export declare function newFor(events: MailEvent[], name: string, since: string | null): MailEvent[];

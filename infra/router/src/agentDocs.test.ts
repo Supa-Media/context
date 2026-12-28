@@ -19,7 +19,7 @@ import {
 } from "./agentDocs";
 
 const notesPage = readFileSync(
-  fileURLToPath(new URL("../../../apps/mobile/features/landing/NotesPage.web.tsx", import.meta.url)),
+  fileURLToPath(new URL("../../../apps/mobile/features/landing/StoryPage.web.tsx", import.meta.url)),
   "utf8",
 );
 

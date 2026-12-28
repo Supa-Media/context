@@ -53,6 +53,7 @@ async function run() {
   }
   const group = Number(input.match(/assignments for group (\\d+)/)[1]);
   fs.writeFileSync(dir+"/model-"+group, String(process.env.MODEL));
+  fs.writeFileSync(dir+"/work-"+group, String(process.env.ANTHROPIC_CUSTOM_HEADERS));
   fs.writeFileSync(dir+"/started-"+group, String(process.pid));
   if (fs.existsSync(dir+"/slow-helpers")) {
     for (let i=0;i<100 && !fs.existsSync(dir+"/model-exit");i++) await sleep(50);
@@ -109,7 +110,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "codexUsage.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(
@@ -127,7 +128,7 @@ for (const [name, adapter] of Object.entries(harnesses)) {
           id: String(i),
           version: "v",
           kind: "doc",
-          note: i + ".md",
+          note: "projects/card-" + i + "/about.md",
           disposition: "actionable",
         }));
         writeFileSync(
@@ -160,6 +161,8 @@ for (const [name, adapter] of Object.entries(harnesses)) {
         await shell(adapter.command(20));
         const result = JSON.parse((await shell(resultCommand()[2])).stdout);
         assert.equal(Number(readFileSync(dir+"/overlap","utf8")), limit);
+        // What its answers are counted on goes with its own requests (`answerCount.js`).
+        assert.equal(readFileSync(dir+"/work-1","utf8"), "x-context-work: t-1 card-0");
         // The first group was dispatched small, the rest with no class (medium), each on that class's model.
         assert.equal(readFileSync(dir+"/model-1","utf8"), "fixture-small");
         if (limit > 1) assert.equal(readFileSync(dir+"/model-2","utf8"), "fixture-medium");
@@ -216,7 +219,7 @@ for (const [name, adapter] of Object.entries(harnesses))
               "sudo -n -u agy /usr/local/bin/agy-run",
               "node " + dir + "/agy-headless.mjs",
             );
-        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
+        for (const file of ["work.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "helperPool.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "codexUsage.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "agy-headless.mjs", "budget.mjs", "heavy-lock.sh"])
           writeFileSync(
             join(dir, file === "work.mjs" ? "context-work.mjs" : file),
             local(

@@ -1,7 +1,7 @@
 // SUPA-473: one thread keeps a project's asks. New ones are given to it while it works and done in the same conversation,
 // and a start takes the project's other rows along. Each test here fails when its rule is taken out.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { addToThread, nudgeThread, snapshotOf } from "../src/coordinatorLedger.mjs";
@@ -103,12 +103,17 @@ test("a thread goes on in the session it had, on each harness", (t) => {
   const open = (harness, more = {}) => threadRecords({ HOME: base, COORDINATOR_HOME: join(base, harness), COORDINATOR: "1", HELPER_HARNESS: harness, CODEX_HOME: join(base, "codex-home"), ...more }).open({ group: 1, model: "m", tasks: [task("a")] });
   const claude = open("claude-code");
   const { session } = readRecords(join(base, "claude-code")).threads[0];
-  assert.deepEqual(claude.next([task("b")]), { fresh: false, env: { HELPER_SESSION: "--resume " + session } });
+  assert.deepEqual(claude.next([task("b")]), { fresh: false, before: null, env: { HELPER_SESSION: "--resume " + session } });
   assert.deepEqual(readRecords(join(base, "claude-code")).threads[0].rows.map(({ thread }) => thread), ["t_a", "t_b"]);
   const codex = open("codex"), id = "0199aaaa-2222-7333-8444-555555555555";
-  assert.deepEqual(codex.next([]), { fresh: true, env: { HELPER_EPHEMERAL: "" } }, "one that never said its session starts from its report");
+  assert.deepEqual(codex.next([]), { fresh: true, before: null, env: { HELPER_EPHEMERAL: "" } }, "one that never said its session starts from its report");
   codex.session(id);
-  assert.deepEqual(codex.next([]), { fresh: false, env: { HELPER_EPHEMERAL: "", HELPER_RESUME: "resume", HELPER_SESSION: id } });
+  // What the session had used is handed over, since Codex's next count starts from there.
+  const day = join(base, "codex", "thread-sessions", "2027", "01", "02");
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, `rollout-2027-01-02T03-04-05-${id}.jsonl`), JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 20 } } } }) + "\n{cut");
+  const before = { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 };
+  assert.deepEqual(codex.next([]), { fresh: false, before, env: { HELPER_EPHEMERAL: "", HELPER_RESUME: "resume", HELPER_SESSION: id } });
   assert.equal(open("claude-code", { THREAD_MORE: "0" }).next, null);
 });
 
@@ -146,6 +151,32 @@ test("a start on a project a thread is on goes to that thread, unless it is a pe
   assert.deepEqual((await started([], ["a:1"], { threads, people: [row("a", { with: "t-1", from: "@ada" })] })).ran, [["thread", "a:1"]]);
   assert.deepEqual((await started([row("q", { with: "t-1", step: "qa" })], ["q:1"], { threads })).ran, [["thread", "q:1"]], "who did the work doesn't check it");
   assert.deepEqual((await started(list, ["a:1"], { threads, env: { ...ON, THREAD_MORE: "0" } })).ran, [["thread", "a:1"]]);
+});
+
+test("small asks started one by one share a thread, five at most, each with its own brief", async () => {
+  const threads = [{ id: "t-1", takes: 2 }], loose = { kind: "mail", note: "inbox/direct.md" };
+  const list = ["a", "b", "c"].map((id) => row(id, loose));
+  const one = await started(list, ["a:1"], { threads });
+  assert.deepEqual(one.ran, [["add", "t-1", "a:1"]]);
+  assert.match(one.answer.text, /Given to t-1/);
+  assert.deepEqual((await started(list, ["a:1", "b:1", "c:1"], { threads })).ran, [["thread", "a:1", "b:1", "c:1"]], "more than it has room for");
+  assert.deepEqual((await started(list, ["a:1"], { threads, refuse: ([action]) => action === "add" })).ran, [["add", "t-1", "a:1"], ["thread", "a:1"]], "it had just ended");
+  for (const args of [{ size: "medium" }, { apart: "cannot_wait" }]) assert.deepEqual((await started(list, ["a:1"], { threads, args })).ran, [["thread", "a:1"]], JSON.stringify(args));
+  for (const extra of [{ note: PLAN }, { from: "@ada" }, { urgent: true }, { step: "qa" }, { kind: "project" }]) assert.deepEqual((await started([row("a", { ...loose, ...extra })], ["a:1"], { threads })).ran, [["thread", "a:1"]], JSON.stringify(extra));
+});
+
+test("only a thread just started on small asks about no project has room for others", (t) => {
+  Object.assign(process.env, ON);
+  t.after(() => ["THREAD_MORE", ...Object.keys(ON)].forEach((name) => delete process.env[name]));
+  const takes = (job = {}, ids = ["a"], minutes = 1) => {
+    const { dir, state } = ledger(t, ids);
+    for (const each of Object.values(state.jobs)) Object.assign(each, { size: "small", at: Date.now() - minutes * 60_000, route: { kind: "mail", note: "inbox/direct.md" } }, job);
+    return snapshotOf(dir, state, { rows: [], people: [], limit: 6, late: false }).threads[0].takes;
+  };
+  assert.deepEqual([takes(), takes({}, ["a", "b", "c", "d"]), takes({}, ["a", "b", "c", "d", "e"])], [4, 1, undefined]);
+  assert.deepEqual([takes({ size: "medium" }), takes({ route: { kind: "mail", note: PLAN } }), takes({}, ["a"], 6)], [undefined, undefined, undefined]);
+  process.env.THREAD_MORE = "0";
+  assert.equal(takes(), undefined);
 });
 
 test("what a bot leaves is batched too: a project's rows to its thread, and mail about no project three to a thread", async () => {

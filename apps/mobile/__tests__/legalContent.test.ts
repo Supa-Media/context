@@ -4,7 +4,7 @@ import { privacyContent, supportContent, termsContent } from "../features/legal/
 
 describe("the privacy policy describes connected AI assistants", () => {
   test("names their access, workspace boundary, third-party terms, and training", () => {
-    expect(privacyContent.updated).toBe("December 25, 2026");
+    expect(privacyContent.updated).toBe("December 26, 2026");
     expect(privacyContent.intro).toContain(
       "what an AI assistant you connect can see and do",
     );
@@ -284,7 +284,7 @@ describe("the policy describes Google data as the code uses it", () => {
   });
 
   test("both pages carry the date of their last change", () => {
-    expect(privacyContent.updated).toBe("December 25, 2026");
+    expect(privacyContent.updated).toBe("December 26, 2026");
     expect(termsContent.updated).toBe("November 29, 2026");
   });
 });
@@ -303,6 +303,13 @@ describe("the privacy policy describes Tex in texts and group chats", () => {
     expect(text).toContain("only your own words count as your yes");
     expect(text).toContain("whether you're free or busy");
     expect(text).toContain("only the people in that chat can read");
+  });
+
+  test("says what Tex keeps when it tells someone without an account they can text it, word for word", () => {
+    const memory = text.split("\n").find((paragraph) => paragraph.startsWith("Each group chat has its own memory")) ?? "";
+    expect(memory.endsWith(
+      " When Tex tells someone in a group who isn't on Context that they can text it on their own, Tex keeps a short code for that person in its record of that group, with the date, so it doesn't keep telling them. The code is made from their phone number and the group. It doesn't contain their number, name or messages, but someone with access to our systems who already has their number could check whether it matches. It is deleted when Tex learns that the person left the group or that Tex was removed from it, or after 12 months at the latest.",
+    )).toBe(true);
   });
 
   test("the terms say what adding Tex to a group means", () => {

@@ -12,8 +12,8 @@ import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { botSpendOf, botSpentHere, countBotSpend, spendMicroUsd } from "../src/botRunner/spend.js";
-import { countedBody } from "../src/http/planUsage.js";
+import { botSpendOf, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
+import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
@@ -29,6 +29,7 @@ import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { texLimits } from "../src/workspaceStore/texLimits.js";
 import { sha256Hex } from "../src/controlPlane/client.js";
+import { projectDays } from "../src/workspaceStore/projectUse.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
 import { durableSql } from "./texStoreFixture.mjs";
@@ -154,6 +155,39 @@ test("what a helper spent in the bot's box joins the same count, each report onc
   await assert.rejects(botSpentHere(w.env, WS, report));
 });
 
+test("one report counts on the bot and on its run's projects once, and only when the gateway itself says so", async () => {
+  const w = await spendWorld();
+  const use = { projects: ["SUPA-7"], part: "helper", fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7 };
+  const report = { owner: "nora", bot: "ledger", usd: 2.5, key: "run-1:h-1", use };
+  const kept = () => projectDays(w.sql).map(({ day: _day, ...row }) => row);
+  await countBotSpend(w.env, WS, report);
+  await countBotSpend(w.env, WS, report);
+  assert.deepEqual(kept(), [{ project: "SUPA-7", part: "helper", runs: 0, answers: 1, fresh: 100, cached: 500, output: 7, usd: 2.5 }]);
+  // A malformed use is dropped, and the bot's own count stands.
+  assert.deepEqual(await countBotSpend(w.env, WS, { ...report, key: "run-1:h-2", use: { ...use, output: -1 } }), { usd: 5 });
+  const member = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
+  assert.equal((await w.client.botSpend.add({ ...member, microUsd: 1, use })).served, true);
+  assert.equal(kept()[0].answers, 1);
+});
+
+test("an answer in a bot's box is counted on its projects by folder, with its own dollars, and never on the limit", async () => {
+  const w = await spendWorld();
+  const use = { part: "helper", run: "r1:t-2", named: ["nowhere"], fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7, microUsd: 30_000 };
+  const box = { owner: "@nora", bot: "ledger" };
+  const kept = () => projectDays(w.sql).map(({ day: _day, ...row }) => row);
+  await countBoxUse(w.env, WS, { ...box, key: "use:1", use });
+  await countBoxUse(w.env, WS, { ...box, key: "use:1", use });
+  await countBoxUse(w.env, WS, { ...box, key: "use:2", use });
+  assert.deepEqual(kept(), [{ project: "?", part: "helper", runs: 1, answers: 2, fresh: 200, cached: 1000, output: 14, usd: 0.06 }]);
+  assert.equal(w.usd(), 0, "the box keeps the limit's count itself");
+  await countBoxUse(w.env, WS, { ...box, key: "use:3", use: { ...use, part: "turn", run: "r1", named: [] } });
+  assert.deepEqual(kept().map(({ project, part, runs }) => [project, part, runs]), [["", "turn", 1], ["?", "helper", 1]]);
+  for (const bad of [{ microUsd: -1 }, { microUsd: 1.5 }, { run: "a b" }, { run: 7 }, { fresh: "9" }, { part: "x" }]) await countBoxUse(w.env, WS, { ...box, key: `use:${JSON.stringify(bad).replace(/[^\w]/g, "")}`, use: { ...use, ...bad } });
+  assert.equal(kept().reduce((sum, row) => sum + row.answers, 0), 3, "a malformed one is dropped");
+  await assert.rejects(countBoxUse(w.env, WS, { ...box, owner: "@kim", key: "use:9", use }));
+  await assert.rejects(countBoxUse(w.env, WS, { ...box, key: "", use }));
+});
+
 test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
   // Production, 2026-12-25: every helper's box was refused ("workspace busy"), because the count named no member.
   const w = await spendWorld({ limit: "5" });
@@ -190,14 +224,14 @@ test("a streamed answer passes on unchanged and is counted once, whole or left e
   const told = [];
   const done = async (...said) => told.push(said);
   assert.equal(await new Response(countedBody(inSmallParts(), done)).text(), events);
-  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 42, cacheRead: 100, cacheWrite: 0 }]]);
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 42, cacheRead: 100, cacheWrite: 0, inputCached: 0 }, {}]]);
   const reader = countedBody(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, events.indexOf("event: content"))); } }), done).getReader();
   await reader.read();
   await reader.cancel();
-  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 1, cacheRead: 100, cacheWrite: 0 }]]);
+  assert.deepEqual(told.splice(0), [["claude-opus-5-6", { input: 10, output: 1, cacheRead: 100, cacheWrite: 0, inputCached: 0 }, {}]]);
   const whole = JSON.stringify({ model: "claude-opus-5-6", usage: { input_tokens: 3, output_tokens: 4 } });
   await new Response(countedBody(new Response(whole).body, done)).text();
-  assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0 }]]);
+  assert.deepEqual(told, [["claude-opus-5-6", { input: 3, output: 4, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, {}]]);
 });
 
 test("a bot deleted for good is forgotten by Tex, asked again until Tex says so, and a live one never is", async () => {
@@ -245,7 +279,7 @@ test("the control plane's door can't count or read a bot's spend", async () => {
     return (await handleWorkspaceStoreDoor(request, { ...w.env, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: WS, owners: [] }) } })).status;
   };
   assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
-  for (const op of ["ws.botspend.add", "ws.botspend.check"]) assert.equal(await through(op), 403, op);
+  for (const op of ["ws.botspend.add", "ws.botspend.check", "ws.machine.projectDays"]) assert.equal(await through(op), 403, op);
 });
 
 test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {

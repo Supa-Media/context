@@ -9,10 +9,14 @@
 //  5. `sentNeedingLook` back to `sentBy` in `serveBotCheck.js` → "late" fails.
 //  6. `chased` always false → "the asker's to move" fails.
 //  7. `disposition` back to `waiting` for every sent row (`orient/workList.js`) → "the asker's to move" fails.
+//  8. `asked` not called in `positionMail.js`, and `askedBy` not kept on a newer ask in `obligations.js` → "whoever asked last" fails.
+//  9. the fill left out of `obligations.js` → "asks from before" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { askPolicyOf } from "../src/asks/askPolicy.js";
 import { dueWithin, lateAnswers } from "../src/workspaceStore/asks/answerBy.js";
+import { obligations } from "../src/workspaceStore/obligations.js";
+import { durableSqlite } from "./durableSqlite.mjs";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
 const PAIR = "inbox/mail/direct/pos-2--pos-3.md";
@@ -140,4 +144,43 @@ test("attack: a late ask in a note the asker's reader can't open is not named", 
   assert.equal(lateAnswers(w.team, "atlas", () => true, Date.now()).length, 1);
   assert.deepEqual(lateAnswers(w.team, "atlas", () => false, Date.now()), []);
   assert.deepEqual(lateAnswers(w.team, "birch", () => true, Date.now()), []);
+});
+
+test("a late ask is whoever's asked last in its thread, and only the asker's rows are read", async () => {
+  const w = await office();
+  const lines = [{ at: ago(50), from: "cedar", to: "role:pos-3", text: "[topic: Tent size] Which?", mailKind: "ask" }];
+  await w.mailed(PAIR, mailNote("Builder and Reviewer", lines));
+  const askers = () => w.owed().map((row) => row.asked_by);
+  assert.deepEqual(askers(), ["cedar"]);
+  const late = (asker) => lateAnswers(w.team, asker, () => true, Date.now()).length;
+  assert.deepEqual([late("cedar"), late("atlas")], [1, 0]);
+  // The same note, saved again with another bot's ask in that thread.
+  const key = `notes/${w.idAt(PAIR)}.md`;
+  await w.team.objects.put(key, mailNote("Builder and Reviewer", [...lines, { at: ago(40), from: "atlas", to: "role:pos-3", text: "Still which?", mailKind: "ask", replyTo: lines[0].at }]));
+  w.team.botMail.noted(key, { changed: true });
+  w.team.botMail.drain();
+  assert.deepEqual(askers(), ["atlas"]);
+  assert.deepEqual([late("cedar"), late("atlas")], [0, 1]);
+});
+
+test("asks from before the row said who asked are filled once, and one nobody can tell is looked up", () => {
+  const { sql } = durableSqlite();
+  sql.exec("CREATE TABLE ws_obligations (id TEXT PRIMARY KEY, source TEXT NOT NULL, note_id TEXT NOT NULL, thread TEXT NOT NULL, position TEXT, owed_by TEXT NOT NULL, handled_by TEXT NOT NULL, power TEXT, via TEXT, opened_at INTEGER NOT NULL, due_at INTEGER, receipt TEXT)");
+  sql.exec("CREATE TABLE ws_position_mail (position TEXT, note_id TEXT, thread TEXT, sender TEXT)");
+  sql.exec("CREATE TABLE ws_bot_asks (bot TEXT, note_key TEXT, thread_key TEXT, sender TEXT)");
+  const owed = (id, position, receipt = null) => sql.exec("INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, via, opened_at, due_at, receipt) VALUES (?, 'mail', 'n1', ?, ?, 'birch', 'birch', 'holder', 1, 2, ?)", id, id, position, receipt);
+  owed("seat", "pos-3");
+  owed("bot", null);
+  owed("lost", null);
+  owed("over", "pos-3", "r1");
+  for (const thread of ["seat", "over"]) sql.exec("INSERT INTO ws_position_mail VALUES ('pos-3', 'n1', ?, 'atlas')", thread);
+  sql.exec("INSERT INTO ws_bot_asks VALUES ('birch', 'n1', 'bot', 'cedar')");
+  obligations(sql);
+  const askers = () => Object.fromEntries(sql.exec("SELECT id, asked_by FROM ws_obligations").toArray().map((row) => [row.id, row.asked_by]));
+  assert.deepEqual(askers(), { seat: "atlas", bot: "cedar", lost: null, over: null });
+  // Found late, once the queue says who asked.
+  sql.exec("INSERT INTO ws_bot_asks VALUES ('birch', 'n1', 'lost', 'atlas')");
+  const store = { sql, rows: { byNoteId: () => ({ path: "a/mail/b.md" }) } };
+  assert.deepEqual(lateAnswers(store, "atlas", () => true, 10).map(({ thread }) => thread), ["lost", "seat"]);
+  assert.deepEqual(lateAnswers(store, "cedar", () => true, 10).map(({ thread }) => thread), ["bot"]);
 });

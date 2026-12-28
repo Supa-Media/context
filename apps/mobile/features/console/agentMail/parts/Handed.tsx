@@ -6,8 +6,10 @@ import { SpeechContext } from "../../../voice/phone/speechPort";
 import { NoteLinksContext } from "../data/noteLinks";
 import type { MailPorts } from "../ports";
 import { FilesContext } from "./filesPort";
+import { useCutTitles } from "./cutTitles";
 
 export function Handed({ ports, children }: { ports: Pick<MailPorts, "files" | "speech" | "links">; children: ReactNode }) {
+  useCutTitles();
   return (
     <FilesContext.Provider value={ports.files ?? null}>
       <SpeechContext.Provider value={ports.speech ?? null}>

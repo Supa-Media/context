@@ -118,6 +118,7 @@ jest.mock("expo-router", () => {
     Slot: () => null,
     Navigator: Object.assign(() => null, { Slot: () => null }),
     Link: ({ children }: { children?: unknown }) => h("div", null, children as never),
+    useFocusEffect: () => {},
     useRouter: () => ({ replace: () => {}, push: () => {}, back: () => {} }),
     useNavigation: () => ({ getState: () => ({ index: 0 }) }),
     useLocalSearchParams: () => ({}),
@@ -338,7 +339,7 @@ const ROUTES: Record<string, Coverage> = {
 
   "(auth)/_layout.tsx": { kind: "gate", mount: () => createElement(requireRoute("(auth)/_layout.tsx")) },
   /*
-    A gate, and now also where the persistent recording bar is mounted — one
+    A gate, and now also where the persistent recording pill is mounted — one
     bar, above every route in the section, because a recording has to be visible
     from wherever somebody is. The `gate` assertion is exactly the guard that
     keeps it honest: while nothing is recording the bar draws nothing, so this
@@ -398,7 +399,7 @@ const ROUTES: Record<string, Coverage> = {
     without a session or a Convex deployment, so the routes mount here exactly
     as they do on a phone.
 
-    The layout no longer mounts the recording bar: one bar for the whole app
+    The layout no longer mounts the recording pill: one bar for the whole app
     lives in `(app)/_layout.tsx`, above every route rather than above the
     meetings section only, and two mounts would draw two bars over each other
     here. It stays a `gate` rather than a `shell` because that is what it is —

@@ -100,6 +100,7 @@ describe("translateFetch: keyword ids", () => {
   const cases = [
     ["meetings:", {}, "list_meetings", {}],
     ["meetings:", { limit: 5 }, "list_meetings", { limit: 5 }],
+    ["meetings:", { person: "Mara", query: "paint", from: "2026-12-01", to: "2026-12-31" }, "list_meetings", { person: "Mara", query: "paint", from: "2026-12-01", to: "2026-12-31" }],
     ["messages:", {}, "list_channel_days", {}],
     ["messages:", { channel: "email", account: "work-at-example-com", limit: 3 }, "list_channel_days", { channel: "email", account: "work-at-example-com", limit: 3 }],
     ["contacts:", { limit: 7 }, "list_contacts", { limit: 7 }],
@@ -144,7 +145,7 @@ describe("translateFetch: keyword ids", () => {
     );
     assert.equal(
       translateFetch({ id: "meetings:", args: { reads: true } }, CLAUDE).error,
-      'fetch "meetings:" takes args: limit. Call it again with only those; orient lists what each id takes.',
+      'fetch "meetings:" takes args: limit, person, query, from, to. Call it again with only those; orient lists what each id takes.',
     );
     assert.match(translateFetch({ id: "vault:", args: { fetch: {} } }, CLAUDE).error, /takes no args/);
     assert.match(translateFetch({ id: "changes:", args: { path: "x" } }, CLAUDE).error, /takes args: limit, reads/);

@@ -19,14 +19,14 @@ const PARTS = Object.freeze(["session", "store", "rules", "object", "answer"]);
  * the note to write it, `checks` that read and everything up to the write, `after` what follows the write. A write that
  * met another's change goes round again, and both rounds are added up.
  */
-export const ACT_PARTS = Object.freeze(["session", "store", "open", "find", "note", "ready", "checks", "write", "after", "row"]);
+export const ACT_PARTS = Object.freeze(["session", "store", "open", "query", "find", "note", "ready", "checks", "write", "write_again", "after", "row"]);
 const partsOf = (source, names) => Object.fromEntries(names.map((name) => [name, number(source.parts?.[name])]).filter(([, took]) => took !== null));
 
 /** What a read was for (`surfaceOf` in that route, whose test holds the two together); any other word is dropped unread. */
 export const SURFACES = Object.freeze(["inbox", "team", "asks", "chat", "thread", "page", "closed", "search", "names", "ahead", "act"]);
 
 /** What a person did on the page (`MAIL_ACTS` in `live/mailActRoute.js`), each with a line of its own beside its read's. */
-export const ACTS = Object.freeze(["start", "group", "reply", "close", "hand", "rename", "seen", "later", "pin", "mute", "closeAsks", "answerAsk", "reopen"]);
+export const ACTS = Object.freeze(["start", "group", "reply", "accept", "close", "hand", "rename", "seen", "later", "pin", "mute", "closeAsks", "answerAsk", "reopen"]);
 
 /** One `mail_act` line as `{ act, ms, served, parts }`, or null for anything else. */
 export function actOf(event) {

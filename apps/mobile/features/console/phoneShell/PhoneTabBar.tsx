@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glass } from "../../design/components/Glass";
@@ -9,32 +9,26 @@ import type { Anchor } from "../../design/components/popoverPlacement";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space } from "../../design/tokens";
 import { useColors, useTheme, useThemedStyles, type Colors } from "../../design/theme";
-import type { MenuItem } from "../files/menuItem";
+import { JobIcon } from "../files/jobIcons/JobIcon";
 import { barGapFor } from "./barRoom";
+import type { NewKey } from "./newThings";
 import { TapShield } from "./TapShield";
 
-export type PhoneTab = "notes" | "mail" | "tex" | "you";
+export type PhoneTab = "home" | "mail" | "work" | "you";
 
-const TABS: readonly { id: PhoneTab; label: string; icon: IconName }[] = [
-  { id: "notes", label: "Notes", icon: "file" },
-  { id: "mail", label: "Mail", icon: "mail" },
-  { id: "tex", label: "Tex", icon: "sparkle" },
-  { id: "you", label: "You", icon: "person" },
+const icon = (name: IconName) => (color: string, on: boolean) => <Icon name={name} size={MARK} color={color} bold={on} />;
+
+const TABS: readonly { id: PhoneTab; label: string; draw: (color: string, on: boolean) => ReactNode }[] = [
+  { id: "home", label: "Home", draw: icon("home") },
+  { id: "mail", label: "Mail", draw: icon("mail") },
+  { id: "work", label: "Work", draw: (color) => <JobIcon job="projects" size={MARK} ink={color} /> },
+  { id: "you", label: "Profile", draw: icon("person") },
 ];
 
-/** What a press of the New key is called and does, and what holding it offers. */
-export interface NewKey {
-  label: string;
-  onPress: () => void;
-  onIntent?: () => void;
-  /** Held, the key offers these; absent, a hold is a press. */
-  more?: { items: MenuItem<string>[]; onSelect: (id: string) => void };
-}
-
 /**
- * The phone's bar: Notes, Mail, Tex and You in one piece of glass, and one round New key of the same glass beside it
- * (the four-tab mock Dev2 approved on 2026-12-24). The tab you are on is darker, never filled. It floats over the four
- * lists only; an open note, a chat and Settings have nothing at their foot.
+ * The phone's bar: Home, Mail, Work and Profile in one piece of glass, and one round New key of the same glass beside
+ * it (the four tabs Dev approved on 2026-12-27). The tab you are on is darker, never filled. It floats over the tabs'
+ * own pages only; an open note, a chat, a project and Settings have nothing at their foot.
  */
 export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), waiting = {}, newKey }: { tab: PhoneTab; onTab: (tab: PhoneTab) => void; tabs?: readonly PhoneTab[]; /** How many wait on the reader behind a tab. */ waiting?: Partial<Record<PhoneTab, number>>; newKey: NewKey | null }) {
   const styles = useThemedStyles(makeStyles);
@@ -43,11 +37,9 @@ export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), wa
   const insets = useSafeAreaInsets();
   const trigger = useMenuAnchor();
   const [at, setAt] = useState<Anchor | null>(null);
-  // A hold ends in a lift, and the browser calls that lift a press as well.
-  const held = useRef(false);
   return (
     <View style={[styles.bar, { bottom: barGapFor(insets.bottom) }]} pointerEvents="box-none" testID="phone-tab-bar">
-      <View style={styles.tabs} role="tablist" aria-label="Notes, mail, Tex and you">
+      <View style={styles.tabs} role="tablist" aria-label="Home, mail, work and profile">
         <Glass radius={layout.phoneTabBar / 2} deep shadow={shadows.glassBar} />
         {TABS.filter((each) => tabs.includes(each.id)).map((each) => {
           const on = each.id === tab;
@@ -65,7 +57,7 @@ export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), wa
               {({ pressed }) => (
                 <>
                   <View style={pressed && styles.tabPressed}>
-                    <Icon name={each.icon} size={24} color={on ? colors.text : colors.muted} bold={on} />
+                    {each.draw(on ? colors.text : colors.muted, on)}
                   </View>
                   <Text style={[styles.word, on && styles.wordOn]}>{each.label}</Text>
                   {count === 0 ? null : (
@@ -82,29 +74,11 @@ export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), wa
       {newKey === null ? null : (
         <View ref={trigger.ref} collapsable={false}>
           <Pressable
-            onPressIn={() => {
-              held.current = false;
-              newKey.onIntent?.();
-            }}
-            onPress={() => {
-              if (!held.current) newKey.onPress();
-            }}
-            onPressOut={() => {
-              // Once that press has been and gone.
-              setTimeout(() => (held.current = false), LIFT_MS);
-            }}
-            delayLongPress={HOLD_MS}
-            onLongPress={
-              newKey.more === undefined
-                ? undefined
-                : () => {
-                    held.current = true;
-                    trigger.measure(setAt);
-                  }
-            }
+            onPressIn={newKey.onIntent}
+            onPress={() => (newKey.menu === undefined ? newKey.onPress?.() : trigger.measure(setAt))}
             accessibilityRole="button"
             accessibilityLabel={newKey.label}
-            accessibilityHint={newKey.more === undefined ? undefined : "Hold for more to make"}
+            {...(newKey.menu === undefined ? {} : ({ "aria-haspopup": "menu", "aria-expanded": at !== null } as object))}
             style={({ pressed }) => [styles.new, pressed && styles.newPressed]}
             testID="phone-new"
           >
@@ -114,28 +88,24 @@ export function PhoneTabBar({ tab, onTab, tabs = TABS.map((each) => each.id), wa
         </View>
       )}
       <TapShield up={at !== null} />
-      {at === null || newKey?.more === undefined ? null : (
+      {at === null || newKey?.menu === undefined ? null : (
         <Menu
-          items={newKey.more.items}
+          title="New"
+          items={newKey.menu.items}
           anchor={at}
-          onSelect={(id: string) => {
+          onSelect={(id) => {
             setAt(null);
-            newKey.more?.onSelect(id);
+            newKey.menu?.onSelect(id);
           }}
-          // The lift that ends the hold lands on the menu's own ground; it is not a press beside the menu.
-          onDismiss={() => {
-            if (!held.current) setAt(null);
-          }}
+          onDismiss={() => setAt(null)}
         />
       )}
     </View>
   );
 }
 
-/** How long after a finger lifts a browser may still send the press it makes of it. */
-const LIFT_MS = 350;
-/** How long the New key is held before it offers the rest. */
-const HOLD_MS = 420;
+/** A tab's drawing. */
+const MARK = 24;
 /** The count, and the ring of the bar's own paper round it. */
 const COUNT = 16;
 const RING = 2;

@@ -4,7 +4,7 @@ import type { MeetingState } from "./protocol";
 /**
  * What the screens say about audio kept on this phone, in one place.
  *
- * Three surfaces say it — the recording bar, the live screen's chip, and the
+ * Three surfaces say it — the recording pill, the live page's line, and the
  * meeting's own note — and two sentences for one fact is how a person ends up
  * watching the claim change under them for no reason they can see. So the
  * words are here, pure, and a test reads them without a renderer.
@@ -34,7 +34,7 @@ export function liveAudioLine(
   return `Saved on this phone · ${pieces(waiting)} of audio waiting to be transcribed`;
 }
 
-/** The recording bar has room for a word or two. The full sentence is its label. */
+/** The recording pill has room for a word or two. The full sentence is its label. */
 export function barAudioBadge(
   counts: SpooledAudioCounts | undefined,
   offline: boolean,

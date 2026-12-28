@@ -218,7 +218,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
-      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
+      add: async ({ bot, handles, microUsd, key, use, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...(use === undefined ? {} : { use }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -295,6 +295,14 @@ export function workspaceClient(env, workspaceId, slug = null) {
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
     },
+    // A moved note's links, followed by the control plane's repair (`workspaceStore/moveLogCalls.js`).
+    links: {
+      waiting: async (fields = {}) => await ask("ws.links.waiting", fields),
+      live: async (fields) => await ask("ws.links.live", fields),
+      settle: async (fields) => await ask("ws.links.settle", fields),
+      save: async (fields) => await ask("ws.links.save", fields),
+      expire: async () => await ask("ws.links.expire"),
+    },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
@@ -304,12 +312,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
     orgLive: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, from = null, to = null }) => await ask("ws.org.live", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(from !== null && to !== null ? { from, to } : {}) }),
     // A bot's check-in: what waits for it, at that same clearance (`workspaceStore/botInbox.js`).
     // `waitMs` holds it until something new is owed, `after` is the cursor an earlier answer carried (`serveBotCheck.js`).
-    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, id = null, once = false, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
-      await ask("ws.bots.check", { bot, ...(keepNotices === true ? { keepNotices } : {}), ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
-    // The same check-in with its binding found there, in one trip (`serveBotCheckIn.js`): `asked` is the name it gave,
-    // `grantId`, `clientId` and `names` the connection's own, as the gateway resolved them.
-    botsCheckIn: async ({ asked, grantId, clientId = null, names = [], after = null, fullAfterMs = null, work = false, id = null, once = false, cardAnswerOff = false, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
-      await ask("ws.bots.checkin", { asked, grantId, clientId, names, ...(keepNotices === true ? { keepNotices } : {}), ...(cardAnswerOff === true ? { cardAnswerOff } : {}), ...(id !== null ? { id } : {}), ...(once === true ? { once } : {}), ...(work ? { work } : {}), ...(after !== null ? { after } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
+    botsCheck: async ({ bot, after = null, waitMs = 0, fullAfterMs = null, work = false, block = null, keepNotices = false, scope, groups = [], audience = "member", userId = null, seatRun = false }) =>
+      await ask("ws.bots.check", { bot, ...(keepNotices === true ? { keepNotices } : {}), ...(work ? { work } : {}), ...(work && block ? { block } : {}), ...(after !== null ? { after } : {}), ...(waitMs > 0 ? { waitMs } : {}), ...(fullAfterMs !== null ? { fullAfterMs } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
     // Handover notices an answer has shown this bot, by id (`botHandover.js` `told`).
     botsTold: async ({ bot, ids, scope, groups = [], audience = "member", userId = null, seatRun = false }) => await ask("ws.bots.told", { bot, ids, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}) }),
     // Position mail (`workspaceStore/positionConversations.js`, SUPA-234): `action` is acts, inbox, candidates,
@@ -354,6 +358,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Who each name asked into a group is (`mailRows/who.js`).
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
+    // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },

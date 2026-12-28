@@ -16,18 +16,23 @@
  *   `meaningSearchDescriptor` recording NOT_CONFIGURED     → "a search with no credential searches words…" fails
  *   the listing's sizes not handed to the pass              → "re-embeds the notes the listing says are big…" fails
  *   the census keyed by path instead of note id             → "a renamed note is re-pathed from its stored vectors…" fails
+ *   one pass to a listing, or the first pass's counts alone → "until nothing is left…" fails
+ *   the rules read once for a whole run                    → "rules changed during a run…" fails
+ *   the barrier handing a run the rules it opened with     → "a folder made private during a run…" fails
+ *   the chain going on past a pass that got nowhere       → "a note that cannot be read ends the chain…" fails
+ *   no end to a run but its last note                      → "until its time is up…" fails
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { D1_ACCOUNT_SECRET, D1_TOKEN_SECRET } from "../functions/lib/d1";
-import { projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
+import { MEANING_CENSUS_MS, projectMeaningIndex } from "../functions/lib/fileOps/meaningProjection";
 import { effectiveVisibility, PRIVACY_KEY } from "../functions/lib/privacy";
-import { loadPrivacyState } from "../functions/lib/fileOps/privacyState";
+import { loadPrivacyState, type PrivacyState } from "../functions/lib/fileOps/privacyState";
 import type { FileStore } from "../functions/lib/fileOps";
 import { meaningTierFor } from "../../mcp/src/search/meaning/project.js";
-import { MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
+import { MEANING_PASS_NOTE_CAP, MEANING_STATE_KEY } from "../../mcp/src/search/meaning/catchup.js";
 import {
   FAKE_D1,
   FAKE_STORAGE,
@@ -284,6 +289,81 @@ describe("the census is a listing, not the bucket's search index", () => {
   });
 });
 
+describe("one listing serves a run of passes", () => {
+  // After a big move on 2026-12-26 a chain of passes listed one workspace's every file once for each 100 notes.
+  const plain = async (texts: string[]) => texts.map(() => new Array(DIMENSIONS).fill(0.5));
+  async function run(clock: () => number, embed = plain, rules?: () => Promise<PrivacyState>) {
+    const store = memoryStore() as MemoryStore & FileStore;
+    seedNotes((key, body) => store.seed(key, body), 20);
+    const { treeListing } = store as unknown as { treeListing: FileStore };
+    let listings = 0;
+    Object.defineProperty(store, "treeListing", {
+      configurable: true,
+      value: { ...treeListing, list: async (options: { prefix?: string }) => {
+        // A listing asks for each folder in turn; the top of the tree is asked for once.
+        if (!options.prefix) listings += 1;
+        return await treeListing.list(options);
+      } },
+    });
+    const tiers: string[] = [];
+    const client = {
+      upsert: async (vectors: unknown[]) => {
+        tiers.push(...(vectors as { metadata: { tier: string } }[]).map((vector) => vector.metadata.tier));
+        return vectors.length;
+      },
+      deleteByIds: async (ids: string[]) => ids.length,
+      existingIds: async () => new Set<string>(),
+      getByIds: async () => [],
+    };
+    const link = async () => await projectMeaningIndex(store, { client, embed, generation: "g1" }, { noteCap: 5, now: clock, ...(rules ? { rules } : {}) });
+    const pass = await link();
+    const again = async () => ({ embedded: (await link()).embedded, listings });
+    return { pass, listings, tiers, again };
+  }
+
+  test("until nothing is left, counting what every pass did", async () => {
+    const { pass, listings } = await run(() => 0);
+    expect(pass).toMatchObject({ embedded: 22, ready: true, moved: true, notesPending: 0, notesIndexed: 22, failure: null });
+    expect(listings).toBe(1);
+  });
+
+  test("until its time is up, and the next link of the chain lists again", async () => {
+    let at = 0;
+    const { pass, listings, again } = await run(() => (at += MEANING_CENSUS_MS / 2));
+    expect(pass).toMatchObject({ embedded: 10, ready: false, moved: true, notesPending: 12 });
+    expect(listings).toBe(1);
+    // The next link is a run of its own, over a listing of its own.
+    expect(pass.stuck).toBe(false);
+    expect(await again()).toEqual({ embedded: 10, listings: 2 });
+  });
+
+  const projects = (vis: "team" | "private"): PrivacyState => ({ rules: [{ prefix: "1-projects", vis }], overrides: new Map(), text: null, etag: "r", invalid: false });
+
+  test("rules changed during a run are the ones its next pass writes by", async () => {
+    let reads = 0;
+    const { tiers } = await run(() => 0, plain, async () => projects((reads += 1) === 1 ? "team" : "private"));
+    expect(tiers).toEqual([...new Array(5).fill("team"), ...new Array(17).fill("private")]);
+  });
+
+  test("rules that cannot be read again end the run with what it did", async () => {
+    let reads = 0;
+    const { pass } = await run(() => 0, plain, async () => {
+      if ((reads += 1) > 1) throw new Error("away");
+      return projects("team");
+    });
+    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: null, notesPending: 17 });
+  });
+
+  test("a failure ends the run with what the passes before it did", async () => {
+    let calls = 0;
+    const { pass } = await run(() => 0, async (texts) => {
+      if ((calls += 1) > 5) throw new Error("away");
+      return texts.map(() => new Array(DIMENSIONS).fill(0.5));
+    });
+    expect(pass).toMatchObject({ embedded: 5, moved: true, ready: false, failure: "REFUSED" });
+  });
+});
+
 describe("a larger passage cap", () => {
   // 2026-10-10: the cap went from 12 passages to 48 so a long meeting's whole
   // transcript is searchable by meaning. The map recorded versions only, so
@@ -338,6 +418,45 @@ describe("through the barrier", () => {
     );
     expect(links).toHaveLength(0);
   }, 30_000); // the tree's first copy runs before the pass, which takes longer than the default five seconds
+
+  test("a folder made private during a run is written private by the run's next pass", async () => {
+    // One pass takes `MEANING_PASS_NOTE_CAP` notes, so these take two over one listing.
+    const { t, workspaceId, cf } = await workspace({ notes: MEANING_PASS_NOTE_CAP + 10 });
+    await copyTree(t, workspaceId);
+    const setTo = async (base: "team" | "private") => {
+      const done = await t.mutation(internal.functions.nodesAccess.setOperationTier, { workspaceId, path: "1-projects", base, kind: "folder" });
+      expect(done).toMatchObject({ ok: true });
+    };
+    await setTo("team");
+    const send = cf.fetchImpl;
+    let hidden = false;
+    vi.stubGlobal("fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
+      if (!hidden && String(input).includes("/ai/run/")) {
+        hidden = true;
+        await setTo("private");
+      }
+      return await send(input, init);
+    });
+    expect(await pass(t, workspaceId, 5)).toMatchObject({ ready: true, embedded: MEANING_PASS_NOTE_CAP + 12 });
+    const tiers = cf.upserted.filter((vector) => vector.metadata.path.startsWith("1-projects/")).map((vector) => vector.metadata.tier);
+    expect(tiers.filter((tier) => tier === "team")).toHaveLength(MEANING_PASS_NOTE_CAP);
+    expect(tiers.filter((tier) => tier === "private")).toHaveLength(10);
+  }, 60_000);
+
+  test("a note that cannot be read ends the chain, and the notes that can are in", async () => {
+    const { t, workspaceId } = await workspace({ notes: 3 });
+    await copyTree(t, workspaceId);
+    // Its row stays, so every listing names it.
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: URL | RequestInfo, init?: RequestInit) => {
+      const answer = await send(input, init);
+      const text = (init?.method ?? "GET") === "GET" ? await answer.clone().text() : "";
+      return text.startsWith("# Note 1\n") ? new Response("", { status: 404 }) : answer;
+    });
+    expect(await pass(t, workspaceId, 5)).toMatchObject({ moved: true, ready: false, embedded: 4, notesPending: 1 });
+    const links = (await queued(t, "runFileOperation")).filter((job) => (job.args[0] as { operation?: { kind?: string } }).operation?.kind === "projectMeaning");
+    expect(links).toHaveLength(0);
+  }, 30_000);
 
   test("a row turned off is handed nothing, and no bucket is opened", async () => {
     const { t, workspaceId, bucket } = await workspace({ enabled: false, status: "releasing" });

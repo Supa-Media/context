@@ -9,7 +9,7 @@
  *
  * Until this existed, a meeting that failed to reach the bucket was visible in
  * two places and both of them required having gone looking: the meeting's own
- * page, and the console's Meetings panel. The recording bar renders `null` for
+ * page, and the console's Meetings panel. The recording pill renders `null` for
  * anything that is not live, the aside tab's dot reads `meetingLive` only, and
  * nothing in this app imports `expo-notifications`. So the owner recorded 31
  * minutes, the finalize got stuck, and the app said nothing anywhere.
@@ -108,7 +108,7 @@ function meeting(
       id: "m0",
       title: "Dev2 / Nora",
       state: "failed",
-      failureReason: "the finalize did not complete.",
+      failureReason: "it did not finish saving.",
       startedAt: "2026-09-21T13:25:00.000Z",
       recordedMs: 1_860_000,
       attendees: [],
@@ -208,7 +208,7 @@ describe("when it is up", () => {
 
   test("it stands down while something is recording", () => {
     /*
-      `RecordingBar` holds this exact slot — same inset, same floated edge —
+      `FloatingRecordingPill` holds this exact slot — same inset, same floated edge —
       and `zIndex` cannot arbitrate between two different stacking contexts.
       It is also the right call on its own: somebody recording now is the one
       person who must not be pulled away from it.

@@ -14,6 +14,8 @@ import { Box } from "./box.mjs";
 import { Clock, Scope, currentScope, installGlobals, runIn, seeded } from "./clock.mjs";
 import { Context, WORKSPACE } from "./context.mjs";
 import { Orchestrated } from "./orchestrated.mjs";
+import { Ledger } from "./projects.mjs";
+import { MEASURED, Meter } from "./tokens.mjs";
 
 const MINUTE = 60_000;
 let hooked = false;
@@ -226,7 +228,7 @@ class Host {
 }
 
 export class World {
-  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {}, orchestrator = null, starts = 1, readIn = 0 }) {
+  constructor(code, { seed = 1, bots, start = Date.UTC(2027, 0, 12, 14), exact = false, switches = {}, cardFields = {}, orchestrator = null, starts = 1, readIn = 0, tokens = MEASURED }) {
     this.code = code;
     this.seed = seed;
     this.exact = exact;
@@ -257,6 +259,10 @@ export class World {
     this.samples = [];
     this.tokens = { main: 0, wake: 0, helper: 0, reply: 0 };
     this.turns = [];
+    /** What the played conversations would use, estimated from real ones (`tokens.mjs`). */
+    this.meter = new Meter(tokens);
+    /** Which project each model answer was for (`projects.mjs`). */
+    this.ledger = new Ledger();
     this.outageUntil = 0;
     this.slowUntil = 0;
     this.logs = [];

@@ -9,9 +9,9 @@
  * pieces via `ws.search.read.piece`. It never decides who may see a result: every candidate it finds is
  * judged by `WorkspaceStore`'s `ws.search.authorize` before a page, a cursor or a count is built (B1/R1).
  *
- * Shadow only: every op answers `served: false, shadow: false` unless `search.split-shadow` is on (off by default)
+ * Shadow only: every op answers `served: false, shadow: false` unless `CONTEXT_SEARCH_SPLIT_SHADOW` is on (off by default)
  * and `WorkspaceStore` keeps the outbox (`CONTEXT_SEARCH_OUTBOX = "on"`, off by default). Nothing routes a search
- * here in this PR (`search.split-serve` stays off; routing is PR 3).
+ * here; routing is PR 3, which brings its own feature flag.
  *
  * The text copy follows `WorkspaceStore`'s rules: an encrypted body is never stored, indexed or matched, and a
  * trashed, erased, deleted or wiped note's text and index rows are removed.
@@ -35,10 +35,6 @@ import {
   grepChunksOf,
   prefilterForReader,
 } from "./searchStoreParts.js";
-
-import flagsModule from "../../../packages/shared/src/flags.cjs";
-
-const { FLAGS } = flagsModule;
 
 export { SEARCH_BUSY_MESSAGE };
 
@@ -74,14 +70,11 @@ export function searchStoreStub(env, workspaceId) {
 }
 
 /**
- * Shadow runs only when `search.split-shadow` is on and `WorkspaceStore` keeps the trigger outbox.
- * The flag is read from its unified definition (`defaultOn`, off) unless the deployment sets
- * `CONTEXT_SEARCH_SPLIT_SHADOW` to "on" or "off" for a staged trial. `search.split-serve` is never read here.
+ * Shadow runs only where the deployment sets both `CONTEXT_SEARCH_SPLIT_SHADOW` and `CONTEXT_SEARCH_OUTBOX` (the
+ * trigger outbox `WorkspaceStore` keeps) to "on". Neither is set anywhere, so it is off.
  */
 export function searchShadowOn(env) {
-  const override = env?.CONTEXT_SEARCH_SPLIT_SHADOW;
-  const flag = override === "on" ? true : override === "off" ? false : FLAGS["search.split-shadow"]?.defaultOn === true;
-  return flag && env?.CONTEXT_SEARCH_OUTBOX === "on";
+  return env?.CONTEXT_SEARCH_SPLIT_SHADOW === "on" && env?.CONTEXT_SEARCH_OUTBOX === "on";
 }
 
 export class SearchStore {

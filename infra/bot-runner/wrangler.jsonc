@@ -45,11 +45,12 @@
   // Reserved parallel human-reply slot (infra/bot-runner/src/humanReply.mjs): "0" restores main-inbox-only delivery.
   // SUPA-325: a bot whose card says `coordinator: on` runs as a coordinator with threads (src/coordinatorPlan.mjs), and the
   // runner signals it when a thread goes quiet, asks, or its pull request turns red or merges (src/signals.js). "0" turns
-  // either off. THREAD_MESSAGES lets such a bot's threads message each other (src/threadMessages.mjs), the same way.
+  // either off. MID_TURN_PEOPLE tells a coordinator's turn of a person who writes during it (src/midTurnPeople.mjs).
+  // THREAD_MESSAGES lets such a bot's threads message each other (src/threadMessages.mjs), the same way.
   // THREAD_RESUME keeps its old threads with their conversations, so it can find and reopen one (src/threadRecords.mjs).
   // SUPA-473: KEEP_BUSY starts a coordinator's free threads on work it left, and sends it straight on to a project's next
   // change (src/keepBusy.mjs). "0" turns both off. THREAD_MORE lets a running thread be given more, so one keeps a project (src/threadMore.mjs).
-  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1" },
+  "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1" },
   // SUPA-207: the daily sweep (src/sweep.js), 8:17 AM ET. It does nothing unless CONTEXT_CLAUDE_PUSH_WAKE is on.
   "triggers": { "crons": ["17 13 * * *"] },
   "observability": { "enabled": true },
@@ -75,7 +76,7 @@
       },
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
       "triggers": { "crons": ["17 13 * * *"] },
-      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1" }
+      "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1" }
     }
   }
 }

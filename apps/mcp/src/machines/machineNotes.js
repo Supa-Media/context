@@ -24,7 +24,6 @@
  * rewritten to say the computer was disconnected, and its person archives it when they like.
  */
 
-import { ownComputersOn } from "./ownComputers.js";
 import { workspaceStub } from "../workspaceStore/api.js";
 import { callTexStore } from "../texStore/wire.js";
 
@@ -215,7 +214,6 @@ export function staleComputerNotes(machines, { actorUserId = null, actorHandle =
  */
 export async function syncComputerNotes({ env, session, controlPlane, workspaceId }, options = {}) {
   const outcome = { written: 0, failed: 0 };
-  if (!ownComputersOn(session)) return outcome;
   const now = options.now ?? (() => Date.now());
   try {
     const call = options.call ?? ((op, fields) => objectCall(env, workspaceId, op, fields));

@@ -949,7 +949,7 @@ describe("toggling", () => {
 
 describe("two floating things at the same edge", () => {
   /*
-    The console's toolbar and the persistent recording bar are both pills in the
+    The console's toolbar and the persistent recording pill are both pills in the
     same 66pt of glass, and both are drawn at the bottom of the screen. The bar
     is mounted at the root of `(app)` so a recording is visible from wherever
     somebody is; the toolbar belongs to whichever console screen is underneath

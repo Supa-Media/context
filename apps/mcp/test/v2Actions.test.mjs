@@ -610,9 +610,9 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
     assert.equal(textOf(viaWrite), textOf(viaNamed));
   });
 
-  test("tools/list offers a writing connection exactly the six v2 tools", async () => {
+  test("tools/list offers a writing connection the six v2 tools and send_to_human", async () => {
     const { body } = await request(world.env, TOKEN_MCP, "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} });
-    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "manage", "orient", "search", "send", "write"]);
+    assert.deepEqual(body.result.tools.map((entry) => entry.name).sort(), ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
   });
 
   test("tools/list offers a read-only connection orient, search and fetch, and nothing that writes", async () => {

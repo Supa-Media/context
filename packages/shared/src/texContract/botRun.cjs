@@ -39,6 +39,13 @@
  *    Context shows those tools to that run's grant alone. Tex takes a call only for the turn it is running now. No
  *    answer means it may have been done.
  *
+ * 6. `person: true` on `/agent/machine/assign`, for a bot's turn or helper: it answers a person. Context runs it on the
+ *    card's `model_people:` where there is one. Left out, or read by a Context from before it, nothing changes.
+ *
+ * 7. `projects: [...]` on `/agent/machine/assign`, for a bot's helper: up to five projects the work is for, each a project
+ *    folder's name or its id (`SUPA-12`). Context counts what the run uses on them. One it can't read is left out and
+ *    never refuses the start. Left out, or read by a Context from before it, the run is counted under no project.
+ *
  * Pure, with no imports. It holds no wording and no secret.
  */
 "use strict";

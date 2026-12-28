@@ -50,6 +50,26 @@ describe("the chat homes census", () => {
     expect(JSON.stringify(answer)).not.toMatch(/eeee|tex\/groups|@/);
   });
 
+  test("counts the chats with a computer still lent to them from before lending ended", async () => {
+    const w = await pinnedWorld();
+    const people = await Promise.all(["ada", "bo", "gone"].map((name) => createUser(w.t, `${name}@example.invalid`)));
+    const [ada, bo, gone] = people as [(typeof people)[number], (typeof people)[number], (typeof people)[number]];
+    const home = await createWorkspace(w.t, ada, "ada", { kind: "personal" });
+    const lend = async (letter: string, homeUsers: typeof people, ownerId: typeof ada, status: "active" | "revoked" = "active") =>
+      await w.t.run(async (ctx) => {
+        const groupKey = letter.repeat(64);
+        await ctx.db.insert("textGroups", { groupKey, homeUsers, lastSeenAt: 1 });
+        const machineId = await ctx.db.insert("texMachines", { workspaceId: home, ownerId, name: "a-laptop", os: "macos", publicKey: "A".repeat(43), hashedGrant: letter.repeat(64), status, createdAt: 1 });
+        await ctx.db.insert("texMachineChats", { groupKey, machineId, workspaceId: home, ownerId, createdAt: 1 });
+      });
+    await lend("a", [ada, bo], ada);
+    await lend("b", [ada, bo], bo);
+    // Lent by somebody who left the chat, and one that was disconnected: neither is borrowed.
+    await lend("c", [ada, bo], gone);
+    await lend("d", [ada, bo], ada, "revoked");
+    expect((await w.t.query(internal.functions.texChatHomeCensus.census, {})).lent).toBe(2);
+  });
+
   test("the newest chats say whether their payer can pay, and why the pin resolves, by codes only", async () => {
     const w = await pinnedWorld();
     await migrate(w);

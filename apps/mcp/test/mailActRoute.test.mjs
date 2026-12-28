@@ -337,3 +337,38 @@ test("a reply's log line times each step, after what the request had already wai
   for (const step of ["open", "find", "note", "ready", "checks", "write", "after", "row"]) assert.equal(typeof line.parts[step], "number", step);
   assert.doesNotMatch(JSON.stringify(line), /Budget|Approved|pos-/);
 });
+
+// The app sends each waiting message with its outbox id, so a second send of it lands nothing (SUPA-490).
+test("a send repeated with its key lands one line and answers as the first did, for a reply and a new thread", async () => {
+  const w = await actWorld();
+  const first = { start: { to: "pos-2", topic: "Budget", text: "Can you check it?", key: "one1" } };
+  const sent = await w.act("nora", first);
+  assert.equal(sent.status, 200, JSON.stringify(sent));
+  assert.deepEqual(await w.act("nora", first), sent);
+  const reply = { reply: { thread: sent.thread, text: "And the total.", key: "two2" } };
+  const answered = await w.act("nora", reply);
+  assert.equal(answered.status, 200, JSON.stringify(answered));
+  assert.deepEqual(await w.act("nora", reply), answered);
+  assert.deepEqual(w.lines(PAIR).map((each) => each.text), ["[topic: Budget] Can you check it?", "And the total."]);
+  // The same words under another key, or none, are another message.
+  await w.act("nora", { reply: { thread: sent.thread, text: "And the total.", key: "three3" } });
+  await w.act("nora", { reply: { thread: sent.thread, text: "And the total." } });
+  assert.equal(w.lines(PAIR).length, 4);
+});
+
+test("a key that is not one is refused, and nothing lands", async () => {
+  const w = await actWorld();
+  const answer = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Hi.", key: "no spaces" } });
+  assert.notEqual(answer.status, 200);
+  assert.equal(typeof answer.problem, "string");
+  assert.deepEqual(w.lines(PAIR), []);
+});
+
+test("the first message into a bot's mail, sent twice with its key, lands once", async () => {
+  const w = await actWorld();
+  const first = { start: { to: "atlas", topic: "Deploy", text: "Ship it.", key: "bot1" } };
+  const sent = await w.act("nora", first);
+  assert.equal(sent.status, 200, JSON.stringify(sent));
+  assert.deepEqual(await w.act("nora", first), sent);
+  assert.equal(w.lines(NORA_TO_ATLAS).length, 1);
+});

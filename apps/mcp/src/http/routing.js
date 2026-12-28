@@ -82,7 +82,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       deliver: (line) =>
         deliverMail(env, {
           jobMailboxes,
-          askTex: (path, mailboxId) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId),
+          askTex: (path, mailboxId, line) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId, line),
           askChat: (path, mailboxId) => controlPlane.askChatMail(session.accessToken, session.workspaceId, path, mailboxId),
         }, line),
       // The person's own Tex as the seat for an agent of theirs that holds none (`docs/decisions/note-mail.md`).
@@ -333,7 +333,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     value: {
       read: () => controlPlane.readMailHealth(session.accessToken, session.workspaceId),
       raise: (mailboxes) => controlPlane.raiseMailNotices(session.accessToken, session.workspaceId, mailboxes),
-      // Their own onboarding state (life rung and catalog marks), the same owner rule, for their Tex's Nudge.
+      // Their own onboarding state (life rung, catalog marks, an AI app connected), the same owner rule, for their Tex's Nudge.
       onboarding: () => controlPlane.readOnboardingState(session.accessToken, session.workspaceId),
     },
     enumerable: false,
