@@ -218,3 +218,17 @@ test("chart resolves an unassigned active project, never a future one", async ()
   expect(container.textContent).not.toContain("Assigned 1");
   expect(container.textContent).not.toContain("unassigned");
 });
+
+test("expanding the last batch retains keyboard focus and lets readers collapse it", async () => {
+  const rows = Array.from({length:6},(_,i)=>indexed("projects/item-"+i+".md","Delivery "+i,i+1));
+  const source = { ...projects(), queryNotes: async ():Promise<NotePage> => ({kind:"noteQuery",rows,nextCursor:null}) };
+  const container = await render(createElement(ControllerPanel,{source}));
+  await press(one("project-controller-toggle",container));
+  const control = container.querySelector<HTMLElement>('[aria-label="Show more (1)"]')!;
+  await act(async () => { control.focus(); });
+  await press(control);
+  expect(document.activeElement).toBe(control);
+  expect(control.textContent).toContain("Show fewer");
+  await press(control);
+  expect(control.textContent).toContain("Show more");
+});

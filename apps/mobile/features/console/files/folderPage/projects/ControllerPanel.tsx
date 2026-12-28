@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { diagnoseProject, queryProjects, type NoteRow, type ProjectDiagnosis } from "@context/sdk";
+import { Loading } from "../../../../design/components/Loading";
+import { StatusWords } from "../../../../design/components/StatusWords";
+import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { PressRow } from "../../../../design/components/PressRow";
 import { layout, space } from "../../../../design/tokens";
 import { archiveFolderNow } from "../../jobIcons/jobFoldersNow";
@@ -149,6 +152,7 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
   const rows = current?.rows.filter((row) => (!targets || targets.has(row.path)) && (!holder || applies(row, project, holder, inherited))) ?? [];
   const title = project ? "Next action" : "Project controller";
   const visible = rows.filter((r) => filter === null || groupFor(r.diagnosis.state) === filter);
+  const expandLabel = visible.length > limit ? "Show more (" + (visible.length - limit) + ")" : "Show fewer";
   return (
     <View style={st.shell}>
       <PressRow
@@ -175,9 +179,7 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
               Couldn’t read projects. Check access or retry.
             </Text>
           ) : !current ? (
-            <Text variant="meta" style={st.sub}>
-              Checking projects…
-            </Text>
+            <Loading words="Checking projects" />
           ) : (
             <>
               {current.fallback && (
@@ -191,21 +193,17 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
                     const count = rows.filter((row) => groupFor(row.diagnosis.state) === i).length;
                     if (!count && filter !== i) return null;
                     return (
-                      <PressRow
+                      <SwipeChoice
                         key={label}
+                        label={label + " " + count}
                         accessibilityLabel={label + " " + count}
-                        role="checkbox"
-                        ariaChecked={filter === i}
+                        on={filter === i}
                         onPress={() => {
                           more(5);
                           choose(filter === i ? null : i);
                         }}
                         style={st.touch}
-                      >
-                        <Text variant="meta" style={filter === i ? st.link : st.sub}>
-                          {label} {count}
-                        </Text>
-                      </PressRow>
+                      />
                     );
                   })}
                 </View>
@@ -227,9 +225,9 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
                       </Text>
                     )}
                   </View>
-                  <Text variant="meta" style={groupFor(d.state) === 0 ? st.alert : st.sub}>
+                  <StatusWords tone={d.state === "complete" ? "done" : ["access", "failed", "inconsistent"].includes(d.state) ? "blocked" : "waiting"}>
                     {[holder || d.owner, d.reason].filter(Boolean).join(" · ")}
-                  </Text>
+                  </StatusWords>
                   {d.step ? (
                     <Text variant="meta" style={st.sub}>
                       {d.step}
@@ -243,10 +241,10 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
                   {d.state !== "complete" && <Text variant="meta">{d.next}</Text>}
                 </View>
               ))}
-              {visible.length > limit && (
-                <PressRow style={st.touch} accessibilityLabel={"Show more (" + (visible.length - limit) + ")"} onPress={() => more(limit + 10)}>
+              {visible.length > 5 && (
+                <PressRow style={st.touch} accessibilityLabel={expandLabel} onPress={() => more(visible.length > limit ? limit + 10 : 5)}>
                   <Text variant="meta" style={st.link}>
-                    Show more ({visible.length - limit})
+                    {expandLabel}
                   </Text>
                 </PressRow>
               )}
@@ -272,7 +270,7 @@ const styles = (c: Colors) =>
     shell: { minWidth: 0, alignSelf: "stretch", paddingVertical: space.x1 },
     content: { gap: space.x2, paddingBottom: space.x2 },
     bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2 },
-    filters: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x3 },
+    filters: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x1 },
     touch: { minWidth: layout.minTouchTarget, minHeight: layout.minTouchTarget, justifyContent: "center" },
     row: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, paddingVertical: space.x1, gap: space.x1 },
     number: { color: c.text, fontVariant: ["tabular-nums"], fontWeight: "600" },
