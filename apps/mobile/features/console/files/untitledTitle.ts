@@ -40,14 +40,6 @@ export const TITLE_PLACEHOLDER = "Title";
 export const setTitleHint = StateEffect.define<string | null>();
 
 /**
- * Whether a tap on the drawn "Title" puts the caret in the empty title
- * (SUPA-444). `true` on for everyone by default; the console's `off` row for
- * `mobile.title-tap-keeps-letters` sets it back to the old tap behavior
- * (`titleTapFlag.ts`).
- */
-export const setTitleTapFix = StateEffect.define<boolean>();
-
-/**
  * A tap on the drawn "Title" puts the caret in the empty title (SUPA-444).
  *
  * CodeMirror places a mouse's caret itself, and leaves the caret where the
@@ -73,12 +65,8 @@ function placeCaretOnTap(word: HTMLElement, view: EditorView): void {
 }
 
 class PlaceholderTitle extends WidgetType {
-  constructor(readonly titleTapFix: boolean) {
-    super();
-  }
-
-  eq(other: PlaceholderTitle): boolean {
-    return other.titleTapFix === this.titleTapFix;
+  eq(): boolean {
+    return true;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -91,15 +79,13 @@ class PlaceholderTitle extends WidgetType {
     // the second text colour there), so it cannot say "placeholder" by itself.
     // Board 3's grey is the ink at about 40%, in either theme.
     word.style.opacity = "0.4";
-    if (this.titleTapFix) {
-      // The browser may not put its own caret in the word either. Alone this is
-      // not enough: WebKit then has no caret for a moment after the tap, and the
-      // first letter was lost. `pointer-events: none` does not work in Chromium.
-      word.style.setProperty("-webkit-user-select", "none");
-      word.style.userSelect = "none";
-    }
+    // The browser may not put its own caret in the word either. Alone this is
+    // not enough: WebKit then has no caret for a moment after the tap, and the
+    // first letter was lost. `pointer-events: none` does not work in Chromium.
+    word.style.setProperty("-webkit-user-select", "none");
+    word.style.userSelect = "none";
     word.textContent = TITLE_PLACEHOLDER;
-    if (this.titleTapFix) placeCaretOnTap(word, view);
+    placeCaretOnTap(word, view);
     return word;
   }
 
@@ -177,7 +163,7 @@ function keepEmptyTitle(transaction: Transaction): Transaction | readonly [] {
   return inside ? [] : transaction;
 }
 
-function decorate(state: EditorState, hint: string | null, titleTapFix: boolean): DecorationSet {
+function decorate(state: EditorState, hint: string | null): DecorationSet {
   const range = titleRange(state);
   if (range === null) return Decoration.none;
   const marks = [];
@@ -187,7 +173,7 @@ function decorate(state: EditorState, hint: string | null, titleTapFix: boolean)
   // there is typing into an empty line.
   if (empty !== null) {
     marks.push(Decoration.replace({}).range(empty.from, empty.to));
-    marks.push(Decoration.widget({ widget: new PlaceholderTitle(titleTapFix), side: 1 }).range(empty.to));
+    marks.push(Decoration.widget({ widget: new PlaceholderTitle(), side: 1 }).range(empty.to));
   }
   // Only while nothing has been written under the title: it is a note about a
   // new note, and a note with words in it is not one any more.
@@ -206,41 +192,19 @@ function decorate(state: EditorState, hint: string | null, titleTapFix: boolean)
   return Decoration.set(marks, true);
 }
 
-const field = StateField.define<{ hint: string | null; titleTapFix: boolean; decorations: DecorationSet }>({
-  create: (state) => ({ hint: null, titleTapFix: true, decorations: decorate(state, null, true) }),
+const field = StateField.define<{ hint: string | null; decorations: DecorationSet }>({
+  create: (state) => ({ hint: null, decorations: decorate(state, null) }),
   update(value, transaction) {
     let hint = value.hint;
-    let titleTapFix = value.titleTapFix;
-    for (const effect of transaction.effects) {
-      if (effect.is(setTitleHint)) hint = effect.value;
-      if (effect.is(setTitleTapFix)) titleTapFix = effect.value;
-    }
-    if (
-      hint === value.hint &&
-      titleTapFix === value.titleTapFix &&
-      !transaction.docChanged &&
-      transaction.state.readOnly === transaction.startState.readOnly
-    ) {
-      return value;
-    }
-    return { hint, titleTapFix, decorations: decorate(transaction.state, hint, titleTapFix) };
+    for (const effect of transaction.effects) if (effect.is(setTitleHint)) hint = effect.value;
+    if (hint === value.hint && !transaction.docChanged && transaction.state.readOnly === transaction.startState.readOnly) return value;
+    return { hint, decorations: decorate(transaction.state, hint) };
   },
   provide: (self) => EditorView.decorations.from(self, (value) => value.decorations),
 });
 
-/**
- * A new note's title line. `titleTapFix` starts on, as the flag is on for
- * everyone; pass `false` for a state built while the rollback switch is off.
- * Changing it later goes through `setTitleTapFix`.
- */
-export function untitledTitle(options?: { titleTapFix?: boolean }): Extension {
-  const initial = options?.titleTapFix !== false;
-  return [
-    initial
-      ? field
-      : field.init((state) => ({ hint: null, titleTapFix: false, decorations: decorate(state, null, false) })),
-    EditorState.transactionFilter.of(keepEmptyTitle),
-  ];
+export function untitledTitle(): Extension {
+  return [field, EditorState.transactionFilter.of(keepEmptyTitle)];
 }
 
 /** Draw `text` under the title of a note that has none yet, or clear it. */

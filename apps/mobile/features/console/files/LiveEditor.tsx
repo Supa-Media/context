@@ -70,8 +70,6 @@ import {
 } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { densityFor } from "../../app/frame";
-import { useFlagOrDefaultWhereConnected } from "../../flags/useFlag";
-import { TITLE_TAP_FLAG } from "./titleTapFlag";
 import { confirmOpenUrl } from "./confirmOpenUrl";
 import { bridgeControls } from "./webview/host/controls";
 import { Text } from "../../design/components/Text";
@@ -523,12 +521,6 @@ export function LiveEditor({
   useEffect(() => {
     bridge.setShowMarkdown(showMarkdown);
   }, [bridge, showMarkdown]);
-
-  // A tap on a new note's grey "Title" keeps letters (SUPA-444), unless the rollback flag is off.
-  const titleTapFix = useFlagOrDefaultWhereConnected(TITLE_TAP_FLAG);
-  useEffect(() => {
-    bridge.setTitleTapFix(titleTapFix);
-  }, [bridge, titleTapFix]);
 
   /*
     Which note is open, so the guest can resolve `[[../beta/notes]]` against

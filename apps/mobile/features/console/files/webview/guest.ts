@@ -37,7 +37,6 @@ import {
   type HandlerRef,
 } from "../editorSetup";
 import { markdownShown, setMarkdownShown } from "../livePreview/symbols";
-import { setTitleTapFix } from "../untitledTitle";
 import { refreshNoteLinks, type NoteLinkRef } from "../noteLinks";
 import type { FormHostRef } from "../formBlock";
 import type { ImageHostRef } from "../imageBlock";
@@ -734,9 +733,6 @@ export function mountGuest(
       }
       case "symbols":
         if (view.state.field(markdownShown, false) !== message.shown) view.dispatch({ effects: setMarkdownShown.of(message.shown) });
-        return;
-      case "titleTapFix":
-        view.dispatch({ effects: setTitleTapFix.of(message.on) });
         return;
       case "theme": {
         applyTheme(documentElement ?? root, message.vars);

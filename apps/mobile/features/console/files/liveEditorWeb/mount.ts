@@ -75,7 +75,6 @@ export function mountEditor({
   previews,
   collab,
   texHost,
-  titleTapFix,
   setMenuAt,
   setTableAt,
 }: {
@@ -102,8 +101,6 @@ export function mountEditor({
   previews: { current: PluginPreviewRef };
   collab: { current: Compartment };
   texHost: { current: Compartment };
-  /** A tap on a new note's grey "Title" puts the caret in the empty title (SUPA-444). */
-  titleTapFix: boolean;
   setMenuAt: (at: MenuOpen | null) => void;
   setTableAt: (at: MenuPoint | null) => void;
 }): (() => void) | undefined {
@@ -201,7 +198,6 @@ export function mountEditor({
         // Live mocks, on the sandbox Worker this build names; none named, a still preview (`mockFrame/host.ts`).
         ...mockOption(links),
         showMarkdown: getSpelling().showMarkdown,
-        titleTapFix,
         ...(onImageProblem === undefined ? {} : { reportImage: onImageProblem }),
         /*
           A plugin's in-editor suggestions.

@@ -164,8 +164,6 @@ export interface HostBridge extends Pick<HostExtras, "setCommenter" | "setBots" 
   setTheme: (vars: Readonly<Record<string, string>>) => void;
   /** Show Markdown (Settings › Writing); see `livePreview/symbols.ts`. */
   setShowMarkdown: (shown: boolean) => void;
-  /** A tap on a new note's grey "Title" keeps letters (SUPA-444); see `untitledTitle.ts`. */
-  setTitleTapFix: (on: boolean) => void;
   /** How many points of the editor something else is covering. */
   setInset: (bottom: number) => void;
   /**
@@ -250,8 +248,6 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
   let editable = false;
   let vars: Readonly<Record<string, string>> = {};
   let showMarkdown = false;
-  // On by default, as the flag is on for everyone; the guest starts with the fix on.
-  let titleTapFix = true;
   let linkMakes = false;
   let linkWhole = false;
   const linksMessage = (): ToGuest => ({ v: PROTOCOL_VERSION, type: "links", path: linkPath, paths: linkPaths, ...(linkMakes ? { makes: true } : {}), ...(linkWhole ? { whole: true } : {}) });
@@ -389,11 +385,6 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
       showMarkdown = next;
       post({ v: PROTOCOL_VERSION, type: "symbols", shown: next });
     },
-    setTitleTapFix: (on) => {
-      if (on === titleTapFix && ready) return;
-      titleTapFix = on;
-      post({ v: PROTOCOL_VERSION, type: "titleTapFix", on });
-    },
     setTheme: (next) => {
       vars = next;
       post({ v: PROTOCOL_VERSION, type: "theme", vars: next });
@@ -463,7 +454,6 @@ export function createHostBridge(sendRaw: (raw: string) => void, sink: HostSink)
           }));
           send(encode({ v: PROTOCOL_VERSION, type: "theme", vars }));
           send(encode({ v: PROTOCOL_VERSION, type: "symbols", shown: showMarkdown }));
-          send(encode({ v: PROTOCOL_VERSION, type: "titleTapFix", on: titleTapFix }));
           send(encode({ v: PROTOCOL_VERSION, type: "inset", bottom: inset }));
           send(encode(linksMessage()));
           send(encode({ v: PROTOCOL_VERSION, type: "suggest", available: suggesting }));

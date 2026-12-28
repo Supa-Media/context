@@ -62,9 +62,6 @@ import type { ImageHostRef } from "../imageBlock";
 import { emojiRefresh, type EmojiHostRef } from "../emoji/host";
 import { useCustomEmoji } from "../../emoji/context";
 import { useColors } from "../../../design/theme";
-import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
-import { setTitleTapFix } from "../untitledTitle";
-import { TITLE_TAP_FLAG } from "../titleTapFlag";
 import type { LiveEditorProps, MenuOpen } from "./contract";
 import { ensureStyles } from "./stylesheet";
 import { mountEditor } from "./mount";
@@ -127,8 +124,6 @@ export function LiveEditor({
 }: LiveEditorProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const view = useRef<EditorView | null>(null);
-  // SUPA-444's rollback switch: a tap on a new note's grey "Title" puts the caret in the empty title.
-  const titleTapFix = useFlagOrDefaultWhereConnected(TITLE_TAP_FLAG);
   /**
    * The presence reporter, behind a ref.
    *
@@ -377,7 +372,6 @@ export function LiveEditor({
       previews,
       collab,
       texHost,
-      titleTapFix,
       setMenuAt,
       setTableAt,
     });
@@ -391,11 +385,6 @@ export function LiveEditor({
   useEffect(() => {
     view.current?.dispatch({ effects: setEditorName.of(accessibilityLabel) });
   }, [accessibilityLabel]);
-
-  // The rollback switch (SUPA-444) can arrive after mount or change in the console.
-  useEffect(() => {
-    view.current?.dispatch({ effects: setTitleTapFix.of(titleTapFix) });
-  }, [titleTapFix]);
 
   // Tex in this note appears or goes: the editor's Tex facet follows. The
   // first answer is the one the editor was built with, so nothing is sent then.
