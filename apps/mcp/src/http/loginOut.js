@@ -65,6 +65,7 @@ const CUT_EVENT = (() => {
   return new TextEncoder().encode(`\n\nevent: error\ndata: ${JSON.stringify({ type: "error", error: { type: "permission_error", message }, message })}\n\n`);
 })();
 
+const FLASH_CUT = new TextEncoder().encode('\n\nevent: error\ndata: {"type":"error","error":{"type":"api_error","message":"The answer or its charge could not be confirmed. Check OpenRouter usage before retrying."}}\n\n');
 const OVER = Symbol("over");
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
@@ -380,7 +381,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
     const charge = kind === "openrouter" && url.pathname === "/v1/messages" ? flashCost(tokens, more, name) : null;
     if (kind === "openrouter" && !charge) return; // A token-count response is not a model answer.
-    if (charge && !charge.billed && (more.incomplete || !tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))) {
+    if (charge && !charge.billed && (!tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))) {
       log({ ...where, kind, outcome: "uncounted", modelCheck: charge.modelCheck });
       throw new Error("OpenRouter usage unavailable");
     }
@@ -418,7 +419,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   }, { requireStop: flashAnswer && events });
   let complete = false;
   const passed = withoutLogins(counted, spellings, {
-    ...(events ? { last: CUT_EVENT } : {}),
+    ...(events ? { last: flashAnswer ? FLASH_CUT : CUT_EVENT } : {}),
     done: (how) => {
       complete = how === "whole";
       if (complete) watch.stop();

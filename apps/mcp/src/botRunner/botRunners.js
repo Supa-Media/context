@@ -79,7 +79,7 @@ async function loginsAsked(card, { store, session, env, needs, readNote, listVau
 export async function botRunners({ store, session, env, bot, card }, { readNote = readNoteForGateway, listVault = listMeta, callWorkspace = call } = {}) {
   const settings = runSettings(card.props);
   const picked = await environmentOf(card, { store, session, readNote, env, callWorkspace });
-  const flash = card.props.runs_on === "computer" && ["openrouter-key", "deepseek-key"].includes(card.props.billing);
+  const flash = settings.runsOn === "computer" && ["openrouter-key", "deepseek-key"].includes(settings.billing);
   if (flash && picked.skip) return [];
   const box = flash ? null : await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);

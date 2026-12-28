@@ -130,6 +130,10 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const inputOnly = await w.out(assign, { body }, { site: () => new Response('data: {"usage":{"input_tokens":20}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } }) });
   assert.equal(inputOnly.spent.length, 0);
   assert.ok(!inputOnly.text.includes("message_stop"));
+  const cut = await w.out(assign, { body }, { site: () => new Response('data: {"usage":{"input_tokens":20,"output_tokens":4}}\n\n', { headers: { "content-type": "text/event-stream" } }) });
+  assert.equal(cut.spent.length, 1);
+  assert.ok(cut.spent[0][4] > 0);
+  assert.ok(cut.text.includes("Check OpenRouter usage"));
   const ids = [];
   const retry = await w.out(assign, { body }, { site, deps: { spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async (_name, _usage, id) => {
     ids.push(id);
@@ -190,4 +194,12 @@ test("Flash needs its own approval and the Messages harness", async () => {
   w.notes[CARD] = w.notes[CARD].replace("harness: claude-code", "harness: codex");
   const [bad] = await w.app({ op: "logins-status" });
   assert.ok(bad.error);
+});
+
+test("noncanonical paid billing with an omitted model never falls through to a subscription", async () => {
+  const w = await loginWorld({ approved: false });
+  w.notes[CARD] = w.notes[CARD].replace("billing: subscription", "billing: OpenRouter-Key");
+  const [view] = await w.app({ op: "logins-status" });
+  assert.ok(view.error);
+  assert.equal(await w.start(), null);
 });
