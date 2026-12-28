@@ -346,8 +346,8 @@ test("a server Flash bot exposes its private OpenRouter setup only to its owner"
   expect(all("bot-run-row-keys", plan.container)).toHaveLength(0);
 });
 
-test("the private Flash field discards cancelled input, validates, retries and saves without writing the card", async () => {
-  const props = { ...TEX_CARD, only_my_computers: "on", billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
+test.each(["tex", "runner"])("the private Flash field on %s validates, retries with Enter and saves without writing the card", async (system) => {
+  const props = { ...CARD, ...(system === "tex" ? { system } : {}), runs_on: "computer", computer: "mac-1", only_my_computers: "on", billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
   const attempts: string[][] = [];
   const run: BotRunIO = {
     ...texIO().io,
@@ -360,7 +360,13 @@ test("the private Flash field discards cancelled input, validates, retries and s
   const { container, writes } = await panel({ run, props });
   const click = (id: string) => press(one("bot-run-" + id, container));
   const input = () => one("bot-run-key-field", container) as HTMLInputElement;
+  expect(one("bot-run-row-keys", container).textContent).toContain("OpenRouter key");
+  if (system === "runner") {
+    expect(one("bot-run-value-model", container).textContent).toContain("DeepSeek Flash");
+    expect(one("bot-run-computer-note", container).textContent).toContain("off the computer");
+  }
   await click("row-keys");
+  expect(getComputedStyle(input()).height).toBe("48px");
   await type(input(), "discard");
   await click("keys-cancel");
   await click("row-keys");
@@ -374,10 +380,12 @@ test("the private Flash field discards cancelled input, validates, retries and s
   expect(container.textContent).toContain("Couldn’t save. Try again.");
   expect(input().type).toBe("password");
   expect(container.textContent).not.toContain("fixture");
-  await click("keys-save");
+  await act(async () => {
+    input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
   expect(attempts).toEqual(Array(2).fill(["steve-jobs", "openrouter-key", "trimmed"]));
   expect(all("bot-run-key-field", container)).toHaveLength(0);
-  expect(strip(one("bot-run-value-keys", container).textContent)).toBe("••••demo");
+  expect(strip(one("bot-run-value-keys", container).textContent)).toBe("Saved · ••••demo");
   await click("row-keys");
   expect(input().value).toBe("");
   expect(writes).toEqual([]);
