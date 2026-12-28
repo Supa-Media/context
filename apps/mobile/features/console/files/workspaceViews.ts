@@ -19,11 +19,18 @@ export { ConflictResolver } from "./ConflictResolver";
 export { LiveAgentMail } from "../agentMail/live/LiveAgentMail";
 // The org's Office and Chart (`../orgPage/OrgSlot.tsx`).
 export { OrgViews } from "../orgPage/OrgViews";
+// The Organization app (`../orgApp/OrgAppSlot.tsx`).
+export { OrgApp } from "../orgApp/OrgApp";
 // The Tex chat, for the right panel and Agent Mail's Tex tile alike (`TexChatTabEntry`).
 export { TexChatTab } from "../../tex/chat/TexChatTab";
+// A meeting where a note would be, the table of them, and the panel's Meetings tab (`../../meetings/MeetingViewsEntry.tsx`).
+export { MeetingPage } from "../../meetings/page/MeetingPage";
+export { MeetingsTable } from "../../meetings/table/MeetingsTable";
+export { MeetingsListScreen } from "../../meetings/MeetingsListScreen";
+export { MeetingsTab } from "../aside/MeetingsTab";
 // Not a view: what sends mail that waited, over the page's own calls, loaded only when some is waiting.
 export { liveSender } from "../agentMail/live/mailSender";
 // The drawer beside a note, which opens on nothing else (`../phoneShell/PhoneToolsEntry.tsx`).
 export { PhoneTools } from "../phoneShell/PhoneTools";
-// The phone's Tex tab, over the same chat (`../phoneShell/PhoneTexEntry.tsx`).
-export { PhoneTex } from "../phoneShell/PhoneTex";
+// The older Mail page, for a person without the Agent Mail app (`../mailPage/MailPageEntry.tsx`).
+export { MailPage } from "../mailPage/MailPage";

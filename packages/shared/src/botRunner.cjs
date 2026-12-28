@@ -13,7 +13,8 @@
  *   the bot, never a colleague's) or one machine's id. A computer runs `claude-code` and `codex` on its own sign-in; no key is sent.
  * - `harness:` the agent program a run starts. runs `claude-code` and `codex` on Cloudflare; the others stay self-hosted.
  * - `model:` the model id the harness is started with.
- * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key` or `deepseek-key`. The credential itself
+ * - `billing:` `subscription` (a Claude Max or Pro sign-in), `anthropic-key`, `deepseek-key` or `openrouter-key`
+ *   (any model OpenRouter lists, named as it names them: `z-ai/glm-5.4`). The credential itself
  *   is never on the card: it is sealed in the workspace's vault and opened by the gateway only when a run starts.
  * - `plan:` for a subscription, `pro`, `max-5x` or `max-20x`, shown only.
  * - `daily_limit:` dollars a day, estimated at list prices. Dollars only; tokens are shown read-only (decision 6).
@@ -50,14 +51,14 @@ const HARNESSES = Object.freeze(["claude-code", "codex", "antigravity", "opencod
 const CLOUD_HARNESSES = Object.freeze(["claude-code", "codex", "antigravity"]);
 /** What a lent computer can start, on its own sign-in. */
 const COMPUTER_HARNESSES = Object.freeze(["claude-code", "codex"]);
-const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key"]);
+const BILLINGS = Object.freeze(["subscription", "anthropic-key", "deepseek-key", "openrouter-key"]);
 /** The billing paid by the person's own Claude plan, signed in with `claude setup-token` rather than a pasted key. */
 const CLAUDE_SIGN_IN = BILLINGS[0];
 const CHATGPT_SIGN_IN = BILLINGS[0];
 const ANTIGRAVITY_SIGN_IN = BILLINGS[0];
 const PLANS = Object.freeze(["pro", "max-5x", "max-20x"]);
 const DEFAULT_DAILY_LIMIT = 10;
-const MAX_DAILY_LIMIT = 1000;
+const MAX_DAILY_LIMIT = 5000;
 /** A mail batch window, in whole minutes, and the one a card with none gets. */
 const MIN_BATCH_MINUTES = 1;
 const MAX_BATCH_MINUTES = 30;
@@ -141,10 +142,13 @@ const MODELS = Object.freeze([
   { id: "deepseek-flash", label: "DeepSeek Flash", provider: "deepseek", inPerM: 0.3, outPerM: 1.2 },
   { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", provider: "deepseek", inPerM: 1.32, outPerM: 3.96 },
 ]);
-const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash" };
+const DEFAULT_MODEL = { openai: "gpt-5.4", anthropic: "claude-sonnet-5-5", deepseek: "deepseek-flash", openrouter: "deepseek/deepseek-v4.1-flash-1214" };
+/** A model as OpenRouter names it: its maker, a slash, its name. Which ones it has is read live (`openRouterCatalog.js`). */
+const OPENROUTER_ID = /^[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9._-]{0,95}$/;
+const isOpenRouterId = (id) => typeof id === "string" && OPENROUTER_ID.test(id);
 
 const HARNESS_LABEL = Object.freeze({ "claude-code": "Claude Code", codex: "Codex", antigravity: "Google Antigravity", opencode: "OpenCode", "deepseek-cli": "DeepSeek CLI", hermes: "Hermes", grok: "Grok" });
-const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key" });
+const BILLING_LABEL = Object.freeze({ subscription: "Claude Code (Max/Pro)", "anthropic-key": "Anthropic API key", "deepseek-key": "DeepSeek API key", "openrouter-key": "OpenRouter API key" });
 const PLAN_LABEL = Object.freeze({ pro: "Claude Pro", "max-5x": "Claude Max 5x", "max-20x": "Claude Max 20x" });
 
 const word = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
@@ -156,6 +160,7 @@ function modelOf(id) {
 
 /** Which provider a billing pays. */
 function providerOf(billing) {
+  if (billing === "openrouter-key") return "openrouter";
   return billing === "deepseek-key" ? "deepseek" : "anthropic";
 }
 
@@ -194,7 +199,8 @@ function runSettings(props) {
   const harness = oneOf(HARNESSES, p.harness, "claude-code");
   const billing = oneOf(BILLINGS, p.billing, "subscription");
   const provider = harness === "codex" ? "openai" : providerOf(billing);
-  const named = modelOf(p.model);
+  // A name OpenRouter doesn't have is kept, so the run is refused by name and never starts on another model.
+  const named = provider === "openrouter" ? (word(p.model) === "" ? null : { id: word(p.model), provider }) : modelOf(p.model);
   const model = harness === "antigravity" ? (typeof p.model === "string" ? p.model : "") : named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
   const plan = harness === "claude-code" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;
@@ -224,7 +230,7 @@ function runsOnCloudflare(props) {
   if (props?.harness != null && !HARNESSES.includes(word(props.harness))) return false;
   if (settings.harness === "antigravity") {
     const hasOwnAccount = /^[a-f0-9-]{36}$/.test(props.antigravity_account ?? "");
-    const hasEnvironment = typeof props.environment === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
+    const hasEnvironment = typeof props.environment === "string" && /^(@?[a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,39}$/.test(props.environment);
     return settings.runsOn === "cloudflare" && props.billing === "subscription" &&
       /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(settings.model) &&
       (hasOwnAccount || hasEnvironment);
@@ -352,9 +358,13 @@ function money(amount) {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`;
 }
 
+/** Made once: making one costs far more than using it, and `dayEnd` (`botState.js`) asks for about 27 days in a row. */
+let easternDay = null;
+
 /** The day a spend counts toward, as `YYYY-MM-DD` in Eastern time, so a limit resets at midnight where its people are. */
 function spendDay(at = Date.now()) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(at));
+  easternDay ??= new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = easternDay.formatToParts(new Date(at));
   const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
@@ -380,6 +390,7 @@ module.exports = {
   PLANS,
   MODELS,
   DEFAULT_MODEL,
+  isOpenRouterId,
   DEFAULT_DAILY_LIMIT,
   MAX_DAILY_LIMIT,
   RAISE_STEP,

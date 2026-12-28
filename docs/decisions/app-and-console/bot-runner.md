@@ -8,7 +8,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
 
 - **Where it runs.** `infra/bot-runner`: a Worker with no address, one Durable Object per bot
   (`<workspaceId>:<bot>`, placed `enam`), and a container started for each run and destroyed when it ends. v1 runs
-  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key or a DeepSeek key.
+  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key, a DeepSeek key or an OpenRouter key.
 - **How mail reaches it.** A workspace object that would tell the control plane to call a bot's webhook hands the
   item to the runner over the gateway's `BOT_RUNNER` binding instead (`apps/mcp/src/botRunner/deliver.js`). Only the
   item's kind and note path go over, never mail text. Items wait 10 minutes to become one run; a person's line or an
@@ -132,7 +132,7 @@ with the recommended picks).
   own `anthropic-beta: oauth-2025-04-20`), `ANTHROPIC_API_KEY` as `x-api-key`, `ANTHROPIC_AUTH_TOKEN` (DeepSeek's
   Anthropic-compatible endpoint) as `Authorization: Bearer`, and with the sign-in token it reached only
   `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
-  `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
+  `api.anthropic.com` / `api.deepseek.com` / `openrouter.ai` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
   model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
 - **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
   (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when
@@ -437,7 +437,7 @@ The session note saves the last sample. Verify delivered work separately
 from PRs, tests and project changes.
 
 A bot that finds an ask blocked calls `work blocked`, which records the blocker on the ask itself through
-orient's `block` (who it waits on, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
+orient's `block` (who or what it waits on, picked from a list in `blockers.mjs`, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
 obligations, so the Owed tab and the office show it as Blocked and later runs skip it. New mail on the ask
 clears it. A project, lifecycle step or decision has no ask row: its blocker is kept by the work
 list's task id and version (`ws_bot_task_blocks`), so it holds until the task changes or `until` passes. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,
@@ -648,7 +648,7 @@ none of its own for that harness:
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
   an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
-  meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
+  meta names the environment and harness (`runnerEnvironment`) and its creator; only its own person's entries (another member's where the card says so, [workspace-environments](./workspace-environments.md)),
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
   lookups, nor the other way round. Replace and disconnect are conditional on the version read; a disconnect leaves a
   tombstone, so a refresh under way can't write the revoked token back.

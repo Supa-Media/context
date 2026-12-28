@@ -439,7 +439,7 @@ test("a tool the gateway added that the snapshot lacks is not known by name, and
 /*
  * WHO A CALL SENDS NOTE MAIL AS TRAVELS WITH IT (`src/http/texMailTurnMeta.js`). The turn's mark goes in `_meta`
  * (`_meta.mailTurn`), and the door lays it on the store, strictly, and only for Tex's own grants: role "tex" is what
- * lets mail interrupt an agent (`tools/notes/mail.js` `mailGuard`), so no other client may claim it.
+ * lets mail interrupt an agent (`tools/notes/mailGuard.js`), so no other client may claim it.
  *
  * Sabotage (temporary local edits, reverted): make `mailTurnFromMeta` return `meta.mailTurn` as sent → "a
  * malformed mark is dropped" and "a client that is not Tex" fail; drop the client check alone → "a client that is

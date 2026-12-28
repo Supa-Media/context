@@ -73,9 +73,9 @@ test("one bot never reaches another's chats: not by name, by person, by workspac
   }
 });
 
-test("with the flag off, or no store bound, no bot has a store and none is made", async () => {
+test("with no store bound, no bot has a store and none is made", async () => {
   const w = await world();
-  for (const call of [run(w, { flags: [] }), run(w, { flags: null }), run(w, { env: { ...w.env, BOT_STORE: undefined } })]) {
+  for (const call of [run(w, { env: { ...w.env, BOT_STORE: undefined } })]) {
     assert.deepEqual((await call({ op: "open" })).structuredContent, NONE);
     assert.equal((await call({ op: "append", chat: "texts", entries: [said("t1", "x")] })).isError, true);
   }

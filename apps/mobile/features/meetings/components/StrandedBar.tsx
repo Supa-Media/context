@@ -40,10 +40,9 @@ import { useMeetingsSnapshot } from "../useMeetings";
  *
  * ## Why it stands down for a live recording
  *
- * `RecordingBar` occupies this exact slot, and `zIndex` cannot arbitrate
- * between them because every react-native-web `View` opens a stacking context
- * (`docs/decisions/app-and-console.md`). Somebody recording now is also the
- * one person who must not be pulled away from it.
+ * The recording pill says a meeting is on; a second line about another one,
+ * with a control of its own, is about something that can wait. Somebody
+ * recording now is the one person who must not be pulled away from it.
  *
  * ## What it offers
  *
@@ -144,7 +143,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       // clickable (`box-none`) and the notice covers one line of a list, not
       // the width of the window.
       alignItems: "center",
-      // Ordering among siblings only — see `RecordingBar`'s note and the
+      // Ordering among siblings only — see the
       // stacking-context section of `docs/decisions/app-and-console.md`. This
       // is correct because it is mounted last in the layout that holds it.
       zIndex: 1,

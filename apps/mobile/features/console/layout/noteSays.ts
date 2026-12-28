@@ -37,7 +37,7 @@ export function noteSays({
   /** A pointer layout, with room for a whole sentence. */
   wide: boolean;
 }): NoteSay | null {
-  const state = compactSync(sync, save);
+  const state = compactSync(sync === undefined ? undefined : { ...sync, older: 0 }, save);
   if (state !== null) {
     const offline = sync?.reachability === "offline";
     return {

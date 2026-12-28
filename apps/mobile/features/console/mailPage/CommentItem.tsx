@@ -9,8 +9,8 @@
  * (`commentsRoute.ts`), each also an MCP action. Without a door, Mute and Unsubscribe are not drawn.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text as Span, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text as Span, View, type TextInput } from "react-native";
 import { CloseButton } from "../../design/components/CloseButton";
 import { BackButton } from "../../design/components/BackButton";
 import { Text } from "../../design/components/Text";
@@ -19,8 +19,10 @@ import { Button } from "../../design/components/Button";
 import { StatusWords } from "../../design/components/StatusWords";
 import { fonts, pointerType, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
+import { focusFromKeyboard } from "../../design/focusModality";
 import { OwnerFace } from "../files/folderPage/Glyphs";
 import { follow, type CommentsAsk } from "../files/comments/commentsRoute";
+import { askLine, mayResolve } from "../files/comments/askState";
 import { delegateLabel } from "../files/comments/mentions";
 import { commentKey, docTitle, overdueLine, personName, viaSubscription, type CommentInboxItem } from "./commentInbox";
 import { itemThread, withThreadEvent, type ItemThread } from "./commentThread";
@@ -61,6 +63,7 @@ export function CommentItem({
   const colors = useColors();
   const [read, setRead] = useState<Read>({ status: "reading" });
   const [draft, setDraft] = useState("");
+  const box = useRef<TextInput>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -84,6 +87,7 @@ export function CommentItem({
   const resolved = ready !== null ? ready.thread.thread.status === "resolved" : item.resolved;
   const title = docTitle(item.path, ready?.thread.heading ?? null);
   const overdue = overdueLine(item);
+  const waits = ready === null ? null : askLine(ready.thread.thread, me ?? null, personName);
   const writable = ready !== null && !ready.readOnly && me !== undefined;
 
   /** Writes one event into the thread, tells the door it was answered, and reads the note again. */
@@ -99,6 +103,8 @@ export function CommentItem({
       // The workspace object sees the note saved and marks the item answered; the list says so at once.
       onAnswered(commentKey(item), kind === "comment" ? null : kind === "resolved");
       await load();
+      // Send goes off with the words it sent: the cursor stays in the box for the next line.
+      if (kind === "comment" && focusFromKeyboard()) box.current?.focus();
     } catch {
       setProblem("This couldn't be saved just now. Try again.");
     } finally {
@@ -223,6 +229,11 @@ export function CommentItem({
           );
         })
       )}
+      {waits === null ? null : (
+        <Text variant="treeMeta" style={styles.muted} testID="comment-item-waits">
+          {waits}
+        </Text>
+      )}
       {problem !== null ? (
         <Text variant="treeMeta" style={styles.problem}>
           {problem}
@@ -243,11 +254,13 @@ export function CommentItem({
           canSend={canSend}
           onSend={() => void write("comment", draft.trim())}
           size={wide ? pointerType.ui : 16}
+          touch={!wide}
+          inputRef={box}
           inputTestID="comment-reply"
           sendTestID="comment-send"
         />
       )}
-      <Button
+      {!resolved && !mayResolve(ready.thread.thread, me ?? null, false) ? null : <Button
         kind="quiet"
         size="lg"
         label={resolved ? "Reopen" : "Resolve"}
@@ -255,7 +268,7 @@ export function CommentItem({
         onPress={() => void write(resolved ? "reopened" : "resolved")}
         style={resolved ? styles.reopen : { alignSelf: "center" }}
         testID={resolved ? "comment-reopen" : "comment-resolve"}
-      />
+      />}
     </View>
   ) : null;
 

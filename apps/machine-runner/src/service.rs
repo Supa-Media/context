@@ -212,6 +212,7 @@ fn has_control(s: &str) -> bool {
 pub fn start_system(body: &str) -> Result<()> {
     let path = system_unit_path();
     write_file(&path, body)?;
+    readable_by_all(&path)?;
     let at = path.to_string_lossy();
     if platform() == Some(Platform::Mac) {
         // Not loaded the first time.
@@ -438,6 +439,17 @@ fn write_file(path: &Path, body: &str) -> Result<()> {
         fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
     fs::write(path, body).with_context(|| format!("write {}", path.display()))
+}
+
+/// Whatever this shell's umask is. The Context app reads the system service's file to know that it is here.
+fn readable_by_all(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o644))
+            .with_context(|| format!("set who can read {}", path.display()))?;
+    }
+    Ok(())
 }
 
 /// Runs a program with fixed arguments. No shell is involved.

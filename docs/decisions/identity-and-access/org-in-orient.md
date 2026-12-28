@@ -83,3 +83,25 @@ list never shows the full orient.
 **What a simplification would cost.** Back to one line on a change, and bots
 keep working from memory written before the rule. `apps/mcp/test/orgGuide.test.mjs`
 fails.
+
+## A changed policy is named at the next check-in (Seyi, 2026-12-26)
+
+Seyi: "is it possible to make projects automatically get new rule changes?"
+Policies changed and nobody was told: only the full orient named them, and a
+bot on cheap check-ins rarely gets one. Projects also copied the rules, so an
+ended rule went on holding finished work.
+
+- An ordinary check-in by a seated bot has one line naming the policies
+  changed since its last one. A bot runner's bot is left out, because it gets
+  the next line on every run and its check-ins must not cost more reads.
+- `orient { about: "org" }`, which the bot runner reads first on every run and
+  which has no last check-in to measure from, names those changed in the last
+  day. It already listed the two policy folders, so this reads nothing more.
+- Both say that a policy wins over an older line in a project note, and the
+  policies section says to link to a policy, not copy it.
+
+A check-in lists the two policy folders alone, never the whole tree; where the
+store can't, it says nothing. Only policies the connection can see are named.
+
+**What a simplification would cost.** Without the line, a rule reaches a bot
+only when somebody retells it. `apps/mcp/test/orgGuide.test.mjs` fails.

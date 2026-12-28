@@ -6,9 +6,9 @@ export { ANY_COMPUTER, computerOf } from "./texContract/engineChoice.cjs";
 
 export type RunsOn = "self-hosted" | "cloudflare" | "computer";
 export type Harness = "antigravity" | "codex" | "claude-code" | "opencode" | "deepseek-cli" | "hermes" | "grok";
-export type Billing = "subscription" | "anthropic-key" | "deepseek-key";
+export type Billing = "subscription" | "anthropic-key" | "deepseek-key" | "openrouter-key";
 export type Plan = "pro" | "max-5x" | "max-20x";
-export type Provider = "openai" | "anthropic" | "deepseek";
+export type Provider = "openai" | "anthropic" | "deepseek" | "openrouter";
 export interface RunModel {
   id: string;
   label: string;
@@ -50,6 +50,8 @@ export declare const ANTIGRAVITY_SIGN_IN: Billing;
 export declare const PLANS: readonly Plan[];
 export declare const MODELS: readonly RunModel[];
 export declare const DEFAULT_MODEL: Readonly<Record<Provider, string>>;
+/** Whether `id` is a model as OpenRouter names one, such as `z-ai/glm-5.4`. */
+export declare function isOpenRouterId(id: unknown): boolean;
 export declare const DEFAULT_DAILY_LIMIT: number;
 export declare const MAX_DAILY_LIMIT: number;
 export declare const RAISE_STEP: number;

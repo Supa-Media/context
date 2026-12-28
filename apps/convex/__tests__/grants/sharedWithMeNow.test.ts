@@ -1,9 +1,9 @@
 /**
  * Shared with me's grants through the objects (`sharedTitles.now` with `hidden`, `functions/lib/shares/sharedWithMeNow.ts`,
- * SUPA-93 step 2): each grant the list holds in a workspace whose object judges grants (`shares.grants-from-object` on,
- * or the tree copy stopped) is asked of that object by its note id, and the ones it refuses are named for the app to
- * leave out. Proves: off, the object is never asked and nothing is named; without `hidden`, the answer is the titles
- * alone, as older apps take it; on, a grant the object took back leaves the list though Convex's copy
+ * SUPA-93 step 2): each grant the list holds in a workspace whose object judges grants (it is on its
+ * object) is asked of that object by its note id, and the ones it refuses are named for the app to
+ * leave out. Proves: not on its object, the object is never asked and nothing is named; without `hidden`, the answer is the titles
+ * alone, as older apps take it; on it, a grant the object took back leaves the list though Convex's copy
  * still names it, and one it opens stays; a declining object leaves Convex's answer while the copy is kept and drops the
  * grant once it has stopped; an object that cannot be reached drops that workspace's grants rather than answering from
  * the copy; and the reader's addresses and blocks travel to the object.
@@ -15,7 +15,6 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../../_generated/api";
-import { GRANTS_FROM_OBJECT_FLAG } from "../../functions/lib/grants/fromObject";
 import { asUser, TEST_GATEWAY_SECRET } from "../fixtures.helpers";
 import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 import { grantUser, noteIdOf, PLAN, world, type World } from "./outsider.helpers";
@@ -42,10 +41,6 @@ function stubObject(w: World) {
   });
 }
 
-async function flagEveryone(w: World, flagId: string) {
-  await w.t.run((ctx) => ctx.db.insert("featureFlags", { flagId, mode: "everyone", updatedAt: 1, updatedBy: w.owner }));
-}
-
 /** Kola holds a grant on the plan in acme by account. */
 async function granted() {
   const w = await world();
@@ -55,10 +50,9 @@ async function granted() {
   return { w, noteId };
 }
 
-async function on() {
+async function onObject() {
   const g = await granted();
   await putOnObject(g.w.t, g.w.ws);
-  await flagEveryone(g.w, GRANTS_FROM_OBJECT_FLAG);
   return g;
 }
 
@@ -82,36 +76,25 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("off: the live query's list, and the object is never asked", () => {
-  test("an object-home workspace with the flag off", async () => {
-    const { w } = await granted();
-    await putOnObject(w.t, w.ws);
-    answer = { served: true, view: null };
-    const named = (await asUser(w.t, w.kola).action(api.functions.sharedTitles.now, { hidden: true })) as Answer2;
-    expect(named.hidden).toEqual([]);
-    expect(await listNow(w)).toEqual([PLAN]);
-    expect(asked.filter((call) => call.op === "ws.grants.view")).toEqual([]);
-  });
-
+describe("the live query's list, and the object is never asked", () => {
   test("without hidden the answer is the titles alone, and the object's grant view is not asked", async () => {
-    const { w } = await on();
+    const { w } = await onObject();
     answer = { served: true, view: null };
     expect(Array.isArray(await asUser(w.t, w.kola).action(api.functions.sharedTitles.now, {}))).toBe(true);
     expect(asked.filter((call) => call.op === "ws.grants.view")).toEqual([]);
   });
 
-  test("the flag on for a workspace not on its object", async () => {
+  test("a workspace not on its object", async () => {
     const { w } = await granted();
-    await flagEveryone(w, GRANTS_FROM_OBJECT_FLAG);
     answer = { served: true, view: null };
     expect(await listNow(w)).toEqual([PLAN]);
     expect(asked.filter((call) => call.op === "ws.grants.view")).toEqual([]);
   });
 });
 
-describe("on, for an object-home workspace: the object judges each grant", () => {
+describe("for an object-home workspace: the object judges each grant", () => {
   test("a grant the object took back leaves the list, though Convex's copy still names it", async () => {
-    const { w, noteId } = await on();
+    const { w, noteId } = await onObject();
     answer = { served: true, view: null };
     expect((await listLive(w)).filter((item) => item.kind === "grant").map((item) => item.entryPath)).toEqual([PLAN]);
     expect(await listNow(w)).toEqual([]);
@@ -119,20 +102,20 @@ describe("on, for an object-home workspace: the object judges each grant", () =>
   });
 
   test("a grant the object opens stays", async () => {
-    const { w, noteId } = await on();
+    const { w, noteId } = await onObject();
     answer = { served: true, view: { path: PLAN, kind: "file", noteId, names: [`@#${noteId}`], mayEdit: false } };
     expect(await listNow(w)).toEqual([PLAN]);
   });
 
   test("an object that declines leaves Convex's answer while the copy is kept", async () => {
-    const { w } = await on();
+    const { w } = await onObject();
     answer = { served: false };
     expect(await listNow(w)).toEqual([PLAN]);
     expect(asked.filter((call) => call.op === "ws.grants.view")).toHaveLength(1);
   });
 
   test("the reader's blocks go to the object", async () => {
-    const { w } = await on();
+    const { w } = await onObject();
     await w.t.run((ctx) => ctx.db.insert("userBlocks", { blockerId: w.kola, blockedId: w.carol, createdAt: 1 }));
     answer = { served: false };
     await listNow(w);
@@ -140,14 +123,14 @@ describe("on, for an object-home workspace: the object judges each grant", () =>
   });
 
   test("an object that cannot be reached drops that workspace's grants, never answering from the copy", async () => {
-    const { w } = await on();
+    const { w } = await onObject();
     answer = "unreachable";
     expect(await listNow(w)).toEqual([]);
   });
 });
 
 describe("once the copy has stopped, the object alone", () => {
-  test("whatever the flag, a declining object drops the grant", async () => {
+  test("a declining object drops the grant", async () => {
     const { w } = await granted();
     await putOnObject(w.t, w.ws);
     await stopTreeCopy(w.t);

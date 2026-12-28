@@ -24,7 +24,7 @@ interface BarProps {
   status: ReactNode;
 }
 
-export function ChatBar({ back, status, parties, title, count = null, info, onInfo }: BarProps & { parties: MailParty[]; title: string | null; /** How many are in a group, the reader counted; null for any other chat. */ count?: number | null; info: boolean; onInfo: () => void }) {
+export function ChatBar({ back, status, parties, title, count = null, info, onInfo, more = null, muted = false }: BarProps & { parties: MailParty[]; title: string | null; /** How many are in a group, the reader counted; null for any other chat. */ count?: number | null; info: boolean; onInfo: () => void; /** Its ••• in the phone's tabs. */ more?: ReactNode; muted?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -35,7 +35,7 @@ export function ChatBar({ back, status, parties, title, count = null, info, onIn
   const trouble = troubleWords(parties);
   const words = useRef<View>(null);
   useHoverTitle(words, trouble);
-  if (usePhoneShell() !== null && compact) return <PhoneChatHead back={back} name={title ?? namesOf(parties)} line={seat} trouble={trouble ?? ""} onInfo={onInfo} status={status} />;
+  if (usePhoneShell() !== null && compact) return <PhoneChatHead back={back} name={title ?? namesOf(parties)} line={seat} trouble={trouble ?? ""} onInfo={onInfo} more={more} muted={muted} status={status} />;
   return (
     <Bar style={styles.middleBar}>
       {back}

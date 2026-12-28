@@ -215,6 +215,7 @@ async fn driven(
         run_token: "made-up".into(),
         url: "https://mcp.example.com/machines/out".into(),
         hosts: vec!["api.example.com".into()],
+        only: None,
         ends_at_ms: u64::MAX / 1_000_000,
         server: false,
         sign: Arc::new(|_| [0; 64]),

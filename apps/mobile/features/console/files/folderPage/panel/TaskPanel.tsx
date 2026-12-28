@@ -97,6 +97,8 @@ export interface TaskPanelProps {
   projects?: PanelProjectWrites | null;
   /** On a phone, where the panel is drawn in place of the list: back to the list. */
   onBack?: () => void;
+  /** The phone's bar over the panel has that Back, so the panel only says what the row is inside. */
+  backInBar?: boolean;
   /** The project's comment threads, read and written in its front note (`ProjectComments.tsx`). */
   comments?: ProjectCommentsHost;
   /** The project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
@@ -217,15 +219,17 @@ export function TaskPanel(props: TaskPanelProps) {
     return (
       <DenseRows.Provider value>
         <View style={[styles.panel, styles.projectPanel]} role="complementary" aria-label="Project details" testID="task-panel">
-          <PanelHead
-            where={props.projectTitle}
-            parent={parent}
-            onShow={onShow}
-            onExpand={() => onNavigate(ref.path)}
-            onNewTab={onNewTab}
-            onClose={onClose}
-            {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-          />
+          {props.backInBar === true && parent === null ? null : (
+            <PanelHead
+              where={props.projectTitle}
+              parent={parent}
+              onShow={onShow}
+              onExpand={() => onNavigate(ref.path)}
+              onNewTab={onNewTab}
+              onClose={onClose}
+              {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+            />
+          )}
           <View style={styles.title}>
             <Text variant="paneTitle" testID="task-panel-title">
               {projectName(item)}
@@ -297,15 +301,17 @@ export function TaskPanel(props: TaskPanelProps) {
   }
   return (
     <View style={styles.panel} role="complementary" aria-label={isTask ? "Task details" : "Note"} testID="task-panel">
-      <PanelHead
-        where={props.projectTitle}
-        parent={parent}
-        onShow={onShow}
-        onExpand={() => onNavigate(ref.path)}
-        onNewTab={onNewTab}
-        onClose={onClose}
-        {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      />
+      {props.backInBar === true && parent === null ? null : (
+        <PanelHead
+          where={props.projectTitle}
+          parent={parent}
+          onShow={onShow}
+          onExpand={() => onNavigate(ref.path)}
+          onNewTab={onNewTab}
+          onClose={onClose}
+          {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+        />
+      )}
       <View style={styles.title}>
         <Text variant="paneTitle" testID="task-panel-title">
           {item.label}

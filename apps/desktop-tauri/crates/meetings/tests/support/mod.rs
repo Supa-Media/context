@@ -73,10 +73,10 @@ impl Machine {
     /// Deliver this much audio at once.
     pub fn play(&self, channel: Channel, ms: usize, loudness: f32) {
         let mut left = ms * RATE as usize / 1000;
-        let began = Instant::now();
+        let mut heard = Instant::now();
         while left > 0 {
             assert!(
-                began.elapsed() < Duration::from_secs(10),
+                heard.elapsed() < Duration::from_secs(10),
                 "nobody is listening"
             );
             let sent = self.with(channel, |sound| {
@@ -90,6 +90,9 @@ impl Machine {
                 count
             });
             left -= sent;
+            if sent > 0 {
+                heard = Instant::now();
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
     }

@@ -14,7 +14,7 @@
  * runner rests a step by itself after a limit or a failed run and names the resting ones on the next start
  * (`infra/bot-runner/src/fallback.js`), so a run moves down the chain and goes back to the first when its rest ends.
  * When every step rests, the chain is tried again as if none did, so rests never leave a bot without a run. The accounts
- * are only ever the bot's own person's (`environmentSignIns.js`).
+ * are the environment's own person's (`environmentStore`, `workspaceEnvironments.js`); the bot's own sign-in is only ever its person's.
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
@@ -49,7 +49,7 @@ function restsOf(list) {
  * `body.resting` the steps to pass over, and `body.step` the one step a going run renews. `more` says whether another
  * step that is not resting comes after this one.
  */
-export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, openers, limitUsd, log }) {
+export async function chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment, environmentStore = store, openers, limitUsd, log }) {
   const { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle } = openers;
   const pinned = body.step === undefined ? null : stepOf(body.step);
   if (body.step !== undefined && pinned === null) return { refused: { reason: "no key", extra: { limitUsd } } };
@@ -72,7 +72,7 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
     if (!usable(each)) return false;
     if (place === OWN) return !rests.own(each.harness) && (await hasOwn(each));
     if (!(await mayShare(each))) return false;
-    return (await healthyEnvironmentAccounts(store, environment, each.harness, { model: each.model, excludeAccounts: rests.accounts(each.harness) }).catch(() => 0)) > 0;
+    return (await healthyEnvironmentAccounts(environmentStore, environment, each.harness, { model: each.model, excludeAccounts: rests.accounts(each.harness) }).catch(() => 0)) > 0;
   };
 
   const open = async ({ each, place }, rests) => {
@@ -80,7 +80,7 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
     if (place === OWN) return tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
     const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness) } : { account: pinned.account };
     return Promise.resolve()
-      .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store, environment, bot: body.bot, settings: each, env, fetcher, accounts }))
+      .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store: environmentStore, environment, bot: body.bot, settings: each, env, fetcher, accounts }))
       .catch(() => null);
   };
 

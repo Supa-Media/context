@@ -19,13 +19,14 @@ import { useHoverTitle } from "../../../design/useHoverTitle";
 import { useMailLook } from "./look";
 
 /** A square icon key in a bar. */
-export function Key({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
+export function Key({ icon, label, expanded, onPress, testID }: { icon: IconName; label: string; /** It shows something, and whether that is showing. */ expanded?: boolean; onPress: () => void; testID?: string }) {
   const look = useMailLook();
   return (
     <Button
       kind="icon"
       size={look.compact ? "lg" : "sm"}
       label={label}
+      expanded={expanded}
       onPress={onPress}
       style={{ width: look.key, height: look.key, alignSelf: "center" }}
       icon={({ color }) => <Icon name={icon} size={look.icon} color={color} />}
@@ -62,13 +63,13 @@ export function Bar({ children, style }: { children: ReactNode; style?: ViewStyl
 }
 
 /** Words that are waiting on somebody: the clock every waiting status has, then the words at the size around them. `more` is never cut short. */
-export function Waiting({ words, more = null, size, bold = false, open = false, whole = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; /** The one that is open: the highlighter is behind the name, not the clock. */ open?: boolean; whole?: boolean; style?: ViewStyle }) {
+export function Waiting({ words, more = null, size, bold = false, open = false, read = false, whole = false, style }: { words: string; more?: string | null; size: number; bold?: boolean; /** The one that is open: the highlighter is behind the name, not the clock. */ open?: boolean; /** Nothing new in it: the name is as quiet as the read ones beside it. */ read?: boolean; whole?: boolean; style?: ViewStyle }) {
   const styles = useThemedStyles(makeStyles);
   return (
     <View style={[bits.waiting, style]}>
       <StatusIcon tone="waiting" />
       <PickedName on={open} seed={`waiting:${words}`} whole={whole}>
-        <Named words={words} more={more} style={[styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
+        <Named words={words} more={more} style={[read ? styles.read : styles.ink, { fontSize: size, lineHeight: Math.round(size * 1.45) }, bold && bits.bold]} rest={bits.onLine} />
       </PickedName>
     </View>
   );
@@ -138,6 +139,7 @@ const bits = StyleSheet.create({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     ink: { color: colors.text },
+    read: { color: colors.text2 },
     muted: { color: colors.muted },
     count: { color: colors.muted, fontWeight: "400" },
     head: { color: colors.text, fontWeight: "600", lineHeight: 20, marginTop: space.x3, marginBottom: space.x1 },

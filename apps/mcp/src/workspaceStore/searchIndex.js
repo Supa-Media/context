@@ -220,6 +220,15 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
 
   const waiting = () => log.pending();
 
+  /** Log once for each index how many entries no row holds, so nothing would ever drop them: a number, never a path. */
+  const logUnheld = () => {
+    if (meta("unheld_logged") !== null) return;
+    // full-scan-ok: read once in an index's life, behind a build, then never again (`unheld_logged`)
+    const [{ n }] = all(sql.exec("SELECT count(*) AS n FROM notes WHERE path NOT IN (SELECT path FROM ws_search_held)"));
+    setMeta("unheld_logged", String(n));
+    console.log(JSON.stringify({ event: "word_index_unheld", entries: Number(n) }));
+  };
+
   /** The held rows whose tier `rules` would change, back on the log; a row with the tier it had is left alone. */
   const retier = (rules, overrides) => {
     for (const row of all(sql.exec("SELECT h.row_id AS id, h.path AS path, n.visibility AS visibility FROM ws_search_held h JOIN notes n ON n.path = h.path"))) {
@@ -320,7 +329,9 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
   return {
     /** Catch up behind a response: `BUILD_ROWS` rows and `BUILD_BYTES` of text at most. */
     catchUp(budget = { rows: BUILD_ROWS, bytes: BUILD_BYTES, whole: true }) {
-      return catchUp(budget);
+      const left = catchUp(budget);
+      if (left === 0) logUnheld();
+      return left;
     },
 
     /**

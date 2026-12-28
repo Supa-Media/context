@@ -104,7 +104,9 @@ after it starts and then every six hours it looks for a newer
 swaps the binary in, and once no job or install is under way restarts into it
 with the same arguments. The Mac app's runner never does (the app updates as a
 whole). `CONTEXT_MACHINE_AUTO_UPDATE=off` turns it off; `context-machine update`
-does it at once. The system service's program is root's, so `guard` updates it the
+does it at once. A prerelease is never picked, by the updater or by
+`install.sh`; it installs only by name (`install.sh --version <version>`), and that
+computer then waits for the next ordinary release. The system service's program is root's, so `guard` updates it the
 same way, and by hand it takes `sudo`.
 
 ## Commands
@@ -159,7 +161,8 @@ Release assets: `context-machine-<target>.tar.gz` with a `.sha256`, for
 `x86_64-apple-darwin` and `aarch64-apple-darwin`, from the
 `Release machine runner` workflow (tag `machine-runner-v<version>`). It
 publishes only with `publish` ticked; without it, it tests, builds, signs and
-notarises the same and leaves the files on the run. The tag must name the
+notarises the same and leaves the files on the run. It publishes a prerelease
+unless `prerelease` is unticked. The tag must name the
 version in `Cargo.toml`, and the release's words are
 `release-notes/<version>.md`.
 

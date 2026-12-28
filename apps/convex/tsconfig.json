@@ -13,7 +13,8 @@
     "incremental": true,
     "tsBuildInfoFile": ".tsbuildinfo",
     "paths": {
-      "@shared/*": ["../../packages/shared/src/*"]
+      "@shared/*": ["../../packages/shared/src/*"],
+      "convex-test-itself": ["./node_modules/convex-test"]
     }
   },
   "include": ["./**/*.ts"],

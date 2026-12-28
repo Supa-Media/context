@@ -14,9 +14,14 @@ except when a movable row is due within that hour (SUPA-459).
 - **Only work the bot can move counts:** a row to act on, or its own approval. A row waiting on someone else, one it said
   it is on in the last 2 hours, and a notice do not.
 - **A row that has waited 30 minutes gets one try** at the hourly look, so the bot is told how to unblock it. The same
-  waiting rows do not start another run on later hourly looks, or after the six-hour rest, until one is new or changes
-  (SUPA-459). Seyi, 2026-12-24, 1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to
+  waiting rows do not start another run on later hourly looks, or after the six-hour rest, until a new one joins them
+  (SUPA-459). One leaving does not count, and neither does a row only changing. Seyi, 2026-12-24, 1:38 AM ET: "lets be sure to tell them why they were woken up, and prompt them how to
   unblock things".
+- **A bot's own block is honored** (SUPA-459): the row is not tried before the block ends. A project's or a step's `due`
+  is its deadline, not a "not before", so it holds nothing back.
+- **A row with no time it has waited since is not tried.** A missing time used to read as waited long enough. A project
+  says when it was last updated, so it is tried once it has stood 30 minutes; one already tried and saved again is not
+  forgotten meanwhile, so a run that edits its own project does not earn another.
 - **That run is given the waiting rows it was woken for** (`RUN_WOKEN`, `infra/bot-runner/src/workHints.mjs`). A run
   whose list has nothing to act on ends before its model starts, so until 5 AM ET that night a bot whose rows all waited
   was woken and did nothing. They count in that run only, and none is left over to start a follow-up run.
@@ -36,7 +41,7 @@ except when a movable row is due within that hour (SUPA-459).
   the ask is older than the project's last save. A person's line, an approval, an ask opened again and an ask made since
   the project ended still count.
 - **That mail closes itself.** On a bot's check-in, the threads that wait on it and the ones it asked close behind the
-  answer when their projects are finished (`asks/finishedAsks.js`), 10 at a time, with a line that names the project. The
+  answer when their projects are finished (`asks/finishedAsks.js`), up to 50 at a time (10 until SUPA-459), with a line that names the project. The
   asker's bot is not woken, as nothing is left to do, and an ask opened again stays open. It goes through the one close
   act, so a reader who may not write closes nothing, and `CONTEXT_ASK_RULES=off` stops it.
   `apps/mcp/test/finishedAsks.test.mjs` fails if it is reversed.

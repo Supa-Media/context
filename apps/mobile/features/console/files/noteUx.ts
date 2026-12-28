@@ -5,13 +5,12 @@
  * One value rather than an option on each surface, because the readers are not
  * one tree: CodeMirror's keymap and a table cell's key handler run outside
  * React, and on a phone they run inside the web view, which hears the answer
- * over the bridge (`note-ux`, `webview/guestExtras.ts`). `NoteEditor` reads
- * the person's flag and says so here. Off until it does.
+ * over the bridge (`note-ux`, `webview/guestExtras.ts`). `NoteEditor` asks
+ * `useNoteUx.ts` and says so here. Off until it does.
  *
- * It goes with the flag: launching deletes this file and keeps the controls.
+ * It goes when the iPhone app has the controls too: until then the web view
+ * has to be told they are off.
  */
-
-export const NOTE_UX_FLAG = "notes.editor-ux";
 
 let on = false;
 const listeners = new Set<() => void>();

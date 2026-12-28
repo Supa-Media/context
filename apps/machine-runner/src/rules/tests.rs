@@ -80,6 +80,7 @@ fn assign(folder: &Path, from_owner: bool) -> Assign {
         for_bot: None,
         system: None,
         logins: None,
+        environment: None,
     }
 }
 

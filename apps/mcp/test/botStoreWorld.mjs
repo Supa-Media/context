@@ -140,8 +140,8 @@ export async function world() {
 }
 
 /** One bot's run, as Tex's Worker reaches the door with that run's grant. */
-export function run(w, { ws = "wsTeam", who = "ada", bot = "ledger", role = "owner", flags = ["bots.on-tex"], kind = "shared", client = `context_bot_runner_${bot}`, env = w.env } = {}) {
-  const session = { workspaceId: ws, workspaceKind: kind, role, scope: "team", scopes: [SCOPE_READ, SCOPE_WRITE], actorUserId: `u-${who}`, actorClientId: client, grantedGroups: [], flags, workspaces: [{ workspaceId: `p-${who}`, slug: who, kind: "personal", role: "owner" }] };
+export function run(w, { ws = "wsTeam", who = "ada", bot = "ledger", role = "owner", kind = "shared", client = `context_bot_runner_${bot}`, env = w.env } = {}) {
+  const session = { workspaceId: ws, workspaceKind: kind, role, scope: "team", scopes: [SCOPE_READ, SCOPE_WRITE], actorUserId: `u-${who}`, actorClientId: client, grantedGroups: [], workspaces: [{ workspaceId: `p-${who}`, slug: who, kind: "personal", role: "owner" }] };
   const store = withTexRouting(createMemoryStore(), { workspaceId: ws, texStore: gatewayTexStore(env) });
   Object.defineProperty(store, "objectReading", { value: { client: workspaceClient(w.env, ws), home: "object", scope: "team", names: [], workspaceId: ws, userId: `u-${who}`, workspaceKind: kind } });
   store.actor = actorFor(session);

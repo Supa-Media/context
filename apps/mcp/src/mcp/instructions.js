@@ -163,10 +163,10 @@ stop paying.
    here is private or team and nothing else — "team" means people they named.
    The owner can separately hand out an unlisted link to one note from their
    console; you cannot mint one, and you are not told which notes have one.
-   **A link you add to a note can widen one the owner already sent.** Such a
-   link serves the note it names *and* the notes that note links to, read live,
-   so adding a cross-reference to a shared note publishes what it points at to
-   whoever holds that link. Since you cannot tell which notes are shared, say
+   That link opens the one note and nothing it links to.
+   **A link you add to a note can widen what the owner already shared.** A note
+   shared with a named person also opens the team notes it links to, read live,
+   so a cross-reference added to it shows that person what it points at. Since you cannot tell which notes are shared, say
    what you are linking to when you add a cross-reference, rather than treating
    it as a change inside the note.
 4. **Many tools read these notes, not just you.** Keep them concise and factual.

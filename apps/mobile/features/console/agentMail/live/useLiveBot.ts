@@ -6,10 +6,12 @@ import type { Id } from "@context/convex/_generated/dataModel";
 import { botHealth, cardPresence } from "../../files/folderPage/areas/botHealth";
 import { botsOf } from "../../files/folderPage/areas/bots";
 import { environmentFolderOf, environmentsIn } from "../../files/folderPage/areas/environments";
+import { othersEnvironments } from "../../files/folderPage/areas/othersEnvironments";
 import { runOfCard } from "../../files/folderPage/areas/runSetup";
 import { botsFolder, legacyBotsFolder } from "../../files/folderPage/areas/seat";
 import { helpersOf } from "../../files/folderPage/areas/botHelpers";
 import { useBotHelperNotes } from "../../files/folderPage/areas/useBotHelperNotes";
+import { useNotesUnder } from "../../files/folderPage/areas/useNotesUnder";
 import { useNotesIn } from "../../files/folderPage/areas/useNotesIn";
 import { useBotRun } from "../../files/folderPage/areas/useBotRun";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
@@ -35,6 +37,8 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
   const own = useNotesIn(bot === null ? undefined : source, bot === null ? [] : [bot.card.path.slice(0, bot.card.path.lastIndexOf("/"))]);
   // Its helpers are a folder further down.
   const deep = useBotHelperNotes(bot === null ? undefined : source, bot?.card.path, NONE);
+  // So are its owner's environments, beside it.
+  const withEnvironments = useNotesUnder(source, bot === null ? null : environmentFolderOf(bot.card.path), cards ?? NONE);
   const io = useBotRunIO(workspaceId);
   const runner = useBotRun(bot === null ? undefined : io, bot?.slug ?? "");
   const hooks = useQueryWhileSignedIn(api.functions.botHooks.botHookList, bot === null ? "skip" : { workspaceId: workspaceId as Id<"workspaces"> });
@@ -73,9 +77,9 @@ export function useLiveBot({ party, workspaceId, workspace, me, source, canEdit,
     page: bot.card.path.slice(0, bot.card.path.lastIndexOf("/")),
     ...(mine ? { onPause: () => write([["paused", paused ? null : "true"]]) } : {}),
   };
-  const environments = environmentsIn(environmentFolderOf(bot.card.path), notes);
-  const rows = live === null || io === undefined ? null : { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, workspace: live.run.workspace, fresh: runner, readOnly: !mine };
-  if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows });
+  const environments = environmentsIn(environmentFolderOf(bot.card.path), withEnvironments);
+  const rows = live === null || io === undefined ? null : { slug: bot.slug, mine: bot.mine, run, environment: bot.environment ?? null, sealedKey: live.key, io, write, onSealed: runner.sealed, environments, othersEnvironments: () => othersEnvironments(source, bot.card.path, cards), workspace: live.run.workspace, fresh: runner, readOnly: !mine };
+  if (tex !== null) return texBotView(tex, view, { editable: mine, write, rows, onRaise: runner.raise, now: live?.run ?? null });
   if (!managed || rows === null || live === null || io === undefined) {
     view.facts = outsideFacts(bot, run, row !== null);
     return managed ? view : { ...view, hint: OUTSIDE_HINT };

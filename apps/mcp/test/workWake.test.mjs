@@ -9,6 +9,12 @@
 //  5. `reader` made always true, or `inbox.check` for `inbox.list` → "the bot's own list" fails.
 //  6. `APART_MS` dropped from `take` → "bots take turns" fails.
 //  7. the waiting-only one-try guard dropped → "open work that only waits" fails.
+//  8. `noNewRows` made to need equal lengths → "a waiting row leaving" and "finishes its movable row" fail.
+//  9. `heldToDate` not asked in `stuck` → "only the bot's own block" fails; reading `blocker.due` there → the same and
+//     "a deadline holds nothing back"; a missing time read as waited → "only the bot's own block"; held rows kept in
+//     `prior.work` → "no change when it goes"; `carried` dropped → "saved again"; no `since` on a project → "a
+//     deadline holds nothing back".
+// 10. `dated` rows left in `young` → "blocked and saved lately".
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -21,7 +27,8 @@ import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { mailBots } from "../src/workspaceStore/mailBots.js";
 import { planOf as runnerTakes } from "../../../infra/bot-runner/src/wakePrompt.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
-import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, sameRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
+import { ownedProjects } from "../src/workspaceStore/ownedProjects.js";
+import { LOOK_MS, MAX_STILL, REST_MS, dueWithinHour, movable, notFree, openWork, noNewRows, stuck, wakesFor, workWake, workWakeOn } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-24T06:00:00Z");
 const MIN = 60_000;
@@ -35,7 +42,7 @@ function world({ bots = ["builder"], recent = [] } = {}) {
   const make = () => workWake(sql, {
     cardOf: (bot) => (bots.includes(bot) ? CARD : null),
     statusOf: async (bot) => (w.asked.push(bot), w.status),
-    workOf: async (bot) => (w.read.push(bot), { work: w.work, moves: w.moves ?? w.work.length, plan: { yours: { count: 1, rows: [] } }, soonestDue: w.soonestDue ?? null }),
+    workOf: async (bot) => (w.read.push(bot), { work: w.work, moves: w.moves ?? w.work.length, plan: { yours: { count: 1, rows: [] } }, soonestDue: w.soonestDue ?? null, held: w.held ?? [], young: w.young ?? [] }),
     recent: () => recent,
     tell: async (message) => (w.told.push(message), { ok: w.taken }),
     enabled: () => w.on, arm: () => (w.armed += 1), now: () => clock,
@@ -230,41 +237,103 @@ test("mail about finished projects wakes nobody; an open or unknown project, a p
   assert.equal((await late.work()).length, 1, "asked after the project ended");
 });
 
-test("a row blocked on a bot or a person is not work it can move, but one to unblock, once", async () => {
+test("a row the bot blocked is left alone until then; the date pulls the look and the row counts again", async () => {
   const w = await office([["Tent"]]);
   assert.equal((await w.work()).length, 1);
   const [item] = w.inbox.list("builder", () => true, w.now, true);
-  assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now), true);
-  const { work, moves, plan } = await w.open();
-  assert.deepEqual([work.length, moves, Object.keys(plan)], [1, 0, ["bot"]]);
-  assert.deepEqual(plan.bot.rows.map(({ on, note }) => [on, note]), [["planner", MAIL]]);
-  assert.doesNotMatch(JSON.stringify(plan), /Tent|Please/, "never its words");
+  assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 40 * MIN }, w.now), true);
+  const before = await w.open();
+  assert.deepEqual([before.work, before.moves, before.plan, before.held.length], [[], 0, {}, 1]);
+  assert.equal(before.soonestDue, w.now + 40 * MIN, "looked at when the date comes");
+  const lapsed = await openWork(w.store, "builder", w.card, w.now + 41 * MIN, { reader: () => true });
+  assert.deepEqual([lapsed.work.length, lapsed.moves, lapsed.held], [1, 1, []]);
 });
 
-// A settled row keeps its key (`orient/workList.js`), so the wake is told apart from the lapse by whether the row waits.
-test("a resting bot is not woken by settling mail, but is when the blocker lapses or a line arrives", async () => {
-  const w = await office([["Tent"]]);
-  const { work: open } = await w.open();
-  const [item] = w.inbox.list("builder", () => true, w.now, true);
-  assert.equal(w.inbox.block("builder", { workKey: item.workKey, on: "planner", until: w.now + 60 * MIN }, w.now - MIN), true);
-  const { work: settled } = await w.open();
-  const { work: lapsed } = await openWork(w.store, "builder", w.card, w.now + 61 * MIN, { reader: () => true });
-  const rested = (work) => ({ work: JSON.parse(JSON.stringify(work)), wokeAt: w.now, rested: true });
-  const wakes = (now, was) => wakesFor(now, rested(was), w.now + 61 * MIN).wake;
-  assert.equal(settled.length, 1, "blocked mail stays a waiting row");
-  assert.equal(wakes(settled, open), false, "settled");
-  assert.equal(wakes(settled, settled), false, "still settled");
-  assert.equal(lapsed.length, 1, "the lapse makes it movable again");
-  assert.equal(wakes(lapsed, settled), true, "lapsed");
-  assert.equal(wakes(lapsed, lapsed), false, "told once");
-  w.inbox.add({ bot: "builder", noteId: NOTE, note: MAIL, kind: "mail", from: "planner", at: w.now, ask: true, addressed: "one", thread: item.thread, threadKey: item.thread });
-  const { work: answered } = await w.open();
-  assert.equal(wakes(answered, settled), true, "a new line");
+test("a row the bot blocked is no change when it goes, and is new when it comes back", async () => {
+  const w = world();
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  await w.next();
+  await w.next();
+  w.work = [["a", "1"]];
+  w.held = ["b"];
+  assert.equal((await w.next()).why, "left", "putting b off earns no extra wake");
+  assert.equal((await w.next()).why, "left");
+  w.work = [["a", "1"], ["b", "1"]];
+  w.held = [];
+  assert.equal((await w.next()).woke, true, "the date came");
+  assert.equal(w.told.length, 3);
+});
+
+test("only the bot's own block holds a row back, and a row with no time is not stuck", () => {
+  const task = (over) => ({ kind: "mail", disposition: "waiting", blocker: { owner: "planner" }, ...over });
+  assert.equal(stuck(task(), T0), false, "no time it has waited since");
+  assert.equal(stuck(task({ since: null, at: null }), T0), false);
+  assert.equal(stuck(task({ at: T0 - 60 * MIN, until: T0 + MIN }), T0), false, "blocked until later");
+  assert.equal(stuck(task({ at: T0 - 60 * MIN, until: T0 }), T0), true, "the block ended");
+  assert.equal(stuck(task({ at: T0 - 60 * MIN, blocker: { owner: "planner", due: T0 + 30 * 24 * 60 * MIN } }), T0), true, "a deadline ahead");
+  assert.equal(stuck({ kind: "project", disposition: "review", status: "in progress" }, T0), false, "a project row with no times");
+});
+
+test("a deadline holds nothing back: a project or a step due later still gets its one try", async () => {
+  const w = await office([]);
+  const due = w.now + 30 * 24 * 60 * MIN;
+  const owned = (since) => ownedProjects(
+    { projects: () => [{ path: "projects/tent/about.md" }], propsAt: () => ({ status: "in progress", owner: "builder", assignee: "planner", due: "2027-01-25" }), textOf: () => null, isBot: (name, bot = "builder") => name === bot, updatedAt: () => since },
+    "builder", () => true, w.now,
+  );
+  w.store.projectStalls = { owned: () => owned(w.now - 31 * MIN) };
+  const project = await w.open();
+  assert.deepEqual([project.work.length, project.moves, project.held, project.young], [1, 0, [], []]);
+  w.store.projectStalls = { owned: () => owned(w.now - MIN) };
+  const fresh = await w.open();
+  assert.deepEqual([fresh.work, fresh.young], [[], [project.work[0][0]]], "saved a minute ago");
+  assert.equal((await w.open()).work.length, 0);
+  const step = { kind: "doc", disposition: "waiting", step: "code", since: w.now - 31 * MIN, blocker: { owner: "planner", due } };
+  assert.equal(stuck(step, w.now), true);
+});
+
+test("a project already tried and saved again is not forgotten, so its return earns no second try", async () => {
+  const w = world();
+  w.moves = 0;
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  w.work = [];
+  w.young = ["a"];
+  assert.equal((await w.next()).why, "left");
+  w.work = [["a", "1"]];
+  w.young = [];
+  assert.equal((await w.next()).why, "left");
+  assert.equal(w.told.length, 1);
+});
+
+test("a project the bot blocked and saved lately is held, not also carried as young", async () => {
+  const w = await office([]);
+  w.store.projectStalls = { owned: () => ownedProjects(
+    { projects: () => [{ path: "projects/tent/about.md" }], propsAt: () => ({ status: "in progress", owner: "builder", assignee: "builder" }), textOf: () => null, isBot: (name, bot = "builder") => name === bot, updatedAt: () => w.now - MIN },
+    "builder", () => true, w.now,
+  ) };
+  const [[id, version]] = (await w.open()).work;
+  assert.equal(w.inbox.block("builder", { task: id, version, on: "planner", until: w.now + 40 * MIN }, w.now), true);
+  const blocked = await w.open();
+  assert.deepEqual([blocked.work, blocked.held, blocked.young], [[], [id], []]);
+});
+
+test("nothing open and one tried row saved lately earns no wake, though another settled", async () => {
+  const w = world();
+  w.moves = 0;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  w.work = [];
+  w.young = ["a"];
+  assert.equal((await w.next()).why, "left");
+  assert.equal(w.told.length, 1);
 });
 
 test("open work that only waits is worth one try, then later hourly looks leave it alone", async () => {
-  assert.equal(sameRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
-  assert.equal(sameRows([["a", "1"]], [["b", "1"]]), false);
+  assert.equal(noNewRows([["a", "1"]], [["a", "2"]]), true, "a version change is not a new row");
+  assert.equal(noNewRows([["a", "1"]], [["b", "1"]]), false);
   const w = world();
   w.moves = 0;
   w.wake.noted("builder");
@@ -277,6 +346,34 @@ test("open work that only waits is worth one try, then later hourly looks leave 
   w.work = [["a", "1"], ["b", "1"]];
   assert.equal((await w.next()).woke, true, "a new waiting row gets its own try");
   assert.equal(w.told.length, 2);
+});
+
+test("a waiting row leaving does not earn the rows that remain another try", async () => {
+  const w = world();
+  w.moves = 0;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true, "one try for both");
+  assert.equal((await w.next()).woke, false);
+  w.work = [["a", "1"]];
+  assert.equal((await w.next()).woke, false, "b closed");
+  w.tick(REST_MS);
+  assert.equal((await w.next()).woke, false);
+  assert.equal(w.told.length, 1);
+  w.work = [["a", "1"], ["b", "1"]];
+  assert.equal((await w.next()).woke, true, "b came back, so it is new");
+});
+
+test("a run that finishes its movable row is not started again for the wait beside it", async () => {
+  const w = world();
+  w.moves = 1;
+  w.work = [["a", "1"], ["b", "1"]];
+  w.wake.noted("builder");
+  assert.equal((await w.next()).woke, true);
+  w.moves = 0;
+  w.work = [["b", "1"]];
+  assert.equal((await w.next()).woke, false, "b already had its try in that run");
+  assert.equal(w.told.length, 1);
 });
 
 test("a movable row due within the hour is looked at then, not at the next hourly turn", async () => {

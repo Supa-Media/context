@@ -64,14 +64,14 @@ jest.mock("expo-router", () => {
     Stack: () => h("div", { "data-testid": "stack" }),
     usePathname: () => mockPathname,
     useUnstableGlobalHref: () => mockHref ?? mockPathname,
-    // The recording bar navigates to the meeting it is showing, so it asks for
+    // The recording pill navigates to the meeting it is showing, so it asks for
     // a router on every render — including the ones where it draws nothing.
     useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
   };
 });
 
 /*
-  The layout mounts the persistent recording bar beside its `Stack` — one bar for
+  The layout mounts the persistent recording pill beside its `Stack` — one bar for
   the whole section, because a recording has to be visible from wherever
   somebody is. That needs the safe-area inset, and `useSafeAreaInsets` throws
   without a provider it is not this test's business to mount: the gate is what is
@@ -328,7 +328,7 @@ describe("the (app) gate on a cold start", () => {
     expect(html).not.toContain("context.lc");
   });
 
-  test("the persistent recording bar is mounted here, and draws nothing when idle", () => {
+  test("the persistent recording pill is mounted here, and draws nothing when idle", () => {
     /*
       One bar for the whole section — a recording has to be visible from
       wherever somebody is, and a bar mounted inside the meetings navigator is

@@ -15,7 +15,7 @@ import type { RunHealth, RunStatus } from "../../features/console/files/folderPa
 import type { BotRunIO } from "../../features/console/files/folderPage/areas/useBotRunIO";
 import type { FolderListSource, ListNote } from "../../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../../features/console/files/folderPage/useFolderPage";
-import { one, press } from "../projectPage/fixtures";
+import { one, press, strip } from "../projectPage/fixtures";
 
 export const unmounts: Array<() => void> = [];
 afterEach(() => {
@@ -89,14 +89,14 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // The rest of how it runs is under More settings.
-  await press(one("bot-panel-more", container));
+  // The rest of how it runs is under More settings, already open for a row its person left to read a note.
+  if (strip(one("bot-panel-more", container).textContent).includes("More")) await press(one("bot-panel-more", container));
   return { container, writes };
 }
 
 
 /** The Bots page over Nora's one Cloudflare bot and any notes beside it. */
-export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
+export const page = (io: BotRunIO, options: { me?: string; props?: Record<string, string>; notes?: ListNote[]; compact?: boolean; read?: (path: string) => Promise<{ text: string; encrypted: boolean } | null>; create?: (path: string, text: string) => Promise<unknown>; /** The page's own notes, in place of Nora's card and `notes`. */ all?: ListNote[]; source?: FolderListSource; chooseMany?: (path: string, changes: PropertyChanges) => Promise<string | null>; only?: string; org?: BotPanelOrg; onPanel?: (panel: ((width: number) => ReactNode) | null) => void } = {}) =>
   render(
     createElement(BotPanelOrgProvider, { value: options.org ?? null, children: createElement(BotsPage, {
       root: "areas",
@@ -109,7 +109,7 @@ export const page = (io: BotRunIO, options: { me?: string; props?: Record<string
       me: options.me ?? "@nora",
       faceOf: () => ({ kind: "person" as const, name: "Nora" }),
       label: (owner: string) => owner,
-      chooseMany: async () => null,
+      chooseMany: options.chooseMany ?? (async () => null),
       open: () => undefined,
       run: io,
       ...(options.read === undefined ? {} : { read: options.read }),

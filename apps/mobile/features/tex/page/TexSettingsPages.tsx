@@ -7,7 +7,6 @@ import type { TexComputerState } from "../useTexComputer";
 import type { ViewProps } from "./TexPageBody";
 import { InList, ListBox, ListRow, SubPage, T, useWide } from "./TexPageParts";
 import { useTexList, useTexMachines } from "./useTexPage";
-import { GroupMachines } from "./TexGroupMachines";
 import { Button } from "../../design/components/Button";
 import { Switch } from "../../design/components/Switch";
 import { thisMacLine, useThisMac } from "./useThisMac";
@@ -154,7 +153,7 @@ export function SettingsPage({ source, page, chat, go }: ViewProps) {
 }
 
 /** Group settings: how Tex behaves in one group chat. Changed here, not in the person's own chat. */
-export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) {
+export function GroupSettingsPage({ source, page, chat, group }: ViewProps) {
   const { read } = useTexList(source, chat, "settings", page.changes);
   const value = read?.kind === "ok" ? read.value : undefined;
   const approver = value?.approver;
@@ -178,7 +177,6 @@ export function GroupSettingsPage({ source, page, chat, group, go }: ViewProps) 
         />
       </ListBox>
       <Instructions text={value?.instructions ?? ""} save={save} testID="tex-group" />
-      <GroupMachines source={source} page={page} chat={chat} group={group} go={go} />
       <ListBox>
         <ListRow
           title="People here"

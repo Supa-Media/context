@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lifecycleAsksWatch } from "../src/workspaceStore/lifecycleAsks.js";
+import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 
 let DatabaseSync = null;
@@ -25,6 +26,7 @@ const bots = { cardOfMail: (mail) => (mail === "workhorse" ? CARD : null), cardO
 function world({ projectsRoot = () => null } = {}) {
   const { sql } = durableSqlite();
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
+  sql.exec(SHEETS_INDEX);
   const rows = {
     byPath: (path) => {
       const row = sql.exec("SELECT note_id, etag FROM ws_rows WHERE path = ? AND gone = 0", path).toArray()[0];
@@ -66,7 +68,7 @@ test("a check-in's sweep costs nothing until a sheet, an about.md or the routing
   let reads = 0;
   const exec = sql.exec.bind(sql);
   sql.exec = (query, ...binds) => {
-    if (/FROM ws_rows WHERE gone = 0 AND kind = 'file' AND \(path LIKE/.test(query)) reads += 1;
+    if (/FROM ws_rows INDEXED BY ws_rows_sheets/.test(query)) reads += 1;
     return exec(query, ...binds);
   };
   assert.deepEqual(watch.stale(), []);

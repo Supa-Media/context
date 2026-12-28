@@ -35,7 +35,7 @@ export function asksToolDefinitions() {
       description:
         "The asks waiting on someone, as Agent Mail's Asks page lists them: mail, tags in pages and reviews, late ones first, then newest; 50 a page. " +
         "op list answers you, directs and team (what waits on them, on their direct reports and on everyone below), each ask with facts to judge whether it is " +
-        "stale: age_days, last_at, last_from, messages, asker_waiting, asker_gone, and work (projects it names, with status and finished). null means not known. looked says who left it for the person and why; null means nobody has looked since its last message. " +
+        "stale: age_days, asked (what the ask says, on their own), last_at, last_from, messages, asker_waiting, asker_gone, and work (projects it names, with status and finished). null means not known. looked says who left it for the person and why; null means nobody has looked since its last message. " +
         "Facts are hints: before calling an ask settled, read its thread with fetch <note> { mail: \"<t_ id>\" }. leave marks asks you looked at and could not settle, so the person sees you have been through them. close ends settled ones and tells whoever asked; if an ask of yours was closed and you still need it, reopen it and say why; never a close for an approval, which is the person's own yes. You see only asks in notes you can open. " +
         "When the person says how a kind of ask is settled, teach it: a plain note kept with their position. rule on an ask names the one that fits. Teach only what they said.",
       inputSchema: asksSchema,

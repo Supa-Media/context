@@ -123,6 +123,13 @@ now one per tab, and a replay names the newest acknowledged revision
 fail if either is reversed. Deleted base text is judged per run as well, so
 letters of a title the writer replaced are not read as kept.
 
+A replacement is applied once. Its base and text are remembered in the same
+state write that applies it (the last 64 per document), so a resend whose first
+answer was lost returns the current note instead of merging again over whatever
+was edited since. `packages/collaboration/test/replay.mjs` fails if this is
+reversed. It does not help when what a peer added reads the same as the writer's
+own late typing: only the sender can say which it is (SUPA-415).
+
 ## Permission and identity boundaries
 
 Every server request rechecks access. A revision token or document ID is not
@@ -413,6 +420,7 @@ the version it was typed on, not the one just read.
 `offlineNewNoteNameTaken.test.ts` and `offlineNewNoteReplacedSilently.test.ts`
 fail if either note loses words.
 
+
 ## A closed shared note's unsent typing is sent without opening it
 
 A shared note's unsent typing (Yjs updates the bucket has not confirmed, or an
@@ -435,6 +443,29 @@ left for the editor.
 `apps/mobile/__tests__/durableClosedNotes.test.ts` fails if a closed note's
 draft or updates wait for it to be opened, if an open note is sent from the
 background, or if opening a note does not take it from the background sender.
+
+## A new note joins live sync at its first save (2026-12-24)
+
+A create answers with the bucket's own version, and a window joins live sync
+only on a `c2.` one, which a read answers. A rename that landed read the note
+again; a refused rename, or a note with no title, did not. That window stayed
+on the old way of saving while the next person to open the note was on live
+sync. The room relays nothing typed the old way to a live-sync window, yet
+offered that window as the one member who saves, and lowest id wins. So half
+the time the first person's words stayed on their screen, marked saved, and
+were stored nowhere (SUPA-383).
+
+Two rules, each enough to keep the words alone. The room never offers a
+live-sync window to an old-way one as the writer (`electable` in
+`presenceRoom/wire.js`); two old-way windows still choose exactly one. And a
+first save is followed by a read (`useSharedVersion.ts`, which a queued create
+already used). That read moves the editor only while nothing is unsaved, being
+saved or being renamed: the next save answers with a `c2.` version itself, and
+moving under it would put the editor back on a version it had left.
+
+`apps/mobile/__tests__/presence/mixedRoom.test.ts` and
+`apps/mcp/test/presence/mixedElection.test.mjs` fail without the first rule,
+`apps/mobile/__tests__/newNoteJoinsLiveSync.test.ts` without the second.
 
 ## A save renders its own commit without reading it back (2026-11-03)
 

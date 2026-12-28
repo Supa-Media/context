@@ -16,7 +16,7 @@
  * folder), so neither alone decides. The reader is the session's, never anything in the body, which takes a cursor
  * or a marker and nothing else.
  *
- * **What changed since** (flag `mcp.tree-changes`, SUPA-203). A whole list's first page carries a `marker`, and an ask
+ * **What changed since** (SUPA-203). A whole list's first page carries a `marker`, and an ask
  * with `since: marker` answers `changes: true` with only the files and folders that changed, and the next marker, or
  * `full: true`: take the whole list. It never says why; the log does. A name the object allowed and this gateway
  * refuses means the two hold different rules, so no marker is given on that answer: a whole list's later page says
@@ -24,7 +24,6 @@
  */
 
 import { canSee } from "../privacy/engine.js";
-import { flagOn } from "../flags.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -119,17 +118,14 @@ export async function handleTreeManifest(request, store, session) {
   }
   const since = body.since === undefined || body.since === null ? null : body.since;
   if (since !== null && (cursor !== null || typeof since !== "string" || !MARKER.test(since))) return json({ error: "invalid_request" }, 400);
-  const follows = flagOn(session, "mcp.tree-changes");
 
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client.rows?.tree !== "function") return notServed();
   const { client, judged, settledBehind } = reader;
-  // Turned off, for an app already holding a marker too: it is told to take the whole list, which carries no marker.
-  if (since !== null && !follows) return wholeList("flag_off", reader);
 
   const [privacy, page] = await Promise.all([
     loadPrivacyState(store),
-    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(follows && cursor === null && since === null ? { mark: true } : {}), ...judged }).catch(() => null),
+    client.rows.tree({ ...(cursor === null ? {} : { cursor }), ...(since === null ? {} : { since }), ...(cursor === null && since === null ? { mark: true } : {}), ...judged }).catch(() => null),
   ]);
   if (privacy.error) return json({ error: "unavailable" }, 503);
   if (page === null) return json({ error: "unavailable" }, 503);
@@ -156,8 +152,8 @@ export async function handleTreeManifest(request, store, session) {
       folders.push({ path: folder.path, visibility: folder.visibility });
     } else refused += 1;
   }
-  if (cursor === null) logged("full", follows ? "asked" : "flag_off", reader, { refused });
-  const marker = follows && cursor === null && refused === 0 && typeof page.marker === "string" && MARKER.test(page.marker) ? { marker: page.marker } : {};
-  const unsure = follows && refused > 0 ? { unsure: true } : {};
+  if (cursor === null) logged("full", "asked", reader, { refused });
+  const marker = cursor === null && refused === 0 && typeof page.marker === "string" && MARKER.test(page.marker) ? { marker: page.marker } : {};
+  const unsure = refused > 0 ? { unsure: true } : {};
   return json({ entries, folders, cursor: page.cursor, truncated: false, manifestUsable: true, source: "object", ...marker, ...unsure });
 }

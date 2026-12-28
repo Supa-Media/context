@@ -139,7 +139,7 @@ export function LiveEditor({
   onLoadImage,
   onStoreImage,
   commenter, commentModerator,
-  folderLists,
+  folderLists, meetingLength = null,
   starterAsk,
 }: LiveEditorProps) {
   const styles = useThemedStyles(makeStyles);
@@ -549,7 +549,7 @@ export function LiveEditor({
     bridge.setSuggest(onSuggest !== undefined);
   }, [bridge, onSuggest]);
 
-  useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel);
+  useExtras(bridge, commenter, commentModerator === true, folderLists, onOpenNote !== undefined, accessibilityLabel, meetingLength);
   useWantedThread(bridge, notePath);
 
   /**

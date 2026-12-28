@@ -10,7 +10,7 @@ import {
 } from "../presence.js";
 import { pruneActivity, recordActivity, recordPersonActivity } from "../agentActivity.js";
 import { peopleForCaller, recordPerson } from "../peopleActive.js";
-import { CLOSE_REAUTHORIZE, CLOSE_REFUSED, PRESENCE_SOCKET_MAX_MS, json, markSamePerson, publicMember } from "./wire.js";
+import { CLOSE_REAUTHORIZE, CLOSE_REFUSED, PRESENCE_SOCKET_MAX_MS, json, markSamePerson, publicMember, rosterForOldWay } from "./wire.js";
 
 /**
  * Open one socket into this room.
@@ -413,6 +413,8 @@ export async function fetchRoom(request) {
   const log = collaborationV2 ? [] : await this.readLog();
   const seed = collaborationV2 ? false : room.members.size === 1 && log.length === 0;
 
+  const members = collaborationV2 ? roster(room) : rosterForOldWay(roster(room), this.openSockets());
+
   server.send(
     JSON.stringify({
       t: "welcome",
@@ -421,11 +423,11 @@ export async function fetchRoom(request) {
       heartbeatMs: HEARTBEAT_MS,
       idleMs: MEMBER_IDLE_MS,
       reconnectAfterMs: PRESENCE_SOCKET_MAX_MS,
-      members: markSamePerson(roster(room), this.openSockets(), attachment.accountKey),
+      members: markSamePerson(members, this.openSockets(), attachment.accountKey),
       ...(collaborationV2 ? {} : { seed, ...(noteId === null ? {} : { note: noteId }) }),
     }),
   );
-  this.broadcastJoin(publicMember(seated.member), attachment.accountKey, server);
+  this.broadcastJoin(publicMember(seated.member), attachment, server);
 
   /*
     The document so far, replayed in order.

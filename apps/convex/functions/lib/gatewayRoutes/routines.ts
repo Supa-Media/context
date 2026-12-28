@@ -19,7 +19,12 @@ import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { badRequest, json, randomOpaqueToken, stringField } from "../gatewayAuth";
 import { INVALID_SCOPE } from "../routines/runs";
+import { confirmRoutines } from "../routines/sync";
+import { homeRoutineOf } from "@context/shared/src/routines.cjs";
 import { MAX_DUE_RUNS, isRoutineOutcome } from "../routines/model";
+
+/** Most routines one save asks about. */
+const MAX_CONFIRMED = 10;
 
 /**
  * `POST /gateway/routines` — `{ workspaceId, userId?, paths }` → `{ ok: true }`.
@@ -30,6 +35,10 @@ import { MAX_DUE_RUNS, isRoutineOutcome } from "../routines/model";
  * they can write there now. It learns
  * nothing, and it cannot add a row a scan of that workspace's own bucket would
  * not add.
+ *
+ * With `confirm: true` the scan runs before the answer, which adds `taken`: for each path in a chat's home that the
+ * scheduler has a row for, when it next runs. The gateway asks only for a routine its caller has just saved
+ * (`apps/mcp/src/notes/routineConfirm.js`), and an answer is a time, never a note's text.
  */
 export async function gatewayRoutinesHandler(
   ctx: ActionCtx,
@@ -46,6 +55,8 @@ export async function gatewayRoutinesHandler(
       ...(userId === undefined ? {} : { userId }),
       paths,
     });
+    const homes = body.confirm === true ? paths.filter((path) => homeRoutineOf(path) !== null).slice(0, MAX_CONFIRMED) : [];
+    if (homes.length > 0) return json({ ok: true, taken: await confirmRoutines(ctx, workspaceId as Id<"workspaces">, homes) });
   } catch {
     // Answered the same: a malformed id is not a different reply.
   }

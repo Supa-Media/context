@@ -204,6 +204,9 @@ test("the door meters a ws.* call's request as the caller sent it, and the objec
   const { env, CALL_COUNTS, sent } = doorEnv(() => new Response(answerText, { status: 207, statusText: "Multi", headers: { "content-type": "application/json", "content-length": String(answerText.length), "x-kept": "yes" } }));
   const posted = JSON.stringify({ ids: ["n1", "n2"] });
   const response = await handleWorkspaceStoreDoor(doorRequest("ws.rows.lookup", posted), env, ticket);
+  // The op's bare name is in the address, so the heavy-call log reads no header, and the call is still Convex's.
+  assert.equal(sent[0].url, "https://workspace-store.internal/door?op=ws.rows.lookup");
+  assert.equal(objectCaller(sent[0]), "convex");
   // The rewrite added workspaceId on the way to the object; the meter counts what the caller sent.
   assert.ok((await sent[0].clone().arrayBuffer()).byteLength > posted.length);
   assert.equal(response.status, 207);
@@ -444,6 +447,36 @@ test("a take names the statements that read most, by code shape and never a valu
     { indexes: ["obj"], blobs: ["stmt", "ws.meaning.build", "SELECT id FROM ws_rows WHERE path LIKE ?"], doubles: [1, HEAVY_ROWS * 2] },
   ]);
   assert.ok(!JSON.stringify(points).includes("secret-name"));
+});
+
+// Sabotage: pass no `all` to the take in `workspaceStore.js` `costed`, or drop its `countLookups` call → no `lookup` points.
+test("one check-in in ten names every lookup it made, with its rows and how often it ran, and other calls name none", async (t) => {
+  const { meteredSql, LOOKUP_ROWS } = await import("../src/observability/sqlMeter.js");
+  const { namesLookups } = await import("../src/observability/callCounts.js");
+  assert.deepEqual([0, 0.099, 0.1, 0.9].map((at) => namesLookups("ws.bots.check", () => at)), [true, true, false, false]);
+  assert.equal(namesLookups("ws.open", () => 0), false);
+
+  const reads = [LOOKUP_ROWS - 1, 1, LOOKUP_ROWS * 4, LOOKUP_ROWS - 1];
+  const take = () => {
+    const meter = meteredSql({ exec: () => ({ rowsRead: reads.shift(), rowsWritten: 0 }) });
+    for (const query of ["SELECT a FROM t WHERE n = 'secret-name'", "SELECT a FROM t WHERE n = 'other'", "SELECT b FROM t", "SELECT c FROM t"]) meter.sql.exec(query);
+    return meter;
+  };
+  const meter = take();
+  const { lookups, heavy } = meter.take({ all: true });
+  assert.deepEqual(heavy, []);
+  assert.deepEqual(lookups, [{ shape: "SELECT b FROM t", rows: LOOKUP_ROWS * 4, runs: 1 }, { shape: "SELECT a FROM t WHERE n = ?", rows: LOOKUP_ROWS, runs: 2 }]);
+
+  const CALL_COUNTS = dataset();
+  const object = new WorkspaceStore({ id: { toString: () => "object-id-3" } }, { CALL_COUNTS });
+  object.meter = { take: ({ all }) => ({ read: 1, written: 0, heavy: [], ...(all ? { lookups } : {}) }) };
+  t.mock.method(Math, "random", () => 0);
+  object.costed("ws.bots.check", "gateway", Date.now());
+  object.costed("ws.open", "gateway", Date.now());
+  assert.deepEqual(CALL_COUNTS.points.filter((point) => point.blobs[0] === "lookup"), [
+    { indexes: ["lookup:object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT b FROM t"], doubles: [1, LOOKUP_ROWS * 4, 1] },
+    { indexes: ["lookup:object-id-3"], blobs: ["lookup", "ws.bots.check", "SELECT a FROM t WHERE n = ?"], doubles: [1, LOOKUP_ROWS, 2] },
+  ]);
 });
 
 // Sabotage: drop the `step(...)` calls in `workspaceStore.js` `runAlarm` → no `alarm.<step>` points.

@@ -3,8 +3,8 @@
 /**
  * A bot runner environment (`projects/bot-runner/environments-brief.md`, SUPA-208; approved by Dev and Seyi
  * 2026-12-12): what a Cloudflare run's container may reach, which repositories it gets, the setup script that runs
- * before the bot, and plain variables. One note per environment, its person's own, at
- * `bots/<owner>/environments/<name>.md`, picked by a bot card's `environment: <name>` line.
+ * before the bot, and plain variables. One note per environment, at `bots/<owner>/environments/<name>.md`, picked by a
+ * bot card's `environment: <name>` line, or `environment: <owner>/<name>` for one another person of the workspace keeps.
  *
  * ```
  * ---
@@ -44,6 +44,8 @@ const MAX_VALUE = 1024;
 const MAX_SETUP = 20000;
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** Whose environment, where a card names another person's: a handle, with or without `@`. */
+const OWNER = /^@?([a-z0-9][a-z0-9._-]{0,63})$/;
 /** A name that would land on a bot folder's own files. */
 const RESERVED_NAMES = new Set(["about", "mail", "sessions"]);
 /** One DNS label; a host is two or more of them, and may start with `*.` for every subdomain. */
@@ -148,20 +150,40 @@ function headerValueOf(scheme, value) {
   return scheme === "" ? value : `${scheme} ${value}`;
 }
 
-/** Where an environment's note lives beside a bot card (`bots/<owner>/<bot>/about.md`), or null for a card elsewhere. */
-function environmentPathOf(cardPath, name) {
-  if (!validName(name) || typeof cardPath !== "string") return null;
-  const parts = cardPath.split("/");
-  if (parts.length < 3 || parts[parts.length - 1] !== "about.md") return null;
-  return [...parts.slice(0, -2), ENVIRONMENTS_FOLDER, `${name}.md`].join("/");
+/** `{owner, name}` of an environment as a card names it: `bot-dev`, with no owner, or another person's `ada/bot-dev`; null when it can't be one. */
+function environmentRef(raw) {
+  const parts = typeof raw === "string" ? raw.trim().toLowerCase().split("/") : [];
+  if (parts.length === 1) return validName(parts[0]) ? { owner: null, name: parts[0] } : null;
+  const owner = parts.length === 2 ? OWNER.exec(parts[0])?.[1] : undefined;
+  return owner !== undefined && !owner.includes("..") && validName(parts[1]) ? { owner, name: parts[1] } : null;
 }
 
-/** The environment a card's front matter picks, or null; `{error}` when it names one that can't be. */
+/**
+ * Where an environment's note lives: beside a bot card (`bots/<owner>/<bot>/about.md`), or for `<owner>/<name>` beside that
+ * person's cards. Null for a card elsewhere.
+ */
+function environmentPathOf(cardPath, named) {
+  const ref = environmentRef(named);
+  if (ref === null || typeof cardPath !== "string") return null;
+  const parts = cardPath.split("/");
+  if (parts.length < (ref.owner === null ? 3 : 4) || parts[parts.length - 1] !== "about.md") return null;
+  const bots = ref.owner === null ? parts.slice(0, -2) : [...parts.slice(0, -3), ref.owner];
+  return [...bots, ENVIRONMENTS_FOLDER, `${ref.name}.md`].join("/");
+}
+
+/** The person whose environment `named` is, when that isn't the folder the card is in; null for the card's own person's. */
+function environmentOwnerOf(cardPath, named) {
+  const { owner = null } = environmentRef(named) ?? {};
+  return owner === null || environmentPathOf(cardPath, named) === environmentPathOf(cardPath, environmentRef(named).name) ? null : owner;
+}
+
+/** The environment a card's front matter picks (`<name>`, or `<owner>/<name>`), or null; `{error}` when it names one that can't be. */
 function cardEnvironment(props) {
   const raw = props && typeof props === "object" ? props.environment : undefined;
   if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) return null;
-  const name = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return validName(name) ? name : { error: "invalid" };
+  const ref = environmentRef(raw);
+  if (ref === null) return { error: "invalid" };
+  return ref.owner === null ? ref.name : `${ref.owner}/${ref.name}`;
 }
 
 // ── The note ──
@@ -236,8 +258,9 @@ const listOf = (value) => (Array.isArray(value) ? value : typeof value === "stri
  * An environment from its note: `{environment: {name, network, hosts, repos, setup, variables}}` or `{error}`, the
  * first thing wrong, said so its person can fix it. `variables` is `{KEY: value}`; `setup` is the script or "".
  */
-function parseEnvironment(markdown, name) {
-  if (!validName(name)) return { error: "an environment's name is lower-case letters, digits and dashes, up to 40" };
+function parseEnvironment(markdown, named) {
+  const { name } = environmentRef(named) ?? {};
+  if (name === undefined) return { error: "an environment's name is lower-case letters, digits and dashes, up to 40" };
   const { props, body } = splitNote(markdown);
   const networkRaw = typeof props.network === "string" ? props.network.trim().toLowerCase() : "";
   if (networkRaw !== "" && !NETWORKS.includes(networkRaw)) return { error: `network is one of ${NETWORKS.join(", ")}` };
@@ -302,7 +325,9 @@ module.exports = {
   headerOf,
   schemeOf,
   headerValueOf,
+  environmentRef,
   environmentPathOf,
+  environmentOwnerOf,
   cardEnvironment,
   parseEnvironment,
 };

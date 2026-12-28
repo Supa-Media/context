@@ -121,6 +121,14 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     };
   }
   const documentGeneration = identity.current.generation;
+  /*
+    The document generation the live controller was made for, so the handle
+    returned below always matches the note in `options.path`. A new path
+    bumps the generation in render; the controller before it is stopped by
+    the effect that follows. A rename keeps the generation, and its
+    controller.
+  */
+  const builtFor = useRef<number | null>(null);
 
   const active =
     options.enabled !== false &&
@@ -149,6 +157,7 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     if (!active || path === null || workspaceId === null || endpoint === null || typeof fetch !== "function") {
       controller.current?.stop();
       controller.current = null;
+      builtFor.current = null;
       if (path !== null) options.onOwned?.(path, false);
       setState(emptyState);
       return;
@@ -157,6 +166,14 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     const origin = gatewayOriginFrom(endpoint);
     if (origin === null) return;
     let stopped = false;
+    /*
+      Whether this controller still matches the note in `options.path`.
+      `callbacks` is updated in render and this controller is stopped in the
+      cleanup below, so its callbacks check this rather than `stopped` alone.
+      A rename keeps the generation.
+    */
+    const made = documentGeneration;
+    const live = () => !stopped && identity.current.generation === made;
     const transport = collaborationTransport(origin, async (rejected) => {
       const grant = await mint({ workspaceId: workspaceId as never }, rejected === undefined ? false : { rejected });
       return grant.accessToken;
@@ -168,24 +185,27 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       scope: options.scope,
       initialText: options.initialText(),
       // Read when typing starts: see `base` in `durable.ts`.
-      base: () => ({ text: callbacks.current.initialText(), etag: callbacks.current.initialEtag?.() ?? null }),
+      // Only while current; with no version, nothing is taken as a draft.
+      base: () => live()
+        ? { text: callbacks.current.initialText(), etag: callbacks.current.initialEtag?.() ?? null }
+        : { text: "", etag: null },
       legacyDraft: options.legacyDraft?.(),
       ...(unshared.current === path ? { draftWaitMs: 0 } : {}),
       transport,
       online: () => !knownOffline(),
       canWrite: () => callbacks.current.editable,
       onRestart: () => {
-        if (stopped) return;
+        if (!live()) return;
         // The replacement is not ready until it has read the note, and the
         // editor must not take typing on the strength of this one's state.
         setState(emptyState);
         setRestarts((value) => value + 1);
       },
       onText: (text) => {
-        if (!stopped) callbacks.current.onText(text);
+        if (live()) callbacks.current.onText(text);
       },
       onState: (nextState) => {
-        if (stopped) return;
+        if (!live()) return;
         setState({
           mode: "durable",
           ready: nextState.ready,
@@ -220,6 +240,10 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       },
     });
     controller.current = next;
+    builtFor.current = documentGeneration;
+    // Drawn now, from a clean state, not at its first report.
+    setState(emptyState);
+    setGeneration((value) => value + 1);
     unshared.current = null;
     options.onOwned?.(path, true);
     void next.start();
@@ -233,7 +257,10 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
       stopRepairing();
       callbacks.current.onOwned?.(next.path, false);
       next.stop();
-      if (controller.current === next) controller.current = null;
+      if (controller.current === next) {
+        controller.current = null;
+        builtFor.current = null;
+      }
     };
     // The note identity is the resource. Text and callbacks are read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -261,7 +288,8 @@ export function useCollaboration(options: UseCollaborationOptions): DurableColla
     callbacks.current.onOwned?.(path, true);
   }, [options.path]);
 
-  const current = controller.current;
+  // Only the controller made for the note in `options.path`; see `builtFor`.
+  const current = builtFor.current === documentGeneration ? controller.current : null;
   const subscribeLiveUpdates = useCallback((listener: (frame: LiveUpdate) => void) =>
     current?.subscribeLiveUpdates(listener) ?? (() => {}), [current]);
   const message = syncMessage(state);

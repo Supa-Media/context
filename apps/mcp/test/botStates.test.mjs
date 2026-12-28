@@ -7,7 +7,7 @@
  *
  * Each was applied, run, seen to fail the named case, and reverted. Dropping the owner test in `put` fails "only the
  * bot's own owner". Dropping the card's `sees` in `signOf` fails "someone who may not see the card". Sending `why` to
- * everyone fails "why is for its own person". Dropping the note's `sees` for work fails "a thread it is on". Leaving
+ * a guest fails "a guest gets the word alone". Dropping the note's `sees` for work fails "a thread it is on". Leaving
  * `until` unread in `botSign` fails "what nobody renews goes by itself".
  */
 
@@ -58,12 +58,14 @@ test("one workspace's runner says nothing of another's: each object keeps its ow
   assert.equal(other.sign("ada").word, undefined);
 });
 
-test("someone who may not see the card is told nothing, and why is for its own person", () => {
+test("someone who may not see the card is told nothing, every member is told why, and a guest gets the word alone", () => {
   const w = world();
   w.put({ health: said({ problem: failing }) });
   assert.deepEqual(w.sign("ada").why, { kind: "failing", since: NOW - MIN, count: 3 });
   assert.equal(w.sign("lin").word, "offline");
-  assert.equal(w.sign("lin").why, undefined);
+  assert.deepEqual(w.sign("lin").why, w.sign("ada").why, "Dev, 2026-12-27: everyone sees everything");
+  const guest = w.store.botStates.signOf(w.card, { judge: { ...w.judged("lin").judge, member: false }, handles: ["@lin"] });
+  assert.deepEqual([guest.word, guest.why], ["offline", undefined]);
   const hidden = world({}, { path: "inbox/mail/direct/pos-2--pos-3.md" });
   hidden.put({ health: said({ problem: failing }) });
   assert.equal(hidden.sign("lin"), null);
@@ -113,7 +115,7 @@ test("the socket tells each reader what a read would, once, and a card saved is 
   w.put({ health: said({ problem: failing }) });
   live.flushBots();
   assert.deepEqual(bots(ada).map((frame) => [frame.ids, frame.bot.word, frame.bot.why?.kind]), [[["ledger"], "offline", "failing"]]);
-  assert.deepEqual(bots(lin).map((frame) => [frame.bot.word, frame.bot.why]), [["offline", undefined]]);
+  assert.deepEqual(bots(lin).map((frame) => [frame.bot.word, frame.bot.why?.kind]), [["offline", "failing"]]);
   w.put({ health: said({ problem: failing }) });
   live.flushBots();
   assert.equal(bots(lin).length, 1, "nothing new to say");
@@ -143,7 +145,7 @@ test("the runner's door takes a state, mints no grant, and says nothing of which
   assert.equal((await post({ health: said() })).status, 503);
 });
 
-const sign = (props, health, more = {}) => botSign({ props: { ...CLOUD, ...props }, health: readHealth(health), now: NOW, mine: true, ...more });
+const sign = (props, health, more = {}) => botSign({ props: { ...CLOUD, ...props }, health: readHealth(health), now: NOW, tellWhy: true, ...more });
 
 test("one word, and the first of several reasons: its card, then a run, then its limit, then the rest", () => {
   const run = { model: "claude-opus-5-6", backup: false, until: NOW + MIN };
@@ -163,7 +165,7 @@ test("what nobody renews goes by itself", () => {
 });
 
 test("a bot that runs elsewhere is offline only after it misses the checks its card says it makes", () => {
-  const away = (props, checkedAt) => botSign({ props: { belongs_to: "@ada", ...props }, checkedAt, now: NOW, mine: true });
+  const away = (props, checkedAt) => botSign({ props: { belongs_to: "@ada", ...props }, checkedAt, now: NOW, tellWhy: true });
   assert.equal(away({ checks_every: "15" }, NOW - 46 * MIN).word, "offline");
   assert.equal(away({ checks_every: "15" }, NOW - 40 * MIN).word, undefined);
   assert.equal(away({ checks_every: "15" }, null).word, undefined, "never checked in");

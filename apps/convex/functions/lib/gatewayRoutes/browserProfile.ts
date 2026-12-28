@@ -12,12 +12,14 @@
  * `owner` is the gateway's own HMAC tag for the browser, which only the
  * gateway can make. `provider` is `browserbase` (the default) or
  * `browser-use`: each vendor's browser opens only its own profile.
+ * `created` says the profile is new: made by this ask, or by one moments ago
+ * whose answer may have been lost (`NEW_PROFILE_MS`).
  * `forget` is "sign Tex out": every profile of the owner is released.
  */
 
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
-import { createProfile, type BrowserProvider } from "../../browserProfiles";
+import { createProfile, NEW_PROFILE_MS, type BrowserProvider } from "../../browserProfiles";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
 
@@ -48,7 +50,7 @@ export async function gatewayBrowserProfileHandler(ctx: ActionCtx, body: Record<
     return json({ forgotten });
   }
   const live = await ctx.runQuery(internal.functions.browserProfiles.liveProfile, { workspaceId, owner, provider });
-  if (live !== null) return json({ profileId: live, created: false });
+  if (live !== null) return json({ profileId: live.profileId, created: Date.now() - live.createdAt < NEW_PROFILE_MS });
   const made = await createProfile(provider);
   if (made === null) return json({ profileId: null });
   const kept = await ctx.runMutation(internal.functions.browserProfiles.keepProfile, {

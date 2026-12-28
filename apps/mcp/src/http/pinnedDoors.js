@@ -15,10 +15,10 @@ import { markChatHome } from "../notes/chatHomeSeal.js";
 
 export function attachPinnedDoors(store, session, openStore, equipDoor = () => {}) {
   const setupSession = sessionForSetup(session);
-  if (setupSession !== null) store.openPinnedSetup = door(setupSession, openStore, equipDoor);
+  if (setupSession !== null) store.openPinnedSetup = door(store, setupSession, openStore, equipDoor);
   const homeSession = sessionForChatHome(session);
   if (homeSession !== null) {
-    store.openChatHome = door(homeSession, openStore, (opened, doorSession) => {
+    store.openChatHome = door(store, homeSession, openStore, (opened, doorSession) => {
       equipDoor(opened, doorSession);
       markChatHome(opened, doorSession.chatHome); // the seal is its access: no row is set there (`notes/chatHomeSeal.js`)
     });
@@ -31,12 +31,15 @@ export function attachPinnedDoors(store, session, openStore, equipDoor = () => {
  * manifest every listing in the home was refused as "this workspace's file list could not be read", so no chat's
  * history page could be written there (2026-11-02).
  */
-function door(doorSession, openStore, equipDoor) {
+function door(store, doorSession, openStore, equipDoor) {
   let opening = null;
   return () => {
     if (opening === null) {
       const started = openStore(doorSession).then((opened) => {
         equipDoor(opened, doorSession);
+        // Work behind the response is the request's to keep: without it a home routine's report was cut off with the
+        // answer, and the control plane never heard of the reminder (2026-12-25).
+        opened.defer = store.defer ?? null;
         return { session: doorSession, store: opened };
       });
       opening = started;

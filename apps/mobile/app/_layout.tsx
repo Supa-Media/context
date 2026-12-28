@@ -17,6 +17,7 @@ import "../features/auth/firstTouch";
 // Before the router first draws, which is when it starts its record of steps.
 import "../features/app/browserSteps";
 import { ensureFontsLoaded } from "../features/design/fonts";
+import { HoverLabel } from "../features/design/components/HoverLabel";
 import { listenForHoverNames } from "../features/design/hoverNames";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 import { keepAppShellOffline } from "../features/offline/appShell";
@@ -219,6 +220,8 @@ function AppGround() {
                 <AlertTaps />
                 {/* The page-picture browser's landing page says it is drawn. See `features/renderPage/renderPass.ts`. */}
                 <RenderLanding />
+                {/* What an icon button does, while the pointer rests on it. See `features/design/hoverNames.ts`. */}
+                <HoverLabel />
               </>
             )}
           </ErrorBoundary>

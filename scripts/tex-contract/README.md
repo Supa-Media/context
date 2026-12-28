@@ -53,6 +53,10 @@ Since 0.16.229 (no computers lent to group chats, SUPA-367):
 
 - `computerTool.cjs` adds `NO_GROUP_LENDING_FLAG` and `computerToolDefinition({ lending })`. `lending: false` is the computers tool without `lend`, `unlend`, `who` and `ask_first`; with no argument it is `COMPUTER_TOOL_DEFINITION`, unchanged.
 
+Since the switch left (SUPA-367, 2026-12-26):
+
+- `computerTool.cjs` no longer has `NO_GROUP_LENDING_FLAG`, `computerToolDefinition` or `MACHINE_THUMB_TOOL`. `COMPUTER_TOOL_DEFINITION` has no `lend`, `who` or `ask_first`; `unlend` stays, to take back a computer lent before.
+
 Since 0.16.231 (the door between a bot and Tex, SUPA-367), each with its types:
 
 - `texContract/botDoor.cjs` names the `tex_bot` action (a bot's settings, one more run's grant, ending a run's own grants) and the `botWork` method Tex answers a bot's work list with.

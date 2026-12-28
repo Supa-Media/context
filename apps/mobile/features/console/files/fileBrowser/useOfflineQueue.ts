@@ -27,6 +27,9 @@ import { overlayKey, overlayListings } from "../../../offline/overlay";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
+import type { FolderListing } from "../types";
+import { useKeptNewNotes } from "./useKeptNewNotes";
+import { useSharedVersion } from "./useSharedVersion";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type OfflineQueueDeps =
@@ -52,14 +55,18 @@ type OfflineQueueDeps =
     | "noteRenamed"
     | "openRun"
     | "overlayOnlineMoves"
+    | "unsentCreates"
   >
   & Pick<WritesAndImagesValues, "sendQueued">;
 
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
     options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, drawLocally, editor,
-    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
+    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, unsentCreates, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
+
+  // A note's first write, queued or not, is read back for its shared version.
+  const readShared = useSharedVersion({ dispatch, editorRef, openRun, readNote, workspaceId });
 
   /*
     A queued new note whose name was taken has moved to the next free one. The
@@ -104,7 +111,6 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
       drawLocally((listed) => applyNoteCreate(listed, result.path));
     }
     const current = editorRef.current;
-    const generation = openRun.current;
     /*
       The bucket's path, or the name this device shows it under: an edit of a
       note renamed here is sent to the note's old name, ahead of the rename,
@@ -116,48 +122,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     if (!newer) dispatch({ type: "queueSettled", etag: result.etag });
     else dispatch({ type: "queueCanonicalized", etag: result.etag });
     if (workspaceId === null) return;
-    // A create ACK may carry the legacy raw etag. Read the note through the
-    // authorized file path so the editor can bind durable collaboration only
-    // after the backend has initialized and advertised its c2 generation.
-    const reread = (attempt: number): void => {
-      void readNote({ workspaceId, path: result.path })
-        .then((canonical) => {
-          const open = editorRef.current;
-          if (openRun.current !== generation) return;
-          if (open.path !== result.path && open.path !== shownAt) return;
-          // A later raw/collaboration save owns the editor now. This reread
-          // must not relabel that newer text or move its etag backwards.
-          if (open.etag !== result.etag) return;
-          const canonicalGeneration = canonical.etag.startsWith("c2.");
-          // The read holds what was sent and nothing else: it is the ancestor
-          // of later typing, and the shared document can take that at once.
-          const asSent = canonicalGeneration && canonical.text === result.text;
-          dispatch({
-            type: "queueCanonicalized",
-            etag: canonical.etag,
-            text: canonical.text,
-            // Otherwise keep the raw ACK as the historical ancestor whenever
-            // local text changed during the reread. Replacing against current
-            // c2 directly could overwrite peer edits already included in it.
-            ...(canonicalGeneration ? { baseEtag: asSent ? canonical.etag : result.etag } : {}),
-          });
-          if (!canonicalGeneration && attempt < 2) {
-            const delay = [500, 1500][attempt] ?? 1500;
-            setTimeout(() => {
-              if (openRun.current === generation) reread(attempt + 1);
-            }, delay);
-          }
-        })
-        .catch(() => {
-          if (attempt >= 2) return;
-          const delay = [500, 1500][attempt] ?? 1500;
-          setTimeout(() => {
-            if (openRun.current === generation) reread(attempt + 1);
-          }, delay);
-        });
-    };
-    reread(0);
-  }, [readNote, workspaceId]);
+    readShared({ path: result.path, shownAt, etag: result.etag });
+  }, [readShared, workspaceId]);
 
   /**
    * One queued rename, move, archive, delete or new folder — `queuedOpSender`,
@@ -312,10 +278,15 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     overlayShape.current = { key: shapeKey, outbox: offline.outbox };
   }
   const shapedOutbox = overlayShape.current.outbox;
+  const keptListings = useRef<Readonly<Record<string, FolderListing | undefined>>>({});
+  const kept = useKeptNewNotes({
+    offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, workspaceId,
+  });
   const listings = useMemo(
-    () => overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox)),
-    [bucketListings, shapedOutbox, overlayOnlineMoves],
+    () => [...kept.rows.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
+    [bucketListings, shapedOutbox, overlayOnlineMoves, kept.rows],
   );
+  keptListings.current = listings;
 
   /*
     Declared here, straight after the `listings` it holds, rather than beside
@@ -352,7 +323,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
 
   return {
     onExternalWrite, onSaved, announceSaved, onOpLanded, onCreateMoved, offline, offlineRef, listings, listingsRef,
-    mirrorStatus,
+    mirrorStatus, readShared, kept,
   };
 }
 

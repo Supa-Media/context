@@ -151,7 +151,7 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
 
   // The bot cards, so a holder line reaches the card and the mail name it names (`botDirectory.js`; bots grouped by
   // owner, Dev2 2026-11-28).
-  const bots = botDirectory({ rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
+  const bots = botDirectory({ sql, rows, facts, areasRoot, seats, now, cutOver: (handle, dir) => cutOverOf(sql, orgCore(), handle, dir, now()), texSits: (handle) => texSitsFor(sql, handle) });
   directory = bots;
   // Open asks handed to a same-owner bot when their bot is offline or its seat was replaced (`botHandover.js`).
   const handover = botHandover(sql, { inbox, bots, facts, tell, now });
@@ -271,7 +271,8 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       }
     }
     for (const path of kept.keys()) if (!seen.has(path)) sql.exec("DELETE FROM ws_area_routines WHERE path = ?", path);
-    sql.exec("DELETE FROM ws_bot_usage WHERE at < ?", at - USAGE_KEPT_MS);
+    // Whole weeks, which are indexed: by time it read every line of usage kept, at each scan.
+    sql.exec("DELETE FROM ws_bot_usage WHERE week < ?", weekOf(at - USAGE_KEPT_MS, DEFAULT_ROUTINE_ZONE));
     setMeta("stale", "0");
     setMeta("scanned", at);
   }
@@ -292,6 +293,11 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
     } catch {
       return { found, outcome: "failed" };
     }
+  }
+
+  /** A send out of turn, kept as the routine's last one; its next time is left as it was. */
+  function sent(path, at, outcome, found) {
+    sql.exec("UPDATE ws_area_routines SET last_at = ?, last_outcome = ?, last_bot = ?, answered_at = NULL, delivered_status = NULL, delivered_at = NULL WHERE path = ?", at, outcome, found?.name ?? null, path);
   }
 
   /** The webhook's reply to the send at `at`: its status, and "failed" when it didn't take the routine. */
@@ -436,8 +442,28 @@ export function areaRoutinesWatch(sql, { rows, objects, facts, tell, managed, si
       if (row === undefined || row.next_at === null || row.next_at === undefined) return { outcome: null };
       if (row.last_outcome === "sent" && row.last_at != null && at - Number(row.last_at) < RUN_NOW_GAP_MS) return { outcome: "recent" };
       const { found, outcome } = send(row, at);
-      sql.exec("UPDATE ws_area_routines SET last_at = ?, last_outcome = ?, last_bot = ?, answered_at = NULL, delivered_status = NULL, delivered_at = NULL WHERE path = ?", at, outcome, found?.name ?? null, row.path);
+      sent(row.path, at, outcome, found);
       return { outcome };
+    },
+    /**
+     * Something a routine can wait for happened (`routines/when-server-down/`, `ROUTINE_EVENTS`): each routine that waits
+     * for it is sent now, to whoever holds its seat or area. A paused one, or one that can't be read, stays as it is.
+     * Never put behind the routine its bot is on: word that the server is down does not wait twenty minutes.
+     */
+    happened(event, at = now()) {
+      due(at);
+      const outcomes = [];
+      // full-scan-ok: one row a routine, capped at MAX_AREA_ROUTINES, read when the server stops or is back.
+      for (const row of all(sql.exec("SELECT * FROM ws_area_routines WHERE path LIKE '%/routines/when-%' ORDER BY path"))) {
+        const routine = routineAt(row.path);
+        if (routine?.cadence?.event !== event) continue;
+        const { problems, settings } = areaRoutineNext(routine, textOf(row.note_id), at);
+        if (problems.length > 0 || settings?.paused === true) continue;
+        const { found, outcome } = send(row, at);
+        sent(row.path, at, outcome, found);
+        outcomes.push({ path: row.path, outcome });
+      }
+      return outcomes;
     },
     budget,
     spent,
