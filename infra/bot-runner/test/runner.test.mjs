@@ -318,6 +318,19 @@ test("one holder: a project goes to a bot, never to the person who owns it", asy
   assert.doesNotMatch(ONE_HOLDER, /grok/i, "the rule names the seat, not the bot in it");
 });
 
+test("scoped Live checks reach coordinators, builders and independent helpers", async () => {
+  const { coordinatorPromptOf } = await import("../src/coordinatorPrompt.js");
+  const bot = { botName: "B", cardPath: "c.md", bot: "b", helperLimit: 2 };
+  for (const prompt of [coordinatorPromptOf(bot), promptOf(bot), promptOf({ ...bot, unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.doesNotMatch(prompt, /reads production for 1 hour/);
+    assert.match(prompt, /no default wait/i);
+    assert.match(prompt, /required windows, samples, pilots and holds/i);
+    assert.match(prompt, /keep it open if proof is missing/i);
+    assert.match(prompt, /estimate_min/);
+    assert.match(prompt, /only the seat verdict/i);
+  }
+});
+
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
   for (const prompt of [promptOf({ botName: "B", cardPath: "c.md", bot: "b", unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
     assert.match(prompt, /Move a lifecycle step only by updating its own row/);
