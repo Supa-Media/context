@@ -486,6 +486,18 @@ test("a key's answer is said to be paid for, and none is asked for at all the bo
   assert.deepEqual(paid, [false, true]);
   const out = await w.out(assign, {}, { site: said, deps: deps(true) });
   assert.deepEqual([out.code, out.tries.length], ["over_limit", 0]);
+
+  // The gateway's own count, against what the workspace answers.
+  const calls = [];
+  let leftUsd = 1;
+  w.env.WORKSPACE_STORE = {
+    idFromName: (name) => name,
+    get: () => ({ fetch: async (request) => (calls.push({ op: opOf(request), body: JSON.parse(await request.text()) }), Response.json({ served: true, bot: "b1", usd: 0, limitUsd: 5, over: false, total: { totalUsd: 30, paidUsd: 30 - leftUsd, leftUsd } })) }),
+  };
+  assert.equal((await w.out(assign, {}, { site: said, deps: { spendOf: undefined } })).status, 200);
+  assert.equal(calls.find(({ op }) => op === "ws.botspend.add").body.use.paid, true);
+  leftUsd = 0;
+  assert.equal((await w.out(assign, {}, { site: said, deps: { spendOf: undefined } })).code, "over_limit");
 });
 
 test("what can't be checked is refused and says nothing of why", async () => {

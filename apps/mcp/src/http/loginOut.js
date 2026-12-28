@@ -187,7 +187,7 @@ async function sent({ spend, env, url, run, store, headers, body, request, signa
 /** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
 const spendHere = (env, workspaceId, { owner, bot, use }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  totalSpent: async () => (await botsTotalHere(env, workspaceId, { owner, bot }))?.leftUsd === 0,
+  totalSpent: async () => (await botsTotalHere(env, workspaceId, { owner, bot }))?.leftUsd <= 0,
   add: async (model, usage, key, paid) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage), ...(paid ? { paid } : {}) } }),
 });
 

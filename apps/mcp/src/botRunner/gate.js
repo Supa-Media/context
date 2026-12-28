@@ -274,18 +274,18 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const spent = Math.max(Number.isFinite(body.spentUsd) ? body.spentUsd : 0, onTex.usd);
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
   // A Raise is kept by the runner, or for a bot on Tex in the count's own limit: whichever has it.
-  const ownLimit = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
+  const limitUsd = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
   // What all the bots may still spend together today, for a bot paid by a key. One that can't be read starts nothing.
   // A going run (it says its `step`) keeps its keys: without them it would go on spending and could save nothing.
   const total = !paidByKey(card.props) || body.step !== undefined ? null : await botsTotal(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => undefined);
   if (total === undefined) return end("workspace busy");
-  const limitUsd = total === null ? ownLimit : Math.min(ownLimit, spent + total.leftUsd);
+  const over = spent >= limitUsd || (total !== null && total.leftUsd <= 0);
   // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
   // URGENT_EXTRA_RUNS times a day per bot. The runner counts those runs in its own ledger; a refresh of one counts once.
-  const exempt = spent >= limitUsd && urgentExempt(body);
+  const exempt = over && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
-  if (spent >= limitUsd && !exempt) {
-    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner), totalUsd: total !== null && spent < ownLimit ? total.totalUsd : null }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+  if (over && !exempt) {
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner), totalUsd: spent < limitUsd ? total.totalUsd : null }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
     return end("limit", { paused: true, limitUsd, mailed });
   }
 

@@ -210,6 +210,13 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   await countBotSpend(w.env, WS, { ...box, usd: 5, key: "run-1:h-1", use: { projects: [], part: "helper", fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1 } });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 7);
   await assert.rejects(botsTotalHere(w.env, WS, { ...box, bot: "nobody" }), "a bot that isn't found is not a bot with no total");
+  w.cards[0].props = { daily_limit: "50", system: "tex", runs_on: "computer", harness: "claude-code", billing: "subscription" };
+  w.store.areaRoutines.bots.dailyTotal = () => "$1";
+  assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true, "a computer's sign-in is not held by a total that is used up");
+  w.store.areaRoutines.bots.dailyTotal = () => { throw new Error("unread"); };
+  assert.equal((await botSpentHere(w.env, WS, box)).over, false, "nor by one that can't be read");
+  w.store.areaRoutines.bots.dailyTotal = () => "$10";
+  w.cards[0].props = { daily_limit: "50", system: "tex", harness: "pi" };
   await model(w, { op: "round", body: BODY });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 9);
   assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true, "under the total still");
@@ -219,6 +226,8 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   w.sql.exec("UPDATE ws_bots_total SET day = '2020-01-01'");
   assert.equal((await botsTotalHere(w.env, WS, box)).leftUsd, 10, "yesterday's is not today's");
   await countBotSpend(w.env, WS, { ...box, usd: 1, key: "run-1:h-2", use: { paid: true } });
+  w.store.areaRoutines.bots.dailyTotal = () => "$0.50";
+  assert.equal((await botsTotalHere(w.env, WS, box)).leftUsd, 0, "never below nothing");
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 1, "a key on a lent computer, whatever the projects' count made of it");
   w.down(true);
   await assert.rejects(botsTotalHere(w.env, WS, box));

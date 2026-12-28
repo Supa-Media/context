@@ -297,8 +297,8 @@ test("a bot paid by a key stops at what all the bots may spend together, and one
   const ask = async (total, body, made = harness(keyed)) => ({ made, answer: await (await serveRunnerGate(start(body), env, { ...made.deps, botsTotal: total })).json() });
   const left = (leftUsd) => async () => ({ totalUsd: 30, paidUsd: 30 - leftUsd, leftUsd });
 
-  assert.equal((await ask(left(4), { spentUsd: 3 })).answer.run.limitUsd, 7, "this run may use what is left of the total");
-  assert.equal((await ask(left(29), { spentUsd: 1 })).answer.run.limitUsd, 10, "never more than its own limit");
+  assert.equal((await ask(left(4), { spentUsd: 3 })).answer.run.limitUsd, 10, "under the total, its own limit");
+  assert.equal((await ask(left(0), { spentUsd: 1, urgentHuman: true, urgentExtra: 0 })).answer.run.urgentExtra, true, "a person's urgent line still starts one");
   const open = (await ask(async () => null, {})).answer.run;
   assert.equal(open.limitUsd, 10);
 

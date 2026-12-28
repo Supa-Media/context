@@ -3,7 +3,7 @@
  * row a bot a day, by the note id of its card, so a rename keeps the count, and by the Eastern day a card's
  * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
  *
- * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over, total}`; `total` is
+ * - `ws.botspend.check {bot, handles, run?, total?, ...reader}` → `{served, bot, usd, limitUsd, until, over, total}`; `total` is
  *   what all the bots together may still spend (`botsTotal.js`), or null
  * - `ws.botspend.add {bot, handles, microUsd, key?, use?, ...reader}` → `{served, bot, usd}`: the same `key` counts once;
  *   `use`, the gateway's own alone, is what one answer used and for which projects (`projectUse.js`)
@@ -16,6 +16,7 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { cardOnOurModels } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
@@ -129,8 +130,11 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   const { usd } = botSpentToday(store.sql, held.bot, now);
   // Today's raise counts, and so does the one run a person's urgent line started past the limit.
   const { usd: limitUsd, until, exempt } = botDayLimit(store.sql, held.bot, held.props, now, fields.run ?? null);
-  const total = totalToday(store, now);
-  const spentOut = total !== null && total.leftUsd <= 0 && fields.own !== true;
+  // The gateway asks for the bots' total by name. A bot on Tex's own models is held to it, and one on a computer never is
+  // (`texLimits.js`), so neither its answers nor anybody else's wait on a total that can't be read.
+  const onTex = fields.own !== true && cardOnOurModels({ props: held.props });
+  const total = onTex || fields.total === true ? totalToday(store, now) : null;
+  const spentOut = onTex && total !== null && total.leftUsd <= 0;
   return { served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
 }
 
