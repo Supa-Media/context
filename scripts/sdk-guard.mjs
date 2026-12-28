@@ -35,25 +35,29 @@ for (const capability of capabilities.CAPABILITIES) {
   }
 }
 
-export function inventory() {
+export function inventory(definitions = tools) {
   const ids = routes.map(path => "route:" + path);
   for (const [family, actions] of Object.entries(ACTIONS)) {
     for (const action of Object.keys(actions)) ids.push(family + "." + action);
   }
   // A transport may carry both legacy and SDK operations. Keep it as its own entry.
-  for (const { name, inputSchema } of tools) {
+  for (const { name, inputSchema } of definitions) {
     const id = "tool:" + name;
     ids.push(id);
-    function visit(prefix, properties) {
-      for (const [key, child] of Object.entries(properties ?? {})) {
+    function visit(prefix, schema) {
+      if (schema.items) {
+        const items = Array.isArray(schema.items) ? schema.items : [schema.items];
+        for (const item of items) visit(prefix + "[]", item);
+      }
+      for (const [key, child] of Object.entries(schema.properties ?? {})) {
         const name = prefix + "." + key;
         if (key === "action" || key === "op") {
           for (const value of child.enum ?? []) ids.push(prefix + "." + value);
         } else if (prefix === "tool:write_note") ids.push(name);
-        if (child.properties) visit(name, child.properties);
+        visit(name, child);
       }
     }
-    visit(id, inputSchema.properties);
+    visit(id, inputSchema);
   }
   return ids.sort();
 }

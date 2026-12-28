@@ -1,3 +1,4 @@
+import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
@@ -57,4 +58,20 @@ test("a client binding cannot claim a different SDK operation", () => {
   assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:write_note.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, mcp: undefined }] }), /missing MCP/);
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, apply: undefined }] }), /missing implementation/);
+});
+
+test("an operation inside write_note.edits needs its own registration", () => {
+  const definitions = structuredClone(baseToolDefinitions());
+  const fields = definitions.find(tool => tool.name === "write_note").inputSchema.properties;
+  fields.edits.items.properties.op = { type: "string", enum: ["extra_edit"] };
+  const entries = inventory(definitions);
+  assert.throws(() => inspectSdk({ entries }), /unregistered SDK entry: tool:write_note\.edits\[\]\.extra_edit/);
+
+  // Move the fixture's registered field to the nested selector. The live
+  // descriptor, client invocation and actual gateway schema are unchanged.
+  delete fields.properties;
+  const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
+    ? { ...binding, field: "edits[].extra_edit" }
+    : binding);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties"]);
 });
