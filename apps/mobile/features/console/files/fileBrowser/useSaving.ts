@@ -422,6 +422,7 @@ export function useSaving(deps: SavingDeps) {
           void refresh([parentPath(path)]).catch(reportRefreshFailure);
           // A save held while this one was out goes now, on top of the version this one made.
           const next = owed.current.get(path);
+          console.log("[SUPA-484 probe] A success", JSON.stringify({ textLen: text.length, owedNextLen: owed.current.get(path)?.text.length ?? null, sameText: owed.current.get(path)?.text === text }));
           owed.current.delete(path);
           if (next !== undefined && next.text !== text) performSaveRef.current(path, next.text, result.etag, next.session);
           else if (next !== undefined) offlineRef.current.settleDraft({ path, written: text, base: result.etag });
@@ -429,6 +430,7 @@ export function useSaving(deps: SavingDeps) {
         .catch((error: unknown) => {
           if (saveRuns.current.get(path) !== mine) return;
           settle();
+          console.log("[SUPA-484 probe] B failure", JSON.stringify({ owedNextLen: owed.current.get(path)?.text.length ?? null, hasUnsent: unsentCreates.current.has(path), editorOnPath: editorRef.current.path === path, editorDraftLen: editorRef.current.draft.length }));
           owed.current.delete(path);
           trackEvent("note_save_result", { result: "failed" });
           let failure = toFileError(error);
@@ -441,6 +443,7 @@ export function useSaving(deps: SavingDeps) {
             saves there, as the press used to before it opened at once.
           */
           if (unsent !== undefined && failure.code === "CONFLICT" && editorRef.current.path === path) {
+            console.log("[SUPA-484 probe] C retarget decision", JSON.stringify({ failure: failure.code, unsent: unsent !== undefined, editorOnPath: editorRef.current.path === path }));
             const to = unsent.retarget();
             if (to !== null) {
               unsentCreates.current.delete(path);
@@ -450,6 +453,7 @@ export function useSaving(deps: SavingDeps) {
               editorRef.current = { ...shown, path: to };
               dispatch({ type: "renamed", from: path, to });
               setSelectedPath(to);
+              console.log("[SUPA-484 probe] D retarget performed", JSON.stringify({ draftLen: shown.draft.length }));
               performSaveRef.current(to, shown.draft, null);
               return;
             }
