@@ -430,9 +430,8 @@ checked is not a guard.**
      `resources/engineering/code-guide.md` in @supa. Classify risk, run
      the required passes and recheck only fixes and affected paths.
      Then add `Self-review: pass at
-     <commit>, <n> rounds`; CI checks the line. Only a change to a file that
-     decides who can see or do what also needs a second bot (CI names the file), and
-     there are no merge turns
+     <commit>, <n> rounds`; CI checks the same line for every reviewed
+     change, including access controls. There are no merge turns
      ([self-review](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge

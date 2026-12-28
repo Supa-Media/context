@@ -398,8 +398,7 @@ change's patch-id is unchanged. Bring it back as a decision here first.
 Seyi, 2026-12-12 10:55 AM ET). Bots on Cloudflare open and auto-merge their own
 pull requests, so `.github/CODEOWNERS` names Seyi for `/infra/bot-runner/` and
 `/apps/mcp/src/botRunner/`, enforced by main's ruleset requiring code owner
-review. Every other path merges on its checks, which for
-[access files](#builders-review-their-own-code) include a second bot's review
+review. Every other path merges on its checks
 ([bot-runner](./app-and-console/bot-runner.md)).
 
 ## Auto-merge turns itself on when a pull request is ready
@@ -444,9 +443,9 @@ approval where one is needed ([below](#the-last-approval-marks-it-ready)).
 ## Builders review their own code
 
 Decided by the owner (Seyi, 2026-12-27): a builder's self-review replaces the
-other bot's approval, for every code change. Only a change to an access file
-keeps a second bot as well (Seyi, the same day). This ends "one bot writes, one
-bot reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
+other bot's approval, for every code change. The owner retired the separate
+access-file signoff on 2026-12-28 (SUPA-509). The access and privacy review
+remains part of the sensitive tier. Brief approvals, the design score, QA, holds and code
 owners stay as they were.
 
 Seyi, Dec 28, 2026. Use the current review procedure in
@@ -460,7 +459,7 @@ Count the lifecycle code reviewer as part of this work.
 Report only concrete defects introduced or exposed by the change, with a trigger,
 affected path and evidence. Only demonstrated serious findings block
 review. Recheck fixes and affected paths only. Reclassify new scope.
-Keep independent access approval, holds, design, QA and required checks.
+Keep holds, design, QA and required checks.
 Record the tier, evidence and actual rounds on the reviewed commit.
 
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
@@ -468,14 +467,8 @@ Record the tier, evidence and actual rounds on the reviewed commit.
   when the head is not that commit put on the main it is built on. So an update
   from main keeps the pass, unless a conflict was settled by hand or main has
   reverted a change to the same file since.
-- **A second bot on access files.** These are the main files that decide who can
-  see or write a note, or who may act with a person's access:
-  `scripts/pr-access-paths.json`, about 1 change in 14. A bot that did not write the change
-  reviews it, and `Access review: pass at <commit>, <bot> (<link>)` goes in the
-  description. It has 30 minutes from the ask. Then the builder asks the CTO, who
-  decides in the same run and is the one named. The bot looks again only when an
-  access file changes after its review. The list doesn't hold every file that
-  touches access. The CTO owns it, and a file that moves keeps its place on it. A pull request can't take a file off for itself.
+- **Access changes use the same line.** The check ignores old `Access review:`
+  lines on open pull requests. They cannot substitute for a current self-review.
 - **No line needed:** a change to pictures, notes under `docs/`, and `README`,
   `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
   instructions that something runs; and a `Reverts #N` that is exactly the
@@ -483,7 +476,7 @@ Record the tier, evidence and actual rounds on the reviewed commit.
   also drop lines #N added that git left behind. Undoing a revert needs one, and
   no label skips the review.
 - **For three days after the check reaches main,** a pull request opened before
-  it needs neither line. It should have the approval the old rule asked for, which
+  it needs no line. It should have the approval the old rule asked for, which
   the check doesn't read. One that passed Merge check in that time can still
   merge later, until something runs the check again.
 - **A change that main reverted after its review** needs a new review before it
@@ -501,18 +494,17 @@ Record the tier, evidence and actual rounds on the reviewed commit.
 **Why.** Of 534 pull requests merged from Dec 24 to 27, 29% fixed something an
 earlier one broke or missed, and reviewed ones needed a later fix about as often
 as the rest. In a small test, fresh reviewers with the guide found most of the
-faults that bots had stopped merges for, in about three minutes each. They were
-weakest on access, where they found 3 of 6, so that is where the second bot
-stays. If follow-up fixes rise instead of falling, bring it back everywhere.
+faults that bots had stopped merges for, in about three minutes each. They found
+3 of 6 access faults, so the sensitive tier still dedicates one reviewer
+to access and privacy.
 
-`scripts/pr-self-review.test.mjs` fails when a pull request with no line, or with
-code changed after its review, passes, and when a listed access file is gone.
+`scripts/pr-self-review.test.mjs` fails if a current self-review alone
+cannot pass on access files or if a missing or stale review passes.
 
 ## The last approval marks it ready
 
-Since 2026-12-27 only access files need a second bot (section above), so for most pull
-requests the author does this step. It still holds where a person or a code
-owner has to say yes.
+The author marks the pull request ready unless a person or a code owner
+has to approve it first.
 
 Approved pull requests sat green in draft because nobody owned the last step:
 on 2026-12-24 two had waited over two hours, and finished drafts were 15% of
