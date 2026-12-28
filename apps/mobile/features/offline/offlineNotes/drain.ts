@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { isEmpty, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
+import { isEmpty, localPathOf, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
+import { linkedSending } from "../linkedCreate";
 import { drainOutbox, type DrainDeps, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
 import { reconcile } from "./reconcile";
@@ -29,6 +30,7 @@ export interface DrainInputs {
   writeRef: { readonly current: (write: PendingWrite) => Promise<WriteOutcome> };
   shouldWriteRef: { readonly current: ((write: PendingWrite) => boolean) | undefined };
   opRef: { readonly current: ((op: PendingOp) => Promise<OpOutcome>) | undefined };
+  readRef?: { readonly current: DrainDeps["read"] };
   storedRef: { readonly current: DrainDeps["stored"] };
   /** A new note took another name: its draft and the open editor follow it. */
   onMoved: (from: string, to: string) => void;
@@ -62,6 +64,7 @@ export function drainLiveQueue({
   writeRef,
   shouldWriteRef,
   opRef,
+  readRef,
   storedRef,
   onMoved,
   onWrittenRef,
@@ -92,7 +95,9 @@ export function drainLiveQueue({
     write: (write) => writeRef.current(write),
     // A create is never another protocol's: a path it holds is the note already stored there.
     shouldWrite: (write) =>
-      write.baseEtag === null || (!collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true)),
+      !linkedSending.has(write.pressedAt) &&
+      (write.baseEtag === null || (!collaborationOwnedRef.current.has(write.path) && (shouldWriteRef.current?.(write) ?? true))),
+    ...(readRef?.current === undefined ? {} : { read: readRef.current }),
     ...(storedRef.current === undefined ? {} : { stored: storedRef.current }),
     ...(send === undefined ? {} : { op: (op: PendingOp) => send(op) }),
     now: () => Date.now(),

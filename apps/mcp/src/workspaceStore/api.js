@@ -307,6 +307,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Up to fifty of those reads, by path, in one call (`collabRead.js` `serveCollabReadMany`).
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
+      // A link's new note, once however often it is sent (`workspaceStore/linkedCreate.js`).
+      createLinked: async (fields) => await ask("ws.createLinked", fields),
     },
     // A moved note's links, followed by the control plane's repair (`workspaceStore/moveLogCalls.js`).
     links: {
