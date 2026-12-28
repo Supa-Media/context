@@ -14,7 +14,7 @@
 import type { Colors } from "../../../design/theme";
 import { areasType, darkColors, darkShadows, pointerType, radii } from "../../../design/tokens";
 
-export type PinPalette = Pick<Colors, "accent" | "accentDim" | "surface" | "surface2" | "text" | "text2" | "muted" | "line" | "warn" | "warnText" | "warnWash" | "rowSelected" | "scrim" | "chipFill"> &
+export type PinPalette = Pick<Colors, "accent" | "accentDim" | "surface" | "surface2" | "text" | "text2" | "muted" | "line" | "warn" | "warnText" | "warnWash" | "rowSelected" | "scrim" | "chipFill" | "primaryFill" | "primaryLabel"> &
   Partial<Pick<Colors, "pageSurface" | "lineStrong">>;
 
 /** What a phone, and a letterboxed desktop, sit on full screen: the dark palette's well, whatever the app's theme. */
@@ -46,7 +46,7 @@ ${font ? `.cm-lp-mock-head, .cm-lp-mock-run-bar, .cm-lp-mock-stopped, .cm-lp-moc
 }
 .cm-lp-mock-run {
   flex-shrink: 0; height: 26px; padding: 0 12px; border: 0; border-radius: ${radii.sm}px;
-  background: ${colors.accent}; color: ${colors.surface};
+  background: ${colors.primaryFill}; color: ${colors.primaryLabel};
   ${family} font-size: ${pointerType.meta}px; font-weight: 600; cursor: pointer;
 }
 .cm-lp-mock-run:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 2px; }

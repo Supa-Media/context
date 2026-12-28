@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { EditorState, StateField } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { decorationsFor, markdownLanguage } from "../../features/console/files/livePreview";
+import { decorationsFor, livePreviewStyles, markdownLanguage } from "../../features/console/files/livePreview";
 import { FRAME_PATH } from "../../features/console/files/mockFrame/bridge";
 import { mockHost, type MockHost } from "../../features/console/files/mockFrame/host";
 import { forgetDeviceChoices } from "../../features/console/files/mockFrame/stage";
@@ -74,6 +74,19 @@ describe("a mock that is not from email", () => {
       run(block)!.click();
       expectRunning(block);
     }
+  });
+
+  test("the header's state is a drawn icon and plain words, never a coloured dot", () => {
+    const block = mount();
+    const state = block.querySelector<HTMLElement>(".cm-lp-mock-state")!;
+    expect(state.textContent).toBe("Still");
+    expect(state.dataset.state).toBe("still");
+    expect(state.querySelector(".cm-lp-mock-state-mark svg")).not.toBeNull();
+    run(block)!.click();
+    expect(state.textContent).toBe("Live");
+    expect(state.dataset.state).toBe("live");
+    expect(state.querySelector(".cm-lp-mock-state-mark svg")).not.toBeNull();
+    expect(livePreviewStyles).not.toContain(".cm-lp-mock-state::before");
   });
 
   test("nothing but Run starts it: not a click on the page, the device switch, Full screen, or time", () => {

@@ -79,6 +79,12 @@ export const RUN_BLANK = "It may look blank until you run it.";
 /** The Run bar's height, for the editor's first guess at the block's. */
 const RUN_BAR = 40;
 
+/** The drawn state marks (UI guide, section 7): a small icon and plain words, never a coloured dot. */
+const STATE_MARK = {
+  still: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  live: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
+} as const;
+
 /** A `plain` mock's light ground (the summaries' charts were drawn on white); the page may override it. */
 const PAGE_GROUND = "<style>html{color-scheme:light;background:white}</style>";
 
@@ -156,8 +162,17 @@ export class MockFrameWidget extends WidgetType {
     const box = element("div", "cm-lp-mock");
     const head = element("div", "cm-lp-mock-head");
     head.append(element("span", "cm-lp-mock-name", this.name));
-    const state = element("span", "cm-lp-mock-state", "Still");
-    state.dataset.state = "still";
+    const state = element("span", "cm-lp-mock-state");
+    const stateMark = element("span", "cm-lp-mock-state-mark");
+    stateMark.setAttribute("aria-hidden", "true");
+    const stateWord = element("span", "cm-lp-mock-state-word");
+    state.append(stateMark, stateWord);
+    const setState = (next: "still" | "live"): void => {
+      state.dataset.state = next;
+      stateWord.textContent = next === "still" ? "Still" : "Live";
+      stateMark.innerHTML = STATE_MARK[next];
+    };
+    setState("still");
     head.append(state);
     const bar = element("div", "cm-lp-mock-run-bar");
     const press = element("button", "cm-lp-mock-run", "Run");
@@ -239,8 +254,7 @@ export class MockFrameWidget extends WidgetType {
     };
     const rest = (html: string): void => {
       layer?.setPage(pageHash(html));
-      state.textContent = "Still";
-      state.dataset.state = "still";
+      setState("still");
       const still = element("iframe", "cm-lp-mock-frame cm-lp-mock-still");
       // Allows nothing, scripts included, and takes no click or focus: a picture of the page.
       still.setAttribute("sandbox", "");
@@ -278,8 +292,7 @@ export class MockFrameWidget extends WidgetType {
       cleanup?.();
       cleanup = null;
       body.replaceChildren();
-      state.textContent = "Still";
-      state.dataset.state = "still";
+      setState("still");
       // The frame's place, held at its height, with a centred card on it (artboard-mocks, "Hung").
       const layer = element("div", "cm-lp-mock-stopped");
       const card = element("div", "cm-lp-mock-stopped-card");
@@ -301,8 +314,7 @@ export class MockFrameWidget extends WidgetType {
     let stopTheme: (() => void) | null = null;
     const run = (html: string): void => {
       body.replaceChildren();
-      state.textContent = "Live";
-      state.dataset.state = "live";
+      setState("live");
       const id = newMockId();
       const frame = element("iframe", "cm-lp-mock-frame");
       // The security model, set in the plainest way there is (see the file's header).
