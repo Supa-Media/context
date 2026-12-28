@@ -86,11 +86,9 @@ export function drawnSheet(text) {
   // Only expose a failure count. Never retain the check receipt.
   if (head.includes("check_run")) columns.push(["check_failures", head.indexOf("check_run")]);
   const rows = records.slice(1).filter(({ cells }) => cells.some(value => value.trim()));
-  // Projection must never make a nonempty, invalid row disappear.
-  for (const key of ["id", "step"]) {
-    const at = head.indexOf(key);
-    if (at >= 0 && rows.some(({ cells }) => !cells[at]?.trim())) return "";
-  }
+  // Keep nameless steps for the List. Diagnosis rejects those steps itself.
+  // A row containing only discarded cells would silently disappear, however.
+  if (rows.some(({ cells }) => !columns.some(([, at]) => cells[at]?.trim()))) return "";
   const lines = rows.map(({ cells }) => columns.map(([name, at]) => {
     const value = String(cells[at] ?? "").trim();
     return name === "check_failures" ? (/\bfails (\d{1,4})\b/.exec(value)?.[1] ?? "0") : cellOf(value);

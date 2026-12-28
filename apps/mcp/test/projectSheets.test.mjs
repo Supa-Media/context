@@ -382,3 +382,11 @@ test("projection distinguishes empty lines from invalid rows with hidden content
   assert.equal(drawnSheet("id,step,state,link,prompt\na,Test,done,https://example.org,\n,,,,missing"), "");
   assert.equal(drawnSheet("id,step,state,check_run\n,,,\na,Test,waiting,"),"id,step,state,check_failures\na,Test,waiting,0\n");
 });
+
+test("nameless rows remain visible to the List without authorizing completion", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,link\r\na,Build,done,https://example.org\r\n\r\n,Review,waiting,\r\n";
+  const projection = drawnSheet(raw);
+  assert.match(projection, /,Review,waiting,/);
+  assert.equal(diagnoseProject({status: "finished"}, projection).state, "unavailable");
+});
