@@ -6,10 +6,12 @@
  *
  * `HELPER_WORKTREE_BASE` is set by the runner to `~/work`; when it is absent (unit tests, older payloads) worktrees
  * are off. `HELPER_WORKTREES=0` is the rollback switch. Only a helper whose tasks include a code step or a free-form
- * task gets one; mail, docs, reviews and ask-only helpers keep the shared working directory. A worktree lives at
- * `<base>/wt-<group>/<repo>`; a single-repo helper starts inside its worktree, a multi-repo helper at the `wt-<group>`
- * root holding one folder per repository. Disk is capped per helper (`HELPER_WORKTREE_MAX_MIB`, default 2048), and a
- * setup failure or over-cap worktree fails the helper cleanly with reason `worktree`.
+ * task gets one; mail, docs, reviews and ask-only helpers keep the shared working directory. Worktree roots live in
+ * `<base>/.helper-worktrees/wt-<group>`, a directory of their own, so a cloned repository named `wt-*` is never swept
+ * or mistaken for one. A worktree holds `<root>/<repo>`; a single-repo helper starts inside its worktree, a multi-repo
+ * helper at the `wt-<group>` root. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default
+ * 2048), and a setup failure or over-cap checkout fails the helper cleanly with reason `worktree`. Roots and files
+ * are group-writable so a helper running as the image's `agy` user (`Antigravity`) can edit them.
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
@@ -19,8 +21,10 @@ import { promisify } from "node:util";
 const execFile = promisify(execFileCallback);
 export const DEFAULT_MAX_MIB = 2048;
 export const MAX_WORKTREE_MIB = 32768;
+export const WORKTREE_DIR = ".helper-worktrees";
 const GIT_TIMEOUT_MS = 30_000;
 const DU_TIMEOUT_MS = 15_000;
+const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
 
 /** The configured cap in MiB: a positive whole number, capped at MAX_WORKTREE_MIB. */
 export function worktreeMaxMiB(env = process.env) {
@@ -42,24 +46,26 @@ export function isCodeHelper(tasks) {
   return tasks.some((task) => task && (task.step === "code" || task.thread === "lifecycle:code" || task.kind === "code" || task.kind === "task"));
 }
 
-/** The git repositories directly under `base`, except worktree roots (`wt-*`). */
+/** The git repositories directly under `base` (checkouts, including one named `wt-*`). */
 export function repositoriesUnder(base, fs = { existsSync, readdirSync }) {
   if (typeof base !== "string" || !fs.existsSync(base)) return [];
   return fs
     .readdirSync(base, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("wt-") && fs.existsSync(join(base, entry.name, ".git")))
+    .filter((entry) => entry.isDirectory() && fs.existsSync(join(base, entry.name, ".git")))
     .map((entry) => entry.name)
     .sort();
 }
 
 /** A git runner that never throws or waits for input: `{ok, stdout, stderr}`. */
 export async function runGit(args, { cwd, env = process.env, timeout = GIT_TIMEOUT_MS } = {}) {
+  const clean = { ...env, GIT_TERMINAL_PROMPT: "0" };
+  for (const key of GIT_ENV_KEYS) delete clean[key];
   try {
     const { stdout } = await execFile("git", args, {
       cwd,
       timeout,
       maxBuffer: 4 * 1024 * 1024,
-      env: { ...env, GIT_TERMINAL_PROMPT: "0" },
+      env: clean,
     });
     return { ok: true, stdout: String(stdout), stderr: "" };
   } catch (error) {
@@ -78,6 +84,16 @@ export async function directoryKiB(path, timeout = DU_TIMEOUT_MS) {
   }
 }
 
+/** Make a worktree root and everything under it group-writable (Antigravity helpers run as `agy`, in group `bot`). */
+export async function groupWritable(path) {
+  try {
+    await execFile("chmod", ["-R", "g+rwX", path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Remove one worktree root: each repo's worktree registration first, then the directory, then prune. Best effort. */
 export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs = { rmSync } }) {
   if (typeof root !== "string" || root === "") return;
@@ -85,23 +101,28 @@ export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs =
     const repoPath = join(base, repo);
     const target = join(root, repo);
     await run(["worktree", "remove", "--force", target], { cwd: repoPath });
-    await run(["worktree", "prune"], { cwd: repoPath });
   }
   try {
     fs.rmSync(root, { recursive: true, force: true });
   } catch {
     // The sweep is best effort; a failed removal is retried at the next run.
   }
+  // Prune after the directory is gone, so a failed `worktree remove` cannot leave a registration that poisons the path.
+  for (const repo of repos) {
+    await run(["worktree", "prune"], { cwd: join(base, repo) });
+  }
 }
 
 /** Remove leftover worktree roots from an earlier run (a crash or a kept workspace). Best effort. */
 export async function sweepStaleWorktrees({ base, env = process.env, run = runGit, fs = { existsSync, readdirSync, rmSync } } = {}) {
-  if (typeof base !== "string" || !fs.existsSync(base)) return 0;
+  if (typeof base !== "string") return 0;
+  const container = join(base, WORKTREE_DIR);
+  if (!fs.existsSync(container)) return 0;
   const repos = repositoriesUnder(base, fs);
   let swept = 0;
-  for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !entry.name.startsWith("wt-")) continue;
-    await removeWorktreeRoot({ root: join(base, entry.name), repos, base, run, fs });
+  for (const entry of fs.readdirSync(container, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^wt-\d+$/.test(entry.name)) continue;
+    await removeWorktreeRoot({ root: join(container, entry.name), repos, base, run, fs });
     swept += 1;
   }
   return swept;
@@ -111,34 +132,47 @@ export async function sweepStaleWorktrees({ base, env = process.env, run = runGi
  * Create a helper's worktrees. Returns `{ root, cwd, repos, cleanup }` or `{ error }`; disabled/non-code helpers get
  * `{ root: null, cwd: undefined, repos: [], cleanup: async () => {} }`.
  */
-export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = { mkdirSync, existsSync, readdirSync, rmSync } } = {}) {
+export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = { mkdirSync, existsSync, readdirSync, rmSync }, makeWritable = groupWritable } = {}) {
   const none = { root: null, cwd: undefined, repos: [], cleanup: async () => {} };
-  if (!worktreesEnabled({ ...env, HELPER_WORKTREE_BASE: base ?? env.HELPER_WORKTREE_BASE })) return none;
+  const baseDir = typeof base === "string" ? base : env.HELPER_WORKTREE_BASE;
+  if (!worktreesEnabled({ ...env, HELPER_WORKTREE_BASE: baseDir })) return none;
   if (!isCodeHelper(tasks)) return none;
   if (!Number.isSafeInteger(group) || group < 0) return { error: "worktree-group" };
-  const repos = repositoriesUnder(base, fs);
-  if (repos.length === 0) return none;
-  const root = join(base, `wt-${group}`);
-  // A stale directory from an earlier crash is cleared before adding this one.
-  if (fs.existsSync(root)) await removeWorktreeRoot({ root, repos, base, run, fs });
+  const repos = repositoriesUnder(baseDir, fs);
+  if (repos.length === 0) {
+    // Repositories were configured but none is on disk yet: never fall back to the shared checkout.
+    return typeof env.REPOS === "string" && env.REPOS.trim() !== "" ? { error: "worktree-setup" } : none;
+  }
+  const container = join(baseDir, WORKTREE_DIR);
+  const root = join(container, `wt-${group}`);
   try {
-    fs.mkdirSync(root, { recursive: true });
+    fs.mkdirSync(container, { recursive: true, mode: 0o2775 });
+    fs.chmodSync?.(container, 0o2775);
+    // A stale directory from an earlier crash is cleared before adding this one.
+    if (fs.existsSync(root)) await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
+    // A registration whose directory vanished must not poison `worktree add` at the same path.
+    for (const repo of repos) await run(["worktree", "prune"], { cwd: join(baseDir, repo), env });
+    fs.mkdirSync(root, { recursive: true, mode: 0o2775 });
+    fs.chmodSync?.(root, 0o2775);
+    await makeWritable(root);
   } catch {
     return { error: "worktree-setup" };
   }
   const created = [];
   const cleanup = async () => {
-    await removeWorktreeRoot({ root, repos: created, base, run, fs });
+    // All repos are pruned, including one whose add failed and may have left a registration behind.
+    await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
   };
   for (const repo of repos) {
     const target = join(root, repo);
-    const added = await run(["worktree", "add", "--detach", target, "HEAD"], { cwd: join(base, repo), env });
+    const added = await run(["worktree", "add", "--detach", target, "HEAD"], { cwd: join(baseDir, repo), env });
     if (!added.ok) {
       await cleanup();
       return { error: "worktree-setup" };
     }
     created.push(repo);
   }
+  await makeWritable(root);
   const kib = await du(root);
   if (kib === null) {
     await cleanup();

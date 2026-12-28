@@ -2,7 +2,7 @@
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
-import { createHelperWorktrees, sweepStaleWorktrees, worktreesEnabled } from "./worktrees.mjs";
+import { createHelperWorktrees, isCodeHelper, sweepStaleWorktrees, worktreesEnabled } from "./worktrees.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -392,6 +392,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           publish(file, { status: "stale" });
           continue;
         }
+        // PREPARE finishes cloning/pulling the repositories before it writes `repos-ready`; a code helper waits for
+        // that marker so its worktree is made from a finished checkout (bounded by the pool deadline / stopping).
+        if (isCodeHelper(tasks) && worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready"))) continue;
         const size = tasks[0]?.size;
         const model = helperModel(size);
         // How many helpers each model started, so a run shows its routing (`progress.js`).
@@ -415,7 +418,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
           try {
             space = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks, env: process.env });
-            if (space.error) return { status: "failed", reason: "worktree" };
+            if (space.error) return { status: "failed", reason: "worktree", detail: space.error };
             const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
               ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
               : "") + (space.root

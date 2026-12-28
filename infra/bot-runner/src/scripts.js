@@ -92,6 +92,17 @@ export function helperClassesOf(worker, run) {
   return run?.helperClasses === false ? "0" : "1";
 }
 
+/**
+ * SUPA-501's checkout cap: the runner Worker's HELPER_WORKTREE_MAX_MIB when it is a positive whole number of MiB, or
+ * undefined for the box's own default (2048). A value from an environment's variables never reaches the box
+ * (`botEnvironment.cjs` reserves the HELPER_WORKTREE* keys).
+ */
+export function helperWorktreeMaxMiBOf(worker) {
+  const raw = String(worker?.HELPER_WORKTREE_MAX_MIB ?? "").trim();
+  if (!/^[1-9][0-9]{0,5}$/.test(raw)) return undefined;
+  return String(Math.min(Number(raw), 32768));
+}
+
 const INBOX = `${RUN_DIR}/inbox`;
 /** The longest an environment's setup script runs before the bot starts anyway. */
 export const SETUP_SECONDS = 600;
@@ -184,6 +195,8 @@ export const PREPARE = [
   `    timeout ${CLONE_SECONDS} git clone --depth 1 --quiet "https://github.com/$repo.git" "$dir" >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
   "  fi",
   'done <<< "${REPOS:-}"',
+  // Code helpers wait for this marker before they get a worktree (`helperPool.mjs`); setup runs after the clones.
+  `: > ${RUN_DIR}/repos-ready`,
   'if [ -n "${SETUP:-}" ]; then',
   `  printf '%s\\n' "\${SETUP:-}" > ${RUN_DIR}/setup.sh`,
   `  (cd "$HOME/work" && timeout --kill-after=10 ${SETUP_SECONDS} bash ${RUN_DIR}/setup.sh < /dev/null >> ${RUN_DIR}/setup.log 2>&1)`,
@@ -243,6 +256,7 @@ export function runEnvOf(run, extra, worker) {
     // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
     HELPER_WORKTREES: restartRetryOf(worker?.HELPER_WORKTREES),
     HELPER_WORKTREE_BASE: `${HOME}/work`,
+    ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
     // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".

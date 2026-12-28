@@ -2,18 +2,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  WORKTREE_DIR,
   createHelperWorktrees,
   isCodeHelper,
   repositoriesUnder,
+  runGit,
   sweepStaleWorktrees,
   worktreeMaxMiB,
   worktreesEnabled,
 } from "../src/worktrees.mjs";
+import { helperWorktreeMaxMiBOf, runEnvOf } from "../src/scripts.js";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
 
@@ -36,6 +39,18 @@ function sandbox(t) {
   mkdirSync(work);
   return { base, work };
 }
+
+function copyPool(work) {
+  const src = fileURLToPath(new URL("../src/", import.meta.url));
+  const lib = join(work, "lib");
+  mkdirSync(lib);
+  for (const file of ["helperPool.mjs", "worktrees.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "codexUsage.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "budget.mjs"])
+    writeFileSync(join(lib, file), readFileSync(join(src, file)));
+  writeFileSync(join(lib, "context-work.mjs"), readFileSync(join(src, "work.mjs")));
+  return lib;
+}
+
+const ENV_KEYS = ["HELPER_WORKTREE_BASE", "HELPER_WORKTREES", "HELPER_WORKTREE_MAX_MIB", "AGENTS", "POOL_DEADLINE_MS", "HELPER_IDLE_TIMEOUT_SECONDS", "REPOS"];
 
 test("worktrees are opt-in by a base directory, and the rollback switch turns them off", () => {
   assert.equal(worktreesEnabled({}), false);
@@ -61,10 +76,14 @@ test("a code helper gets its own checkout without touching the shared repository
   const { work } = sandbox(t);
   const repo = repoAt(work, "context");
   const space = await createHelperWorktrees({ base: work, group: 7, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
-  assert.equal(space.root, join(work, "wt-7"));
-  assert.equal(space.cwd, join(work, "wt-7", "context"));
+  assert.equal(space.root, join(work, WORKTREE_DIR, "wt-7"));
+  assert.equal(space.cwd, join(work, WORKTREE_DIR, "wt-7", "context"));
   assert.deepEqual(space.repos, ["context"]);
   assert.equal(readFileSync(join(space.cwd, "README.md"), "utf8"), "# context\n");
+  // The root and files are group-writable so an Antigravity helper (user agy, group bot) can edit them.
+  assert.ok((statSync(space.root).mode & 0o020) !== 0, "worktree root is group-writable");
+  assert.ok((statSync(space.cwd).mode & 0o020) !== 0, "worktree folder is group-writable");
+  assert.ok((statSync(join(space.cwd, "README.md")).mode & 0o020) !== 0, "worktree file is group-writable");
   // Editing inside the worktree leaves the shared checkout alone.
   writeFileSync(join(space.cwd, "README.md"), "changed in helper\n");
   assert.equal(readFileSync(join(repo, "README.md"), "utf8"), "# context\n");
@@ -81,7 +100,7 @@ test("a helper with two repositories gets one worktree under the root and starts
   repoAt(work, "tex");
   const space = await createHelperWorktrees({ base: work, group: 8, tasks: [{ kind: "task" }], env: { HELPER_WORKTREE_BASE: work } });
   assert.deepEqual(space.repos, ["context", "tex"]);
-  assert.equal(space.cwd, join(work, "wt-8"));
+  assert.equal(space.cwd, join(work, WORKTREE_DIR, "wt-8"));
   assert.equal(existsSync(join(space.cwd, "context", "README.md")), true);
   assert.equal(existsSync(join(space.cwd, "tex", "README.md")), true);
   await space.cleanup();
@@ -93,10 +112,10 @@ test("non-code helpers and disabled worktrees get no checkout", async (t) => {
   repoAt(work, "context");
   const mail = await createHelperWorktrees({ base: work, group: 1, tasks: [{ kind: "mail" }], env: { HELPER_WORKTREE_BASE: work } });
   assert.equal(mail.root, null);
-  assert.equal(existsSync(join(work, "wt-1")), false);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false);
   const off = await createHelperWorktrees({ base: work, group: 2, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "0" } });
   assert.equal(off.root, null);
-  assert.equal(existsSync(join(work, "wt-2")), false);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-2")), false);
 });
 
 test("a code helper with no repositories has no worktree and does not fail", async (t) => {
@@ -104,6 +123,14 @@ test("a code helper with no repositories has no worktree and does not fail", asy
   const space = await createHelperWorktrees({ base: work, group: 3, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
   assert.equal(space.root, null);
   assert.equal(space.error, undefined);
+});
+
+test("a configured repository that is not on disk fails setup instead of falling back to the shared checkout", async (t) => {
+  const { work } = sandbox(t);
+  const space = await createHelperWorktrees({
+    base: work, group: 3, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work, REPOS: "Supa-Media/context" },
+  });
+  assert.equal(space.error, "worktree-setup");
 });
 
 test("a worktree over the disk cap is swept and the helper gets a clean setup error", async (t) => {
@@ -117,7 +144,7 @@ test("a worktree over the disk cap is swept and the helper gets a clean setup er
     base: work, group: 4, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work, HELPER_WORKTREE_MAX_MIB: "1" },
   });
   assert.equal(space.error, "worktree-disk-limit");
-  assert.equal(existsSync(join(work, "wt-4")), false);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-4")), false);
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-4/);
 });
 
@@ -132,8 +159,31 @@ test("a failed git worktree add cleans up what it made and returns a setup error
   };
   const space = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, run });
   assert.equal(space.error, "worktree-setup");
-  assert.equal(existsSync(join(work, "wt-5")), false);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-5")), false);
   assert.ok(calls.includes("worktree"));
+});
+
+test("when a later repository fails to add, the earlier worktree and registrations are removed and the group can retry", async (t) => {
+  const { work } = sandbox(t);
+  const first = repoAt(work, "first");
+  const second = repoAt(work, "second");
+  let adds = 0;
+  const run = async (args, opts) => {
+    if (args[0] === "worktree" && args[1] === "add") {
+      adds += 1;
+      if (adds === 2) return { ok: false, stdout: "", stderr: "boom" };
+    }
+    return runGit(args, opts);
+  };
+  const space = await createHelperWorktrees({ base: work, group: 6, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, run });
+  assert.equal(space.error, "worktree-setup");
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-6")), false);
+  assert.doesNotMatch(git(first, "worktree", "list"), /wt-6/);
+  assert.doesNotMatch(git(second, "worktree", "list"), /wt-6/);
+  const retried = await createHelperWorktrees({ base: work, group: 6, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
+  assert.equal(retried.error, undefined);
+  assert.deepEqual(retried.repos, ["first", "second"]);
+  await retried.cleanup();
 });
 
 test("an invalid group number never becomes a path", async (t) => {
@@ -143,6 +193,22 @@ test("an invalid group number never becomes a path", async (t) => {
   assert.equal(space.error, "worktree-group");
 });
 
+test("a repository named wt-* is still a repository and is never swept", async (t) => {
+  const { work } = sandbox(t);
+  const repo = repoAt(work, "wt-tools");
+  mkdirSync(join(work, WORKTREE_DIR), { recursive: true });
+  mkdirSync(join(work, WORKTREE_DIR, "wt-other"));
+  const space = await createHelperWorktrees({ base: work, group: 12, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
+  assert.deepEqual(space.repos, ["wt-tools"]);
+  assert.equal(space.root, join(work, WORKTREE_DIR, "wt-12"));
+  await space.cleanup();
+  const swept = await sweepStaleWorktrees({ base: work });
+  assert.equal(swept, 0);
+  assert.equal(existsSync(repo), true);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-other")), true);
+  assert.deepEqual(repositoriesUnder(work), ["wt-tools"]);
+});
+
 test("leftover helper worktrees from a crash are swept, leaving other folders alone", async (t) => {
   const { work } = sandbox(t);
   const repo = repoAt(work, "context");
@@ -150,15 +216,17 @@ test("leftover helper worktrees from a crash are swept, leaving other folders al
   assert.equal(existsSync(stale.root), true);
   // Simulate a crash: do not call cleanup, just leave the worktree root in place.
   mkdirSync(join(work, "keep-me"));
+  mkdirSync(join(work, WORKTREE_DIR, "keep-me-too"));
   const swept = await sweepStaleWorktrees({ base: work });
   assert.equal(swept, 1);
   assert.equal(existsSync(stale.root), false);
   assert.equal(existsSync(join(work, "keep-me")), true);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "keep-me-too")), true);
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-9/);
   assert.deepEqual(repositoriesUnder(work), ["context"]);
 });
 
-test("the helper pool starts a code helper in its worktree, passes HELPER_WORKTREE, and sweeps it after", async (t) => {
+test("the helper pool waits for repos-ready, sweeps stale roots at start, starts a code helper in its worktree, and sweeps it after", async (t) => {
   const { work } = sandbox(t);
   const repo = repoAt(work, "context");
   const runDir = join(work, "run");
@@ -169,27 +237,67 @@ test("the helper pool starts a code helper in its worktree, passes HELPER_WORKTR
     fs.readFileSync(0, "utf8");
     fs.writeFileSync(${JSON.stringify(report)}, JSON.stringify({ cwd: process.cwd(), wt: process.env.HELPER_WORKTREE }));
     console.log(JSON.stringify({ type: "result", result: "done" }));`);
-  const keys = ["HELPER_WORKTREE_BASE", "HELPER_WORKTREES", "HELPER_WORKTREE_MAX_MIB", "AGENTS", "POOL_DEADLINE_MS"];
-  const kept = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
   t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
   Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }) });
   delete process.env.POOL_DEADLINE_MS;
-  const src = fileURLToPath(new URL("../src/", import.meta.url));
-  const lib = join(work, "lib");
-  mkdirSync(lib);
-  for (const file of ["helperPool.mjs", "worktrees.mjs", "managedHelperNote.mjs", "helperMessages.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "codexUsage.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs", "personFirst.mjs", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "budget.mjs"])
-    writeFileSync(join(lib, file), readFileSync(join(src, file)));
-  writeFileSync(join(lib, "context-work.mjs"), readFileSync(join(src, "work.mjs")));
+  delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
+  delete process.env.REPOS;
+  const stale = await createHelperWorktrees({ base: work, group: 99, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
+  assert.equal(existsSync(stale.root), true);
+  const lib = copyPool(work);
+  const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
+  let snapshots = 0;
+  const snapshot = () => {
+    snapshots += 1;
+    // The code helper must not start before the runner says repositories are ready.
+    if (snapshots === 2) writeFileSync(join(runDir, "repos-ready"), "");
+    if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md" }]]]);
+  };
+  await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
+  assert.ok(snapshots >= 2, "the helper waited for repos-ready");
+  const seen = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(seen.cwd, join(realpathSync(work), WORKTREE_DIR, "wt-1", "context"));
+  assert.equal(seen.wt, join(work, WORKTREE_DIR, "wt-1"));
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "worktree swept when the helper ends");
+  assert.equal(existsSync(stale.root), false, "stale worktree swept when the pool starts");
+  assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1|wt-99/);
+  assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
+});
+
+test("a code helper stopped by the idle timeout has its worktree swept", async (t) => {
+  const { work } = sandbox(t);
+  const repo = repoAt(work, "context");
+  const runDir = join(work, "run");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "repos-ready"), "");
+  const script = join(runDir, "idle.cjs");
+  writeFileSync(script, `require("node:fs").readFileSync(0, "utf8"); setInterval(() => {}, 1000);`);
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", HELPER_IDLE_TIMEOUT_SECONDS: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }) });
+  delete process.env.POOL_DEADLINE_MS;
+  delete process.env.REPOS;
+  const lib = copyPool(work);
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
   const snapshot = () => {
     if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
     return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md" }]]]);
   };
   await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
-  const seen = JSON.parse(readFileSync(report, "utf8"));
-  assert.equal(seen.cwd, join(realpathSync(work), "wt-1", "context"));
-  assert.equal(seen.wt, join(work, "wt-1"));
-  assert.equal(existsSync(join(work, "wt-1")), false, "worktree swept when the helper ends");
+  const result = JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8"));
+  assert.equal(result.status, "failed");
+  assert.equal(result.reason, "killed-idle");
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "worktree swept after the timeout");
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1/);
-  assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
+});
+
+test("the runner forwards a validated worktree cap, and environment notes cannot set HELPER_WORKTREE* or GIT_*", () => {
+  assert.equal(helperWorktreeMaxMiBOf({}), undefined);
+  assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "bad" }), undefined);
+  assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "512" }), "512");
+  assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "999999" }), "32768");
+  assert.equal(runEnvOf({}, {}, {}).HELPER_WORKTREE_MAX_MIB, undefined);
+  assert.equal(runEnvOf({}, {}, { HELPER_WORKTREE_MAX_MIB: "512" }).HELPER_WORKTREE_MAX_MIB, "512");
 });

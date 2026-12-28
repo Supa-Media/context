@@ -581,7 +581,7 @@ running together, not several helpers editing code, so the limit moved to the co
   (orchestrator and six helpers, about 154 each) are 1075, one heavy command 1408, leaving 1613; keep 1024 free for the
   page cache and the kernel, and give each code step not holding the lock 256 for what it runs outside it (git, a
   single test file, a script): 589 / 256 is 2, plus the holder is 3. `INBOX_BUILD_LIMIT` (1 to 6) still overrides it.
-- **Own worktrees.** Each code helper starts in its own `git worktree` under `$HELPER_WORKTREE`, created and swept by the runner (`worktrees.mjs`; SUPA-501), never a checkout another helper may use. The rollback switch is the runner Worker's `HELPER_WORKTREES`, on by default; a setup failure fails only that helper with reason `worktree`.
+- **Own worktrees.** Each code helper starts in its own `git worktree` under `$HELPER_WORKTREE` (`~/work/.helper-worktrees/wt-<group>`, group-writable for Antigravity), created and swept by the runner (`worktrees.mjs`; SUPA-501), never a checkout another helper may use. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048). The rollback switch is the runner Worker's `HELPER_WORKTREES`, on by default; a setup failure fails only that helper with reason `worktree`.
 
 Off switch: the runner Worker's `HEAVY_LOCK` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, the wrappers pass every command straight through and the code-step cap is 1 again. Reversing it:

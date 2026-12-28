@@ -83,7 +83,7 @@ RUN printf '%s\n' \
   && chown root:root /usr/local/bin/agy-run \
   && printf '%s\n' \
       'Defaults!/usr/local/bin/agy-run env_reset' \
-      'Defaults!/usr/local/bin/agy-run env_keep += "MODEL SSL_CERT_FILE GRPC_DEFAULT_SSL_ROOTS_FILE_PATH HTTPS_PROXY HTTP_PROXY NO_PROXY INBOX_BOT INBOX_HELPER_LIMIT SLOW_INBOX_READ NODE_EXTRA_CA_CERTS"' \
+      'Defaults!/usr/local/bin/agy-run env_keep += "MODEL SSL_CERT_FILE GRPC_DEFAULT_SSL_ROOTS_FILE_PATH HTTPS_PROXY HTTP_PROXY NO_PROXY INBOX_BOT INBOX_HELPER_LIMIT SLOW_INBOX_READ NODE_EXTRA_CA_CERTS HELPER_WORKTREE"' \
       'bot ALL=(agy) NOPASSWD: /usr/local/bin/agy-run' \
       > /etc/sudoers.d/agy-run \
   && chmod 0440 /etc/sudoers.d/agy-run \

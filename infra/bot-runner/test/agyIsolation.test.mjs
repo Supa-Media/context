@@ -27,7 +27,9 @@ test("Dockerfile isolates Antigravity under locked-down agy user and sudoers wra
   // Wrapper refuses arbitrary env vars like PROFILE_KEY, PROFILE_DATA, or PATH.
   const keepLine = df.match(/env_keep \+= "([^"]+)"/)?.[1] ?? "";
   assert.ok(keepLine.includes("MODEL"));
+  assert.ok(keepLine.includes("HELPER_WORKTREE"), "Antigravity helpers keep the runner's worktree path through sudo");
   assert.doesNotMatch(keepLine, /PROFILE_KEY|PROFILE_DATA|CONTEXT_TOKEN|CLAUDE_CODE/);
+  assert.ok(read("src/agy-headless.mjs").includes('"HELPER_WORKTREE"'), "agy-headless forwards HELPER_WORKTREE into agy");
 });
 
 test("agy-box keeps AGY_HOME and AGY_LOGIN_DIR separate and runs every exec as AGY_USER", () => {

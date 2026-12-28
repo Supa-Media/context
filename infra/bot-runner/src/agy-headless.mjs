@@ -69,6 +69,7 @@ export async function headless({
     "INBOX_HELPER_LIMIT",
     "SLOW_INBOX_READ",
     "NODE_EXTRA_CA_CERTS",
+    "HELPER_WORKTREE",
   ]) {
     if (process.env[name]) env[name] = process.env[name];
   }
