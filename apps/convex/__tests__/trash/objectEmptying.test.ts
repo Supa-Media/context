@@ -427,6 +427,37 @@ describe("emptying the trash once Convex's copy has stopped", () => {
     expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
   });
 
+  test.each(["new", "pending", "legacy"] as const)("a restored note survives resuming the copy with a %s erase record", async (kind) => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const files = await filesUnder(f, folder);
+    seedBytes(f, files);
+    await putOnObject(f.t, f.ws);
+    if (kind === "pending") await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    if (kind === "legacy") {
+      await f.t.run(async (ctx) => ctx.db.insert("trashErasures", {
+        workspaceId: f.ws, folder, path: folder, keys: files.map((file) => file.storageKey!),
+        histories: [], claimedAt: Date.now(), attempts: 0, objectPending: true,
+      }));
+    }
+    await stopTreeCopy(f.t);
+    // The object restored one file while copying was off. Resuming does not replay that change.
+    const [restored, ...still] = files;
+    expect(still.length).toBeGreaterThan(0);
+    await f.t.run(async (ctx) => {
+      const setting = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", "files.tree-copy-stopped")).unique();
+      await ctx.db.patch(setting!._id, { mode: "off" });
+    });
+    const object = stoppedObject([], { [folder]: [page(still, false)] });
+    await eraseWorkspaceTrash(f.ctx, f.ws, failingOpen, async () => object.client);
+    const [record] = await erasures(f);
+    expect([...record!.keys].sort()).toEqual(still.map((file) => file.storageKey!).sort());
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client);
+    for (const file of still) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
+  });
+
   test("an object behind on a change, one that does not serve the ask, a bad folder or a failed call erases nothing", async () => {
     const f = await keyedFixture();
     const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);

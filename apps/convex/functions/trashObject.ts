@@ -4,7 +4,7 @@
  * (`ws.write.erase`), and this records what the bucket half still deletes. The rows themselves reach Convex through the
  * mirror, never from here (`docs/decisions/storage-and-credentials/background-tree-writers.md`). INTERNAL.
  *
- * The record is written before the object erases (`begin`), with every key the mirror holds under the folder, and is
+ * The record starts with crash-recovery candidates from the mirror, kept apart from the object's erased keys, and is
  * held back from the bucket half (`objectPending`) until the erase is known to have happened: the object answered the
  * folder's last page (`append` with `done`), or a later pass finds the folder gone from the mirror (`settle`). So a run
  * that dies between the object's answer and its own record still leaves the keys to delete, and a run that dies before
@@ -17,7 +17,7 @@
  */
 
 import { v } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
 import { recordAudit } from "./lib/audit";
@@ -59,7 +59,8 @@ export const begin = internalMutation({
       workspaceId,
       folder,
       path: folder,
-      keys,
+      keys: [],
+      mirrorKeys: keys,
       histories: [],
       claimedAt: Date.now(),
       attempts: 0,
@@ -68,14 +69,39 @@ export const begin = internalMutation({
   },
 });
 
+/**
+ * Older pending records mixed the mirror's guesses with the object's receipts. Treat those keys as unconfirmed too.
+ * A missed restore can leave a live note under its old trash path even after copying resumes. Its storage key still
+ * has a row. Only recover a missing receipt after the mirror has actually dropped that key (a lost erase response).
+ * The common case has no unmatched candidates and does no extra reads.
+ */
+async function completedKeys(db: DatabaseReader, row: Doc<"trashErasures">, confirmed: Set<string>, candidates: string[]) {
+  for (const key of candidates) {
+    if (confirmed.has(key)) continue;
+    const held = await db
+      .query("nodes")
+      .withIndex("by_workspace_storageKey", (q) => q.eq("workspaceId", row.workspaceId).eq("storageKey", key))
+      .first();
+    if (held === null) confirmed.add(key);
+  }
+  return [...confirmed];
+}
+
 /** One erased page's keys, added to the record. On the folder's last page (`done`) the record goes to the bucket half. */
 export const append = internalMutation({
   args: { id: v.id("trashErasures"), keys: v.array(v.string()), done: v.boolean(), audit: v.boolean(), files: v.number() },
   returns: v.null(),
   handler: async (ctx, { id, keys, done, audit, files }) => {
     const row = await ctx.db.get(id);
-    if (row === null) return null;
-    await ctx.db.patch(id, { keys: [...new Set([...row.keys, ...keys])], ...(done ? { objectPending: undefined } : {}) });
+    if (row === null || !row.objectPending) return null;
+    const confirmed = new Set(row.mirrorKeys === undefined ? keys : [...row.keys, ...keys]);
+    const candidates = (row.mirrorKeys ?? row.keys).filter((key) => !confirmed.has(key));
+    if (done) {
+      const erased = await completedKeys(ctx.db, row, confirmed, candidates);
+      await ctx.db.patch(id, { keys: erased, mirrorKeys: undefined, objectPending: undefined });
+    } else {
+      await ctx.db.patch(id, { keys: [...confirmed], mirrorKeys: candidates });
+    }
     if (done && audit) {
       await recordAudit(ctx, {
         workspaceId: row.workspaceId,
@@ -104,7 +130,9 @@ export const settle = internalMutation({
       // The object removes a folder's deepest rows first and the folder itself last, so a missing folder row means the
       // erase finished; a row still under it (a folder the mirror never held a row for) says it did not.
       if ((await rowsAfter(ctx.db, workspaceId, row.folder, undefined, 1)).length > 0) continue;
-      await ctx.db.patch(row._id, { objectPending: undefined });
+      const confirmed = new Set<string>(row.mirrorKeys === undefined ? [] : row.keys);
+      const keys = await completedKeys(ctx.db, row, confirmed, row.mirrorKeys ?? row.keys);
+      await ctx.db.patch(row._id, { keys, mirrorKeys: undefined, objectPending: undefined });
       settled += 1;
     }
     return settled;
