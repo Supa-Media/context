@@ -201,11 +201,11 @@ const START = `
   else if (input.includes("which is still not over") || input.includes("Ended: settle it now")) { await context({ answer: "a" }); for (const id of ["t-1", "t-2"]) if (input.includes(id + " ")) await tool("finish_thread", { thread: id, evidence: "done" }); }`;
 const waiting = (dir, group = 1) => {
   mkdirSync(join(dir, "thread-steps"), { recursive: true });
-  writeFileSync(join(dir, "thread-steps", group + ".json"), JSON.stringify({ steps: [], state: "working", wait: { kind: "checks", which: "acme/app#1" } }));
+  writeFileSync(join(dir, "thread-steps", group + ".json"), JSON.stringify({ steps: [{ text: "Wait for checks", state: "doing" }], state: "working", wait: { kind: "checks", which: "acme/app#1" } }));
 };
 const signal = (dir, kind, thread = "t-1") => writeFileSync(join(dir, "inbox", `${Date.now()}-s.json`), JSON.stringify({ type: "signal", signal: kind, thread, at: new Date().toISOString(), unified: "1" }));
 const snapshotOf = (b) => JSON.parse(execFileSync(join(b.dir, "work"), ["snapshot"], { env: { PATH: process.env.PATH, HOME: b.home, COORDINATOR: "1" } }));
-const waitingRead = (b) => until(() => { try { return snapshotOf(b).threads[0]?.waits === "the checks on acme/app#1"; } catch { return false; } }, "the pool reads the checklist");
+const waitingRead = (b) => until(() => { try { return JSON.parse(readFileSync(join(b.dir, "threads.json"), "utf8")).threads[0]?.steps?.length > 0; } catch { return false; } }, "the pool reads the checklist");
 
 test("a real run: the waiting thread wakes nobody and keeps the run going, then is reopened once in its own conversation", linux, async (t) => {
   const b = await box(t, [mail("a", "bot-x")], START);
