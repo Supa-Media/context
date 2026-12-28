@@ -183,9 +183,14 @@ const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.author
 const BATCHED = [...FLAGS, "mcp.orient-batched-reads"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
-// Each note gets a distinct upload time so equal-time ties cannot reorder the two fixtures' answers. The minute can
-// turn between the two answers, so "as of" is left out too.
-const same = (text) => text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
+// The minute can turn between the two answers, so "as of" is left out too. A batched sweep hands its lifecycle sheets
+// over in parallel, so equal-priority lifecycle lines can arrive in either order; compare those lines as a set.
+const same = (text) => {
+  const lines = text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now"));
+  const lifecycle = lines.filter((line) => line.startsWith("- lifecycle step ")).sort();
+  let next = 0;
+  return lines.map((line) => (line.startsWith("- lifecycle step ") ? lifecycle[next++] : line)).join("\n");
+};
 const total = (byOp) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
 
 test("overview reuses the visible person cards when resolving area seats", async (t) => {
