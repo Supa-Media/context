@@ -1,43 +1,24 @@
 /**
- * Setting a feature flag from a staff member's own AI connection (Dev2, 2026-12-25;
- * `docs/decisions/app-and-console/feature-flags.md`, "An AI connection staff allowed can set a flag").
- *
- * A connected AI also reads mail and web pages, so words it reads can try to make it change a flag. What holds:
- *
- *  - **The person allows the connection first**, in the staff console, behind its second factor. The yes is a mark on
- *    that one connection (`oauthGrants.maySetFlags`), so it ends when the connection does and no other one has it.
- *  - **Staff is asked again on every call** (`userIsStaff`), of the connection's own person.
- *  - **Only a person's own AI app counts.** The token must be the connection's own (`resolveLiveGrant`): a helper's or
- *    a computer run's pass is refused though it acts for the same grant, and so is every client of Context's own: Tex,
- *    a bot's run, that run's helpers, the app.
- *  - **Only the mode of a registered flag.** The same consent covers sensitive flags. Tester lists and groups stay
- *    in the console.
- *  - **Tex's flag path** (`tex_dev flags`): more people getting a flag needs a read, everyone needs a staff member to
- *    have had it two hours, `override` says who skipped that and why, and fewer people is free.
- *  - **Every change is in the staff trail** with the person, the connection and the reason, and the console undoes it.
+ * Direct staff AI connections use the same flag modes as the console. Recheck the verified account,
+ * live OAuth grant and effective scopes on each call. Never accept a run or helper pass as the owner.
+ * The staff console can still stop a connection and undo its latest change.
  */
 
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
-import { FLAGS, isFlagId, type FlagMode } from "@context/shared/src/flags.cjs";
-import { isAdminEmail, parseAdminEmails, userIsStaff, ADMIN_EMAILS_ENV_VAR, type AdminActor } from "./admin";
+import { FLAGS, isFlagId } from "@context/shared/src/flags.cjs";
+import { userIsStaff, type AdminActor } from "./admin";
 import { recordAdminAudit } from "./adminFns/audit";
+import { clampScopes, SCOPE_READ, SCOPE_WRITE } from "./consentScopes";
+import { getMembership } from "./workspaceAuth";
 import { resolveLiveGrant } from "./controlPlane/liveGrants";
 import { describePerson } from "./featureFlagPeople";
 import { applyFlagSetting, modeOf, settingOf, type FlagSetting } from "./featureFlagModes";
 import { flagIds } from "./featureFlags";
 import { AFTER_OWN, isOutsideClient, OWN_PREFIX } from "./outsideGrants";
 
-const HOUR_MS = 60 * 60 * 1000;
-/** How long staff must have had a flag before everyone may, as Tex's flags ask. */
-export const STAFF_HOURS = 2;
 const WHY_MAX = 300;
 const NAME_MAX = 80;
-const READ_LINK = /^https:\/\/context\.lc\/note\/@supa\/\S{1,300}$/;
-const READ_RUN = /^https:\/\/github\.com\/supa-media\/(?:tex|context)\/actions\/runs\/\d+\S{0,100}$/i;
-const OVERRIDE = /^[^:\n]{1,60}:\s*\S[^\n]{0,300}$/;
-
-const RANK: Record<FlagMode, number> = { off: 0, people: 1, everyone: 2 };
 export const SETTINGS: readonly FlagSetting[] = ["off", "people", "everyone", "default"];
 
 const oneLine = (value: unknown, max: number): string => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -50,69 +31,45 @@ export interface FlagAsk {
   override?: string;
 }
 
-/** What stops this change by a connection, as one sentence, or null. `since` is `staffSince`'s answer. */
-export function pathProblem(
-  flagId: string,
-  from: FlagSetting,
-  to: FlagSetting,
-  { since, now, read, override }: { since: number | null; now: number; read: string; override: string },
-): string | null {
-  const was = modeOf(flagId, from);
-  const will = modeOf(flagId, to);
-  // Fewer people is a rollback and never waits.
-  if (RANK[will] < RANK[was]) return null;
-  // The code's staff default and a saved `people` differ by the testers on the flag's list.
-  if (RANK[will] === RANK[was] && !(to === "people" && from === "default")) return null;
-  if (OVERRIDE.test(override)) return null;
-  if (!READ_LINK.test(read) && !READ_RUN.test(read)) {
-    return 'More people getting a flag needs read: a link to a note in @supa or an Actions run that shows it works, or override: "<who>: <why>".';
-  }
-  // The code's own default passed review, so it needs no hours; the read is for whoever turned the flag down.
-  if (will !== "everyone" || to === "default") return null;
-  if (was !== "people") return `Staff first: set it to testers and leave it ${STAFF_HOURS} hours before everyone, or pass override: "<who>: <why>".`;
-  if (from === "default") return 'Staff have it from the code, so how long is not known here. Pass override: "<who>: <why>".';
-  if (since === null) return 'No staff member is known to have had it on: add one to its testers in the console, or pass override: "<who>: <why>".';
-  const minutes = Math.floor((now - since) / 60_000);
-  return now - since >= STAFF_HOURS * HOUR_MS ? null : `Staff have had it for ${minutes} min; everyone may after ${STAFF_HOURS * 60} min, or pass override: "<who>: <why>".`;
+type Grant = Doc<"oauthGrants">;
+
+function writable(grant: Grant, role: string) {
+  const scopes = clampScopes(grant.scopes, role);
+  return scopes.includes(SCOPE_READ) && scopes.includes(SCOPE_WRITE);
 }
 
 /**
- * Since when some staff member has had a flag that is saved as `people`, or null: from the save, for a flag staff have
- * in code, and otherwise from when they were listed too, by name or through a group.
+ * The original Stop cleared maySetFlags, so an unmarked old connection may have been explicitly stopped.
+ * Read those events once for the whole list, including Stops by other staff outside the recent undo window.
+ * New grants and new decisions carry the answer directly. Never infer permission from an incomplete history.
  */
-async function staffSince(ctx: QueryCtx, flagId: string, savedAt: number | null): Promise<number | null> {
-  if (savedAt === null) return null;
-  if (FLAGS[flagId]?.staff === true) return savedAt;
-  const listed: number[] = [];
-  for (const userId of await staffIds(ctx)) {
-    const named = await ctx.db.query("featureFlagPeople").withIndex("by_flag_user", (q) => q.eq("flagId", flagId).eq("userId", userId)).first();
-    if (named !== null) listed.push(named.addedAt);
-    for (const member of await ctx.db.query("testerGroupPeople").withIndex("by_user", (q) => q.eq("userId", userId)).take(GROUPS_MAX)) {
-      const link = await ctx.db.query("featureFlagGroups").withIndex("by_flag_group", (q) => q.eq("flagId", flagId).eq("groupId", member.groupId)).first();
-      if (link !== null) listed.push(Math.max(link.addedAt, member.addedAt));
-    }
+async function legacyStops(ctx: QueryCtx, grants: Grant[]) {
+  const old = grants.filter((g) => g.flagChangesStopped === undefined && g.maySetFlags === undefined);
+  const stopped = new Set<string>();
+  if (old.length === 0) return stopped;
+  const since = Math.min(...old.map((g) => g.createdAt));
+  const events = await ctx.db.query("adminAuditEvents").withIndex("by_at", (q) => q.gte("at", since))
+    .filter((q) => q.eq(q.field("action"), "flag.connection_stopped")).take(1000);
+  if (events.length === 1000) return new Set(old.map((g) => String(g._id)));
+  for (const event of events) {
+    const id = event.details?.grantId;
+    if (typeof id === "string") stopped.add(id);
   }
-  return listed.length === 0 ? null : Math.max(savedAt, Math.min(...listed));
+  return stopped;
 }
 
-const GROUPS_MAX = 100;
-
-/** Everyone who is staff now. */
-async function staffIds(ctx: QueryCtx): Promise<Set<Id<"users">>> {
-  const ids = new Set<Id<"users">>();
-  for (const email of parseAdminEmails(process.env[ADMIN_EMAILS_ENV_VAR])) {
-    for (const user of await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).take(5)) {
-      if (user.emailVerificationTime !== undefined && isAdminEmail(user.email)) ids.add(user._id);
-    }
-  }
-  return ids;
+async function stoppedFor(ctx: MutationCtx, grant: Grant): Promise<boolean> {
+  if (grant.flagChangesStopped !== undefined) return grant.flagChangesStopped;
+  const stopped = (await legacyStops(ctx, [grant])).has(grant._id);
+  await ctx.db.patch(grant._id, { flagChangesStopped: stopped });
+  return stopped;
 }
 
 async function clientOf(ctx: QueryCtx, clientId: string): Promise<Doc<"oauthClients"> | null> {
   return await ctx.db.query("oauthClients").withIndex("by_clientId", (q) => q.eq("clientId", clientId)).first();
 }
 
-/** One flag as a connection sees it: never who is on its list, only how many. */
+/** One flag as a connection sees it, without tester identities. */
 async function flagView(ctx: QueryCtx, flagId: string) {
   const { setting, at } = await settingOf(ctx, flagId);
   const flag = FLAGS[flagId]!;
@@ -147,36 +104,30 @@ export async function flagsFromConnectionHandler(
   const { grant } = live;
   const client = await clientOf(ctx, grant.clientId);
   if (client === null || !isOutsideClient(grant.clientId, client)) return null;
-  if (!(await userIsStaff(ctx, grant.userId))) {
-    // Somebody who left staff and comes back allows it again.
-    if (grant.maySetFlags !== undefined) await ctx.db.patch(grant._id, { maySetFlags: undefined });
-    return null;
-  }
-
-  const allowed = grant.maySetFlags !== undefined;
+  if (!(await userIsStaff(ctx, grant.userId)) || !grant.scopes.includes(SCOPE_READ)) return null;
+  // A connection must have a Stop control on its owner's page, even if their list hits the display cap.
+  const allowed = writable(grant, live.role) && (await ownConnections(ctx, grant.userId)).some((g) => g._id === grant._id) && !(await stoppedFor(ctx, grant));
   if (set === undefined) return { status: "ok", allowed, flags: await Promise.all(flagIds().map((id) => flagView(ctx, id))) };
   if (!allowed) return { status: "not_allowed" };
   if (!isFlagId(set.flagId)) return { status: "refused", message: "There is no such flag." };
   const to = SETTINGS.find((setting) => setting === set.to);
   if (to === undefined) return { status: "refused", message: "A flag is set to off, testers, everyone or default." };
 
-  const { setting: from, at } = await settingOf(ctx, set.flagId);
+  const { setting: from } = await settingOf(ctx, set.flagId);
   if (from === to) return { status: "unchanged", flag: await flagView(ctx, set.flagId) };
   const why = oneLine(set.why, WHY_MAX);
-  if (why === "") return { status: "refused", message: "why is needed: one line on why the flag changes." };
+  // Older callers still send evidence and overrides. They are optional audit context.
   const read = oneLine(set.read, 500);
-  const override = typeof set.override === "string" ? set.override.trim() : "";
-  const problem = pathProblem(set.flagId, from, to, { since: await staffSince(ctx, set.flagId, at), now: Date.now(), read, override });
-  if (problem !== null) return { status: "refused", message: problem };
+  const override = oneLine(set.override, 400);
 
   const user = await ctx.db.get(grant.userId);
   const actor: AdminActor = { userId: grant.userId, email: user!.email!.trim().toLowerCase() };
   await applyFlagSetting(ctx, actor, set.flagId, to, {
     connection: oneLine(client.clientName, NAME_MAX) || "an AI app",
     grantId: grant._id,
-    why,
+    ...(why === "" ? {} : { why }),
     ...(read === "" ? {} : { read }),
-    ...(OVERRIDE.test(override) ? { override } : {}),
+    ...(override === "" ? {} : { override }),
   });
   return { status: "set", was: from, flag: await flagView(ctx, set.flagId) };
 }
@@ -185,67 +136,51 @@ export async function flagsFromConnectionHandler(
 export async function markConnection(ctx: MutationCtx, actor: AdminActor, grantId: Id<"oauthGrants">, allow: boolean): Promise<boolean> {
   const grant = await ctx.db.get(grantId);
   if (grant === null || grant.status !== "active") return false;
-  // Allowing is the person's own yes. Any staff member may stop any connection.
+  // Only the owner can restore access. Staff can still stop a connection on sight.
   if (allow && grant.userId !== actor.userId) return false;
   const client = await clientOf(ctx, grant.clientId);
-  if (allow && (client === null || !isOutsideClient(grant.clientId, client))) return false;
-  if (allow === (grant.maySetFlags !== undefined)) return true;
-  if (allow && (await allowedGrants(ctx)).length >= ALLOWED_MAX) return false;
-  await ctx.db.patch(grantId, { maySetFlags: allow ? { at: Date.now() } : undefined });
+  if (client === null || !isOutsideClient(grant.clientId, client)) return false;
+  if (allow) {
+    const member = await getMembership(ctx, grant.workspaceId, actor.userId);
+    if (!member || !writable(grant, member.role)) return false;
+  }
+  if (allow === !(await stoppedFor(ctx, grant))) return true;
+  await ctx.db.patch(grantId, { flagChangesStopped: !allow, maySetFlags: allow ? { at: Date.now() } : undefined });
   await recordAdminAudit(ctx, actor, allow ? "flag.connection_allowed" : "flag.connection_stopped", oneLine(client?.clientName, NAME_MAX) || "an AI app", { grantId });
   return true;
 }
 
-/** Workspaces one staff member's connections are looked for in. */
-const MEMBERSHIPS_MAX = 100;
-
-type Connected = { grant: Doc<"oauthGrants">; client: Doc<"oauthClients"> };
-
-/** One person's live AI apps. The index is read on either side of Context's own clients, so theirs are never met. */
-async function outsideGrantsOf(ctx: QueryCtx, userId: Id<"users">): Promise<Connected[]> {
-  const memberships = await ctx.db.query("workspaceMembers").withIndex("by_user", (q) => q.eq("userId", userId)).take(MEMBERSHIPS_MAX);
-  const out = [];
-  for (const { workspaceId } of memberships) {
-    const mine = () => ctx.db.query("oauthGrants");
-    // Live ones only are counted, so old disconnected ones never crowd one out.
-    const before = await mine()
-      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).lt("clientId", OWN_PREFIX))
-      .filter((q) => q.eq(q.field("status"), "active"))
-      .take(LIVE_MAX);
-    const after = await mine()
-      .withIndex("by_workspace_user_client_status", (q) => q.eq("workspaceId", workspaceId).eq("userId", userId).gte("clientId", AFTER_OWN))
-      .filter((q) => q.eq(q.field("status"), "active"))
-      .take(LIVE_MAX);
-    for (const grant of [...before, ...after]) {
-      const client = await clientOf(ctx, grant.clientId);
-      if (client !== null && isOutsideClient(grant.clientId, client)) out.push({ grant, client });
-    }
-  }
-  return out;
+/** Use the same bounded list for the owner's Stop controls and the gateway. Skip internal runs in the index. */
+async function ownConnections(ctx: QueryCtx, userId: Id<"users">) {
+  const before = await ctx.db.query("oauthGrants")
+    .withIndex("by_user_status_client", (q) => q.eq("userId", userId).eq("status", "active").lt("clientId", OWN_PREFIX))
+    .take(200);
+  const after = await ctx.db.query("oauthGrants")
+    .withIndex("by_user_status_client", (q) => q.eq("userId", userId).eq("status", "active").gte("clientId", AFTER_OWN))
+    .take(200);
+  return [...before, ...after];
 }
-const LIVE_MAX = 100;
 
-/** Every live connection that may set flags, whoever's it is: read by the yes itself, so none can be missing. */
-async function allowedGrants(ctx: QueryCtx): Promise<Doc<"oauthGrants">[]> {
-  const marked = ctx.db.query("oauthGrants").withIndex("by_may_set_flags", (q) => q.gt("maySetFlags.at", 0));
-  return await marked.filter((q) => q.eq(q.field("status"), "active")).take(ALLOWED_MAX);
-}
-/** Far more than staff could press Allow for; `markConnection` refuses the next one. */
-export const ALLOWED_MAX = 200;
-
-/** The console's list: every connection that may set flags, and the caller's own that may not yet. */
+/** The owner's direct connections, plus other staff's explicitly approved connections for emergency Stop. */
 export async function flagConnections(ctx: QueryCtx, actor: AdminActor) {
-  const shown = new Map<Id<"oauthGrants">, { grant: Doc<"oauthGrants">; name: string }>();
-  for (const grant of await allowedGrants(ctx)) shown.set(grant._id, { grant, name: (await clientOf(ctx, grant.clientId))?.clientName ?? "" });
-  for (const { grant, client } of await outsideGrantsOf(ctx, actor.userId)) shown.set(grant._id, { grant, name: client.clientName });
+  const marked = await ctx.db.query("oauthGrants").withIndex("by_may_set_flags", (q) => q.gt("maySetFlags.at", 0))
+    .filter((q) => q.and(q.eq(q.field("status"), "active"), q.neq(q.field("userId"), actor.userId))).take(200);
+  const grants = [...(await ownConnections(ctx, actor.userId)), ...marked];
+  const legacy = await legacyStops(ctx, grants);
   const out = [];
-  for (const { grant, name } of shown.values()) {
+  for (const grant of grants) {
+    const mine = grant.userId === actor.userId;
+    if (!mine && !(await userIsStaff(ctx, grant.userId))) continue;
+    const member = await getMembership(ctx, grant.workspaceId, grant.userId);
+    if (!member || !writable(grant, member.role)) continue;
+    const client = await clientOf(ctx, grant.clientId);
+    if (!client || !isOutsideClient(grant.clientId, client)) continue;
     out.push({
       grantId: grant._id,
-      name: oneLine(name, NAME_MAX) || "an AI app",
+      name: oneLine(client.clientName, NAME_MAX) || "an AI app",
       who: (await describePerson(ctx, grant.userId)).name,
-      mine: grant.userId === actor.userId,
-      allowed: grant.maySetFlags !== undefined,
+      mine,
+      allowed: !(grant.flagChangesStopped ?? legacy.has(grant._id)),
       connectedAt: grant.createdAt,
       lastUsedAt: grant.lastUsedAt ?? null,
     });

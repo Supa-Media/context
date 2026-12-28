@@ -131,50 +131,33 @@ launched (SUPA-483, `projects/flags-due-dec-31`), so the workflow, its script an
 reconcile counts a person whose object did not take the write as failed, and does not record it
 (`apps/convex/__tests__/flagObjects.test.ts`).
 
-## An AI connection staff allowed can set a flag (2026-12-25)
+## Staff flag permissions through MCP (2026-12-28)
 
-Dev2, 2026-12-25, on learning that a default in code takes a merge and a deploy: *"why isnt this a live switch as
-well?"*, then *"ok, build that, get it done please"*. Flags were live, but only as buttons in the staff console, which
-an agent cannot press. `manage { action: "flags" }` (`apps/mcp/src/tools/featureFlags.js`, `POST /gateway/flags`) lists
-them and sets one, through the same code as the console's buttons (`lib/featureFlagModes.ts`), so it reaches people in
-seconds. This changes the 2026-11-29 rule that a flag moves only by pull request; a flag's default is still code.
+The owner asked for the same flag controls through MCP and the staff console (SUPA-508 and SUPA-510).
+This supersedes the separate Allow step and rollout delays introduced on December 25. The flag's
+default still lives in code. Both interfaces change its saved mode through `applyFlagSetting`.
 
-A connected AI also reads mail and web pages, and what it reads can tell it to change a flag. So
-(`apps/convex/functions/lib/flagConnections.ts`):
+A staff member can ask their connected AI to call `manage { action: "flags" }` to list flags or pass
+`flag` and `to` to set one to off, testers, everyone or default. A direct change to everyone takes
+effect immediately. The reason, evidence link and legacy override are optional audit details.
+Tester lists and groups remain in the console. Tex manages its own flags separately.
 
-- **The person allows the connection first**, once, with Allow on the console's Flags page, behind its second factor.
-  No tool can do it. The yes is a field on that connection's own grant (`maySetFlags`): it covers no other connection,
-  ends when that one is disconnected, and is asked for again if the app reconnects as a new one. Only the connection's
-  own person allows it; any staff member can stop it.
-- **The control plane decides on every call**, from the token alone: the person is staff now, the token is the
-  connection's own, and the client is an outside AI app. A helper's pass, a computer run's, a bot's run, Tex and the app
-  are refused, whatever mark they carry.
-- **One flag in the code's list, and only its mode.** Tester lists and groups stay in the console.
-- **Approval covers every flag** (owner decision, 2026-12-28, SUPA-508). Existing and new approvals include flags
-  marked `guarded: true`. MCP labels them sensitive because they affect access, money or changes that setting a flag
-  back cannot undo. For example, `files.tree-copy-stopped` skips changes nothing replays. Keep marking these flags
-  when adding them. The test requires each new flag to be marked or reviewed as safe.
-- **Tex's flag path** ([live flags](https://github.com/Supa-Media/tex/blob/main/docs/decisions/texting-assistant/live-flags.md)):
-  more people getting a flag needs `read`, a note in @supa or an Actions run; everyone also needs a staff member to
-  have had it two hours, so a list with nobody on staff never counts; `override: "<who>: <why>"` skips both and is kept.
-  Fewer people needs nothing. Back to a default that is wider needs the `read` and no hours, since somebody turned it
-  down. The console's own buttons keep no such path, as before.
-- **Every change is in the staff trail** with the person, the connection's name and grant, what it was, and why. The
-  Flags page shows the newest 20 and undoes a flag's last change while the flag still reads it. The mutation asks that
-  again, by the change's id, so a page that is behind can't overwrite somebody else's newer change.
-- **The page lists every connection that may set flags**, read by the yes itself (`by_may_set_flags`), whoever's it is
-  and however many old connections there are, so there is always a Stop. A yes ends when its person leaves staff.
+- The control plane verifies current staff status, membership, client registration and token on every request.
+  Listing needs read access. Setting also needs effective write access. This applies to existing and new
+  external connections. A helper pass, machine job, bot runner, Tex or the Context app cannot use this route.
+- The Flags page lists the staff member's own writable AI connections. Stop blocks a connection immediately.
+  Only its owner can restore it through the staff console. Staff can also stop explicitly approved connections
+  listed for other accounts. Old Stops only cleared the approval field, so the first check consults the staff
+  history for that grant, including changes outside the recent undo list.
+- Sensitive flags remain labeled because changing a mode back cannot undo every effect. For example,
+  `files.tree-copy-stopped` skips changes that nothing replays. Keep marking these flags in the registry.
+- The record includes the staff account, connection, grant and old and new modes. Undo checks the last change
+  and current value again on the server. The page shows the most recent 20 changes.
 
-A bot that works through a person's own connection (`bind_bot`) is that connection: allowing it lets the bot set flags
-too. Only a bot's run on its own pass is refused as a bot.
+**Tradeoff.** Any existing writable AI app connected by staff can now change a flag for everyone, including
+a bot bound to that same connection. The tool tells agents to take instructions only from the person.
+A malicious message could still fool an agent. Stop and disconnect remain available to staff.
 
-What it does not stop: an allowed connection fooled by something it read can still turn a flag off, or name an
-override. That is why allowing is per connection, the change is recorded, and Undo and Stop are on one page. An app
-names itself, so the page also says when each connection was made and last used.
-
-It added one route and two functions to Convex, where the flags already are, and no table: Dev2 chose "Yes, add it" on
-2026-12-25 ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). They leave with the flags.
-
-**What replacing it costs.** One yes for the whole account would let every connected app, and any page one of them
-reads, change the product for everyone. The checks: `apps/convex/__tests__/flagConnections.test.ts` and
-`apps/mcp/test/featureFlagsTool.test.mjs`.
+The original gateway route and two functions stay with the flags until the control plane moves
+([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). The tests are
+`apps/convex/__tests__/flagConnections.test.ts` and `apps/mcp/test/featureFlagsTool.test.mjs`.

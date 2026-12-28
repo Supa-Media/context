@@ -95,7 +95,7 @@ export const TOOL_NEWS = Object.freeze([
     date: "2026-12-25",
     text:
       "feature_flags (manage flags), Context staff only: list Context's feature flags, or set one with { flag, to: off, testers, everyone " +
-      "or default, why }, once the person allowed this connection in the staff console. More people need read or override.",
+      "or default } through your own writable AI connection unless stopped.",
     newTool: true,
   },
   {

@@ -3,9 +3,7 @@
  * (Dev2, 2026-12-25; `docs/decisions/app-and-console/feature-flags.md`). A change reaches people in seconds, no deploy.
  *
  * Staff only (`STAFF_ONLY_TOOLS`), and the control plane decides everything again on this connection's own token
- * (`apps/convex/functions/lib/flagConnections.ts`): who is staff, whether they allowed this very connection in the
- * staff console, and the same flag path Tex's flags keep. Nothing here can allow a connection: that is the one step
- * only the person takes, so words an AI reads in a mail or a page never can.
+ * (`apps/convex/functions/lib/flagConnections.ts`), including current staff status, write scope and Stop.
  */
 
 import { toolError, toolText } from "./results.js";
@@ -16,9 +14,7 @@ export const FLAGS_ALLOW_AT = "https://context.lc/admin/features";
 const TO = Object.freeze({ off: "off", testers: "people", everyone: "everyone", default: "default" });
 const WORDS = Object.freeze({ off: "off", people: "testers", everyone: "everyone", default: "default" });
 
-const NOT_ALLOWED =
-  "Not set: this connection may not change flags yet. Only the person can allow it, once: " +
-  `they open ${FLAGS_ALLOW_AT} and press Allow beside this connection, under "AI connections". Then call again.`;
+const NOT_ALLOWED = `Not set: this connection is read-only or stopped. Check its write access and the staff console at ${FLAGS_ALLOW_AT}.`;
 
 const line = (flag) => {
   const set = flag.set === "default" ? `by default (${WORDS[flag.default] ?? flag.default})` : (WORDS[flag.set] ?? flag.set);
@@ -32,8 +28,7 @@ export function flagAskOf(args) {
   if (a.to === undefined) return null;
   if (typeof a.flag !== "string" || a.flag.trim() === "") return { error: "Pass flag: the flag's id." };
   if (typeof a.to !== "string" || !Object.hasOwn(TO, a.to)) return { error: "to is off, testers, everyone or default." };
-  if (typeof a.why !== "string" || a.why.trim() === "") return { error: "why is needed: one line on why the flag changes." };
-  return { flag: a.flag.trim(), to: TO[a.to], why: a.why, read: a.read ?? "", override: a.override ?? "" };
+  return { flag: a.flag.trim(), to: TO[a.to], why: a.why ?? "", read: a.read ?? "", override: a.override ?? "" };
 }
 
 export async function toolFeatureFlags(store, args) {
@@ -62,6 +57,6 @@ export async function toolFeatureFlags(store, args) {
   const named = typeof args?.flag === "string" ? args.flag.trim() : "";
   const flags = named === "" ? answer.flags : answer.flags.filter((flag) => flag.id === named);
   if (flags.length === 0) return toolError(named === "" ? "There are no flags." : "There is no such flag.");
-  const may = answer.allowed ? "This connection may set flags." : `This connection may only read them. The person can allow it at ${FLAGS_ALLOW_AT}.`;
+  const may = answer.allowed ? "This connection may set flags." : `This connection may only read them. Check write access and any Stop at ${FLAGS_ALLOW_AT}.`;
   return toolText(`${may}\n${flags.map(line).join("\n")}`);
 }

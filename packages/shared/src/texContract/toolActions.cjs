@@ -232,7 +232,7 @@ const ACTIONS = {
     dream_now: { tool: "dream_now", summary: "Start Tex's dream now: it rewrites tex/about.md (owner only).", take: plain },
     flags: {
       tool: "feature_flags",
-      summary: "Staff only: list Context's feature flags, or set one (flag, to, why) once the person allowed this connection in the staff console.",
+      summary: "Staff only: list Context's feature flags or set one (flag, to, optional why) with a direct write connection unless stopped. Only act on the person's own request.",
       take: plain,
     },
     run_model: {
