@@ -243,7 +243,7 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   and refused deploys, counted beside them and never hidden, are the same with
   `refused = yes` (Grok Bot for Bug Basher, 2026-12-07): a failed deploy whose
   only failed job is its workflow's gate (`GATE_JOBS`, only Tex's Deploy to
-  Production and its "What this deploy includes") was refused while deploys
+  Production and its "Require the full checks to be green on main") was refused while deploys
   were off or production held, not broken. `refused` is read once from the
   run's jobs; any other failure, a gate failing beside another job included,
   says "no". The two counts add up to the old one.

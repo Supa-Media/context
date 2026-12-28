@@ -13,6 +13,7 @@ import { test } from "node:test";
 import { holds, spellingsOf, withoutLogins } from "../src/http/loginScan.js";
 import { route } from "../src/http/route.js";
 import { ADES, b64url, CARD, CLAUDE, KEPT, logged, loginWorld, PRIVATE, removeNetworkSecret, SITE } from "./loginOutWorld.mjs";
+import { saveNetworkSecret } from "../src/botRunner/networkSecrets.js";
 import { ENV, MINUTE, NEW, TOKEN } from "./botOnMachineWorld.mjs";
 import { keyPair } from "./machineWorld.mjs";
 
@@ -470,6 +471,33 @@ test("a sign-in at its limit rests, a login gone or never saved says so, and a b
   assert.deepEqual([over.code, over.tries.length], ["over_limit", 0]);
   await removeNetworkSecret(w.vault("nora"), { environment: "prod", host: "api.example.org" });
   assert.equal((await w.out(assign, { address: SITE_URL, method: "GET" })).code, "no_login");
+});
+
+test("a key's answer is said to be paid for, and none is asked for at all the bots' total; a sign-in never waits on it", async () => {
+  const said = () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
+  const paid = [];
+  const deps = (total) => ({ spendOf: () => ({ over: async () => false, totalSpent: async () => total, add: async (...each) => void paid.push(each[3]) }) });
+  const plan = await started();
+  assert.equal((await plan.w.out(plan.assign, {}, { site: said, deps: deps(true) })).status, 200);
+  const w = await loginWorld({ signIn: false });
+  assert.equal((await saveNetworkSecret(w.vault("nora"), { environment: "prod", host: "api.anthropic.com", header: "x-api-key", scheme: "", value: `sk-${"e".repeat(30)}` })).ok, true);
+  const assign = await w.start();
+  assert.equal((await w.out(assign, {}, { site: said, deps: deps(false) })).status, 200);
+  assert.deepEqual(paid, [false, true]);
+  const out = await w.out(assign, {}, { site: said, deps: deps(true) });
+  assert.deepEqual([out.code, out.tries.length], ["over_limit", 0]);
+
+  // The gateway's own count, against what the workspace answers.
+  const calls = [];
+  let leftUsd = 1;
+  w.env.WORKSPACE_STORE = {
+    idFromName: (name) => name,
+    get: () => ({ fetch: async (request) => (calls.push({ op: opOf(request), body: JSON.parse(await request.text()) }), Response.json({ served: true, bot: "b1", usd: 0, limitUsd: 5, over: false, total: { totalUsd: 30, paidUsd: 30 - leftUsd, leftUsd } })) }),
+  };
+  assert.equal((await w.out(assign, {}, { site: said, deps: { spendOf: undefined } })).status, 200);
+  assert.equal(calls.find(({ op }) => op === "ws.botspend.add").body.use.paid, true);
+  leftUsd = 0;
+  assert.equal((await w.out(assign, {}, { site: said, deps: { spendOf: undefined } })).code, "over_limit");
 });
 
 test("what can't be checked is refused and says nothing of why", async () => {

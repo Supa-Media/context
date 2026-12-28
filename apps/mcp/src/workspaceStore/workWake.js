@@ -352,6 +352,8 @@ async function texStatus(store, env, bot, card) {
   const state = readBotStatus(await Promise.race([asked.catch(() => null), late]).finally(() => clearTimeout(timer)));
   // What it spent can't be read: that is no answer, never nothing spent.
   const day = state === null ? null : serveTexLimit(store, { act: "today", bot });
+  // At the bots' total no run would start, whatever this bot has left.
+  if (day?.totalUsd !== undefined) return { state: "paused" };
   return day?.ok === true ? { state, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd } : null;
 }
 

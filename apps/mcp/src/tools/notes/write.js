@@ -35,6 +35,7 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { storeNoteImages } from "../../notes/uploadedImages.js";
 import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
@@ -52,7 +53,7 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
-import { seatStepProblem } from "../../projects/seatSteps.js";
+import { ownRowsProblem } from "../../projects/decisionSheet.js";
 import { noInboxProblem } from "../../projects/assigneeInbox.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
@@ -94,7 +95,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       return toolError(`nothing was written: fix the CSV, then save it again. It does not read back whole as a sheet: ${lines}.`);
     }
   }
-  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files");
+  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files"); const capRefusal = botsTotalRefusal(store, [path]); if (capRefusal) return toolError(capRefusal);
   // Tex's memory of the person has a hard size (owner, 2026-10-14), from every writer.
   const tooLong = aboutMeTooLong(path, content);
   if (tooLong) return toolError(tooLong);
@@ -370,8 +371,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   });
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
-  // A step a seat approves is marked passed by its check alone (`notes/seatCheck.js`).
-  const undecided = sheet && options.seatCheck !== true ? seatStepProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
+  // Rows one action alone writes: a step a seat approves (`notes/seatCheck.js`), and a lead's answers (`notes/askLead.js`).
+  const undecided = sheet ? ownRowsProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, options) : null;
   if (undecided) return toolError(undecided);
   // A project's new holder, or a new or changed open step's owner, must reach an inbox (`projects/assigneeInbox.js`, `projects/lifecycleOwners.js`).
   const ownerless = await noInboxProblem(store, path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, { sheet });

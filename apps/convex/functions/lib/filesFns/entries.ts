@@ -13,6 +13,7 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { callerId } from "./access";
 import type { OperationResult } from "./operationTypes";
+import { requireBotsTotalOwner } from "./botsTotalGuard";
 
 export async function createDirectoryHandler(
   ctx: ActionCtx,
@@ -54,11 +55,12 @@ export async function moveEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.from, args.to]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -92,11 +94,12 @@ export async function copyEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.from, args.to]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -122,11 +125,12 @@ export async function duplicateEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -159,11 +163,12 @@ export async function archiveEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -195,11 +200,12 @@ export async function trashEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -229,11 +235,12 @@ export async function restoreTrashEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.from, args.to]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -274,11 +281,12 @@ export async function deleteEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "deleted" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,
@@ -310,11 +318,12 @@ export async function removeNewFolderHandler(
   args: { workspaceId: Id<"workspaces">; path: string },
 ): Promise<Extract<OperationResult, { kind: "deleted" }>> {
   const actorUserId = await callerId(ctx);
-  const { scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
   });
+  requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
     workspaceId: args.workspaceId,
     scope,

@@ -27,7 +27,7 @@ import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/envir
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { vaultFor } from "../botRunner/workspaceEnvironments.js";
-import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
+import { botSpentHere, botsTotalHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
 import { MAX_LIVE_WAIT_MS } from "../workspaceStore/loginRuns.js";
@@ -64,6 +64,7 @@ const CUT_EVENT = (() => {
   return new TextEncoder().encode(`\n\nevent: error\ndata: ${JSON.stringify({ type: "error", error: { type: "permission_error", message }, message })}\n\n`);
 })();
 
+const OVER = Symbol("over");
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
@@ -139,8 +140,8 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
   return { session, store };
 }
 
-/** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+/** One request with its login: `{response, secrets, kind}`, null when none could be used, or `OVER` for a key at the bots' total. */
+async function sent({ spend, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
   const { name: environment } = environmentRef(run.environment);
   const vault = vaultFor(store, run.payer);
@@ -177,6 +178,8 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
   }
   const [secret] = await openNetworkSecrets(vault, environment, { host: url.hostname });
   if (secret === undefined) return null;
+  // A key's answers are paid for one by one, so all the bots' total holds it; a sign-in's never are.
+  if (spend !== null && (await spend.totalSpent())) return OVER;
   const base = url.hostname === CLAUDE_HOST ? claudeHeaders(headers, { signIn: false }) : headers;
   return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
 }
@@ -184,7 +187,8 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
 /** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
 const spendHere = (env, workspaceId, { owner, bot, use }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
+  totalSpent: async () => (await botsTotalHere(env, workspaceId, { owner, bot }))?.leftUsd <= 0,
+  add: async (model, usage, key, paid) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage), ...(paid ? { paid } : {}) } }),
 });
 
 /** `/machines/out`, any method. */
@@ -323,11 +327,15 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+    answer = await sent({ spend, env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });
     return refused(reached ? "unreachable" : "busy");
+  }
+  if (answer === OVER) {
+    watch.stop();
+    return refused("over_limit");
   }
   if (answer === null) {
     watch.stop();
@@ -361,7 +369,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
     if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
-    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
+    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`, kind.endsWith("_key")).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });
   const events = /^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "");
   const passed = withoutLogins(counted, spellings, {
