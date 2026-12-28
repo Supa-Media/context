@@ -74,6 +74,7 @@ type FileBrowserValueDeps =
   & Pick<
     NoteReadsValues,
     | "conflict"
+    | "probeNotePath"
     | "readFormResponses"
     | "readRaw"
     | "retractFormResponse"
@@ -154,7 +155,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
     linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
-    opening, olderEdits, paste, pending, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
+    opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
     selectedPath, setClipboard, setCollaborationDraft, setCollaborationOwned,
     setCollaborationState, setDraft, focusTitle, setTitleCaret, titleEdit, titleFocus, setScope,
@@ -232,7 +233,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       sync: {
         reachability: offline.reachability,
         counts: olderEdits === undefined ? offline.counts : (offline.ownCounts ?? offline.counts),
-        ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length }),
+        ...(olderEdits === undefined ? {} : { older: olderEdits.rows.length, olderUnchecked: olderEdits.unchecked }),
         ownCounts: offline.ownCounts,
         ready: offline.ready,
         durable: offline.durable,
@@ -316,6 +317,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setShareCollecting,
       setSharePreviewTitle,
       ensureListing,
+      probeNotePath,
       readRaw,
       titleEdit,
       setTitleCaret,
@@ -438,6 +440,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       collapseAll,
       useTheirs,
       ensureListing,
+      probeNotePath,
       readRaw,
       iconOf,
       setIcon,
