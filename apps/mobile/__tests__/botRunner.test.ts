@@ -601,6 +601,7 @@ test("an OpenRouter card searches the models in its Model row, says whose host m
   expect(one("bot-run-model-note", container).textContent).toContain("keeping nothing");
   await type(one("bot-run-model-search", container), "kimmy");
   await press(one("bot-run-model-none-clear", container));
+  expect(document.activeElement).toBe(one("bot-run-model-search", container));
   await type(one("bot-run-model-search", container), "kimi");
   expect(all("bot-run-model-z-ai/glm-5.4", container)).toHaveLength(0);
   const kimi = one("bot-run-model-moonshotai/kimi-k3.2-flash", container);
@@ -608,6 +609,7 @@ test("an OpenRouter card searches the models in its Model row, says whose host m
   await press(kimi);
   expect(one("bot-run-model-note", container).textContent).toContain("may be outside the US");
   await press(one("bot-run-model-save", container));
+  expect(document.activeElement).toBe(one("bot-run-row-model", container));
   expect(JSON.stringify(writes)).toContain("moonshotai/kimi-k3.2-flash");
   // Another bot's row draws the last list at once, and keeps it when it can't be read again.
   answer = null;

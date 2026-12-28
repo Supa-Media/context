@@ -4,8 +4,8 @@
  * below the list once picked. While the list loads, or when it doesn't, the bot's own model stays drawn and kept.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View, type TextInput, type ViewStyle } from "react-native";
 import { maskImage } from "../../../../design/css";
 import { Icon } from "../../../../design/components/Icon";
 import { FieldBox } from "../../../../design/components/FieldBox";
@@ -57,6 +57,7 @@ export function OpenRouterPicker({ list, own, value, onPick }: { list: OpenRoute
   const colors = useColors();
   const [typed, setTyped] = useState("");
   const [atEnd, setAtEnd] = useState(false);
+  const field = useRef<TextInput>(null);
   const { models, again } = list;
   if (models === undefined || models === null) {
     return (
@@ -79,13 +80,20 @@ export function OpenRouterPicker({ list, own, value, onPick }: { list: OpenRoute
     setTyped(next);
     setAtEnd(false);
   };
+  // Both of its buttons go with the words they clear, so the cursor goes back to the field.
+  const clear = () => {
+    search("");
+    field.current?.focus();
+  };
   const found = findModels(models, typed, own);
   const picked = models.find((model) => model.id === value);
   const more = found.length > ROWS_SHOWN && !atEnd;
   return (
     <>
       <FieldBox
+        ref={field}
         label="Search models"
+        submitBehavior="submit"
         value={typed}
         onChangeText={search}
         placeholder={`Search ${models.length} models`}
@@ -94,7 +102,7 @@ export function OpenRouterPicker({ list, own, value, onPick }: { list: OpenRoute
         boxStyle={styles.field}
         after={
           typed === "" ? null : (
-            <Pressable role="button" accessibilityLabel="Clear search" hitSlop={8} onPress={() => search("")} style={styles.clear} testID="bot-run-model-clear">
+            <Pressable role="button" accessibilityLabel="Clear search" hitSlop={8} onPress={clear} style={styles.clear} testID="bot-run-model-clear">
               <TouchSlop y={8} x={8} />
               <Icon name="close" size={12} color={colors.text2} />
             </Pressable>
@@ -111,7 +119,7 @@ export function OpenRouterPicker({ list, own, value, onPick }: { list: OpenRoute
           {found.length === 0 ? (
             <View style={styles.none} role="status" testID="bot-run-model-none">
               <Text variant="treeMeta">{`No model matches “${typed.trim()}”.`}</Text>
-              <TextLink label="Clear search" onPress={() => search("")} style={styles.link} testID="bot-run-model-none-clear" />
+              <TextLink label="Clear search" onPress={clear} style={styles.link} testID="bot-run-model-none-clear" />
             </View>
           ) : (
             <ScrollView

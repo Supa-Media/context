@@ -10,7 +10,7 @@
  * keeps one sealed credential per bot: the mock's shared subscriptions and Rename are left out.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -181,7 +181,10 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
     ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
+  const rowNodes = useRef<Partial<Record<RowId, View | null>>>({});
+  // The editor goes with the button that closed it, so the keyboard goes back to its row (UI guide, section 11).
   const close = () => {
+    if (open !== null) rowNodes.current[open]?.focus();
     setOpen(null);
     setReconnect(false);
   };
@@ -202,6 +205,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
         return (
           <View key={id}>
             <Pressable
+              ref={(node) => void (rowNodes.current[id] = node)}
               role="button"
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
