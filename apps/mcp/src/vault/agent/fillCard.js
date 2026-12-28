@@ -50,14 +50,19 @@ const isRef = (value) => Number.isInteger(value) && value > 0;
  * `browser` is the page Tex's browser is on and the step that types into it
  * (`browserTyper.js`); `store` the turn's own; `asks` a texted turn's ledger,
  * so the payment ask goes out with its answer. `used` is the question's fills
- * so far, counted by Tex across calls.
+ * so far, counted by Tex across calls. `payment` is the id of the payment this
+ * is part of (`vault/pay.js`), or null when Tex sent none.
  */
-export function fillCardTool(browser, store, { asks = null, used = 0 } = {}) {
+export function fillCardTool(browser, store, { asks = null, used = 0, payment = null } = {}) {
   let fills = used;
+  let inApp = false;
   return {
     definition: FILL_CARD_DEFINITION,
     used: () => fills,
+    /** Whether the last call left a payment waiting for a yes only the app can take. */
+    inApp: () => inApp,
     async call(args) {
+      inApp = false;
       if (!isEntryId(args?.entry)) return text("entry must be a card id from fetch vault:.", true);
       const total = payTotal(args?.total);
       if (total === null) return text("total must be the checkout's total as the page shows it, like $131.50.", true);
@@ -89,7 +94,9 @@ export function fillCardTool(browser, store, { asks = null, used = 0 } = {}) {
       if (missing) return text(`${cardLabel(meta)} has nothing saved for the ${missing.part.replace("_", " ")} box; leave that box for the person.`, true);
       // Nothing is opened before the person's yes for this card on this site.
       // Only the turn's own vault is asked about by text: a yes texted to Tex settles in the turn's store (`textedPay.js`).
-      const yes = await payAllowed(vault, { entryId: args.entry, meta, host, total, asks: vault === store ? asks : null });
+      const elsewhere = vault !== store;
+      const yes = await payAllowed(vault, { entryId: args.entry, meta, host, total, asks: elsewhere ? null : asks, appOnly: elsewhere && asks !== null, payment });
+      inApp = yes.inApp === true;
       if (!yes.allowed) return text(yes.message, true);
       fills += 1;
 
@@ -111,7 +118,9 @@ export function fillCardTool(browser, store, { asks = null, used = 0 } = {}) {
           const again =
             yes.left > 0
               ? `Their yes still covers ${yes.left === 1 ? "one more fill" : `${yes.left} more fills`} of this ${total} purchase: fix what's wrong and fill again, without asking them.`
-              : "That was the last fill their yes covered, so filling again asks them again.";
+              : payment !== null
+                ? "That was the last fill their yes covered, so stop here: tell them it didn't work, and to check with the shop before paying again."
+                : "That was the last fill their yes covered, so filling again asks them again.";
           return text(`Couldn't fill the ${part.replace("_", " ")} box: ${filled.reason}. Read the page again. ${again}`, true);
         }
         done.push(part.replace("_", " "));

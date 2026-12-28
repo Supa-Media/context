@@ -221,3 +221,73 @@ describe("cardPlacement: the card stays inside the window", () => {
     expect("top" in box && box.top).toBe(56);
   });
 });
+
+describe("the card is the shared menu's box", () => {
+  const { AccountCard } = require("../features/console/AccountCard") as typeof import("../features/console/AccountCard");
+  const { radii } = require("../features/design/tokens") as typeof import("../features/design/tokens");
+  const drawn = (width: number) => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+    act(() => void window.dispatchEvent(new Event("resize")));
+    mount(createElement(AccountCard, { anchor: { x: 8, y: 600, width: 200, height: 40 }, sections: [], onSelect: () => {}, onDismiss: () => {} }));
+    const find = (id: string) => getComputedStyle(document.querySelector(`[data-testid="${id}"]`)!);
+    return { card: find("account-card"), scrim: find("account-card-scrim") };
+  };
+
+  test("its corner is the menu's and it has no edge", () => {
+    const { card } = drawn(1440);
+    expect(card.borderTopLeftRadius).toBe(`${radii.popup}px`);
+    expect(parseFloat(card.borderTopWidth) || 0).toBe(0);
+  });
+
+  test("the page behind it fades on a phone and not on a computer", () => {
+    expect(["", "rgba(0, 0, 0, 0)"]).toContain(drawn(1440).scrim.backgroundColor);
+    while (live.length > 0) live.pop()!();
+    expect(["", "rgba(0, 0, 0, 0)"]).not.toContain(drawn(390).scrim.backgroundColor);
+  });
+});
+
+describe("the card's keys (SUPA-337)", () => {
+  const open = () => {
+    const opened: string[] = [];
+    const ui = mount(
+      createElement(SwitcherMenu, {
+        data: data([ada, supa], "supa"),
+        label: "@supa",
+        onOpenContext: (slug: string) => opened.push(slug),
+        onOpenSettings: () => opened.push("settings"),
+        onSignOut: () => opened.push("out"),
+      }),
+    );
+    ui.press("account-switcher");
+    const key = (name: string) =>
+      act(() => {
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+      });
+    const at = () => document.activeElement?.getAttribute("data-testid");
+    return { ui, opened, key, at };
+  };
+
+  test("the arrows go from row to row and round, Home and End to the ends", () => {
+    const { ui, key, at } = open();
+    const rows = [...ui.find("account-card")!.querySelectorAll('[role^="menuitem"]')].map((row) => row.getAttribute("data-testid"));
+    expect(rows).toEqual(["switcher-context-ada", "switcher-context-supa", "switcher-settings", "switcher-sign-out"]);
+    key("Home");
+    expect(at()).toBe(rows[0]);
+    key("ArrowDown");
+    expect(at()).toBe(rows[1]);
+    key("End");
+    expect(at()).toBe(rows[3]);
+    key("ArrowDown");
+    expect(at()).toBe(rows[0]);
+    key("ArrowUp");
+    expect(at()).toBe(rows[3]);
+  });
+
+  test("Space takes the row the focus is on", () => {
+    const { key, opened } = open();
+    key("Home");
+    key(" ");
+    expect(opened).toEqual(["ada"]);
+  });
+});

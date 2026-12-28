@@ -2,7 +2,7 @@
 // alias resolves to a name. New seats never need a change to this file.
 import mailRoles from "../../../../../packages/shared/src/mailRoles.cjs";
 import { factProps } from "../../tree/facts.js";
-import { areasRootOf } from "./botCards.js";
+import { areasRootOf, onceFor } from "./botCards.js";
 import { botCardOf } from "./botBind.js";
 import { withTexSeats } from "../../workspaceStore/orgChart.js";
 import { seatOfPerson, texSeated } from "./personSeat.js";
@@ -52,9 +52,9 @@ function refuse(reason, role, error = null) {
  * message in the app for about twelve seconds (SUPA-292, 2026-12-23). Null for anything but a clear answer, and the
  * whole chart is read as before to say why.
  */
-async function seatHere(store, role) {
+export async function seatHere(store, role) {
   if (typeof store.objectBots?.position !== "function") return null;
-  const answer = await store.objectBots.position("seat", { as: role }).catch(() => null);
+  const answer = await onceFor(store, `seat ${role}`, () => store.objectBots.position("seat", { as: role })).catch(() => null);
   const seat = answer?.ok === true && Number.isSafeInteger(answer.version) && answer.version >= 1 ? answer.seat : null;
   if (seat?.id !== role) return null;
   const address = "role:" + seat.id;

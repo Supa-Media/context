@@ -15,6 +15,7 @@ import { botInbox, isOwedAsk } from "../src/workspaceStore/botInbox.js";
 import { recipientsFor } from "../src/workspaceStore/commentRecipients.js";
 import { botCheckAnswer, mergeDocAsks } from "../src/orient/botCheck.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -164,7 +165,7 @@ test("the check shows a doc ask with its due time in ET, and a comment's ask on 
     { kind: "doc", note: "projects/plan.md", due: et(2026, 12, 6, 1, 0), at: NOW },
   ]);
   assert.equal(merged.length, 2);
-  const store = { objectBots: { check: async () => ({ previousAt: NOW - 60_000, items: merged }) }, speaker: null };
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW - 60_000, items: merged }) }, speaker: null };
   const answer = await botCheckAnswer(store, "Grok Bot", null, NOW, async () => [{ bot: "grok-bot", name: "Grok Bot" }]);
   const text = answer.content[0].text;
   assert.match(text, /tagged in a comment by @ada, .*due Mon Dec 7 9:00 AM ET/);

@@ -272,7 +272,7 @@ describe("one person, one account: a held number joins the two", () => {
     await createWorkspace(t, byPhone, "ada-notes");
     const fresh = await createUser(t, "ada@work.example.invalid");
     expect(await send(t, fresh)).toEqual({ status: "sent", phone: PHONE });
-    expect(await confirm(t, fresh)).toEqual({ status: "joined" });
+    expect(await confirm(t, fresh)).toEqual({ status: "joined", account: byPhone });
     await t.run(async (ctx) => {
       expect(await ctx.db.get(fresh)).toBeNull();
       const emails = await ctx.db

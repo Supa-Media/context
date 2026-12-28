@@ -223,7 +223,7 @@ export { CAPTURE_MESSAGES } from "./phoneAudio/messages";
  * honest fallback.
  *
  * **The Live Activity** is ActivityKit, a Swift widget extension and a new
- * native target. `RecordingBar` is the in-app equivalent and is what ships.
+ * native target. `RecordingPill` is the in-app equivalent and is what ships.
  */
 
 // Once, at module evaluation, before any recorder exists — see `sweepLeftovers`.
@@ -292,6 +292,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
   let owner = "";
   /** The session this recording belongs to. Every spool write carries it. */
   let epoch = 0;
+  let account: string | null = null;
   let chunkIndex = 0;
   /** Milliseconds of captured audio before the chunk currently open. */
   let chunkStartOffsetMs = 0;
@@ -411,6 +412,8 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
     set owner(value) { owner = value; },
     get epoch() { return epoch; },
     set epoch(value) { epoch = value; },
+    get account() { return account; },
+    set account(value) { account = value; },
     get chunkIndex() { return chunkIndex; },
     set chunkIndex(value) { chunkIndex = value; },
     get chunkStartOffsetMs() { return chunkStartOffsetMs; },

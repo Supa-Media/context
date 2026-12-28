@@ -62,7 +62,7 @@ import {
   shedNotePathsOf,
   syncShardedIndex,
 } from "./shards.js";
-import { noteTitle, snippetLinesFor } from "./resultText.js";
+import { noteTitle, shownNote, snippetLinesFor } from "./resultText.js";
 export { noteTitle, snippetLinesFor };
 
 /**
@@ -159,6 +159,26 @@ export const RENDERED_RECALL_NOTE_LIMIT = 10;
 export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMIT) {
   const list = Array.isArray(paths) ? paths : [];
   return { shown: list.slice(0, limit), rest: Math.max(0, list.length - limit) };
+}
+
+/**
+ * What a listing did, as counts: documents moved and removed, notes still
+ * pending after the pass, whether the listing was cut short, and how much it
+ * read (`pages` store list calls, `objects` the objects those pages returned).
+ * The pages and objects are what show a listing that changed nothing and still
+ * cost something: an unchanged listing reads as zero touched without them.
+ * The search trace records it.
+ */
+function refreshWorkOf(pass) {
+  const listing = pass.listing || {};
+  return {
+    touched: Array.isArray(pass.touched) ? pass.touched.length : 0,
+    removed: Array.isArray(pass.removed) ? pass.removed.length : 0,
+    pending: Number.isFinite(pass.pending) ? pass.pending : 0,
+    truncated: pass.listingTruncated === true,
+    pages: Number.isFinite(listing.pages) ? listing.pages : 0,
+    objects: Number.isFinite(listing.objects) ? listing.objects : 0,
+  };
 }
 
 /**
@@ -267,6 +287,8 @@ export function splitReducedRecallNotes(paths, limit = RENDERED_RECALL_NOTE_LIMI
  *   matchCount?: number, matchCountIsFloor?: boolean,
  *   indexIncomplete?: boolean,
  *   reducedRecall?: boolean, reducedRecallNotes?: string[],
+ *   refresh: "none"|"listed"|"rechecked"|"found"|"failed",
+ *   refreshWork?: {touched: number, removed: number, pending: number, truncated: boolean, pages: number, objects: number},
  *   index?: {shardCount: number, occupiedShards: number, shardsRead: number,
  *     docs: number, pending: number, shardsUnread: boolean,
  *     listedAt: string|null, routed: boolean, shed: number}}>} `index` is
@@ -286,7 +308,7 @@ export async function searchIndexedNotes(store, options) {
 
   const limit = options.limit ?? SEARCH_RESULT_LIMIT;
   const first = await answerFromIndex(store, { ...options, budget });
-  if (!refreshOnMiss || !missWorthARefresh(first, budget, limit)) return first;
+  if (!refreshOnMiss || !missWorthARefresh(first, budget, limit)) return { ...first, refresh: "none" };
 
   // The one exception to "a search does no maintenance", and it is deliberately
   // the narrowest one there is: **a miss may pay for a listing; a hit never
@@ -324,17 +346,20 @@ export async function searchIndexedNotes(store, options) {
   } catch {
     // A refresh that could not run leaves the first answer standing, which is
     // the same answer this call would have given a moment ago.
-    return first;
+    return { ...first, refresh: "failed" };
   }
   // A pass that moved no document leaves an index byte-identical to the one the
   // first answer read, so re-asking would spend the walk again to arrive at the
   // same miss. The listing was the point; the re-ask only earns its cost when
   // the listing found something.
-  if (!pass.changed) return first;
+  const refreshWork = refreshWorkOf(pass);
+  if (!pass.changed) return { ...first, refresh: "listed", refreshWork };
   const second = await answerFromIndex(store, { ...options, budget });
   // Never the empty one over the one that has hits: a refresh that lost a race
   // with another writer must not turn an answer into a miss.
-  return second.indexed && second.hits && second.hits.length > 0 ? second : first;
+  return second.indexed && second.hits && second.hits.length > 0
+    ? { ...second, refresh: "found", refreshWork }
+    : { ...first, refresh: "rechecked", refreshWork };
 }
 
 /**
@@ -585,7 +610,7 @@ async function answerFromIndex(store, options) {
         if (isEncryptedNote(text)) return null;
 
         if (typeof anchor !== "string") {
-          return { key: readPath, title: noteTitle(readPath, text), snippets: snippetLinesFor(text, matchedTerms) };
+          return shownNote(readPath, text, matchedTerms);
         }
 
         // The specific message, re-read from a fresh copy of the note — never

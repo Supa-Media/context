@@ -168,6 +168,8 @@ export interface GrantSummary {
   /** The Context desktop app on one of this person's computers, not an AI tool. */
   isMachine?: boolean;
   lastUsedAt?: number;
+  /** Being removed and not gone yet (`functions/grants.listGrants`). */
+  removal?: "removing" | "failing";
 }
 
 export interface GoogleConnectionSummary {

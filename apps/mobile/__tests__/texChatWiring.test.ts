@@ -13,7 +13,7 @@
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 jest.mock("../features/tex/chat/useAppChat", () => ({
   useAppChat: () => {
@@ -26,7 +26,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { AppChatRow, ChatLine } from "../features/tex/chat/appChatGateway";
 import type { AppChatView } from "../features/tex/chat/useAppChat";
 import { TexChatView } from "../features/tex/chat/TexChatTab";
-import type { LiveStep } from "../features/tex/chat/appChatRun";
+import { motion } from "../features/design/tokens";
 
 const AT = Date.UTC(2026, 10, 20, 8, 25, 0);
 
@@ -48,6 +48,8 @@ function fakeView(over: Partial<AppChatView> = {}): AppChatView & { calls: Calls
     busy: false,
     sending: false,
     error: null,
+    unread: false,
+    openedAt: null,
     answers: {},
     send: record("send") as AppChatView["send"],
     retry: record("retry") as AppChatView["retry"],
@@ -102,11 +104,6 @@ function mount(view: AppChatView & { calls: Calls }, active = true) {
   };
 }
 
-const STEPS: LiveStep[] = [
-  { k: "tool", at: 0, name: "search_notes", what: "reading list", ms: 1200 },
-  { k: "tool", at: 1, name: "read_note", what: "areas/bible-study/Daniel 5 study.md" },
-];
-
 describe("the delivery line under a person's own row", () => {
   test("a sent text says Delivered under it, with its time", () => {
     const t = mount(fakeView({ lines: [row({ id: "m1", who: "me", text: "hello", state: "sent" })] }));
@@ -130,25 +127,7 @@ describe("the delivery line under a person's own row", () => {
   });
 });
 
-describe("the run cards", () => {
-  test("a finished run sits above its Tex row, folded like the mock until pressed", () => {
-    const t = mount(
-      fakeView({
-        lines: [
-          row({ id: "t1", text: "first", run: { secs: 94, steps: STEPS } }),
-          row({ id: "t2", text: "second", run: { secs: 12, steps: STEPS } }),
-        ],
-      }),
-    );
-    expect(t.text()).toContain("Worked 12s");
-    expect(t.find("tex-run-t2-step-0")).toBeNull();
-    expect(t.find("tex-run-t1-step-0")).toBeNull();
-    t.press("tex-run-t1-head");
-    expect(t.find("tex-run-t1-step-0")).not.toBeNull();
-    t.press("tex-run-t1-head");
-    expect(t.find("tex-run-t1-step-0")).toBeNull();
-  });
-
+describe("the days", () => {
   test("a day label sits above the first line of each day", () => {
     const day = 24 * 60 * 60 * 1000;
     const t = mount(fakeView({ lines: [row({ id: "y1", text: "old", at: Date.now() - day }), row({ id: "n1", text: "new", at: Date.now() }), row({ id: "n2", text: "newer", at: Date.now() })] }));
@@ -158,23 +137,68 @@ describe("the run cards", () => {
     expect(t.text()).toContain("Yesterday");
     expect(t.text()).toContain("Today");
   });
+});
 
-  test("a live run shows at the end of the list and the old typing mark is gone", () => {
-    const t = mount(
-      fakeView({
-        busy: true,
-        lines: [row({ id: "m1", who: "me", text: "go", state: "reading" })],
-        run: { turn: "turn-1", covers: ["m1"], startedAt: Date.now() - 3000, steps: STEPS },
-      }),
-    );
-    expect(t.find("tex-run-live")).not.toBeNull();
-    expect(t.find("tex-typing")).toBeNull();
+/** The one line while Tex works (Dev, 2026-12-24: "nobody cares about the exact steps its taking"). */
+describe("the working line", () => {
+  const NOW = Date.UTC(2026, 11, 24, 15, 20, 0);
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    while (roots.length > 0) roots.pop()?.();
+    jest.useRealTimers();
+  });
+  const pass = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+  const asked = (over: Partial<AppChatRow> = {}) => row({ id: "m1", who: "me", text: "go", state: "reading", at: NOW, ...over });
+  const running = (startedAt: number) => ({ turn: "turn-1", covers: ["m1"], startedAt });
+  const said = (t: ReturnType<typeof mount>) => t.find("tex-working")?.textContent ?? null;
+
+  test("it is quiet for the first second, then says Tex is working on it, and after a minute that it may take a while", () => {
+    const t = mount(fakeView({ busy: true, lines: [asked()], run: running(NOW) }));
+    expect(said(t)).toBe("");
+    pass(motion.loadingQuietMs);
+    expect(said(t)).toBe("Tex is working on it");
+    pass(60_000 - motion.loadingQuietMs - 1);
+    expect(said(t)).toBe("Tex is working on it");
+    pass(1);
+    expect(said(t)).toBe("Still working. This may take a while.");
   });
 
-  test("busy with no run yet keeps the typing mark", () => {
-    const t = mount(fakeView({ busy: true }));
-    expect(t.find("tex-typing")).not.toBeNull();
-    expect(t.find("tex-run-live")).toBeNull();
+  test("the turn's run arriving does not start it again", () => {
+    const t = mount(fakeView({ busy: true, lines: [asked()] }));
+    pass(motion.loadingQuietMs);
+    t.draw(fakeView({ busy: true, lines: [asked()], run: running(NOW + 500) }));
+    expect(said(t)).toBe("Tex is working on it");
+  });
+
+  test("a chat opened in the middle of a long turn counts from when the turn began", () => {
+    const t = mount(fakeView({ busy: true, lines: [asked({ at: NOW - 90_000 })], run: running(NOW - 90_000) }));
+    pass(motion.loadingQuietMs);
+    expect(said(t)).toBe("Still working. This may take a while.");
+  });
+
+  test("a turn opened by a tap long after the last text starts with the first words, not the one for a slow answer", () => {
+    const t = mount(fakeView({ busy: true, lines: [asked({ at: NOW - 600_000 })], openedAt: NOW }));
+    pass(motion.loadingQuietMs);
+    expect(said(t)).toBe("Tex is working on it");
+  });
+
+  test("it stays under Tex's first text until the turn ends, then nothing is left of it", () => {
+    const lines = [asked(), row({ id: "t1", text: "one", at: NOW })];
+    const t = mount(fakeView({ busy: true, lines, run: running(NOW) }));
+    pass(motion.loadingQuietMs);
+    expect(said(t)).toBe("Tex is working on it");
+    t.draw(fakeView({ busy: false, lines }));
+    expect(t.find("tex-working")).toBeNull();
+    expect(t.text()).not.toMatch(/Worked|step/);
+  });
+
+  test("while the chat can't be read it goes, since nobody can say Tex is still at work", () => {
+    const t = mount(fakeView({ busy: true, lines: [asked()], run: running(NOW), unread: true, error: "Could not reach Tex." }));
+    pass(motion.loadingQuietMs);
+    expect(t.find("tex-working")).toBeNull();
+    expect(t.text()).toContain("Could not reach Tex.");
   });
 });
 

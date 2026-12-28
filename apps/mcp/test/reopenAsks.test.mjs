@@ -15,7 +15,7 @@
  *  7. every ask of a thread written as its first → "several at once";
  *  8. the line refused by an unknown position not sent to everyone → "an ask to a position the org chart no longer has";
  *  9. an ask not let ride in `moreMail` (`tools/notes/moreLines.js`) → "thirty closed together open together";
- * 10. `sends` left out of `mailGuard` (`tools/notes/mail.js`) → the same, where nora still writes to them;
+ * 10. `sends` left out of `mailGuard` (`tools/notes/mailGuard.js`) → the same, where nora still writes to them;
  * 11. `SETTLES` not asked in `mailBotGroup.js` → "a bot outside a group";
  * 12. `settles` not passed to `mailGuard` → "someone who wrote twenty lines this hour";
  * 13. `readOnlyFor` left out of either act → "a bot that may only read".
@@ -31,7 +31,7 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { reopenAsks } from "../src/asks/reopenAsks.js";
 import { groupNoteText } from "../src/mail/botGroups.js";
-import { mailGuard } from "../src/tools/notes/mail.js";
+import { mailGuard } from "../src/tools/notes/mailGuard.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { actWorld, mailNote } from "./mailActWorld.mjs";
 
@@ -72,7 +72,10 @@ test("an ask closed for the reader is put back as it was: in Asks with its own t
   const answer = await reopen(w, "nora", [ref], "I want to answer this");
   assert.deepEqual(answer.results, [{ ask: ref, outcome: "reopened", ref, told: true }], JSON.stringify(answer));
   const [after] = await asksOf(w, "nora");
-  assert.deepEqual({ ...after, ask: null }, { ...before, ask: null });
+  // The last word is now that it was opened again, so the row says no question until somebody asks one.
+  const { excerpt, ...asked } = before;
+  assert.equal(excerpt, "Can I spend it?");
+  assert.deepEqual({ ...after, ask: null }, { ...asked, ask: null });
   const line = w.lines(PAIR).at(-1);
   assert.deepEqual([line.from, line.to, line.mailKind, line.text], ["@nora", "role:pos-1", "ask", "Opened this ask again: I want to answer this"]);
   assert.deepEqual([threadOf(w, PAIR).state, threadOf(w, PAIR).waitingOn], ["waiting", "role:pos-1"]);

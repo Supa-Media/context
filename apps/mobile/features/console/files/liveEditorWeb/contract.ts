@@ -267,6 +267,8 @@ export interface LiveEditorProps {
   onLinkHold?: (link: HeldLink, at?: LinkRect) => void;
   /** The note being edited, so a relative link knows what it is relative to. */
   notePath?: string | null;
+  /** Names the note at `notePath` had before, when it was renamed while open. Any other new path is a different note. */
+  earlierPaths?: readonly string[];
   /** Paths this surface knows of, for bare `[[name]]` links. Usually partial. */
   notePaths?: readonly string[];
   /** `notePaths` is every note this person can see (`NoteLinkContext.whole`). */
@@ -334,6 +336,8 @@ export interface LiveEditorProps {
    * the threads readable and offers no way to add to them.
    */
   commenter?: string | null;
+  /** `32 min`, for a meeting's note whose front matter is not in `value`: its transcript is folded (`transcript/`). */
+  meetingLength?: string | null;
   /** Whether the viewer may delete anybody's comments (a workspace owner), not only their own. */
   commentModerator?: boolean;
   /** A visitor's sign-in; a thread's reply field then says "Sign in to reply". */

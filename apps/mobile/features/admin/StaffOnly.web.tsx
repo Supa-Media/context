@@ -8,20 +8,19 @@
 import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { forgetLocalCopies, unsentOnDevice } from "../offline/forget";
+import { forgetSavedCopies } from "../offline/forget";
 import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser } from "../observability/client";
 
 /**
- * `useSwitchAccount`'s steps, on the web without the router (which the staff console's tests cannot load): edits
- * still waiting to sync stay for the next sign-in, the session ends, then a full page load to sign-in and back here.
+ * `useSwitchAccount`'s steps, on the web without the router (which the staff console's tests cannot load): saved
+ * copies go, work still waiting to sync stays filed under its account, the session ends, then a full page load to sign-in and back here.
  */
 function useSwitchToSignIn(): () => void {
   const { signOut } = useAuthActions();
   return () =>
     void (async () => {
-      const unsent = await unsentOnDevice(null);
-      if (unsent.pending + unsent.conflicted + unsent.rejected === 0) await forgetLocalCopies();
+      await forgetSavedCopies();
       await signOut();
       // Anything asked for while signing out went with it.
       forgetConsoleGrants();

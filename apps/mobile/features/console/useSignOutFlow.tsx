@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { Confirm } from "./files/Dialogs";
-import { forgetLocalCopies, unsentMeetingAudio, unsentOnDevice } from "../offline/forget";
-import { signOutWarning } from "../offline/copy";
+import { SignOutQuestion } from "./SignOutQuestion";
+import { forgetForSignOut, forgetReports, signOutLosses } from "../offline/signOut";
+import { signOutQuestion, type SignOutQuestionBody } from "../offline/signOutCopy";
 import type { ConsoleData } from "./types";
 import { forgetConsoleGrants } from "../agent/forgetConsoleGrants";
 import { resetObservabilityUser, trackButton } from "../observability/client";
@@ -30,7 +30,8 @@ const NO_QUEUE = { pending: 0, conflicted: 0, rejected: 0 };
  *    await is bounded inside `forget.ts`.
  *  - **The person is asked first when the queue is not empty**, over every
  *    context on the device rather than the one on screen, because that is what
- *    is about to go.
+ *    is about to go. So are meetings whose words are in no note yet and feedback
+ *    reports still to be sent (`offline/signOut.ts`).
  *
  * The open context's queue is normally excluded from the device count and
  * supplied by the live hook instead, whose copy is newer than the persisted
@@ -39,8 +40,7 @@ const NO_QUEUE = { pending: 0, conflicted: 0, rejected: 0 };
  * sign-out pressed during a cold load is not a corner — it is somebody who
  * opened the console to leave. Unready, nothing is excluded.
  *
- * `dialog` is rendered by the caller, once. The confirm is the console's own
- * `Confirm`, the same primitive a dirty tab close uses.
+ * `dialog` is rendered by the caller, once.
  */
 export function useSignOutFlow(data: ConsoleData): {
   requestSignOut: () => void;
@@ -53,8 +53,10 @@ export function useSignOutFlow(data: ConsoleData): {
 
   const signOutNow = useCallback(() => {
     void (async () => {
-      await forgetLocalCopies();
+      await forgetForSignOut();
       await signOut();
+      // Offline, that took until the connection came back, with the app open.
+      await forgetReports();
       // Anything asked for while signing out went with it.
       forgetConsoleGrants();
       resetObservabilityUser();
@@ -64,32 +66,24 @@ export function useSignOutFlow(data: ConsoleData): {
 
   const live = data.files.sync;
   const selectedContextId = data.selectedContextId;
-  const warningNow = useCallback(async () => {
-    const elsewhere = await unsentOnDevice(
-      live?.ready === true ? selectedContextId : null,
-    );
-    const here = live?.counts ?? NO_QUEUE;
-    return signOutWarning(
-      {
-        pending: here.pending + elsewhere.pending,
-        conflicted: here.conflicted + elsewhere.conflicted,
-        rejected: here.rejected + elsewhere.rejected,
-      },
-      unsentMeetingAudio(),
+  const questionNow = useCallback(async () => {
+    const here = live?.ownCounts ?? live?.counts ?? NO_QUEUE;
+    return signOutQuestion(
+      await signOutLosses({ contextId: live?.ready === true ? selectedContextId : null, changesHere: here }),
     );
   }, [live, selectedContextId]);
 
   const requestSignOut = useCallback(() => {
     trackButton("sign_out");
     void (async () => {
-      const warning = await warningNow();
-      if (warning === null) {
+      const body = await questionNow();
+      if (body === null) {
         signOutNow();
         return;
       }
-      setDiscarding({ warning, everywhere: false, proceed: signOutNow, cancel: () => undefined });
+      setDiscarding({ body, everywhere: false, proceed: signOutNow, cancel: () => undefined });
     })();
-  }, [warningNow, signOutNow]);
+  }, [questionNow, signOutNow]);
 
   /*
     Sign out of every device, this one included (Dev2, 2026-11-16). The
@@ -118,15 +112,15 @@ export function useSignOutFlow(data: ConsoleData): {
           })();
         };
         void (async () => {
-          const warning = await warningNow();
-          if (warning === null) {
+          const body = await questionNow();
+          if (body === null) {
             proceed();
             return;
           }
-          setDiscarding({ warning, everywhere: true, proceed, cancel: resolve });
+          setDiscarding({ body, everywhere: true, proceed, cancel: resolve });
         })();
       }),
-    [warningNow, signOutNow],
+    [questionNow, signOutNow],
   );
 
   return {
@@ -134,14 +128,9 @@ export function useSignOutFlow(data: ConsoleData): {
     requestSignOutEverywhere,
     dialog:
       discarding === null ? null : (
-        <Confirm
-          title={
-            discarding.everywhere
-              ? "Sign out everywhere with work still on this device?"
-              : "Sign out with work still on this device?"
-          }
-          body={`${discarding.warning} Your bucket is untouched.`}
-          confirmLabel={discarding.everywhere ? "Sign out everywhere and discard" : "Sign out and discard"}
+        <SignOutQuestion
+          body={discarding.body}
+          everywhere={discarding.everywhere}
           onCancel={() => {
             setDiscarding(null);
             discarding.cancel();
@@ -156,7 +145,7 @@ export function useSignOutFlow(data: ConsoleData): {
 }
 
 type Discarding = {
-  warning: string;
+  body: SignOutQuestionBody;
   everywhere: boolean;
   proceed: () => void;
   cancel: () => void;

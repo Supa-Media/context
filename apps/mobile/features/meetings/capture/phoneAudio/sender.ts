@@ -1,3 +1,4 @@
+import { currentAccount, OtherAccountError } from "../../../offline/account";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError } from "../index";
 import { MAX_INFLIGHT_CHUNKS } from "../segments";
@@ -52,7 +53,7 @@ export function createSender(
     const spool = audioSpool();
     if (spool === null) return null;
     try {
-      return spool.keep(placement, source, rec.epoch);
+      return spool.keep({ ...placement, account: rec.account }, source, rec.epoch);
     } catch {
       return null;
     }
@@ -154,6 +155,7 @@ export function createSender(
     const transcriber = resolveTranscriber();
     if (transcriber === null) return;
 
+    if (rec.account !== currentAccount()) throw new OtherAccountError();
     const { segments, refusedSegments } = await transcriber.transcribe({
       audioBase64,
       mimeType: "uri" in audio ? CHUNK_MIME : audio.mimeType,
@@ -189,6 +191,7 @@ export function createSender(
     const transcriber = resolveTranscriber();
     if (transcriber === null) return;
 
+    if (rec.account !== currentAccount()) throw new OtherAccountError();
     const { segments, refusedSegments } = await transcriber.transcribe({
       audioBase64,
       mimeType: chunk.mimeType,

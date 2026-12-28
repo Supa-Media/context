@@ -183,7 +183,7 @@ async function exchangeCode(params, client, controlPlane, env, objects) {
   if (exchangeHeldByObject(authorization)) {
     const made = await exchangeAtObject({ env, controlPlane, authorization, clientId: client.clientId, scopes, expiresAt, ...(objects ? { objects } : {}) });
     if (made === null) return oauthError("server_error", "The connection could not be made. Try again.", 500);
-    return tokenResponse(made.accessToken, made.refreshToken, made.scopes);
+    return await tokenResponse(made.accessToken, made.refreshToken, made.scopes, authorization.userId);
   }
 
   const accessToken = `cat_${randomToken(32)}`;
@@ -199,7 +199,7 @@ async function exchangeCode(params, client, controlPlane, env, objects) {
     accessTokenExpiresAt: expiresAt,
   });
 
-  return tokenResponse(accessToken, refreshToken, scopes);
+  return await tokenResponse(accessToken, refreshToken, scopes, authorization.userId);
 }
 
 async function refresh(params, client, controlPlane, env, objects) {
@@ -227,7 +227,7 @@ async function refresh(params, client, controlPlane, env, objects) {
       ...(objects ? { objects } : {}),
     });
     if (!rotated) return oauthError("invalid_grant", "The refresh token is invalid or revoked.");
-    return tokenResponse(rotated.accessToken, rotated.refreshToken, rotated.scopes);
+    return await tokenResponse(rotated.accessToken, rotated.refreshToken, rotated.scopes, rotated.userId);
   }
 
   const accessToken = `cat_${randomToken(32)}`;
@@ -255,15 +255,22 @@ async function refresh(params, client, controlPlane, env, objects) {
   // to re-authorize, and the connection silently stops refreshing.
   if (!grant) return oauthError("invalid_grant", "The refresh token is invalid or revoked.");
 
-  return tokenResponse(accessToken, refreshToken, grant.scopes || []);
+  return await tokenResponse(accessToken, refreshToken, grant.scopes || [], grant.userId);
 }
 
-function tokenResponse(accessToken, refreshToken, scopes) {
+/**
+ * `account` names the person the tokens act for: the same on every connection of theirs, and a hash, so it says
+ * nothing else. The desktop app keeps it beside work it saves while offline. Left out when it is not known, which a
+ * client reads as "not known" and never as "nobody".
+ */
+async function tokenResponse(accessToken, refreshToken, scopes, userId) {
+  const known = typeof userId === "string" && userId !== "";
   return jsonResponse({
     access_token: accessToken,
     token_type: "Bearer",
     expires_in: ACCESS_TOKEN_TTL_SECONDS,
     refresh_token: refreshToken,
     scope: scopes.join(" "),
+    ...(known ? { account: await sha256Hex(`context account\n${userId}`) } : {}),
   });
 }

@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from "expo-file-system";
-import { currentEpoch } from "../../offline/epoch";
+import { currentAccount, homeOf } from "../../offline/account";
+import { currentTypingEpoch } from "../../offline/epoch";
 import { isMeetingId } from "../protocol";
 import {
   byMeetingThenIndex,
@@ -61,7 +62,17 @@ function nameFor(placement: ChunkPlacement, extension: string): string {
   )}.${extension}`;
 }
 
-function chunkFrom(meetingId: string, file: File): SpooledChunk | null {
+const OWNER = /^([A-Za-z0-9_-]{1,64})\.account$/;
+
+function ownerIn(items: readonly (File | Directory)[]): string | null {
+  for (const item of items) {
+    const match = OWNER.exec(item.name);
+    if (match !== null) return match[1] ?? null;
+  }
+  return null;
+}
+
+function chunkFrom(meetingId: string, file: File, account: string | null): SpooledChunk | null {
   const match = NAME.exec(file.name);
   if (match === null) return null;
   const index = Number(match[1]);
@@ -73,6 +84,7 @@ function chunkFrom(meetingId: string, file: File): SpooledChunk | null {
     durationMs: Number(match[3]),
     mimeType: MIME[match[4] ?? ""] ?? WAV_MIME,
     key: file.uri,
+    account,
   };
 }
 
@@ -84,6 +96,13 @@ function quietly(work: () => void): void {
   }
 }
 
+function tidy(meetingId: string): void {
+  quietly(() => {
+    const directory = meetingDirectory(meetingId);
+    if (directory.exists && directory.list().every((item) => OWNER.test(item.name))) directory.delete();
+  });
+}
+
 export function createDeviceSpool(): AudioSpool {
   function list(): SpooledChunk[] {
     const found: SpooledChunk[] = [];
@@ -92,9 +111,11 @@ export function createDeviceSpool(): AudioSpool {
       if (!top.exists) return found;
       for (const entry of top.list()) {
         if (!(entry instanceof Directory) || !isMeetingId(entry.name)) continue;
-        for (const item of entry.list()) {
+        const items = entry.list();
+        const account = ownerIn(items);
+        for (const item of items) {
           if (!(item instanceof File)) continue;
-          const chunk = chunkFrom(entry.name, item);
+          const chunk = chunkFrom(entry.name, item, account);
           if (chunk !== null) found.push(chunk);
         }
       }
@@ -114,13 +135,18 @@ export function createDeviceSpool(): AudioSpool {
       if (!isMeetingId(placement.meetingId)) return null;
       const extension = EXTENSION[source.mimeType];
       if (extension === undefined) return null;
-      if (epoch !== currentEpoch()) return null;
+      if (epoch !== currentTypingEpoch()) return null;
 
+      const account = homeOf(placement.account === undefined ? currentAccount() : placement.account);
       let target: File | null = null;
       let part: File | null = null;
       try {
         const directory = meetingDirectory(placement.meetingId);
         directory.create({ intermediates: true, idempotent: true });
+        if (account !== null) {
+          const owner = new File(directory, `${account}.account`);
+          if (!owner.exists) owner.create();
+        }
         target = new File(directory, nameFor(placement, extension));
         if (source.kind === "bytes") {
           part = new File(directory, `${target.name}.part`);
@@ -139,16 +165,18 @@ export function createDeviceSpool(): AudioSpool {
         */
         if (part !== null) quietly(() => part?.delete());
         if (target !== null) quietly(() => target?.delete());
+        tidy(placement.meetingId);
         return null;
       }
 
       // The second check. See the header.
-      if (epoch !== currentEpoch()) {
+      if (epoch !== currentTypingEpoch()) {
         quietly(() => target?.delete());
+        tidy(placement.meetingId);
         return null;
       }
 
-      const chunk = chunkFrom(placement.meetingId, target);
+      const chunk = chunkFrom(placement.meetingId, target, account);
       spoolChanged();
       return chunk;
     },
@@ -161,10 +189,7 @@ export function createDeviceSpool(): AudioSpool {
 
     confirm(chunk) {
       quietly(() => new File(chunk.key).delete());
-      quietly(() => {
-        const directory = meetingDirectory(chunk.meetingId);
-        if (directory.exists && directory.list().length === 0) directory.delete();
-      });
+      tidy(chunk.meetingId);
       spoolChanged();
     },
 
@@ -177,26 +202,36 @@ export function createDeviceSpool(): AudioSpool {
       spoolChanged();
     },
 
-    forgetAll() {
+    moveAccount(from, into) {
       quietly(() => {
         const top = root();
-        if (top.exists) top.delete();
+        if (!top.exists) return;
+        for (const entry of top.list()) {
+          if (!(entry instanceof Directory) || ownerIn(entry.list()) !== from) continue;
+          quietly(() => new File(entry, `${from}.account`).move(new File(entry, `${into}.account`)));
+        }
+      });
+      spoolChanged();
+    },
+
+    forgetAll(account) {
+      if (account === null) return { left: 0 };
+      quietly(() => {
+        const top = root();
+        if (!top.exists) return;
+        for (const entry of top.list()) {
+          if (entry instanceof Directory && ownerIn(entry.list()) === account) quietly(() => entry.delete());
+        }
       });
       spoolChanged();
       /*
         Re-listed rather than trusted, the stance `features/offline/forget.ts`
         takes for every clear it makes: a delete that did not land must be able
-        to say so. `.part` files are not chunks and are not counted — but they
+        to say so. `.part` files are not chunks and are not counted, but they
         live inside the directory that was just deleted, so a clear that worked
         took them too.
       */
-      let left = list().length;
-      try {
-        if (root().exists) left = Math.max(left, 1);
-      } catch {
-        // Could not look. What `list` answered is the floor.
-      }
-      return { left };
+      return { left: list().filter((chunk) => chunk.account === account).length };
     },
   };
 }

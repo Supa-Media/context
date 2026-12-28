@@ -53,9 +53,7 @@ export type TexMachineRefusal =
   | "MACHINE_GRANT_INVALID"
   | "INSUFFICIENT_ROLE"
   | "MACHINE_RUN_PARENT_INVALID"
-  | "BAD_RUN"
-  | "CHAT_NOT_FOUND"
-  | "TOO_MANY_MACHINES";
+  | "BAD_RUN";
 
 const MESSAGES: Record<TexMachineRefusal, string> = {
   PAIRING_NOT_FOUND: "That code is not waiting for approval. Check it on the computer and try again.",
@@ -69,8 +67,6 @@ const MESSAGES: Record<TexMachineRefusal, string> = {
   INSUFFICIENT_ROLE: "Only an owner or an editor of a shared workspace can add a computer to it.",
   MACHINE_RUN_PARENT_INVALID: "This job's texting access is no longer valid, so it cannot run on a computer.",
   BAD_RUN: "That run's access request is not valid.",
-  CHAT_NOT_FOUND: "No such chat, or you are not in it.",
-  TOO_MANY_MACHINES: "This chat already has as many computers as it can use. Detach one first.",
 };
 
 export function texMachineRefusal(code: TexMachineRefusal): ConvexError<{ code: string; message: string }> {

@@ -263,3 +263,26 @@ test("each answer is read from the list held at the time", async () => {
   await reads(at, "ada", names(PLAN), true);
   await reads(at, "ben", names(PLAN), false);
 });
+
+test("reads answered as brought are counted, a line a minute, by number alone", () => {
+  const lines = [];
+  let now = 0;
+  const grants = (equal) => {
+    const { store } = object({ equal, plan: [user("ben")] });
+    return { store, reads: memberRowGrants(store.sql, store.access, store.rows, null, { now: () => now, log: (line) => lines.push(line) }) };
+  };
+  const settled = grants(true);
+  settled.reads.names(settled.store.members.member("ada"), new Set(names(PLAN)));
+  assert.deepEqual(lines, []);
+
+  const { store, reads: aside } = grants(false);
+  const ada = store.members.member("ada");
+  aside.names(ada, new Set(["crew"]));
+  assert.deepEqual(lines, [], "no row name was brought");
+  aside.names(ada, new Set(names(PLAN)));
+  aside.names(ada, new Set(names(PLAN)));
+  aside.rules(ada, store.rows.rules("member"));
+  now = 60_000;
+  aside.names(ada, new Set(names(PLAN)));
+  assert.deepEqual(lines, [{ event: "row_names_as_brought", count: 1 }, { event: "row_names_as_brought", count: 3 }]);
+});

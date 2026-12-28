@@ -53,7 +53,7 @@ export function PushedPage({
   arrives?: boolean;
   /** How deep this page is among the ones that take each other's place here: a bot's settings are 1 to its chat's 0. */
   level?: number;
-  /** A chat is written on the note's paper; every other page here is on the app's ground. */
+  /** On the note's paper, as a chat is and a bot's panel beside it, so stepping between them never changes shade; else the app's ground. */
   paper?: boolean;
   testID?: string;
 }) {
@@ -157,7 +157,7 @@ let pageSeq = 0;
  * step to the same screen.
  * The router hears of neither step (`features/app/browserSteps.ts`).
  */
-function useBrowserBack(onBack: () => void) {
+export function useBrowserBack(onBack: () => void) {
   const latest = useRef(onBack);
   latest.current = onBack;
   useEffect(() => {

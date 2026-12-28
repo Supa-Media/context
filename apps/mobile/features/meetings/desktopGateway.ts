@@ -1,7 +1,7 @@
 import { errorWords } from "../console/files/browser/errorWords";
 import { getDesktopBridge, type DesktopBridge, type MeetingWriteAck } from "@context/desktop-bridge";
 import { QUEUED_ON_THIS_MACHINE } from "./record";
-import { MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type MeetingsGateway } from "./gateway";
+import { finalizeBody, MeetingGatewayError, MeetingHeldByDevice, type MeetingAddress, type MeetingsGateway } from "./gateway";
 import type { MeetingContinuation } from "./record";
 import { ERRORS } from "./protocol";
 import { FINALIZE_TIMEOUT_MS } from "./recovery";
@@ -88,6 +88,9 @@ import type {
 export const DESKTOP_WRITE_SENTENCES = {
   /** The shell has it; the bucket does not yet. */
   queued: QUEUED_ON_THIS_MACHINE,
+  /** The shell holds the note until the audio it kept has its words. */
+  audioWaiting:
+    "Not in your bucket yet. Some of this meeting was recorded offline, and this machine is still transcribing it.",
   /** A destination the gateway's own selector would not read as a context. */
   unroutable:
     "This meeting is addressed to a context this app cannot reach, so it is being kept here.",
@@ -221,7 +224,7 @@ export function createDesktopGateway(
       };
       let ack: MeetingWriteAck;
       try {
-        ack = await write(to, session.id, "finalize", finalizeBody(to));
+        ack = await write(to, session.id, "finalize", finalizeBody(to, session));
       } catch (error) {
         /*
           THE SHELL COULD NOT EVEN TAKE IT, AND IT HAS BEEN TOO LONG.
@@ -250,6 +253,10 @@ export function createDesktopGateway(
             `${error.message} ${DESKTOP_WRITE_SENTENCES.windowFailed} ${messageOf(windowError)}`,
           );
         }
+      }
+      if (ack.notePath === null && (ack.audioWaiting ?? 0) > 0) {
+        // The shell is still writing down what was said offline. A note filed from here would leave those words out.
+        throw new MeetingHeldByDevice(DESKTOP_WRITE_SENTENCES.audioWaiting);
       }
       if (ack.notePath === null) {
         /*
@@ -312,18 +319,6 @@ export function createDesktopGateway(
 function heldPastLimit(session: MeetingSession, now: number): boolean {
   const ended = typeof session.endedAt === "string" ? Date.parse(session.endedAt) : NaN;
   return Number.isFinite(ended) && now - ended >= SHELL_HOLD_LIMIT_MS;
-}
-
-/**
- * What a finalize says, which is nothing at all when nobody chose a folder.
- *
- * `createHttpGateway`'s body, unchanged, because this is the same request made
- * with the same credential — the shell is the transport rather than a second
- * protocol. `{}` lets the gateway's own default stand, which is what the
- * meetings list's one-tap record wants.
- */
-function finalizeBody(to: MeetingAddress): Record<string, string> {
-  return to === null ? {} : { folder: to.folder };
 }
 
 function messageOf(error: unknown): string {

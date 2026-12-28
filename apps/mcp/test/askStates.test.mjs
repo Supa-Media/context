@@ -16,6 +16,7 @@ import { botMailWatch } from "../src/workspaceStore/botMail.js";
 import { askDueAt, easternLabel } from "../src/workspaceStore/askDue.js";
 import { DEAD_AFTER_MS, LOOP_LIMIT_MS, PERSON_LIMIT_MS, RETRY_BACKOFF_MS } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -423,7 +424,7 @@ test("the check-in shows held and sent asks, paths and names only", { skip }, as
   w.at(Date.parse(START) + LOOP_LIMIT_MS);
   w.routines.run();
   const store = (bot) => ({
-    objectBots: { check: async () => ({ items: [], previousAt: w.now() - 60_000, held: w.states().heldBy(bot, () => true), sent: w.states().sentBy(bot, () => true) }) },
+    treeFacts: noCard, objectBots: { check: async () => ({ items: [], previousAt: w.now() - 60_000, held: w.states().heldBy(bot, () => true), sent: w.states().sentBy(bot, () => true) }) },
   });
   const delegate = await botCheckAnswer(store("ops-bot"), "Ops Bot", null, w.now(), async () => [{ bot: "ops-bot", name: "Ops Bot" }]);
   const text = delegate.content[0].text;
@@ -486,7 +487,7 @@ test("an ask to a bot that is no member of the note goes back to its sender, nev
   assert.notEqual(row.escalation_closed_at, null);
   assert.deepEqual(w.states().heldBy("helper-bot", () => true), [], "never Kim's delegate");
   const store = (bot) => ({
-    objectBots: { check: async () => ({ items: [], previousAt: w.now() - 60_000, held: w.states().heldBy(bot, () => true), sent: w.states().sentBy(bot, () => true) }) },
+    treeFacts: noCard, objectBots: { check: async () => ({ items: [], previousAt: w.now() - 60_000, held: w.states().heldBy(bot, () => true), sent: w.states().sentBy(bot, () => true) }) },
   });
   const sender = (await botCheckAnswer(store("ada-bot"), "Ada Bot", null, w.now(), async () => [{ bot: "ada-bot", name: "Ada Bot" }])).content[0].text;
   assert.match(sender, new RegExp(`dead letter: recipient not a member of ${TO_WORKER}: your ask to kbot`));

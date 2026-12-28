@@ -8,7 +8,7 @@ import { Text } from "./Text";
 listenForLinkKeys();
 
 /**
- * A secondary action drawn as words: link blue (#3B5BDB on paper, #657CE6 on
+ * A secondary action drawn as words: link blue (#3B5BDB on paper, #7087EA on
  * the dark board), regular weight, with no underline until hover or keyboard focus
  * (Sayo's pick, Dec 8; UI guide 3-components, "A way out or a lighter
  * action") — "What is the difference?", "Change email →", "I'll do this

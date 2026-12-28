@@ -5,7 +5,7 @@
  *
  * Until the access writers move onto the object, the control plane still decides every access change and sends
  * the result with its push (`ws.apply` `access`): the whole set of rows that carry a setting, each as its base and
- * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` on a person's grant), at the workspace's
+ * its grantees in the `nodeAccess` shape (`{kind, id, role}`, and `grantedBy` and `grantedAt` on a person's grant), at the workspace's
  * access version. The object keeps the set, renders the rules from it exactly as
  * `apps/convex/functions/lib/nodes/readerRules.ts` does (the same
  * `renderAccess`, `privacy/rowAccess.js`, and the same overlays: private pending paths, `accounts` only in the pinned
@@ -22,6 +22,7 @@
 
 import { renderAccess } from "../privacy/rowAccess.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { apartRows, settledRows } from "./apartRows.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 
@@ -40,6 +41,9 @@ const SCHEMA = [
     grantees TEXT NOT NULL,
     PRIMARY KEY (token, kind)
   )`,
+  // The rows that grant somebody, for `judgedNaming`: most rows are only a base, and it read them all, 16,000 a person
+  // on every check-in (SUPA-474).
+  `CREATE INDEX IF NOT EXISTS ws_access_granted ON ws_access (token) WHERE grantees <> '[]'`,
 ];
 
 /** How long a private path asked for before its row exists closes it (`lib/nodes/pendingAccess.ts` `PENDING_TTL_MS`). */
@@ -65,12 +69,15 @@ function checkGrantee(grantee) {
   if (!text(grantee.id, 320)) throw new WorkspaceRowRefused("a grantee names who it is");
   if (!ROLES.has(grantee.role)) throw new WorkspaceRowRefused("a grant is to view or to edit");
   const checked = { kind: grantee.kind, id: grantee.id, role: grantee.role };
-  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
-  // resolved by (SUPA-93 step 2). Absent when the grant names no writer, and on any other kind of grantee.
-  if (grantee.grantedBy === undefined || grantee.grantedBy === null) return checked;
   if (grantee.kind !== "user" && grantee.kind !== "email") return checked;
-  if (!text(grantee.grantedBy, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
-  return { ...checked, grantedBy: grantee.grantedBy };
+  // Who wrote a `user` or `email` grant (`nodeAccess.grantedBy`), kept for the block rule an outsider's grants are
+  // resolved by (SUPA-93 step 2), and when (`nodeAccess.at`), which Shared with me sorts by. Absent when the grant
+  // names no writer or carries no date, and on any other kind of grantee.
+  const by = grantee.grantedBy ?? null;
+  const at = grantee.grantedAt ?? null;
+  if (by !== null && !text(by, 64)) throw new WorkspaceRowRefused("a grant's writer is an account id");
+  if (at !== null && !(Number.isFinite(at) && at > 0)) throw new WorkspaceRowRefused("a grant's date is a time");
+  return { ...checked, ...(by !== null ? { grantedBy: by } : {}), ...(at !== null ? { grantedAt: at } : {}) };
 }
 
 function checkAccessRow(row) {
@@ -140,17 +147,21 @@ export function checkAccessSet(set) {
     // Whether every person's grant here carries who wrote it, where its grant names a writer (`accessSet.ts`
     // `granters`). An older control plane's set says nothing, and is taken as carrying none.
     granters: set.granters === true,
+    // The same for when each was given (`accessSet.ts` `dated`).
+    dated: set.dated === true,
   };
 }
 
 /**
  * The rows a reader judges by, from a set and the object's tree rows, as `accessRowsOf` builds them in the control
  * plane: each row at its live path (or the path sent), in path order, then the private pending paths no row holds,
- * then `accounts` grants dropped outside the pinned workspace, then the chat homes sealed where they are.
+ * then `accounts` grants dropped outside the pinned workspace, then the paths more than one row speaks for settled
+ * (`standing`: `apartRows.js` `settledRows`), then the chat homes sealed where they are.
  */
-export function judgedAccessRows(set, livePath, now) {
+export function judgedAccessRows(set, livePath, now, standing = undefined) {
   const placed = set.rows.map((row) => ({
     path: livePath(row) ?? row.path,
+    sentAt: row.path,
     noteId: row.token,
     kind: row.kind,
     ...(row.base !== null ? { base: row.base } : {}),
@@ -171,7 +182,7 @@ export function judgedAccessRows(set, livePath, now) {
   // under `tex/groups/` of the workspace it was bound to (`lib/nodes/sealedChats.ts` `withSealedChats`).
   const root = fold(CHAT_HOMES_FOLDER);
   const out = [];
-  for (const row of honoured) {
+  for (const row of settledRows(honoured, standing)) {
     if (fold(row.path) === root) continue;
     if (!fold(row.path).startsWith(`${root}/`)) {
       out.push(row);
@@ -231,6 +242,7 @@ export function compareRules(rendered, held) {
 
 export function workspaceAccess(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
+  const apart = apartRows(sql);
   const meta = (name) => all(sql.exec("SELECT value FROM ws_meta WHERE name = ?", name))[0]?.value ?? null;
   const setMeta = (name, value) => sql.exec("INSERT INTO ws_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", name, value);
   /** The object's own live row for an access record, by its note id or (a folder with none) its row id. */
@@ -263,14 +275,42 @@ export function workspaceAccess(sql) {
     };
   };
 
+  /**
+   * How many live rows of each kind stand at each of `paths`: `[{kind, path, count}]`. A folder this object made
+   * (`treeOps.js` `objectRowId`) counts only while it is on record elsewhere: the control plane keeps it, or the folder
+   * it already had there, under an id of its own and names that in its sets, so the two are one folder.
+   */
+  const rowsAt = (paths) =>
+    all(
+      sql.exec("SELECT r.kind AS kind, r.path AS path, SUM(r.kind = 'file' OR r.note_id IS NOT NULL OR r.id NOT GLOB 'o_*' OR EXISTS (SELECT 1 FROM ws_apart a WHERE a.id = r.id AND a.path <> r.path)) AS count FROM json_each(?) p CROSS JOIN ws_rows r ON r.path = p.value AND r.gone = 0 GROUP BY r.path, r.kind", JSON.stringify([...new Set(paths)])),
+    );
+  /**
+   * What the object's own rules are settled by (`apartRows.js`): the rows in two places, but for those left to this
+   * object, and the paths the records `rows` speak for where a row with no record stands too.
+   */
+  const standing = (rows, live = livePaths()) => {
+    const speaking = new Map();
+    for (const row of rows) {
+      const path = live(row);
+      const key = `${row.kind}:${path ?? row.path}`;
+      speaking.set(key, (speaking.get(key) ?? 0) + (path === null ? 0 : 1));
+    }
+    const shared = rowsAt(rows.map((row) => live(row) ?? row.path)).filter((at) => Number(at.count) > (speaking.get(`${at.kind}:${at.path}`) ?? Infinity));
+    return { apart: apart.held().filter((row) => !row.stopped), shared: shared.map(({ kind, path }) => ({ kind, path })), gone: apart.gone() };
+  };
+  const judgedOf = (set, now) => {
+    const live = livePaths();
+    return judgedAccessRows(set, live, now, standing(set.rows, live));
+  };
+
   const recordOf = (row) => ({ token: row.token, kind: row.kind, path: row.path, base: row.base ?? null, grantees: JSON.parse(row.grantees) });
 
   const held = () => {
     const header = meta("access:set");
     if (header === null) return null;
-    const { version, pending, accounts, sealsChats, moving, granters } = JSON.parse(header);
+    const { version, pending, accounts, sealsChats, moving, granters, dated } = JSON.parse(header);
     const rows = all(sql.exec("SELECT * FROM ws_access ORDER BY kind, token")).map(recordOf);
-    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true };
+    return { version, rows, pending, accounts, sealsChats, moving, granters: granters === true, dated: dated === true };
   };
 
   return {
@@ -310,7 +350,20 @@ export function workspaceAccess(sql) {
       }
       const { rows, ...header } = set;
       setMeta("access:set", JSON.stringify(header));
+      this.setLeftOut([]);
       return { kept: true, version: set.version };
+    },
+    /** Who was added here to a row that the push held does not have them on: `[{token, kind, id, role}]` (`pushBehind.js`). */
+    leftOut() {
+      return JSON.parse(meta("access:leftOut") ?? "[]");
+    },
+    setLeftOut(entries) {
+      setMeta("access:leftOut", JSON.stringify(entries));
+    },
+    /** Forget those `matches`: a later change here has said who they are to the row. */
+    forgetLeftOut(matches) {
+      const entries = this.leftOut();
+      if (entries.some(matches)) this.setLeftOut(entries.filter((entry) => !matches(entry)));
     },
     /** The last access version this object minted itself (`accessWrite.js`), or null. */
     minted() {
@@ -334,7 +387,17 @@ export function workspaceAccess(sql) {
       }
       setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
       setMeta("access:minted", String(version));
+      // Whoever the record names, with no less than they were given, is on the row again; the rest stay as they were
+      // (`accessWrite.js` says who it takes off or gives another role).
+      this.forgetLeftOut((entry) => entry.token === record.token && record.grantees.some((grantee) => grantee.kind === entry.kind && grantee.id === entry.id && (grantee.role === entry.role || grantee.role === "edit")));
       return version;
+    },
+    /** A version the object minted for a change that leaves every record held as it is. Inside the caller's transaction. */
+    mint(version) {
+      const header = meta("access:set");
+      if (header === null) throw new WorkspaceRowRefused("no access set is held yet");
+      setMeta("access:set", JSON.stringify({ ...JSON.parse(header), version }));
+      setMeta("access:minted", String(version));
     },
     /**
      * A base asked for a path with no row yet, kept as pending access at a version the object minted (the write side of
@@ -365,6 +428,13 @@ export function workspaceAccess(sql) {
       return all(sql.exec("SELECT token, kind, path FROM ws_access"))
         .map((row) => ({ kind: row.kind, sent: row.path, live: live(row) ?? row.path }))
         .filter((row) => row.live !== row.sent);
+    },
+    /** The rows and paths more than one place speaks for (`apartRows.js`), those left to this object too. */
+    apart,
+    standing,
+    /** Of `paths`, those two live rows of one kind have: `[{kind, path}]`. */
+    twoAt(paths) {
+      return rowsAt(paths).filter((at) => Number(at.count) > 1).map(({ kind, path }) => ({ kind, path }));
     },
     /** How an access record names the live row `id`: `{token, kind, path}`, or null. */
     rowOf(id) {
@@ -416,7 +486,7 @@ export function workspaceAccess(sql) {
      */
     judged(now = Date.now()) {
       const set = held();
-      return set === null ? null : judgedAccessRows(set, livePaths(), now);
+      return set === null ? null : judgedOf(set, now);
     },
     /**
      * `judged`, for only the rows that can give the account `userId` a name: those whose grantees mention them or the
@@ -430,8 +500,8 @@ export function workspaceAccess(sql) {
       if (header === null) return null;
       const { accounts } = JSON.parse(header);
       const rows = all(
-        // full-scan-ok: one pass over the access rows, where `judged` read and parsed them all; only the matches are parsed
-        sql.exec("SELECT * FROM ws_access WHERE instr(grantees, ?) > 0 OR instr(grantees, ?) > 0", JSON.stringify(String(userId)), '"members"'),
+        // A row that grants nobody holds neither text, so leaving those out changes nothing.
+        sql.exec("SELECT * FROM ws_access INDEXED BY ws_access_granted WHERE grantees <> '[]' AND (instr(grantees, ?) > 0 OR instr(grantees, ?) > 0)", JSON.stringify(String(userId)), '"members"'),
       ).map(recordOf);
       // Pending paths carry no grantee, so they name nobody.
       return judgedAccessRows({ rows, pending: [], accounts }, rows.length > ONE_BY_ONE ? livePaths() : livePath, now);
@@ -439,7 +509,21 @@ export function workspaceAccess(sql) {
     /** The rules one audience would be judged by, rendered here from `set` (the held one by default), or null with none. */
     render(audience, set = held(), now = Date.now()) {
       if (set === null) return null;
-      return { ...renderedRules(judgedAccessRows(set, livePaths(), now), audience), accessVersion: set.version };
+      return { ...renderedRules(judgedOf(set, now), audience), accessVersion: set.version };
+    },
+    /**
+     * The member rules a change is decided by, or null with no set: `rules`, as `render`, and `lasting`, the same without
+     * what is closed only while two places speak for a row or a path (`apartRows.js`). A row that is private by such a
+     * closure alone needs a setting of its own to stay so. The two are one object where there is no such thing.
+     */
+    memberRules(now = Date.now()) {
+      const set = held();
+      if (set === null) return null;
+      const live = livePaths();
+      const settling = standing(set.rows, live);
+      const read = (by) => ({ ...renderedRules(judgedAccessRows(set, live, now, by), "member"), accessVersion: set.version });
+      const rules = read(settling);
+      return { rules, lasting: settling.shared.length > 0 || apart.any() ? read(undefined) : rules };
     },
     /**
      * Render from `set` and compare with the control plane's rules for each audience it sent (`{member?, guest?}`).

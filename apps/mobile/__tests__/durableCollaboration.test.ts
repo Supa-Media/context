@@ -545,7 +545,12 @@ describe("durable collaboration", () => {
           bodies.push(body);
           if (body.replacement !== undefined) {
             expect(body.replacement.expectedEtag).toBe("raw-create");
-            server.getText("note").insert(server.getText("note").length, " mine");
+            // As the gateway does (`replaceText`): put in by a document of its own, never as more of the peer's words.
+            const own = new Y.Doc();
+            Y.applyUpdate(own, Y.encodeStateAsUpdate(server));
+            own.getText("note").insert(own.getText("note").length, " mine");
+            Y.applyUpdate(server, Y.encodeStateAsUpdate(own));
+            own.destroy();
           }
           return serverResponse();
         },

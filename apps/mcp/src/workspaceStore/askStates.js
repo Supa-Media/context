@@ -30,6 +30,8 @@ import { askDueAt } from "./askDue.js";
 import { threadPlace } from "./askThread.js";
 import { TO_GROUP } from "./botInbox.js";
 import { deadLetterOwnerOf, delegateOfPrincipal, principalOf } from "./principals.js";
+import { hasTable } from "./hasTable.js";
+import { namesOnce } from "./namesOnce.js";
 
 const { mailJoinName } = areaBots;
 
@@ -46,9 +48,15 @@ export const RETRY_BACKOFF_MS = Object.freeze([1, 2, 4, 8, 16, 32].map((minutes)
 /** A finished ask's state is kept this long, so its sender can still see how it ended. */
 export const ASK_STATES_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** What `sentBy` lists from. */
+const SENT_OPEN = "done_at IS NULL AND dead_closed_at IS NULL AND legacy = 0";
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_ask_states (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', note_id TEXT, note TEXT NOT NULL, area TEXT, sender TEXT, kind TEXT NOT NULL, sent_at INTEGER NOT NULL, limit_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT, accepted_at INTEGER, done_at INTEGER, done_by TEXT, due_at INTEGER, escalated_at INTEGER, escalated_to TEXT, escalation_closed_at INTEGER, dead_at INTEGER, dead_owner TEXT, dead_principal TEXT, dead_reason TEXT, dead_closed_at INTEGER, legacy INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (bot, note_key, thread_key))",
   "CREATE INDEX IF NOT EXISTS ws_ask_states_open ON ws_ask_states (done_at, sent_at)",
+  // One bot's own: what it sent (`sentBy`), and what is escalated to it or on its dead-letter list (`heldBy`, `closeFor`).
+  `CREATE INDEX IF NOT EXISTS ws_ask_states_sent ON ws_ask_states (sender) WHERE ${SENT_OPEN}`,
+  "CREATE INDEX IF NOT EXISTS ws_ask_states_escalated ON ws_ask_states (escalated_to, note_key) WHERE escalated_to IS NOT NULL AND escalation_closed_at IS NULL",
+  "CREATE INDEX IF NOT EXISTS ws_ask_states_dead ON ws_ask_states (dead_owner, note_key) WHERE dead_owner IS NOT NULL AND dead_closed_at IS NULL",
   "CREATE TABLE IF NOT EXISTS ws_ask_retry (bot TEXT NOT NULL, note_key TEXT NOT NULL, thread_key TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, PRIMARY KEY (bot, note_key, thread_key))",
 ];
 
@@ -61,7 +69,6 @@ const OVERDUE_OPEN =
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const keyOf = (noteId, note) => (typeof noteId === "string" && noteId !== "" ? noteId : `path:${note}`);
 const threadKeyOf = (thread) => (typeof thread === "string" ? thread : "");
-const tableExists = (sql, name) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", name)).length > 0;
 
 /** An ask's state word, from its times. */
 export function stateOf(row) {
@@ -106,10 +113,10 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
   }
 
   /** The queue's row for this ask (`botInbox.js`), or undefined when it left the queue. */
-  const queued = (bot, noteKey, threadKey) => (tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
+  const queued = (bot, noteKey, threadKey) => (hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE bot = ? AND note_key = ? AND thread_key = ?", bot, noteKey, threadKey))[0] : undefined);
 
   /** Whether the bot answered or closed something in this note since `at` (the queue's log, `botEvents.js`). */
-  const answeredSince = (bot, noteKey, at) => tableExists(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
+  const answeredSince = (bot, noteKey, at) => hasTable(sql, "ws_bot_events") && all(sql.exec("SELECT 1 AS hit FROM ws_bot_events WHERE bot = ? AND note_key = ? AND event IN ('answered', 'closed') AND at >= ? LIMIT 1", bot, noteKey, at)).length > 0;
 
   /**
    * Whether the ask's thread ended and left its note with nothing owed (`askThread.js`), archived as a rule. A thread
@@ -295,7 +302,7 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
         }
         if (queued(row.bot, row.note_key, row.thread_key) !== undefined) continue;
         // Handed to another bot (`botHandover.js`): its state follows, the new holder's clock starting now.
-        const moved = tableExists(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
+        const moved = hasTable(sql, "ws_bot_asks") ? all(sql.exec("SELECT * FROM ws_bot_asks WHERE note_key = ? AND thread_key = ? AND bot != ?", row.note_key, row.thread_key, row.bot)).find((each) => each.handed_from === row.bot) : undefined;
         if (moved !== undefined) {
           const taken = all(sql.exec("SELECT 1 AS hit FROM ws_ask_states WHERE bot = ? AND note_key = ? AND thread_key = ?", moved.bot, row.note_key, row.thread_key)).length > 0;
           if (taken) sql.exec("UPDATE ws_ask_states SET done_at = ?, done_by = 'handover' WHERE bot = ? AND note_key = ? AND thread_key = ?", at, row.bot, row.note_key, row.thread_key);
@@ -423,7 +430,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const items = [];
       const rowsHeld = all(
         sql.exec(
-          "SELECT * FROM ws_ask_states WHERE done_at IS NULL AND ((escalated_to = ? AND escalated_at IS NOT NULL AND dead_at IS NULL AND escalation_closed_at IS NULL) OR (dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL)) ORDER BY sent_at",
+          "SELECT * FROM ws_ask_states INDEXED BY ws_ask_states_escalated WHERE done_at IS NULL AND escalated_to = ? AND escalated_at IS NOT NULL AND dead_at IS NULL AND escalation_closed_at IS NULL " +
+            "UNION ALL SELECT * FROM ws_ask_states INDEXED BY ws_ask_states_dead WHERE done_at IS NULL AND dead_owner = ? AND dead_at IS NOT NULL AND dead_closed_at IS NULL ORDER BY sent_at",
           who,
           who,
         ),
@@ -444,8 +452,8 @@ export function askStates(sql, { bots = () => null, facts = null, areasRoot = ()
       const who = mailJoinName(sender ?? "");
       if (who === "") return [];
       const out = [];
-      for (const row of all(sql.exec("SELECT * FROM ws_ask_states WHERE done_at IS NULL AND dead_closed_at IS NULL AND legacy = 0 ORDER BY sent_at"))) {
-        if (mailJoinName(row.sender ?? "") !== who) continue;
+      const names = namesOnce(sql, { table: "ws_ask_states", column: "sender", index: "ws_ask_states_sent", where: SENT_OPEN }).filter((name) => mailJoinName(name) === who);
+      for (const row of all(sql.exec(`SELECT * FROM ws_ask_states INDEXED BY ws_ask_states_sent WHERE ${SENT_OPEN} AND sender IN (SELECT value FROM json_each(?)) ORDER BY sent_at`, JSON.stringify(names)))) {
         const overdue = row.due_at != null && at > Number(row.due_at);
         // Escalated only while that escalation is open: one its bot has since seen or acked is where that left it.
         const escalated = row.escalated_at != null && row.escalation_closed_at == null;
@@ -554,7 +562,8 @@ export function withAskStates(inbox, states, sql, { rows = null, arm = () => {},
         states.seen(bot, where, { thread, at, by: "check" });
         const state = states.statesOf(bot, where).find((each) => (each.thread ?? "") === thread);
         // A blocker its bot recorded holds until it lapses (`askBlockers.js`): the ask's own state would read as ready.
-        return state === undefined ? item : { ...item, state: item.state === "blocked" ? item.state : state.state, ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
+        // That state goes beside it, for the version the ask keeps (`orient/workList.js` `unblockedMail`).
+        return state === undefined ? item : { ...item, ...(item.state === "blocked" ? { askState: state.state } : { state: state.state }), ...(state.dueAt !== null && item.due == null ? { dueAt: state.dueAt } : {}) };
       });
     },
     /** The ask states, for the alarm, the check-in's held lists and the webhook's answers. */

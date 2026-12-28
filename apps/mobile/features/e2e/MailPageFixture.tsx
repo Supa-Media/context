@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { AsideStrip } from "../console/aside/AsideStrip";
-import { MailPage, type MailPageFixtureProps } from "../console/mailPage/MailPage";
+import type { MailPageFixtureProps } from "../console/mailPage/MailPage";
+import { MailPage } from "../console/mailPage/MailPageEntry";
 import { MailRouteProvider, type MailRoute } from "../console/mailPage/MailRouteContext";
 import type { MailNoteRow } from "../console/mailPage/model";
 import type { MailRead } from "../console/mailPage/receipts";

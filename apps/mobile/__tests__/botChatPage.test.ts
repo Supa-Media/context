@@ -15,9 +15,11 @@
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { describe, expect, test } from "@jest/globals";
-import { act } from "react";
+import { act, createElement, useState, type ReactNode } from "react";
 import { parseMail } from "@context/shared/src/mail.cjs";
-import { fakeIO, page, status } from "./botRunner/fixtures";
+import { BotsPage, type BotsPageProps } from "../features/console/files/folderPage/areas/BotsPage";
+import { botStatusNow } from "../features/console/files/folderPage/areas/botHealth";
+import { CARD, fakeIO, notesWith, page, render, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
 
 const PATH = "bots/steve-jobs/mail/nora.md";
@@ -66,14 +68,25 @@ describe("the Bots page chat", () => {
     expect(all("bot-chat")).toHaveLength(1);
     expect(all("bot-chat", container)).toHaveLength(0);
     expect(one("bots-phone-page").contains(one("bot-chat"))).toBe(true);
+    // One paper under both, so the page never changes shade between the chat and the panel (#1599's review).
+    const paper = () => {
+      for (let at: HTMLElement | null = one("page-pushed") as HTMLElement; at !== null; at = at.parentElement) {
+        const colour = getComputedStyle(at).backgroundColor;
+        if (colour !== "" && !/, ?0(\.0+)?\)$|^transparent$/.test(colour)) return colour;
+      }
+      return "";
+    };
+    const chatPaper = paper();
+    expect(chatPaper).not.toBe("");
     expect(all("areas-bot-Steve Jobs", container)).toHaveLength(1);
     expect(document.body.textContent).toContain("Is the brief ready?");
     expect(document.body.textContent).toContain("Yes, it is approved.");
     // The header opens the bot's settings on the same kind of page; their Back goes to the chat, not the list.
     await press(one("bot-chat-header"));
     expect(all("bot-chat")).toHaveLength(0);
-    expect(all("bot-panel-tab-setup")).toHaveLength(1);
-    expect(one("bots-phone-page").contains(one("bot-panel-tab-setup"))).toBe(true);
+    expect(all("bot-panel-more")).toHaveLength(1);
+    expect(one("bots-phone-page").contains(one("bot-panel-more"))).toBe(true);
+    expect(paper()).toBe(chatPaper);
     expect(one("bot-panel-back").getAttribute("aria-label")).toBe("Back to Chat");
     await press(one("bot-panel-back"));
     expect(all("bot-chat")).toHaveLength(1);
@@ -145,4 +158,96 @@ describe("the Bots page chat", () => {
     expect(reads()).toBeGreaterThan(opened);
     expect(container).toBeTruthy();
   }, 15_000);
+});
+
+/** The Bots page on a computer: what it offers the side panel is drawn beside it. `waiting`: the bot missed its run. */
+async function desktop(waiting = false) {
+  const { io } = withMail({ [PATH]: NOTE });
+  const inbox = waiting ? [{ bot: "Steve Jobs", count: 1, unread: 1, unreadSince: Date.now() - 5 * 3_600_000 }] : [];
+  function Beside() {
+    const [side, setSide] = useState<((width: number) => ReactNode) | null>(null);
+    const props: BotsPageProps = {
+      root: "areas", notes: [...notesWith(CARD), { path: PATH, properties: {} }], compact: false, canEdit: true, me: "@nora", run: io,
+      faceOf: () => ({ kind: "person", name: "Nora" }), label: (owner) => owner, chooseMany: async () => null, open: () => undefined, create: async () => undefined,
+      hooks: [], routineState: { week: "2026-12-07", routines: [], usage: [], checks: [], inbox },
+      onPanel: OFFER.current,
+    };
+    OFFER.set = (next) => setSide(() => next);
+    return createElement("div", null, createElement(BotsPage, props), createElement("aside", null, side?.(300)));
+  }
+  const OFFER: { set: (next: ((width: number) => ReactNode) | null) => void; current: NonNullable<BotsPageProps["onPanel"]> } = { set: () => undefined, current: (next) => OFFER.set(next) };
+  const container = await render(createElement(Beside));
+  await settle();
+  return container;
+}
+
+describe("the side panel on a computer (Dev, 2026-12-24: \"why are we not showing the bot profile on the right side\")", () => {
+  test("a row shows the bot's profile; Chat opens the chat in its place, and Back or the row returns to the profile", async () => {
+    const container = await desktop();
+    await press(one("areas-bot-Steve Jobs", container));
+    expect(all("bot-panel", container)).toHaveLength(1);
+    expect(all("bot-chat", container)).toHaveLength(0);
+    expect(all("bot-panel-mail", container)).toHaveLength(0);
+
+    await press(one("bot-panel-chat", container));
+    await settle();
+    expect(all("bot-chat", container)).toHaveLength(1);
+    expect(all("bot-panel", container)).toHaveLength(0);
+    expect(one("bot-chat-back", container).getAttribute("aria-label")).toBe("Back to Steve Jobs's profile");
+    await press(one("bot-chat-back", container));
+    expect(all("bot-panel", container)).toHaveLength(1);
+
+    await press(one("bot-panel-chat", container));
+    await press(one("areas-bot-Steve Jobs", container));
+    expect(all("bot-panel", container)).toHaveLength(1);
+    // The open profile's row closes it.
+    await press(one("areas-bot-Steve Jobs", container));
+    expect(all("bot-panel", container)).toHaveLength(0);
+  });
+
+  test("a bot that missed its run says Offline in the list, its profile and its chat", async () => {
+    const container = await desktop(true);
+    expect(strip(one("areas-bot-health-Steve Jobs", container).textContent)).toBe("Offline");
+    await press(one("areas-bot-Steve Jobs", container));
+    await settle();
+    expect(strip(one("bot-panel-status", container).textContent)).toMatch(/^Offline, missed a run/);
+    await press(one("bot-panel-chat", container));
+    await settle();
+    expect(strip(one("bot-chat-status", container).textContent)).toBe("Offline");
+  });
+
+  test("a run in progress or a pause comes before its health", () => {
+    expect(botStatusNow(undefined, "running")).toEqual({ word: "Working", tone: "track" });
+    expect(botStatusNow(undefined, "paused")).toEqual({ word: "Paused", tone: "waiting" });
+    expect(botStatusNow(undefined, "idle")).toBeNull();
+  });
+});
+
+/** SUPA-367: its panel said "Answers on Ada's Mac" while its chat said "Not set up" and offered to set it up. */
+describe("the chat with a bot on Tex's system", () => {
+  const TEX = { ...CARD, system: "tex", harness: "claude-code", runs_on: "computer", computer: "any" };
+  const open = async (props: Record<string, string>, computers: { id: string; name: string; state: "online" | "offline"; mine: boolean }[] = []) => {
+    const { io } = withMail({});
+    const lone = { ...props };
+    delete (lone as { reach?: string }).reach;
+    const element = createElement(BotsPage, { root: "areas", notes: notesWith(lone), compact: true, canEdit: true, me: "@nora", faceOf: () => ({ kind: "person" as const, name: "Nora" }), label: (owner: string) => owner, chooseMany: async () => null, open: () => undefined, run: { ...io, computers: async () => computers }, create: async () => undefined } as unknown as BotsPageProps);
+    const container = await render(element);
+    await press(one("areas-bot-Steve Jobs", container));
+    await settle();
+  };
+
+  test("says what its panel says, and can be written to", async () => {
+    await open(TEX);
+    expect(strip(one("bot-chat-status").textContent)).toBe("Answers on any of your computers");
+    expect(all("bot-chat-setup")).toHaveLength(0);
+    await press(one("bot-chat-header"));
+    await settle();
+    expect(strip(one("agent-mail-bot-status").textContent)).toBe("StatusAnswers on any of your computers");
+  });
+
+  test("promises nothing right away while it is paused or may only use a computer that is off", async () => {
+    await open({ ...TEX, paused: "true" });
+    expect(strip(one("bot-chat-status").textContent)).toBe("Paused");
+    expect(document.body.textContent).not.toContain("right away");
+  });
 });

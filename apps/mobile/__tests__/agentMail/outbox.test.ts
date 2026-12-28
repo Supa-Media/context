@@ -17,7 +17,7 @@ import { liveOutbox } from "../../features/console/agentMail/live/liveOutbox";
 import { mailSender } from "../../features/console/agentMail/live/mailSender";
 import { liveApi } from "../../features/console/agentMail/live/liveApi";
 import { newChatWith, NotMail, Wire } from "../../features/console/agentMail/live/wire";
-import { waitingOnDevice } from "../../features/offline/cache";
+import { forgetEverything, waitingOnDevice } from "../../features/offline/cache";
 import { endSession } from "../../features/offline/epoch";
 import { forgetLocalCopies } from "../../features/offline/forget";
 import { isOwnTyping } from "../../features/offline/keys";
@@ -46,13 +46,44 @@ function server() {
   const find = jest.fn<MailSender["find"]>(async (mail) => has.filter((each) => each.text === mail.text).map((each) => ({ id: each.id, thread: each.thread, chat: mail.chat })));
   return { has, send, find, lose: (when: typeof lose) => void (lose = when) };
 }
-beforeEach(() => {
-  // What a full device held in memory goes with its session.
+/** A sign-out's clear: what a full device held in memory is removed through the same store. */
+async function signOut(store = openMailStore(memoryStore())) {
   endSession();
+  await forgetEverything(store);
+}
+
+beforeEach(async () => {
+  await signOut();
   clock += 10 * SETTLE_MS;
 });
 
 describe("sending", () => {
+  // The phone app has no `navigator.locks`, and can draw two consoles that each send (SUPA-490).
+  test("with no lock from the platform, two senders at once send a message once", async () => {
+    const store = memoryStore();
+    const at = server();
+    // A send takes time: an instant one is gone before the other sender looks, lock or not.
+    const slow: MailSender = { find: at.find, send: async (mail) => (await new Promise((done) => setTimeout(done, 20)), at.send(mail)) };
+    expect((navigator as { locks?: unknown }).locks).toBeUndefined();
+    await keepMail(W, ME, reply("one"), store);
+    const both = await Promise.all([sendWaitingMail(() => slow, { store, now }), sendWaitingMail(() => slow, { store, now })]);
+    expect(at.has.map((each) => each.text)).toEqual(["one"]);
+    // The one that stood aside says to look again, as a second tab does.
+    expect(both).toEqual([false, true]);
+    // And once the first is done, the next pass sends.
+    await keepMail(W, ME, reply("two"), store);
+    expect(await sendWaitingMail(() => slow, { store, now })).toBe(false);
+    expect(at.has.map((each) => each.text)).toEqual(["one", "two"]);
+  });
+  test("a pass that fails leaves the next one free to send", async () => {
+    const store = memoryStore();
+    const at = server();
+    await keepMail(W, ME, reply("one"), store);
+    const broken = { ...store, keys: async () => Promise.reject(new Error("unreadable")) };
+    await expect(sendWaitingMail(() => at, { store: broken, now })).rejects.toThrow("unreadable");
+    expect(await sendWaitingMail(() => at, { store, now })).toBe(false);
+    expect(at.has.map((each) => each.text)).toEqual(["one"]);
+  });
   test("in the order it was written, each once, and then it is gone from the device", async () => {
     const store = memoryStore();
     const at = server();
@@ -262,7 +293,7 @@ describe("on a device that is full", () => {
     const { store } = device();
     await keepMail(W, ME, reply("one"), store);
     expect((await waitingOnDevice(store, W)).pending).toBe(1);
-    endSession();
+    await signOut(store);
     expect(await store.keys()).toEqual([]);
   });
 });

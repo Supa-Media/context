@@ -10,6 +10,7 @@
  */
 
 import { TEX_TABLES } from "../texStore/objects.js";
+import { hasTable } from "./hasTable.js";
 
 /** Where a person's Tex keys start (a storage key, not a folder: `["tex", "person"]`, as `texRouting.js` spells them). */
 const PERSON_TEX = ["tex", "person"].join("/");
@@ -70,7 +71,6 @@ export function changeLog(sql, name) {
       `CREATE TRIGGER IF NOT EXISTS ${name}_${table}_out AFTER DELETE ON ${table} BEGIN ${note("OLD")}; END`,
     ];
   };
-  const exists = (table) => all(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", table)).length > 0;
   const count = (table) => Number(all(sql.exec(`SELECT COUNT(*) AS n FROM ${table}`))[0]?.n ?? 0);
 
   let ready = false;
@@ -83,7 +83,7 @@ export function changeLog(sql, name) {
         for (const statement of [...schema, ...textTriggers("objects", 0)]) sql.exec(statement);
         ready = true;
       }
-      if (!texReady && exists(TEX_TABLES.objects)) {
+      if (!texReady && hasTable(sql, TEX_TABLES.objects)) {
         for (const statement of textTriggers(TEX_TABLES.objects, 1)) sql.exec(statement);
         texReady = true;
       }

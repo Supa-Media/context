@@ -8,7 +8,8 @@ import { newGroupOf } from "../data/groups";
 import { readBotSign } from "@context/shared/src/botSign.cjs";
 import { learnBot } from "../data/botState";
 import { commentFromQuery } from "../../files/comments/wantedThread";
-import type { AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSection, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
+import { ENDS } from "../data/ends";
+import type { Answered, AskResult, AskRow, AsksDone, AsksPage, ChatAt, ChatRow, ChatSection, ChatSides, ChatsPage, ClosedPage, ClosedRow, MailParty, MessageKind, MessageRow, OneThread, PeopleMap, SearchPage, Sent, ThreadPage, ThreadRow, ThreadsPage, ThreadState } from "../data/types";
 
 type Raw = Record<string, unknown>;
 const raw = (value: unknown): Raw | null => (value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Raw) : null);
@@ -60,6 +61,8 @@ export class NotMail extends Error {
 const SECTIONS: readonly ChatSection[] = ["bosses", "peers", "directs", "others"];
 const STATES: readonly ThreadState[] = ["open", "waiting", "answered", "closed"];
 const KINDS: readonly MessageKind[] = ["ask", "reply", "note", "ack", "close", "topic"];
+
+const answeredOf = (each: Raw): { answer?: Answered } => (each.answer === "done" || each.answer === "cant" ? { answer: each.answer } : {});
 
 /** Reads answers for one reader, whom every id of theirs is turned into. */
 export class Wire {
@@ -158,11 +161,13 @@ export class Wire {
       title: word(each.title),
       ...groupOf(each),
       section,
+      ...(word(each.filed) === null ? {} : { filed: word(each.filed)! }),
       note: none ? null : word(each.note),
       last_at: last_at ?? "",
       waiting_on_you: each.waiting === "you",
       overdue: each.overdue === true,
       waiting_on: this.id(each.waiting_on),
+      ...(each.muted === true ? { muted: true as const } : {}),
       unread: each.unread === true,
       ...(each.unread === true && count(each.unread_count) > 0 ? { unread_count: count(each.unread_count) } : {}),
     };
@@ -178,6 +183,7 @@ export class Wire {
       topic: word(each.topic) ?? "",
       state: STATES.includes(each.state as ThreadState) ? (each.state as ThreadState) : "open",
       waiting_on: this.id(each.waiting_on),
+      ...(each.progress === true ? { progress: true as const } : {}),
       since: timeOf(each.since),
       last_at,
       last_from: this.id(each.last_from) ?? "",
@@ -185,8 +191,11 @@ export class Wire {
       excerpt: word(each.excerpt) ?? "",
       count: count(each.count),
       unread: each.unread === true,
+      ...(each.muted === true ? { muted: true as const } : {}),
       closed_by: this.id(each.closed_by),
       reason: word(each.reason),
+      ...answeredOf(each),
+      ...(each.ends === undefined ? {} : { ends: ENDS.find((one) => one === each.ends) ?? null }),
     };
   };
   threads(value: unknown): ThreadsPage {
@@ -224,6 +233,7 @@ export class Wire {
         from,
         to: this.id(each.to) ?? "",
         kind: KINDS.includes(each.kind as MessageKind) ? (each.kind as MessageKind) : "note",
+        ...answeredOf(each),
         text: typeof each.text === "string" ? each.text : "",
         reply_to: word(each.reply_to),
         app: word(each.app),
@@ -243,8 +253,8 @@ export class Wire {
       const [thread, chat, note, since] = [word(each.thread), word(each.chat), word(each.note), timeOf(each.since)];
       const ask = word(each.ask) ?? word(each.key);
       const key = word(each.key);
-      // A doc ask's key says what asked: `assignee`, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
-      const by = key === "assignee" ? "assignee" : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
+      // A doc ask's key says what asked: `assignee`, `finished` for a project to accept, or `l` and a hash for a line (`apps/mcp/src/workspaceStore/docAsks.js`).
+      const by = key === "assignee" || key === "finished" ? key : key !== null && /^l[0-9a-f]{8}$/.test(key) ? "line" : null;
       if (ask === null || since === null || ((thread === null || chat === null) && note === null)) return null;
       return {
         ...this.sidesOf(each, chat),
@@ -258,7 +268,11 @@ export class Wire {
         topic: word(each.topic) ?? "",
         from: this.id(each.from) ?? "",
         waiting_on: this.id(each.waiting_on) ?? "",
+        ...(each.progress === true ? { progress: true as const } : {}),
         since,
+        ...(word(each.excerpt) === null ? {} : { excerpt: word(each.excerpt)! }),
+        ...answeredOf(each),
+        ...(timeOf(each.back_at) === null ? {} : { back_at: timeOf(each.back_at) }),
         due_at: timeOf(each.due_at),
         overdue: each.overdue === true,
         approval: each.approval === true,
@@ -266,7 +280,7 @@ export class Wire {
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

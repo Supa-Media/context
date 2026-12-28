@@ -16,6 +16,7 @@ import { useComposerDictation } from "../../../tex/chat/useComposerDictation";
 import { quotable } from "../data/compose";
 import { useMailLook } from "./look";
 import { heardLine, MicKey } from "./MicKey";
+import { isComposing } from "../../../engine/composing";
 
 /** Marks a message's words as ones that can be quoted. */
 export const QUOTABLE = { dataSet: { mailWords: "" } } as object;
@@ -82,7 +83,7 @@ export function QuoteLayer({ onAdd, children }: { /** Null where there is no rep
       if (!down) soon(STILL_MS);
     };
     const escaped = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || box.current === null || event.isComposing) return;
+      if (event.key !== "Escape" || box.current === null || isComposing(event)) return;
       event.preventDefault();
       event.stopPropagation();
       close();
@@ -208,8 +209,8 @@ function QuoteBox({ holder, within, picked, onNote, onAdd }: { holder: React.Ref
           placeholderTextColor={colors.muted}
           onContentSizeChange={(event) => setGrown(Math.ceil(event.nativeEvent.contentSize.height))}
           onKeyPress={(event) => {
-            const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean; isComposing?: boolean; keyCode?: number };
-            if (key.key !== "Enter" || look.compact || key.shiftKey === true || key.isComposing === true || key.keyCode === 229) return;
+            const key = event.nativeEvent as typeof event.nativeEvent & { shiftKey?: boolean };
+            if (key.key !== "Enter" || look.compact || key.shiftKey === true || isComposing(key)) return;
             event.preventDefault();
             add();
           }}

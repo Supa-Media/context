@@ -4,7 +4,7 @@
  * date…" field, and a chosen word with a way to take it off again.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Icon } from "../../../../design/components/Icon";
@@ -15,6 +15,7 @@ import { radii, space } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menu";
 import { cleanTag, parseDueText } from "./taskWords";
+import { usePressAway } from "./usePanelBox";
 import { SketchBox } from "../../../../design/components/sketch/SketchBox";
 
 /** Where a menu opens: its button's rect (`width`/`height`), or null for wherever the menu puts itself. */
@@ -70,6 +71,8 @@ export function TagPanel({
   const styles = useThemedStyles(makeStyles);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<View>(null);
+  usePressAway(box, onClose);
   const typed = draft.trim().toLowerCase();
   const offered = suggestions.filter((tag) => typed === "" || tag.toLowerCase().includes(typed)).slice(0, SUGGESTED);
   const add = (text: string) => {
@@ -83,7 +86,7 @@ export function TagPanel({
     setProblem(null);
   };
   return (
-    <View style={styles.panel} testID="quick-add-tag-panel">
+    <View ref={box} style={styles.panel} testID="quick-add-tag-panel">
       <TextField
         label="Tag"
         labelHidden
@@ -119,13 +122,15 @@ export function DuePanel({ now, onPick, onClose }: { now: Date; onPick: (day: st
   const styles = useThemedStyles(makeStyles);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  const box = useRef<View>(null);
+  usePressAway(box, onClose);
   const pick = () => {
     const day = parseDueText(draft, now);
     if (day === null) setProblem("That isn’t a day. Try Oct 3.");
     else onPick(day);
   };
   return (
-    <View style={styles.panel} testID="quick-add-due-panel">
+    <View ref={box} style={styles.panel} testID="quick-add-due-panel">
       <TextField
         label="Due date"
         labelHidden

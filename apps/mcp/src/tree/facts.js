@@ -101,11 +101,15 @@ const PROPS_CONCURRENCY = 4;
  * The control plane answers only for notes this grant may see; the caller
  * names only notes it already filtered with `canSee`.
  *
+ * With `throws`, a read that failed is thrown (`WorkspaceBusy` where the object was too busy) instead of answered
+ * `null`, for a caller that must not take "busy" for "not kept here" (`live/metricsRoute.js`).
+ *
  * @param {object} store
  * @param {string[]} paths
- * @returns {Promise<Map<string, { sealed: boolean, props: { properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number } | null }> | null>}
+ * @param {{ throws?: boolean }} [options]
+ * @returns {Promise<Map<string, { sealed: boolean, props: { properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number, tasks?: { open: number, done: number } } | null }> | null>}
  */
-export async function factProps(store, paths) {
+export async function factProps(store, paths, { throws = false } = {}) {
   if (typeof store?.treeFacts !== "function") return null;
   const unique = [...new Set(paths)];
   const size = typeof store.objectFacts === "function" ? OBJECT_PROPS_REQUEST_PATHS : PROPS_REQUEST_PATHS;
@@ -130,7 +134,8 @@ export async function factProps(store, paths) {
         }
       }
     }
-  } catch {
+  } catch (error) {
+    if (throws) throw error;
     return null;
   }
   return found;
@@ -153,6 +158,7 @@ function parsedProps(text) {
       heading: typeof value.heading === "string" ? value.heading : null,
       lede: typeof value.lede === "string" ? value.lede : null,
       ...(Number.isFinite(value.lines) ? { lines: value.lines } : {}),
+      ...(Number.isFinite(value.tasks?.open) && Number.isFinite(value.tasks?.done) ? { tasks: { open: value.tasks.open, done: value.tasks.done } } : {}),
     };
   } catch {
     return null;

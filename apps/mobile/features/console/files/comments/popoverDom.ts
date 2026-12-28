@@ -24,6 +24,7 @@ import { createDictationEngine } from "../../../voice/engine.web";
 import type { DictationEngine } from "../../../voice/engine";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
+import { isComposing } from "../../../engine/composing";
 
 /** The round send button's arrow. */
 function sendIcon(): SVGSVGElement {
@@ -75,6 +76,12 @@ export interface CardModel {
   texStates: TexState[];
   /** Per event of `thread.events`: whether the viewer may delete it. */
   deletable: boolean[];
+  /** What the thread waits on (`askLine`), or null. A sheet cell's thread asks nobody and leaves it out. */
+  ask?: string | null;
+  /** Whether the viewer may resolve it (`mayResolve`); left out, they may. */
+  mayResolve?: boolean;
+  /** Whether to say that a new comment tags nobody. */
+  asks?: boolean;
   /** Where the thread is when its words are not beside it: a sheet cell's "In a group · row 2". */
   context?: string;
 }
@@ -100,6 +107,13 @@ export function buildCard(model: CardModel, actions: CardActions): BuiltCard {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "Comment");
   const report = (error: string | null) => reportTo(root, error);
+  // From one of its keys; the box answers Escape itself, its list first.
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    actions.close();
+  });
 
   root.append(header(model, actions, report));
   const log = el("div", "cm-cwlog");
@@ -122,6 +136,7 @@ function subtitle(model: CardModel): string {
 }
 
 function invitation(model: CardModel): string {
+  if (model.ask) return model.ask;
   // As in the mock, Tex is in the thread from the moment a message asks it, before it has answered.
   if (model.run !== null || model.thread?.events.some((event) => event.author === TEX_AUTHOR || /(^|\s)@tex\b/i.test(event.text ?? ""))) {
     return "Tex is in this thread";
@@ -144,9 +159,11 @@ function header(model: CardModel, actions: CardActions, report: (error: string |
   const thread = model.thread;
   if (thread && model.editable) {
     const closed = resolvedBy(thread) !== null;
-    head.append(
-      button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
-    );
+    if (closed || model.mayResolve !== false) {
+      head.append(
+        button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
+      );
+    }
   }
   const close = button("", "cm-cwx", () => actions.close());
   close.append(drawnIcon("close", "cm-cwx-icon"));
@@ -197,10 +214,12 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
       ask.hidden = true;
       const box = el("div", "cm-cconfirm");
       const question = el("span", "cm-cconfirm-q", index === 0 ? "Delete this thread and its replies?" : "Delete this comment?");
-      const no = button("Cancel", "cm-btn cm-btn-sec", () => {
+      const cancel = () => {
         box.remove();
         ask.hidden = false;
-      });
+        ask.focus({ preventScroll: true });
+      };
+      const no = button("Cancel", "cm-btn cm-btn-sec", cancel);
       const yes = button("Delete", "cm-btn cm-btn-danger", () => {
         const error = actions.remove(thread.id, index, event);
         if (error !== null) {
@@ -208,8 +227,16 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
           question.classList.add("cm-cmt-problem");
         }
       });
-      box.append(question, no, yes);
+      box.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        cancel();
+      });
+      const acts = el("div", "cm-cconfirm-acts");
+      acts.append(no, yes);
+      box.append(question, acts);
       main.append(box);
+      no.focus({ preventScroll: true });
     });
     ask.setAttribute("aria-label", index === 0 ? "Delete this thread" : "Delete this comment");
     who.append(ask);
@@ -297,7 +324,7 @@ function composer(
   mic.addEventListener("mousedown", (event) => event.preventDefault());
   const engine = dictationEngine();
   mic.hidden = !engine.available;
-  const refused = refusal(model.people, input);
+  const refused = refusal(model.people, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");
   field.append(refused.mirror, input);
   box.append(field, mic, send);
@@ -307,7 +334,7 @@ function composer(
     const caret = input.selectionStart ?? value.length;
     mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
     // A mention of someone who can't open the note keeps Send off until it is taken out (the gateway refuses it too).
-    const blocked = refused.check(value);
+    const blocked = refused.check(value, mentions.open);
     send.disabled = !value.trim() || model.run !== null || blocked;
   };
   const pick = (name: string) => {
@@ -393,7 +420,7 @@ function composer(
   input.addEventListener("input", sync);
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !isComposing(event)) {
       event.preventDefault();
       if (live) {
         // Esc while the microphone is open drops what it was hearing, not the comment.
@@ -401,8 +428,14 @@ function composer(
         engine.abandon();
         return;
       }
+      if (mentions.open) {
+        // The list is what is on top, so it goes first; the comment stays as it was typed.
+        mentions.hide();
+        refused.check(input.value);
+        return;
+      }
       actions.close();
-    } else if (event.key === "Enter" && !event.isComposing) {
+    } else if (event.key === "Enter" && !isComposing(event)) {
       event.preventDefault();
       if (live) {
         sendWhenDone = true;

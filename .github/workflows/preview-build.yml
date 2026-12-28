@@ -100,6 +100,7 @@ jobs:
         run: |
           node --test scripts/preview-do-scope.test.mjs
           node scripts/preview-pool-workerd.mjs
+          node scripts/preview-objects-workerd.mjs
 
       # The same plan the deploy makes, only to skip the web export when the
       # app and the router did not change. A wrong answer here can only leave
@@ -145,6 +146,7 @@ jobs:
           EXPO_PUBLIC_CODE_SPLIT="$CODE_SPLIT_MODE" \
           APP_ENV=preview \
           pnpm exec expo export --platform web --clear
+          node ../../scripts/web-frame-policy.mjs dist
           cp -R dist "$RUNNER_TEMP/preview-build/web"
 
       - name: Name the commit this build is for

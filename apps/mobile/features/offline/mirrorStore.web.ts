@@ -1,6 +1,6 @@
-import { getDesktopBridge } from "@context/desktop-bridge";
+import { getDesktopBridge, offlineStoreOf, type NotesCopy } from "@context/desktop-bridge";
 import type { KeyValueStore } from "./memory";
-import { kvMirrorStore, type MirrorStore } from "./mirrorStoreCore";
+import { guardMirror, kvMirrorStore, type MirrorStore, type RawMirrorStore } from "./mirrorStoreCore";
 
 /**
  * The mirror's storage — web: IndexedDB, through a wrapper written here, and
@@ -155,6 +155,23 @@ export async function openMirrorDatabase(
   }
 }
 
+/** The bridge's methods as the port has them. Spelled out, because `...app` would hand over the unsent store as well. */
+function notesCopy(app: NotesCopy): Omit<RawMirrorStore, "kind"> {
+  const { applyIndex } = app;
+  return {
+    ...(typeof applyIndex === "function" ? { applyIndex } : {}),
+    readIndex: (scope, workspaceId) => app.readIndex(scope, workspaceId),
+    writeIndex: (scope, workspaceId, json) => app.writeIndex(scope, workspaceId, json),
+    readBody: (scope, workspaceId, slot, path) => app.readBody(scope, workspaceId, slot, path),
+    writeBody: (scope, workspaceId, slot, path, text) => app.writeBody(scope, workspaceId, slot, path, text),
+    removeBody: (scope, workspaceId, slot, path) => app.removeBody(scope, workspaceId, slot, path),
+    readNote: (scope, workspaceId, path) => app.readNote(scope, workspaceId, path),
+    roots: () => app.roots(),
+    forgetWorkspace: (workspaceId) => app.forgetWorkspace(workspaceId),
+    clearAll: () => app.clearAll(),
+  };
+}
+
 let opened: Promise<MirrorStore | null> | null = null;
 
 /** Whether this runtime keeps an offline copy at all: the desktop app does, a browser tab does not. */
@@ -198,6 +215,11 @@ export function openMirrorStore(): Promise<MirrorStore | null> {
       discardBrowserMirror(factory);
       return null;
     }
+    // The Rust app keeps the copy in a file of its own, which holds every note
+    // without a browser's limit. No shell, or one with no store of its own,
+    // never reaches it, so nothing here can delete what it holds.
+    const app = offlineStoreOf(getDesktopBridge());
+    if (app !== null) return guardMirror({ kind: "files", ...notesCopy(app) });
     const db = await openMirrorDatabase(factory);
     return db === null ? null : kvMirrorStore(idbKeyValue(db), "indexeddb");
   })();

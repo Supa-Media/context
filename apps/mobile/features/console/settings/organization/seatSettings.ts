@@ -10,13 +10,15 @@
  *   a link `from` the assistant's position `to` the person's, with `powers` and `grantedBy`. The panel turns single
  *   powers on and off on links that exist; the person (`to`) grants them.
  * - A bot's pause and how it runs are its card's lines (`paused:`, `runs_on:`, `runtime:`), read by
- *   `@context/shared` `botPresence` and `botRunner`.
+ *   `@context/shared` `botPresence` and `botRunner`. A bot on a lent computer (`runs_on: computer`) is one Context
+ *   runs: Context starts each run and the computer is only where, so it reads "Context runs it" and choosing that
+ *   again changes nothing (it never moves the bot off its computer into the cloud).
  * - A position held on today's route (`CONTEXT_ORG_CORE_HOLD`, Sayo's Product & Growth) is shown and never edited.
  */
 
 import { reachKind } from "@context/shared/src/areaBots.cjs";
 import { botRuntime, isPaused } from "@context/shared/src/botPresence.cjs";
-import { runsOnCloudflare } from "@context/shared/src/botRunner.cjs";
+import { runsOnCloudflare, runsOnComputer } from "@context/shared/src/botRunner.cjs";
 import type { PositionNote } from "./PositionNoteForm";
 import type { AuthorityLink, Chart } from "./projectAuthority";
 
@@ -174,15 +176,19 @@ type Props = Record<string, string | undefined>;
 
 /** How a bot's card says it runs. */
 export function runModeOf(props: Props): RunMode {
-  if (runsOnCloudflare(props)) return "managed";
+  if (runsOnCloudflare(props) || runsOnComputer(props)) return "managed";
   return botRuntime(props, reachKind(props.reach, props.bot));
 }
 
 /** The card lines that make the bot run `mode`, or why it can't from here (it needs setting up on the Bots page). */
 export function runModeChange(props: Props, mode: RunMode): { fields: Record<string, string | null> } | { problem: string } {
-  const managed = runsOnCloudflare(props);
-  const leave: Record<string, string> = managed ? { runs_on: "self-hosted" } : {};
+  const onComputer = runsOnComputer(props);
+  const managed = runsOnCloudflare(props) || onComputer;
+  // Leaving a computer takes its `computer:` line with it.
+  const leave: Record<string, string | null> = managed ? { runs_on: "self-hosted", ...(onComputer ? { computer: null } : {}) } : {};
   if (mode === "managed") {
+    // Already run by Context, on a computer: where it runs is chosen on the Bots page, never changed from here.
+    if (onComputer) return { fields: {} };
     if (!props.harness || !runsOnCloudflare({ ...props, runs_on: "cloudflare" }))
       return { problem: "Set up how Context runs it on the Bots page first." };
     return { fields: { runs_on: "cloudflare" } };

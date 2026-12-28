@@ -9,7 +9,7 @@ const TIP = 'b'.repeat(40);
 const OLDER = 'a'.repeat(40);
 const env = {
   EVENT_SHA: TIP,
-  EVENT_WORKFLOW: 'CI',
+  EVENT_WORKFLOW: 'Full checks',
   EVENT_EVENT: 'push',
   EVENT_BRANCH: 'main',
   EVENT_REPO: 'example/app',
@@ -34,7 +34,7 @@ function github({ commits = [TIP], ci = {}, staging = {}, production = {}, jobs 
       assert.equal(url.searchParams.get('sha'), 'main');
       return { ok: true, status: 200, json: async () => commits.map(sha => ({ sha })) };
     }
-    if (path.endsWith('/ci.yml/runs')) {
+    if (path.endsWith('/full-checks.yml/runs')) {
       const sha = url.searchParams.get('head_sha');
       assert.equal(url.searchParams.get('event'), 'push');
       return { ok: true, status: 200, json: async () => ({ workflow_runs: ci[sha] ?? [] }) };
@@ -243,15 +243,15 @@ test('a red or foreign wake-up starts nothing', async () => {
   await assert.rejects(promote({ ...env, EVENT_SHA: 'main' }, quiet), /invalid commit/);
 });
 
-test('the workflow follows CI only, and stays off when the variable says so', () => {
+test('the workflow follows the full checks only, and stays off when the variable says so', () => {
   const text = readFileSync(new URL('../.github/workflows/promote-production.yml', import.meta.url), 'utf8');
   assert.deepEqual([...parseOnBlock(text).keys()], ['workflow_run']);
-  assert.match(text, /workflows: \["CI"\]/);
+  assert.match(text, /workflows: \["Full checks"\]/);
   assert.doesNotMatch(text, /Deploy Staging/);
   assert.match(text, /vars\.AUTO_DEPLOY_PRODUCTION != 'off'/);
   assert.match(text, /github\.event\.workflow_run\.conclusion == 'success'/);
   assert.match(text, /github\.event\.workflow_run\.head_branch == 'main'/);
-  assert.match(text, /github\.event\.workflow_run\.name == 'CI' && github\.event\.workflow_run\.event == 'push'/);
+  assert.match(text, /github\.event\.workflow_run\.name == 'Full checks' && github\.event\.workflow_run\.event == 'push'/);
   assert.match(text, /cancel-in-progress: false/);
   assert.match(text, /EVENT_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.match(text, /run: node scripts\/promote-production\.mjs/);

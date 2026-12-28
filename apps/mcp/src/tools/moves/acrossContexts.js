@@ -8,7 +8,7 @@
  * store with no engine refuses.
  */
 
-import { isPlumbing } from "../../privacy/engine.js";
+import { inOwnFolder, isPlumbing } from "../../privacy/engine.js";
 import { moveNoteAcrossKeyed } from "./acrossKeyed.js";
 import { normalizePath } from "../../notes/paths.js";
 import { toolError } from "../results.js";
@@ -27,5 +27,7 @@ export async function toolMoveNoteAcrossContexts(
     return toolError("invalid path (source and destination must end in .md)");
   }
   if (isPlumbing(source) || isPlumbing(destination)) return toolError("that path is reserved: pick another path outside Context's own files");
+  // A bot's own folder is readable to its own run (`privacy/engine.js` `inOwnFolder`) and leaves with nobody.
+  if (sourceSession.scope !== "private" && inOwnFolder(source, sourceSession.grantedGroups)) return toolError("a bot's own folder stays in this workspace: ask its person to move the note");
   return await moveNoteAcrossKeyed(sourceStore, sourceSession, destinationSession, source, destination, expectedSourceEtag);
 }

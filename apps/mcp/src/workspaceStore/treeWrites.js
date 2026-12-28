@@ -10,13 +10,15 @@
  * itself beyond those: the gateway resolved them.
  */
 
-import { canSee } from "../privacy/engine.js";
+import { canSee, withoutOwnFolder } from "../privacy/engine.js";
+import { judgingSet } from "./accessWrite.js";
 import { judgeFor } from "./serve.js";
+import { noteErasedBots } from "./botStores.js";
 import { coverAbove, trashCovers } from "./trashCovers.js";
 import { rulesOfTrashed } from "./trashList.js";
 import { TRASH_ROOT, treeOps } from "./treeOps.js";
 import { trashMovers } from "./trashMovers.js";
-import { currentSet, keepRulesOfRestored, pinRestored } from "./trashRules.js";
+import { keepRulesOfRestored, pinRestored } from "./trashRules.js";
 import { WriteBatchStopped, WriteOpRefused } from "./writeRefusal.js";
 
 /** `.context/trash/<stamp>` for a trash key at `to` (`.context/trash/<stamp>/<path>`). */
@@ -31,10 +33,12 @@ const optional = (value, check) => value === undefined || check(value);
 const groupList = (value) => Array.isArray(value) && value.every((group) => typeof group === "string");
 const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
 
-/** The caller's judge over the object's rules: `sees(path)`, as `serve.js` judges a read. Refuses a scope it does not know. */
+/** The caller's judge over the object's rules: `sees(path)`, as `serve.js` judges a read. Refuses a scope it does not know.
+ *  A bot's own folder is its run's to read, so no trash, restore or move is judged with it (`engine.js` `withoutOwnFolder`). */
 export function judgeOf(ctx, body) {
   if (body.scope !== "private" && body.scope !== "team") throw new WriteOpRefused("a write names its scope: private or team");
-  return judgeFor(ctx.rows, { scope: body.scope, groups: body.groups, audience: "member", userId: body.userId ?? null }, ctx.members ?? null);
+  const groups = Array.isArray(body.groups) ? [...withoutOwnFolder(new Set(body.groups))] : body.groups;
+  return judgeFor(ctx.rows, { scope: body.scope, groups, audience: "member", userId: body.userId ?? null }, ctx.members ?? null);
 }
 
 /** Refusals are `treeOps`' reasons, named as the wire names them (`NOT_FOUND`, `HIDDEN`, `CHANGED`, `INVALID`, `TAKEN`...). */
@@ -135,7 +139,7 @@ function restore(ctx, body) {
   });
   if (!result.ok) return refused(result);
   const { moved, folders, removed, count, files, rows } = result;
-  const set = currentSet(ctx);
+  const set = judgingSet(ctx);
   const kept = keepRulesOfRestored(ctx, { from, to, rows }, set);
   const pinned = pinRestored(ctx, { path: to, as, lost }, set);
   if (ctx.rows.byPath(stamp) === null) trashCovers(ctx.sql).drop(stamp);
@@ -173,6 +177,8 @@ function erase(ctx, body) {
   const result = treeOps(ctx.sql).remove({ path: body.path, now: ctx.now, limit: ERASE_PAGE });
   if (!result.ok) return refused(result);
   const { removed, files, more } = result;
+  // A bot whose card is gone for good loses its chats too, on the alarm (`botStores.js`).
+  noteErasedBots(ctx.sql, files, ctx.now);
   // A stamp folder erased for good takes its mover record with it. It goes with the last page, the folder with it.
   if (!more && isStampFolder(body.path)) {
     trashMovers(ctx.sql).drop(body.path);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ListingSort } from "@context/shared/src/listingSort.cjs";
 import type { FileBrowser } from "../browser";
 import { canDrop as verdictFor, type DragModifier, type DragSource } from "../dnd";
@@ -7,6 +7,12 @@ import { parentPath } from "../paths";
 import { NO_PICK, type TreePick } from "../selection";
 import { findEntry, type TreeRow } from "../tree";
 import { dropZoneAt, planTreeDrop, type DropZone } from "../treeDrop";
+
+/** Nothing in the air: one array, so the tree is not drawn again for it. */
+const NOTHING: readonly string[] = [];
+
+/** How long off every row before the gap closes (ms): longer than crossing the hairline between two takes. */
+const LEFT_AFTER = 60;
 
 /** Where a drop would land, as the tree draws it: a line above or below a row, or a wash on it. */
 export interface TreeDropAt {
@@ -42,25 +48,38 @@ export function useTreeDrag({
   setPicked: (pick: TreePick) => void;
   /** Say why a drop was refused, in the tree's refusal line. */
   refuse: (reason: string) => void;
-}): { dragHandlers: TreeDragHandlers | undefined; dropTarget: TreeDropAt | null } {
+}): { dragHandlers: TreeDragHandlers | undefined; dropTarget: TreeDropAt | null; gap: TreeDropAt | null; carried: readonly string[] } {
   const [drag, setDrag] = useState<DragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<TreeDropAt | null>(null);
+  /**
+   * Where the rows have made room. It is the last place *between* rows the
+   * drag was over, and stays while the pointer crosses the middle of a folder:
+   * closing it there and opening it again past the middle sent every row on
+   * the way back and forth.
+   */
+  const [gap, setGap] = useState<TreeDropAt | null>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** The row the pointer is on. A browser says it is on the next row before it says it has left the last one. */
+  const onRow = useRef<string | null>(null);
+  useEffect(() => () => clearTimeout(leaving.current), []);
 
   useEffect(() => {
+    clearTimeout(leaving.current);
     setDrag(null);
     setDropTarget(null);
+    setGap(null);
   }, [contextLabel]);
 
   const dragHandlers = useMemo<TreeDragHandlers | undefined>(() => {
     if (!files.canEdit) return undefined;
 
     /** The zone under the pointer, and what dropping there would do. */
-    const planAt = (source: DragSource, path: string, modifiers: readonly DragModifier[], at: number | undefined) => {
+    const planAt = (source: DragSource, path: string, modifiers: readonly DragModifier[], at: number | undefined, seen?: DropZone) => {
       const copying = modifiers.includes("copy");
       // A copy is always into a folder: there is no copy to a place.
       const orderable = files.placeFolder !== undefined && source.paths.length === 1 && !copying;
       const kind = findEntry(files.listings, path)?.kind ?? "folder";
-      const zone = dropZoneAt(at, { kind, expanded: files.expanded.has(path) }, orderable);
+      const zone = seen ?? dropZoneAt(at, { kind, expanded: files.expanded.has(path) }, orderable);
       const plan = planTreeDrop({ paths: source.paths, target: path, zone, listings: files.listings, workspaceSort, copying });
       return { zone, plan };
     };
@@ -129,6 +148,13 @@ export function useTreeDrag({
       },
       onDragOver: (path, modifiers, at) => {
         if (drag === null) return;
+        clearTimeout(leaving.current);
+        onRow.current = path;
+        if (at === "gap") {
+          // In the gap itself: it is where the drop goes, whatever row was there before.
+          if (gap !== null) setDropTarget(gap);
+          return;
+        }
         const { zone, plan } = planAt(drag, path, modifiers, at);
         // Nothing is drawn where nothing would happen, or where the drop is refused.
         const next = plan.kind === "refuse" || plan.kind === "none" ? null : { path, zone };
@@ -136,18 +162,37 @@ export function useTreeDrag({
         setDropTarget((current) =>
           current?.path === next?.path && current?.zone === next?.zone ? current : next,
         );
+        if (next?.zone === "into") return;
+        setGap((current) => (current?.path === next?.path && current?.zone === next?.zone ? current : next));
       },
-      onDragLeave: (path) => setDropTarget((current) => (current?.path === path ? null : current)),
+      onDragLeave: (path) => {
+        if (onRow.current !== path) return;
+        // A moment later, since the hairline between two rows is off both of them.
+        clearTimeout(leaving.current);
+        leaving.current = setTimeout(() => {
+          setDropTarget(null);
+          setGap(null);
+        }, LEFT_AFTER);
+      },
       onDragEnd: () => {
+        clearTimeout(leaving.current);
         setDrag(null);
         setDropTarget(null);
+        setGap(null);
       },
       onDrop: (path, modifiers, at) => {
         const source = drag;
+        // What was drawn is what happens: a row that has just moved may be under the pointer by now. A copy has no place to go but into.
+        const seen = at === "gap" ? gap : dropTarget;
+        clearTimeout(leaving.current);
         setDrag(null);
         setDropTarget(null);
-        if (source === null) return;
-        const { plan } = planAt(source, path, modifiers, at);
+        setGap(null);
+        if (source === null || (at === "gap" && seen === null)) return;
+        const { plan } =
+          seen === null || modifiers.includes("copy")
+            ? planAt(source, path, modifiers, at === "gap" ? undefined : at)
+            : planAt(source, seen.path, modifiers, undefined, seen.zone);
         switch (plan.kind) {
           case "nest":
             return dropInto(source, plan.folder, modifiers);
@@ -162,7 +207,7 @@ export function useTreeDrag({
         }
       },
     };
-  }, [workspaceSort, drag, files, pickedRows, refuse, setPicked, shown]);
+  }, [workspaceSort, drag, dropTarget, gap, files, pickedRows, refuse, setPicked, shown]);
 
-  return { dragHandlers, dropTarget };
+  return { dragHandlers, dropTarget, gap, carried: drag?.paths ?? NOTHING };
 }

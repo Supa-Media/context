@@ -8,7 +8,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { percentOf, priorityOf, priorityWord } from "../features/console/files/folderPage/taskProps";
 import { compareTasks } from "../features/console/files/folderPage/model";
-import { daysAgo, filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, shortAgo, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
+import { daysAgo, filterProjects, groupProjects, healthOf, prsOf, projectName, quickCounts, type ProjectRow } from "../features/console/files/folderPage/projects/projectFilters";
 
 
 describe("priorityOf", () => {
@@ -183,17 +183,12 @@ describe("groupProjects", () => {
   });
 });
 
-describe("projectName, shortAgo, prsOf and quickCounts (the approved mock, Dev2 2026-12-06)", () => {
+describe("projectName, prsOf and quickCounts (the approved mock, Dev2 2026-12-06)", () => {
   test("a project is its name: line, else its folder's name in words", () => {
     expect(projectName({ path: "projects/tex-context-usage", properties: {} })).toBe("Tex context usage");
     expect(projectName({ path: "projects/v2l-chat-issues/about.md", properties: {} })).toBe("V2L chat issues");
     expect(projectName({ path: "projects/ci-minutes-budget", properties: {} })).toBe("CI minutes budget");
     expect(projectName({ path: "projects/standardized-ui", properties: { name: "Standardized UI" } })).toBe("Standardized UI");
-  });
-
-  test("Updated is today or Nd", () => {
-    expect(shortAgo(NOW, NOW)).toBe("today");
-    expect(shortAgo(NOW - 3 * DAY_MS, NOW)).toBe("3d");
   });
 
   test("prs: names pull requests by number, in a line or a list", () => {

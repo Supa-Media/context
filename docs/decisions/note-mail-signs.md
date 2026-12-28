@@ -34,6 +34,39 @@ first mock's sentences were turned down as too wordy.
   has, claimed or not" in `infra/bot-runner/test/workSignal.test.mjs`.
 - A bot run outside Context never says it is working: nothing there tells us.
 
+## A bot on Tex says it too, from what its workspace hears
+
+Reported by Dev on 2026-12-27: "messages sent to our bots dont show the time lapse, the status messages". The bots had
+moved to Tex, which reads a message without the runner or the computer queue that wrote these signs. Nothing new is
+asked of Tex: every step of a turn already passes the workspace object, so it writes the signs itself
+(`apps/mcp/src/workspaceStore/texSigns.js`).
+
+- **Working** starts when Tex takes the message and ends when Tex ends that run's grant. A message that joins a turn
+  already going shows Working with it. A turn with nothing heard of it stops saying so after 25 minutes.
+- **Read**: Tex hands the bot the words themselves, so the bot never opens the note. The message a turn starts on is read
+  then; one that joined it is read once that turn is over, not before.
+- **The step** comes from the turn's run on a computer, by its tool's name, in the same fixed words
+  (`packages/shared/src/botDoing.cjs`). A bot on our own models has no such run, so it says "Working".
+- **"Waiting on its helpers"** stands after the turn while a helper it started goes on, for an hour with nothing heard.
+  The helper's wake takes the same threads up again, and the time goes on from the same start.
+- **Stopped** is a turn Tex lost after it may have acted. One delivered again goes on saying Working.
+- **While its computer is away** and its card lets Cloudflare answer, the box says how it is, as for a bot in the cloud.
+- **The model by the bot's name** is the one that answers. A coordinator answers people on its card's
+  `model_people:`, else its `model_small:`, so that is the name shown (`packages/shared/src/turnModel.cjs`, which the start itself uses).
+
+A sign that can't be kept never holds up a message or a run. Reversing any of these fails
+`apps/mcp/test/texSigns.test.mjs`.
+
+## An update is not an answer, and the row says so
+
+Asked by Dev on 2026-12-24, of a topic that said "Waiting on" under the bot's own reply: "sometimes a bot updates even
+though it isnt actually done". Where whoever a thread waits on has sent an `ack` since the last message to them, the
+topic's row, the line under the question and Needs you say "Urkel replied, not done yet". The thread still waits on them
+(`mailThreads.cjs` is unchanged), so nothing owed is dropped, and asking again says "Waiting on" again. It never says
+"working": an update proves nothing of a run, and the signs above say that. The gateway works it out as it reads
+(`mailRows/progress.js`), as `progress`; no row keeps it. A chat's own mark for an ask past its deadline is as it was.
+Reversing it fails "a bot's update leaves the thread waiting on it and says so" in `apps/mcp/test/mailRowsChats.test.mjs`.
+
 ## A step is shown only to someone who may read the work it is about
 
 A step is the bot's own words. One helper can hold work from several notes, and its step may be about any of them, so
@@ -42,7 +75,7 @@ then read the step. Reversing it fails "attack: a step is never sent for a helpe
 `infra/bot-runner/test/workSignal.test.mjs`.
 
 A coordinator answers from its main session, which keeps no steps. It says what it is doing by the tool its turn last
-called (`coordinator-now.json`, written as the turn goes, since its log is written only once the turn is over), in words from a fixed list (`DOING`: "Reading notes", "Starting a helper"). Only the tool's name leaves the box,
+called (`coordinator-now.json`, written as the turn goes, since its log is written only once the turn is over), in words from a fixed list (`packages/shared/src/botDoing.cjs`: "Reading notes", "Starting a helper"). Only the tool's name leaves the box,
 and one not on the list says nothing. Reversing it fails "attack: a tool nobody listed, or words the box made up, are
 never shown".
 

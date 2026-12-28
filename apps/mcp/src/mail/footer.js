@@ -44,10 +44,11 @@ async function storeFor(workspaceId, { store, session, targetStore, target }) {
  */
 export async function mailFooter(mailboxId, where) {
   if (typeof mailboxId !== "string" || !mailboxId) return null;
+  const next = where.store?.explicitToolContract?.next;
   const lookup = where.targetStore?.mail ?? where.store?.mail;
   if (typeof lookup?.get !== "function") return null;
   const mailbox = await lookup.get(mailboxId).catch(() => null);
-  if (!mailbox) return `mail: mailbox ${mailboxId} is not one this connection joined; join a note's mail with write { action: "mail", args: { join } }`;
+  if (!mailbox) return `mail: mailbox ${mailboxId} is not one this connection joined; join a note's mail with ${next?.joinMail ?? 'write { action: "mail", args: { join } }'}`;
   const reach = await storeFor(mailbox.workspaceId, where);
   if (!reach) return null;
   // A connection bound as bots hears only its bots' mail (2026-11-26, Dev: "whenever an mcp call is made it tells you
@@ -61,18 +62,18 @@ export async function mailFooter(mailboxId, where) {
   // Where the note lives in its workspace object, the object counts what is new itself: one call, no note read.
   const timed = (name, run) => phase(where.store, name, run);
   const counted = (await timed("mail_footer_since", () => reach.store.objectMail?.since(mailbox.path, mailbox.name, mailbox.readThrough))) ?? null;
-  if (counted !== null) return counted.found === true ? footerLine(counted.fresh ?? [], mailbox, counted.path || mailbox.path, mailboxId) : null;
+  if (counted !== null) return counted.found === true ? footerLine(counted.fresh ?? [], mailbox, counted.path || mailbox.path, mailboxId, next) : null;
   if (flagOn(where.session, FOOTER_MARKDOWN_FLAG)) {
     const text = await timed("mail_footer_markdown", () => markdownOf(reach.store, reach.scope, mailbox.path));
     if (text === null) return null;
-    return footerLine(mail.newFor(mail.parseMail(text).events, mailbox.name, mailbox.readThrough), mailbox, mailbox.path, mailboxId);
+    return footerLine(mail.newFor(mail.parseMail(text).events, mailbox.name, mailbox.readThrough), mailbox, mailbox.path, mailboxId, next);
   }
   const read = await timed("mail_footer_read", () => readNoteForGateway(reach.store, reach.scope, mailbox.path));
   if (read?.isError) return null;
   const parsed = parseRead(read);
   if (!parsed) return null;
   const fresh = mail.newFor(mail.parseMail(parsed.body).events, mailbox.name, mailbox.readThrough);
-  return footerLine(fresh, mailbox, parsed.fields.path || mailbox.path, mailboxId);
+  return footerLine(fresh, mailbox, parsed.fields.path || mailbox.path, mailboxId, next);
 }
 
 /**
@@ -92,14 +93,14 @@ async function markdownOf(store, scope, path) {
 }
 
 /** The line for what is new, or null when nothing is. */
-function footerLine(fresh, mailbox, path, mailboxId) {
+function footerLine(fresh, mailbox, path, mailboxId, next) {
   if (!fresh.length) return null;
   const toYou = fresh.filter((event) => event.to === mailbox.name).length;
   const from = [...new Set(fresh.map((event) => event.from))].join(", ");
   return (
     `mail: ${fresh.length} new for ${mailbox.name} in ${path}` +
     `${toYou ? ` (${toYou} to you)` : ""}, from ${from}. ` +
-    `Read it: fetch { id: ${JSON.stringify(path)}, args: { mail: true }, mailbox: ${JSON.stringify(mailboxId)} }`
+    `Read it: ${next?.readMail(JSON.stringify(path), JSON.stringify(mailboxId)) ?? `fetch { id: ${JSON.stringify(path)}, args: { mail: true }, mailbox: ${JSON.stringify(mailboxId)} }`}`
   );
 }
 

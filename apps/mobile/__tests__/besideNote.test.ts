@@ -135,7 +135,17 @@ describe("lending the editor to the peek", () => {
     expect(browser.editor.path).toBeNull();
   });
 
-  test("only a note is lent, never a folder", async () => {
+  test("a sheet is lent like a note: an ask made in a comment on one opens it", async () => {
+    let lent = false;
+    act(() => void (lent = browser.openBeside!("1-projects/cafe/lifecycle.csv")));
+    await settle();
+    expect(lent).toBe(true);
+    expect(reads()).toEqual(["1-projects/cafe/lifecycle.csv"]);
+    expect(browser.editor.path).toBe("1-projects/cafe/lifecycle.csv");
+    expect(browser.beside).toBe("1-projects/cafe/lifecycle.csv");
+  });
+
+  test("only a page is lent, never a folder", async () => {
     let lent = true;
     act(() => void (lent = browser.openBeside!("1-projects/cafe/kitchen")));
     await settle();

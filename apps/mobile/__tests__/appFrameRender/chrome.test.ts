@@ -16,12 +16,13 @@ import {
   styleOf,
   TogglesProbe,
   topChromeHoldsLights,
+  keptOutOfTheHandle,
 } from "./fixtures";
 
 /**
  * THE TAB SLOT IS THE POINTER LAYOUT'S, AND THE FRAME SAYS SO ITSELF.
  *
- * Tabs are a pointer instrument — a phone has `RecentSheet` over `history.ts`
+ * Tabs are a pointer instrument — a phone has search's recent list
  * — and `console/_layout.tsx` has always guarded the slot with `!phone`. That
  * guard is worth keeping, because it avoids building a strip nothing will
  * draw, but it is the *caller's*, and a prop whose contract lives only in its
@@ -103,6 +104,8 @@ describe("the top bar holds the traffic lights", () => {
       `${SHELL_TITLE_BAND_LEAD_PX}px`,
     );
     expect(appRegionOf(bar!)).toBe("drag");
+    // Unmarked, so the Tauri app may move the window by it (`engine/dragHandle.ts`).
+    expect(keptOutOfTheHandle(bar!)).toBe(false);
     // ...and the band above the whole app is told to stand down.
     expect(topChromeHoldsLights()).toBe(true);
 
@@ -126,6 +129,7 @@ describe("the top bar holds the traffic lights", () => {
       expect(stub).not.toBeNull();
       const slot = stub!.parentElement as HTMLElement;
       expect(appRegionOf(slot)).toBe("no-drag");
+      expect(keptOutOfTheHandle(slot)).toBe(true);
     }
 
     mounted.unmount();

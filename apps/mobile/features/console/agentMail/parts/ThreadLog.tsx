@@ -12,7 +12,8 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import type { HeldThread } from "../data/store";
 import type { MailParty, MessageRow, PeopleMap } from "../data/types";
 import { readWords, type BotNow } from "../data/signs";
-import { answerWords, closedWords, nameOf, tailWords, waitedMessage } from "../data/words";
+import { backWords } from "../data/later";
+import { answerWords, closedWords, handedTo, nameOf, tailWords, waitedMessage } from "../data/words";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, listInset } from "./Bits";
 import { useMailLook } from "./look";
@@ -28,7 +29,7 @@ const TOP_PX = 120;
 const JUST_NOW_MS = 60_000;
 const NO_BOTS: readonly { party: MailParty; now: BotNow }[] = [];
 
-export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop" | "group") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
+export function ThreadLog({ held, back = null, me, people, two, reach = "both", bots = NO_BOTS, clock, now, wide, offline, onUnsent, onOlder, onEnd, onRetry, onOpenPage }: { /** When its ask is back, where the reader put it off. */ back?: string | null; held: HeldThread | undefined; me: string; people: PeopleMap; two: boolean; /** Who a message to several went to. */ reach?: string; /** The thread's bots, with what is known of each now. */ bots?: readonly { party: MailParty; now: BotNow }[]; clock?: () => number; now: number; wide: boolean; offline: boolean; onUnsent: (id: string, what: "retry" | "drop" | "group") => void; onOlder: () => void; onEnd: () => void; onRetry: () => void; onOpenPage: (page: PageLink) => void }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const log = useRef<ScrollView>(null);
@@ -81,11 +82,12 @@ export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOT
   if (rows === null || thread === null) {
     return <View style={[styles.log, styles.column, wide && styles.columnWide, look.compact && styles.columnTouch]}>{held?.failed ? <DidNotLoad place="pane" what="This thread" retry={onRetry} /> : <Loading words="Loading this thread" place="pane" testID="agent-mail-loading" />}{held?.unsent?.map((each) => <View key={each.message}>{line(each)}</View>)}</View>;
   }
-  const lines = rows.filter((each) => each.kind !== "topic");
+  const lines = rows.filter((each) => each.kind !== "topic").map((each) => (each.answer !== undefined && handedTo(each.text) !== null ? { ...each, kind: "close" as const } : each));
   const talk = lines.filter((each) => each.kind !== "close");
-  const waits = thread.state === "closed" ? null : waitedMessage(talk, thread.waiting_on);
+  // An answer waits to be accepted where it was given; an ask waits where it was asked.
+  const waits = thread.state === "closed" ? null : thread.answer !== undefined ? (talk.findLast((each) => each.answer !== undefined) ?? null) : waitedMessage(talk, thread.waiting_on);
   // Since the ask itself: one closed and opened again has waited since it was first asked, as Asks says.
-  const tail = tailWords(waits === null ? thread : { ...thread, since: waits.at }, me, people, now);
+  const tail = back !== null ? backWords(back, now) : tailWords(waits === null || thread.answer !== undefined ? thread : { ...thread, since: waits.at }, me, people, now);
   const answers = answerWords(talk, me, now, offline);
   const newWords = `${fresh?.count ?? 0} new`;
   return (
@@ -113,7 +115,7 @@ export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOT
           <View key={message.message}>
             {fresh?.from === message.message ? <Text style={styles.day} testID="agent-mail-new-line">{newWords}</Text> : null}
             {line(message, {
-              sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two ? reach : nameOf(message.to, people)) : null,
+              sentNow: message.from === me && message.to !== me && message === talk[talk.length - 1] && now - Date.parse(message.at) < JUST_NOW_MS ? (two && !asksOne(message, people) ? reach : nameOf(message.to, people)) : null,
               read: readWords(message, talk, { me, people, now, several: two }),
               wait: waits === message ? tail : null,
               answered: answers[message.message] ?? null,
@@ -127,6 +129,9 @@ export function ThreadLog({ held, me, people, two, reach = "both", bots = NO_BOT
     </View>
   );
 }
+
+/** Sent to one of several, whom it asks. */
+const asksOne = (message: MessageRow, people: PeopleMap) => message.kind === "ask" && people[message.to] !== undefined && message.to !== "everyone";
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

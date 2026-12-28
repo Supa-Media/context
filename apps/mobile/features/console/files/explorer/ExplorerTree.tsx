@@ -33,6 +33,8 @@ export function ExplorerTree({
   onPick,
   dragHandlers,
   dropTarget,
+  carried,
+  gap,
   markedPaths,
   agentMarks,
   background,
@@ -50,6 +52,8 @@ export function ExplorerTree({
   onPick: ExplorerState["onPick"];
   dragHandlers: ExplorerState["dragHandlers"];
   dropTarget: ExplorerState["dropTarget"];
+  carried: ExplorerState["carried"];
+  gap: ExplorerState["gap"];
   markedPaths: ExplorerState["markedPaths"];
   agentMarks: ExplorerState["agentMarks"];
   background: ExplorerState["background"];
@@ -121,6 +125,8 @@ export function ExplorerTree({
           onPick={onPick}
           drag={dragHandlers}
           dropTarget={dropTarget}
+          carried={carried}
+          gap={gap}
           pendingStateFor={files.pending?.stateFor}
           markedPaths={markedPaths}
           agentMarks={agentMarks}

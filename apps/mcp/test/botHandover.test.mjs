@@ -20,6 +20,7 @@ import { toolOrient } from "../src/orient/tool.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
 import { serveBotCheck } from "../src/workspaceStore/serveBotCheck.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -200,6 +201,7 @@ test("noticesFor hands only the notes the reader may see, and each notice once",
 
 test("a check says what was handed over and why, and counts it as new", { skip }, async () => {
   const store = {
+    treeFacts: noCard,
     objectBots: {
       check: async () => ({
         items: [{ kind: "mail", note: ASK, area: "areas/product", from: "ben", at: T - 4 * HOUR, ask: true, thread: "t_1", handedFrom: "tally", handedWhy: "offline" }],
@@ -216,6 +218,7 @@ test("a check says what was handed over and why, and counts it as new", { skip }
 
 test("a check with only a handover notice is not nothing new", { skip }, async () => {
   const store = {
+    treeFacts: noCard,
     objectBots: { check: async () => ({ items: [], previousAt: T - MIN, handovers: [{ note: ASK, thread: null, from: "tally", to: "quill", why: "replaced", at: T - HOUR }] }) },
   };
   const answer = (await botCheckAnswer(store, "quill", null, T, async () => [{ bot: "quill", name: "Quill" }])).content[0].text;
@@ -257,12 +260,14 @@ function senderWorld({ lastCheck, published = 24 * HOUR }) {
   const client = {
     botsState: async () => null,
     botsCheck: async (fields) => await serveBotCheck(object, fields, () => true),
+    botsTold: async ({ bot, ids }) => handover.told(bot, ids),
     mail: { bound: async () => ({ served: true, bots: [{ bot: "sable", name: "Sable" }] }) },
     readDecision: async () => ({ ok: true, decision: { version: 1, record: { mailSeats: seats, links: [], publishedBy: { at: now - published } } } }),
   };
   const reading = { client, home: "object", scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
   const store = {
     treeEntries: async () => [],
+    treeFacts: noCard,
     objectBots: objectFirstBots(reading),
     objectReading: reading,
     actor: { workspaceId: "ws-test", workspaceKind: "shared", grantId: "grant-1", role: "editor", name: "@ben" },

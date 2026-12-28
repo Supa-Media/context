@@ -7,7 +7,7 @@
 //   `bytes >= GREP_BYTES_PER_CALL` check removed       → "a call stops past its bytes" fails.
 //   `isEncryptedNote` skip removed in `grepHere`       → "an encrypted note is counted, never quoted" fails.
 //   `await yieldTo()` in `grepHere` commented out       → "a long grep lets another read of the object in" fails.
-// Sabotage record (2026-12-17, SUPA-213): `filesUnderInTurns` replaced by one unpaged `filesUnder` and the judge loop
+// Sabotage record (2026-12-17, SUPA-213): the paged listing (now `pageUnder`) replaced by one unpaged `filesUnder` and the judge loop
 //   by one `filter` (the #973 code)                     → "listing and judging a big tree yield before the first note" fails.
 //   the "not a final answer" branch in `grepAnswer` off → both "not a final answer" tests fail (object and gateway).
 import { test } from "node:test";

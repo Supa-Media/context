@@ -16,7 +16,7 @@ import { fonts } from "../../../../design/tokens/typography";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { BotRunIO, NetworkSecret } from "./useBotRunIO";
 
-export const SECRET_HELP = "Sealed in your vault. Bots never see it.";
+export const SECRET_HELP = "Sealed in your vault. Any bot in this workspace can use it here, and none ever sees it.";
 
 export interface EnvironmentSecretsProps {
   io?: BotRunIO;

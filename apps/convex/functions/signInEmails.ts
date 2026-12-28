@@ -281,7 +281,7 @@ export const consumeCode = internalMutation({
   args: { userId: v.id("users"), email: v.string(), hashedCode: v.string() },
   returns: v.union(
     v.literal("added"),
-    v.literal("moved"),
+    v.object({ moved: v.id("users") }),
     v.literal("wrong"),
     v.literal("expired"),
     v.literal("has_own_workspace"),
@@ -334,7 +334,7 @@ async function attachProvenEmail(
   userId: Id<"users">,
   email: string,
   { mayMove, mayFold }: { mayMove: boolean; mayFold: boolean },
-): Promise<"added" | "moved" | "has_own_workspace"> {
+): Promise<"added" | { moved: Id<"users"> } | "has_own_workspace"> {
   const standing = await standingOf(ctx, userId, email);
   if (standing.kind === "mine") return "added";
   if (standing.kind === "blocked") {
@@ -346,7 +346,7 @@ async function attachProvenEmail(
     await foldIn(ctx, userId, into);
     await ctx.db.patch(into, { phone: me.phone, phoneVerificationTime: me.phoneVerificationTime });
     await syncSignInNumber(ctx, into);
-    return "moved";
+    return { moved: into };
   }
   if (standing.kind === "other") {
     if (!mayFold) return "has_own_workspace";
@@ -391,7 +391,7 @@ export const adoptGoogleAddress = internalMutation({
     const parsed = parseInvitee(email);
     if (!parsed.ok || parsed.invitee.kind !== "email") return "skipped";
     const outcome = await attachProvenEmail(ctx, userId, parsed.invitee.value, { mayMove: false, mayFold: false });
-    return outcome === "moved" ? "skipped" : outcome;
+    return typeof outcome === "object" ? "skipped" : outcome;
   },
 });
 
@@ -436,22 +436,21 @@ export const previewReissue = internalMutation({
 /** Confirm the code mailed to the address being added. */
 export const confirmAddEmail = action({
   args: { code: v.string() },
-  returns: v.object({ status: v.string() }),
-  handler: async (ctx, args): Promise<{ status: ConfirmStatus }> => {
+  returns: v.object({ status: v.string(), account: v.optional(v.id("users")) }),
+  handler: async (ctx, args): Promise<{ status: ConfirmStatus; account?: Id<"users"> }> => {
     const userId = requireSignedIn((await getAuthUserId(ctx)) as Id<"users"> | null);
     const code = args.code.replace(/\s/g, "");
     if (!/^\d{6}$/.test(code)) return { status: "wrong" };
     const pending = await ctx.runQuery(internal.functions.signInEmails.codeFor, { userId });
     if (pending === null) return { status: "expired" };
-    const status = await ctx.runMutation(internal.functions.signInEmails.consumeCode, {
+    const outcome: Exclude<ConfirmStatus, "moved"> | { moved: Id<"users"> } = await ctx.runMutation(internal.functions.signInEmails.consumeCode, {
       userId,
       email: pending.email,
       hashedCode: await hashOneTimeCode("sign-in-email", code),
     });
-    return { status };
+    return typeof outcome === "object" ? { status: "moved", account: outcome.moved } : { status: outcome };
   },
 });
-
 
 /**
  * The reserved reviewer account keeps the one address that names it: every

@@ -79,7 +79,7 @@ test("a first text's sign-up is held to its channel, its ref and its name", asyn
 
 test("one failed first text fails the run, and the others still report", async () => {
   const { SOURCE_CASES, runSources } = await import("./staging-text-signup-live.mjs");
-  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "fake" };
+  const env = { APP_ENV: "preview", PREVIEW_NAME: "pr1", PREVIEW_AGENT_ORIGIN: "https://context-agent-pr1.fake.workers.dev", CONVEX_DEPLOY_KEY: "preview:fake-team:fake-project|fake-secret" };
   const ran = [];
   const lines = [];
   const one = async (label) => {

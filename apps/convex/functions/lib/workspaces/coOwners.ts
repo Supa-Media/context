@@ -21,7 +21,6 @@
  */
 
 import { ConvexError } from "convex/values";
-import { internal } from "../../../_generated/api";
 import type { Doc, Id } from "../../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { recordAudit } from "../audit";
@@ -31,6 +30,7 @@ import { memberRow } from "../accessObjects/expected";
 import { objectIdentity } from "./aliases";
 import { getMembership } from "../workspaceAuth";
 import type { TakeAwayStep } from "../accessHandOff/takeAway";
+import { bookTry } from "../accessHandOff/tries";
 import { ownerMemberships, primaryOwnerOf, requirePrimaryOwner } from "./primaryOwner";
 
 export type Role = "owner" | "editor" | "member";
@@ -84,7 +84,7 @@ async function applyRoleChange(
       at: Date.now(),
       attempt: 0,
     });
-    await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+    await bookTry(ctx, id, "role");
     return { role: args.role, pending: true };
   }
   await writeRole(ctx, args.target, args.role, args.actorId);

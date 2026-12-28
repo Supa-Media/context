@@ -43,6 +43,12 @@
  *   and one turn opened and saved once (`texMcpBatch.js`, the contract's `doorBatch.cjs`): each entry meets the gates
  *   its single path meets, and a call to an outside service is answered `not_batched`, for Tex to send alone.
  *
+ * - `BOT_WAKE_PATH` and `BOT_LOST_PATH` (the contract's `botRun.cjs`): the two paths with no token, because the run they
+ *   are about has none left. Each does only what a record in that workspace's own object allows (`botRunner/texBots.js`):
+ *   a fresh run grant for a helper that bot's own run started, and a message Tex lost, delivered once more. Production's
+ *   binding alone: staging's is refused.
+ * - `PLAN_MODEL_PATH`: Tex's cloud asking to run on a person's own plan. Always answered "none" (`planModelDoor.js`).
+ *
  * A refusal (no token, a token that resolves to nobody, no read scope) is an HTTP status with a fixed code, before
  * any store opens or any body is read past its call. Ids only are timed (`mcp/mcpEntryPoint.js`, surface "tex").
  */
@@ -50,7 +56,7 @@
 import { hasScope, SCOPE_READ, SessionRefusal } from "../session.js";
 import { armDoorMailChecker } from "../tools/doorMailChecker.js";
 import { createControlPlane } from "../controlPlane.js";
-import { resolvePresentedSession } from "./presentedToken.js";
+import { resolveAgentSession } from "./agentSession.js";
 import { armSharingJudge, equip, openOtherContext, storeOrRefusal } from "./mcpRoute.js";
 import { namedContextsIn, onceEach, prefetchNamedContexts } from "./contextOpener.js";
 import { publicOrigin } from "../oauth/discovery.js";
@@ -72,6 +78,10 @@ import { activityHintOf } from "../live/activityHint.js";
 import { doorControlPlane, doorSessionsFor } from "./texDoorSessions.js";
 import { previewMarkFor } from "./texDoorPreview.js";
 import { answerBatch, readBatch, streamBatch } from "./texMcpBatch.js";
+import { serveBotLost, serveBotWake } from "../botRunner/texBots.js";
+import { BOT_LOST_PATH, BOT_WAKE_PATH } from "../../../../packages/shared/src/texContract/botRun.cjs";
+import { servePlanModel } from "./planModelDoor.js";
+import { PLAN_MODEL_PATH } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { BATCH_PATH, STREAM_CONTENT_TYPE } from "../../../../packages/shared/src/texContract/doorBatch.cjs";
 
 /** The two paths on the `TexMcp` binding (Tex's `gateway/contextMcpBinding.js` posts to them). */
@@ -121,9 +131,11 @@ async function readCall(request, path) {
 }
 
 /** The session the request's own bearer token resolves to, or the refusal. Never a token in the URL. */
-async function sessionOrRefusal(request, controlPlane) {
+async function sessionOrRefusal(request, controlPlane, env) {
   try {
-    return await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug: null, controlPlane });
+    // A seat run's bounded token is honoured here, its every call gated by `tools/seatRun.js`. A bot's own private
+    // folder opens here too, confirmed against the folder its run started from (`agentSession.js`, SUPA-367).
+    return await resolveAgentSession(request, { slug: null, controlPlane, env, seatRun: true });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) throw error;
     return refusal(error.status === 403 ? 403 : 401, error.status === 403 ? "forbidden" : "unauthorized");
@@ -136,7 +148,11 @@ async function sessionOrRefusal(request, controlPlane) {
  */
 export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: callToolForSession, action: callTexAction, list: toolsForSession }, sessions = doorSessionsFor(workerEnv), deployment = null } = {}) {
   const path = new URL(request.url).pathname;
-  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH) return new Response(null, { status: 404 });
+  if (path === BOT_WAKE_PATH || path === BOT_LOST_PATH) {
+    if (deployment !== null) return STAGING_REFUSED();
+    return path === BOT_WAKE_PATH ? serveBotWake(request, workerEnv) : serveBotLost(request, workerEnv);
+  }
+  if (path !== TEX_MCP_CALL_PATH && path !== TEX_MCP_ACTION_PATH && path !== TEX_MCP_BATCH_PATH && path !== PLAN_MODEL_PATH) return new Response(null, { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   // No token, no read of the body: the refusal decides nothing from what was sent.
   if (!/^Bearer \S/i.test(request.headers.get("Authorization") ?? "")) return refusal(401, "unauthorized");
@@ -145,7 +161,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   // A Tex client's session, kept a minute per token for the door's next call; its binding opened per request as
   // before (`texDoorSessions.js`).
   const controlPlane = doorControlPlane(createControlPlane(env, { fetchImpl: mcp.fetchFor("cp") }), env, sessions);
-  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane));
+  const session = await mcp.step("session", () => sessionOrRefusal(request, controlPlane, env));
   if (session instanceof Response) return mcp.done(session);
   // Staging's door answers its one persona alone (`stagingPersona.js`), before anything is opened for the call.
   // Or a named developer, off until an admin names one (`stagingDevelopers.js`): marked, so their writes are narrowed.
@@ -173,6 +189,10 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   mcp.client = session.actorClientName;
   if (!hasScope(session, SCOPE_READ)) return mcp.done(refusal(403, "forbidden"));
   if (path === TEX_MCP_BATCH_PATH) return serveBatch(request, { workerEnv, env, ctx, mcp, session, controlPlane, tools, deployment });
+  if (path === PLAN_MODEL_PATH) {
+    mcp.call = "plan-model";
+    return mcp.done(servePlanModel(session));
+  }
   const call = await mcp.step("read_body", () => readCall(request, path));
   if (call === null) return mcp.done(refusal(400, "invalid_request"));
   if (stagingDeveloperToolsListOnly && call.list === undefined) return mcp.done(STAGING_REFUSED(stagingPersonaCheckFailed(session, workerEnv)));

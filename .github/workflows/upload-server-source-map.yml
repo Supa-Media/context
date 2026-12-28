@@ -80,7 +80,8 @@ jobs:
           FOLDER: ${{ inputs.folder }}
         run: |
           set -euo pipefail
-          pnpm install --filter "./$FOLDER..." --frozen-lockfile
+          # The braces matter: `./apps/mcp...` is the gateway alone, without the workspace packages it bundles.
+          pnpm install --filter "{$FOLDER}..." --frozen-lockfile
           cd "$FOLDER"
           pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bundle" > /dev/null
 

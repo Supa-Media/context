@@ -12,10 +12,11 @@
 /**
  * The same id key kept in Tex's Durable Object instead of the bucket
  * (`texStore/keys.js`): `tex/<owner>/notes/<noteId>.md`, the owner
- * `person:<workspaceId>` or `chat:<chatId>`. A row whose key has this form
- * keeps its note's text there (decided by the owner, 2026-10-31).
+ * `person:<workspaceId>`, `chat:<chatId>` or `bot:<workspaceId>:<botId>`. A row
+ * whose key has this form keeps its note's text there (decided by the owner,
+ * 2026-10-31; a bot's, 2026-12-24).
  */
-const TEX_KEY = /^tex\/(?:person|chat):[A-Za-z0-9_-]{1,64}\/(?:notes|files)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[^/]*)?$/;
+const TEX_KEY = /^tex\/(?:(?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})\/(?:notes|files)\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\.[^/]*)?$/;
 
 function isTexKey(key) {
   return typeof key === "string" && TEX_KEY.test(key);
@@ -67,7 +68,7 @@ function splitTexKey(key) {
  */
 function goesToObject(key, { prefix = false } = {}) {
   if (typeof key !== "string" || key.includes("..")) return false;
-  if (prefix) return AGENT_HOME_PREFIX.test(key) || /^tex\/(?:person|chat):[A-Za-z0-9_-]{1,64}\//.test(key);
+  if (prefix) return AGENT_HOME_PREFIX.test(key) || /^tex\/(?:(?:person|chat):[A-Za-z0-9_-]{1,64}|bot:[A-Za-z0-9_-]{1,64}:[A-Za-z0-9_-]{1,64})\//.test(key);
   return isAgentHomeKey(key) || splitTexKey(key) !== null;
 }
 

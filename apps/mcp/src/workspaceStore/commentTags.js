@@ -15,6 +15,10 @@
  * A position it asks (`@role:pos-3`, `commentRoles.js`) gets one item and one obligation, held by the position, and the
  * bot working that position now is the one called.
  *
+ * Where the four messages are on (`commentOwed.js`), a comment is read as what it does: a tag asks, a reply by whoever was
+ * asked is the answer and reaches whoever asked, where it stays unread until they resolve the thread, thank them or ask
+ * again, and any other comment is an update that calls no bot.
+ *
  * Nothing kept carries the comment's words: items keep the note id, thread, who and when, and a reader's list reads
  * the words out of the note for a reader allowed to see that note (`commentInbox.js`).
  *
@@ -28,18 +32,18 @@
 import comments from "../../../../packages/shared/src/comments.cjs";
 import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
-import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import mockPins from "../../../../packages/shared/src/mockPins.cjs";
 import htmlMocks from "../../../../packages/shared/src/htmlMocks.cjs";
 import { dueOf } from "./docAskLines.js";
 import { isRole } from "./commentRoleKeys.js";
 import { isPerson } from "./commentPings.js";
 import { authorKey, recipientsFor } from "./commentRecipients.js";
+import { askReader, awaits, botOfTag as botNamed, owes, syncPeople } from "./commentOwed.js";
+import { fourMessagesHere } from "./mailRows/switch.js";
 
 const { parseComments } = comments;
 const { commentTags, commentRoles } = commentTagsModule;
 const { mailJoinName } = areaBots;
-const { cardMailName } = botFolders;
 
 const WHO = /^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
@@ -58,6 +62,8 @@ const SCHEMA = [
 ];
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+/** Who an ask is of (`@ada`, `grok-bot`, `role:pos-3`), as a comment tags them. */
+const tagOf = (who) => who.replace(/^@/, "");
 /** A comment's key, `<thread>|<author>|<at>`: what a webhook retry and an edit are recognised by. */
 export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
 
@@ -70,24 +76,19 @@ export const keyOf = (thread, event) => `${thread}|${event.author}|${event.at}`;
  *
  * `roles` (`commentRoles.js`) is who works each position; without it a comment asks none.
  *
+ * `alert` hears of each person told, and whether they had written in the thread (`phoneAlertWatch.js`).
+ *
  * @param {any} sql
  * `makers` (`mockMakers.js`) says who made a mock, so a comment pinned on one reaches its maker too.
  *
  * @param {{rows: any, objects: any, bots: () => any, pings: any, roles?: any, makers?: {of: (noteId: string, embed: string) => string | null} | null, reach?: {sees: (who: string, path: string) => boolean | null, owner: (path: string, botOf: (tag: string) => string | null) => string[] | string | null, delegateOf: (who: string) => string | null} | null, tell: (message: {type: "comment", bot: string, area: string, note: string, from: string, thread: string, comment: string}) => void, defer?: (work: () => void) => void, now?: () => number}} deps
  */
-export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null, makers = null, reach = null, tell, defer = (work) => queueMicrotask(work), now = Date.now }) {
+export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null, makers = null, reach = null, tell, alert = () => {}, defer = (work) => queueMicrotask(work), now = Date.now }) {
   for (const statement of SCHEMA) sql.exec(statement);
   const pending = new Set();
   let scheduled = false;
 
-  /** The bot a tag names, as the mail name its card signs, or null for a person, Tex or nobody. */
-  function botOfTag(tag) {
-    if (tag === "tex") return null;
-    const card = bots()?.cardOfMail?.(tag) ?? null;
-    if (card === null) return null;
-    const mail = cardMailName(card);
-    return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
-  }
+  const botOfTag = (tag) => botNamed(bots(), tag);
 
   function toldOf(noteId, key) {
     const row = all(sql.exec("SELECT names FROM ws_comment_told WHERE note_id = ? AND comment_key = ?", noteId, key))[0];
@@ -108,14 +109,15 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
     );
 
   /** One item kept for `who`; a bot is also told of a mention by its webhook, unless `called` has it for this comment. */
-  function deliver(who, { reason, via }, { noteId, path, thread, key, event, called }) {
+  function deliver(who, { reason, via }, { noteId, path, thread, key, event, called, writers = [] }) {
     const parsed = Date.parse(event.at);
     const at = Number.isFinite(parsed) ? parsed : now();
     const wrote = String(event.author ?? "");
     pings.ping({ who, noteId, thread, commentKey: key, from: wrote.slice(0, 80), at, reason, via });
-    if (isPerson(who)) return;
+    if (isPerson(who)) return void alert({ who, noteId, thread, at, reason, wrote: writers.includes(who) });
     if (isRole(who) && reason === "mention") roles.asked(who, { noteId, thread, at: Math.min(at, now()), due: dueOf(event.text, now()) });
-    if (reason !== "mention") return;
+    // An answer calls the bot that asked as a tag does: it is theirs to accept.
+    if (reason !== "mention" && reason !== "answer") return;
     const bot = isRole(who) ? roles.botFor(who) : who;
     if (bot === null || called.has(bot) || (isRole(who) && botOfTag(bot) === null)) return;
     called.add(bot);
@@ -153,12 +155,13 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
       pings.resolved(noteId, gone, now());
     }
     if (threads.length === 0) return;
+    const four = fourMessagesHere(sql);
     const said = [];
     for (const thread of threads) {
       thread.events.forEach((event, index) => {
         if (typeof event.at !== "string") return;
         if (event.kind === "comment") said.push({ thread, event, index, key: keyOf(thread.id, event) });
-        else if (event.kind === "resolved") said.push({ thread, event, index, key: `${keyOf(thread.id, event)}|resolved` });
+        else if (event.kind === "resolved" || (four && event.kind === "reopened")) said.push({ thread, event, index, key: `${keyOf(thread.id, event)}|${event.kind}` });
       });
     }
     if (said.length === 0) return;
@@ -201,6 +204,14 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
     const sees = (who) => (reach === null ? null : reach.sees(who, row.path));
     const delegateOf = (who) => (reach === null ? null : reach.delegateOf(who));
     const route = (fields) => recipientsFor({ ...fields, own: roles?.ownOf(authorKey(fields.author, botOfTag)), follows, botOf: botOfTag, sees, delegateOf }).to;
+    const asksAfter = askReader({ botOf: botOfTag, roles });
+    // "Needs you" follows the thread as it stands now, whichever of its lines is being taken.
+    const synced = new Set();
+    const sync = (thread) => {
+      if (!four || synced.has(thread.id)) return;
+      synced.add(thread.id);
+      syncPeople(sql, { noteId, thread: thread.id, state: asksAfter(thread), opens: sees, delegateOf, now: now() });
+    };
     let told = 0;
     const send = (to, where) => {
       for (const [who, why] of to) {
@@ -225,9 +236,18 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
           roles?.resolved(noteId, thread.id, Math.min(at, now()));
         }
         keepTold(noteId, key, []);
+        if (fresh) sync(thread);
         continue;
       }
       const where = { noteId, path: row.path, thread: thread.id, key, event, called: new Set([authorKey(event.author, botOfTag)]) };
+      const state = four && fresh ? asksAfter(thread, index) : null;
+      if (event.kind === "reopened") {
+        keepTold(noteId, key, []);
+        if (!fresh) continue;
+        sync(thread);
+        if (!send(route({ author: event.author, first: false, tags: state.last.again.map(tagOf), earlier: [], holders: [], owner: null, thread: thread.id }), where)) return;
+        continue;
+      }
       // A position nobody here has is no tag, so the comment still reaches the note's owner.
       const asked = roles === null ? [] : commentRoles(event.text).map((tag) => roles.whoOf(tag)).filter((who) => who !== null);
       const tags = [...new Set([...commentTags(event.text), ...asked])];
@@ -241,15 +261,19 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
         const added = tags.filter((tag) => !before.includes(tag));
         if (added.length === 0) continue;
         keepTold(noteId, key, [...before, ...added]);
+        sync(thread);
         if (!send(route({ author: event.author, first: false, tags: added, earlier: [], holders: [], owner: null, thread: thread.id }), where)) return;
         continue;
       }
       keepTold(noteId, key, tags);
-      // Writing in the thread answers the writer's own item there.
+      sync(thread);
+      // Writing in the thread answers the writer's own item there: not what they still owe, having only asked somebody
+      // else, nor an answer they have yet to accept.
       const self = authorKey(event.author, botOfTag);
       if (self !== null) {
-        pings.answer(self, noteId, thread.id, at);
-        for (const who of roles?.answered(self, { noteId, thread: thread.id, at }) ?? []) pings.answer(who, noteId, thread.id, at);
+        const works = state === null ? [] : [...(roles?.ownOf(self).works ?? [])];
+        if (state === null || !(owes(state, [self]) || awaits(state, [self]))) pings.answer(self, noteId, thread.id, at);
+        if (state === null || !owes(state, works)) for (const who of roles?.answered(self, { noteId, thread: thread.id, at }) ?? []) pings.answer(who, noteId, thread.id, at);
       }
       // The writer's own comment is listed for them, already answered (never unread, emailed or sent to a webhook), so
       // the person who pinned a comment on a mock can see in Agent Mail that it arrived (Seyi, 2026-12-05).
@@ -263,12 +287,18 @@ export function commentTagWatch(sql, { rows, objects, bots, pings, roles = null,
       const prior = thread.events.slice(0, index).filter((each) => each.kind === "comment");
       const earlier = prior.map((each) => authorKey(each.author, botOfTag)).filter((who) => who !== null);
       const first = prior.length === 0;
+      // An answer goes to whoever asked, tagged or not; plain thanks ask nobody; and whoever asked, writing again with no
+      // tag, asks the same ones again.
+      const answered = state?.last.answers ?? [];
+      const asks = state === null ? tags : state.last.thanks ? [] : [...tags.filter((tag) => !answered.includes(botOfTag(tag) ?? `@${tag}`)), ...state.last.again.map(tagOf)];
       // The owner hears of a new thread, and of every comment that tags nobody (agent mail v2 change 6: "Untagged
       // comments on a note reach its owner"), unless they muted the thread or unsubscribed from the note.
-      const owner = (first || tags.length === 0) && reach !== null ? reach.owner(row.path, botOfTag) : null;
+      const owner = (first || asks.length === 0) && reach !== null ? reach.owner(row.path, botOfTag) : null;
       // A comment pinned on a mock reaches who made it, on the owner's terms (projects/mock-comments-in-mail).
-      const maker = (first || tags.length === 0) && pinned.has(thread.id) ? makerOf(noteId, row.path, pinned.get(thread.id)) : null;
-      if (!send(route({ author: event.author, first, tags, earlier, holders: pings.holders(noteId, thread.id), owner, maker, thread: thread.id }), where)) return;
+      const maker = (first || asks.length === 0) && pinned.has(thread.id) ? makerOf(noteId, row.path, pinned.get(thread.id)) : null;
+      const to = route({ author: event.author, first, tags: asks, earlier, holders: pings.holders(noteId, thread.id), owner, maker, thread: thread.id });
+      for (const who of answered) if (who !== self && (!isPerson(who) || sees(who) === true)) to.set(who, { reason: "answer", via: null });
+      if (!send(to, { ...where, writers: earlier })) return;
     }
   }
 

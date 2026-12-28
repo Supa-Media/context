@@ -15,6 +15,7 @@ import { namesOf } from "./shards/listing.js";
 import { mapInBatches } from "../notes/storage.js";
 import comments from "../../../../packages/shared/src/comments.cjs";
 import { noteTitle, SEARCH_RESULT_LIMIT } from "./visible.js";
+import { isCodeResult } from "../privacy/strangerNotes.js";
 
 /**
  * The literal substring scan, kept as the recovery path for a search whose
@@ -79,7 +80,7 @@ export async function scanVisibleNotes(store, scope, rules, overrides, query, pr
         .filter((line) => line.toLowerCase().includes(needle))
         .slice(0, 3)
         .map((line) => line.trim().slice(0, 200));
-      return { key, title: noteTitle(key, words), snippets };
+      return { key, title: noteTitle(key, words), snippets, ...(isCodeResult(key, text) ? { untrusted: true } : {}) };
     });
     for (const match of matches) {
       if (match) hits.push(match);

@@ -25,12 +25,11 @@ import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import type { Doc, Id } from "../_generated/dataModel";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { isDesktopShellClient } from "./lib/machineGrant";
-import { recordAudit } from "./lib/audit";
 import { noteAgentUse } from "./lib/agentUse";
 import { grantsNewestFirst } from "./lib/grants/newestFirst";
 import { getMembership, workspaceNotFound } from "./lib/workspaceAuth";
 import { RATE_LIMIT_RETENTION_MS, consumeRateLimit } from "./lib/rateLimit";
-import { forgetGrantResolveCache } from "./lib/controlPlane/grantCacheRows";
+import { endGrantRow, removalValidator, removalsOf, removeAtObjectFirst } from "./lib/accessHandOff/connection";
 
 /**
  * The most grants one response carries.
@@ -110,6 +109,8 @@ const grantSummary = v.object({
   lastUsedAt: v.optional(v.number()),
   createdAt: v.number(),
   revokedAt: v.optional(v.number()),
+  /** Being removed and not gone yet, so it may still work (`lib/accessHandOff/connection.ts`). */
+  removal: removalValidator,
 });
 
 /**
@@ -186,6 +187,7 @@ export const listGrants = query({
       if (scanned >= MAX_GRANTS_SCANNED) break;
     }
 
+    const removals = await removalsOf(ctx, rows);
     const summaries = [];
     for (const grant of rows) {
       const client = await ctx.db
@@ -205,6 +207,7 @@ export const listGrants = query({
         lastUsedAt: grant.lastUsedAt,
         createdAt: grant.createdAt,
         revokedAt: grant.revokedAt,
+        removal: grant.status === "active" ? removals.get(grant._id) : undefined,
       });
     }
     // No re-sort: `rows` already arrived newest-first from `.order("desc")`
@@ -254,10 +257,15 @@ export const listGrants = query({
  * which workspace to authorize against — there is no index from a grant id to
  * a caller. Nothing read from it reaches the caller before authorization
  * succeeds, and both refusals are byte-identical to the non-existent case.
+ *
+ * Where the person's object decides the connection, this queues the removal
+ * and says so (`pending`): the object takes it first, then this row
+ * (`lib/accessHandOff/connection.ts`). `revoked: true` is only ever said of a
+ * connection that has already stopped.
  */
 export const revokeGrant = mutation({
   args: { grantId: v.id("oauthGrants") },
-  returns: v.object({ revoked: v.boolean() }),
+  returns: v.object({ revoked: v.boolean(), pending: v.optional(v.boolean()) }),
   handler: async (ctx, args) => {
     const userId = (await requireAuthId(ctx)) as Id<"users">;
 
@@ -278,20 +286,8 @@ export const revokeGrant = mutation({
 
     if (grant.status === "revoked") return { revoked: false };
 
-    await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });
-    await ctx.db.patch(args.grantId, {
-      status: "revoked",
-      revokedAt: Date.now(),
-    });
-
-    await recordAudit(ctx, {
-      workspaceId: grant.workspaceId,
-      actorUserId: userId,
-      actorClientId: grant.clientId,
-      action: "grant.revoked",
-      details: { onBehalfOfSelf: isOwnGrant },
-    });
-
+    if (await removeAtObjectFirst(ctx, grant, userId)) return { revoked: false, pending: true };
+    await endGrantRow(ctx, grant, userId);
     return { revoked: true };
   },
 });

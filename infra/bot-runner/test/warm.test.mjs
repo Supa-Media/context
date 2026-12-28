@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import test from "node:test";
 
+import { boxOf } from "../src/box.js";
 import { IMAGE } from "../src/workspace.js";
 import { KILL, aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "../src/warm.js";
 
@@ -38,6 +39,8 @@ function box({ running = true, killExit = 0 } = {}) {
   return self;
 }
 
+const boxed = (container) => boxOf({ container, exports: exportsOf() });
+
 const exportsOf = () => ({
   InjectSecrets: ({ props }) => ({ kind: "inject", props }),
   AllowHost: ({ props }) => ({ kind: "allow", props }),
@@ -65,7 +68,7 @@ test("a parked box has no bot process, no secret on its hosts, a marker, and its
   const container = box();
   const store = storage();
   const now = 1_000_000;
-  assert.deepEqual(await park(container, store, exportsOf(), ended(), { kept: true }, now), { parked: true });
+  assert.deepEqual(await park(boxed(container), store, ended(), { kept: true }, now), { parked: true });
   const kill = container.calls.findIndex((call) => call[0] === "exec" && call[1][2].includes("kill -KILL"));
   const swap = container.calls.findIndex((call) => call[0] === "https" && call[1] === "api.github.com");
   assert.ok(kill >= 0 && kill < swap, "the bot's processes go before anything else");
@@ -87,7 +90,7 @@ test("nothing is parked when it is off, the workspace wasn't kept clean, or a bo
   ]) {
     const container = box(options);
     const store = storage();
-    assert.deepEqual(await park(container, store, exportsOf(), run, kept), { parked: false, why });
+    assert.deepEqual(await park(boxed(container), store, run, kept), { parked: false, why });
     assert.equal(store.map.has("warm"), false);
     assert.ok(!container.calls.some((call) => call[0] === "https" && call[2] === "allow" && call[1] === "api.github.com") || options.killExit, "no swap without a park");
   }
@@ -96,9 +99,9 @@ test("nothing is parked when it is off, the workspace wasn't kept clean, or a bo
 test("the next run reuses the parked box, with its own intercepts registered on it", async () => {
   const container = box();
   const store = storage({ boxImage: container.images[IMAGE] });
-  await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
+  await park(boxed(container), store, ended(), { kept: true }, 1000);
   container.calls.length = 0;
-  const opened = await openBox(container, store, exportsOf(), plan, INSTANCE, 2000);
+  const opened = await openBox(boxed(container), store, plan, INSTANCE, 2000);
   assert.deepEqual(opened, { restored: true, warm: true, note: null });
   assert.ok(!container.calls.some((call) => call[0] === "destroy" || call[0] === "start"));
   assert.ok(container.calls.some((call) => call[0] === "https" && call[1] === "api.github.com" && call[2] === "inject"));
@@ -108,10 +111,10 @@ test("the next run reuses the parked box, with its own intercepts registered on 
 test("a box parked before a deploy is not reused after it", async () => {
   const container = box();
   const store = storage({ boxImage: container.images[IMAGE] });
-  await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
+  await park(boxed(container), store, ended(), { kept: true }, 1000);
   container.images = { [IMAGE]: "registry.example.test/bot-runner@sha256:bbbb" };
   container.calls.length = 0;
-  assert.equal((await openBox(container, store, exportsOf(), plan, INSTANCE, 2000)).warm, false);
+  assert.equal((await openBox(boxed(container), store, plan, INSTANCE, 2000)).warm, false);
   assert.ok(container.calls.some((call) => call[0] === "destroy"));
 });
 
@@ -126,10 +129,10 @@ test("a box past its minutes, on another network or size, or without the marker 
   ]) {
     const container = box();
     const store = storage({ boxImage: container.images[IMAGE] });
-    await park(container, store, exportsOf(), ended(), { kept: true }, 1000);
+    await park(boxed(container), store, ended(), { kept: true }, 1000);
     if (wipe) container.marker = "another box";
     container.calls.length = 0;
-    const opened = await openBox(container, store, exportsOf(), openPlan, instance, at);
+    const opened = await openBox(boxed(container), store, openPlan, instance, at);
     assert.equal(opened.warm, false);
     const destroyed = container.calls.findIndex((call) => call[0] === "destroy");
     const started = container.calls.findIndex((call) => call[0] === "start");

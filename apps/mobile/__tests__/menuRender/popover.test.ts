@@ -108,6 +108,15 @@ describe("the popover's pointer and keyboard", () => {
     expect(menu.panel("menu-sub")).not.toBeNull();
   });
 
+  /** Pointing at the parent has opened it by the time it is pressed, so a press that shut it closed what it was for. */
+  test("pressing a parent whose submenu is open keeps it open", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    menu.press("menu-item-visibility");
+    menu.press("menu-item-visibility");
+    expect(menu.panel("menu-sub")).not.toBeNull();
+    expect(menu.dismissals).toBe(0);
+  });
+
   test("down then Enter runs the first item", () => {
     const menu = mountPopover({ x: 300, y: 200 });
     menu.key("ArrowDown");
@@ -171,5 +180,51 @@ describe("the popover's pointer and keyboard", () => {
       document.body.dispatchEvent(new Event("scroll", { bubbles: true }));
     });
     expect(menu.dismissals).toBe(1);
+  });
+});
+
+/**
+ * Tab belongs to the open menu. Left to the browser it walked the file rows
+ * behind, one by one, with the menu still open over them (Closer's keyboard
+ * check, 2026-12).
+ */
+describe("Tab in an open menu", () => {
+  /** Whether the page would have moved the focus itself. */
+  const tab = (init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, ...init });
+    act(() => {
+      document.body.dispatchEvent(event);
+    });
+    return !event.defaultPrevented;
+  };
+
+  test("walks the rows as the down arrow does, and never the page behind", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    expect(tab()).toBe(false);
+    menu.key("Enter");
+    expect(menu.selected).toEqual(["open"]);
+  });
+
+  test("Shift+Tab walks back, from the last row when nothing is lit", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    expect(tab({ shiftKey: true })).toBe(false);
+    menu.key("Enter");
+    const rows = menu.panel("menu-root")!.querySelectorAll('[role^="menuitem"]');
+    expect(rows[rows.length - 1]!.getAttribute("data-testid")).toBe(`menu-item-${menu.selected[0]}`);
+  });
+
+  test("stays inside an open submenu", () => {
+    const menu = mountPopover({ x: 300, y: 200 });
+    menu.press("menu-item-visibility");
+    menu.key("ArrowRight");
+    const rows = menu.panel("menu-sub")!.querySelectorAll('[role^="menuitem"]');
+    for (let step = 0; step < rows.length; step += 1) expect(tab()).toBe(false);
+    menu.key("Enter");
+    expect(rows[0]!.getAttribute("data-testid")).toBe(`menu-item-${menu.selected[0]}`);
+  });
+
+  test("a chord with Tab in it is left to the browser", () => {
+    mountPopover({ x: 300, y: 200 });
+    expect(tab({ ctrlKey: true })).toBe(true);
   });
 });

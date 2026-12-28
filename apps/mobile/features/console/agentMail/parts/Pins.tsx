@@ -18,11 +18,15 @@ export interface PinsProps {
   /** The chat on screen, or null. */
   open: string | null;
   onChat: (row: ChatRow) => void;
-  onUnpin: (row: ChatRow, byKey: boolean) => void;
+  /** Pinned, or unpinned where it was. */
+  onPin: (row: ChatRow, byKey: boolean) => void;
 }
 
-/** The pins in the column of faces alone: its first faces, named on hover, unpinned with P. */
-export function FacePinned({ pins, people, open, onChat, onUnpin }: PinsProps) {
+/** Where a chat out of the plain list is, for a screen reader. */
+export const placeWords = (row: ChatRow) => (row.filed === undefined ? "Pinned" : `In ${row.filed}`);
+
+/** The pins and sections in the column of faces alone: its first faces, named on hover, pinned and unpinned with P. */
+export function FacePinned({ pins, people, open, onChat, onPin }: PinsProps) {
   useBotCards();
   useBotStates();
   const colors = useColors();
@@ -30,9 +34,9 @@ export function FacePinned({ pins, people, open, onChat, onUnpin }: PinsProps) {
     const says = rowSays(row, people, true);
     const on = open === row.chat;
     return (
-      <ChatActs key={row.chat} chat={row.chat} name={says.name} pinned onPin={(byKey) => onUnpin(row, byKey)} dots={null}>
+      <ChatActs key={row.chat} chat={row.chat} name={says.name} pinned={row.filed === undefined} onPin={(byKey) => onPin(row, byKey)} dots={null}>
         {() => (
-          <FaceTile label={`${says.label}. Pinned`} on={on} mark={says.mark} onPress={() => onChat(row)} testID={`agent-mail-chat-${row.chat}`}>
+          <FaceTile label={`${says.label}. ${placeWords(row)}`} on={on} mark={says.mark} onPress={() => onChat(row)} testID={`agent-mail-chat-${row.chat}`}>
             <ChatFace parties={row.with} size={40} ground={on ? colors.rowSelected : colors.chromeSurface} />
           </FaceTile>
         )}

@@ -25,6 +25,10 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+// The first page with a join fence loads the whole note editor: 4.4 s alone, and over the 5 s default beside a typecheck.
+// Cut off there, the test leaves its page text to the ones after it, and they fail too.
+jest.setTimeout(20_000);
+
 // `mock`-prefixed so `jest.mock`'s hoisted factories may close over them.
 const mockPushed: unknown[] = [];
 const mockServer: string[] = [];

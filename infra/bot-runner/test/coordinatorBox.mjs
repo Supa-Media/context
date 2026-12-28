@@ -51,13 +51,13 @@ export async function box(t, tasks, turnSource, { people = null } = {}) {
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}/mcp`;
-  const local = (text) => text.replaceAll("/usr/local/lib/", lib + "/").replaceAll("/tmp/botrun", dir).replaceAll("/home/bot", home)
+  const local = (text) => text.replaceAll("/tmp/botrun", dir).replaceAll("/home/bot", home).replaceAll("/usr/local/lib/", lib + "/")
     .replace("burst: 3_000, gap: 15_000", "burst: 50, gap: 100").replace("poll: 500", "poll: 50");
   for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs") || name.endsWith(".sh"))) writeFileSync(join(lib, file), local(readFileSync(join(src, file), "utf8")));
   writeFileSync(join(lib, "context-work.mjs"), local(readFileSync(join(src, "work.mjs"), "utf8")));
   writeFileSync(join(bin, "claude"), local(`#!/usr/bin/env node
 const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
-const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = ${JSON.stringify(base)};
+const args = process.argv.slice(2), input = fs.readFileSync(0, "utf8"), base = __FIXTURE_BASE__;
 const emit = (row) => console.log(JSON.stringify(row));
 const used = (name) => emit({ type: "assistant", message: { content: [{ type: "tool_use", name }] } });
 const context = (ask) => (used("mcp__context__write"), fetch(${JSON.stringify(url)}, { method: "POST", body: JSON.stringify({ params: { arguments: ask } }) }));
@@ -94,7 +94,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
   server.kill();
   emit({ type: "result", result: "Answered.", is_error: false, usage });
 })();
-`), { mode: 0o755 });
+`).replace("__FIXTURE_BASE__", JSON.stringify(base)), { mode: 0o755 });
   const env = {
     PATH: bin + ":" + process.env.PATH, HOME: home, MODEL: "claude-opus-5-6", BOX_MEMORY_MIB: "12288",
     ITEMS: '{"type":"mail","unified":"1"}', MCP_CONFIG: mcpConfigOf(url), RESTART_RETRY: "0", RELIABLE_ASKS: "1", PERSON_FIRST: "1", HUMAN_REPLY_SLOT: "1",

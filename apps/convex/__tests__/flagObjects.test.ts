@@ -6,7 +6,7 @@
  *
  * Sabotage (temporary local edits, reverted): dropping `pushTo` from `addFlagPerson` fails "is pushed at once";
  * `onlyIfMoved` ignored in `pushPersonFlags` fails "writes only where the set moved"; leaving `flags` out of
- * `/gateway/session` fails the last test.
+ * `/gateway/session` fails the last test; a refused write counted as written fails "keeps a later write".
  */
 
 import { createRequire } from "node:module";
@@ -18,7 +18,7 @@ vi.mock("@context/shared/src/flags.cjs", async (importOriginal) => {
     "tex.sample": { label: "Sample", description: "A flag for this test.", added: "2026-11-01", expires: "2099-01-01" },
     "tex.staff": { label: "Staff", description: "On for staff in code.", added: "2026-11-01", expires: "2099-01-01", staff: true },
   };
-  return { ...real, FLAGS, isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
+  return { ...real, FLAGS, LAUNCHED_FLAGS_OLD_APPS_ASK: [], isFlagId: (value: unknown) => typeof value === "string" && value in FLAGS };
 });
 
 import { api, internal } from "../_generated/api";
@@ -87,16 +87,24 @@ function objects(t: TestConvex) {
     },
   };
   let writes = 0;
+  let losing = false;
   vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
   vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (!String(url).startsWith(`${GATEWAY}/internal/workspace-store`)) throw new Error(`unexpected fetch ${url}`);
     if (decodeURIComponent(new Headers(init.headers).get("x-tex-call") ?? "").includes("person.flags.put")) writes += 1;
-    return await handleWorkspaceStoreDoor(new Request(url, init), env, { controlPlane });
+    const answer = await handleWorkspaceStoreDoor(new Request(url, init), env, { controlPlane });
+    // The object did what it was asked, and nobody hears.
+    if (losing) throw new Error("the answer was lost");
+    return answer;
   });
   return {
     flagsOf: (workspaceId: Id<"workspaces">) => (stores.get(`workspace:${workspaceId}`)?.person as unknown as { flags: { ids(): string[] } } | undefined)?.flags.ids() ?? null,
     writes: () => writes,
+    loseAnswers: (on: boolean) => void (losing = on),
+    /** A write already in the object, stamped `at`. */
+    hold: (workspaceId: Id<"workspaces">, record: { flags: string[]; at: number }) =>
+      (stores.get(`workspace:${workspaceId}`)!.person as unknown as { flags: { put(record: object): void } }).flags.put(record),
   };
 }
 
@@ -214,6 +222,36 @@ describe("flags in person objects", () => {
     await t.action(internal.functions.flagObjects.reconcile, {});
     expect(world.writes()).toBe(first + 1);
     expect(world.flagsOf(ada.workspaceId)).toEqual(["tex.sample"]);
+  });
+});
+
+describe("a walk that writes everybody (`all`)", () => {
+  const walk = (t: TestConvex) => t.action(internal.functions.flagObjects.reconcile, { all: true });
+
+  test("with no gateway address, everybody with a set counts as failed", async () => {
+    const t = setupTest();
+    const admin = await switchedPerson(t, STAFF, "grace");
+    await switchedPerson(t, "ada@example.invalid", "ada");
+    const world = objects(t);
+    await walk(t);
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", "");
+    expect(await walk(t)).toMatchObject({ pushed: 0, same: 0, failed: 2 });
+    expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.staff"]);
+  });
+
+  test("an object that keeps a later write counts as failed, and the refused set is not recorded", async () => {
+    const t = setupTest();
+    const admin = await switchedPerson(t, STAFF, "grace");
+    const world = objects(t);
+    await walk(t);
+    world.hold(admin.workspaceId, { flags: ["tex.sample"], at: Date.now() + 60_000 });
+    const recorded = () => t.query(internal.functions.flagObjects.flagSetFor, { userId: admin.userId });
+    const before = (await recorded())?.pushed;
+    const staff = withSession(t, admin.userId);
+    await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.staff", mode: "off" });
+    expect(await walk(t)).toMatchObject({ pushed: 0, failed: 1 });
+    expect(world.flagsOf(admin.workspaceId)).toEqual(["tex.sample"]);
+    expect((await recorded())?.pushed).toBe(before);
   });
 });
 

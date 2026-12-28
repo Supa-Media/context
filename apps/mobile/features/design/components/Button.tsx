@@ -2,6 +2,8 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 import { leading as lineHeightOf, pointerType as t, radii } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
+import { hoverName } from "../hoverNames";
+import { useQuickEase } from "../useEased";
 import { FocusRing } from "./FocusRing";
 import { TouchSlop } from "./TouchSlop";
 import { Text, type TextVariant } from "./Text";
@@ -129,6 +131,8 @@ export interface ButtonProps {
   disabled?: boolean;
   /** The words' size where a row of settings sets its own; the button's size decides otherwise. */
   labelSize?: number;
+  /** Words too long for one line wrap, centred, and the button grows with them. Otherwise they are cut short. */
+  wrap?: boolean;
   /** The words in the quiet colour, for a button that says which one is chosen now. */
   labelMuted?: boolean;
   /** Rendered after the label — e.g. the ghost link's `↗`. */
@@ -138,6 +142,8 @@ export interface ButtonProps {
   style?: ViewStyle;
   /** Defaults to `label`; set it when the label alone is not self-describing. */
   accessibilityLabel?: string;
+  /** For `kind="icon"`: what it says on hover, where the label also names a subject. The label otherwise. */
+  tip?: string;
   /** "menu" when the button opens a menu, so a screen reader says so. */
   hasPopup?: "menu" | "dialog";
   /** Whether the menu or dialog this button opens is open right now. */
@@ -162,11 +168,13 @@ function SizedButton({
   icon,
   disabled = false,
   labelSize,
+  wrap = false,
   labelMuted = false,
   trailing,
   leading,
   style,
   accessibilityLabel,
+  tip,
   hasPopup,
   expanded,
   testID,
@@ -176,6 +184,7 @@ function SizedButton({
   const dialogSize = useContext(DialogButtonSizeContext);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const eased = useQuickEase();
   const drawn: ButtonSize =
     size ?? group?.size ?? (shape.dialog === true ? dialogSize : null) ?? shape.size ?? "md";
   const danger = shape.tone === "danger";
@@ -189,11 +198,13 @@ function SizedButton({
       {...(hasPopup === undefined
         ? {}
         : ({ "aria-haspopup": hasPopup } as unknown as { "aria-haspopup": string }))}
+      {...hoverName(tip)}
       {...(expanded === undefined ? {} : { "aria-expanded": expanded })}
       disabled={disabled}
       onPress={onPress}
       // Every press target is 44 on touch; the drawing may be smaller (UI guide, 3-components).
       hitSlop={TOUCH_SLOP[drawn]}
+      {...ANSWERS_AT_ONCE}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onFocus={() => setFocused(true)}
@@ -201,7 +212,9 @@ function SizedButton({
       testID={testID}
       style={({ pressed }) => [
         styles.base,
+        eased,
         styles[drawn],
+        wrap && [styles.wrapping, { minHeight: HEIGHT[drawn] }],
         kind === "icon" && { width: HEIGHT[drawn], paddingHorizontal: 0 },
         styles[kind],
         hovered && kind === "quiet" && styles.quietHover,
@@ -210,6 +223,7 @@ function SizedButton({
         group?.fill === "row" && styles.fill,
         group?.fill === "column" && styles.fillColumn,
         pressed && styles.pressed,
+        pressed && kind === "primary" && styles.primaryPressed,
         disabled && styles.disabled,
         disabled && kind === "primary" && styles.primaryDisabled,
         style,
@@ -226,9 +240,10 @@ function SizedButton({
           })}
           <Text
             variant="mini"
-            numberOfLines={1}
+            numberOfLines={wrap ? undefined : 1}
             style={[
               styles[`${drawn}Label`],
+              wrap && styles.wrappingLabel,
               labelSize !== undefined && { fontSize: labelSize, lineHeight: lineHeightOf(labelSize, 1.4) },
               labelMuted && styles.mutedLabel,
               kind === "primary" && styles.primaryLabel,
@@ -246,6 +261,12 @@ function SizedButton({
     </Pressable>
   );
 }
+
+/**
+ * A press shows the moment it lands. A browser's `Pressable` otherwise waits, which hides a quick tap altogether. The
+ * wait is there for a list that may be about to scroll, so rows keep it.
+ */
+const ANSWERS_AT_ONCE = Platform.OS === "web" ? ({ delayPressIn: 0 } as object) : null;
 
 const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   base: {
@@ -269,6 +290,10 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   mdLabel: { fontSize: t.ui, lineHeight: lineHeightOf(t.ui, 1.4) },
   lgLabel: { fontSize: t.lede, lineHeight: lineHeightOf(t.lede, 1.4) },
 
+  /** Seven above and below keeps one line inside the usual height. */
+  wrapping: { height: "auto", paddingVertical: 7 },
+  wrappingLabel: { flexShrink: 1, textAlign: "center" },
+
   mutedLabel: { color: colors.muted },
 
   primary: { borderColor: colors.primaryFill, backgroundColor: colors.primaryFill },
@@ -277,6 +302,8 @@ const makeSizedStyles = (colors: Colors) => StyleSheet.create({
   primaryDisabledLabel: { color: colors.primaryDisabledLabel },
   primaryLabel: { color: colors.primaryLabel },
   primaryHover: { opacity: 0.9 },
+  /** The main button gives by a pixel under the finger (Sayo's motion picks, UI guide 6). */
+  primaryPressed: { transform: [{ translateY: 1 }] },
 
   // Every other action: the same button as a 1px outline, no fill (the owner, 2026-12-08).
   quiet: { borderColor: colors.lineStrong, backgroundColor: "transparent" },
@@ -330,6 +357,7 @@ function HeroButton({
   const filled = variant === "accent" || variant === "white" || variant === "decisionPrimary";
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const eased = useQuickEase();
 
   return (
     <Pressable
@@ -345,6 +373,7 @@ function HeroButton({
       testID={testID}
       style={({ pressed }) => [
         styles.base,
+        eased,
         styles[variant],
         filled && styles.fill,
         hovered && hoverStyles[variant],

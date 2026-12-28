@@ -160,6 +160,6 @@ export function arriveFrom(node: unknown, from: number, ms: number): (() => void
   scroll container that focusing something inside can scroll; a `clip` one
   is not.
 */
-const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
+export const CLIP: ViewStyle = Platform.OS === "web" ? ({ overflow: "clip" } as unknown as ViewStyle) : { overflow: "hidden" };
 
 const styles = StyleSheet.create({ clip: { flex: 1, ...CLIP }, page: { flex: 1 } });

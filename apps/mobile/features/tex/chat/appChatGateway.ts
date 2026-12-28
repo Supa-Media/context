@@ -23,7 +23,6 @@
  * a half-read history is not shown as the whole of it.
  */
 
-import type { LiveStep } from "./appChatRun";
 import type { SeenBody } from "./appChatSeen";
 
 /** The two things a person can answer an approval with: a 👍 or a 👎 on Tex's text. */
@@ -123,20 +122,17 @@ export interface AppChatRow {
   state?: RowState;
   /** When Tex gave up on a `failed` text. */
   failedAt?: number;
-  /** A finished turn's run card, on its first Tex text: how long it worked and its steps. */
-  run?: { secs: number; steps: LiveStep[] };
 }
 
 /** The states the route names a person's text by (`appChatRows.js` `deliveryStates`). */
 export type RowState = "sent" | "reading" | "queued" | "answered" | "read" | "failed" | "stopped";
 const ROW_STATES: readonly RowState[] = ["sent", "reading", "queued", "answered", "read", "failed", "stopped"];
 
-/** The turn running now, as its live run card shows it. */
+/** The turn running now. The route also sends its steps, which the app never shows (Dev, 2026-12-24). */
 export interface LiveRun {
   turn: string;
   covers: string[];
   startedAt: number;
-  steps: LiveStep[];
 }
 
 /**
@@ -453,29 +449,7 @@ export function rowFrom(raw: unknown): AppChatRow | null {
   if (state !== undefined && who === "me") row.state = state;
   const failedAt = epochMs(record.failedAt);
   if (failedAt !== null && state === "failed") row.failedAt = failedAt;
-  const card = objectOf(record.run);
-  const secs = epochMs(card?.secs);
-  const cardSteps = stepsOf(card?.steps);
-  if (who === "tex" && secs !== null && cardSteps !== null && cardSteps.length > 0) row.run = { secs, steps: cardSteps };
   return row;
-}
-
-/** A run card's steps, field by field; null when the list is not one. A step this build cannot draw is left out. */
-function stepsOf(value: unknown): LiveStep[] | null {
-  if (!Array.isArray(value)) return null;
-  const out: LiveStep[] = [];
-  for (const raw of value.slice(-40)) {
-    const record = objectOf(raw);
-    const at = epochMs(record?.at);
-    if (record === null || (record.k !== "think" && record.k !== "tool") || at === null) continue;
-    const step: LiveStep = { k: record.k, at };
-    for (const key of ["text", "name", "what", "res"] as const) if (typeof record[key] === "string" && record[key] !== "") step[key] = (record[key] as string).slice(0, 300);
-    if (typeof record.ok === "boolean") step.ok = record.ok;
-    if (epochMs(record.ms) !== null) step.ms = record.ms as number;
-    if (record.held === true) step.held = true;
-    out.push(step);
-  }
-  return out;
 }
 
 /** The live run, or null when none runs or it cannot be read. */
@@ -483,10 +457,9 @@ function liveRunOf(value: unknown): LiveRun | null {
   const record = objectOf(value);
   const turn = nonEmptyString(record?.turn);
   const startedAt = epochMs(record?.startedAt);
-  const steps = stepsOf(record?.steps);
-  if (record === null || turn === null || startedAt === null || steps === null) return null;
+  if (record === null || turn === null || startedAt === null) return null;
   const covers = Array.isArray(record.covers) ? record.covers.filter((id): id is string => typeof id === "string") : [];
-  return { turn, covers, startedAt, steps };
+  return { turn, covers, startedAt };
 }
 
 /** What a chat read answers with: the rows and Tex's typing mark, or a sentence for why not. */

@@ -13,12 +13,15 @@ const { cardByMailName, cardName, cardOwner } = botFolders;
 /** How long a lookup that could not be read waits before its one second try. */
 const RETRY_MS = 250;
 
+/**
+ * `store` with a listing for the cards alone. Runner calls and Tex's do not go through the tool dispatcher that supplies
+ * a tree listing: the session-bound manifest lets a mail name find a card in a differently named folder.
+ */
+export const listingStore = (store) => (typeof store.treeEntries === "function" ? store : Object.assign(servedListingStore(store, { narrow: true }), { cardLevels: true }));
+
 /** The card whose bot signs `bot`, or null; throws where neither the listing nor the cards' own words could be read. */
 async function lookUp(store, bot, { root, me, trace }) {
-  // Runner calls do not go through the tool dispatcher that supplies a tree listing. Use the
-  // session-bound manifest so a mail name can find a card in a differently named folder.
-  const listing = typeof store.treeEntries === "function" ? store : Object.assign(servedListingStore(store, { narrow: true }), { cardLevels: true });
-  const cards = await botCards(listing, { root, owners: me, name: bot, trace });
+  const cards = await botCards(listingStore(store), { root, owners: me, name: bot, trace });
   trace.cards = cards.length;
   // The listing holds every owner's cards: the person's own comes first where two sign with one mail name.
   const card = cardByMailName(cards.filter((each) => me.includes(cardOwner(each).toLowerCase())), bot) ?? cardByMailName(cards, bot);

@@ -36,6 +36,11 @@ export interface ObjectAccessSet {
    * block rule, so it resolves no outsider from this set (`privacy-from-the-object.md`, the 2026-12-24 entry, point 3).
    */
   granters: boolean;
+  /**
+   * Every `user` and `email` grantee carries its `grantedAt`: the rows came from the scan, or from a snapshot built
+   * with dates (`nodeAccessState.snapshotDates`). `privacy-from-the-object.md`, the Shared with me entry, point 10.
+   */
+  dated: boolean;
 }
 
 export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces">): Promise<ObjectAccessSet> {
@@ -55,6 +60,7 @@ export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces
         id: grantee.id,
         role: grantee.role,
         ...(grantee.grantedBy !== undefined ? { grantedBy: grantee.grantedBy } : {}),
+        ...(grantee.grantedAt !== undefined ? { grantedAt: grantee.grantedAt } : {}),
       })),
     })),
     pending: livePending(state?.pending, Date.now()).map((entry) => ({ path: entry.path, kind: entry.kind, base: entry.base, at: entry.at })),
@@ -64,6 +70,7 @@ export async function objectAccessSet(ctx: QueryCtx, workspaceId: Id<"workspaces
     moving: (await movingRowMoves(ctx.db, workspaceId)).length,
     // `settingRowsOf` scans when no snapshot is stored, and the scan reads every grant's `grantedBy`.
     granters: state?.snapshot === undefined || state.snapshotGranters === true,
+    dated: state?.snapshot === undefined || state.snapshotDates === true,
   };
 }
 

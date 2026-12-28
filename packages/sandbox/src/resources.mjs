@@ -31,7 +31,7 @@ export const OWNED = [
   },
   {
     kind: "Workflow",
-    createdBy: "Supa-Media/tex's env.preview `workflows` (group-turn, job-run)",
+    createdBy: "Supa-Media/tex's env.preview `workflows` (group-turn, job-run, tex-helper-run)",
     teardown: "cleanup.mjs deletePreview: DELETE /workflows/<name>",
     label: "Workflow",
     fake: (n) => ({ path: "/workflows", account: "gateway", row: { name: `job-run-pr${n}` } }),

@@ -5,6 +5,7 @@
  */
 
 import { toolWriteSheetRows } from "./notes/sheetRows.js";
+import { rulesForMoves } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { historyWriteRefusal } from "../../../../packages/shared/src/texContract/chatHistoryPath.cjs";
 import { toolDefinitions } from "./registry.js";
@@ -19,6 +20,7 @@ import {
 import { toolCreateLink, toolListLinks, toolRevokeLink } from "./links.js";
 import { toolReportProblem } from "./reportProblem.js";
 import { toolAnswerReport } from "./answerReport.js";
+import { toolFeatureFlags } from "./featureFlags.js";
 import { toolSaveEmailDraft, toolSendEmail } from "./email.js";
 import { toolReadEmail, toolSearchEmail } from "./emailRead.js";
 import { toolListTexts, toolReadTexts, toolSearchTexts } from "./texts.js";
@@ -55,6 +57,7 @@ import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
 import { toolWriteNotePart, withoutBlankPart, writesPart } from "./notes/writePart.js";
 import { toolOpenProject } from "./notes/openProject.js";
+import { toolSeatCheck } from "./notes/seatCheck.js";
 import { toolListNoteVersions, toolReadNoteVersion, toolRestoreNoteVersion } from "./notes/versions.js";
 import { capBatch, capWhole } from "./notes/readCapped.js";
 import { toolExistenceMasked } from "./registry.js";
@@ -193,22 +196,6 @@ export async function callTool(name, args, store, scope, options = {}) {
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
     if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
-    if (name === "orient" && flagOn(options.session, "mcp.orient-parallel-binding")) {
-      oriented = Object.create(oriented);
-      oriented.orientParallelBinding = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-bound-held")) {
-      oriented = Object.create(oriented);
-      oriented.orientHeldBinding = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-one-trip-check")) {
-      oriented = Object.create(oriented);
-      oriented.orientOneTripCheck = true;
-    }
-    if (name === "orient" && flagOn(options.session, "mcp.orient-check-once")) {
-      oriented = Object.create(oriented);
-      oriented.orientCheckOnce = true;
-    }
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
     const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
@@ -294,7 +281,7 @@ async function runTool(name, args, store, scope, options = {}) {
       }
       return store.suggestDestination(args);
     case "list_meetings":
-      return toolListMeetings(store, scope, rules, overrides, args.limit);
+      return toolListMeetings(store, scope, rules, overrides, args);
     case "read_calendar":
       return toolReadCalendar(store, scope, rules, overrides, args);
     case "read_meeting":
@@ -326,6 +313,8 @@ async function runTool(name, args, store, scope, options = {}) {
       if (args.mail !== undefined) return toolMailNote(store, scope, rules, overrides, args, options.session);
       // A new tracked project in one call (`notes/openProject.js`, projects/project-tracking-gate).
       if (args.open_project !== undefined) return toolOpenProject(store, scope, rules, overrides, args, options.noteWrite);
+      // A project's step checked by a fresh subagent for the seat it names (`notes/seatCheck.js`).
+      if (args.seat_check !== undefined) return toolSeatCheck(store, scope, rules, overrides, args, options.noteWrite);
       // One of the note's recent versions put back, as a new save (`notes/versions.js`).
       if (args.restore !== undefined) return toolRestoreNoteVersion(store, scope, rules, overrides, args, options.noteWrite);
       // One section, or find-and-replace edits: the gateway builds the whole text and saves it as below (`writePart.js`).
@@ -372,16 +361,18 @@ async function runTool(name, args, store, scope, options = {}) {
       });
     case "related_notes":
       return toolRelatedNotes(store, scope, rules, overrides, args);
+    // A move is judged without a bot's own folder (`privacy/engine.js` `rulesForMoves`): it reads what is private there,
+    // and moving that to a team folder would publish it.
     case "archive_note":
       // A position's records move only for whoever may write them (`positionMemorySave.js`), here and in every move.
       if ((memoryMove = await positionMemoryMove(store, [args.path]))) return toolError(memoryMove.refusal);
-      return toolArchiveNote(store, scope, rules, overrides, args.path, args.expected_etag);
+      return toolArchiveNote(store, scope, rulesForMoves(rules), overrides, args.path, args.expected_etag);
     // A move may not start a folder in the bots folder that is nobody's (`notes/botsRoot.js`).
     case "move_note":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination])) ??
-        toolMoveNote(store, scope, rules, overrides, args.source, args.destination, args.expected_source_etag)
+        toolMoveNote(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, args.expected_source_etag)
       );
     case "move_notes":
       if ((memoryMove = await positionMemoryMove(store, Array.isArray(args.moves) ? args.moves.flatMap((move) => [move?.source, move?.destination]) : [])))
@@ -389,16 +380,16 @@ async function runTool(name, args, store, scope, options = {}) {
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [])) ??
         (args.dry_run === true
-          ? toolMoveNotes(store, scope, rules, overrides, args.moves, true)
-          : toolMoveNotes(store, scope, rules, overrides, args.moves, false))
+          ? toolMoveNotes(store, scope, rulesForMoves(rules), overrides, args.moves, true)
+          : toolMoveNotes(store, scope, rulesForMoves(rules), overrides, args.moves, false))
       );
     case "move_folder":
       if ((memoryMove = await positionMemoryMove(store, [args.source, args.destination]))) return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, [args.destination], true)) ??
         (args.dry_run === true
-          ? toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, true)
-          : toolMoveFolder(store, scope, rules, overrides, args.source, args.destination, false))
+          ? toolMoveFolder(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, true)
+          : toolMoveFolder(store, scope, rulesForMoves(rules), overrides, args.source, args.destination, false))
       );
     // A list's folders in one object transaction (`moveItems.js`): only the gateway's own fan-out asks it.
     case "move_folders":
@@ -407,7 +398,7 @@ async function runTool(name, args, store, scope, options = {}) {
         return toolError(memoryMove.refusal);
       return (
         (await strayBotsMove(store, scope, rules, overrides, Array.isArray(args.moves) ? args.moves.map((move) => move?.destination) : [], true)) ??
-        toolMoveFolderBatch(store, scope, rules, overrides, args.moves)
+        toolMoveFolderBatch(store, scope, rulesForMoves(rules), overrides, args.moves)
       );
     // `archive_chat` is the name this tool shipped under, and a client holding
     // a cached tool list is still calling it. It is no longer *listed* — the
@@ -439,6 +430,8 @@ async function runTool(name, args, store, scope, options = {}) {
       return toolReportProblem(store, args);
     case "answer_report":
       return toolAnswerReport(store, args);
+    case "feature_flags":
+      return toolFeatureFlags(store, args);
     case "send_email":
       return toolSendEmail(store, args);
     case "save_email_draft":

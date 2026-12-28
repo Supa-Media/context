@@ -7,6 +7,7 @@ import { radii } from "../../design/tokens";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { useFrame } from "../../app/AppFrame";
 import { useColumnTools } from "../../app/appFrame/columnTools";
+import { useSideClosing } from "../../app/appFrame/SideRoom";
 import { ExplorerDialogs } from "./explorer/ExplorerDialogs";
 import { ExplorerFoot } from "./explorer/ExplorerFoot";
 import { ExplorerFootLists } from "./explorer/ExplorerFootLists";
@@ -99,6 +100,8 @@ export function Explorer({
     menu,
     setMenu,
     dropTarget,
+    carried,
+    gap,
     refusal,
     setRefusal,
     setPicked,
@@ -141,6 +144,9 @@ export function Explorer({
     the frame has one (the owner's choice, 2026-09-28), and stay at the
     column's head otherwise: a drawer, or a tree outside the console.
   */
+  const closing = useSideClosing();
+  // A tree on its way shut keeps its first rows where they were: its tools have left the title row, not come back here.
+  const inBar = frame.columnTools !== null || closing;
   const toolbar = (
     <ExplorerToolbar
       files={files}
@@ -149,7 +155,7 @@ export function Explorer({
       workspaceSort={workspaceSort}
       query={query}
       closeFilter={closeFilter}
-      inBar={frame.columnTools !== null}
+      inBar={inBar}
       dataSource={dataSource === true}
     />
   );
@@ -158,7 +164,7 @@ export function Explorer({
   return (
     <View style={styles.explorer} testID="explorer">
       {/* In the column only when the title bar has no row over it. */}
-      {frame.columnTools === null ? toolbar : null}
+      {inBar ? null : toolbar}
 
       <ExplorerTree
         files={files}
@@ -172,6 +178,8 @@ export function Explorer({
         onPick={onPick}
         dragHandlers={dragHandlers}
         dropTarget={dropTarget}
+        carried={carried}
+        gap={gap}
         markedPaths={markedPaths}
         agentMarks={agentMarks}
         background={background}

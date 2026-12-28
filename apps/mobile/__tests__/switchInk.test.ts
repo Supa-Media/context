@@ -96,7 +96,8 @@ describe("Switch colours", () => {
     mount(createElement(ThemeProvider, { scheme: scheme as "light" | "dark", children: createElement(Switch, { value: false, onValueChange: () => {}, label: "Plugin", testID: SWITCH_TESTID }) }));
     const style = getComputedStyle(track());
     expect(rgba(style.borderTopColor)).toBe(rgba(colors.controlLine));
-    expect(rgba(style.backgroundColor)).toBe(rgba("rgba(0,0,0,0)"));
+    // No fill: the on colour at nothing, so the track fills through it as the knob crosses.
+    expect(rgba(style.backgroundColor).split(",").pop()).toBe("0");
     expect(rgba(getComputedStyle(knob()).backgroundColor)).toBe(rgba(colors.controlLine));
   });
 

@@ -3,15 +3,12 @@
  *
  * - A person's own texts (`context_texts`): every computer in the workspaces
  *   their grant covers as a member, their own first.
- * - A group chat (`context_texts_group`): only the computers their owners lent
- *   that chat ("use my Studio Mac here"), read from the control plane at each
- *   call (`texMachinesForChat`, by the grant's token hash), live and with their owner still in the chat.
- *   A group's grant reaches only its shared workspace, never a person's own,
- *   so a lent laptop is reached through the lending, not the grant.
- *
- * Who in the chat may send it work, and whether its owner asks first, is the
- * computer's own rule in its workspace object (`machines.js` `admit`), under
- * the chat's key from `jobChatOf`.
+ * - A group chat (`context_texts_group`): none. A group's work runs in Tex's
+ *   cloud, never on a person's computer (SUPA-367, Seyi, 2026-12-24). Only a
+ *   run that began on a computer lent to the chat before that is still found
+ *   (`started`), to be read, messaged or stopped: the control plane names the
+ *   chat's lent computers for it, by the grant's token hash
+ *   (`texMachinesForChat`).
  */
 
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
@@ -31,26 +28,19 @@ export function groupChatId(groupKey) {
   return `group-${groupKey.slice(0, 58)}`;
 }
 
-/** The computers lent to this group chat, or null when the session is not a group's. */
-export async function lentToChat(controlPlane, session) {
-  if (session.actorClientId !== TEXTS_GROUP_CLIENT_ID || !CHAT_KEY.test(session.texChatId ?? "")) return null;
-  // Asked by the grant itself (its token's hash): the control plane takes the chat and its person from the grant, and
-  // lists nothing unless that person is one of the chat's people. The key alone opens nothing.
-  const lent = await controlPlane.texMachinesForChat(session).catch(() => []);
-  return lent.filter((entry) => ID.test(entry?.workspaceId ?? "") && ID.test(entry?.machineId ?? ""));
-}
-
 /**
  * The workspace a job's call names, when this grant reaches a computer there, or null. A person's own texts reach
- * the workspaces they are a member of; a group reaches only those a lent computer is in (and, given `machineId`, only
- * that computer).
+ * the workspaces they are a member of. A group reaches none, except with `started`: for a run already going there,
+ * whose asker the caller checks, the workspaces the computers once lent to that chat are in.
  */
-export async function reachedWorkspace(session, controlPlane, workspaceId, machineId = null) {
+export async function reachedWorkspace(session, controlPlane, workspaceId, { started = false } = {}) {
   if (typeof workspaceId !== "string" || !ID.test(workspaceId)) return null;
-  const lent = await lentToChat(controlPlane, session);
-  if (lent !== null) {
-    const hit = lent.find((entry) => entry.workspaceId === workspaceId && (machineId === null || entry.machineId === machineId));
-    return hit ? { workspaceId } : null;
+  if (session.actorClientId === TEXTS_GROUP_CLIENT_ID) {
+    if (!started || !CHAT_KEY.test(session.texChatId ?? "")) return null;
+    // Asked by the grant itself (its token's hash): the control plane takes the chat and its person from the grant, and
+    // lists nothing unless that person is one of the chat's people. The key alone opens nothing.
+    const lent = await controlPlane.texMachinesForChat(session).catch(() => []);
+    return lent.some((entry) => entry?.workspaceId === workspaceId) ? { workspaceId } : null;
   }
   const covered = (session.workspaces || []).find((entry) => entry.workspaceId === workspaceId);
   if (!covered || covered.homeOnly === true || covered.setupOnly === true) return null;

@@ -42,6 +42,32 @@ A comment's continuation lines are indented four spaces. A closing fence may
 be indented by at most three, so no comment can end the block early.
 `comments.test.mjs` sabotage-tests this.
 
+## A tag asks, a reply answers, resolving accepts
+
+Decided by the owner, 2026-12-27 (SUPA-493): a comment uses the four messages of mail
+([note-mail-four-messages](./note-mail-four-messages.md)). Nothing is kept beside the thread: who owes what is read from
+its own lines every time (`packages/shared/src/commentAsks.cjs`), by the gateway, the app and the bots' work lists alike.
+
+| In a comment | Is |
+| --- | --- |
+| A tag, `@name` | An Ask: they owe its writer an answer. Two tags are two asks |
+| A reply by whoever was asked | An Answer. It waits with whoever asked |
+| Whoever asked replying again with no tag | The same Ask again, to the same ones |
+| Resolving, or a plain "thanks", by whoever asked | An Accept |
+| Anything that tags nobody | An Update. Nobody owes anything, and no bot wakes |
+
+Only whoever asked resolves a thread that holds an ask; agents are refused at the door (`commentPeople.js`) and the app
+shows them no Resolve (`mayResolve` in `files/comments/askState.ts`). A workspace owner may resolve any thread in the app,
+so one whose asker has gone is never stuck. A thread a person began that asks nobody is not a bot's to resolve either. Every
+place a thread is drawn says what it waits on (`askLine`), and a new comment that tags nobody says so before it is sent. A
+sheet's cell comments tell nobody and are left as they were.
+
+Escape closes what is on top: the `@` list, then the reply or the comment, and what was typed stays until the comment
+itself is closed. A card or sheet that goes with the keyboard in it gives the cursor back to the note (`comments/focus.ts`);
+after a finger it does not, or the phone's keyboard would come up.
+
+Letting anyone resolve would put away answers their asker never saw: `commentAsks.test.mjs` and `askState.test.ts`.
+
 ## Deleting is the one edit that removes
 
 Dev2 asked for a way to delete comments on 2026-09-29. A deleted comment's
@@ -71,6 +97,43 @@ a reply removes only its lines.
 A removal can lose a reply typed into the same thread at the same moment by
 someone else, which an insertion never could. That is accepted: deletes are
 rare and deliberate, and the alternative keeps the words.
+
+## A whole save keeps every comment
+
+SUPA-420, 2026-12-25, approved by two engineering reviewers. An AI client that
+replaced a note's text and left out its comments used to delete them, anyone's,
+and was told only that the note was written. Now the save puts back what it
+left out or changed, as it does for mail, and its answer says how many threads
+were kept. It is one step in the save every client shares
+(`apps/mcp/src/tools/notes/writeComments.js`; the text rules are
+`apps/mcp/src/notes/keepComments.js`), so `write_note`, ChatGPT's
+`update_note` and `save_notes`, and an emptied note all have it.
+
+- **What was stored wins.** A missing or changed thread, reply, resolved mark,
+  pin or suggested edit goes back exactly as stored, and the changed copy goes.
+  A new line typed into the block by hand stays, as before. A save that carries
+  the comments unchanged stores the text it sent.
+- **Only from the current version.** Comments come from the version the save is
+  checked against, so one deleted or redacted since the client read the note is
+  never brought back: that save is a conflict.
+- **Never guessed.** A thread goes back on its words only if they appear once
+  in the stored text and once in the new one, read from the marked text and not
+  from the thread's header, which is cut at 200 characters. Otherwise it stays
+  without a place, and the answer counts it. A thread that had no place gets
+  none. The note page on a computer shows only threads that have a place; the
+  phone's list shows them all.
+- **Encrypted notes too**, though the mail step skips them.
+- **Deleting stays its own action.** `comment: { action: "delete" }` and an
+  owner's `redact` pass `commentsOwn`, an option inside the gateway that no tool
+  call can set. It is not mail's `mailOwn`, which every mail send passes.
+- **Not covered:** a sheet's cell comments, the app's own saves (another route),
+  and restoring an older version, which keeps today's comments.
+
+`CONTEXT_KEEP_COMMENTS = "off"` turns it off; anything else, unset included, is
+on. Putting comments back only when the client asks would lose them again, since
+the client that drops them does not know it did. Reversing this fails
+`apps/mcp/test/wholeSaveComments.test.mjs` and
+`apps/mcp/test/keepComments.test.mjs`.
 
 ## Agents comment through write_note, and cannot choose their name
 

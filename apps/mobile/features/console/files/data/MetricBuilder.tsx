@@ -38,6 +38,7 @@ import { sourceBySlug, type DataSource } from "./sources";
 import { rowsReader } from "./useDataWorkspace";
 import { periodLabel } from "./words";
 import { formulaParts, workOut, type Sheet } from "./workOut";
+import { isComposing } from "../../../engine/composing";
 
 const PERIODS = 6;
 const PERIOD_NAMES: Readonly<Record<BuilderPeriod, string>> = { hour: "Hour", day: "Day", week: "Week", month: "Month" };
@@ -277,7 +278,7 @@ function FormulaInput({
   };
 
   const onKey = (event: NativeSyntheticEvent<TextInputKeyPressEventData>) => {
-    if (!open) return;
+    if (!open || isComposing(event.nativeEvent)) return;
     const key = event.nativeEvent.key;
     const stop = () => (event as unknown as { preventDefault?: () => void }).preventDefault?.();
     if (key === "ArrowDown" || key === "ArrowUp") {

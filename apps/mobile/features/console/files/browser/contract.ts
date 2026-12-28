@@ -42,7 +42,7 @@ import type { SyncFacts } from "../../../offline/copy";
 import type { PendingMarks } from "../pendingMarks";
 import type { ConflictReview } from "../useConflictReview";
 import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
-import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing } from "./supportingTypes";
+import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -251,6 +251,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
     etag: string | null;
     status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
+    unsynced?: "refused" | "revoked";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
   }) => void;
@@ -900,9 +901,9 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * and the **caller decides where they go**: *inside* the dialog, because it
    * stays open and a notice raised behind a modal is a message nobody can read.
    *
-   * `message` is `null` with `ok` false when the link could not be made: the
-   * server has already said why, and saying "couldn't copy" over the top of a
-   * real refusal replaces it with a symptom.
+   * A link that could not be made answers with `ok` false and the server's own
+   * words. A public link still being created is waited for, never swapped for
+   * the workspace link (`publications.ts`).
    */
   copyShareLink: (
     target:
@@ -958,6 +959,14 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * generation counters that keep a superseded read from landing.
    */
   readRaw: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /**
+   * Ask the server what is at `path` before a pressed link makes a note there: the note found (at `path`, or at the
+   * new path a move forwarded it to), `missing` when the server itself says `FILE_NOT_FOUND`, or `failed` when the
+   * read could not be answered (refused, errored, timed out). A failed check is never read as absent, so it cannot
+   * write an empty note at an old link's path. Optional with `readNotePaths` and `createLinkedNote`: a browser
+   * without it creates as before.
+   */
+  probeNotePath?: (path: string) => Promise<NotePathProbe>;
 }
 
 /** Every folder currently loaded, for the move dialog's destination list. */

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
+import { liftDragged } from "../../../design/dragLift";
+import { useTheme } from "../../../design/theme";
 import type { CardDragOptions, ColumnDropOptions, DomRef, RowDropOptions, RowZone } from "./boardDragContract";
 
 export type { CardDragOptions, ColumnDropOptions, DomRef, RowDropOptions, RowZone } from "./boardDragContract";
@@ -58,12 +60,16 @@ function useDomBinding(bind: (element: HTMLElement) => () => void): { ref: DomRe
 export function useCardDrag(options: CardDragOptions): DomRef {
   const latest = useRef(options);
   latest.current = options;
+  const theme = useTheme();
+  const themeNow = useRef(theme);
+  themeNow.current = theme;
   const { ref, node } = useDomBinding((element) => {
     element.setAttribute("draggable", latest.current.enabled ? "true" : "false");
     const start = (event: DragEvent) => {
       if (!latest.current.enabled) return;
       event.dataTransfer?.setData(DRAG_TYPE, latest.current.path);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      liftDragged(event, element, themeNow.current);
       latest.current.onStart();
     };
     const end = () => latest.current.onEnd();

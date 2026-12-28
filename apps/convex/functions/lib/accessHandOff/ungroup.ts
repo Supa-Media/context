@@ -17,6 +17,7 @@ import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { accessHomeOf } from "../accessObjects/home";
 import { memberRow } from "../accessObjects/expected";
 import type { TakeAwayStep } from "./takeAway";
+import { bookTry } from "./tries";
 import { objectIdentity } from "../workspaces/aliases";
 
 export type Ungroup = {
@@ -42,7 +43,7 @@ export async function ungroupFirst(ctx: MutationCtx, change: Ungroup): Promise<b
     at: Date.now(),
     attempt: 0,
   });
-  await ctx.scheduler.runAfter(0, internal.functions.accessTakeAway.run, { id });
+  await bookTry(ctx, id, "ungroup");
   return true;
 }
 

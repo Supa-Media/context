@@ -26,6 +26,7 @@ import { accessRowsOf } from "./nodes/accessRows";
 import { nodeAt } from "./nodes/paths";
 import { accessNamesFor, renderAccess } from "./nodes/rowAccess";
 import { pinnedContextWorkspace } from "./pinnedContext";
+import { isPhoneNumber } from "../textLinks";
 
 /** What the derived key is for, so it can never equal a key derived for anything else. */
 const KEY_LABEL = "context/guest-phone-hash/v1";
@@ -65,19 +66,26 @@ export async function syncChatPhones(ctx: MutationCtx, chat: Doc<"textGroups">, 
  * The same for a chat answered from its home (E1, `lib/textGroupHomeOnly.ts`): its numbers are kept against the pinned
  * workspace its home is in, so a number in the chat may open a note link there. Nothing for a chat with no home.
  */
-export async function syncHomePhones(ctx: MutationCtx, chatId: Id<"textGroups">, phones: readonly string[]): Promise<void> {
+export async function syncHomePhones(
+  ctx: MutationCtx,
+  chatId: Id<"textGroups">,
+  phones: readonly string[],
+  /** Which numbers stand in the chat by its newest list (`lib/chatRoster.ts` `numberStands`); null when it has none. */
+  stands: ((phoneHash: string) => boolean) | null = null,
+): Promise<void> {
   const chat = await ctx.db.get(chatId);
   const pinned = await pinnedContextWorkspace(ctx);
   if (chat === null || chat.homeWords === undefined || pinned === null) return;
-  await keepPhones(ctx, chatId, pinned._id, phones);
+  await keepPhones(ctx, chatId, pinned._id, phones, stands);
 }
 
-async function keepPhones(ctx: MutationCtx, chatId: Id<"textGroups">, workspaceId: Id<"workspaces">, phones: readonly string[]): Promise<void> {
+async function keepPhones(ctx: MutationCtx, chatId: Id<"textGroups">, workspaceId: Id<"workspaces">, phones: readonly string[], stands: ((phoneHash: string) => boolean) | null = null): Promise<void> {
   const wanted = new Set<string>();
-  for (const phone of phones.slice(0, MAX_PHONES_PER_CHAT)) {
+  // Only a number: somebody the app lists by a private id or an email has none to sign in with.
+  for (const phone of phones.filter(isPhoneNumber).slice(0, MAX_PHONES_PER_CHAT)) {
     const hash = await guestPhoneHash(phone);
     if (hash === null) return;
-    wanted.add(hash);
+    if (stands === null || stands(hash)) wanted.add(hash);
   }
   const rows = await ctx.db
     .query("chatGuestPhones")
@@ -86,7 +94,8 @@ async function keepPhones(ctx: MutationCtx, chatId: Id<"textGroups">, workspaceI
   const kept = new Set<string>();
   for (const row of rows) {
     // A row for another workspace is from before the chat was bound again: it goes.
-    if (!wanted.has(row.phoneHash) || row.workspaceId !== workspaceId || kept.has(row.phoneHash)) {
+    // A chat with a list keeps its rows to the list where the list is applied (`chatRoster.ts`), never here.
+    if ((stands === null && !wanted.has(row.phoneHash)) || row.workspaceId !== workspaceId || kept.has(row.phoneHash)) {
       await ctx.db.delete(row._id);
     } else {
       kept.add(row.phoneHash);

@@ -30,6 +30,11 @@ and the app's panel all need to know what each helper is doing, so the pool says
   stops them ("pnpm precheck", mostly "tsc --noEmit"), scrubbed, in the thread's result file only, never in the run's
   log. The coordinator reads it on its next wake, and `restart_thread` and `resume_thread` put it in the new brief with
   the advice to run the parts one at a time, so a restart does not run the same command into the same wall.
+- **A kernel kill says which program it hit** (SUPA-241). The kernel log says only "node", for a helper's build and the
+  pool alike, so the session note adds the program, what started it and the helper: "node (likely expo/cli, started by
+  pnpm, in helper 3)". Never an argument, which can hold a key. The kernel's process numbers are the machine's and not
+  the container's, so `oomVictims.mjs` matches by name and size against its last reading. That is likely and not
+  proof, so the note says "likely", and "no match" when there is none.
 - **The coordinator's hand on it.** `thread-stop/<group>` stops a helper (`killed-stopped`); `thread-nudges/<group>/`
   reaches a Claude Code helper at its next tool call, said to be its coordinator's words and never a person's.
 - **Threads of one bot message each other** (step 4 of the brief). `thread-message 3 t-5 "text"` (`threadMessages.mjs`)

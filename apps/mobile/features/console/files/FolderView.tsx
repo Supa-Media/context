@@ -90,14 +90,17 @@ import { EmptyState } from "../../design/components/EmptyState";
 import { useArrivals } from "../../design/useArrivals";
 import { useDepartures } from "../../design/useDepartures";
 import { leading, pointerType, space } from "../../design/tokens";
+import { motion } from "../../design/tokens/motion";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { densityFor } from "../../app/frame";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { documentMargin } from "../panes/browsePane/DocumentPage";
 import type { DragModifier } from "./dnd";
 import { FolderPage, type FolderPageHost } from "./folderPage/FolderPageEntry";
 import { DataFolderPage, isDataPage } from "./data/DataFolderPageEntry";
 import { areaTitle } from "./folderPage/areas/seat";
 import { phoneSections, type PhoneRows } from "../home/folderRows";
+import { isArchiving, isCrossedOut } from "./crossedOut";
 import { FolderRow } from "./FolderRow";
 import { NestedRows, useOpenRows, type RowNesting } from "./NestedRows";
 import { FolderSelectBar, useFolderSelection } from "./folderSelect";
@@ -281,6 +284,7 @@ export function FolderView({
     itself and this must not pay twice.
   */
   const compact = densityFor(useWindowDimensions().width) === "compact";
+  const workTab = usePhoneShell()?.work.at === "projects";
   /*
     `listedEntries` rather than the listing itself, so this page and the tree
     agree about what is in a folder — including the folder placeholder, which
@@ -313,7 +317,7 @@ export function FolderView({
     renamed in is drawn at once; see `useArrivals` and `useDepartures`.
   */
   const arrived = useArrivals(listedRows.map((row) => row.path));
-  const shown = useDepartures(listedRows, pathOfRow);
+  const shown = useDepartures(listedRows, pathOfRow, crossingMs);
   /*
     The phone's select mode: a Select button over the listing and a long
     press on a row as the way in. Only on a phone — a pointer layout has the
@@ -364,7 +368,7 @@ export function FolderView({
 
   return (
     <View
-      style={[styles.folder, compact && styles.folderCompact]}
+      style={[styles.folder, compact && styles.folderCompact, workTab && styles.folderTab]}
       ref={background.ref}
       collapsable={false}
       onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}
@@ -503,9 +507,10 @@ export function FolderView({
                 )}
                 <View>
                   {group.rows.map((row) => (
-                    <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)}>
+                    <Reveal key={row.path} open={!shown.leaving.has(row.path)} appear={arrived.has(row.path)} waits={shown.leaving.has(row.path) ? crossingMs(row) : 0} slides={shown.leaving.has(row.path) && isArchiving(row.path)}>
                       <FolderRow
                         row={row}
+                        crossed={shown.leaving.has(row.path) && isCrossedOut(row.path)}
                         onSelect={selecting ? selection.toggle : onSelect}
                         menu={menu}
                         drag={selecting ? undefined : drag}
@@ -610,6 +615,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     middle of the screen. See that scroller's own note.
   */
   folderCompact: documentMargin.compact,
+  /** The phone's Projects keeps to the edge its other tabs do. */
+  folderTab: { paddingHorizontal: space.x4 },
   /**
    * The document column: the note's measure, centred in what is left.
    *
@@ -637,6 +644,8 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
 
 /** One unlabelled card, or a phone's Folders then Notes (board 07), empty ones left out. */
 const pathOfRow = (row: FileEntry) => row.path;
+/** How long a row stands before it closes: the line through a note being archived is drawn first. */
+const crossingMs = (row: FileEntry) => (isCrossedOut(row.path) ? motion.quickMs : 0);
 
 function groupsOf(rows: readonly FileEntry[], phoneRows: PhoneRows | undefined) {
   if (phoneRows === undefined) return [{ label: null, rows }];

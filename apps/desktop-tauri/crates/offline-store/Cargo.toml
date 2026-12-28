@@ -1,0 +1,17 @@
+[package]
+name = "context-offline-store"
+version.workspace = true
+description = "The desktop app's own storage for unsent edits and the offline copy of notes"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+
+[dev-dependencies]
+tempfile = "3"

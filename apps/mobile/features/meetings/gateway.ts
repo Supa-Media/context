@@ -338,7 +338,7 @@ export function createHttpGateway(options: HttpGatewayOptions): MeetingsGateway 
       send(to, ROUTES.segments(sessionId), "POST", { segments }),
     putNotes: (to, sessionId, markdown) =>
       send(to, ROUTES.notes(sessionId), "POST", { markdown }),
-    finalize: (to, session) => send(to, ROUTES.finalize(session.id), "POST", finalizeBody(to)),
+    finalize: (to, session) => send(to, ROUTES.finalize(session.id), "POST", finalizeBody(to, session)),
     list: async () => {
       const answer = await send<Partial<SessionList>>(null, ROUTES.sessions, "GET");
       return answer.sessions ?? [];
@@ -393,9 +393,19 @@ function contextRoute(to: MeetingAddress, route: string): string | null {
  * `notePath` on a session is still only ever the gateway's own `written`
  * answer, never the folder this device asked for, so the screens print where
  * the note *is* rather than where it was sent.
+ *
+ * **When it ended is this device's to say.** The gateway puts its own clock in
+ * for a body that does not, so a meeting ended offline read as ending when the
+ * connection came back. It goes as the `end` event, not as `endedAt`: a desktop
+ * shell up to 0.2.14 reads `endedAt` on a queued finalize as its own meeting
+ * and gives up on it after a few minutes.
  */
-function finalizeBody(to: MeetingAddress): Record<string, string> {
-  return to === null ? {} : { folder: to.folder };
+export function finalizeBody(to: MeetingAddress, session: MeetingSession): Record<string, unknown> {
+  return {
+    ...(to === null ? {} : { folder: to.folder }),
+    ...(typeof session.endedAt !== "string" ? {} : { events: [{ type: "end", at: session.endedAt }] }),
+    ...(session.recordedMs > 0 ? { recordedMs: session.recordedMs } : {}),
+  };
 }
 
 /**

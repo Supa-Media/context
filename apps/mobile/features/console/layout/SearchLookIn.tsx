@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import type { Ref } from "react";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Icon, type IconName } from "../../design/components/Icon";
 import type { PaletteLookIn } from "../../design/components/PaletteSheet";
 import { SideScroll } from "../../design/components/SideScroll";
@@ -7,6 +8,7 @@ import { fonts, layout, radii, space, touchType } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 import { findPlaces, taggedLabel, type FolderHit, type LookIn, type TagHit } from "../home/searchPlaces";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
+import { useFilterInView } from "./filtersInView";
 
 /**
  * A phone's search, beyond notes (boards 03 and 04 of the phone Home
@@ -57,7 +59,7 @@ export function lookInFor({
         chips: (
           <LookInChips
             value={chosen}
-            typed={typed}
+            query={query.trim()}
             counts={counts}
             onChange={(next) => setLook(next === chosen ? "all" : next)}
             scopes={scopes}
@@ -99,30 +101,45 @@ export interface PhoneScope {
 
 export interface PhoneScopes {
   choices: readonly PhoneScope[];
-  /** Before the kinds: a folder is the first thing to know about a narrowed search. Workspaces come after. */
+  /** Before the kinds: a folder is the first thing to know about a narrowed search. Workspaces come before Tags. */
   first: boolean;
   testID: string;
 }
+
+/** The narrowest phone that has room for three counted kinds, their icons and part of a workspace. */
+const ROOM_FOR_ICONS = 375;
 
 /**
  * Every filter on a phone's search in one row that scrolls sideways (SUPA-343,
  * fix 4). The scopes had a row of their own above this one, so two rows were cut
  * off at the edge over every result.
+ *
+ * The workspaces come before Tags: after it they all began past a phone's edge,
+ * and nothing said they were there. The row rests at its start, so the kind in
+ * force and its total show, and moves only for a workspace somebody picked
+ * (`useFilterInView`). Under `ROOM_FOR_ICONS` the counted kinds go without
+ * their icons, so the first workspace still shows at the edge.
  */
 function LookInChips({
   value,
-  typed,
+  query,
   counts,
   onChange,
   scopes,
 }: {
   value: LookIn;
-  typed: boolean;
+  query: string;
   counts: { notes: number; folders: number; tags: number };
   onChange: (look: LookIn) => void;
   scopes: PhoneScopes | null;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const typed = query !== "";
+  // The first choice is every workspace, which nobody has to find: nothing is narrowed.
+  const picked = (scopes === null || scopes.first ? undefined : scopes.choices.slice(1).find((choice) => choice.on))?.key ?? null;
+  const inView = useFilterInView({ picked, query });
+  const narrow = useWindowDimensions().width < ROOM_FOR_ICONS;
+  const icons = !(narrow && typed && scopes?.first === false);
   const all = counts.notes + counts.folders + counts.tags;
   const chips = typed
     ? [{ look: "all" as const, label: "All", icon: null, count: all }, ...CHIPS.map((chip) => ({ ...chip, count: counts[chip.look] }))]
@@ -133,11 +150,24 @@ function LookInChips({
       <View style={styles.scopes} testID={scopes.testID}>
         {scopes.first ? null : line}
         {scopes.choices.map(({ key, ...choice }) => (
-          <Chip key={key} {...choice} />
+          <Chip key={key} {...choice} ref={key === picked ? inView.filter : null} />
         ))}
-        {scopes.first ? line : null}
+        {line}
       </View>
     );
+  const kind = (chip: (typeof chips)[number]) => (
+    <Chip
+      key={chip.look}
+      label={chip.label}
+      icon={icons ? chip.icon : null}
+      count={chip.count}
+      on={chip.look === value}
+      onPress={() => onChange(chip.look)}
+      accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
+      testID={`look-in-${chip.look}`}
+    />
+  );
+  const tagsLast = scopes?.first === false;
   return (
     <View style={styles.lookIn} testID="search-look-in">
       {typed ? null : (
@@ -145,21 +175,11 @@ function LookInChips({
           Look in
         </Text>
       )}
-      <SideScroll contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" testID="search-filters">
+      <SideScroll {...inView.row} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" testID="search-filters">
         {scopes?.first ? scopeChips : null}
-        {chips.map((chip) => (
-          <Chip
-            key={chip.look}
-            label={chip.label}
-            icon={chip.icon}
-            count={chip.count}
-            on={chip.look === value}
-            onPress={() => onChange(chip.look)}
-            accessibilityLabel={chip.count === null ? chip.label : `${chip.label}, ${chip.count}`}
-            testID={`look-in-${chip.look}`}
-          />
-        ))}
-        {scopes?.first === false ? scopeChips : null}
+        {(tagsLast ? chips.slice(0, -1) : chips).map(kind)}
+        {tagsLast ? scopeChips : null}
+        {tagsLast ? chips.slice(-1).map(kind) : null}
       </SideScroll>
     </View>
   );
@@ -172,6 +192,7 @@ function Chip({
   count = null,
   on,
   onPress,
+  ref,
   accessibilityLabel,
   testID,
 }: {
@@ -180,6 +201,7 @@ function Chip({
   count?: number | null;
   on: boolean;
   onPress?: () => void;
+  ref?: Ref<View>;
   accessibilityLabel?: string;
   testID: string;
 }) {
@@ -192,7 +214,7 @@ function Chip({
       {count === null ? null : <Text style={[styles.chipCount, on && styles.chipCountOn]}>{String(count)}</Text>}
     </SketchBox>
   );
-  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} style={styles.target} testID={testID}>{drawn}</View>;
+  if (onPress === undefined) return <View accessibilityState={{ selected: on }} {...({ "aria-current": on } as object)} ref={ref} style={styles.target} testID={testID}>{drawn}</View>;
   return (
     <Pressable
       accessibilityRole="button"
@@ -200,6 +222,7 @@ function Chip({
       aria-pressed={on}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
+      ref={ref}
       style={styles.target}
       testID={testID}
     >
@@ -226,6 +249,7 @@ function PlaceRows({
   onOpenTag: (tag: string) => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const colors = useColors();
   if (folders.length === 0 && tags.length === 0) {
     if (look !== "folders" && look !== "tags") return null;
     return (
@@ -252,7 +276,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, index > 0 && styles.rule, pressed && styles.pressed]}
             testID="search-folder"
           >
-            <Icon name="folder" size={20} />
+            <Icon name="folder" size={20} color={colors.muted} />
             <View style={styles.rowText}>
               <Marked text={hit.label} ranges={hit.ranges} />
               <Text variant="meta" numberOfLines={1}>
@@ -273,7 +297,7 @@ function PlaceRows({
             style={({ pressed }) => [styles.row, (folders.length > 0 || index > 0) && styles.rule, pressed && styles.pressed]}
             testID="search-tag"
           >
-            <Icon name="tag" size={20} />
+            <Icon name="tag" size={20} color={colors.muted} />
             <View style={styles.rowText}>
               <Text style={styles.rowLabel} numberOfLines={1}>
                 {"Tagged "}
@@ -346,7 +370,8 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       gap: space.x1 + 2,
       minHeight: 36,
-      paddingHorizontal: space.x3 + 1,
+      // Close enough that a workspace shows beside three counted kinds on a 390 phone.
+      paddingHorizontal: space.x2,
     },
     // The place in force is swiped with the highlighter (the owner, 2026-12-22, `sketch/`).
     chipText: { fontFamily: fonts.body, fontSize: touchType.ui, color: colors.text2, fontWeight: "500" },

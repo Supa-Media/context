@@ -11,6 +11,7 @@ import type { Colors } from "../../../design/theme";
 import type { CommentPalette } from "./styles";
 import { MARGIN_CARD_PX as CARD, MARGIN_PX as MARGIN } from "./model";
 import { radii } from "../../../design/tokens/radii";
+import { motion } from "../../../design/tokens/motion";
 import { darkShadows, lightShadows } from "../../../design/tokens/shadows";
 import { themeOfGround } from "../mockFrame/host";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
@@ -28,7 +29,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   font-size: ${typeScale.ui}px; line-height: 1.4; color: ${colors.text};
   background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.popup}px;
   box-shadow: 0 8px 28px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08);
-  animation: cm-pop 160ms ease-out;
+  animation: cm-pop ${motion.layoutMs}ms ${motion.ease};
 }
 .cm-cw [hidden] { display: none !important; }
 :where(.cm-cw) button { font: inherit; cursor: pointer; border: 0; background: transparent; color: inherit; }
@@ -47,7 +48,8 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-btn-pri { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; }
 .cm-cw .cm-btn-sec { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.text}; }
 .cm-btn-sec:hover { background: ${colors.chipFill}; }
-.cm-btn-danger { background: ${colors.critText}; color: ${colors.surface}; }
+.cm-cw .cm-btn-danger { padding: 3px 9px; border: 1px solid ${colors.lineStrong}; color: ${colors.critText}; }
+.cm-btn-danger:hover { background: ${colors.chipFill}; }
 .cm-cwlog { max-height: 200px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .cm-cwlog:empty { display: none; }
 .cm-cmsg { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; font-size: ${typeScale.ui}px; flex-shrink: 0; }
@@ -66,17 +68,17 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-cav { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: ${typeScale.label}px; font-weight: 600; flex-shrink: 0; }
 .cm-cav-tex { background: transparent; }
 .cm-cconfirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: ${typeScale.meta}px; color: ${colors.text2}; }
-.cm-cconfirm > button { margin-left: 6px; }
+.cm-cconfirm-acts { display: flex; gap: 6px; margin-left: auto; }
 .cm-cacts { display: flex; gap: 6px; margin-top: 6px; }
 .cm-cdone { font-size: ${typeScale.label}px; color: ${colors.okText}; margin-top: 4px; font-weight: 600; }
 .cm-cwresolved { font-size: ${typeScale.meta}px; color: ${colors.okText}; }
 .cm-cwerr { color: ${colors.critText}; }
 .cm-cwstep { display: flex; align-items: center; gap: 6px; font-size: ${typeScale.meta}px; }
-.cm-spin { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid ${colors.line}; border-top-color: ${colors.accent}; animation: cm-spin 0.7s linear infinite; }
+.cm-spin { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 2px solid ${colors.line}; border-top-color: ${colors.accent}; animation: cm-spin ${motion.breathMs}ms linear infinite; }
 .cm-shimmer {
   background: linear-gradient(90deg, ${colors.muted} 0%, ${colors.text} 40%, ${colors.muted} 80%);
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text;
-  color: transparent; animation: cm-sh 1.6s linear infinite;
+  color: transparent; animation: cm-sh ${motion.breathMs * 2}ms linear infinite;
 }
 .cm-cw .cm-cmt-problem { padding: 0 10px 6px; }
 .cm-mention {
@@ -129,10 +131,10 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
   display: grid; place-items: center;
   background: ${colors.primaryFill}; color: ${colors.primaryLabel};
-  transition: transform 100ms ease;
+  transition: transform ${motion.quickMs}ms ${motion.ease};
 }
 .cm-send svg { width: 16px; height: 16px; }
-.cm-send:disabled { background: ${colors.primaryDisabledFill}; color: ${colors.primaryDisabledLabel}; cursor: default; }
+.cm-send:disabled { background: transparent; border: 1px solid ${colors.lineStrong}; color: ${colors.muted}; cursor: default; }
 .cm-send:not(:disabled):active { transform: scale(0.9); }
 /* The comments margin (margin.ts): the text steps left and the threads live in a column on its right. */
 .cm-scroller.cm-cmt-margin > .cm-content {
@@ -157,7 +159,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   position: absolute; width: ${CARD}px; box-sizing: border-box; text-align: left; cursor: pointer;
   font: inherit; font-size: ${typeScale.meta}px; line-height: 1.35; color: ${colors.text2};
   background: ${colors.surface}; border: 1px solid ${colors.line}; border-radius: ${radii.card}px; padding: 8px 10px;
-  transition: top 200ms ease;
+  transition: top ${motion.layoutMs}ms ${motion.ease};
 }
 .cm-cmini:hover { border-color: ${colors.lineStrong}; }
 .cm-cmini:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
@@ -183,7 +185,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
   display: flex; align-items: center; padding: 4px; white-space: nowrap;
   background: ${colors.menuSurface}; color: ${colors.text};
   border-radius: ${radii.control}px; box-shadow: ${(themeOfGround(colors.menuSurface) === "dark" ? darkShadows : lightShadows).bubble};
-  font-size: ${typeScale.ui}px; line-height: 20px; animation: cm-pop 140ms ease-out;
+  font-size: ${typeScale.ui}px; line-height: 20px; animation: cm-pop ${motion.layoutMs}ms ${motion.ease};
 }
 /* Over a cell: about one row tall, so it covers one row and not two. */
 .cm-seltool-cell { padding: 2px; }

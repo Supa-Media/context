@@ -1,0 +1,21 @@
+[package]
+name = "context-mac-link"
+description = "Lets the person's own workspace ask this Mac something while it is online"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+fastrand = "2"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+# `__rustls-tls` is its rustls connector without a bundled list of roots: `dial.rs`
+# hands it the one TLS setup the app uses everywhere.
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }

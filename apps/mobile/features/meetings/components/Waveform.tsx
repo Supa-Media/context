@@ -125,8 +125,8 @@ export function Waveform({
   level = null,
   testID,
 }: {
-  /** `ok` while recording, `muted` when paused or when nothing is listening. */
-  tone?: "ok" | "muted";
+  /** `ok` while recording, `accent` the same on the meeting's own row, `muted` when paused or when nothing is listening. */
+  tone?: "ok" | "accent" | "muted";
   /** The tallest bar, in points. The rest are fractions of it. */
   size?: number;
   paused?: boolean;
@@ -146,7 +146,7 @@ export function Waveform({
   // A dead input is drawn muted whatever the caller asked for: "flat and grey"
   // is the honest reading of nothing being open, and "flat and green" is the
   // bar that cost somebody an evening.
-  const color = tone === "ok" && live ? colors.ok : colors.muted;
+  const color = !live || tone === "muted" ? colors.muted : tone === "ok" ? colors.ok : colors.accent;
   /*
     `paused` is not read here, and that is deliberate. It dims and mutes, which
     is what it has always done for the two call sites that use this mark as a
@@ -176,6 +176,6 @@ export function Waveform({
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "flex-end", gap: 2.5 },
+  row: { flexDirection: "row", alignItems: "center", gap: 2.5 },
   bar: { width: 2.5, borderRadius: 2 },
 });

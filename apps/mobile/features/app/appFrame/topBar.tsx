@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { space } from "../../design/tokens";
-import { STEPS_BACK } from "../../design/typingDim";
 import { topBarLeadFor, type Density, type Regions } from "../frame";
 import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
+import { CardTop } from "./SideRoom";
 import { FrameIconButton, SearchTrigger } from "./controls";
 import type { FrameStyles } from "./styles";
+import { NOT_A_HANDLE } from "../../engine/dragHandle";
 
 /**
  * The frame's top bar: the phone's account mark, the tabs, the
@@ -37,7 +38,9 @@ export function frameTopBar({
   hasExplorer,
   columnTools,
   explorerWidth,
+  explorerInPage,
   toggleExplorer,
+  pulled = null,
 }: {
   styles: FrameStyles;
   compact: boolean;
@@ -58,7 +61,11 @@ export function frameTopBar({
   hasExplorer: boolean;
   columnTools: ColumnToolsSlot | null;
   explorerWidth: number;
+  /** `CardTop`'s `inPage`. */
+  explorerInPage?: boolean;
   toggleExplorer: () => void;
+  /** How far a finger has pulled the phone's page, and this bar with it, to the right (`PageSwipe`); `null` at rest. */
+  pulled?: Animated.Value | null;
 }) {
   /*
     THE FILE TREE'S OWN TITLE ROW.
@@ -115,7 +122,6 @@ export function frameTopBar({
             compact && styles.topTrailCompact,
             compact && syncSlot != null && styles.topTrailAfterSync,
           ]}
-          {...STEPS_BACK}
         >
           {onSearch && !compact ? <SearchTrigger onPress={onSearch} /> : null}
           {topTrailing}
@@ -130,7 +136,7 @@ export function frameTopBar({
   );
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.topBar,
         compact && styles.topBarCompact,
@@ -159,6 +165,7 @@ export function frameTopBar({
         // The column's head starts at the window's own edge and carries the
         // buttons' room itself.
         columnHead && { paddingLeft: 0 },
+        pulled === null ? null : { transform: [{ translateX: pulled }] },
       ]}
       testID="app-top-bar"
     >
@@ -168,13 +175,12 @@ export function frameTopBar({
             styles.columnHead,
             { width: explorerWidth, paddingLeft: lightsLeadPx || space.x3 },
           ]}
-          {...STEPS_BACK}
           testID="frame-column-head"
         >
           {navigation}
         </View>
       ) : navigation === null ? null : (
-        <View style={styles.topNav}>{navigation}</View>
+        <View style={styles.topNav} {...NOT_A_HANDLE}>{navigation}</View>
       )}
       {/*
         The phone's top row, in two parts: a pinned account mark and the
@@ -207,7 +213,7 @@ export function frameTopBar({
           )}
         </>
       ) : lead == null ? null : (
-        <View style={styles.topLead}>{lead}</View>
+        <View style={styles.topLead} {...NOT_A_HANDLE}>{lead}</View>
       )}
 
       {/*
@@ -235,7 +241,7 @@ export function frameTopBar({
         Compact draws none of this, and **the frame is where that is
         enforced** rather than only where it is described. Tabs are a
         pointer instrument (`TabStrip.tsx`: "there is no mobile half any
-        more") and a phone has `RecentSheet` over `history.ts` instead.
+        more") and a phone has search's recent list instead.
 
         `_layout.tsx` also guards with `!phone`, and that guard is worth
         keeping — it avoids building a strip nothing will draw. But a prop
@@ -252,17 +258,15 @@ export function frameTopBar({
         one card on the chrome rather than tabs hanging from a bar that spans the window.
       */}
       {compact ? null : (
-        <View style={styles.topCard} testID="frame-note-card-top">
+        <CardTop {...NOT_A_HANDLE} open={columnHead} inPage={explorerInPage} sideWidth={explorerWidth} style={styles.topCard} testID="frame-note-card-top">
           <View style={styles.topCardRule} />
           {tabs == null ? (
             <View style={styles.topCardFill} />
           ) : (
-            <View style={styles.topTabs} {...STEPS_BACK}>
-              {tabs}
-            </View>
+            <View style={styles.topTabs}>{tabs}</View>
           )}
           {trailing}
-        </View>
+        </CardTop>
       )}
 
       {/*
@@ -308,6 +312,6 @@ export function frameTopBar({
         the mistake the search comment below records once already.
       */}
       {compact ? trailing : null}
-    </View>
+    </Animated.View>
   );
 }

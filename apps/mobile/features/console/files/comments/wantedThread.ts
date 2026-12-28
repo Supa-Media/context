@@ -1,8 +1,10 @@
 /**
  * A comment thread asked for from outside the note: Agent Mail's "Open in note" opens the note with that thread
  * active (projects/doc-collaboration, part 1). The editor takes it once the note it names is the one it holds and the
- * thread is in its text (`LiveEditor.web.tsx`). One at a time; a newer ask replaces an older one.
+ * thread is in its text (`LiveEditor.web.tsx`); the iPhone's takes it at once and waits for the text itself. One at a time; a newer ask replaces an older one.
  */
+
+import { useSyncExternalStore } from "react";
 
 let wanted: { path: string; thread: string } | null = null;
 
@@ -16,7 +18,19 @@ export function commentFromQuery(value: string | string[] | undefined): string |
 
 export function wantThreadIn(path: string, thread: string): void {
   wanted = { path, thread };
+  asks += 1;
+  for (const each of [...listeners]) each();
 }
+
+let asks = 0;
+const listeners = new Set<() => void>();
+const listen = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Changes with every ask, so a page already open on one comment looks again when another on it is pressed. */
+export const useThreadAsks = (): number => useSyncExternalStore(listen, () => asks, () => asks);
 
 /** The thread wanted in the note at `path`, once, when `has(thread)` says the note holds it; else null. */
 export function takeWantedThread(path: string | null | undefined, has: (thread: string) => boolean): string | null {

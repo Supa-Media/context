@@ -419,6 +419,34 @@ describe("a readable team link", () => {
     ).toEqual({ slug: "nora", path: "1-projects/UPPER.MD" });
   });
 
+  /**
+   * What Copy link hands out since clean URLs went on (SUPA-233, 2026-12-19).
+   * It was not recognised, so every note copied after that unfurled as "Open in
+   * Context" (Dev, 2026-12-24).
+   */
+  it.each([
+    ["https://context.lc/console/nora/projects/plan.md", "projects/plan.md"],
+    ["https://context.lc/console/nora/projects/pilot/", "projects/pilot"],
+    ["https://context.lc/console/nora/plan.md?x=1", "plan.md"],
+  ])("the clean address %s is one", (href, path) => {
+    expect(consoleNoteFrom(new URL(href))).toEqual({ slug: "nora", path });
+    expect(route(new URL(href), "facebookexternalhit/1.1")).toEqual({ kind: "note-preview", slug: "nora", path, clean: true });
+  });
+
+  it.each([
+    ["https://context.lc/console/nora", "no note"],
+    ["https://context.lc/console/nora/settings", "the settings page"],
+    ["https://context.lc/console/nora/privacy.md", "the access map"],
+    ["https://context.lc/console/nora/.history/a.md", "history"],
+    ["https://context.lc/console/nora/a/%2e%2e%2fprivacy.md", "traversal"],
+    ["https://context.lc/console/nora/projects", "a folder every workspace has"],
+    ["https://context.lc/console/nora/projects/about.md", "a note every workspace has"],
+    ["https://context.lc/console/Nora/a.md", "not a handle shape"],
+    ["https://context.lc/console/@nora/projects/plan.md", "an address nothing hands out"],
+  ])("the clean address %s is not (%s)", (href) => {
+    expect(consoleNoteFrom(new URL(href))).toBeNull();
+  });
+
   it("routes a crawler to the lookup, and a person to the app", () => {
     const url = new URL("https://context.lc/console/@nora?note=1-projects/a.md");
     expect(route(url, "Slackbot 1.0")).toEqual({

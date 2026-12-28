@@ -54,6 +54,7 @@ export function adoptMirroredTree(
 ): Listings {
   const newer = (folder: string) => (listedAt.get(folder) ?? -Infinity) >= tree.listedAt;
   const next: Listings = { ...current };
+  let changed = false;
   for (const [folder, listing] of tree.value) {
     const skip = fromDevice
       ? current[folder] !== undefined || listedAt.has(folder)
@@ -61,14 +62,20 @@ export function adoptMirroredTree(
         ? newer(folder)
         : listedAt.has(folder);
     if (skip) continue;
+    if (next[folder] === listing) continue;
     next[folder] = listing;
+    changed = true;
   }
   if (!fromDevice && tree.complete) {
     for (const folder of Object.keys(current)) {
-      if (!tree.value.has(folder) && !newer(folder)) delete next[folder];
+      if (!tree.value.has(folder) && !newer(folder)) {
+        delete next[folder];
+        changed = true;
+      }
     }
   }
-  return next;
+  // The same map when nothing is different, so nothing is drawn again.
+  return changed ? next : current;
 }
 
 

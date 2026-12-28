@@ -64,14 +64,14 @@ jest.mock("expo-router", () => {
     Stack: () => h("div", { "data-testid": "stack" }),
     usePathname: () => mockPathname,
     useUnstableGlobalHref: () => mockHref ?? mockPathname,
-    // The recording bar navigates to the meeting it is showing, so it asks for
+    // The recording pill navigates to the meeting it is showing, so it asks for
     // a router on every render — including the ones where it draws nothing.
     useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
   };
 });
 
 /*
-  The layout mounts the persistent recording bar beside its `Stack` — one bar for
+  The layout mounts the persistent recording pill beside its `Stack` — one bar for
   the whole section, because a recording has to be visible from wherever
   somebody is. That needs the safe-area inset, and `useSafeAreaInsets` throws
   without a provider it is not this test's business to mount: the gate is what is
@@ -86,6 +86,15 @@ jest.mock("convex/react", () => {
   const actual = jest.requireActual("convex/react") as Record<string, unknown>;
   return { ...actual, useConvexAuth: () => mockAuthState };
 });
+
+// What the layout hands it; what it does with that is `endedSession.test.ts`'s.
+let mockRefused: boolean | null = null;
+jest.mock("../features/auth/EndedSession", () => ({
+  EndedSession: ({ refused }: { refused: boolean }) => {
+    mockRefused = refused;
+    return null;
+  },
+}));
 
 // Imported after the mocks, which is what `jest.mock`'s hoisting is for.
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -319,7 +328,7 @@ describe("the (app) gate on a cold start", () => {
     expect(html).not.toContain("context.lc");
   });
 
-  test("the persistent recording bar is mounted here, and draws nothing when idle", () => {
+  test("the persistent recording pill is mounted here, and draws nothing when idle", () => {
     /*
       One bar for the whole section — a recording has to be visible from
       wherever somebody is, and a bar mounted inside the meetings navigator is
@@ -357,13 +366,18 @@ describe("the (app) gate on a cold start", () => {
 
 /**
  * A client that answers each query by name — `listMyWorkspaces`,
- * `listMyInvitations` and `getStorageBinding` each get their own reply.
+ * `listMyInvitations` and `getStorageBinding` each get their own reply. An
+ * `Error` is a refusal: thrown, as the real client does.
  */
 function routedClient(answers: Record<string, unknown>) {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const client = {
     watchQuery: (query: never) => ({
-      localQueryResult: () => answers[getFunctionName(query).split(":")[1]!],
+      localQueryResult: () => {
+        const answer = answers[getFunctionName(query).split(":")[1]!];
+        if (answer instanceof Error) throw answer;
+        return answer;
+      },
       onUpdate: () => () => {},
       journal: () => undefined,
     }),
@@ -378,6 +392,29 @@ function routedClient(answers: Record<string, unknown>) {
   };
   return client as never;
 }
+
+test("a session the server says is over is looked into, and one it answers is left alone", () => {
+  mockAuthState = { isLoading: false, isAuthenticated: true };
+  mockPathname = "/console";
+  const refusal = new ConvexError({ code: "NOT_AUTHENTICATED", message: "Not authenticated" });
+  // What each of the layout's reads answers a session that has ended.
+  const ended = render(
+    routedClient({
+      listMyWorkspaces: refusal,
+      listMyInvitations: refusal,
+      myMessageReads: null,
+      myDomainWorkspaces: [],
+      mySetup: null,
+      myFlags: [],
+    }),
+  );
+  expect(ended.error).toBeNull();
+  expect(ended.html).toContain('data-testid="stack"');
+  expect(mockRefused).toBe(true);
+
+  render(signedInClient([{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }]));
+  expect(mockRefused).toBe(false);
+});
 
 describe("an unfinished setup, at sign-in", () => {
   const { markResumeAsked, resetResumeAsked } =

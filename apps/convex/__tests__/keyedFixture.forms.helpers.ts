@@ -10,7 +10,7 @@
  * a workspace that is not keyed throws `NotKeyed`.
  */
 
-import { vi } from "vitest";
+import { afterEach, vi } from "vitest";
 import { api } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
@@ -24,7 +24,9 @@ import {
   copyTree,
   createUser,
   createWorkspace,
+  drainScheduled,
   setupTest,
+  type TestConvex,
 } from "./fixtures.helpers";
 import {
   FORM_BLOCK,
@@ -36,10 +38,23 @@ import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 
 export { FORM_BLOCK, FORM_NOTE, RESPONSES, type Fixture, rewriteForm, submit } from "./forms.helpers";
 
+const started: TestConvex[] = [];
+
+/**
+ * A write queues follow-up jobs, and convex-test runs them on real timers. One still running when its test ends loses the
+ * fake bucket, calls the network and logs; when the file ends too, vitest fails the run although every test passed
+ * ("Closing rpc while onUserConsoleLog was pending"). So each test waits for its own jobs, while the bucket is still there.
+ */
+afterEach(async () => {
+  for (const t of started.splice(0)) await drainScheduled(t);
+  vi.unstubAllGlobals();
+});
+
 /** A shared workspace with an owner, an editor, a member, a second member and an outsider, keyed, with the form note written through the app. */
 export async function fixture(options: MemoryS3Options & { conditionalWrite?: boolean } = {}): Promise<Fixture> {
   const { conditionalWrite = true, ...bucketOptions } = options;
   const t = setupTest();
+  started.push(t);
   const owner = await createUser(t, "owner@example.invalid");
   const editor = await createUser(t, "editor@example.invalid");
   const member = await createUser(t, "member@example.invalid");

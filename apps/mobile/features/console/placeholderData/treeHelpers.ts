@@ -80,8 +80,8 @@ export function folder(path: string, visibility: Visibility): FileEntry {
 }
 
 /** A file in a `team` folder inherits team, so it carries no marker of its own. */
-export function teamFile(path: string): FileEntry {
-  return file(path, { visibility: "team", inherited: "team" });
+export function teamFile(path: string, over: Partial<FileEntry> = {}): FileEntry {
+  return file(path, { visibility: "team", inherited: "team", ...over });
 }
 
 export function listing(path: string, folderDefault: Visibility, entries: FileEntry[]): FolderListing {

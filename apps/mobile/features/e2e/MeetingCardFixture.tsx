@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { MeetingsTab } from "../console/aside/MeetingsTab";
 import { BrowserCallAudio } from "../console/settings/panels/MeetingsPanel";
-import { LiveMeetingScreen } from "../meetings/LiveMeetingScreen";
+import { MeetingPage } from "../meetings/page/MeetingPage";
 import { CallAudioPrimer } from "../meetings/components/CallAudioPrimer";
 import { noteCallAudioShare, publishRecorderSplit } from "../meetings/capture";
 import { meetings } from "../meetings/controller";
@@ -112,7 +112,7 @@ export function MeetingCardFixture({ warn, at }: { warn?: string; at?: string })
       </View>
     );
   }
-  if (at === "phone") return <LiveMeetingScreen meetingId="m1" />;
+  if (at === "phone") return <MeetingPage meetingId="m1" onBack={() => {}} onNote={() => {}} />;
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface, alignItems: "flex-start" }}>
       <View style={{ width: 340 }} testID="meeting-card-fixture">

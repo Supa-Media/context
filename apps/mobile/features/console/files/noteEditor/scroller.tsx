@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ScrollView } from "react-native";
 import { ScreenViewport } from "../../../app/Screen";
 import type { NoteView } from "./view";
+import { noteScrolled } from "../../phoneShell/noteLine";
 
 /**
  * The phone's one full-bleed scroll surface around `flow`. Called from
@@ -98,6 +99,7 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
           if (typeof y === "number" && Number.isFinite(y)) {
             offset.current = y;
             view.onReadScroll?.(y);
+            noteScrolled(y);
           }
         }}
         scrollEventThrottle={16}

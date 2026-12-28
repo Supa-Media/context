@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Menu } from "../../../../design/components/Menu";
 import { Text } from "../../../../design/components/Text";
-import { pointerType, space } from "../../../../design/tokens";
+import { pointerType, space, touchType } from "../../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../../design/theme";
 import type { MenuItem } from "../../menuItem";
 import type { FolderListSource } from "../../listBlock/model";
@@ -12,10 +12,9 @@ import { OwnerPicker } from "../../folderPage/OwnerPicker";
 import { groupOfStatus, statusMenu, type StatusList } from "../../folderPage/statuses";
 import { ESTIMATES, ESTIMATE_HINTS, priorityWord, type Priority } from "../../folderPage/taskProps";
 import { DuePanel, TagPanel } from "../../folderPage/tasks/QuickAddParts";
+import { useFocusBack } from "../../folderPage/tasks/usePanelBox";
 import { DUE_PRESET_LABELS, PRIORITIES, duePreset, type DuePreset } from "../../folderPage/tasks/taskWords";
 import { PROPERTY_CHIP_STYLE, PropertyChip, type Anchor } from "./PropertyChip";
-import { GAP } from "../../../../design/components/popoverPlacement";
-import { StatusIcon } from "../../../../design/components/StatusWords";
 import {
   CHIP_NAMES,
   chipWrite,
@@ -34,8 +33,13 @@ import { Properties } from "../Properties";
 import { LastChangeLine } from "./LastChangeLine";
 import type { LastChange } from "./placement";
 import { useStatusList } from "./useStatusList";
+import { useNoteLine } from "../../../phoneShell/noteLine";
+import { noteFacts } from "../../../../meetings/page/meetingFacts";
 
 const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
+
+/** The value each box is for, or what else opened it: that has the focus again when the box closes. */
+const OPENERS = { tags: ["note-chip-tags", "note-chip-more", "note-properties"], due: ["note-chip-due", "note-chip-more", "note-properties"] };
 
 /** The whole note changed by `change`; why not, or null once it is in the draft. */
 export type ChipEdit = (change: (current: string) => { text: string } | { error: string }) => string | null;
@@ -64,7 +68,14 @@ type Open =
  * draw it: ••• → Add property is the way in (`addPropertyAsk.ts`).
  *
  * The line keeps its height when it is empty, so nothing below it moves when
- * the control appears.
+ * the control, or who changed the note last, appears. On a note just made on a
+ * phone neither can, and the height was a hole between the title and the first
+ * line (M10, SUPA-343): there the empty line is not drawn (`keepsRoom`).
+ *
+ * **A meeting's note** says what its own page said, when, how long and who
+ * (the mock approved on 2026-12-27), in place of the recorder's dozen
+ * properties. A computer offers those while the pointer is over the line, and a
+ * phone from ••• → Add property.
  *
  * A reader who may not edit sees the values and nothing to press but "N more".
  */
@@ -77,6 +88,8 @@ export function PropertyChips({
   touch,
   revealed,
   offers,
+  keepsRoom = true,
+  room,
   rows,
   onSet,
   addAsked,
@@ -99,6 +112,10 @@ export function PropertyChips({
   rows: PropertyRow[];
   /** Changes any property by name; undefined where the note can't be changed. */
   onSet?: SetProperty;
+  /** Whether an empty line keeps its height; see `ChipsPlacementProps`. */
+  keepsRoom?: boolean;
+  /** The space round the line, where the placement has no box of its own to give it (native). */
+  room?: ViewStyle;
   /** Bumped by ••• → Add property: open the rows on a new one. `0` is never asked. */
   addAsked: number;
   /** Who changed the note last, when it was not the reader's own hand. */
@@ -109,6 +126,7 @@ export function PropertyChips({
   const statuses = useStatusList(path, source);
   const look = PROPERTY_CHIP_STYLE;
   const [open, setOpen] = useState<Open | null>(null);
+  useFocusBack(open?.kind === "tags" || open?.kind === "due" ? open.kind : null, OPENERS);
   const [problem, setProblem] = useState<string | null>(null);
   const [asks, setAsks] = useState(0);
   const [expanded, setExpanded] = useState(addAsked > 0);
@@ -165,11 +183,33 @@ export function PropertyChips({
     else if (verb === "set") write(key as ChipKey, value);
   };
 
+  // The phone shell says where the note is kept and when it changed; who changed it, when it says that, is the better half.
+  const placed = useNoteLine();
+  const place = !touch || placed === null ? "" : lastChange == null ? placed : placed.split(" · ")[0]!;
   const shown = chips.set.slice(0, SHOWN);
   const rest = rows.filter((row) => !shown.some((chip) => chip.key === row.key)).length;
   const addable = writable && offers && !touch;
   const showAdd = addable && (fresh || revealed || open !== null);
-  const items: ReactNode[] = [
+  const facts = noteFacts(text, now);
+  const lastHidden = facts === null ? addable && !showAdd : !revealed;
+  const items: ReactNode[] = facts !== null ? [
+    <Text key="meeting" style={styles.place} testID="note-meeting-facts">{facts}</Text>,
+    ...(touch ? [] : [
+      <PropertyChip
+        key="rest"
+        style={look}
+        markColor={colors.muted}
+        label={`${rows.length} properties`}
+        hidden={lastHidden}
+        lead={null}
+        accessibilityLabel={`Show this note's ${rows.length} properties`}
+        onPress={() => setExpanded(true)}
+        opensRows
+        testID="note-properties"
+      />,
+    ]),
+  ] : [
+    ...(place === "" ? [] : [<Text key="place" numberOfLines={1} style={styles.place} testID="note-place">{place}</Text>]),
     ...shown.map((chip) => (
       <PropertyChip
         key={chip.key}
@@ -179,7 +219,8 @@ export function PropertyChips({
         status={chip.key === "status"}
         markColor={colors.text}
         label={chip.label}
-        lead={chip.key === "status" ? <StatusIcon tone={groupWordsTone(statusTone(chip, statuses))} /> : null}
+        lead={null}
+        {...(chip.key === "status" ? { tone: groupWordsTone(statusTone(chip, statuses)) } : {})}
         accessibilityLabel={writable ? `Change ${CHIP_NAMES[chip.key].toLowerCase()}, ${chip.label}` : `${CHIP_NAMES[chip.key]}, ${chip.label}`}
         onPress={writable ? (anchor) => choose(chip.key, anchor) : undefined}
         testID={`note-chip-${chip.key}`}
@@ -219,8 +260,10 @@ export function PropertyChips({
       : []),
   ];
 
+  if (!keepsRoom && items.length === 0 && !expanded && open === null && problem === null) return null;
+
   return (
-    <View style={styles.wrap} testID="note-chips">
+    <View style={[styles.wrap, room]} testID="note-chips">
       {expanded ? (
         <Properties rows={rows} touch={touch} addAsked={addAsked + asks} onSet={onSet} onClose={() => setExpanded(false)} />
       ) : (
@@ -228,7 +271,7 @@ export function PropertyChips({
           {items.map((item, at) => (
             <View key={at} style={styles.item}>
               {at === 0 ? null : (
-                <Text aria-hidden style={[styles.dot, at === items.length - 1 && addable && !showAdd && styles.dotHidden]}>
+                <Text aria-hidden style={[styles.dot, at === items.length - 1 && lastHidden && styles.dotHidden]}>
                   ·
                 </Text>
               )}
@@ -264,7 +307,8 @@ export function PropertyChips({
           items={open.items}
           {...(open.anchor === undefined ? {} : { anchor: open.anchor })}
           title={open.title}
-          onDismiss={() => setOpen(null)}
+          // The menu dismisses itself after every choice: close only a menu, never the box that choice just opened.
+          onDismiss={() => setOpen((now) => (now?.kind === "menu" ? null : now))}
           onSelect={(id) => select(id, open.anchor)}
         />
       ) : null}
@@ -273,7 +317,7 @@ export function PropertyChips({
           current=""
           search={source.searchOwners}
           prefer={[]}
-          anchor={open.anchor === null ? null : { x: open.anchor.x, y: open.anchor.y + (open.anchor.height ?? 0) + GAP }}
+          anchor={open.anchor}
           savesTo={null}
           onChoose={(owner) => {
             setOpen(null);
@@ -346,5 +390,6 @@ const makeStyles = (colors: Colors) =>
     item: { flexDirection: "row", alignItems: "center", maxWidth: "100%" },
     dot: { width: 20, textAlign: "center", lineHeight: 20, fontSize: pointerType.ui, color: colors.muted },
     dotHidden: { opacity: 0 },
+    place: { flexShrink: 1, fontSize: touchType.meta, lineHeight: 22, color: colors.muted },
     problem: { color: colors.critText },
   });

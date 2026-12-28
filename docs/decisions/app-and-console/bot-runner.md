@@ -8,7 +8,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
 
 - **Where it runs.** `infra/bot-runner`: a Worker with no address, one Durable Object per bot
   (`<workspaceId>:<bot>`, placed `enam`), and a container started for each run and destroyed when it ends. v1 runs
-  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key or a DeepSeek key.
+  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key, a DeepSeek key or an OpenRouter key.
 - **How mail reaches it.** A workspace object that would tell the control plane to call a bot's webhook hands the
   item to the runner over the gateway's `BOT_RUNNER` binding instead (`apps/mcp/src/botRunner/deliver.js`). Only the
   item's kind and note path go over, never mail text. Items wait 10 minutes to become one run; a person's line or an
@@ -36,7 +36,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
   runner's binding) to start. The control plane mints a 60-minute grant for the bot's person, bound to that bot
   (`/gateway/bots/run-grant`, the same pattern as Tex's job grants); the gateway reads the flag, the card (it must be
   the grant holder's own) and today's spend as that person, opens the model credential from the person's vault, and
-  hands both to that one run, never into its container (below). The grant ends with the run. Only an entry its own
+  hands both to that one run, never into its container (below). The grant ends with the run ([one for each run](./bot-run-grants.md)). Only an entry its own
   person created is ever opened.
 - **The Claude login is a button.** The panel's "Connect Claude" runs `claude setup-token` in a short-lived container
   of its own, shows the person Claude's sign-in page, writes back the code they paste, and seals the token it prints
@@ -132,7 +132,7 @@ with the recommended picks).
   own `anthropic-beta: oauth-2025-04-20`), `ANTHROPIC_API_KEY` as `x-api-key`, `ANTHROPIC_AUTH_TOKEN` (DeepSeek's
   Anthropic-compatible endpoint) as `Authorization: Bearer`, and with the sign-in token it reached only
   `api.anthropic.com`. So the container holds `placeholder-injected` under each name, and the intercepts for
-  `api.anthropic.com` / `api.deepseek.com` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
+  `api.anthropic.com` / `api.deepseek.com` / `openrouter.ai` and Context's own host (from `PUBLIC_ORIGIN`) set the real header. The
   model's and Context's secrets come first, so nothing an environment or GitHub adds can take their host.
 - **Network.** `full` keeps `enableInternet: true` with only the secrets' hosts intercepted. `allowlist` starts closed
   (`enableInternet: false`) with a passthrough (`AllowHost`, HTTPS and HTTP) for every listed host, and github.com when
@@ -437,7 +437,7 @@ The session note saves the last sample. Verify delivered work separately
 from PRs, tests and project changes.
 
 A bot that finds an ask blocked calls `work blocked`, which records the blocker on the ask itself through
-orient's `block` (who it waits on, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
+orient's `block` (who or what it waits on, picked from a list in `blockers.mjs`, until when, 24 hours at most): on its `ws_bot_asks` row and the matching
 obligations, so the Owed tab and the office show it as Blocked and later runs skip it. New mail on the ask
 clears it. A project, lifecycle step or decision has no ask row: its blocker is kept by the work
 list's task id and version (`ws_bot_task_blocks`), so it holds until the task changes or `until` passes. Helpers run on a model class (small, medium or large) that the orchestrator picks per group,
@@ -488,9 +488,9 @@ Reversing it: `apps/mcp/test/antigravityDev.test.mjs` and `infra/bot-runner/test
 ## Codex falls back to Claude (SUPA-252, 2026-12-18)
 
 A Cloudflare bot on Codex falls back to Claude Code when its card says `fallback: claude` (`claude-code` and
-`claude-haiku` too): Codex can't start, or a Codex run failed, timed out or hit a limit and Codex rests for
-three hours, as above. The model is `fallback_model:` when it names a Claude model, else the card's `claude_model:`,
-else Sonnet, or Opus for a card on a large model; Haiku only for `claude-haiku` (2026-12-24). It needs the bot's own Claude sign-in in the vault; without one Codex runs as before,
+`claude-haiku` mean the same): Codex can't start, or a Codex run failed, timed out or hit a limit and Codex rests for
+three hours, as above. The model is `fallback_model:` when it names a Claude model, Claude Haiku 5.5
+(`claude-haiku-5-5`) otherwise. It needs the bot's own Claude sign-in in the vault; without one Codex runs as before,
 and a Codex card without `fallback: claude` is unchanged. `fallback: codex` and `fallback: none` keep their meaning.
 Reversing it: `apps/mcp/test/codexClaudeFallback.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail.
 
@@ -648,7 +648,7 @@ none of its own for that harness:
   does not open, has expired or pays another way is never stood in for: the run moves on to the next ranked harness, as
   an own-credential error always did. A card with `fallbacks:` differs: [bot-backup-accounts](./bot-backup-accounts.md).
 - **Sealed like a network secret.** Each is a vault entry (`apps/mcp/src/botRunner/environmentSignIns.js`) whose sealed
-  meta names the environment and harness (`runnerEnvironment`) and its creator; only the bot's own person's entries,
+  meta names the environment and harness (`runnerEnvironment`) and its creator; only its own person's entries (another member's where the card says so, [workspace-environments](./workspace-environments.md)),
   in this workspace's vault, for the card's environment and that harness, are ever opened. They never match a bot's own
   lookups, nor the other way round. Replace and disconnect are conditional on the version read; a disconnect leaves a
   tombstone, so a refresh under way can't write the revoked token back.
@@ -684,8 +684,8 @@ once used a fresh session that knew nothing of the run: it said "0 helpers runni
 - **It forks the live orchestrator's session.** The daemon records the orchestrator's session id from the head of
   `/tmp/botrun/out.jsonl` in `/tmp/botrun/orchestrator-session.json` and runs the reply as `claude -p --resume <id>
   --fork-session` or `codex exec fork ... <thread id> -`, with the fresh reply's restrictions (read-only, no shell, no
-  helpers, no edits, 8 turns). The id must be UUID-shaped before it is put in a command. The fork gets 80 of the
-  120 seconds; a fork that failed before any output is retried fresh with what is left, and one that failed after
+  helpers, no edits, 8 turns). The id must be UUID-shaped before it is put in a command. The fork gets 40 of the
+  60 seconds; a fork that failed before any output is retried fresh with what is left, and one that failed after
   output goes to the main inbox, as any failed reply does, never a second reply from the slot. Claude's fork session
   is deleted after the reply; Codex's fork is ephemeral.
 - **The main Codex orchestrator keeps its rollout** (no `--ephemeral`), under `/tmp/botrun/codex`, swept with the run.

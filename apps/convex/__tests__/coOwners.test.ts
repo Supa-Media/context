@@ -207,7 +207,7 @@ describe("where the object decides the members", () => {
         },
       },
       invites: { remove: async (ids) => ({ removed: ids.length }) },
-      access: { connections: { revoke: async () => ({ revoked: true }) } },
+      access: { connections: { revoke: async () => ({ revoked: true }) }, phones: { signedOut: async () => ({ removed: true }) } },
     });
     return { puts, open };
   }

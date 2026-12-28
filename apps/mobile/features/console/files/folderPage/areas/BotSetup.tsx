@@ -29,6 +29,7 @@ import { BotHookFields } from "./PanelBotHook";
 import type { Bot } from "./bots";
 import { useBotHookRow, type BotHealth } from "./botHealth";
 import { SetupDone, SetupStepsCard } from "./SetupStepsCard";
+import { RowGroup } from "./RowText";
 import { SetupRow } from "./SetupRow";
 import { backWords, setupSteps } from "./setupSteps";
 import type { PropertyChanges } from "../useFolderPage";
@@ -131,9 +132,7 @@ export function BotSetup({ bot, health, canEdit, workspace, workspaceId, cardPat
 
   return (
     <View style={compact ? undefined : styles.section} testID="bot-setup">
-      <Text variant="treeMeta" style={styles.group}>
-        How it runs
-      </Text>
+      <RowGroup>How it runs</RowGroup>
       {runRows}
       {cloud ? null : compact ? (
         <View>
@@ -228,7 +227,6 @@ function CopyPrompt({ text }: { text: string }) {
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     section: { gap: space.x1 },
-    group: { color: colors.text2, fontWeight: "600", paddingTop: space.x3, paddingBottom: space.x1 },
     muted: { color: colors.muted },
     problem: { color: colors.critText },
   });

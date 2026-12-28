@@ -52,7 +52,7 @@ import { densityFor } from "../../app/frame";
  *
  * `Modal` rather than an absolutely-positioned view, because it is the one
  * overlay primitive already proven on all three platforms here — `Palette`,
- * `Menu`, `Dialogs` and `RecentSheet` all use it — and because it traps focus
+ * `Menu`, `Dialogs` and `SyncSheet` all use it — and because it traps focus
  * on iOS and Android for free.
  *
  * The scrim literal matches those four rather than `colors.scrim`, which no
@@ -71,6 +71,7 @@ export function Overlay({
   onBack,
   backLabel,
   page,
+  frame,
   onDismiss,
   testID,
 }: {
@@ -136,6 +137,11 @@ export function Overlay({
    * small nudge on a computer.
    */
   page?: string;
+  /**
+   * How a phone draws this in place of its own bar, for a surface with a head and a way back of its own (the phone's
+   * tabs: a round Back and a swipe). It is handed what is under the bar, already padded for the system's.
+   */
+  frame?: (body: ReactNode) => ReactNode;
   onDismiss: () => void;
   testID?: string;
 }) {
@@ -216,6 +222,16 @@ export function Overlay({
       {onBack === undefined ? <CloseButton label={closeLabel} onPress={onDismiss} touch testID={testID ? `${testID}-close` : undefined} /> : null}
     </View>
   );
+
+  if (compact && frame !== undefined) {
+    return (
+      <Modal aria-label={title ?? name} visible transparent animationType="none" onRequestClose={onBack ?? onDismiss} testID={testID}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.framed}>
+          {frame(<View style={styles.phoneBody}>{arriving(sidebar ?? children)}</View>)}
+        </KeyboardAvoidingView>
+      </Modal>
+    );
+  }
 
   if (compact) {
     /*
@@ -415,6 +431,7 @@ const makeStyles = (colors: Colors) =>
       minWidth: 0,
     },
     mainBesideList: { backgroundColor: colors.surface, borderTopLeftRadius: radii.card },
+    framed: { flex: 1 },
     phone: { flex: 1, backgroundColor: colors.ground },
     phoneBody: { flex: 1, minHeight: 0 },
   });

@@ -19,7 +19,7 @@ import { seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { MAX_PINS } from "../src/workspaceStore/mailRows/pins.js";
-import { dropMailRows } from "../src/workspaceStore/mailRows/schema.js";
+import { dropMailRows, ensureMailRows } from "../src/workspaceStore/mailRows/schema.js";
 import { MAIL_ROW_OPS, serveMailRows, workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { yourPeople } from "../src/workspaceStore/mailRows/yourPeople.js";
 
@@ -170,4 +170,44 @@ test("pins are kept when the rows are made again from the notes", async () => {
   w.pins("pin", "pos-6");
   dropMailRows(w.space.sql);
   assert.deepEqual(w.space.sql.exec("SELECT who, chat FROM ws_mail_pins").toArray().map((row) => ({ ...row })), [{ who: ME, chat: "pos-4--pos-6" }]);
+});
+
+test("a chat put in a section is in one place: moved from the pins, between sections and back, last each time", async () => {
+  const w = await office();
+  const places = () => w.chats().pinned.map((row) => [row.chat, row.filed]);
+  for (const [chat, section] of [["pos-6"], ["pos-7", "Design crew"], ["pos-5", "  design \n CREW "], ["pos-1", "Money"]]) assert.equal(w.pins("pin", chat, { section }).ok, true);
+  assert.deepEqual(places(), [["pos-4--pos-6", undefined], ["pos-4--pos-7", "Design crew"], ["pos-4--pos-5", "Design crew"], ["pos-1--pos-4", "Money"]]);
+  w.pins("pin", "pos-7", { section: "Money" });
+  w.pins("pin", "pos-5");
+  assert.deepEqual(places(), [["pos-4--pos-6", undefined], ["pos-1--pos-4", "Money"], ["pos-4--pos-7", "Money"], ["pos-4--pos-5", undefined]]);
+  const told = w.told.length;
+  w.pins("pin", "pos-7", { section: "money" });
+  assert.equal(w.told.length, told, "already there");
+  w.pins("unpin", "pos-7");
+  w.pins("unpin", "pos-1");
+  assert.deepEqual(places(), [["pos-4--pos-6", undefined], ["pos-4--pos-5", undefined]], "a section with nothing in it is gone");
+});
+
+test("attack: a section's name is one short line, only pin takes one, and it is never another person's", async () => {
+  const w = await office();
+  for (const section of ["", "  ", "\u202e", "x".repeat(41), 7, null, {}]) assert.equal(w.pins("pin", "pos-6", { section }).error, "invalid", JSON.stringify(section));
+  assert.equal(w.pins("unpin", "pos-6", { section: "Money" }).error, "invalid");
+  assert.equal(w.pins("list", undefined, { section: "Money" }).error, "invalid");
+  w.pins("pin", "pos-5", { section: `a\u202eb${"y".repeat(37)}` });
+  assert.equal(w.chats().pinned[0].filed, `a b${"y".repeat(37)}`);
+  const theo = { userId: "acct-theo", handles: ["@theo"] };
+  assert.deepEqual(w.chats("inbox", theo).pinned, []);
+  w.pins("pin", "pos-4", { ...theo, section: "MONEY" });
+  assert.deepEqual([w.chats("inbox", theo).pinned[0].filed, w.chats().pinned.length], ["MONEY", 1]);
+});
+
+test("pins kept before there were sections are pins still", async () => {
+  const w = await office();
+  dropMailRows(w.space.sql);
+  w.space.sql.exec("DROP TABLE ws_mail_pins");
+  w.space.sql.exec("CREATE TABLE ws_mail_pins (who TEXT NOT NULL, chat TEXT NOT NULL, place INTEGER NOT NULL, PRIMARY KEY (who, chat)) WITHOUT ROWID");
+  w.space.sql.exec("INSERT INTO ws_mail_pins (who, chat, place) VALUES (?, 'pos-4--pos-6', 1)", ME);
+  ensureMailRows(w.space.sql);
+  assert.deepEqual(w.chats().pinned.map((row) => [row.chat, row.filed]), [["pos-4--pos-6", undefined]]);
+  assert.equal(w.pins("pin", "pos-6", { section: "Money" }).pinned[0].filed, "Money");
 });

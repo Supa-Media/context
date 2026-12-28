@@ -1,4 +1,5 @@
 // Dedicated sign-in container. No restored workspace, grant or model session.
+import { boxOf } from "./box.js";
 import { deviceCode } from "./codex.js";
 import { BOT_USER, HOME, PATH, freshOptions } from "./container.js";
 import { keepAliveMs, LOGIN_MS } from "./ledger.js";
@@ -6,7 +7,7 @@ import { keepAliveMs, LOGIN_MS } from "./ledger.js";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function startDeviceLogin(runner) {
-  const box = runner.ctx.container;
+  const box = boxOf(runner.ctx);
   await runner.endLogin();
   await runner.storage.put("kind", "login");
   const loginId = crypto.randomUUID().replace(/-/g, "");
@@ -31,8 +32,8 @@ export async function startDeviceLogin(runner) {
 
 export async function checkDeviceLogin(runner, loginId) {
   const pending = await runner.read("login");
-  if (pending?.loginId !== loginId || pending.expires <= Date.now() || !runner.ctx.container.running) return { state: "expired" };
-  const out = await (await runner.ctx.container.exec(["bash","-c","if test -e /tmp/login/done; then cat /tmp/login/auth.json || echo failed; fi"], {user:BOT_USER, stderr:"ignore"})).output();
+  if (pending?.loginId !== loginId || pending.expires <= Date.now() || !boxOf(runner.ctx).running) return { state: "expired" };
+  const out = await (await boxOf(runner.ctx).exec(["bash","-c","if test -e /tmp/login/done; then cat /tmp/login/auth.json || echo failed; fi"], {user:BOT_USER, stderr:"ignore"})).output();
   const raw = new TextDecoder().decode(out.stdout).trim();
   if (!raw) return { state: "pending" };
   await runner.endLogin(loginId);

@@ -88,3 +88,76 @@ export function landedAfterStumble(asked: string | null, before: string | null, 
   }
   return landed === asked || landed !== before;
 }
+
+/** Requests of one kind that were blocked during one navigation. It never carries an address. */
+export interface BlockedRequests {
+  error: string;
+  /** Chrome's resource type: Document, Image, Script. An embedded frame is a Document too. */
+  type: string;
+  /** True when it was the page itself, not something inside it. */
+  page: boolean;
+  count: number;
+}
+
+/**
+ * Which failed requests of one navigation were the page itself. Every image,
+ * tracker and frame reports `Network.loadingFailed` too, so a failure counts
+ * against the page only when its request is a document in the main frame, or
+ * is the load `Page.navigate` started (its `loaderId` is that request's id).
+ * An HTTP redirect keeps the id; a page that sends itself elsewhere starts a
+ * new document in the same frame.
+ *
+ * The transport cannot stop listening, so `finish` also ends the hearing: a
+ * later navigation's failures are not counted here again.
+ */
+export function pageRequests() {
+  const own = new Set<string>();
+  const failed: Array<{ id: string; error: string; type: string }> = [];
+  let frame = "";
+  let navigateError = "";
+  let over = false;
+
+  const ownError = () => failed.filter((request) => own.has(request.id)).at(-1)?.error ?? "";
+
+  return {
+    /** The main frame's id, once known. */
+    inFrame(id: string) {
+      frame = id;
+    },
+    onSent(params: unknown) {
+      const sent = params as { requestId?: unknown; frameId?: unknown; type?: unknown } | undefined;
+      if (over || !frame || sent?.type !== "Document" || sent.frameId !== frame) return;
+      if (typeof sent.requestId === "string") own.add(sent.requestId);
+    },
+    onFailed(params: unknown) {
+      const failure = params as { requestId?: unknown; errorText?: unknown; type?: unknown } | undefined;
+      const error = typeof failure?.errorText === "string" ? NET.exec(failure.errorText)?.[0] : undefined;
+      if (over || !error || typeof failure?.requestId !== "string") return;
+      const type = typeof failure.type === "string" && /^[A-Za-z]{1,30}$/.test(failure.type) ? failure.type : "Other";
+      failed.push({ id: failure.requestId, error, type });
+    },
+    /** What `Page.navigate` answered. */
+    navigated(loaderId: unknown, error: string) {
+      if (typeof loaderId === "string" && loaderId) own.add(loaderId);
+      navigateError = NET.exec(error)?.[0] ?? "";
+    },
+    /** The page's own last `net::ERR_*`, or "" when only things inside it failed. */
+    error: ownError,
+    /** Stop hearing, and say what was blocked, one entry for each kind. */
+    finish(): BlockedRequests[] {
+      over = true;
+      const kinds = new Map<string, BlockedRequests>();
+      const add = (error: string, type: string, page: boolean) => {
+        if (!error.startsWith("net::ERR_BLOCKED_")) return;
+        const key = `${error} ${type} ${page}`;
+        const kind = kinds.get(key) ?? { error, type, page, count: 0 };
+        kind.count += 1;
+        kinds.set(key, kind);
+      };
+      for (const request of failed) add(request.error, request.type, own.has(request.id));
+      // `Page.navigate` can answer before the failure is heard as an event.
+      if (!ownError()) add(navigateError, "Document", true);
+      return [...kinds.values()];
+    },
+  };
+}

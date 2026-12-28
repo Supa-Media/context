@@ -274,6 +274,16 @@ export function MailCounts({ mail, testID }: { mail: BotMail | undefined; testID
 
 export const useBotHookRow = (bot: string): HookRow | null | undefined => useContext(BotLookupsContext).hookRowOf(bot);
 
+/**
+ * The one word for how a bot is doing now, the same in the list, its panel and its chat (Dev, 2026-12-24, of a bot the
+ * list called Offline and its chat called Online): its run while the runner has one, else its health. Null while unknown.
+ */
+export function botStatusNow(health: BotHealth | undefined, runState: string | null | undefined): { word: string; tone: WordsTone } | null {
+  if (runState === "running") return { word: "Working", tone: "track" };
+  if (runState === "paused") return { word: "Paused", tone: "waiting" };
+  return health === undefined ? null : { word: health.word, tone: healthWordsTone(health.tone) };
+}
+
 /** A health tone as `StatusWords` tone: warn waiting, crit blocked, ok on track, the rest quiet words. */
 export function healthWordsTone(tone: HealthTone): WordsTone {
   return tone === "warn" ? "waiting" : tone === "crit" ? "blocked" : tone === "ok" ? "ok" : "quiet";

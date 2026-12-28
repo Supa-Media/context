@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lentToChat } from "../src/machines/reach.js";
+import { reachedWorkspace } from "../src/machines/reach.js";
 import { TEXTS_GROUP_CLIENT_ID } from "../../../packages/shared/src/texContract/texClients.cjs";
 
 import { createTexMachineMethods } from "../src/controlPlane/texMachines.js";
@@ -22,11 +22,14 @@ function groupSession(token) {
   return session;
 }
 
-test("the lent computers are asked for with the session itself", async () => {
+test("a group reaches a lent computer's workspace only for a run already going, asked for with the session itself", async () => {
   const asked = [];
   const controlPlane = { texMachinesForChat: async (session) => (asked.push(session), lent) };
   const session = groupSession("cat_ada_group_000000000000");
-  assert.deepEqual(await lentToChat(controlPlane, session), lent);
+  assert.equal(await reachedWorkspace(session, controlPlane, "ws_a"), null);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(await reachedWorkspace(session, controlPlane, "ws_a", { started: true }), { workspaceId: "ws_a" });
+  assert.equal(await reachedWorkspace(session, controlPlane, "ws_b", { started: true }), null);
   assert.equal(asked[0], session);
 });
 
@@ -35,7 +38,7 @@ test("the control plane is sent only the token's hash, never the chat's key or t
   const methods = createTexMachineMethods({ post: async (path, body) => (bodies.push({ path, body }), { machines: lent }) });
   const token = "cat_ada_group_000000000000";
   assert.deepEqual(await methods.texMachinesForChat(groupSession(token)), lent);
-  assert.deepEqual(bodies, [{ path: "/gateway/machines/for-chat", body: { hashedAccessToken: await sha256Hex(token) } }]);
+  assert.deepEqual(bodies, [{ path: "/gateway/machines/for-chat", body: { hashedAccessToken: await sha256Hex(token), started: true } }]);
   // A session with no token of its own asks for nothing.
   assert.deepEqual(await methods.texMachinesForChat(groupSession()), []);
   assert.equal(bodies.length, 1);

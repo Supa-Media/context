@@ -212,7 +212,9 @@ test("a read mark is kept for the person who made it, and nobody else", async ()
   assert.deepEqual(await w.act("nora", { seen: "all", at: 300 }), { status: 200, ok: true, thread: "all", chat: null, at: 300 });
   const kept = w.team.sql.exec("SELECT who, thread, seen_at FROM ws_mail_seen ORDER BY who").toArray().map((row) => ({ ...row }));
   assert.deepEqual(kept, [{ who: "ukim", thread, seen_at: 500 }, { who: "unora", thread: "", seen_at: 300 }]);
-  for (const body of [{ seen: thread }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
+  assert.deepEqual(await w.act("kim", { seen: thread, unread: true }), { status: 200, ok: true, thread, chat: "bot-atlas--bot-birch", at: 500 });
+  assert.deepEqual(w.team.sql.exec("SELECT who FROM ws_mail_seen WHERE thread = ?", `unread:${thread}`).toArray().map((row) => row.who), ["ukim"]);
+  for (const body of [{ seen: thread }, { seen: thread, unread: false, at: 5 }, { seen: thread, unread: true, at: 5 }, { seen: thread, at: "500" }, { seen: thread, at: 1.5 }, { seen: 4, at: 5 }]) assert.equal((await w.act("kim", body)).status, 400);
 });
 
 test("who is acting is never in the body, and a malformed act is refused", async () => {
@@ -319,4 +321,79 @@ test("an AI client on the same account never says its person typed it, whatever 
   const call = await mailed({ to: "atlas", topic: "Claim", text: "Mine", kind: "ask", used: 1 });
   assert.equal(call.bot, "atlas");
   assert.equal(call.typed, undefined);
+});
+
+// What fails if this is undone: a slow reply is one number in the log again, and nobody can say which step was slow.
+test("a reply's log line times each step, after what the request had already waited for", async (t) => {
+  const w = await actWorld();
+  const pair = await w.put(PAIR, mailNote("Mail", [{ at: ago(10), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Approve?" }]));
+  const ask = w.lines(PAIR)[0];
+  const said = [];
+  const log = t.mock.method(console, "log", (line) => said.push(line));
+  const answered = await w.act("nora", { reply: { thread: `${pair}:${ask.thread}`, text: "Approved" } });
+  log.mock.restore();
+  assert.equal(answered.status, 200, JSON.stringify(answered));
+  const line = said.map((each) => JSON.parse(each)).find((each) => each.event === "mail_act");
+  for (const step of ["open", "find", "note", "ready", "checks", "write", "after", "row"]) assert.equal(typeof line.parts[step], "number", step);
+  assert.doesNotMatch(JSON.stringify(line), /Budget|Approved|pos-/);
+});
+
+// The app sends each waiting message with its outbox id, so a second send of it lands nothing (SUPA-490).
+test("a send repeated with its key lands one line and answers as the first did, for a reply and a new thread", async () => {
+  const w = await actWorld();
+  const first = { start: { to: "pos-2", topic: "Budget", text: "Can you check it?", key: "one1" } };
+  const sent = await w.act("nora", first);
+  assert.equal(sent.status, 200, JSON.stringify(sent));
+  assert.deepEqual(await w.act("nora", first), sent);
+  const reply = { reply: { thread: sent.thread, text: "And the total.", key: "two2" } };
+  const answered = await w.act("nora", reply);
+  assert.equal(answered.status, 200, JSON.stringify(answered));
+  assert.deepEqual(await w.act("nora", reply), answered);
+  assert.deepEqual(w.lines(PAIR).map((each) => each.text), ["[topic: Budget] Can you check it?", "And the total."]);
+  // The same words under another key, or none, are another message.
+  await w.act("nora", { reply: { thread: sent.thread, text: "And the total.", key: "three3" } });
+  await w.act("nora", { reply: { thread: sent.thread, text: "And the total." } });
+  assert.equal(w.lines(PAIR).length, 4);
+});
+
+test("a key that is not one is refused, and nothing lands", async () => {
+  const w = await actWorld();
+  const answer = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Hi.", key: "no spaces" } });
+  assert.notEqual(answer.status, 200);
+  assert.equal(typeof answer.problem, "string");
+  assert.deepEqual(w.lines(PAIR), []);
+});
+
+test("the first message into a bot's mail, sent twice with its key, lands once", async () => {
+  const w = await actWorld();
+  const first = { start: { to: "atlas", topic: "Deploy", text: "Ship it.", key: "bot1" } };
+  const sent = await w.act("nora", first);
+  assert.equal(sent.status, 200, JSON.stringify(sent));
+  assert.deepEqual(await w.act("nora", first), sent);
+  assert.equal(w.lines(NORA_TO_ATLAS).length, 1);
+});
+
+// Which app sent, and whether it had a key, is what SUPA-490's repeat could not be settled without.
+test("a send's log line names the phone app and whether it had a send key, and nothing else from either", async (t) => {
+  const w = await actWorld();
+  const said = [];
+  const log = t.mock.method(console, "log", (line) => said.push(line));
+  const stamp = { "x-context-app": "ios/1.4.0+52/1a2b3c4d" };
+  const sent = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?", key: "secretkey1" } }, stamp);
+  await w.act("nora", { reply: { thread: sent.thread, text: "Any news?" } }, { "x-context-app": "android/1.4.0+7/embedded" });
+  // No header (the web), and one that is not a version: neither is written down.
+  await w.act("nora", { reply: { thread: sent.thread, text: "Once more" } });
+  await w.act("nora", { reply: { thread: sent.thread, text: "Again" } }, { "x-context-app": "ios/1.4.0+52/Budget words" });
+  // An act that sends no line has neither field.
+  await w.act("nora", { rename: { thread: sent.thread, topic: "Costs" } }, stamp);
+  log.mock.restore();
+  const lines = said.map((each) => JSON.parse(each)).filter((each) => each.event === "mail_act");
+  assert.deepEqual(lines.map(({ act, status, app, keyed }) => [act, status, app, keyed]), [
+    ["start", 200, "ios/1.4.0+52/1a2b3c4d", true],
+    ["reply", 200, "android/1.4.0+7/embedded", false],
+    ["reply", 200, null, false],
+    ["reply", 200, null, false],
+    ["rename", 200, undefined, undefined],
+  ]);
+  assert.doesNotMatch(JSON.stringify(lines), /secretkey1|Budget|news/);
 });

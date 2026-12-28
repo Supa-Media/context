@@ -21,7 +21,7 @@
  */
 
 const { cardOwner, findBotCard } = require("./botFolders.cjs");
-const { runSettings, runsOnCloudflare } = require("./botRunner.cjs");
+const { runSettings, runsOnCloudflare, runsOnComputer } = require("./botRunner.cjs");
 
 const RUNTIMES = Object.freeze(["loop", "webhook", "runner"]);
 /** Minutes between checks a card with no `checks_every:` is taken to keep. */
@@ -69,8 +69,9 @@ function cadenceWords(minutes) {
   return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`;
 }
 
-/** How it wakes, in a few words: "Context calls its webhook", "Checks its mail every 15 min". */
-function wakeWords(runtime, minutes) {
+/** How it wakes, in a few words: "Context calls its webhook", "Checks its mail every 15 min". `on` is a managed bot's `presenceOf(...).on`. */
+function wakeWords(runtime, minutes, on) {
+  if (on === "computer") return "Context starts it on a computer when mail arrives";
   if (runtime === "webhook") return "Context calls its webhook";
   if (runtime === "runner") return `The Context runner on its computer · checks every ${cadenceWords(minutes)}`;
   return `Checks its mail every ${cadenceWords(minutes)}`;
@@ -104,12 +105,17 @@ function backupOf(cards, card) {
 const RUN_GRACE_MINUTES = 30;
 
 /**
- * The batch window of a bot Context runs (`runs_on: cloudflare`, `botRunner.cjs`), or null for a bot that runs
- * itself. `managedBatch`, when a caller already read it from the card, wins.
+ * The batch window of a bot Context runs (`runs_on: cloudflare`, or `runs_on: computer` on a lent computer:
+ * `botRunner.cjs`), or null for a bot that runs itself. `managedBatch`, when a caller already read it from the card, wins.
  */
 function managedBatchOf(props, managedBatch) {
   if (typeof managedBatch === "number" && Number.isFinite(managedBatch)) return managedBatch;
-  return props && typeof props === "object" && runsOnCloudflare(props) ? runSettings(props).batchMinutes : null;
+  return props && typeof props === "object" && (runsOnCloudflare(props) || runsOnComputer(props)) ? runSettings(props).batchMinutes : null;
+}
+
+/** Where a bot Context runs is run: `computer` for a lent computer, else `cloudflare`. Only read for a managed bot. */
+function managedOn(props) {
+  return props && typeof props === "object" && runsOnComputer(props) ? "computer" : "cloudflare";
 }
 
 /** How long a Context managed bot's mail may wait unread before it reads offline, in ms. */
@@ -127,17 +133,21 @@ function managedOverdueMs(batchMinutes) {
  * A bot Context runs (`runs_on: cloudflare`) keeps no check-in cadence: the runner wakes it when mail arrives, so a
  * quiet hour is not absence (Dev, 2026-12-13: "it should just be that it didnt miss its schedule"). It is offline
  * only when mail has waited unread past its batch window plus a run (`unreadSince`, the oldest unread item's
- * arrival), and then says `overdueSince`; `managed: true` marks this answer.
+ * arrival), and then says `overdueSince`; `managed: true` marks this answer. A bot on a lent computer
+ * (`runs_on: computer`) is managed the same way and says so with `on: "computer"`: it is offline when its mail waited
+ * that long for a computer to take it.
  */
 function presenceOf({ props, checkedAt, now, minutes = checkMinutes(props), unreadSince = null, managedBatch = null }) {
   const lastAt = typeof checkedAt === "number" && Number.isFinite(checkedAt) ? checkedAt : null;
   if (isPaused(props)) return { state: "paused", missed: 0, lastAt };
   const batch = managedBatchOf(props, managedBatch);
   if (batch !== null) {
+    // Said only for a computer, so a Cloudflare bot's answer is the one it always was.
+    const on = managedOn(props) === "computer" ? { on: "computer" } : {};
     const since = typeof unreadSince === "number" && Number.isFinite(unreadSince) ? unreadSince : null;
-    if (since !== null && now - since > managedOverdueMs(batch)) return { state: "offline", missed: 1, lastAt, managed: true, overdueSince: since };
-    if (lastAt === null) return { state: "never", missed: 0, lastAt, managed: true };
-    return { state: "online", missed: 0, lastAt, managed: true };
+    if (since !== null && now - since > managedOverdueMs(batch)) return { state: "offline", missed: 1, lastAt, managed: true, ...on, overdueSince: since };
+    if (lastAt === null) return { state: "never", missed: 0, lastAt, managed: true, ...on };
+    return { state: "online", missed: 0, lastAt, managed: true, ...on };
   }
   if (lastAt === null) return { state: "never", missed: 0, lastAt };
   const missed = Math.max(0, Math.floor((now - lastAt) / (minutes * MINUTE)));
@@ -163,6 +173,7 @@ module.exports = {
   presenceOf,
   offlineAfterMs,
   managedBatchOf,
+  managedOn,
   managedOverdueMs,
   RUN_GRACE_MINUTES,
 };

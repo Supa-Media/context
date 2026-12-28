@@ -93,6 +93,9 @@ test("the preview fence renders as a diagram", async ({ page }) => {
  * against — it is there for `background:url(https://…)`, which needs no script
  * at all and is a read receipt on a note you did not ask for. Blocking script
  * is a side effect of `default-src 'none'`, not the reason for it.
+ *
+ * Since 2026-12-24 the markup is also cleared of script on its way in
+ * (`stillMarkup.ts`), so all three have to break before this goes red.
  */
 test("a script inside the fence does not run", async ({ page }) => {
   await expect(

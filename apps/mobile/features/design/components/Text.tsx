@@ -74,11 +74,6 @@ const variantsFor = (colors: Colors) => ({
     fontWeight: "500",
     color: colors.text,
   },
-  /** `.hero .sub` — the paragraph under the hero. Size is passed in (clamped). */
-  heroSub: {
-    fontFamily: fonts.body,
-    color: colors.text2,
-  },
   /** `.btn-white` label. */
   cta: {
     fontFamily: fonts.body,

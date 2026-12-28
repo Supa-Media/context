@@ -35,7 +35,16 @@ Worker on each deploy; all are optional.
 | `BOT_GITHUB_APP_SLUG`        | The App's name in its public address (`github.com/apps/<slug>`).                         |
 | `BOT_GITHUB_BOT_USER_ID`     | `gh api users/<slug>%5Bbot%5D --jq .id`, the App's bot user, for commit authorship.      |
 
+The workspace objects' own Worker decides whether a bot's run on a computer starts. `deploy-mcp.yml` gives it the last two and
+`BOT_GITHUB_ON`, which only says that the first three are set. It never gets the key.
+
 The first three turn tokens on; the last two make commits show as the App's bot (`<id>+<slug>[bot]@users.noreply.github.com`).
+
+`BOT_GITHUB_WORKSPACES` is not a secret: a variable in `apps/mcp/wrangler.toml` listing the workspaces the App is for,
+each as the SHA-256 of its id (`printf %s <workspace id> | shasum -a 256`), split on commas. The id is the `workspaceId`
+in the gateway's `bot_runner_gate` log lines. A workspace not listed gets no token, and with none listed nobody does.
+Add a workspace here before its bots need GitHub: until then a run whose environment lists repositories stops with
+"repository unavailable".
 
 ## Then apply the ruleset
 

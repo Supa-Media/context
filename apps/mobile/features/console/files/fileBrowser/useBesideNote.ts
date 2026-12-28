@@ -40,7 +40,7 @@ export function useBesideNote(deps: BesideDeps) {
 
   const openBeside = useCallback(
     (path: string): boolean => {
-      if (workspaceId === null || !path.endsWith(".md")) return false;
+      if (workspaceId === null || !opensAsDocument(path)) return false;
       if (selectedPathRef.current === path) return true;
       // Leaving whatever the editor holds is leaving a note: written first, and asked.
       autosave.flush();

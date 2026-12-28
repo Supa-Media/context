@@ -18,7 +18,7 @@ import { customEmojiNameFrom } from "@context/shared";
 import type { SlackmojiResult } from "../files/emoji/host";
 import { CustomEmojiContext, type CustomEmojiValue } from "./context";
 import { dataUrlFor } from "../files/imageBytes";
-import { AddEmojiDialog } from "./AddEmojiDialog";
+import { AddEmojiDialog } from "./AddEmojiDialogEntry";
 import { forgetCustomEmoji, loadCustomEmoji } from "./emojiCache";
 
 /** The server's own sentence for a failure, where there is one. */

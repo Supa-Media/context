@@ -1,31 +1,27 @@
 name: Browser CI
 
-# Required checks must report on every pull request, so scope work inside jobs.
-#
-# Per push, a real browser runs only the note editor's tests, and only when the
-# editor or what it is built from changed. Everything else the WebKit suite
-# covers (settings, panels, plugins, casts, phone screens, the offline shell)
-# runs once a day and on demand; per push those screens rely on their unit
-# tests (Dev2, 2026-10-07: "we don't need the browser to test settings panels
-# etc, only super critical things like the note editor").
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge"). There, a
+# real browser runs only the note editor's tests, and only when the editor or what
+# it is built from changed since `base`. Everything else the WebKit suite covers
+# (settings, panels, plugins, casts, phone screens, the offline shell) runs once a
+# day and on demand; those screens otherwise rely on their unit tests (Dev2,
+# 2026-10-07: "we don't need the browser to test settings panels etc, only super
+# critical things like the note editor").
 on:
-  pull_request:
-  # The merge queue's trial commit: every job reports, and ci-scope decides
-  # what runs from the merge group's own diff.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      base:
+        description: The last commit a full run passed on. Empty runs everything the scope covers.
+        type: string
+        default: ""
   schedule:
     - cron: "47 7 * * *"
   workflow_dispatch:
 
-# A newer push to a pull request supersedes the run for the older commit, so
-# that run is cancelled rather than holding runners (a free account gets 20
-# at once). Pushes to main are each kept: the group is the commit there.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.event.merge_group.head_ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# scripts/ci-change-scope.mjs diffs a push against this, not the push before it.
+env:
+  CI_SCOPE_BASE: ${{ inputs.base }}
 
 jobs:
   # ── NO WEBKIT IN CI OR IN AN AGENT SANDBOX, UNTIL NOW ─────────────────────
@@ -78,8 +74,8 @@ jobs:
         with:
           # Followed file by file through imports (scripts/import-reach.mjs):
           # the web editor, the native one in its WebView, and what they import.
-          # A schedule always runs; a push to main runs only when the merge
-          # touched the editor (push-diff), like a pull request.
+          # A schedule always runs; the full set on main runs only when a merge
+          # since the last green one touched the editor (push-diff).
           push-diff: "true"
           entries: |
             apps/mobile/features/console/files/LiveEditor.web.tsx
@@ -103,6 +99,11 @@ jobs:
             apps/mobile/e2e/webkit/drawingFonts.spec.ts
             apps/mobile/e2e/webkit/mermaid.spec.ts
             apps/mobile/e2e/webkit/htmlPreview.spec.ts
+            apps/mobile/e2e/webkit/mockFramePolicy.spec.ts
+            apps/mobile/e2e/webkit/stillPreview.spec.ts
+            scripts/web-frame-policy.mjs
+            infra/embed-sandbox/src/frame.js
+            infra/embed-sandbox/src/worker.js
             apps/mobile/e2e/webkit/cspCandidateRules.spec.ts
             apps/mobile/e2e/webkit/cspOpaqueSelf.spec.ts
             apps/mobile/e2e/webkit/cspDiagramFrame.spec.ts
@@ -191,6 +192,11 @@ jobs:
         # `:warm` is the same export without `--clear`, so the cache above is
         # used; a laptop's `pnpm build:e2e-web` still starts clean.
         run: pnpm build:e2e-web:warm
+
+      # The shipped page's own rule, so every spec below runs under it (scripts/web-frame-policy.mjs).
+      - name: Name what the page may frame
+        if: steps.scope.outputs.affected == 'true'
+        run: node scripts/web-frame-policy.mjs apps/mobile/web-build
 
       # `pluginBundles.spec.ts` runs a real community-plugin release through the
       # real shim, which is the only check that has ever caught a plugin failing
@@ -304,7 +310,13 @@ jobs:
           pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=webkit --reporter=list
           e2e/webkit/editor.spec.ts e2e/webkit/editorFormatting.spec.ts e2e/webkit/callouts.spec.ts
           e2e/webkit/tables.spec.ts e2e/webkit/comments.spec.ts e2e/webkit/pasting.spec.ts
-          e2e/webkit/sidebarFolderNavigation.spec.ts
+          e2e/webkit/sidebarFolderNavigation.spec.ts e2e/webkit/mockFramePolicy.spec.ts
+      # In Chromium, which loads more ahead of time than WebKit does; the spec's control fails if it does not.
+      - name: A still preview contacts nobody
+        working-directory: apps/mobile
+        env:
+          CI: "true"
+        run: pnpm exec playwright test --config e2e/webkit/playwright.config.ts --project=chromium --reporter=list --output e2e/webkit/test-results-still e2e/webkit/stillPreview.spec.ts
       - name: Keep editor failure evidence
         if: failure()
         uses: actions/upload-artifact@v4

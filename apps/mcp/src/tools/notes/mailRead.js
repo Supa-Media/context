@@ -22,6 +22,7 @@ import { attachedLine } from "../../notes/noteFiles.js";
 import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
+import { effectiveVisibility } from "../../privacy/engine.js";
 import { mailboxFor, members } from "./mail.js";
 import { byThread, describeThreaded } from "./mailThread.js";
 
@@ -136,8 +137,20 @@ async function readThreads(store, scope, rules, overrides, args) {
   return fromNote(store, parsed.fields.path, parseMail(parsed.body).events, args);
 }
 
-/** `read_note`'s `mail` argument: the note's mail instead of its text. */
+/**
+ * `read_note`'s `mail` argument: the note's mail instead of its text. Every answer says who can open the note, right
+ * under its path, as a read of the text does: Tex answers colleagues only from what the whole workspace can read, and
+ * takes a read that does not say so as private (`checkInAsks.js` in Tex, SUPA-367).
+ */
 export async function toolReadMail(store, scope, rules, overrides, args) {
+  const answer = await readMail(store, scope, rules, overrides, args);
+  if (answer.isError) return answer;
+  const [text, ...rest] = answer.content;
+  const said = text.text.replace(/^path: (.+)$/m, (line, path) => `${line}\nvisibility: ${effectiveVisibility(path, rules, overrides)}`);
+  return { ...answer, content: [{ ...text, text: said }, ...rest] };
+}
+
+async function readMail(store, scope, rules, overrides, args) {
   if (args.mail === "true") args = { ...args, mail: true };
   if (args.mail !== true && args.mail !== "all" && args.mail !== "new") {
     if (args.mail === "threads" || (typeof args.mail === "string" && THREAD_ID.test(args.mail))) return await readThreads(store, scope, rules, overrides, args);

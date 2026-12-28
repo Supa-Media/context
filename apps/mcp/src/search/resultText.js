@@ -7,6 +7,7 @@
  * a hit with its markers and a reply is never quoted as if the note said it.
  */
 
+import { isCodeResult } from "../privacy/strangerNotes.js";
 import comments from "../../../../packages/shared/src/comments.cjs";
 import { termsOf } from "./text.js";
 
@@ -30,3 +31,6 @@ export function snippetLinesFor(text, matchedTerms) {
   }
   return lines;
 }
+
+/** One note as a search shows it, marked when its words are a stranger's saved code (`privacy/strangerNotes.js`). */
+export const shownNote = (path, text, terms) => ({ key: path, title: noteTitle(path, text), snippets: snippetLinesFor(text, terms), ...(isCodeResult(path, text) ? { untrusted: true } : {}) });

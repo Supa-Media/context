@@ -101,6 +101,7 @@ const UNTRUSTED_FRONTMATTER = /^trust:\s*"?untrusted"?\s*$/m;
  * A write's answer is the gateway's own words, so it marks nothing, unless the
  * tool is one of `UNTRUSTED_READS`: a connected app answers a change with what
  * the app says, written by its users.
+ * `result.untrusted` is a search's own word that a note it shows holds a stranger's words (`strangerNotes.js`).
  */
 export function recordRead(ledger, { name, args, result, writing = false }) {
   if (!ledger || !result || result.isError === true) return;
@@ -109,7 +110,7 @@ export function recordRead(ledger, { name, args, result, writing = false }) {
     if (UNTRUSTED_LISTINGS.has(name)) ledger.untrusted = ledger.outside = true;
     return;
   }
-  if (UNTRUSTED_READS.has(name) || readsCapturedContent(name, args) || readsSheetRows(name, args) || carriesUntrustedFrontmatter(result)) {
+  if (UNTRUSTED_READS.has(name) || readsCapturedContent(name, args) || readsSheetRows(name, args) || result.untrusted === true || carriesUntrustedFrontmatter(result)) {
     ledger.untrusted = ledger.outside = true;
   }
 }

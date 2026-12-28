@@ -37,7 +37,7 @@ function folderWords(folder: string): string {
 export interface PhoneBackTarget {
   /** The folder to open, or `null` for one of the two top pages. */
   folder: string | null;
-  /** What the button says: the page's name, "Notes" or "Folders". */
+  /** What the button says: the page's name, "Home" or "Folders". */
   label: string;
   /** Which top page, when `folder` is `null`. */
   view?: HomeView;
@@ -46,9 +46,11 @@ export interface PhoneBackTarget {
 /**
  * The phone's first page. It was called Inbox (2026-10-17) until it listed
  * hand-written notes from every folder; Dev2 (2026-10-18): *"the header being
- * inbox is a little weird when it's not actually the inbox folder"*.
+ * inbox is a little weird when it's not actually the inbox folder"*. It was
+ * Notes until the phone's tabs became Home, Mail, Work and Profile (Dev,
+ * 2026-12-27); older comments still call the page Notes.
  */
-export const HOME_LABEL = "Notes";
+export const HOME_LABEL = "Home";
 export const FOLDERS_LABEL = "Folders";
 export const VISITOR_HOME_LABEL = "Home";
 
@@ -128,17 +130,18 @@ export function slideDirection(from: string, to: string): SlideDirection {
  * Go to one of the levels: a folder by selecting it, or one of the two top
  * pages by saying which and closing whatever is open. The one place both
  * callers of `PhoneBack` go through, so a ‹ and a swipe cannot disagree.
+ *
+ * `false` when the page would not be left: a draft that cannot be saved.
  */
 export function goToLevel(
   target: PhoneBackTarget,
-  files: { select: (path: string) => unknown; deselect: () => unknown },
-): void {
+  files: { select: (path: string) => boolean; deselect: () => boolean },
+): boolean {
   const key = target.folder ?? (target.view === "folders" ? FOLDERS_PAGE : "");
   if (key !== previousPage()) leavePage(key === "");
   if (target.folder !== null) {
-    void files.select(target.folder);
-    return;
+    return files.select(target.folder);
   }
   setHomeView(target.view ?? "inbox");
-  void files.deselect();
+  return files.deselect();
 }

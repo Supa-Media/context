@@ -3,6 +3,7 @@ import { RowButton, SettingsRow } from "../console/settings/rows/SettingsRow";
 import { FormError } from "../design/components/Input";
 import { ViewSwitch } from "../design/components/ViewSwitch";
 import { useCopy } from "../design/useCopy";
+import { CopiedTick } from "../design/components/CopiedTick";
 import { FlowButton, FlowGroup, FlowNote, FlowPage } from "../flow/Flow";
 import {
   ENVS,
@@ -143,8 +144,8 @@ function ValueRow({ label, env, value, set, testID }: { label: string; env?: Env
 }
 
 function CopyValue({ value, name, testID }: { value: string; name: string; testID: string }) {
-  const { label, copy } = useCopy(value);
-  return <RowButton label={label} accessibilityLabel={`Copy ${name}`} onPress={copy} testID={testID} />;
+  const { label, copied, copy } = useCopy(value);
+  return <RowButton label={label} leading={<CopiedTick on={copied} />} accessibilityLabel={`Copy ${name}`} onPress={copy} testID={testID} />;
 }
 
 function DotenvCopy({
@@ -160,11 +161,12 @@ function DotenvCopy({
 }) {
   const count = dotenvCount(fields, env);
   const idle = perEnv ? `Copy ${env} as .env` : "Copy as .env";
-  const { label, copy } = useCopy(buildDotenv(name, fields, env), idle);
+  const { label, copied, copy } = useCopy(buildDotenv(name, fields, env), idle);
   return (
     <FlowButton
       kind="primary"
       label={label}
+      leading={<CopiedTick on={copied} primary />}
       disabled={count === 0}
       onPress={copy}
       accessibilityLabel={

@@ -42,6 +42,7 @@ function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0
     if (rulesKept) catchUpPush(store, null, readAt, now);
     return kept;
   }
+  store.access.apart.pushedSet(set.rows, readAt);
   // Compared at the paths it was sent with: where a row stands here now is this object's doing, not a difference.
   const parity = store.access.check(set, rulesByAudience ?? {}, now, { asSent: true });
   store.access.recordParity(parity, now);
@@ -52,23 +53,35 @@ function applyAccess(store, set, rulesByAudience, { now = Date.now(), readAt = 0
   return { ...kept, parity, ...(asks ? { asks } : {}) };
 }
 
+/** Keeps the rows a push's call names and removes those it says are gone. `before`: where they were here, for `accessOfPush`. */
+export function keepPushRows(store, fields) {
+  const named = Array.isArray(fields.rows) ? fields.rows : [];
+  const gone = Array.isArray(fields.removed) ? fields.removed : [];
+  const before = store.access?.apart.before(named.map((row) => row?.id)) ?? null;
+  const kept = named.length > 0 ? store.rows.put(named).kept : 0;
+  const removed = gone.length > 0 ? store.rows.remove(gone, fields.at).removed : 0;
+  if (removed > 0) store.access?.apart.removed(gone);
+  return { kept, removed, before };
+}
+
 /**
  * What a push's call (`ws.apply`) says of access, or null: the set its rules were rendered from, kept and checked
  * against the rules now held (this call's, or its first call's), or, where it carries rules and no set (a push in
  * several calls sends its set with the last), those rules caught up alone. `rules` is what keeping its rules answered.
- * Then the originals of converted pages follow what it did to their notes (`pageCopies.js`); `asks` where a flush is
- * owed. Inside the transaction.
+ * `before`: what `keepPushRows` said. Then the originals of converted pages follow what it did to their notes
+ * (`pageCopies.js`); `asks` where a flush is owed. Inside the transaction.
  */
-export function accessOfPush(store, fields, rules) {
-  const access = keepAccess(store, fields, rules);
+export function accessOfPush(store, fields, rules, before = null) {
+  const access = keepAccess(store, fields, rules, before);
   // Rules ahead of their set, or a set this object refused, say nothing yet of who an original should follow.
   const rulesKept = Object.values(rules).some((rule) => rule.kept);
   if (!store.pageCopies || (access === null ? rulesKept : access.kept !== true)) return access;
   return settleStore(store, Date.now()).changes.length === 0 ? access : { ...access, asks: true };
 }
 
-function keepAccess(store, fields, rules) {
+function keepAccess(store, fields, rules, before = null) {
   const readAt = Number(fields.at) || 0;
+  if (before !== null) store.access.apart.pushed(fields.rows ?? [], readAt, before);
   const rulesKept = Object.values(rules).some((rule) => rule.kept);
   if (fields.access === undefined) {
     if (rulesKept && store.access) catchUpPush(store, null, readAt, Date.now());

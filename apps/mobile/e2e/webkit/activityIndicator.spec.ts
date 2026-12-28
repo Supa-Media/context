@@ -17,10 +17,10 @@ import { expect, test } from "@playwright/test";
  *     `activity` reached the column through the same slot the console uses;
  *  2. pressing it puts the list over the tree, with the sentence a person
  *     reads rather than a log line;
- *  3. the dot on *another* context's mark is drawn, and costs the row no
- *     width — the half of this feature the meeting asked for by name, and one
- *     the console layout supplies through a slot the board did not fill until
- *     this spec needed it;
+ *  3. *another* context that has moved has its name in bold, and the closed
+ *     account button says so to a screen reader — the half of this feature the
+ *     meeting asked for by name. It was a dot until the approved account menu
+ *     (#678, 2026-12-10; UI guide section 4) took every dot off it;
  *  4. the list sits over the column and not across the note, which is a
  *     geometry claim jsdom cannot make at all — `getBoundingClientRect` is
  *     zeroes there, and a popover anchored to the wrong edge is precisely the
@@ -100,14 +100,15 @@ test("closing it catches up, and the line goes back to the note count", async ({
   ).toBeVisible();
 });
 
-test("another context that has moved carries a dot, and pays no width for it", async ({
+test("another context that has moved has its name in bold, and pays no height for it", async ({
   page,
 }) => {
   // `town-choir` is the fixture's shared context, and the one the meeting
   // was actually about: you work in your own all day and cannot see that the
   // shared one moved. The account button says so with its card closed.
-  await expect(page.getByTestId("account-switcher-activity")).toBeVisible();
-  await page.getByTestId("account-switcher").click();
+  const button = page.getByTestId("account-switcher");
+  await expect(button).toHaveAttribute("aria-label", /, another workspace has changed/);
+  await button.click();
 
   const marked = page.getByTestId("switcher-context-town-choir");
   const quiet = page.getByTestId("switcher-context-kim");
@@ -118,8 +119,14 @@ test("another context that has moved carries a dot, and pays no width for it", a
   await expect(marked).toHaveAttribute("aria-label", "@town-choir, which has changed");
   await expect(quiet).toHaveAttribute("aria-label", "@kim");
 
-  // The dot is absolutely positioned over the mark, so a marked row must be
-  // exactly the size of an unmarked one.
+  // Bold is what a sighted person gets, and only the one that moved has it.
+  const weight = (row: typeof marked, name: string) =>
+    row.getByText(name, { exact: true }).evaluate((node) => getComputedStyle(node).fontWeight);
+  expect(await weight(marked, "@town-choir")).toBe("600");
+  expect(await weight(quiet, "@kim")).toBe("400");
+
+  // Bold words are no taller, so a marked row must be exactly the size of an
+  // unmarked one.
   const a = await marked.boundingBox();
   const b = await quiet.boundingBox();
   if (a === null || b === null) throw new Error("nothing drawn");

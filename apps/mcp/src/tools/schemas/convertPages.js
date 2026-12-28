@@ -5,7 +5,7 @@ export function convertPagesToolDefinitions() {
       name: "convert_pages",
       title: "Turn pages into notes",
       description:
-        "Turn this workspace's pages (`<name>.page.md`) into plain notes (`<name>.md`, or `<name>-2.md` if that is taken). Each page's text is " +
+        "Turn this workspace's pages (`.page.md`) into plain notes. A note is named `<name>.md`, or `<name>-2.md` if that is taken. Each page's text is " +
         "first copied as it is to `archive/pages/<same path>`, never wider than the page; the note keeps the page's history, comments and access; and an " +
         "old link opens the note for whoever may read it. dry_run is true by default and writes nothing: pass dry_run: false to convert. A run stops " +
         "at limit pages and names how many are left: call it again to go on; running it twice changes nothing more. undo: true puts converted pages " +

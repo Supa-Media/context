@@ -1,24 +1,26 @@
 #!/usr/bin/env node
 
 /**
- * Keep expensive pull-request jobs aligned with the workspace packages they
- * actually execute.
+ * Keep what each suite is said to depend on aligned with what it reads.
  *
- * The workflow triggers stay broad so required checks always report. The
- * expensive steps are gated inside each job instead. This checker prevents
- * those gates from drifting when a workspace dependency is added, and refuses
- * the broad `packages/**` shortcut that makes unrelated package changes pay for
- * a browser run.
+ * `pnpm check`, the one check on a pull request, asks jest and vitest for the
+ * tests a change reaches only when the change falls under that suite's list in
+ * .github/change-filters.yml, and some jobs of the full set scope themselves the
+ * same way when run by hand. This checker prevents those lists from drifting
+ * when a workspace dependency is added.
  */
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { assertUnitSlices, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
+import { assertUnitSlices, fullCheckSuites, jobBlock, stepBlocks } from "./lib/workflow-jobs.mjs";
 import { convexGatewayReads } from "./convex-gateway-reads.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INFRA_PATHS = [".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "patches/**"];
+
+/** What each big suite depends on; `pnpm check` reads it to pick the tests a change reaches. */
+export const CHANGE_FILTERS = ".github/change-filters.yml";
 
 /** Where the editor bundle records the sources it was built from. */
 const BUNDLE = "apps/mobile/features/console/files/webview/bundle.generated.ts";
@@ -83,47 +85,21 @@ export function workspacePaths(rootNames, root = ROOT) {
   return paths;
 }
 
-/** One named list from ci.yml's `change-filters: |` block. */
+/** One named list from .github/change-filters.yml. */
 export function changeFilter(yaml, name) {
-  const block = /\n {6}change-filters: \|\n((?: {8}.*\n)+)/.exec(yaml);
-  if (!block) throw new Error("ci.yml passes no change-filters");
   const paths = new Set();
   let current = null;
-  for (const line of block[1].split("\n")) {
-    const key = /^ {8}([a-z0-9-]+):$/.exec(line);
-    if (key) { current = key[1]; continue; }
-    const item = /^ {10}- '([^']+)'$/.exec(line);
-    if (item && current === name) paths.add(item[1]);
+  for (const line of yaml.split("\n")) {
+    if (line.trim() === "" || line.trim().startsWith("#")) continue;
+    const key = /^([a-z0-9-]+):$/.exec(line);
+    const item = /^ {2}- '([^']+)'$/.exec(line);
+    // A line this reader skipped would be a path nobody watches.
+    if (!key && !item) throw new Error(`${CHANGE_FILTERS} has a line this reader does not understand: ${line}`);
+    if (key) current = key[1];
+    else if (current === name) paths.add(item[1]);
   }
-  if (paths.size === 0) throw new Error(`ci.yml's change-filters has no ${name} list`);
+  if (paths.size === 0) throw new Error(`${CHANGE_FILTERS} has no ${name} list`);
   return paths;
-}
-
-export function filterPaths(yaml, job, filter) {
-  const block = jobBlock(yaml, job);
-  const filtersAt = block.indexOf("filters: |");
-  if (filtersAt === -1) throw new Error(`${job} has no in-job path filter`);
-  const afterFilters = block.slice(filtersAt);
-  const list = afterFilters.match(new RegExp(`^            ${filter}:\\n((?:              - [^\\n]+\\n?)+)`, "m"));
-  if (list) {
-    return new Set(
-      list[1]
-      .trim()
-      .split("\n")
-      .map((line) => line.replace(/^\s*-\s*/, "").replace(/^['\"]|['\"]$/g, "")),
-    );
-  }
-  const inline = afterFilters.match(new RegExp(`^            ${filter}: (\\[[^\\n]+\\])$`, "m"));
-  if (inline) return new Set(JSON.parse(inline[1]));
-  throw new Error(`${job} has no ${filter} path set`);
-}
-
-export function assertPaths(actual, required, label) {
-  if (actual.has("packages/**")) {
-    throw new Error(`${label} uses packages/** and therefore runs for unrelated package changes`);
-  }
-  const missing = [...required].filter((path) => !actual.has(path));
-  if (missing.length > 0) throw new Error(`${label} is missing: ${missing.join(", ")}`);
 }
 
 /**
@@ -252,10 +228,8 @@ export function assertBundleArtifactWatched(root = ROOT, bundle = BUNDLE) {
  * The recurring shape: what a guard checks and where a guard runs are written
  * down in two places, and only one of them is enforced. This is the other one.
  *
- * A job with no `ci-scope` step in a workflow that triggers on `pull_request`
- * watches the whole tree: `check-workflow-triggers.mjs` already refuses a
- * `paths:` or `paths-ignore:` filter on `pull_request`, so there is no second
- * way to narrow one.
+ * A job with no `ci-scope` step watches the whole tree. fast-guards.yml has none,
+ * and `pnpm check` runs its steps on every pull request.
  */
 export function guardRoots(script, root = ROOT) {
   const source = readFileSync(join(root, script), "utf8");
@@ -270,13 +244,14 @@ export function guardRoots(script, root = ROOT) {
   return roots;
 }
 
-/** Which workflow jobs run `script` against the tree, and what each watches. */
+/** Which jobs of the full set run `script` against the tree, and what each watches. */
 export function guardHosts(script, root = ROOT) {
   const dir = join(root, ".github/workflows");
+  const suites = fullCheckSuites(readFileSync(join(dir, "full-checks.yml"), "utf8"));
   const hosts = [];
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml")).sort()) {
     const yaml = readFileSync(join(dir, file), "utf8");
-    if (!/^on:\n(?:  .*\n)*?  pull_request:/m.test(yaml)) continue;
+    if (!suites.includes(file)) continue;
     const jobsAt = yaml.search(/^jobs:$/m);
     if (jobsAt === -1) continue;
     for (const [, job] of yaml.slice(jobsAt).matchAll(/^  ([A-Za-z0-9_-]+):$/gm)) {
@@ -319,7 +294,7 @@ export function rootDeclaringGuards(root = ROOT) {
 }
 
 export function assertRootsCovered(roots, hosts, script) {
-  if (hosts.length === 0) throw new Error(`no pull-request job runs ${script}`);
+  if (hosts.length === 0) throw new Error(`no job of the full checks runs ${script}`);
   if (hosts.some((host) => host.watched === null)) return;
   const watched = new Set(hosts.flatMap((host) => [...host.watched]));
   const unwatched = roots.filter(
@@ -335,19 +310,6 @@ export function assertRootsCovered(roots, hosts, script) {
 
 export function assertGuardRootsWatched(script, root = ROOT) {
   assertRootsCovered(guardRoots(script, root), guardHosts(script, root), script);
-}
-
-export function assertExpensiveStepsAreGated(yaml, job, output) {
-  const steps = stepBlocks(jobBlock(yaml, job));
-  const detector = steps.findIndex((step) => step.includes("id: changes"));
-  if (detector === -1) throw new Error(`${job} has no change detector`);
-  const condition = `steps.changes.outputs.${output} == 'true'`;
-  for (const step of steps.slice(detector + 1)) {
-    if (!step.includes(condition)) {
-      const name = step.match(/name:\s*([^\n]+)/)?.[1] ?? step.match(/uses:\s*([^\n]+)/)?.[1] ?? "unnamed step";
-      throw new Error(`${job}: ${name} is not gated by ${output}`);
-    }
-  }
 }
 
 export function assertScopedJob(yaml, job, workflow, packages) {
@@ -412,8 +374,16 @@ export function assertMultiScopedJob(yaml, job, workflow, suites) {
   }
 }
 
-function requiredPaths(rootNames, workflow, root = ROOT) {
-  return new Set([...workspacePaths(rootNames, root), ...INFRA_PATHS, workflow]);
+/** Every path in `required` falls under some pattern of the named change filter. */
+export function assertFilterCovers(filter, required, name, hint = "") {
+  for (const path of required) {
+    // A file under the watched path, so `packages/**` covers
+    // `packages/collaboration/**`.
+    const sample = path.endsWith("/**") ? `${path.slice(0, -3)}/sample.ts` : path;
+    if (![...filter].some((pattern) => matches(sample, pattern))) {
+      throw new Error(`${CHANGE_FILTERS}'s ${name} list does not watch ${path}${hint}`);
+    }
+  }
 }
 
 export function check(root = ROOT) {
@@ -424,15 +394,19 @@ export function check(root = ROOT) {
   const browser = readFileSync(browserPath, "utf8");
   const collaboration = readFileSync(collaborationPath, "utf8");
 
-  const nativeMobile = requiredPaths(["@context/mobile"], ".github/workflows/ci.yml", root);
-  assertPaths(filterPaths(ci, "native-bundle", "mobile"), nativeMobile, "native-bundle");
+  const filters = readFileSync(join(root, CHANGE_FILTERS), "utf8");
+  assertFilterCovers(changeFilter(filters, "mobile"), [...workspacePaths(["@context/mobile"], root), ...INFRA_PATHS], "mobile");
+  // The full set is never narrowed by a push's own diff: one run covers a group of merges.
+  for (const name of ["mobile", "convex"]) {
+    if (!ci.includes(`\n        ${name}: ['**']\n`)) throw new Error(`ci.yml narrows its ${name} suite, so a group of merges could skip it`);
+  }
 
   // Per push the browser runs only the note editor's tests, scoped by what the
   // editor imports; the rest of the suite is daily (Dev2, 2026-10-07). The
   // editor job must run exactly the specs the scope watches, or an editor
   // test could change without running, or run without its file being watched.
   const browserTrigger = browser.slice(browser.indexOf("\non:"), browser.indexOf("\njobs:"));
-  for (const event of ["pull_request", "push", "schedule", "workflow_dispatch"]) {
+  for (const event of ["workflow_call", "schedule", "workflow_dispatch"]) {
     if (!browserTrigger.includes(`\n  ${event}:`)) throw new Error(`browser.yml no longer runs on ${event}`);
   }
   const scopeStep = jobBlock(browser, "webkit_build");
@@ -477,34 +451,18 @@ export function check(root = ROOT) {
     throw new Error("WebKit summary does not retain one merged report");
   }
 
-  // The control-plane suite runs once, in `ci / Test Convex Backend`; Gateway
-  // Contracts keeps only its detector. So ci.yml's convex filter must watch
-  // everything that suite reads from outside apps/convex, or a gateway-only
-  // pull request skips the very checks Gateway Contracts was written for.
-  // Of the gateway, that is the files Convex reaches (2026-10-20: all of
-  // apps/mcp ran four minutes of this suite on every texting-assistant fix);
-  // the tests that read the gateway whole run in Gateway Contracts.
-  const convexFilter = changeFilter(ci, "convex");
-  const typecheckScope = scopePaths(ci, "convex-deploy-typecheck");
+  // The control-plane suite is the one place the gateway's effect on Convex is
+  // tested, so the convex list must watch everything that suite reads from
+  // outside apps/convex, or a gateway-only pull request asks it nothing.
+  // Of the gateway, that is the files Convex reaches (2026-10-20); the tests
+  // that read the gateway whole run in Gateway Contracts.
   const { files: gatewayReads } = convexGatewayReads(root);
-  for (const path of [
-    ...workspacePaths(["@context/convex"], root),
-    ...gatewayReads,
-    ".github/workflows/deploy-convex.yml",
-    ...INFRA_PATHS,
-  ]) {
-    // A file under the watched path, so `packages/**` covers
-    // `packages/collaboration/**`.
-    const sample = path.endsWith("/**") ? `${path.slice(0, -3)}/sample.ts` : path;
-    if (![...convexFilter].some((pattern) => matches(sample, pattern))) {
-      throw new Error(`ci.yml's convex filter does not watch ${path} (node scripts/convex-gateway-reads.mjs --filter prints the gateway list)`);
-    }
-  }
-  for (const path of gatewayReads) {
-    if (![...typecheckScope].some((pattern) => matches(path, pattern))) {
-      throw new Error(`convex-deploy-typecheck does not watch ${path}, which Convex reaches`);
-    }
-  }
+  assertFilterCovers(
+    changeFilter(filters, "convex"),
+    [...workspacePaths(["@context/convex"], root), ...gatewayReads, ".github/workflows/deploy-convex.yml", ...INFRA_PATHS],
+    "convex",
+    " (node scripts/convex-gateway-reads.mjs --filter prints the gateway list)",
+  );
   const contracts = readFileSync(join(root, ".github/workflows/gateway-contracts.yml"), "utf8");
   if (!contracts.includes("node scripts/convex-gateway-reads.mjs --scanner-tests")) {
     throw new Error("Gateway Contracts no longer runs the Convex tests that read the whole gateway");
@@ -535,7 +493,6 @@ export function check(root = ROOT) {
 
   const scoped = [
     [".github/workflows/editor-bundle.yml", "editor-bundle", []],
-    [".github/workflows/ci.yml", "convex-deploy-typecheck", ["@context/convex"]],
     [".github/workflows/gateway-contracts.yml", "contracts", ["@context/mcp", "@context/convex"]],
     [".github/workflows/mcp.yml", "test", ["@context/mcp"]],
     [".github/workflows/mcp.yml", "unit", ["@context/mcp"]],
@@ -586,23 +543,16 @@ export function selfTest() {
   const mcp = readFileSync(join(ROOT, ".github/workflows/mcp.yml"), "utf8");
   expectFailure("a unit slice dropped from the matrix", () => assertUnitSlices(mcp.replace("shard: [1, 2, 3]", "shard: [1, 2]")), "does not run slice");
   expectFailure("a unit slice numbered wrong", () => assertUnitSlices(mcp.replace("shard: [1, 2, 3]", "shard: [1, 2, 4]")), "not 1 to 3");
-  expectFailure("the units check stops waiting", () => assertUnitSlices(mcp.replace("    needs: unit\n", "")), "is not the one");
   expectFailure(
-    "broad package scope",
-    () => assertPaths(new Set(["apps/mobile/**", "packages/**"]), new Set(["apps/mobile/**"]), "test"),
-    "unrelated package changes",
-  );
-  expectFailure(
-    "missing dependency",
-    () => assertPaths(new Set(["apps/mobile/**"]), new Set(["apps/mobile/**", "packages/shared/**"]), "test"),
+    "a change filter missing a dependency",
+    () => assertFilterCovers(new Set(["apps/mobile/**"]), ["apps/mobile/**", "packages/shared/**"], "mobile"),
     "packages/shared/**",
   );
-  const unguarded = `  browser:\n    steps:\n      - uses: actions/checkout@v5\n      - uses: dorny/paths-filter@v3\n        id: changes\n        with:\n          filters: |\n            browser:\n              - "apps/mobile/**"\n      - name: Expensive\n        run: do-work\n`;
-  expectFailure(
-    "unguarded expensive step",
-    () => assertExpensiveStepsAreGated(unguarded, "browser", "browser"),
-    "Expensive",
-  );
+  assertFilterCovers(new Set(["packages/**"]), ["packages/shared/**"], "mobile");
+  const filters = "# why\nmobile:\n  # note\n  - 'apps/mobile/**'\nconvex:\n  - 'apps/convex/**'\n";
+  if ([...changeFilter(filters, "mobile")].join() !== "apps/mobile/**") throw new Error("a change filter was misread");
+  expectFailure("a change filter that is gone", () => changeFilter(filters, "gateway"), "no gateway list");
+  expectFailure("a change filter line nobody reads", () => changeFilter("mobile:\n    - apps/x\n", "mobile"), "does not understand");
   const unscoped = `  test:\n    steps:\n      - uses: actions/checkout@v5\n      - uses: ./.github/actions/ci-scope\n        id: scope\n        with:\n          packages: "@context/router"\n          paths: ".github/workflows/router.yml"\n      - name: Expensive\n        run: do-work\n`;
   expectFailure(
     "unguarded shared scope",
@@ -638,9 +588,9 @@ export function selfTest() {
     "infra/router/src",
   );
   expectFailure(
-    "a guard no pull-request job runs",
+    "a guard no job of the full checks runs",
     () => assertRootsCovered(["apps/mcp/src"], [], "scripts/g.mjs"),
-    "no pull-request job runs",
+    "no job of the full checks runs",
   );
   try {
     assertRootsCovered(

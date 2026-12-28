@@ -76,7 +76,7 @@ export function TexApprovalCard({
     <View style={styles.footer}>
       {waiting && approval.kind === "vault_pay" ? (
         <Text variant="foot" style={styles.muted} testID={`tex-approval-pay-${approval.id}`}>
-          Allowing fills the card once, on this site only, in the next 10 minutes. Tex tells you the total before it pays.
+          This allows one purchase on this site, at this total, in the next 30 minutes. The card may be filled up to 3 times if the page needs it.
         </Text>
       ) : null}
       {approval.audience !== null ? (

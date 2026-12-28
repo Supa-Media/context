@@ -3,6 +3,7 @@ import type { FileBrowser } from "./browser";
 import type { NoteLinkOpen } from "./noteLinks";
 import { emptyTabs, tabsReducer, tabsToClose, type TabsState } from "./tabs";
 import { findEntry } from "./tree";
+import { stopWaitingForMail } from "../mailPage/openWhenHere";
 
 /**
  * The tab strip, wired to the file browser.
@@ -236,6 +237,8 @@ export function useTabs(
    */
   const activate = useCallback(
     (path: string) => {
+      // The tab already open changes nothing that would end a wait for Mail, and it is the later choice.
+      stopWaitingForMail();
       if (files.select(path)) dispatch({ type: "activated", path });
     },
     [files],

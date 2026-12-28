@@ -7,10 +7,8 @@ export type SeatMailSent = { path: string } | { error: string };
 
 /**
  * What the office knows about a bot that the Bots page does not: its seats. The office's side panel
- * (`orgPage/OrgSidePanel.tsx`) hands it down, so the bot panel gets, as Dev2's approved mock draws it, a Seats tab with
- * the seats and assistant powers editor, and mail to the bot's seat before mail to the bot (Dev2, 2026-12-16: "send
- * mail either a bots position or directly to the bot, but position first"). The Bots page hands nothing: no Seats tab,
- * and mail goes to the bot.
+ * (`orgPage/OrgSidePanel.tsx`) hands it down, so the bot panel gets the seats and assistant powers editor and mail to
+ * the bot's position (Dev2, 2026-12-16: "position first"). The Bots page hands nothing.
  */
 export type BotPanelOrg = {
   seats: ReactNode;

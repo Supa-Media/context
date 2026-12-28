@@ -8,7 +8,7 @@ import { activePage } from "./Active.web";
 import { costsPage } from "./Costs.web";
 import { credentialsPage } from "./Credentials.web";
 import { flagsPage } from "./Flags.web";
-import { growthPage } from "./Growth.web";
+import { growthPage } from "./GrowthPage.web";
 import { homePage } from "./Home.web";
 import { linesPage } from "./Lines.web";
 import { peoplePage } from "./People.web";

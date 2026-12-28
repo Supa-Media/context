@@ -2,10 +2,11 @@
 
 export declare const COMPUTER_TOOL: "tex_computers";
 export declare const MACHINE_TOOL: "tex_machines";
-export declare const MACHINE_THUMB_TOOL: "tex_machine_thumb";
 export declare const TEX_MACHINE_TOOLS: ReadonlySet<string>;
 export declare const TEX_FACTS: "_tex";
 export declare const COMPUTER_DOES: readonly string[];
+export declare const COMPUTER_WHEN: readonly string[];
+export declare const COMPUTER_BOTS: readonly string[];
 export declare const SETUP_SYSTEMS: readonly string[];
 export declare const CODING_TOOLS: Readonly<Record<string, string>>;
 export declare const CHAT_KEY: RegExp;

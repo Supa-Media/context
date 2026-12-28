@@ -1,8 +1,11 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { useColors, useThemedStyles, type Colors } from "../theme";
+import { motion } from "../tokens/motion";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons/names";
+import { useSharedReducedMotion } from "./Reveal";
+import { DrawOn } from "./sketch/DrawOn";
 import { Text, type TextVariant } from "./Text";
 
 /**
@@ -43,11 +46,82 @@ export function statusColor(tone: StatusTone, colors: Colors): string {
   return tone === "blocked" ? colors.crit : colors.accent;
 }
 
-/** The icon alone, for a status whose words are drawn by something else (a note's chips). */
-export function StatusIcon({ tone, size = 16 }: { tone: StatusTone; size?: number }) {
+/** One tone's icon, drawn on when it has just replaced another's. */
+export function StatusMark({ tone, size, drawsOn }: { tone: StatusTone; size: number; drawsOn: boolean }) {
   const colors = useColors();
   const name = ICON[tone];
-  return name === null ? null : <Icon name={name} size={size} color={statusColor(tone, colors)} />;
+  if (name === null) return null;
+  const icon = <Icon name={name} size={size} color={statusColor(tone, colors)} />;
+  if (!drawsOn) return icon;
+  return (
+    <View style={{ width: size, height: size }}>
+      <DrawOn key={tone} plays ms={motion.crossMs} width={size} height={size}>
+        {icon}
+      </DrawOn>
+    </View>
+  );
+}
+
+/**
+ * A status as it should be drawn while it changes: what it was, fading (120), then what it is, its mark drawn on and
+ * its words fading in (UI guide, section 6). Words that change under the same tone (a count, a time) are not a change
+ * of status and are drawn as they come.
+ */
+export function useStatusChange<T extends { tone: StatusTone; words?: ReactNode }>(now: T): { shown: T; changed: boolean; fade: Animated.Value } {
+  const reduced = useSharedReducedMotion();
+  const fade = useRef(new Animated.Value(1)).current;
+  const last = useRef(now);
+  const [drawn, setDrawn] = useState<{ tone: StatusTone; changed: boolean }>({ tone: now.tone, changed: false });
+  const interrupted = useRef(false);
+  // The same words under another tone are the same status, better known: a list's rows learn their folder's own
+  // statuses after they are drawn.
+  const same = now.words !== undefined && last.current.words === now.words;
+  const leaving = !reduced && !same && drawn.tone !== now.tone;
+  useEffect(() => {
+    if (!leaving) last.current = now;
+  });
+  useEffect(() => {
+    const ease = { easing: Easing.bezier(...motion.easeBezier), useNativeDriver: false };
+    if (drawn.tone === now.tone) {
+      // Changed back before it had gone: it comes back from wherever the fade had got to.
+      if (interrupted.current) Animated.timing(fade, { toValue: 1, duration: reduced ? 0 : motion.quickMs, ...ease }).start();
+      interrupted.current = false;
+      return;
+    }
+    if (reduced || same) {
+      fade.setValue(1);
+      setDrawn({ tone: now.tone, changed: false });
+      return;
+    }
+    // Stopping an animation stops whatever its value is doing, so a fade that has finished is never stopped: by then
+    // the value belongs to the next one.
+    let going = true;
+    const out = Animated.timing(fade, { toValue: 0, duration: motion.quickMs, ...ease });
+    out.start(({ finished }) => {
+      if (!finished) return;
+      going = false;
+      interrupted.current = false;
+      setDrawn({ tone: now.tone, changed: true });
+      Animated.timing(fade, { toValue: 1, duration: motion.quickMs, ...ease }).start();
+    });
+    return () => {
+      if (!going) return;
+      out.stop();
+      interrupted.current = true;
+    };
+  }, [drawn.tone, now.tone, same, reduced, fade]);
+  return { shown: leaving ? last.current : now, changed: drawn.changed && !leaving && !reduced, fade };
+}
+
+/** The icon alone, for a status whose words are drawn by something else (a note's chips). */
+export function StatusIcon({ tone, size = 16 }: { tone: StatusTone; size?: number }) {
+  const { shown, changed, fade } = useStatusChange({ tone });
+  if (ICON[shown.tone] === null) return null;
+  return (
+    <Animated.View style={{ opacity: fade }}>
+      <StatusMark tone={shown.tone} size={size} drawsOn={changed} />
+    </Animated.View>
+  );
 }
 
 /** The size a list row draws its quiet words at, so a status in it is the size of the fact beside it. Set by `ListRow`. */
@@ -77,18 +151,20 @@ export function StatusWords({
 }) {
   const styles = useThemedStyles(makeStyles);
   const inRow = useContext(StatusSizeContext);
+  const { shown, changed, fade } = useStatusChange({ tone, leading, words: children });
+  const kind = shown.tone;
   return (
-    <View style={[styles.box, style]} {...(testID === undefined ? {} : { testID })}>
-      {leading ?? <StatusIcon tone={tone} />}
+    <Animated.View style={[styles.box, { opacity: fade }, style]} {...(testID === undefined ? {} : { testID })}>
+      {shown.leading ?? <StatusMark tone={kind} size={16} drawsOn={changed} />}
       <Text
         variant={variant}
         {...(numberOfLines === undefined ? {} : { numberOfLines })}
         {...(accessibilityLabel === undefined ? {} : { accessibilityLabel })}
-        style={[styles.words, tone === "waiting" || tone === "blocked" ? styles.needs : tone === "yours" ? styles.yours : styles.rest, inRow, textStyle]}
+        style={[styles.words, kind === "waiting" || kind === "blocked" ? styles.needs : kind === "yours" ? styles.yours : styles.rest, inRow, textStyle]}
       >
-        {children}
+        {shown.words}
       </Text>
-    </View>
+    </Animated.View>
   );
 }
 

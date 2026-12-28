@@ -26,11 +26,14 @@ export const ACCESS_TABLES = [
   "workspaceGroupMembers",
   "noteShares",
   "nodeAccess",
+  // Who an address on a row's list is (`../accessObjects/grantFacts.ts`).
+  "signInEmails",
+  "users",
 ] as const;
 export type AccessSource = (typeof ACCESS_TABLES)[number];
 
 /** The object tables, as `lib/accessObjects/expected.ts` names them. */
-export type ObjectTable = "members" | "invites" | "reach" | "connections" | "sharedToMe";
+export type ObjectTable = "members" | "invites" | "reach" | "connections" | "sharedToMe" | "grantFacts";
 /** The tables an object is the authority for. The rest are copies another object's authority keeps current. */
 export const AUTHORITY_TABLES: ReadonlySet<ObjectTable> = new Set<ObjectTable>(["members", "invites", "connections"]);
 
@@ -68,9 +71,13 @@ const VOLATILE: Partial<Record<AccessSource, ReadonlySet<string>>> = {
  */
 export type AccessWrite = { table: AccessSource; id: string; op: "insert" | "before" | "after"; doc: Record<string, unknown> };
 
+/** The fields of an account that say which address it holds; a patch of any other is not recorded. */
+const HOLDS_ADDRESS = new Set(["email", "emailVerificationTime"]);
+
 /** Whether a write to `table` naming `fields` (`null`: insert, replace or delete) could change an object. */
 export function mayMatter(table: AccessSource, fields: string[] | null): boolean {
   if (fields === null) return true;
+  if (table === "users") return fields.some((field) => HOLDS_ADDRESS.has(field));
   const volatile = VOLATILE[table];
   if (volatile === undefined) return true;
   return fields.some((field) => !volatile.has(field));
@@ -82,6 +89,8 @@ export type Target =
   | { kind: "person"; userId: Id<"users">; table: ObjectTable }
   /** A `noteShares` recipient by handle or email: resolved to an account, if any, at flush. */
   | { kind: "recipient"; recipientKind: string; recipient: string; table: ObjectTable }
+  /** An address an account holds, or held: the workspaces whose rows name it, and the account's own reach. */
+  | { kind: "address"; userId: Id<"users">; email: string }
   /** Everyone a grant on a row names by group, or as every member (`members`, `accounts`): resolved at flush. */
   | { kind: "holders"; workspaceId: Id<"workspaces">; groupId: Id<"workspaceGroups"> | null; table: ObjectTable };
 
@@ -107,7 +116,9 @@ export function targetsOf(write: AccessWrite): Target[] {
     }
     case "workspaceGroups":
       // A renamed or deleted group changes every member row naming it; the members table is sent whole anyway.
-      return workspaceId === null ? [] : [{ kind: "workspace", workspaceId, table: "members" }];
+      if (workspaceId === null) return [];
+      // No row names a group that was just made.
+      return [{ kind: "workspace", workspaceId, table: "members" }, ...(write.op === "insert" ? [] : [{ kind: "workspace" as const, workspaceId, table: "grantFacts" as const }])];
     case "workspaceInvitations":
       return workspaceId === null ? [] : [{ kind: "workspace", workspaceId, table: "invites" }];
     case "noteShares": {
@@ -116,6 +127,12 @@ export function targetsOf(write: AccessWrite): Target[] {
       if (recipientKind === null || recipient === null) return [];
       return [{ kind: "recipient", recipientKind, recipient, table: "sharedToMe" }];
     }
+    case "signInEmails":
+    case "users": {
+      const email = str(doc.email);
+      const holder = table === "users" ? (write.id as Id<"users">) : userId;
+      return email === null || holder === null ? [] : [{ kind: "address", userId: holder, email }];
+    }
     case "nodeAccess": {
       // A grant on a row gives its holders a name (`grantedNamesFor`), which the person object keeps on their reach row
       // (`rowNames`, 2026-11-02), so each holder's reach is sent again; a person named directly also sees it in Shared.
@@ -123,14 +140,16 @@ export function targetsOf(write: AccessWrite): Target[] {
       if (doc.granteeKind === "user") {
         return grantee === null ? [] : [{ kind: "person", userId: grantee, table: "sharedToMe" }, { kind: "person", userId: grantee, table: "reach" }];
       }
+      // Who the row's groups and addresses are, for the workspace's object (`../accessObjects/grantFacts.ts`).
+      const facts: Target[] = workspaceId === null ? [] : [{ kind: "workspace", workspaceId, table: "grantFacts" }];
       if (doc.granteeKind === "email") {
         const email = str(doc.granteeEmail);
-        return email === null ? [] : [{ kind: "recipient", recipientKind: "email", recipient: email, table: "reach" }];
+        return email === null ? [] : [...facts, { kind: "recipient", recipientKind: "email", recipient: email, table: "reach" }];
       }
       if (workspaceId === null) return [];
       if (doc.granteeKind === "group") {
         const groupId = str(doc.granteeGroupId) as Id<"workspaceGroups"> | null;
-        return groupId === null ? [] : [{ kind: "holders", workspaceId, groupId, table: "reach" }];
+        return groupId === null ? [] : [...facts, { kind: "holders", workspaceId, groupId, table: "reach" }];
       }
       if (doc.granteeKind === "members" || doc.granteeKind === "accounts") return [{ kind: "holders", workspaceId, groupId: null, table: "reach" }];
       return [];

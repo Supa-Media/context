@@ -15,7 +15,9 @@
  * per-chat log a turn still reads (`log.js` `readEvents`), and a chat with no
  * ledger still writes (`appendEvents`), the old log and history record the
  * ledger's backfill copies in (`ledgerBackfill.js`, read only), and the old turn
- * records and marks it prunes (`loggedTurn.js` `pruneTurns`). Each is now one
+ * records and marks it prunes (`loggedTurn.js` `pruneTurns`). Since 2026-12-24 also a
+ * finished helper's saved conversation, kept here and not in Tex so that it goes
+ * with the account (`nodeRun/conversations.js`, SUPA-367). Each is now one
  * call of this action, which does the very same store call, here.
  *
  *   - It is an action of the Tex service's door (`session.js` `callTexAction`),
@@ -53,6 +55,8 @@ const TURN_MARK = new RegExp(`^\\.context/agent/(?:running|cancel|go)/${TURN}\\.
 const TURN_RECORD = new RegExp(`^\\.context/agent/turns/${TURN}\\.json$`);
 /** A file Tex kept (`texContract/downloads.cjs` `keyOf`): when it was kept, for how long, and 16 random bytes. */
 const DOWNLOAD_KEY = /^\.context\/agent\/downloads\/\d{13}-[sl]-[a-f0-9]{32}\.json$/;
+/** A finished helper's saved conversation, under its run's id (Tex's `nodeRun/conversations.js` `keyOf`): kept for a week. */
+const HELPER_CONVERSATION = /^\.context\/agent\/helpers\/[a-f0-9]{64}\.json$/;
 /** What the downloads sweep may list and delete: one leaf of that folder. */
 const DOWNLOAD_LEAF = /^\.context\/agent\/downloads\/[^/]{1,300}$/;
 /** A review's mark (`selfReview.js` `markKey`): the person's own texts, or one group chat's, by its hash. */
@@ -96,7 +100,7 @@ const LISTS = [
 const MAX_LIST = 100;
 /** The largest value one put writes: far over any of these records, so only a runaway is refused. */
 const MAX_VALUE = 1024 * 1024;
-/** The largest picture or kept-file record: a kept file is at most 10 MB as base64, a picture record 16M characters. */
+/** The largest picture, kept-file or conversation record: a kept file is at most 10 MB as base64, a picture record 16M characters, a conversation 8M. */
 const MAX_BIG_VALUE = 24 * 1024 * 1024;
 const MAX_CURSOR = 4096;
 const ARGUMENTS = new Set(["op", "key", "value", "prefix", "limit", "cursor"]);
@@ -109,7 +113,7 @@ const dotted = (path) => path.split("/").some((part) => part === "." || part ===
 /** Whether `op` may touch `key`. */
 export function stateKeyAllowed(op, key) {
   if (typeof key !== "string" || dotted(key)) return false;
-  const marks = TURN_MARK.test(key) || STEER_KEY.test(key);
+  const marks = TURN_MARK.test(key) || STEER_KEY.test(key) || HELPER_CONVERSATION.test(key);
   if (op === "get") return RECORDS.has(key) || marks || DOWNLOAD_KEY.test(key) || ROUTINE_RUNS.test(key) || REVIEW_MARK.test(key) || LOG_EVENT.test(key) || key === HISTORY_RECORD;
   // A chat with no ledger still keeps its events in the old log (`log.js` `appendEvents`, `textingRoutes.js` `handleEvents`).
   if (op === "put") return RECORDS.has(key) || marks || DOWNLOAD_KEY.test(key) || ROUTINE_RUNS.test(key) || REVIEW_MARK.test(key) || LOG_EVENT.test(key);
@@ -143,7 +147,7 @@ export function stateFolderAllowed(prefix) {
 }
 
 /** The most a put to `key` may write. */
-const maxValueOf = (key) => (PICTURES.has(key) || DOWNLOAD_KEY.test(key) ? MAX_BIG_VALUE : MAX_VALUE);
+const maxValueOf = (key) => (PICTURES.has(key) || DOWNLOAD_KEY.test(key) || HELPER_CONVERSATION.test(key) ? MAX_BIG_VALUE : MAX_VALUE);
 
 /** When a listed object was stored, as JSON carries it: an ISO string or the store's own value, or nothing. */
 function uploadedOf(object) {

@@ -39,6 +39,7 @@
 
 import { MEANING_PASSAGE_CHARS, MEANING_PASSAGE_OVERLAP } from "../meaning/project.js";
 import { CHUNK_CHARS, CHUNK_OVERLAP, FTS_TABLE } from "./project.js";
+import { STRANGER } from "./query.js";
 
 const PASSAGE_STRIDE = MEANING_PASSAGE_CHARS - MEANING_PASSAGE_OVERLAP;
 const CHUNK_STRIDE = CHUNK_CHARS - CHUNK_OVERLAP;
@@ -60,7 +61,7 @@ export function chunkForPassage(chunk) {
  */
 export function passageSql(count) {
   const pairs = Array.from({ length: count }, () => "(path = ? AND ord = ?)").join(" OR ");
-  const from = (table) => `SELECT path, ord, title, body FROM ${table} WHERE ${pairs}`;
+  const from = (table) => `SELECT path, ord, title, body, ${STRANGER} AS stranger FROM ${table} WHERE ${pairs}`;
   return `${from(FTS_TABLE.team)} UNION ALL ${from(FTS_TABLE.private)}`;
 }
 
@@ -114,7 +115,7 @@ export async function passageSnippets(client, matches, chars) {
     const start = held.has(ord) ? at : 0;
     const line = body.slice(start, start + chars * 2).replace(/\s+/g, " ").trim().slice(0, chars);
     const title = typeof row.title === "string" && row.title ? row.title : path.split("/").pop().replace(/\.md$/, "");
-    out.set(path, { title, snippets: line ? [line] : [] });
+    out.set(path, { title, snippets: line ? [line] : [], ...(Number(row.stranger) === 1 ? { untrusted: true } : {}) });
   }
   return out;
 }

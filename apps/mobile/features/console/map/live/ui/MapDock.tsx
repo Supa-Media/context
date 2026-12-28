@@ -11,11 +11,12 @@ import type { CameraStore } from "./CanvasOverlay";
 import { crumbsOf } from "./breadcrumb";
 import { LiveDot } from "./controls";
 import { scopeLabel, trailAfterScope, workspaceMenuItems, workspacePick } from "./mapControls";
-import type { Anchor } from "./RangePicker";
 import { ReplayBar } from "./ReplayBar";
 import { radii } from "../../../../design/tokens/radii";
 
 type Measurable = { measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void } | null;
+
+type Anchor = { x: number; y: number; width: number; height: number };
 
 /** Where a button sits in the window, for a menu to hang from. */
 function measure(node: unknown, then: (box: Anchor) => void) {

@@ -162,6 +162,24 @@ and restated in `infra/router/src/preview.ts` (which only saves the round trip).
 Two copies of a rule are held here the way two copies are always held: by
 running both against the same shapes, not by trusting the comment between them.
 
+### A team link's clean address answers like its old one
+
+Copy link writes a team link and hands out the console address. Since clean
+URLs went on (SUPA-233, 2026-12-19) that is `/console/seyi/projects/plan.md`,
+and the router knew only `/console/@seyi?note=projects/plan.md`, so every note
+copied after that unfurled as "Open in Context" (Dev, 2026-12-24).
+
+- **Same rule, second spelling.** `consoleNoteFrom` reads both and refuses the
+  same paths; the control plane still answers only for a live team link whose
+  title is on. Every other note, and a handle nobody holds, is the console's
+  frozen card byte for byte.
+- **The address may not be the stored name** (`My Plan.md` is `my-plan.md`), so
+  `teamShareAtCleanPath` matches it against the workspace's own live team links
+  and nothing else. Two linked notes with one clean name show neither.
+
+`shareLinks.test.ts`, `worker.test.ts` and `teamShare/shareLifecycle.test.ts`
+hold it.
+
 ### A folder link may also name two or three things inside it
 
 The section above is unchanged, including the sentence that costs

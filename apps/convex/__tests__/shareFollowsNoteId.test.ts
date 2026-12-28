@@ -37,6 +37,9 @@ import {
 import { renderPrivacyManifest } from "./seededRules.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
 
+/** What a public link's reader is told of a path: the file name, no folder (Dev, 2026-12-26). */
+const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -205,8 +208,8 @@ describe("the id carries the link", () => {
     await wipeLedger(f);
 
     const result = await read(f, f.lk, token);
-    expect(result.path).toBe("1-projects/transition/summary.md");
-    expect(result.entryPath).toBe("1-projects/transition/summary.md");
+    expect(result.path).toBe(fileName("1-projects/transition/summary.md"));
+    expect(result.entryPath).toBe(fileName("1-projects/transition/summary.md"));
     expect(result.text).toContain("# Chapter transition");
   });
 
@@ -236,7 +239,7 @@ describe("the id carries the link", () => {
 
     // The ledger still says ENTRY went to summary.md. The new link is for the note now at ENTRY.
     const result = await read(f, f.lk, token);
-    expect(result.path).toBe(ENTRY);
+    expect(result.path).toBe(fileName(ENTRY));
     expect(result.text).toContain(IMPOSTOR_MARKER);
   });
 
@@ -252,7 +255,7 @@ describe("the id carries the link", () => {
     await wipeLedger(f);
 
     const result = await read(f, f.lk, token);
-    expect(result.path).toBe("1-projects/transition/summary.md");
+    expect(result.path).toBe(fileName("1-projects/transition/summary.md"));
     expect(result.text).not.toContain(IMPOSTOR_MARKER);
   });
 
@@ -280,7 +283,7 @@ describe("the id carries the link", () => {
       await ctx.db.patch(other!._id, { noteId: id });
     });
     const result = await read(f, f.lk, token);
-    expect(result.path).toBe(ENTRY);
+    expect(result.path).toBe(fileName(ENTRY));
   });
 });
 
@@ -292,14 +295,14 @@ describe("links minted before the id are stamped", () => {
     await f.t.run((ctx) => ctx.db.patch(share!._id, { entryNoteId: undefined }));
     await move(f, ENTRY, "1-projects/transition/summary.md");
 
-    expect((await read(f, f.lk, token)).path).toBe("1-projects/transition/summary.md");
+    expect((await read(f, f.lk, token)).path).toBe(fileName("1-projects/transition/summary.md"));
 
     const stamped = await f.t.mutation(internal.functions.shares.stampEntryNoteIds, {});
     expect(stamped.stamped).toBe(1);
     expect((await shareRow(f, token))?.entryNoteId).toBe(await noteIdAt(f, "1-projects/transition/summary.md"));
 
     await wipeLedger(f);
-    expect((await read(f, f.lk, token)).path).toBe("1-projects/transition/summary.md");
+    expect((await read(f, f.lk, token)).path).toBe(fileName("1-projects/transition/summary.md"));
   });
 
   test("a revoked link is left alone", async () => {

@@ -7,7 +7,8 @@
  * infra/router/wrangler.jsonc) each carry an `env.preview` section written with two placeholders:
  * `__PREVIEW__` becomes `pr<N>` and `__WORKERS_DEV__` becomes the account's workers.dev subdomain.
  * This script renders a copy of each beside its original, so relative paths still resolve, and then
- * checks that the rendered preview section names no production identifier.
+ * checks that the rendered preview section names no production identifier. Once the gateway's has passed, the render
+ * adds the preview's own `https://pr<N>.preview.context.lc` to its accepted origins, which a branch may not do.
  *
  * The subdomain is an account identifier, so it is never committed and never printed. Problems name
  * the check that failed, never the value that failed it.
@@ -395,7 +396,7 @@ export function denyList(env = process.env) {
  * keys, escaped strings, multiline values, and inline tables.
  */
 function gatewayTomlProblems(text) {
-  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE)\b/.test(line))) {
+  if (text.split(/\r?\n/).some(line => !line.trimStart().startsWith("#") && /\b(?:POOL_AUTH|POOL_CONVERTED|PREVIEW_POOL|PREVIEW_PRESENCE|PREVIEW_OBJECTS|PreviewObjects|PreviewAllObjects)\b/.test(line))) {
     return ["preview pool markers are reserved for the trusted deploy"];
   }
   const header = /^\[(?:[\w-]+(?:\.[\w-]+)*|\[[\w-]+(?:\.[\w-]+)*\])\]$/;
@@ -413,8 +414,81 @@ export function stripLegacySiteShots(text) {
   return text.replace(binding, "");
 }
 
-/** Problems for one rendered file's text, including any placeholder left anywhere in the file. */
-export function renderedProblems(text, kind, { pr, deny = [] }) {
+/**
+ * A preview's gateway config without its two bindings into the Tex Worker's own objects (`TEX_CHAT` and `TEX_JOB`),
+ * which pull requests opened before 2026-12-24 still carry. No code in the gateway reads either: Tex's Worker reaches
+ * its chats and jobs itself. A binding names a class, and Cloudflare refuses one whose class is gone, so while a
+ * gateway bound these two a preview's Tex had to keep a Durable Object namespace for each. Without them it can run
+ * every class in one (Supa-Media/tex, docs/decisions/testing/preview-environments.md). Only the preview's exact
+ * blocks go; staging's and production's stay.
+ */
+export function stripTexObjects(text) {
+  const binding = /^\[\[env\.preview\.durable_objects\.bindings\]\]\r?\nname = "(?:TEX_CHAT"\r?\nclass_name = "TexChat|TEX_JOB"\r?\nclass_name = "TexJob)"\r?\nscript_name = "context-agent-__PREVIEW__"\r?\n(?=(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*(?:\[|(?![\s\S])))/gm;
+  return text.replace(binding, "");
+}
+
+/** Where the one `ALLOWED_ORIGINS` line of the one `[env.preview.vars]` table is, or -1 when there isn't exactly one. */
+function previewOriginsLine(lines) {
+  const start = lines.indexOf("[env.preview.vars]");
+  if (start === -1 || lines.indexOf("[env.preview.vars]", start + 1) !== -1) return -1;
+  const next = lines.findIndex((line, index) => index > start && /^\s*\[/.test(line));
+  const found = lines.flatMap((line, index) =>
+    index > start && (next === -1 || index < next) && /^\s*ALLOWED_ORIGINS\b/.test(line) ? [index] : []);
+  return found.length === 1 ? found[0] : -1;
+}
+
+/** A preview gateway's accepted origins: its workers.dev address alone, and the same line with its second address. */
+function previewOriginLines(pr, subdomain) {
+  const name = previewName(pr);
+  const own = `https://context-router-${name}.${subdomain}.workers.dev`;
+  return { own: `ALLOWED_ORIGINS = "${own}"`, both: `ALLOWED_ORIGINS = "${own} https://${name}.preview.context.lc"` };
+}
+
+/**
+ * Adds the preview's second address, `https://pr<N>.preview.context.lc` (deploy-preview.yml attaches it to the
+ * router), to the origins its gateway accepts. Only for a config that already passed `renderedProblems`, and only
+ * when its list is exactly the preview's own workers.dev address; any other list is left as it is.
+ */
+function addPreviewAddress(text, { pr, subdomain }) {
+  const lines = text.split("\n");
+  const index = previewOriginsLine(lines);
+  const { own, both } = previewOriginLines(pr, subdomain);
+  if (index === -1 || lines[index] !== own) return text;
+  lines[index] = both;
+  return lines.join("\n");
+}
+
+/** A finished config without the address `addPreviewAddress` wrote. Anything but that one whole line stays, to be refused. */
+function withoutPreviewAddress(text, pr) {
+  const lines = text.split("\n");
+  const index = previewOriginsLine(lines);
+  if (index === -1) return text;
+  const subdomain = /^ALLOWED_ORIGINS = "https:\/\/context-router-pr\d+\.([a-z0-9-]+)\.workers\.dev /.exec(lines[index])?.[1];
+  if (subdomain === undefined || !SUBDOMAIN_PATTERN.test(subdomain)) return text;
+  const { own, both } = previewOriginLines(pr, subdomain);
+  if (lines[index] !== both) return text;
+  lines[index] = own;
+  return lines.join("\n");
+}
+
+/**
+ * One branch config, rendered and checked. `problems` is about the branch's own text, and the preview's second
+ * address is added only when there are none.
+ */
+export function renderSource(source, raw, { pr, subdomain, deny = [] }) {
+  const gateway = source.id === "mcp";
+  const text = renderConfig(gateway ? stripTexObjects(stripLegacySiteShots(raw)) : raw, { pr, subdomain });
+  const problems = [...renderedProblems(text, source.kind, { pr, deny }), ...deployKeyProblems(text, source.kind)];
+  return { text: gateway && problems.length === 0 ? addPreviewAddress(text, { pr, subdomain }) : text, problems };
+}
+
+/**
+ * Problems for one rendered file's text, including any placeholder left anywhere in the file. `finished` is for
+ * code that reads the file the trusted render wrote, which may hold the preview's second address. Never pass it for a
+ * branch's config: a branch can write that same line, and the text alone can't show who did.
+ */
+export function renderedProblems(rendered, kind, { pr, deny = [], finished = false }) {
+  const text = finished && kind === "toml" ? withoutPreviewAddress(rendered, pr) : rendered;
   const problems = kind === "toml" ? gatewayTomlProblems(text) : [];
   problems.push(...configProblems(previewSection(text.replace(/\r\n/g, "\n"), kind), { pr, deny }));
   if (text.includes(PLACEHOLDER_PREVIEW) || text.includes(PLACEHOLDER_WORKERS_DEV)) {
@@ -518,11 +592,10 @@ function main(argv) {
         problems.push(`${source.source} is missing`);
       } else {
         const raw = readFileSync(sourcePath, "utf8");
-        const rendered = renderConfig(source.id === "mcp" ? stripLegacySiteShots(raw) : raw, { pr: options.pr, subdomain: options.subdomain });
-        problems.push(...renderedProblems(rendered, source.kind, { pr: options.pr, deny }));
-        problems.push(...deployKeyProblems(rendered, source.kind));
+        const rendered = renderSource(source, raw, { pr: options.pr, subdomain: options.subdomain, deny });
+        problems.push(...rendered.problems);
         if (problems.length === 0) {
-          writeFileSync(`${REPO}${source.rendered}`, rendered);
+          writeFileSync(`${REPO}${source.rendered}`, rendered.text);
           writtenPaths.push(source.rendered);
         }
       }
@@ -532,7 +605,7 @@ function main(argv) {
         problems.push(`${source.rendered} is missing; run render first`);
       } else {
         const text = readFileSync(renderedPath, "utf8");
-        problems.push(...renderedProblems(text, source.kind, { pr: options.pr, deny }));
+        problems.push(...renderedProblems(text, source.kind, { pr: options.pr, deny, finished: true }));
         problems.push(...deployKeyProblems(text, source.kind));
       }
     }

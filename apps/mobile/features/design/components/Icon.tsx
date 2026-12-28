@@ -31,6 +31,9 @@ export function strokeFor(size: number): number {
   return size <= 16 ? 12 : 10.5;
 }
 
+/** The brush leaned on, in the same units. */
+const BOLD = 12.5;
+
 /**
  * `dataSet`, spread rather than written as a prop.
  *
@@ -49,17 +52,20 @@ export function Icon({
   name,
   size = 20,
   color,
+  bold = false,
   style,
 }: {
   name: IconName;
   size?: number;
   /** Only on a filled button or something red; the app's blue otherwise. */
   color?: string;
+  /** Pressed harder: the drawing of the tab you are on. */
+  bold?: boolean;
   style?: ViewStyle;
 }) {
   const colors = useColors();
   const ink = color ?? colors.accent;
-  const width = strokeFor(size);
+  const width = bold ? BOLD : strokeFor(size);
   return (
     <View
       style={[styles.box, { width: size, height: size }, style]}

@@ -52,12 +52,16 @@ import {
   sendComment,
 } from "./extension";
 import { authorShown, button, carryOver, composer, el, message, report } from "./dom";
+import { askLine, mayResolve } from "./askState";
+import { returnFocus } from "./focus";
+import { focusFromKeyboard } from "../../../design/focusModality";
 import { sheetMentions } from "./mentionMenu";
 import { texInNoteHost } from "./tex/contract";
 import { eventsKey, hasMargin, messages, quoteLabel, resolvedBy } from "./model";
 import { csvCellMarks } from "../csvEmbed/cellMarks";
 import { csvCellSheet } from "../csvEmbed/cellSheet";
 import { drawnIcon } from "../drawnIcon";
+import { openThreadElsewhere, threadsTaken } from "../editorReach";
 
 export type SheetPlacement = "viewport" | "inline";
 
@@ -154,16 +158,30 @@ class Sheet implements PluginValue {
     if (effects.length > 0) this.view.dispatch({ effects });
   }
 
+  /** Out of the update that asked: an editor cannot be told anything in the middle of one. */
+  private handOver(thread: string) {
+    queueMicrotask(() => {
+      if (this.destroyed || this.view.state.field(commentUi).active !== thread) return;
+      this.close();
+      openThreadElsewhere(thread);
+    });
+  }
+
   private sync() {
     if (this.destroyed) return;
     // The iOS app's web view has no card to fall back on, so there the sheet is the only way in at any width.
     const narrow = this.placement === "inline" || !hasMargin(this.view.scrollDOM.clientWidth);
-    const content = narrow ? sheetContent(this.view) : null;
+    const asked = narrow ? sheetContent(this.view) : null;
+    // The phone shell opens a pressed thread in its own drawer; this sheet is still where a new comment is written.
+    const elsewhere = asked?.kind === "thread" && threadsTaken();
+    if (elsewhere) this.handOver(asked.thread.id);
+    const content = elsewhere ? null : asked;
     const editable = canComment(this.view.state);
     const signIn = this.view.state.facet(commentHost).signIn?.() !== undefined;
     const moderator = this.view.state.facet(commentHost).moderator?.() ?? false;
 
     if (content === null) {
+      returnFocus(this.view, this.panel);
       this.layer.hidden = true;
       this.panel.replaceChildren();
       this.signature = null;
@@ -178,10 +196,13 @@ class Sheet implements PluginValue {
         const next = el("div", "cm-cmt-sheet-body");
         this.fill(next, content, editable, signIn);
         const previous = this.panel.firstElementChild as HTMLElement | null;
+        // Resolve or Reply pressed from the keyboard goes with what it was in: the cursor stays in the sheet.
+        const held = focusFromKeyboard() && this.panel.contains(this.view.dom.ownerDocument.activeElement);
         if (previous) carryOver(previous, next);
         this.panel.replaceChildren(next);
         this.signature = signature;
         this.layer.hidden = false;
+        if (held && !opening) queueMicrotask(() => this.panel.contains(this.view.dom.ownerDocument.activeElement) || (next.querySelector<HTMLElement>("textarea") ?? next.querySelector<HTMLElement>(".cm-cmt-resolved button, button"))?.focus({ preventScroll: true }));
         if (opening && content.kind === "draft") queueMicrotask(() => this.panel.querySelector("textarea")?.focus({ preventScroll: true }));
       }
       this.keepAboveKeyboard();
@@ -197,9 +218,9 @@ class Sheet implements PluginValue {
   }
 
   /** The margin's @ list and refusal on this box: the same people, at the touch size (`mentionMenu.ts`). */
-  private mentions(root: HTMLElement, box: HTMLTextAreaElement) {
+  private mentions(root: HTMLElement, box: HTMLTextAreaElement, starts = false) {
     const host = this.view.state.facet(texInNoteHost);
-    const mentions = sheetMentions(box, host ? host.people() : [], host !== null);
+    const mentions = sheetMentions(box, host ? host.people() : [], host !== null, starts);
     root.prepend(mentions.menu);
     root.append(mentions.line);
     return mentions;
@@ -209,7 +230,9 @@ class Sheet implements PluginValue {
     body.append(el("div", "cm-cmt-grab"));
     const head = el("div", "cm-cmt-sheet-head");
     const quote = content.kind === "draft" ? content.quote : content.thread.quote;
-    head.append(el("h3", "cm-cmt-sheet-title", `On “${quoteLabel(quote)}”`));
+    const title = el("h3", "cm-cmt-sheet-title", `On “${quoteLabel(quote)}”`);
+    title.title = quote;
+    head.append(title);
     if (content.kind === "thread" && content.thread.status === "resolved") {
       head.append(el("span", "cm-cmt-badge", "Resolved"));
     }
@@ -221,7 +244,7 @@ class Sheet implements PluginValue {
 
     if (content.kind === "draft") {
       const { root, input: box } = composer("Add a comment…", (text) => sendComment(this.view, null, text), () => this.close());
-      const mentions = this.mentions(root, box);
+      const mentions = this.mentions(root, box, true);
       const actions = el("div", "cm-cmt-actions");
       actions.append(
         button("Cancel", "cm-cmt-link", () => this.close()),
@@ -237,13 +260,15 @@ class Sheet implements PluginValue {
     }
 
     const thread = content.thread;
+    const { author, moderator } = this.view.state.facet(commentHost);
+    const viewer = author();
     const list = el("div", "cm-cmt-sheet-list");
     if (!thread.anchored) list.append(el("div", "cm-cmt-detached", "The highlighted text was deleted"));
     messages(thread).forEach((event, index) => {
       const deletion = canDeleteComment(this.view.state, event)
         ? { thread: index === 0, run: () => removeFromThread(this.view, thread.id, index, event) }
         : undefined;
-      list.append(message(event.author, event.at, event.text, deletion));
+      list.append(message(event.author, event.at, event.text, deletion, viewer));
     });
     body.append(list);
 
@@ -255,12 +280,16 @@ class Sheet implements PluginValue {
       body.append(line);
       return;
     }
+    const waits = askLine(thread, viewer);
+    if (waits !== null) body.append(el("div", "cm-cmt-waits", waits));
     if (editable) {
       const { root, input: box } = composer("Reply…", (text) => sendComment(this.view, thread.id, text), () => this.close());
       const mentions = this.mentions(root, box);
       const actions = el("div", "cm-cmt-actions");
+      if (mayResolve(thread, viewer, moderator?.() ?? false)) {
+        actions.append(button("Resolve", "cm-cmt-resolve", () => report(body, addToThread(this.view, thread.id, "resolved"))));
+      }
       actions.append(
-        button("Resolve", "cm-cmt-resolve", () => report(body, addToThread(this.view, thread.id, "resolved"))),
         button("Reply", "cm-cmt-primary", () => {
           const input = body.querySelector("textarea");
           const text = input?.value.trim() ?? "";

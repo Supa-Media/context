@@ -101,6 +101,8 @@ export type ServerFrame =
        * while a note seeded twice contains itself twice.
        */
       seed: boolean;
+      /** Which note this room is for, to say again on a reconnect; absent from an older gateway. */
+      note?: string | null;
     }
   | { t: "join"; member: PresenceMember }
   | { t: "cursor"; id: string; anchor: string | null; head: string | null }
@@ -287,6 +289,7 @@ export function decodeServerFrame(raw: unknown): ServerFrame | null {
       // Exactly `true`, never truthy: this is the flag that decides whether a
       // client writes the note's text into a document everybody shares.
       seed: frame.v === PRESENCE_PROTOCOL_VERSION && frame.seed === true,
+      note: typeof frame.note === "string" && frame.note ? frame.note : null,
     };
   }
   if (frame.t === "join") {
@@ -502,6 +505,8 @@ export function presenceSocketUrl(options: {
   colorSeed: string;
   collaborationVersion?: 2;
   documentId?: string;
+  /** The note this client's document is, from its first welcome (`welcome.note`). */
+  heldNote?: string;
 }): string {
   const url = new URL("/presence", options.gatewayOrigin);
   url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
@@ -509,6 +514,7 @@ export function presenceSocketUrl(options: {
   url.searchParams.set("seed", options.colorSeed);
   if (options.collaborationVersion !== undefined) url.searchParams.set("collaboration", String(options.collaborationVersion));
   if (options.documentId !== undefined) url.searchParams.set("documentId", options.documentId);
+  if (options.heldNote !== undefined) url.searchParams.set("held", options.heldNote);
   return url.toString();
 }
 

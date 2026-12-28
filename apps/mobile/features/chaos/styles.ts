@@ -31,7 +31,7 @@ export const makeChaosStyles = (colors: Colors, shadows: Shadows) =>
 
     pressed: { opacity: 0.6 },
 
-    /* The sheet: `RecentSheet`'s, so a phone has one kind of sheet. */
+    /* The sheet: `SyncSheet`'s, so a phone has one kind of sheet. */
     scrim: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.55)" },
     scrimWide: { justifyContent: "center", alignItems: "center" },
     sheet: {

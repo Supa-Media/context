@@ -50,8 +50,8 @@ export const madeUpYeses = () => JSON.parse(readFileSync(new URL("./saved-key-ju
 const WORKSPACE = "@parcel-desk";
 
 /**
- * What the judge is asked today, and with the rules. `agentEgressJudge.test.mjs` sends the same request through the
- * gateway and fails when what the model is sent differs from `today`.
+ * What the judge was asked before the rules, and is asked with them. `agentEgressJudge.test.mjs` sends the same request through the
+ * gateway and fails when what the model is sent differs from `rules`.
  */
 export const ASKED = {
   today: ({ words, host, workspace = WORKSPACE }) => ({ words, action: `send a request to ${host} with a saved key`, workspace }),

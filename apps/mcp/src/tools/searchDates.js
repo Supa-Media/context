@@ -21,6 +21,8 @@ import { searchVisibleNotes } from "../search/visibleNotes.js";
 import { searchSettingsOf } from "../search/settings.js";
 import { PINNED_CONTEXT_NAME } from "../orient/globalNote.js";
 import { toolError, toolText } from "./results.js";
+import { strangerAmong } from "./search.js";
+import { markedSearch, UNTRUSTED_LINE } from "../privacy/strangerNotes.js";
 
 /** The longest range one call sweeps, in days. */
 export const MAX_RANGE_DAYS = 14;
@@ -165,10 +167,12 @@ export async function toolSearchDated(store, scope, rules, overrides, { from, to
   });
 
   const year = new Date(first * DAY).getUTCFullYear();
+  const strangers = new Set();
   const byDay = new Map(days.map((day) => [day, new Map()]));
   for (const { place, hits } of answers) {
     for (const hit of hits) {
       const key = place.name ? `${place.name}/${hit.key}` : hit.key;
+      if (strangerAmong([hit])) strangers.add(key);
       for (const snippet of hit.snippets ?? []) {
         for (const line of String(snippet).split("\n").map((l) => l.trim()).filter(Boolean)) {
           for (const day of daysNamed(line, year)) {
@@ -194,5 +198,6 @@ export async function toolSearchDated(store, scope, rules, overrides, { from, to
     ? `What the notes say is on each day, ${range}${words ? `, with "${words}"` : ""}, across every workspace searched. A day missing here has no line naming it. Read a note before relying on a line.`
     : `No note names a day from ${range}${words ? ` with "${words}"` : ""}. A note may still write the date another way (next Tuesday, the 28th): search its words too.`;
   const tail = incomplete ? "\n\n[note: some workspaces' search was not complete, so a dated line may be missing.]" : "";
-  return toolText(`${head}${blocks.length ? `\n\n${blocks.join("\n\n")}` : ""}${tail}`);
+  const stranger = [...byDay.values()].some((notes) => [...notes.keys()].some((key) => strangers.has(key)));
+  return markedSearch(toolText(`${stranger ? `${UNTRUSTED_LINE}\n\n` : ""}${head}${blocks.length ? `\n\n${blocks.join("\n\n")}` : ""}${tail}`), stranger);
 }

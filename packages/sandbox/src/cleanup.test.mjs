@@ -91,8 +91,8 @@ test("deleting a preview removes its Workers in order, and tolerates one that is
     ["emulators", "context-emulators-pr7-preview"],
   ]);
   assert.ok(logs.some((line) => line.includes("context-agent-pr7 was already gone")));
-  // Workflows, storage, the scoped tokens, then the check that nothing is left. No CONVEX_DEPLOY_KEY: Convex is skipped.
-  assert.deepEqual(requests.slice(0, 5), ["GET /accounts/gateway/workflows?per_page=100&page=1", "GET /accounts/gateway/r2/buckets?per_page=1000", "GET /accounts/gateway/d1/database?per_page=1000", "GET /accounts/gateway/vectorize/v2/indexes", "GET /accounts/gateway/tokens?per_page=50&page=1"]);
+  // Workflows, the scoped tokens, storage, then the check that nothing is left. No CONVEX_DEPLOY_KEY: Convex is skipped.
+  assert.deepEqual(requests.slice(0, 5), ["GET /accounts/gateway/workflows?per_page=100&page=1", "GET /accounts/gateway/tokens?per_page=50&page=1", "GET /accounts/gateway/r2/buckets?per_page=1000", "GET /accounts/gateway/d1/database?per_page=1000", "GET /accounts/gateway/vectorize/v2/indexes"]);
   assert.ok(requests.includes("GET /accounts/gateway/workers/durable_objects/namespaces?per_page=1000"), "the check looks for Durable Object namespaces");
   assert.ok(logs.some((line) => line.includes("verified, nothing of its preview is left")));
 });
@@ -180,7 +180,8 @@ test("a Workflow left behind after its Worker is gone is swept, and the shared W
 test("workflow names match only the exact preview pattern", () => {
   assert.equal(workflowPullRequest("group-turn-pr7"), "7");
   assert.equal(workflowPullRequest("job-run-pr1234567"), "1234567");
-  for (const name of ["group-turn", "group-turn-staging", "job-run", "job-run-staging", "group-turn-pr0", "group-turn-pr12345678", "group-turn-pr07", "x-group-turn-pr7"]) {
+  assert.equal(workflowPullRequest("tex-helper-run-pr12"), "12");
+  for (const name of ["group-turn", "group-turn-staging", "job-run", "job-run-staging", "tex-helper-run", "tex-helper-run-staging", "group-turn-pr0", "group-turn-pr12345678", "group-turn-pr07", "x-group-turn-pr7"]) {
     assert.equal(workflowPullRequest(name), null, name);
   }
 });

@@ -77,7 +77,7 @@ const claude = {
   }),
   probe: 'timeout 50 claude -p "Reply only OK" --model "$MODEL" --tools "" --max-turns 1',
   // HELPER_SESSION names or reopens a coordinator thread's session (`threadRecords.mjs`); unset, as before.
-  helper: 'claude -p ${HELPER_SESSION:-} --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
+  helper: 'claude -p ${HELPER_SESSION:-} --output-format stream-json --verbose --model "$MODEL" --mcp-config /tmp/botrun/mcp.json --strict-mcp-config --permission-mode bypassPermissions --max-turns 150 --disallowedTools Agent Task ScheduleWakeup CronCreate ${HELPER_SETTINGS:+--settings "$HELPER_SETTINGS"}',
   // A coordinator (SUPA-325) is a loop that wakes the model for one short turn at a time and sleeps between them, so
   // it answers people itself for as long as a thread runs, and has no reply slot beside it.
   command: seconds => [
@@ -157,9 +157,11 @@ const antigravity = {
 };
 
 export const harnesses = Object.freeze({ "claude-code": claude, codex, antigravity });
-export const capabilities = Object.freeze(Object.fromEntries(
-  Object.values(harnesses).filter(a => a.capability).map(a => [a.capability, true]),
-));
+export const capabilities = Object.freeze({
+  ...Object.fromEntries(Object.values(harnesses).filter(a => a.capability).map(a => [a.capability, true])),
+  // Holds an OpenRouter key to the model and companies the gateway chose; one that doesn't say so is given no such key.
+  openRouter: true,
+});
 
 // Older gateway payloads omit the harness. An explicit unknown name must never launch Claude.
 export function harnessOf(id = "claude-code") {
@@ -175,7 +177,10 @@ export function validateLaunch(adapter, { run, unified, env, secrets, log }) {
 
 export function retryMessage(skip, log) {
   if (skip === "repository unavailable") return "Check repository access for this environment. Work is waiting.";
-  if (skip === "workspace busy") return "Context was busy reading the bot's card. Work is waiting and will try again.";
+  if (skip === "workspace busy") return "Context was busy. Work is waiting and will try again.";
+  if (skip === "models unread") return "Context couldn't read OpenRouter's models. Work is waiting and will try again.";
+  // Its companies can be gone for a minute, and a routine or a wake has no other copy, so the work waits.
+  if (skip === "no model") return "The bot's model isn't on offer at OpenRouter right now. Work is waiting: pick another model in its Run settings, or it will try again.";
   // A card Context could not match to its person (a moved folder, a card mid-edit) is no reason to drop the bot's work:
   // the queue is kept and tried again with backoff. Dropping it left managed bots silent until new mail came (the
   // Areas move, 2026-12-16: Steve Jobs, Urkel and Tex Worker stopped for hours after the card lookup was fixed).

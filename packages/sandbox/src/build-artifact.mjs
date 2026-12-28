@@ -22,7 +22,8 @@
  *       The branch's convex.json, read as data before main's Convex CLI deploys the branch's functions from
  *       that directory: only the keys this repository uses, and the functions directory is apps/convex.
  *   node packages/sandbox/src/build-artifact.mjs tex-contract <branchDir>
- *       Prints the branch's tex-contract version (scripts/tex-contract/package.json), checked as a version.
+ *       Prints the branch's tex-contract version, counted from its git history by main's scripts/tex-contract.mjs. A
+ *       branch from before versions were counted still carries its own in scripts/tex-contract/package.json.
  *
  * None of these runs, imports or evaluates anything from the artifact: its files are bytes to copy and
  * text to substitute. Problems name a file or a check, never an origin, because the hosts name the account.
@@ -30,6 +31,8 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { contractVersion } from "../../../scripts/tex-contract.mjs";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 
@@ -216,7 +219,8 @@ function main(argv) {
     return problems.length > 0 ? 1 : 0;
   }
   if (command === "tex-contract" && dir) {
-    const version = texContractVersion(readFileSync(join(dir, "scripts/tex-contract/package.json"), "utf8"));
+    const carried = texContractVersion(readFileSync(join(dir, "scripts/tex-contract/package.json"), "utf8"));
+    const version = carried === "0.0.0" ? contractVersion(dir) : carried;
     if (version === null) {
       process.stderr.write("scripts/tex-contract/package.json has no plain version\n");
       return 1;

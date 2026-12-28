@@ -96,7 +96,8 @@ describe("parseAppShotRequest", () => {
   it("an app path cannot leave the app", () => {
     expect(appPath("/console/@ada?note=a.md")).toBe("/console/@ada?note=a.md");
     expect(appPath("/mail/ada")).toBe("/mail/ada");
-    for (const bad of ["//evil.example/console/", "https://evil.example/console/", "/signin", "/mailer/x", "/mail/\\evil", "/console/\\evil", "/console/\nx", "/\\evil.example"]) {
+    expect(appPath("/org/ada?view=office")).toBe("/org/ada?view=office");
+    for (const bad of ["//evil.example/console/", "https://evil.example/console/", "/signin", "/mailer/x", "/mail/\\evil", "/organic/x", "/org/\\evil", "/console/\\evil", "/console/\nx", "/\\evil.example"]) {
       expect(appPath(bad)).toBeNull();
     }
   });

@@ -1,8 +1,8 @@
 // The gateway judges an object-home workspace's privacy from the object's own rules on a binding miss too (SUPA-93,
 // `docs/decisions/storage-and-credentials/privacy-from-the-object.md`). Where the object answered this reader's rules
 // and only a usable binding was missing (`store/objectBinding.js`), `/gateway/binding` is asked with
-// `privacyFromObject`, and an answer of `privacyFrom: "object"` builds the store on the object's rules. A control
-// plane that still renders the rules (the flag off) is used as before, and one that says `object` to a request that
+// `privacyFromObject`, and an answer of `privacyFrom: "object"` builds the store on the object's rules. Where
+// the control plane still renders the rules (the flag off), the object's are used all the same, as on a hit. One that says `object` to a request that
 // held none fails closed: no rules at all, never another reader's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -154,10 +154,17 @@ test("a binding miss asks the control plane not to render the rules, and the sto
   assert.deepEqual(w.built[1], OBJECT_RULES);
 });
 
-test("with the flag off the control plane's rules are used, as before", { skip }, async () => {
+test("with the flag off the store still judges by the object's rules, as where the binding is kept there", { skip }, async () => {
   const w = await world({ mode: "convex" });
   await openStore(w);
   assert.deepEqual(w.asks, [{ privacyFromObject: true }]);
+  assert.deepEqual(w.built, [OBJECT_RULES]);
+});
+
+test("a reader the object answers no rules for is judged by the control plane's", { skip }, async () => {
+  const w = await world({ mode: "convex" });
+  await openStore(w, { ...w.session, actorUserId: "user_b" });
+  assert.deepEqual(w.asks, [null]);
   assert.deepEqual(w.built, [CONVEX_RULES]);
 });
 

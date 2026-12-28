@@ -34,8 +34,9 @@ Context does not charge for an account. Anyone can sign up at [context.lc](${GUI
 
 Context has an MCP server. If your client cannot add one itself, tell the person which step to take below, rather than saying there is none.
 
-- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth and register automatically. [Full Claude guide](${GUIDE_ORIGIN}/claude).
-- **ChatGPT and Codex:** open chatgpt.com/plugins, press Add, then Add custom MCP server. Name it Context, enter the server URL above, and choose OAuth.
+- **Claude (claude.ai and the desktop app):** Customize, then Connectors, then add a custom connector with the server URL above. Choose OAuth, then Automatic registration (DCR). [Full Claude guide](${GUIDE_ORIGIN}/claude).
+- **ChatGPT:** OpenAI's help page lists custom servers only for Business and Enterprise/Edu, and an admin or owner may need to add it. Open chatgpt.com/plugins, press Add, then Add custom MCP server. Name it Context, enter the server URL above, and choose OAuth.
+- **Codex CLI:** run codex mcp add context --url https://mcp.context.lc/mcp, then codex mcp login context.
 - **Grok Bot:** add a custom connector at the server URL above. [Grok Bot guide](${GUIDE_ORIGIN}/grokbot).
 
 **Claude Code:** run this, then \`/mcp\` to sign in.
@@ -77,7 +78,7 @@ The server has six tools. Call \`orient\` first, every session.
 Context uses three words for three layers. Each runs on the one before it: an agent runs on an LLM, and a bot runs one or more agents.
 
 - **LLM**: the underlying model. Text in, text out. It has no tools, no memory between calls, and no schedule, and it does nothing until something prompts it. Claude, GPT, Gemini, Grok, and Llama are LLMs.
-- **Agent**: an LLM in a loop with tools. It completes a task end to end and is usually specialized for one kind of work. Each task normally gets its own chat or session. Some agents use a computer or a browser, and some hand work to sub-agents. Claude Code, Codex, Cursor, and ChatGPT are agents.
+- **Agent**: an LLM in a loop with tools. It completes a task end to end and is usually specialized for one kind of work. Each task normally gets its own chat or session. Some agents use a computer or a browser, and some hand work to sub-agents. Claude Code, Codex, Grok Build (formerly Cursor), and ChatGPT are agents.
 - **Bot**: a multi-agent orchestrator built around one standing chat per person or group. The bot's own code manages context (what each turn loads from memory, notes, and history), so the chat can run for months. Routines, heartbeats, and loops let it act without being asked, and it delegates to agents and checks their work. A bot is usually better at computer use than an agent, because it keeps sign-ins, retries, and state across days.
 
 The idea behind it: a bot's behavior comes from its design, not its model. Swap the LLM under a bot and it behaves the same, and a smarter LLM only makes it better. Swap the model under an agent and its behavior usually changes. An LLM remembers nothing, an agent remembers a little within its task, and a bot remembers across conversations because it manages that memory itself.
@@ -113,7 +114,7 @@ Auth: OAuth (no API key)
 
 > Shared Markdown notes for people, groups, and the AI tools they use. An agent connects at ${MCP_ENDPOINT} and signs in with OAuth.
 
-The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant. Claude, Claude Code, ChatGPT, Codex, Cursor, and other MCP clients can read and write the same notes. The server's first tool is \`orient\`: call it first in every session.
+The same plain Markdown files give every connected tool shared memory, instead of a separate memory inside each assistant. Claude, Claude Code, ChatGPT (on plans that allow custom servers), Codex, Grok Build (formerly Cursor), and other MCP clients can read and write the same notes. The server's first tool is \`orient\`: call it first in every session.
 
 Context does not charge for an account. Anyone can sign up. One connection reaches every workspace that account belongs to, addressed as @name. Notes are plain Markdown in storage the person owns, and they can download everything as folders.
 
@@ -123,6 +124,9 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Claude](${GUIDE_ORIGIN}/claude.md): set up Context in Claude and Claude Code
 - [Grok Bot](${GUIDE_ORIGIN}/grokbot.md): set up Context in Grok Bot
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp.md): the endpoint, the transport, and the sign-in for any MCP client
+- [Share notes between Claude Code and other AI tools](${GUIDE_ORIGIN}/guides/claude-code.md): one set of notes for Claude Code, Claude, Codex, Grok Build, and other tools
+- [Connect every AI tool you use](${GUIDE_ORIGIN}/guides/mcp-configuration.md): one set of notes for Claude, Claude Code, Codex, Grok Build, and other tools
+- [Stop re-explaining your project](${GUIDE_ORIGIN}/guides/zero-curation.md): how a new session picks up what the last one saved
 - [Everything in one file](${GUIDE_ORIGIN}/llms-full.txt): the agent guide and every setup guide
 
 ## Pages
@@ -131,7 +135,7 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 - [Claude guide](${GUIDE_ORIGIN}/claude): the Claude guide as a page
 - [Grok Bot guide](${GUIDE_ORIGIN}/grokbot): the Grok Bot guide as a page
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp): the same connection page as HTML
-- [Shared AI memory](${GUIDE_ORIGIN}/shared-ai-memory): how ChatGPT, Claude, Cursor, and other MCP clients share one set of notes you own
+- [Shared AI memory](${GUIDE_ORIGIN}/shared-ai-memory): how ChatGPT, Claude, Grok Build (formerly Cursor), and other MCP clients share one set of notes you own
 `;
 
 /**

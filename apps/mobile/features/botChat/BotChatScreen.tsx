@@ -8,7 +8,8 @@ import { useState } from "react";
 import { useMailIO } from "../console/mailPage/useMailIO";
 import { OwnerFace, type Face } from "../console/files/folderPage/Glyphs";
 import type { Bot } from "../console/files/folderPage/areas/bots";
-import { BotLookupsScope, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/areas/botHealth";
+import { BotLookupsScope, botStatusNow, cardPresence, unreachable, useBotHealth, type BotLookups } from "../console/files/folderPage/areas/botHealth";
+import { texBotStatus, useTexBot } from "../console/files/folderPage/areas/TexBotView";
 import { useBotRun } from "../console/files/folderPage/areas/useBotRun";
 import type { BotRunIO } from "../console/files/folderPage/areas/useBotRunIO";
 import { helperOfBot, helperParts } from "../console/faces/helperName";
@@ -28,10 +29,14 @@ export interface BotChatScreenProps {
   readonly run: BotRunIO;
   readonly create: (path: string, text: string) => Promise<unknown>;
   readonly face: Face;
+  /** The bot's card, its front matter: what answers it, for a bot on Tex's system. */
+  readonly card?: Record<string, unknown>;
   /** Absent in a fixture, where `run.mail` stands in for the workspace's notes. */
   readonly workspaceId?: string;
   readonly lookups?: BotLookups;
   readonly onBack?: () => void;
+  /** Drawn in the console's side panel, where Back goes to the bot's profile; else it is a phone's page. */
+  readonly inPanel?: boolean;
   readonly onOpenPanel: () => void;
   readonly onOpenThread?: () => void;
   /** Keeps a picture in the workspace (`storeNoteImage`); absent where the reader can't add one, and there is no attach key. */
@@ -45,6 +50,8 @@ export interface BotChatScreenProps {
   readonly helper?: Helper;
 }
 
+const NO_LINES: Record<string, unknown> = {};
+
 /** How often the open chat reads its bot's runner status. */
 export const CHAT_STATUS_MS = 5_000;
 
@@ -52,15 +59,18 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
   const { bot, me, path, exists, run, create, face, storePicture, readPicture } = props;
   const pictures = pictureIO(path, storePicture, readPicture);
   // The runner is read only for the reader's own Context-run bots; anyone else's comes back refused, so it isn't asked.
-  const managed = bot.run?.runsOn === "cloudflare";
+  const helper = props.helper;
+  // A bot on Tex's system says here what its panel says: no runner or webhook speaks for it (SUPA-367).
+  const tex = useTexBot(helper === undefined ? bot : null, props.card ?? NO_LINES, run);
+  const texNow = tex === null ? null : texBotStatus(tex, props.card?.paused === "true");
+  const managed = tex === null && bot.run?.runsOn === "cloudflare";
   // The delivery line follows the run ("Delivered · starting", "Working"), so the chat reads the runner every few
   // seconds, not the panel's once a minute, which left a sent line on "Sent" long after the bot had started.
   const runner = useBotRun(managed && bot.mine ? run : undefined, bot.slug, CHAT_STATUS_MS);
   const status = runner.status?.on === true ? runner.status.run : null;
   const health = useBotHealth(bot.slug, bot.card.reach, cardPresence(bot.card));
-  const helper = props.helper;
   // A helper reads its note's mail at its next check, whatever its bot's runner is doing.
-  const reach = helper !== undefined ? "online" : reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });
+  const reach = helper !== undefined ? "online" : texNow !== null ? (texNow.waits ? "offline" : "online") : reachOf({ managed, runState: status?.state ?? null, via: health?.via ?? null, unreachable: !managed && unreachable(health) });
   const [steps, setSteps] = useState<readonly HelperStep[]>([]);
   const view = useBotChat({
     slug: bot.slug,
@@ -89,6 +99,8 @@ function Chat({ io, ...props }: BotChatScreenProps & { io: Omit<ChatNoteIO, "cre
       view={shown}
       face={(size) => <OwnerFace face={face} size={size} />}
       onOpenPanel={props.onOpenPanel}
+      status={texNow === null ? botStatusNow(health, status?.state) : { word: texNow.words, tone: texNow.tone, waits: texNow.waits }}
+      inPanel={props.inPanel === true}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
       onSetUp={props.onOpenPanel}

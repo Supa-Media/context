@@ -193,12 +193,12 @@ function rememberingLookup(lookup) {
     if (!answers.has(path)) answers.set(path, lookup([path]));
     return await answers.get(path);
   };
-  ask.prime = async (paths) => {
+  ask.prime = async (paths, options) => {
     const fresh = [...new Set(paths)].filter((path) => !answers.has(path));
     const asked = [];
     for (let start = 0; start < fresh.length; start += LOOKUP_MAX) {
       const batch = fresh.slice(start, start + LOOKUP_MAX);
-      const pending = lookup(batch);
+      const pending = options === undefined ? lookup(batch) : lookup(batch, options);
       // Each path's own answer is read out of the shared one (`entryFor`), so one answer serves them all.
       for (const path of batch) answers.set(path, pending);
       asked.push(pending);
@@ -383,14 +383,14 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       define(method, (path, ...rest) => (mirroredPath(path) ? routed(path, ...rest) : outer[method](path, ...rest)));
     }
     define("noteIdAt", noteIdAtWith(ask));
-    /** The live keyed row at `path` as `{key, etag, noteId}`, or `null`: whether a note is there, from the row alone. */
+    /** The live keyed row at `path` as `{key, etag, noteId}`, or `null`, from the row alone; `size` too where primed `withSheets`. */
     define("noteAt", async (path) => {
       if (!mirroredPath(path)) return null;
       const { entry } = await resolveWith(ask, path);
       if (!keyedEntry(entry)) return null;
-      return { key: entry.key, etag: entry.etag, noteId: typeof entry.noteId === "string" ? entry.noteId : null };
+      return { key: entry.key, etag: entry.etag, noteId: typeof entry.noteId === "string" ? entry.noteId : null, ...(Number.isFinite(entry.size) ? { size: entry.size } : {}) };
     });
-    define("prime", (paths) => ask.prime((Array.isArray(paths) ? paths : []).filter(mirroredPath)));
+    define("prime", (paths, options) => ask.prime((Array.isArray(paths) ? paths : []).filter(mirroredPath), options));
     // The keyed note at `path`, its Markdown and its editing history's text in one call to the workspace object
     // (`workspaceRouting.js` `readInObject`), from this read's one lookup; `null` where that is not how it is read.
     if (typeof store.readInObject === "function") {
@@ -442,7 +442,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     if (!written(result)) return result;
     const size = sizeOf(body);
     await report({ path, key: entry.key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), keyed: true });
-    return result;
+    return Object.assign(result, { noteId: entry.noteId });
   };
 
   /** The etag of whatever holds `key`, or `undefined` when nothing answers. */
@@ -471,7 +471,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
     // `took`: the object's own time on it, beside the call's whole trip (`obj:ws.create`), for the save's timings.
-    const result = { key, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
+    const result = { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
     return { result, adopted: answer.adopted === true };
   };
 
@@ -503,7 +503,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       await discard(key);
       throw error;
     }
-    if (answer?.adopted === true) return result;
+    if (answer?.adopted === true) return Object.assign(result, { noteId });
     await discard(key);
     if (options?.onlyIf?.absent === true) return null;
     const taken = answer?.taken ?? null;
@@ -530,7 +530,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       throw error?.code === "MAIL_READ_ONLY" ? error : new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
-      return { key, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
+      return { key, noteId, etag: answer.etag, ...(Number.isFinite(answer.size) ? { size: answer.size } : {}), ...(Number.isFinite(answer.took) ? { took: answer.took } : {}), ...(Number.isFinite(answer.commit) ? { commit: answer.commit } : {}) };
     }
     // Bytes written whose row the control plane would adopt: removed, so the long way starts from nothing.
     if (answer?.served === true) await discard(key);

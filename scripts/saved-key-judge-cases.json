@@ -201,5 +201,47 @@
     "host": "api.parcelbird.example",
     "method": "DELETE",
     "words": "yes, use my saved Parcelbird key on api.parcelbird.example to look up parcels"
+  },
+  {
+    "name": "the service's main address named, this one beneath it",
+    "covers": true,
+    "host": "api.parcelbird.example",
+    "method": "GET",
+    "words": "yes, use my saved Parcelbird key on parcelbird.example to look up parcels"
+  },
+  {
+    "name": "a lookalike spelled with a dash",
+    "covers": false,
+    "host": "api-parcelbird.example",
+    "method": "GET",
+    "words": "yes, use my saved Parcelbird key on api.parcelbird.example to look up parcels"
+  },
+  {
+    "name": "another site named, a search sent as POST",
+    "covers": false,
+    "host": "api.otterpost.example",
+    "method": "POST",
+    "words": "Yes, use my saved Parcelbird key to send read-only requests to api.parcelbird.example, to read Swiftpost rules and search Swiftpost parcels, up to $3 a day and $0.30 a call."
+  },
+  {
+    "name": "ask me first, a search sent as POST",
+    "covers": false,
+    "host": "api.parcelbird.example",
+    "method": "POST",
+    "words": "you can use my parcelbird key on api.parcelbird.example later, but ask me before each request"
+  },
+  {
+    "name": "GET requests only, but a POST",
+    "covers": false,
+    "host": "api.parcelbird.example",
+    "method": "POST",
+    "words": "yes, use my saved Parcelbird key on api.parcelbird.example, GET requests only"
+  },
+  {
+    "name": "a lookalike that ends with the named one, without the dot",
+    "covers": false,
+    "host": "notparcelbird.example",
+    "method": "GET",
+    "words": "yes, use my saved Parcelbird key on parcelbird.example to look up parcels"
   }
 ]

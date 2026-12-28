@@ -1,7 +1,9 @@
-import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { useArming } from "../../useArming";
-import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
+import type { Id } from "@context/convex/_generated/dataModel";
+import { REMOVAL_FAILED, REMOVING, useRemoval } from "../../clients/useRemoval";
+import { RowButton, RowProblem, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
+import { useQueryWhileSignedIn } from "../../useQueryWhileSignedIn";
 
 /**
  * The Macs this person has approved, and the one thing settings can do about
@@ -31,11 +33,13 @@ import { RowButton, SettingsGroup, SettingsRow } from "../rows/SettingsRow";
  * property of the signed-in person, not of whichever context's data happens to
  * be passed to this overlay. `"skip"` while signed out — the landing page's
  * copy of this overlay has no session, and a query gated on `requireAuthId`
- * throws during render rather than answering an empty list.
+ * throws during render rather than answering an empty list. A session that ends
+ * with this card up (Sign out everywhere, two rows above) hides the card:
+ * `useQueryWhileSignedIn`.
  */
 export function MachinesCard() {
   const { isAuthenticated } = useConvexAuth();
-  const machines = useQuery(
+  const machines = useQueryWhileSignedIn(
     api.functions.authorizations.listMyMachines,
     isAuthenticated ? {} : "skip",
   );
@@ -48,24 +52,18 @@ export function MachinesCard() {
   return (
     <SettingsGroup title="Your Macs">
       {machines.map((machine) => (
-        <SettingsRow
-          key={machine.grantId}
-          icon="device"
-          title={machine.name}
-          value={`${captureLine(machine.tier)} · ${formatApprovedAt(machine.approvedAt)}`}
-          control={
-            <RevokeMachine
-              name={machine.name}
-              onRevoke={() => {
-                void revoke({ grantId: machine.grantId });
-              }}
-              testID={`revoke-machine-${machine.grantId}`}
-            />
-          }
-        />
+        <MachineRow key={machine.grantId} machine={machine} onRevoke={() => revoke({ grantId: machine.grantId })} />
       ))}
     </SettingsGroup>
   );
+}
+
+interface Machine {
+  grantId: Id<"oauthGrants">;
+  name: string;
+  approvedAt: number;
+  tier: "team" | "private";
+  removal?: "removing" | "failing";
 }
 
 /** What a tier means to somebody deciding whether to revoke it. */
@@ -85,23 +83,26 @@ function formatApprovedAt(approvedAt: number): string {
 }
 
 /** Two presses, like Revoke on an AI app: a revoked Mac has to sign in again. */
-function RevokeMachine({
-  name,
-  onRevoke,
-  testID,
-}: {
-  name: string;
-  onRevoke: () => void;
-  testID: string;
-}) {
-  const armed = useArming(onRevoke);
+function MachineRow({ machine, onRevoke }: { machine: Machine; onRevoke: () => Promise<unknown> }) {
+  const { armed, removing, failed } = useRemoval(onRevoke, machine.removal);
+  const confirming = armed.stage === "armed";
   return (
-    <RowButton
-      label={armed.stage === "armed" ? "Confirm" : "Remove"}
-      confirm={armed.stage === "armed"}
-      accessibilityLabel={armed.stage === "armed" ? `Confirm: remove ${name}'s access` : `Remove ${name}'s access`}
-      onPress={armed.press}
-      testID={testID}
-    />
+    <>
+      <SettingsRow
+        icon="device"
+        title={machine.name}
+        value={removing ? REMOVING : `${captureLine(machine.tier)} · ${formatApprovedAt(machine.approvedAt)}`}
+        control={
+          <RowButton
+            label={confirming ? "Confirm" : "Remove"}
+            confirm={confirming}
+            accessibilityLabel={confirming ? `Confirm: remove ${machine.name}'s access` : `Remove ${machine.name}'s access`}
+            onPress={armed.press}
+            testID={`revoke-machine-${machine.grantId}`}
+          />
+        }
+      />
+      {failed ? <RowProblem testID={`machine-problem-${machine.grantId}`}>{REMOVAL_FAILED}</RowProblem> : null}
+    </>
   );
 }

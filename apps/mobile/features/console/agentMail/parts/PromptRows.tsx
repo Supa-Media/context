@@ -1,4 +1,4 @@
-/** Permission prompts at the top of "Waiting on you", in the row every ask is drawn in. They run out, so they come first. */
+/** Permission prompts at the top of "Your turn", in the row every ask is drawn in. They run out, so they come first. */
 
 import { isTex, type Prompt, type PromptsPort } from "../data/prompts";
 import { rowTime } from "../data/words";

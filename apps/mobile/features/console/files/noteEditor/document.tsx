@@ -1,3 +1,4 @@
+import { lengthInFrontMatter } from "../transcript/model";
 import { Platform, View } from "react-native";
 import { noteGutterFor } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
@@ -73,6 +74,7 @@ export function noteDocument(view: NoteView) {
     encryption,
     presence,
     bodyOnly,
+    recordingHere,
     body,
     editable, typingSoon,
     collaborativeChange,
@@ -410,6 +412,7 @@ export function noteDocument(view: NoteView) {
             edit={wholeEdit}
             source={folderLists}
             offers={chipsFit(state.path!)}
+            keepsRoom={!(compact && state.madeHere === true)}
             rows={rows}
             addAsked={adding ? addAsked : 0}
             onSet={
@@ -539,6 +542,7 @@ export function noteDocument(view: NoteView) {
           }
           accessibilityLabel={state.path === null ? "Note" : `${displayName(state.path.slice(state.path.lastIndexOf("/") + 1))}, note`}
           notePath={state.path}
+          earlierPaths={state.earlierPaths}
           notePaths={notePaths}
           notePathsWhole={notePathsWhole}
           /*
@@ -578,6 +582,7 @@ export function noteDocument(view: NoteView) {
           folderLists={folderLists}
           commenter={commenter}
           commentModerator={commentModerator}
+          meetingLength={recordingHere ? "So far" : bodyOnly ? lengthInFrontMatter(frontmatter) : null}
           onSignInToComment={onSignInToComment}
           texInNote={texInNote?.host ?? null}
         />

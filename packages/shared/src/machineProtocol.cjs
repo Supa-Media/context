@@ -24,8 +24,10 @@
 const schema = require("./machineProtocol.schema.json");
 
 const PROTOCOL_VERSION = schema["x-protocol-version"];
-/** The largest frame either side sends, in UTF-8 bytes. A bigger one closes the socket. */
+/** The largest frame a runner sends, in UTF-8 bytes. A bigger one closes the socket. */
 const MAX_FRAME_BYTES = 128 * 1024;
+/** The largest the workspace object sends: a turn brings the words its tool is told, up to 200,000 characters. */
+const MAX_SERVER_FRAME_BYTES = 1024 * 1024;
 
 const KNOWN = new Set([
   "$schema", "$id", "$ref", "$defs", "title", "description", "x-protocol-version",
@@ -151,17 +153,17 @@ function invalid(name, value) {
  * frame's content.
  */
 function parseRunnerFrame(text) {
-  return parseFrame("RunnerMessage", text);
+  return parseFrame("RunnerMessage", text, MAX_FRAME_BYTES);
 }
 
 /** The same for a frame the workspace object sends; the runner's tests and the fake runner use it. */
 function parseServerFrame(text) {
-  return parseFrame("ServerMessage", text);
+  return parseFrame("ServerMessage", text, MAX_SERVER_FRAME_BYTES);
 }
 
-function parseFrame(name, text) {
+function parseFrame(name, text, most) {
   if (typeof text !== "string") return { ok: false, error: "frame is not text" };
-  if (new TextEncoder().encode(text).length > MAX_FRAME_BYTES) return { ok: false, error: "frame too large" };
+  if (new TextEncoder().encode(text).length > most) return { ok: false, error: "frame too large" };
   let value;
   try {
     value = JSON.parse(text);
@@ -184,6 +186,15 @@ function helloSigningText(machineId, nonce) {
 /** The exact text a runner signs to collect its grant after the owner approved it. */
 function pairSigningText(pairingId) {
   return `context-machine-pair:v${PROTOCOL_VERSION}:${pairingId}`;
+}
+
+/**
+ * The exact text a runner signs for one request Context is to add a login to (`apps/mcp/src/http/loginOut.js`). `address`
+ * is the whole https address, `grantHash` the SHA-256 of the run's own grant, in hex. Bound to all of them, so a signature
+ * made for one request, run or computer is good for no other.
+ */
+function machineOutSigningText({ machineId, runId, method, address, at, nonce, grantHash }) {
+  return ["context-machine-out:v1", machineId, runId, method, address, String(at), nonce, grantHash].join("\n");
 }
 
 /**
@@ -220,6 +231,7 @@ module.exports = {
   schema,
   PROTOCOL_VERSION,
   MAX_FRAME_BYTES,
+  MAX_SERVER_FRAME_BYTES,
   DEFAULT_LIMITS,
   MAX_LONGEST_RUN_MS,
   MAX_SLOTS,
@@ -228,5 +240,6 @@ module.exports = {
   parseServerFrame,
   helloSigningText,
   pairSigningText,
+  machineOutSigningText,
   slotCounts,
 };

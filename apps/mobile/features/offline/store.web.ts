@@ -1,4 +1,7 @@
+import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
+import { filedStore } from "./filed";
 import { memoryStore, type KeyValueStore } from "./memory";
+import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
 
 /**
  * The durable store — web.
@@ -82,26 +85,53 @@ function canWrite(): boolean {
  */
 let fallback: KeyValueStore | null = null;
 
-export function openStore(): KeyValueStore {
+/**
+ * The desktop app's second copy of unsent typing (`nativeCopy.ts`), or `null`
+ * in a browser and in a shell that keeps none. One for the life of the tab.
+ *
+ * Not for the saved console a shell can show from its own address: that is
+ * another origin, signed out, with a `localStorage` that never held the queue,
+ * and comparing the two would take the real one for something left behind.
+ */
+let copy: NativeCopy | null | undefined;
+
+function openCopy(storage: Storage): NativeCopy | null {
+  if (copy !== undefined) return copy;
+  const app = window.location.protocol === "app:" ? null : offlineStoreOf(getDesktopBridge());
+  return (copy = app === null ? null : nativeCopy(storage, app));
+}
+
+/** The browser's store, everybody's records in it. The app opens `openStore()`. */
+function deviceStore(): KeyValueStore {
   if (typeof window === "undefined" || !canWrite()) return (fallback ??= memoryStore());
 
   const storage = window.localStorage;
+  const copy = openCopy(storage);
+  const changed = (key: string) => {
+    if (copy !== null && isKept(key)) copy.changed(key);
+  };
   return {
     durable: true,
     get: async (key) => {
+      if (copy !== null && isKept(key)) await copy.ready();
       try {
-        return storage.getItem(key);
+        return storage.getItem(key) ?? copy?.heldBack.get(key) ?? null;
       } catch {
         // A read that throws is a read that found nothing we can trust. The
         // caller's "nothing cached" branch is the honest one.
         return null;
       }
     },
+    getOrThrow: async (key) => {
+      if (copy !== null && isKept(key)) await copy.ready();
+      return storage.getItem(key) ?? copy?.heldBack.get(key) ?? null;
+    },
     set: async (key, value) => {
       // Deliberately unguarded — see the file comment. A quota failure has to
       // reach the caller, because for the outbox it means "this is not written
       // down anywhere".
       storage.setItem(key, value);
+      changed(key);
     },
     remove: async (key) => {
       try {
@@ -111,11 +141,15 @@ export function openStore(): KeyValueStore {
         // removed is stale data, which every reader here is already required
         // to tolerate.
       }
+      changed(key);
     },
     // Deliberately unguarded too, and for a different reason than `set` —
     // see the file comment.
     keys: async () => {
-      const found: string[] = [];
+      // What the app still holds after everything was removed is not gone, and
+      // a clear has to be told so.
+      await copy?.ready();
+      const found: string[] = (await copy?.leftovers()) ?? [];
       for (let index = 0; index < storage.length; index += 1) {
         const key = storage.key(index);
         if (key !== null) found.push(key);
@@ -123,4 +157,20 @@ export function openStore(): KeyValueStore {
       return found;
     },
   };
+}
+
+/** The store as the signed-in account sees it: its own waiting work, filed under it (`filed.ts`). */
+export function openStore(): KeyValueStore {
+  return filedStore(deviceStore());
+}
+
+/** The same store as one account sees it. Throws with no account: a record cannot be filed under nobody. */
+export function openStoreAs(account: string | null): KeyValueStore {
+  if (account === null) throw new Error("No account is signed in, so nothing can be filed under one.");
+  return filedStore(deviceStore(), account);
+}
+
+/** The device's store with everybody's records in it, for the few places that must see every account's. */
+export function openDeviceStore(): KeyValueStore {
+  return deviceStore();
 }

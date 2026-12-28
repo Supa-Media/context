@@ -62,7 +62,7 @@ export function audienceOf(names) {
  */
 function entryOf(row) {
   if (row.kind === "folder") return { state: "folder" };
-  const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}) });
+  const entry = narrowNote({ state: "keyed", key: row.key, etag: row.etag, ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}), size: row.size });
   // The note's Markdown, where an edit's lookup asked for it (`workspaceStore/lookupBody.js`): only ever for this key.
   const body = row.body;
   if (entry === null || !body || typeof body.text !== "string" || body.meta?.key !== entry.key || typeof body.meta.etag !== "string") return entry;
@@ -88,7 +88,7 @@ function texHomeTaken(texHome, { audience, chatHome, workspaceId }) {
  *
  * @param {{client: object|null, home?: string|null, behind?: boolean, scope: string, names: Iterable<string>, chatNames?: string[]|null, workspaceId?: string, userId?: string|null, log?: (event: string, fields: object) => void}} options
  */
-export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, log = () => {} }) {
+export function objectReader({ client, home, behind = false, scope, names, chatNames = null, workspaceId, userId = null, workspaceKind = null, chatHome = null, recordsWrites = false, setupRead = false, seatRun = false, log = () => {} }) {
   const groups = [...(names ?? [])];
   const audience = audienceOf(groups);
   if (!client || home !== HOMES.OBJECT || (scope !== "private" && scope !== "team")) return null;
@@ -109,6 +109,8 @@ export function objectReader({ client, home, behind = false, scope, names, chatN
     ...(audience === "chat" ? { chatNames: [...chatNames] } : {}),
     // Tex's setup door (`session.js` `sessionForSetup`): judged by the setup's narrowed rules, not membership.
     ...(setupRead === true && audience === "member" ? { setupRead: true } : {}),
+    // A seat run's bounded token (SUPA-254): the object judges it as a plain team member, none of the person's groups.
+    ...(seatRun === true && audience === "member" ? { seatRun: true } : {}),
   };
   // Behind by the object's own word: a writer that may narrow opened a mark there before it committed, and the
   // change has not landed within the object's wait (`workspaceStore/marks.js`). Every narrowing writer goes first
@@ -333,11 +335,12 @@ export function objectFirstHooks(hooks, options) {
    * The same lookup for a read: a path the object answers "not found" for, while not behind, is no note for this
    * reader, as the control plane would say (no row, gone, hidden from them), so it is not asked. A new note's Tex home
    * (`texHomes`) matters only to a write, which keeps `lookup`. A notes-home object is keyed by its own layout.
+   * `given` is the object's rows by path from an answer this ask already has (`live/metricsRoute.js`): nothing is asked.
    */
-  const lookupRead = async (paths) => {
+  const lookupRead = async (paths, { withSheets = false, given = null } = {}) => {
     let answer;
     try {
-      answer = await client.rows.lookup({ paths, ...judged, ...place });
+      answer = given !== null && paths.every((path) => given.has(path)) ? { rows: paths.map((path) => given.get(path)) } : await client.rows.lookup({ paths, ...judged, ...place, ...(withSheets === true ? { withSheets: true } : {}) });
     } catch (error) {
       log("workspace_object_lookup_failed", { workspaceId, error: String(error?.message ?? error) });
       throw new WorkspaceBusy("lookup failed");

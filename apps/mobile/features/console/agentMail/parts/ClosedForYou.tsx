@@ -25,12 +25,12 @@ import type { PageLink } from "./MailWords";
 import { Picking, PickMark } from "./Picking";
 
 /** How long a closed ask and its receipt are kept (`obligations.js` `OBLIGATIONS_KEPT_MS`). */
-const KEPT = "Closed asks are listed for 30 days.";
+const KEPT = "What was handled is listed for 30 days.";
 
 /** The way in, from Asks: there with nothing left to answer too. */
 export function ToClosed({ fresh, onPress }: { fresh: number; onPress: () => void }) {
   const look = useMailLook();
-  return <TextLink label={fresh > 0 ? `Handled for you, ${fresh} new` : "Handled for you"} onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
+  return <TextLink label={fresh > 0 ? `Handled for you: ${fresh}` : "Handled for you"} onPress={onPress} style={{ fontSize: look.sub, alignSelf: "center", paddingVertical: look.compact ? 13 : 0 }} testID="agent-mail-to-closed" />;
 }
 
 export function ClosedBar({ onBack, picks, status }: { onBack: () => void; picks: ClosedPicks; status: ReactNode }) {

@@ -13,7 +13,10 @@ export interface FakeThread {
   closed?: boolean;
   unread?: boolean;
   source?: AskRow["source"];
+  progress?: true;
   approval?: boolean;
+  /** Its last message answers whoever it waits on, who may accept it. */
+  answer?: "done" | "cant";
   looked?: AskRow["looked"];
   /** Oldest first. */
   messages: MessageRow[];

@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, jest, test } from "@jest/globals";
  */
 
 const calls: string[] = [];
-let mockUnsent = { pending: 0, conflicted: 0, rejected: 0 };
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ replace: (href: string) => void calls.push(`replace ${href}`) }) }));
 jest.mock("@convex-dev/auth/react", () => ({
@@ -19,8 +18,7 @@ jest.mock("@convex-dev/auth/react", () => ({
 }));
 jest.mock("../features/observability/client", () => ({ resetObservabilityUser: () => void calls.push("resetObservability") }));
 jest.mock("../features/offline/forget", () => ({
-  unsentOnDevice: async () => mockUnsent,
-  forgetLocalCopies: async () => void calls.push("forget"),
+  forgetSavedCopies: async () => void calls.push("forget saved copies"),
 }));
 
 import { act, createElement } from "react";
@@ -46,19 +44,12 @@ async function switchTo(next: string) {
 
 beforeEach(() => {
   calls.length = 0;
-  mockUnsent = { pending: 0, conflicted: 0, rejected: 0 };
 });
 
 describe("signing in as someone else", () => {
   test("signs out first, then opens sign-in with the way back", async () => {
     const next = `/login?next=${encodeURIComponent("/vault/tok?name=Netflix")}`;
     await switchTo(next);
-    expect(calls).toEqual(["forget", "signOut", "resetObservability", `replace ${next}`]);
-  });
-
-  test("edits still waiting to sync stay on the device", async () => {
-    mockUnsent = { pending: 2, conflicted: 0, rejected: 0 };
-    await switchTo("/");
-    expect(calls).toEqual(["signOut", "resetObservability", "replace /"]);
+    expect(calls).toEqual(["forget saved copies", "signOut", "resetObservability", `replace ${next}`]);
   });
 });

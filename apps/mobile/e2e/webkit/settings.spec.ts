@@ -275,15 +275,13 @@ test.describe("at a pointer width", () => {
 
     const viewport = page.viewportSize();
     if (viewport === null) throw new Error("no viewport");
-    const surface = await page.getByTestId("settings-overlay-panel").boundingBox();
-    if (surface === null) throw new Error("no box for the settings page");
 
     // Flush to all four edges. A panel with `padding: space.x6` around a
-    // scrim sat 24pt in on every side, so any of these catches a revert.
-    expect(surface.x).toBe(0);
-    expect(surface.y).toBe(0);
-    expect(surface.width).toBe(viewport.width);
-    expect(surface.height).toBe(viewport.height);
+    // scrim sat 24pt in on every side, so a revert never gets here. Asked
+    // until it is so, because the page rises 12 into place (#1716).
+    await expect
+      .poll(() => page.getByTestId("settings-overlay-panel").boundingBox())
+      .toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
 
     // And the section list starts at the very left, rather than at the edge
     // of a floating card — the cheapest way to tell the two apart by eye.

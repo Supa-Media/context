@@ -37,7 +37,7 @@ function rowsProblem(rows) {
 
 const etagLine = (result) => /^etag: (\S+)$/m.exec(result?.content?.map((p) => p.text).join("") ?? "")?.[1];
 
-async function readSheet(store, scope, rules, overrides, path) {
+export async function readSheet(store, scope, rules, overrides, path) {
   if (!canSee(path, scope, rules, overrides)) return null;
   const obj = await getWithLegacyFallback(store, path);
   if (!obj) return null;

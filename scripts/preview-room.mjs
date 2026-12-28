@@ -22,7 +22,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cloudflareApi } from "../packages/sandbox/src/cleanup.mjs";
 import { headroomFor, listNamespaces, summarize } from "../packages/sandbox/src/namespaces.mjs";
-import { HOST, readRoute, settings } from "./preview-do-route.mjs";
+import { HOST, deployedObjects, readRoute, settings } from "./preview-do-route.mjs";
 import { wantsTex } from "./tex-preview-ref.mjs";
 
 /** Whether this preview's gateway keeps objects in the shared host. */
@@ -38,7 +38,7 @@ export async function needsPlace({ pull, head, repository, pr, recreate = false,
     const { existing, route } = await readRoute({ pull, head, repository, pr, env, read, classify });
     if (existing === null) return { place: true, why: "it is a new preview" };
     if (route.mode === "skip") throw new Error("the pull request moved on");
-    const { adds, needed } = headroomFor(summarize(await namespaces()), pr, { shared: route.mode === "shared", tex: wantsTex(pull.body) });
+    const { adds, needed } = headroomFor(summarize(await namespaces()), pr, { shared: route.mode === "shared", tex: wantsTex(pull.body), objects: deployedObjects(existing) });
     return adds
       ? { place: true, why: `it may add ${needed} namespaces` }
       : { place: false, why: "it already has its namespaces" };

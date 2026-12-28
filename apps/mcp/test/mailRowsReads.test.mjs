@@ -9,6 +9,8 @@
 //  5. The index on `recipient` dropped → "each read walks an index" fails.
 //  6. The seat dropped from who an ask is owed by → "asks: every one of them" fails.
 //  7. `closes_at` ignored in `standing` → "a quiet thread reads closed" fails.
+//  8. `threadsWith` not judging the message's copy → "a thread moved to an archive copy" fails.
+//  9. `m.note_id = ?` dropped from it → "by the words in them" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
@@ -76,7 +78,7 @@ test("off, unknown or malformed: not served, or refused, never guessed", () => {
   assert.deepEqual(serveMailRowAsk({ mailRows: null }, { ask: "chats", view: "inbox" }, everything), { served: false });
   assert.deepEqual(ask(big, { ask: "everything" }), { served: false });
   const bad = { served: true, error: "invalid_request" };
-  for (const fields of [{ ask: "chats" }, { ask: "chats", view: "all" }, { ask: "threads" }, { ask: "threads", chat: "x", closed: "yes" }, { ask: "thread" }, { ask: "search" }, { ask: "search", q: "x".repeat(201) }, { ask: "asks", next: "{}" }, { ask: "chats", view: "inbox", next: "nonsense" }, { ask: "chats", view: "inbox", next: 7 }, { ask: "thread", thread: "x", path: 3 }]) {
+  for (const fields of [{ ask: "chats" }, { ask: "chats", view: "all" }, { ask: "threads" }, { ask: "threads", chat: "x", closed: "yes" }, { ask: "threads", chat: "x", q: 7 }, { ask: "threads", chat: "x", q: "x".repeat(201) }, { ask: "threads", chats: ["x"], q: "x" }, { ask: "thread" }, { ask: "search" }, { ask: "search", q: "x".repeat(201) }, { ask: "asks", next: "{}" }, { ask: "chats", view: "inbox", next: "nonsense" }, { ask: "chats", view: "inbox", next: 7 }, { ask: "thread", thread: "x", path: 3 }]) {
     assert.deepEqual(ask(big, fields), bad, JSON.stringify(fields));
   }
 });
@@ -125,6 +127,28 @@ test("a chat's threads: open and closed together are all of them, and closed_cou
       assert.deepEqual(closed.map((thread) => thread.last_at), closed.map((thread) => thread.last_at).sort((a, b) => b - a));
     }
   }
+});
+
+test("a chat's done threads by the words in them: theirs alone, newest first, a page at a time", () => {
+  const w = worldOf({ times: 1, threads: 120 });
+  const note = w.made.notes[0];
+  const fields = { ask: "threads", chat: note.chat, closed: true };
+  const [first, second, ...rest] = pages(w, fields, "threads").map((thread) => thread.thread);
+  assert.ok(rest.length > PAGE);
+  const say = (thread, words) => w.sql.exec(`UPDATE ${T.words} SET text = ? WHERE rowid = (SELECT MIN(seq) FROM ${T.messages} WHERE thread = ?)`, words, thread);
+  say(second, "the quokka budget");
+  say(first, "a quokka alone");
+  const found = (q) => ask(w, { ...fields, q });
+  assert.deepEqual(found("QUOKKA").threads.map((thread) => thread.thread), [first, second]);
+  assert.deepEqual(found("quokka bud").threads.map((thread) => thread.thread), [second]);
+  assert.deepEqual(found("?!").threads, []);
+  assert.deepEqual(ask(w, { ask: "threads", chat: note.chat, q: "quokka" }).threads, []);
+  assert.equal(found("quokka").closed_count, ask(w, fields).closed_count);
+  const elsewhere = w.made.notes.find((each) => each.chat !== note.chat);
+  assert.deepEqual(ask(w, { ...fields, chat: elsewhere.chat, q: "quokka" }).threads, []);
+  for (const thread of rest) say(thread, "numbat");
+  const all = pages(w, { ...fields, q: "numbat" }, "threads").map((thread) => thread.thread);
+  assert.deepEqual(all, rest);
 });
 
 test("a quiet thread reads closed from its closing time on, by nobody", () => {
@@ -334,6 +358,14 @@ test("attack: a thread moved to an archive copy the reader may not see is not li
   assert.equal(held.closed_count, seen.closed_count - 1);
   assert.equal(held.threads.length, held.closed_count);
   assert.ok(!JSON.stringify(held).includes("zebra") && !JSON.stringify(held).includes(copy.noteId));
+  // Its words find it for whoever may see the copy, and nobody else.
+  w.sql.exec(`UPDATE ${T.words} SET topic = 'zebra plans' WHERE rowid IN (SELECT seq FROM ${T.messages} WHERE thread = ?)`, id);
+  const zebra = (options) => ask(w, { ask: "threads", chat: live.chat, closed: true, q: "zebra" }, options).threads.map((thread) => thread.thread);
+  assert.deepEqual([zebra(), zebra({ judge })], [[id], []]);
+  // Nor by words of its own that moved, where the thread itself has not.
+  w.sql.exec(`UPDATE ${T.threads} SET archived = NULL WHERE id = ?`, id);
+  assert.deepEqual([zebra(), zebra({ judge })], [[id], []]);
+  w.sql.exec(`UPDATE ${T.threads} SET archived = ? WHERE id = ?`, copy.noteId, id);
   assert.deepEqual(ask(w, { ask: "thread", thread: id }, { judge }), { served: true, found: false });
   assert.ok(!pages(w, { ask: "search", q: "from:ada" }, "hits", { judge }).some((hit) => hit.thread === id));
 });

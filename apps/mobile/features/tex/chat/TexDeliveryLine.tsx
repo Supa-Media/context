@@ -9,7 +9,7 @@ import { QUEUED_SENTENCE, TRY_AGAIN, deliveryWord, failedSentence, type Delivery
  * what to do when it did not go.
  *
  * A failed row carries its own sentence and a retry; it has no time line, as
- * in the mock. A queued row says Tex reads it after its current step and keeps
+ * in the mock. A queued row says Tex reads it next and keeps
  * the time line under it. Otherwise the time and the delivery word.
  */
 export function TexDeliveryLine({

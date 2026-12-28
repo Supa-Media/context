@@ -34,6 +34,11 @@ export const motion = {
    * its beat is its own: it is not a change to follow, so it is none of the three speeds.
    */
   liveMs: 300,
+  /**
+   * Half a breath: the other beat something live keeps, fading down and back up while a bot works, a note is on its
+   * way or the map is live. Like `liveMs` it is a beat, not a change to follow.
+   */
+  breathMs: 800,
   ease: "cubic-bezier(0.2, 0, 0, 1)",
   /** `ease` as numbers, for `Easing.bezier(...easeBezier)`: `Easing` takes no CSS string. */
   easeBezier: [0.2, 0, 0, 1],

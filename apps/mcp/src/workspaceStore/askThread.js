@@ -20,6 +20,7 @@ import { MAIL_ROW_TABLES as T, seqOf } from "./mailRows/schema.js";
 import { standing } from "./mailRows/reads.js";
 import { linesOf } from "./mailRows/shapes.js";
 import { MAX_NOTE_BYTES } from "./mailRows/writer.js";
+import { hasTable } from "./hasTable.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const text = (value) => typeof value === "string" && value !== "";
@@ -27,7 +28,7 @@ const THREAD = "id, note_id, state, waiting_on, since, closes_at, closed_by, rea
 
 /** Whether every note's mail is in the rows, this one's too: until then, a thread not found may only be unread. */
 function rowsReady(sql, noteId) {
-  if (all(sql.exec("SELECT 1 AS hit FROM sqlite_master WHERE type = 'table' AND name = 'ws_mail_fill'")).length === 0) return false;
+  if (!hasTable(sql, "ws_mail_fill")) return false;
   const marks = all(sql.exec("SELECT name FROM ws_mail_fill WHERE name IN ('filled', ?)", `failed:${noteId}`)).map((row) => row.name);
   return marks.length === 1 && marks[0] === "filled";
 }

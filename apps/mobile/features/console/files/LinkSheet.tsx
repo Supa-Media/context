@@ -36,8 +36,8 @@ import { linkRows, type LinkRow, type LinkTarget } from "./linkMarkdown";
  * reaches for Escape. Return picks the first row, which is drawn as the
  * default for that reason.
  *
- * Native `Modal` and the plain `KeyboardAvoidingView`, as `RecentSheet` and
- * `Palette` use them: the field is at the top, so the keyboard can only ever
+ * Native `Modal` and the plain `KeyboardAvoidingView`, as
+ * `Palette` uses them: the field is at the top, so the keyboard can only ever
  * cover the tail of the list.
  */
 export function LinkSheet({
@@ -190,7 +190,7 @@ const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.create({
   },
 
   /**
-   * `RecentSheet`'s surface, floated: it rests on the keyboard rather than on
+   * `SyncSheet`'s surface, floated: it rests on the keyboard rather than on
    * the bottom edge, so all four corners are rounded, as drawn on the board.
    */
   sheet: {

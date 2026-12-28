@@ -11,6 +11,7 @@
 
 import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import folderRoles from "../../../../packages/shared/src/folderRoles.cjs";
 import { factJobs, factProps } from "../tree/facts.js";
 import { canSee } from "../privacy/engine.js";
 import { areaAnswer } from "./area.js";
@@ -18,6 +19,7 @@ import { botOfSeat } from "./areaWork.js";
 
 const { areaRoutineOf, areaRoutineWhen, mailOnlyText } = areaRoutines;
 const { knownModes } = areaBots;
+const { TEX_FOLDER } = folderRoles;
 
 const word = (value) => (typeof value === "string" ? value.trim() : Array.isArray(value) ? String(value[0] ?? "").trim() : "");
 const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("");
@@ -28,6 +30,17 @@ export function looksLikeRoutine(path) {
 }
 
 /**
+ * The folder a routine's area is looked for in where the tree names no Areas folder (the workspace has none, or the jobs
+ * answer was not served for this reader): the top folder the note is in, as `orient { area }` takes it, so the brief is
+ * never missing only because that answer was. Never Tex's own folder, whatever it is called now: a person's or a group
+ * chat's Tex routine is no area's, and Tex read the brief as the routine's own words and saved it into the note (SUPA-287).
+ */
+function areasRootFrom(path, texFolder) {
+  if (path.startsWith(`${texFolder ?? TEX_FOLDER}/`) || path.startsWith(`${TEX_FOLDER}/`)) return null;
+  return path.split("/")[0];
+}
+
+/**
  * The brief for a routine note this connection just read, or "" when the path is not one of an area's routines (a
  * Tex routine, a note elsewhere) or the area can't be read. `noteText` is the note as read, for its schedule and mode.
  */
@@ -35,9 +48,7 @@ export async function routineBrief(store, scope, rules, overrides, path, noteTex
   if (!looksLikeRoutine(path)) return "";
   try {
     const jobs = await factJobs(store);
-    // Where the tree names no Areas folder (the jobs answer not served for this reader), the top folder the note is
-    // in, as `orient { area }` takes it: the brief is never missing only because that answer was.
-    const areasRoot = jobs?.jobs?.areas ?? path.split("/")[0];
+    const areasRoot = jobs?.jobs?.areas ?? areasRootFrom(path, jobs?.jobs?.tex);
     const routine = areaRoutineOf(path, areasRoot);
     if (routine === null) return "";
     const area = await areaAnswer(store, scope, rules, overrides, routine.area);

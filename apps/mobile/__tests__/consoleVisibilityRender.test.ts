@@ -51,6 +51,10 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
 }));
 
+// "no pane repeats it" draws every settings page for three roles: 2 to 4 s alone, and over the 5 s default when
+// `Merge check` runs it beside two full typechecks.
+jest.setTimeout(20_000);
+
 // React refuses to run `act` without this, and warns on every call otherwise.
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

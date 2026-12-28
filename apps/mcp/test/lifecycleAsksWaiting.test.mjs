@@ -3,11 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { currentSteps, waitsOn, lifecycleAsksWatch, shortWords, unblockNote, lifecycleSteps, noInboxWords, projectOfLifecycle } from "../src/workspaceStore/lifecycleAsks.js";
+import { SHEETS_INDEX } from "../src/workspaceStore/rows.js";
 import { botInbox, BOT_INBOX_KEPT_MS, MAX_PER_BOT } from "../src/workspaceStore/botInbox.js";
 import { askStates, LOOP_LIMIT_MS, withAskStates } from "../src/workspaceStore/askStates.js";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { sweepLifecycles } from "../src/orient/lifecycleSweep.js";
 import { pinnedWords } from "../src/tools/notes/mailClose.js";
+import { noCard } from "./cardRead.mjs";
 
 let DatabaseSync = null;
 try {
@@ -39,10 +41,11 @@ const PEOPLE = new Map([
   ["areas/people/kim.md", { kind: "person", delegate: "Billy", aka: "Kimberly" }],
 ]);
 
-function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
+function world({ runner = {}, pinned = false, waitingOn = false, holderOf } = {}) {
   const { sql, transact } = durableSqlite();
   let clock = NOW;
   sql.exec("CREATE TABLE ws_rows (id TEXT, note_id TEXT, path TEXT, kind TEXT, etag TEXT, gone INTEGER NOT NULL DEFAULT 0)");
+  sql.exec(SHEETS_INDEX);
   const files = new Map();
   const rows = {
     byPath: (path) => {
@@ -63,7 +66,7 @@ function world({ runner = {}, pinned = false, waitingOn = false } = {}) {
   const states = askStates(sql, { ...runner, bots: () => bots, facts, areasRoot: () => "areas", rows, now });
   const inbox = withAskStates(botInbox(sql, { rows, now }), states, sql, { rows, now });
   const flag = { pinned, waitingOn };
-  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, now });
+  const watch = lifecycleAsksWatch(sql, { rows, facts, inbox: () => inbox, bots: () => bots, areasRoot: () => "areas", pinned: () => flag.pinned, waitingOn: () => flag.waitingOn, ...(holderOf ? { holderOf } : {}), now });
   let version = 0;
   const save = (text, path = SHEET) => {
     version += 1;
@@ -102,7 +105,7 @@ test("a step waiting on someone leaves its owner and approvers, shows for who it
   assert.deepEqual(grok[0].lifecycle.roles, ["waiting"]);
   assert.deepEqual(grok[0].lifecycle.via, ["Ada"]);
   tick(60 * 60 * 1000);
-  const store = { objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW, items: grok }) } };
   const text = (await botCheckAnswer(store, "Grok Bot", null, NOW + 60 * 60 * 1000, async () => [{ bot: "grok-bot", name: "Grok Bot" }])).content[0].text;
   assert.match(text, /lifecycle step "Live" \(live\) of inbox-steps: waiting on you for Ada \(you are their executive assistant\)/);
   assert.match(text, /the step's owner is blocked on you: do what it needs, then clear waiting_on/);
@@ -115,6 +118,27 @@ test("a step waiting on someone leaves its owner and approvers, shows for who it
   save(wsheet(LIVE("Workhorse")));
   assert.equal(inbox.check("steve-jobs").length, 0);
   assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:live"]);
+});
+
+test("a step its owner can't do goes to the project's holder to give on, until its state is another", { skip }, async () => {
+  const asked = [];
+  const { inbox, watch, save } = world({ pinned: true, holderOf: (about) => (asked.push(about), "workhorse") });
+  const step = (owner, state) => wsheet(`live,Live,blocking,${owner},,,,${state},,,,`);
+  save(step("Steve Jobs", "can't"));
+  assert.deepEqual(asked, ["projects/inbox-steps/about.md"]);
+  assert.equal(inbox.check("steve-jobs").length, 0, "they answered it");
+  const mine = watch.describe("workhorse", inbox.check("workhorse"));
+  assert.deepEqual(mine[0].lifecycle.roles, ["cant"]);
+  assert.equal(mine[0].lifecycle.unblock.blocked, false, "it is this bot's to move, not a wait");
+  const store = { treeFacts: noCard, objectBots: { check: async () => ({ previousAt: NOW, items: mine }) } };
+  const text = (await botCheckAnswer(store, "Workhorse", null, NOW, async () => [{ bot: "workhorse", name: "Workhorse" }])).content[0].text;
+  assert.match(text, /yours to give to somebody else/);
+  save(step("Urkel", "active"));
+  assert.equal(inbox.check("workhorse").length, 0);
+  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:live"]);
+  // The holder's own step has nobody to go to: it stays with them, as a block they record.
+  save(step("Workhorse", "can't"));
+  assert.deepEqual(watch.describe("workhorse", inbox.check("workhorse"))[0].lifecycle.roles, ["owner"]);
 });
 
 test("a waiting_on name with no inbox keeps the step with its owner and is reported", { skip }, () => {

@@ -44,7 +44,12 @@ note somebody has edited since. A link rewritten because the note it names
 moved is not an edit (`apps/mcp/src/moves/followedLinks.js`): it still names
 the same note, by the forwarding ledger, and is spelled as a repair spells it.
 Links in the copies follow moves too, so undo takes a copy's first version from
-its history. `dry_run` is only ever a boolean: the text `"false"` is refused,
+its history. An old `.page.md` link inside a note opens the page or the note it
+became, never its copy under the archive: the name index keys a copy by the
+page path it keeps (`pageCopyOriginal` in `packages/shared/src/links.ts` and
+`apps/mcp/src/links.js`), and before making a note on a path the server's list
+does not hold, the app reads that address so a forwarded old path opens the
+note it moved to (`useLinkedNote.ts`). `dry_run` is only ever a boolean: the text `"false"` is refused,
 where other actions read it as `false`. Left for a person: the archive, `templates/`,
 the website, Tex's own folder, sealed pages, and a page holding a project's
 `id:`. What later takes the
@@ -78,7 +83,8 @@ rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
 `convertPagesPush.test.mjs` (one page, several, and a run cut short by its limit,
 with the control plane's updates arriving late);
 `pageCopiesFollow.test.mjs` and `convertPagesOriginals.test.mjs` (an original
-closed with its note, and what is said where it was not);
+closed with its note, and what is said where it was not); and `oldPageLinks.test.mjs`
+(an old page name finds the page or the note, never the archive copy);
 `apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
 
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes

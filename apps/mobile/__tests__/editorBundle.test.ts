@@ -247,8 +247,11 @@ describe("what shipped is a script and nothing else", () => {
       /^\s+file=apps\/mobile\/features\/console\/files\/webview\/bundle\.generated\.ts\s*$/m,
     );
     expect(code).toMatch(/^\s+if git diff --quiet -- "\$file"; then\s*$/m);
-    // On `pull_request`, or it is a check that runs after the merge.
-    expect(code).toMatch(/^on:\n\s+pull_request:/m);
+    // Called by the full set of checks, or it runs nowhere (docs/decisions/testing/ci-pipelines.md).
+    expect(code).toMatch(/^on:\n\s+workflow_call:/m);
+    expect(readFileSync(join(repoRoot, ".github/workflows/full-checks.yml"), "utf8")).toMatch(
+      /^ {4}uses: \.\/\.github\/workflows\/editor-bundle\.yml$/m,
+    );
 
     /*
       And the job must actually run, and must actually block.

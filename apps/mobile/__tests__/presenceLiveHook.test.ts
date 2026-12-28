@@ -252,6 +252,7 @@ describe("durable updates through the real presence hook", () => {
         endpoint: "https://gateway.example/mcp",
         notePath: "notes/use-note-room-live.md",
         conflicted: false,
+        unsaved: false,
         textForSeed: () => "hello",
         onExternalWrite,
         onSaved,

@@ -91,6 +91,54 @@ describe("objectAccessMirror.access", () => {
     expect(audits[0]).toMatchObject({ workspaceId: w.ws, actorUserId: w.owner, actorClientId: "client-x", details: { addedCount: 2, removedCount: 1 } });
   });
 
+  test("a grant the object made keeps the giver and date the object sent, and one it left alone keeps Convex's", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    const rowId = await rowIdOf(w.t, w.ws, PLAN);
+    const giver = await w.t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", { email: "giver@example.test", emailVerificationTime: 1 } as never);
+      await ctx.db.insert("nodeAccess", { workspaceId: w.ws, nodeId: rowId as Id<"nodes">, granteeKind: "email", granteeEmail: "kept@example.test", role: "view", grantedBy: w.owner, at: 5, source: "owner" });
+      return id as Id<"users">;
+    });
+    const kept: Grantee = { kind: "email", id: "kept@example.test", role: "view", grantedBy: w.owner, grantedAt: 5 };
+    const added: Grantee[] = [
+      { kind: "email", id: "New@Example.TEST", role: "view", grantedBy: giver, grantedAt: 77 },
+      { kind: "user", id: giver, role: "edit", grantedAt: 78 },
+    ];
+    const answer = await w.t.mutation(internal.functions.objectAccessMirror.access, {
+      workspaceId: w.ws,
+      objectAt: 9,
+      record: { ...recordFor(rowId, { grantees: [kept, ...added], actorUserId: w.owner }), added },
+    });
+    expect(answer).toEqual({ applied: true });
+    const grants = await grantsOn(w.t, w.ws, PLAN);
+    expect(grants).toHaveLength(3);
+    const by = (match: string) => grants.find((grant) => (grant.granteeEmail ?? grant.granteeUserId) === match);
+    expect(by("kept@example.test")).toMatchObject({ grantedBy: w.owner, at: 5 });
+    expect(by("new@example.test")).toMatchObject({ grantedBy: giver, at: 77 });
+    // The object names no giver here, so none is made up for it.
+    expect(by(giver)).toMatchObject({ at: 78 });
+    expect(by(giver)?.grantedBy).toBeUndefined();
+    // Convex came out as the object's record, so nothing is pushed back.
+    expect((await stateOf(w.t, w.ws))?.version).toBe(4);
+  });
+
+  test("a giver that is no account id, or a date that is no time, is refused and writes nothing", async () => {
+    const w = await world();
+    await seedState(w.t, w.ws, 3);
+    const rowId = await rowIdOf(w.t, w.ws, PLAN);
+    for (const wrong of [{ grantedBy: "nobody", grantedAt: 7 }, { grantedBy: w.owner, grantedAt: -1 }, { grantedBy: w.owner, grantedAt: Number.POSITIVE_INFINITY }]) {
+      const answer = await w.t.mutation(internal.functions.objectAccessMirror.access, {
+        workspaceId: w.ws,
+        objectAt: 9,
+        record: recordFor(rowId, { grantees: [{ kind: "email", id: "new@example.test", role: "view", ...wrong }] }),
+      });
+      expect(answer).toEqual({ applied: false, reason: "bad_grantee" });
+    }
+    expect(await grantsOn(w.t, w.ws, PLAN)).toEqual([]);
+    expect((await stateOf(w.t, w.ws))?.version).toBe(3);
+  });
+
   test("a tier change from an object behind Convex keeps the list as Convex holds it: a revoked grant is not brought back", async () => {
     const w = await world();
     // Convex is at 4: it took its own list change since the object's 3 (the group's grant taken off, say).

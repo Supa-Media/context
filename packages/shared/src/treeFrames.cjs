@@ -11,7 +11,8 @@
  * Object to client:
  *   {t: "listing", folder, page}      one folder at the socket's clearance (FolderListing)
  *   {t: "head", token}                 what this reader may see changed when the token moves
- *                                     (`apps/mcp/src/workspaceStore/treeHead.js`); sent on watch and on each move
+ *                                     (`apps/mcp/src/workspaceStore/treeHead.js`); sent on watch and on each move.
+ *                                     Its second half moves only when access does (`headAccess`)
  *   {t: "not_served"}                 this workspace's tree is not read from its object: use Convex
  *   {t: "pong"}
  *
@@ -74,6 +75,12 @@ function decodeServerFrame(raw) {
   return null;
 }
 
+/**
+ * The half of a head that moves only when what the reader may see is decided differently (`treeHead.js`), or null for a
+ * head from a gateway that does not say (one 32-character digest): the app then cannot tell a share taken back from a save.
+ */
+const headAccess = (token) => (typeof token === "string" && /^[0-9a-f]{64}$/.test(token) ? token.slice(32) : null);
+
 const watchFrame = (folders, { head = false } = {}) =>
   JSON.stringify({ t: "watch", folders: [...folders].slice(0, TREE_WATCH_MAX), ...(head ? { head: true } : {}) });
 const pingFrame = () => JSON.stringify({ t: "ping" });
@@ -91,6 +98,7 @@ module.exports = {
   TREE_CLOSE_NOT_SERVED,
   decodeClientFrame,
   decodeServerFrame,
+  headAccess,
   watchFrame,
   pingFrame,
   listingFrame,

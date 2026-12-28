@@ -20,6 +20,8 @@ import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { classifyCommsPath } from "../communications/paths";
 import { didntOpenOnScreen } from "./browsePane/DidntOpenNote";
 import { BrowseDocument } from "./browsePane/BrowseDocument";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
+import { PhoneTopPage } from "./browsePane/PhoneTopPage";
 import { notFoundOnScreen } from "../files/notFound";
 import { BrowseNoteHead } from "./browsePane/BrowseNoteHead";
 import { NoteBar } from "./browsePane/NoteBar";
@@ -54,6 +56,9 @@ import { usePhoneHistory } from "../home/phoneHistory";
 import { goToLevel, HOME_LABEL } from "../home/phoneBack";
 import { useMapRoute } from "../map/live/MapRouteContext";
 import { useMailRoute } from "../mailPage/MailRouteContext";
+import { MeetingNoteFrame } from "../../meetings/page/MeetingNoteFrame";
+import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
+import { useOrgRoute } from "../orgPage/OrgRouteContext";
 
 /**
  * Browse — the note, and nothing between you and it.
@@ -255,13 +260,15 @@ export function BrowsePane({
   }, [pendingFolder, folderLists]);
   // A note takes the region at once; a folder page waits until it is ready to
   // swap in. See `useShownEntry`.
+  const workTab = usePhoneShell()?.work.at === "projects";
   const { entry: selected, holding } = useShownEntry({
     target,
     contextId: files.contextId,
     selectedPath: files.selectedPath,
     opening: files.opening,
     editorPath: files.editor.path,
-    waiting: folderPending,
+    // The phone's bar already says Projects, so what is under it can't go on being Home.
+    waiting: folderPending && !workTab,
   });
   /*
     The Areas folder's page waits on its notes and each area's metrics.csv,
@@ -326,6 +333,12 @@ export function BrowsePane({
     quiet: notFoundOnScreen(files.notFound, files.selectedPath, pendingNote),
   });
 
+  // These pages replace the folder surface, so the folder notice alignment does not apply to them.
+  const mapPage = useMapRoute()?.open === true && current != null;
+  const mailPage = useMailRoute()?.open === true;
+  const orgPage = useOrgRoute()?.open === true;
+  const meetingPage = (useMeetingRoute()?.at ?? null) !== null;
+
   /**
    * What this pane has to say about the note, above it.
    *
@@ -356,6 +369,7 @@ export function BrowsePane({
       storageMigration={storageMigration}
       missingFolders={missingFolders}
       onNote={selected?.kind === "file"}
+      onFolder={selected?.kind === "folder" && !mapPage && !mailPage && !orgPage && !meetingPage}
     />
     )}
     </Reveal>
@@ -381,10 +395,6 @@ export function BrowsePane({
    * each other by construction.
    */
   const commsRoute = selected === null ? null : classifyCommsPath(selected.path);
-  // The live map draws where the document would, filling the slot (`?map=1`).
-  const mapPage = useMapRoute()?.open === true && current != null;
-  // The Mail page fills the slot too (`?mail=1`, `mailPage/MailPage.tsx`).
-  const mailPage = useMailRoute()?.open === true;
   /*
     An Excalidraw note open in the editor fills the region the way the map
     does: no reading margin around the canvas (owner, 2026-10-30). Only once
@@ -408,7 +418,7 @@ export function BrowsePane({
   // Inbox or Folders, when nothing is open on a phone (`home/homeView.ts`).
   const homeView = useHomeView();
   // Every page a phone shows, in order, so ‹ goes back to the one before (`phoneHistory.ts`).
-  usePhoneHistory(compact && !mapPage && !mailPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
+  usePhoneHistory(compact && !mapPage && !mailPage && !orgPage && !meetingPage ? (selected?.path ?? (homeView === "folders" ? FOLDERS_PAGE : "")) : null, files.contextId ?? null);
 
   const openDocument = (
     <BrowseDocument
@@ -486,7 +496,7 @@ export function BrowsePane({
         it before is gone, and who else is here is in the frame's bar over the note.
       */}
       {/* Not over the map: it names the note under it, which is not on screen. */}
-      {selected === null || !settled || compact || mapPage || mailPage ? null : selected.kind === "file" ? (
+      {selected === null || !settled || compact || mapPage || mailPage || orgPage || meetingPage ? null : selected.kind === "file" ? (
         <NoteBar
           data={data}
           files={files}
@@ -582,6 +592,11 @@ export function BrowsePane({
         />
       ) : null}
 
+      <MeetingNoteFrame
+        note={selected?.kind === "file" && held && !meetingPage && !mapPage && !mailPage && !orgPage && current != null ? { path: selected.path, markdown: files.editor.baseline, contextSlug: current.slug, canEdit: files.canEdit && !files.editor.readOnly && !files.editor.encrypted } : null}
+        summary={summary}
+        wide={!compact}
+      >
       <DocumentSurface
         selected={selected}
         compact={compact}
@@ -589,13 +604,30 @@ export function BrowsePane({
         padding={padding}
         openDocument={openDocument}
         notices={notices}
-        fill={mapPage || mailPage || drawingPage}
+        fill={mapPage || mailPage || orgPage || meetingPage || drawingPage}
         flush={writtenNote}
         centred={didntOpen !== null}
         noteComing={noteComing}
         topPage={homeView === "folders" ? FOLDERS_PAGE : ""}
-        onSwipeHome={selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
+        home={
+          <PhoneTopPage
+            data={data}
+            files={files}
+            current={current}
+            contextLabel={contextLabel}
+            places={places}
+            homeSource={homeSource}
+            folderLists={folderLists}
+            openFolderActions={openFolderActions}
+            folderMenuFor={folderMenuFor}
+            setFolderDialog={setFolderDialog}
+            holding={false}
+            view="inbox"
+          />
+        }
+        onSwipeHome={data.visitor?.oneNote === true ? undefined : selected !== null || homeView === "folders" ? () => goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files) : undefined}
       />
+      </MeetingNoteFrame>
 
       {/*
         The listing's menu and the questions it leads to.

@@ -7,22 +7,24 @@ import { TexStore } from "../src/texStore.js";
 import { logChatOf, pageViews, sectionsForKinds } from "../src/texStore/pageViews.js";
 import { PAGE_LIVE_PATH, PAGE_VIEWER_HEADER } from "../src/texStore/pageLive.js";
 import { arrivedSql, durableSql } from "./texStoreFixture.mjs";
+import { savepoints } from "./durableSqlite.mjs";
 
 /** A chat's log with `texLedger`'s read: `before` newest first, `kinds`, `limit`, `slim`. */
 function fakeLedger(chats) {
   return {
     reads: 0,
-    read(chat, { after = 0, before = null, kinds = null, limit = 5000, slim = false } = {}) {
+    read(chat, { after = 0, before = null, kinds = null, limit = 5000, slim = false, replyWords = false, since = null } = {}) {
       this.reads += 1;
       let entries = (chats[chat] ?? []).map((entry, index) => ({ ...entry, seq: index + 1 }));
       if (kinds) entries = entries.filter((entry) => kinds.includes(entry.kind));
+      if (since !== null) entries = entries.filter((entry) => entry.at >= since);
       entries = before ? entries.filter((entry) => entry.seq < before).reverse() : entries.filter((entry) => entry.seq > after);
       entries = entries.slice(0, limit).map((entry) => {
         const copy = structuredClone(entry);
         if (slim) {
           delete copy.args;
           delete copy.result;
-          if (copy.kind === "reply") delete copy.text;
+          if (copy.kind === "reply" && !replyWords) delete copy.text;
         }
         return copy;
       });
@@ -122,7 +124,7 @@ test("in the Tex object: an append to the chat's log reaches an open page, and p
   const sql = arrivedSql(durableSql());
   const sockets = [];
   const state = {
-    storage: { sql, alarm: null, setAlarm(at) { state.storage.alarm = at; }, deleteAlarm() { state.storage.alarm = null; } },
+    storage: { sql, transactionSync: savepoints(sql), alarm: null, setAlarm(at) { state.storage.alarm = at; }, deleteAlarm() { state.storage.alarm = null; } },
     blockConcurrencyWhile: (run) => run(),
     held: [],
     acceptWebSocket(ws, tags) { ws.tags = tags; state.held.push(ws); },

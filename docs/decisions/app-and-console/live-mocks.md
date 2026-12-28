@@ -157,13 +157,11 @@ changed, a pin written into the note without reloading the frame).
 
 ### Known limits
 
-A mock can still navigate its own frame to another address (no CSP directive
-stops a frame's own navigation). It reaches nothing but its own page, so what
-it can carry out is what the note already holds, but the navigation itself is
-a signal that the note was opened: a read receipt for a note somebody emailed
-in. The app treats any load after the page the shell writes (the shell's own
-load, then the one `document.close` fires) as the mock leaving and swaps it
-for the placeholder, which stops a loop but not the first request.
+The page's own frame rule keeps a mock's frame on the sandbox's address (below).
+The app also treats any load after the page the shell writes (the shell's own
+load, then the one `document.close` fires) as the mock leaving, and swaps it
+for the placeholder. The sandbox's policy covers loads and connections made by
+the page; it is not a promise that a running script can signal nobody.
 A mock that spins (`for (;;) {}`) is caught by the watchdog only where the
 browser runs the frame in a process of its own, as desktop Chrome does for a
 cross-site frame. Where it does not (Safari, and Chrome when it is short of
@@ -174,6 +172,41 @@ editor draws an oversized fence as code, and its next whole save is refused.
 The phone's editor (a web view with no origin to name in `frame-ancestors`)
 and pull-request previews (whose build names no sandbox yet) draw a fence as
 the still, script-free preview it always was.
+
+## The page names what it may frame (2026-12-24)
+
+Every deployed web export has a `frame-src` rule in its page, written after the
+export by `scripts/web-frame-policy.mjs`: the app's own pages, sign-in's check,
+the page runtime on the sites domain (that path only) and the live-mock sandbox
+the build names. No other page loads in a frame, whether the app or the page
+inside it asks. Until now the list was only in the router's report-only policy.
+
+It is a `<meta>` in the page and not the router's header, because the sandbox's
+address is read from Cloudflare at build time and used by that build: one job
+writes both, so they cannot disagree, and an offline copy carries the rule. A
+browser reports a `<meta>` rule's refusals nowhere; the router's report-only
+list stays, and reports the sandbox as before.
+
+**A new frame needs a line in `FRAME_SOURCES`**, or it stays blank. The cost of
+taking the rule out, or of widening it to `*.workers.dev`, is that anybody's
+address can be shown in a note under our own header.
+**The tests that fail:** `scripts/web-frame-policy.test.mjs` (the exact list,
+each workflow's step) and `apps/mobile/e2e/webkit/mockFramePolicy.spec.ts` (a
+real engine, with a control). The browser fixture is built with the rule, so
+the drawing, diagram and plugin specs run under it.
+
+## A received note's mocks are drawn still (2026-12-24)
+
+A note marked as holding outside words (`trust: untrusted` in its front matter,
+or the marker that captured email, synced mail and chat, and calendar days put
+around them, which is all the folder's side panel sees), and a note holding a
+form's answers, draws an
+`html-preview` fence and a `![[name.html]]` line as the still, script-free
+preview, whatever the build provides (`mockFrame/received.ts`). Nobody in the
+workspace wrote it, so opening it runs nothing, and drawing it contacts nobody
+([the still preview's markup](./diagrams-recent-and-sharing.md)). Taking both marks out by hand,
+or copying the fence into a note of your own, makes it an ordinary mock.
+**The tests that fail:** `apps/mobile/__tests__/livePreview/receivedMocks.test.ts`.
 
 ## Mocks look like the app, at device sizes, and full screen covers the window (2026-12-04)
 

@@ -29,6 +29,7 @@ import { AUTHORITY_TABLES } from "./lib/accessHandOff/record";
 const homeValidator = v.union(v.literal("convex"), v.literal("dual"), v.literal("object"));
 import { doorFor, expectedFor, writeTable } from "./accessObjects";
 import { failureOf } from "./lib/workspaceObjects/failures";
+import { grantFactsOf } from "./lib/accessObjects/grantFacts";
 import { inviteRow, memberRow } from "./lib/accessObjects/expected";
 import { isPending } from "./lib/invitations/forCaller";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
@@ -79,9 +80,14 @@ export const release = internalMutation({
 
 /** The entries the object took, gone; `true` while more wait (the lease is kept), else the lease goes too. */
 export const ack = internalMutation({
-  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), now: v.number() },
+  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
   returns: v.boolean(),
-  handler: async (ctx, { workspaceId, entryIds, now }) => {
+  handler: async (ctx, { workspaceId, entryIds, now, facts }) => {
+    // Workspaces whose grant facts did not land with this round: each has its own entry and its own retry.
+    for (const owed of facts ?? []) {
+      await ctx.db.insert("accessObjectOutbox", { workspaceId: owed, tables: ["grantFacts"], at: now });
+      await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId: owed });
+    }
     for (const id of entryIds) {
       const entry = await ctx.db.get(id);
       if (entry !== null && entry.workspaceId === workspaceId) await ctx.db.delete(id);
@@ -140,12 +146,13 @@ export const stale = internalQuery({
 /**
  * The rows a round of joins and invitations puts in the object, as Convex holds them now: each member still in, each
  * invitation still open, and the invitations no longer open (`gone`). A member no longer in Convex is left alone: a
- * removal reaches the object first, so the object already took it.
+ * removal reaches the object first, so the object already took it. With `facts`, who the groups and addresses on the
+ * workspace's rows are too (`lib/accessObjects/grantFacts.ts`).
  */
 export const addRows = internalQuery({
-  args: { workspaceId: v.id("workspaces"), userIds: v.array(v.string()), inviteIds: v.array(v.string()), now: v.number() },
+  args: { workspaceId: v.id("workspaces"), userIds: v.array(v.string()), inviteIds: v.array(v.string()), now: v.number(), facts: v.optional(v.boolean()) },
   returns: v.any(),
-  handler: async (ctx, { workspaceId, userIds, inviteIds, now }) => {
+  handler: async (ctx, { workspaceId, userIds, inviteIds, now, facts }) => {
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return null;
     const members: unknown[] = [];
@@ -167,7 +174,7 @@ export const addRows = internalQuery({
       if (invite !== null && invite.workspaceId === workspaceId && isPending(invite, now)) invites.push(await inviteRow(invite, now));
       else gone.push(raw);
     }
-    return { workspace: objectIdentity(workspace), members, invites, gone };
+    return { workspace: objectIdentity(workspace), members, invites, gone, ...(facts === true ? { facts: await grantFactsOf(ctx, workspaceId) } : {}) };
   },
 });
 
@@ -175,6 +182,7 @@ export const addRows = internalQuery({
 export interface AddsObject {
   members: { put(rows: unknown[], extra: { workspace: { slug: string; kind: string; aliases?: string[] } }): Promise<unknown> };
   invites: { put(rows: unknown[]): Promise<unknown>; remove(ids: string[], at: number): Promise<unknown> };
+  grantFacts: { put(rows: unknown[], at: number): Promise<unknown> };
 }
 export type OpenAdds = (workspaceId: Id<"workspaces">) => AddsObject | null;
 
@@ -196,6 +204,30 @@ async function pushAdds(ctx: ActionCtx, workspaceId: Id<"workspaces">, adds: { u
   if (rows.members.length > 0 && refusedAnswer(await object.members.put(rows.members, { workspace: rows.workspace }))) throw new Error("access push: members refused");
   if (rows.invites.length > 0 && refusedAnswer(await object.invites.put(rows.invites))) throw new Error("access push: invites refused");
   if (rows.gone.length > 0 && refusedAnswer(await object.invites.remove(rows.gone, now))) throw new Error("access push: invites refused");
+}
+
+/** Send a workspace's object who the groups and addresses on its rows are, as Convex has them now. */
+async function pushFacts(ctx: ActionCtx, workspaceId: Id<"workspaces">, open: OpenAdds): Promise<void> {
+  const readAt = Date.now();
+  const read = (await ctx.runQuery(internal.functions.accessObjectPush.addRows, { workspaceId, userIds: [], inviteIds: [], now: readAt, facts: true })) as { facts: unknown[] } | null;
+  if (read === null) return;
+  const object = open(workspaceId);
+  if (object === null) throw new Error("access push: the object cannot take grant facts yet");
+  if (refusedAnswer(await object.grantFacts.put(read.facts, readAt))) throw new Error("access push: grant facts refused");
+}
+
+/** Before a person's reach is sent: the facts of each workspace that names an address of theirs. Answers those that failed. */
+async function pushFactsNaming(ctx: ActionCtx, naming: readonly Id<"workspaces">[], open: OpenAdds): Promise<Id<"workspaces">[]> {
+  const failed: Id<"workspaces">[] = [];
+  for (const workspaceId of naming) {
+    try {
+      await pushFacts(ctx, workspaceId, open);
+    } catch (error) {
+      console.warn(JSON.stringify({ event: "grant_facts_push_failed", ...failureOf(error) }));
+      failed.push(workspaceId);
+    }
+  }
+  return failed;
 }
 
 export type PushDoor = (workspaceId: Id<"workspaces">, scope: AccessScope) => AccessDoor | null;
@@ -233,7 +265,10 @@ export async function drainOnce(
       const adds = { userIds: [...new Set(entries.flatMap((entry) => entry.adds?.userIds ?? []))].sort(), inviteIds: [...new Set(entries.flatMap((entry) => entry.adds?.inviteIds ?? []))].sort() };
       // Back on `dual`, the object holds a copy again: joins and invitations go as the whole tables.
       const addTables: AccessTable[] = homes.workspace === "dual" ? [...(adds.userIds.length > 0 ? ["members" as const] : []), ...(adds.inviteIds.length > 0 ? ["invites" as const] : [])] : [];
-      const tables = ([...new Set([...entries.flatMap((entry) => entry.tables), ...addTables])].sort() as AccessTable[]).filter(sendable);
+      const named = new Set(entries.flatMap((entry) => entry.tables));
+      const sendFacts = named.delete("grantFacts") && homes.workspace !== "convex";
+      const tables = ([...new Set([...named, ...addTables])].sort() as AccessTable[]).filter(sendable);
+      const owed: Id<"workspaces">[] = [];
       for (const scope of ["workspace", "person"] as const) {
         const sending = tables.filter((table) => scopeOf(table) === scope);
         if (sending.length === 0) continue;
@@ -246,16 +281,20 @@ export async function drainOnce(
         }
         const epoch = Date.now();
         const expected = await expectedFor(ctx, workspaceId, scope, personId, epoch);
+        if (sending.includes("reach")) owed.push(...(await pushFactsNaming(ctx, expected.naming ?? [], openAdds)));
         const door = openDoor(workspaceId, scope);
         if (door === null) throw new Error("access push: the object cannot take access tables yet");
         for (const table of sending) await writeTable(door, table, expected.tables[table] ?? [], epoch);
       }
       // At `object`, joins and invitations go row by row (`lib/accessHandOff/adds.ts`); at `convex` nothing holds them.
       if (homes.workspace === "object" && (adds.userIds.length > 0 || adds.inviteIds.length > 0)) await pushAdds(ctx, workspaceId, adds, openAdds);
+      // Last, so nothing else in the round waits on it.
+      if (sendFacts) await pushFacts(ctx, workspaceId, openAdds);
       const more = await ctx.runMutation(internal.functions.accessObjectPush.ack, {
         workspaceId,
         entryIds: entries.map((entry) => entry.id),
         now: Date.now(),
+        ...(owed.length > 0 ? { facts: owed } : {}),
       });
       if (!more) return "done";
     }

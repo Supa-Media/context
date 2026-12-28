@@ -17,8 +17,8 @@ export type Id = string;
 /** Milliseconds since the Unix epoch. */
 export type Timestamp = number;
 
-/** The coding tool a run starts. A slot is compute, not a tool: any slot runs either. */
-export type Tool = "claude" | "codex";
+/** The coding tool a run starts. A slot is compute, not a tool: any slot runs either. antigravity and pi are named here for the engine choice both sides share, and no runner starts them yet: it refuses one with `tool`. pi is our own models, whose key goes to no computer, so the gateway never sends it. */
+export type Tool = "claude" | "codex" | "antigravity" | "pi";
 
 /** How much the coding tool may do without asking. edits: edit files in the run's folder and run allowlisted shell commands. read: read only. full: whatever the tool allows, plain Claude Code or Codex as in the person's own terminal; what Tex sends for every run the owner lets in. */
 export type PermissionMode = "read" | "edits" | "full";
@@ -27,7 +27,7 @@ export type PermissionMode = "read" | "edits" | "full";
 export type MessageKind = "note" | "ask";
 
 /** Why the runner would not start or continue an assignment. Each names the local rule that held. */
-export type RefusalCode = "busy" | "folder" | "tool" | "not_ready" | "memory" | "limit_day" | "limit_week" | "limit_others" | "plan_limit" | "rule" | "unknown_run" | "bad_message";
+export type RefusalCode = "busy" | "folder" | "tool" | "not_ready" | "memory" | "limit_day" | "limit_week" | "limit_others" | "plan_limit" | "rule" | "unknown_run" | "bad_message" | "inUse";
 
 /** How a run ended. finished: the tool returned its answer. failed: it exited with an error. cancelled: the server cancelled it. limit: a time or usage limit killed it. lost: the runner restarted and could not find the process. */
 export type Outcome = "finished" | "failed" | "cancelled" | "limit" | "lost";
@@ -58,6 +58,53 @@ export type MachineFacts = {
   install?: Tool[];
   /** This runner takes an assignment's `settings` (model, wait after the answer, system prompt). An older runner refuses a field it does not know, so the gateway sends them only when this is true. */
   runSettings?: boolean;
+  /** This runner enforces `rules.when` (it can tell whether the computer is being used). An older runner refuses a field it does not know, so the gateway sends `when` only when this is true, and treats `away` as `never` for a runner without it. */
+  whenRule?: boolean;
+  /** This runner takes an assignment whose `kind` is `bot`. The gateway sends `kind` only when this is true, and refuses a bot run for a runner without it. */
+  botRuns?: boolean;
+  /** This runner takes an assignment whose `kind` is `turn`, and its `system`. The gateway refuses a turn for a runner without it. */
+  turnRuns?: boolean;
+  /** This runner takes an assignment whose `kind` is `helper`, its `forBot` and its `system`. The gateway refuses a helper for a runner without it. */
+  helperRuns?: boolean;
+  /** This runner takes an assignment's `logins`: it sends the run's requests for those websites to Context, signed with this computer's key, and Context adds the login. The gateway sends `logins` to no runner without it. */
+  loginForwarder?: boolean;
+  /** This runner answers a message or an interrupt that carries `ack` with `delivered`. An older runner refuses a field it does not know, so the gateway sends `ack` only when this is true. */
+  messageAcks?: boolean;
+  /** This runner answers `checkRun` with `runState`. An older runner closes the connection on a message it does not know, so the gateway sends it only when this is true. */
+  runChecks?: boolean;
+  /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
+  sizedRuns?: boolean;
+  /** The memory this runner keeps for each run, in MB, where that is less than the most a run may use (`memoryMb`). The gateway counts its room with the same number; without it, each run is counted as the most it may use. */
+  keepsMb?: number;
+  /** This runner puts an assignment's `environment` in the run's own box and holds the run to its network rule. The gateway sends `environment` to no runner without it. */
+  environments?: boolean;
+};
+
+/** Only on a bot's work, on a computer its owner keeps for their own bots: the websites whose login Context adds. The runner sends the run's requests for them to `url` (`machineOutSigningText`) and nothing else there. No login is here, and none reaches the computer. */
+export type RunLogins = {
+  url: string;
+  /** Exact names. */
+  hosts: string[];
+  /** What Claude Code is to believe it runs on: a sign-in or an API key. Absent: neither is saved. */
+  claude?: "sign-in" | "key";
+  /** The same for Codex: a ChatGPT sign-in or an API key. */
+  codex?: "sign-in" | "key";
+};
+
+/** What the bot's environment asks for, from the words its owner approved. Only on a run in a box of its own (`environments`). */
+export type RunEnvironment = {
+  /** What the run may reach besides its logins' websites and Context: nothing, `hosts`, or everything. */
+  network: "none" | "allowlist" | "full";
+  /** Each a name, or `*.` and a name for everything under it. */
+  hosts?: string[];
+  /** `owner/name` on GitHub, cloned into ~/work. */
+  repos?: string[];
+  /** A bash script, run in ~/work after the repositories are there. */
+  setup?: string;
+  variables?: Array<{
+    name: string;
+    value: string;
+  }>;
 };
 
 /** How the run's tool runs, from the gateway's production note, so it changes without a runner release. Each absent field keeps the runner's built-in value. */
@@ -106,6 +153,8 @@ export type Rules = {
   computerUse: boolean;
   /** No longer read: every run loads its folder's own .claude settings, as plain Claude Code does. Kept so older gateways' rules frames stay valid. */
   trustedRepos?: string[];
+  /** When work the owner did not ask for themselves (a bot run, somebody else's job) may start. never: nothing starts, the owner's own ask included. away: only while the computer is not being used (no keyboard or pointer input for five minutes, or no screen session at all), and never on battery; the runner refuses with `inUse` otherwise. always, or absent: any time. A limit only stops new work. */
+  when?: "never" | "away" | "always";
 };
 
 /** A grant minted for one job part, scoped to the job's own grant (the group's for a group's job), never carrying send actions. The runner writes it into a 0600 MCP config file, never argv or the environment, and deletes it when the part ends. */
@@ -129,7 +178,7 @@ export type Assign = {
   /** A repo the job names: the tool starts in its checkout under the folder, or in the folder itself, told to clone it, when it is not there. */
   repo?: string;
   permission: PermissionMode;
-  /** Words handed to the agent, never a shell line. */
+  /** Words handed to the agent, never a shell line. On a resumed job part `advice` is sent in its place; a turn or helper always sends it. */
   brief: string;
   doneWhen: string;
   /** The advisor's words for a part after the first, sent as the next message of the same session. */
@@ -146,6 +195,16 @@ export type Assign = {
   /** The chat the job belongs to, as shown to the owner. */
   chat?: string;
   settings?: RunSettings;
+  logins?: RunLogins;
+  environment?: RunEnvironment;
+  /** What this assignment is. job, or absent: a part of a job somebody asked Tex for. bot: a run of a workspace's bot, governed by the rules' `when` whoever owns the bot, never by a chat's rule. turn: one attempt (`part`) at answering one message of the machine owner's own chat; refused unless `fromOwner`. helper: one run (`part`) of a piece of work an orchestrator started, the owner's own or, with `forBot`, a bot's. For a turn and a helper, a newer part of the same `jobId` replaces an older one still running. */
+  kind?: "job" | "bot" | "turn" | "helper";
+  /** Only on a helper: the work is a workspace bot's, so the run is held to every rule a `bot` run is. A helper without it is the machine owner's own work, and refused unless `fromOwner`. */
+  forBot?: boolean;
+  /** The most memory the run may use, in MB. Sent only to a runner whose facts say `sizedRuns`; one without it is run as heavy work. */
+  memoryMb?: number;
+  /** Only on a turn or a helper: the whole system prompt, in place of the runner's own words. The runner keeps it in a 0600 file while the run lasts, never in argv. */
+  system?: string;
   /** Whether the run may reach the network. Off for others' runs unless the owner turned it on for that chat. */
   network: boolean;
   /** Whether the tool may start its own subagents inside the session. */
@@ -165,6 +224,8 @@ export type Deliver = {
   app?: string;
   /** The note whose mail block holds this line. */
   path?: string;
+  /** Answer with `delivered`, and take a message id once however often it is sent. */
+  ack?: boolean;
   at?: Timestamp;
 };
 
@@ -191,6 +252,8 @@ export type Interrupt = {
   messageId: Id;
   from: string;
   text: string;
+  /** Answer with `delivered`, and take a message id once however often it is sent. */
+  ack?: boolean;
   /** The note whose mail block holds this line, when it came from mail. */
   path?: string;
 };
@@ -200,6 +263,13 @@ export type Cancel = {
   type: "cancel";
   runId: Id;
   reason: "stopped" | "limit" | "removed" | "disconnected" | "superseded";
+};
+
+/** Asks the runner itself how one run is, so an open socket is never taken for a live run. Answered with `runState`. */
+export type CheckRun = {
+  type: "checkRun";
+  runId: Id;
+  askId: Id;
 };
 
 /** The machine's owner signs a coding tool in from the app. Without a code: start the tool's own sign-in and answer with its link. With one: hand the tool the code its sign-in page showed. The code is never kept, by the runner or the workspace object. */
@@ -247,7 +317,7 @@ export type Goodbye = {
 };
 
 /** Every frame the workspace object sends a runner. Nothing here runs a command: assign hands words to an agent the runner starts under its own rules. */
-export type ServerMessage = Challenge | Welcome | RulesChanged | Assign | Deliver | Mail | Interrupt | Cancel | SignIn | Install | Goodbye;
+export type ServerMessage = Challenge | Welcome | RulesChanged | Assign | Deliver | Mail | Interrupt | Cancel | CheckRun | SignIn | Install | Goodbye;
 
 /** A run the runner still has after a reconnect, so the job resumes instead of starting over. */
 export type HeldRun = {
@@ -327,6 +397,8 @@ export type Usage = {
   runId: Id;
   wallMs: number;
   tokens?: TokenUsage;
+  /** A turn's or a helper's processes used the processor since the last look, though the tool may have said nothing: it is at work, not stuck. Absent otherwise. */
+  busy?: boolean;
   /** The tool reported its plan is used up. */
   planLimited?: boolean;
   planResetsAt?: Timestamp;
@@ -349,6 +421,13 @@ export type Result = {
   error?: string;
   /** No longer sent: a run works in the person's own checkout and makes no branch of its own. Kept so older runners' results stay valid. */
   branch?: string;
+  /** Only for a turn or a helper: the steps that came back marked as failed, by number, the newest 200. A time-out is marked like a refusal, so a failed step may still have acted. */
+  failedSteps?: number[];
+  /** Only for a turn or a helper: each tool and action whose every call failed. */
+  failedCalls?: Array<{
+    tool: string;
+    action?: string;
+  }>;
 };
 
 /** The runner's state, sent after the hello and whenever it changes. */
@@ -388,8 +467,26 @@ export type InstallState = {
   error?: string;
 };
 
+/** What became of a message that asked for an `ack`. written: in the tool's session, which does not say the model has read it. queued: held until the tool's turn ends (Codex), or until the step it interrupts stops; written or gone follows. gone: the run ended first and nobody will read it. */
+export type Delivered = {
+  type: "delivered";
+  runId: Id;
+  messageId: Id;
+  state: "written" | "queued" | "gone";
+};
+
+/** The answer to `checkRun`. running: its loop answered just now. ended: it is over, and its result is sent again after this. unknown: this runner holds no such run. */
+export type RunState = {
+  type: "runState";
+  askId: Id;
+  runId: Id;
+  state: "running" | "ended" | "unknown";
+  /** Only while running: how long the tool has said nothing and its processes done nothing. */
+  idleMs?: number;
+};
+
 /** Every frame a runner sends. Anything else closes the connection. */
-export type RunnerMessage = Hello | Accept | Refuse | Session | Step | Said | Usage | Result | Status | SignInState | InstallState;
+export type RunnerMessage = Hello | Accept | Refuse | Session | Step | Said | Usage | Result | Status | SignInState | InstallState | Delivered | RunState;
 
 /** POST /machines/pair: a runner asks to be paired. The private key never leaves the machine. */
 export type PairStart = {
@@ -397,6 +494,8 @@ export type PairStart = {
   publicKey: string;
   name: string;
   facts: MachineFacts;
+  /** Sent only when the runner's own system service pairs. Read once, as it is paired: a computer paired without it gets no bot's run, turn or helper and no login. */
+  service?: true;
 };
 
 export type PairStarted = {

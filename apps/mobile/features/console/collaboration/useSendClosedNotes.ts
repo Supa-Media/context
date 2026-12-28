@@ -4,6 +4,7 @@ import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { gatewayOriginFrom } from "../../meetings/gateway";
 import { currentEpoch } from "../../offline/epoch";
 import { useReachability } from "../../offline/reachability";
+import { maySend } from "../../offline/filed";
 import { openStore } from "../../offline/store";
 import { sendClosedNotes } from "./closedNotes";
 import { collaborationTransport } from "./transport";
@@ -26,13 +27,14 @@ export function useSendClosedNotes(endpoint: string | null): void {
     if (origin === null) return;
     running.current = true;
     const epoch = currentEpoch();
-    void sendClosedNotes(openStore(), {
+    const store = openStore();
+    void sendClosedNotes(store, {
       transport: (workspaceId) =>
         collaborationTransport(origin, async (rejected) => {
           const grant = await mintRef.current({ workspaceId: workspaceId as never }, rejected === undefined ? false : { rejected });
           return grant.accessToken;
         }),
-      mine: () => epoch === currentEpoch(),
+      mine: () => epoch === currentEpoch() && maySend(store),
       online: () => !knownOffline(),
     })
       .catch(() => {

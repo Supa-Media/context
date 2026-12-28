@@ -42,7 +42,7 @@
  */
 
 import { COLLABORATION_PROTOCOL_VERSION, MEMBER_IDLE_MS, createRoom, expire, forget } from "./presence.js";
-import { CLOSE_REAUTHORIZE, PRESENCE_SWEEP_MS } from "./presenceRoom/wire.js";
+import { CLOSE_REAUTHORIZE, PRESENCE_SWEEP_MS, electable, onLiveSync } from "./presenceRoom/wire.js";
 import { fetchRoom } from "./presenceRoom/fetch.js";
 import * as messages from "./presenceRoom/messages.js";
 import * as committed from "./presenceRoom/committed.js";
@@ -164,6 +164,14 @@ export class PresenceRoom {
 
   async readLog() {
     return await log.readLog.call(this);
+  }
+
+  async holdLogFor(noteId) {
+    return await log.holdLogFor.call(this, noteId);
+  }
+
+  async holds(noteId) {
+    return await log.holds.call(this, noteId);
   }
 
   async appendUpdate(update, ...options) {
@@ -306,16 +314,18 @@ export class PresenceRoom {
   /**
    * A member arrived: everybody is told, and the arrival's own other windows
    * are told it is them (`markSamePerson`), so they never draw it as a peer.
+   * `joined` is the arrival's own socket attachment.
    */
-  broadcastJoin(member, accountKey, except) {
-    const plain = JSON.stringify({ t: "join", member });
-    const mine = JSON.stringify({ t: "join", member: { ...member, me: true } });
+  broadcastJoin(member, joined, except) {
+    const { accountKey } = joined;
+    const live = onLiveSync(joined);
     for (const ws of this.openSockets()) {
       if (ws === except) continue;
       const held = ws.deserializeAttachment();
       const same = typeof accountKey === "string" && accountKey !== "" && held?.accountKey === accountKey;
+      const told = electable(member, live, onLiveSync(held));
       try {
-        ws.send(same ? mine : plain);
+        ws.send(JSON.stringify({ t: "join", member: same ? { ...told, me: true } : told }));
       } catch {
         // See `broadcast`.
       }
@@ -348,7 +358,11 @@ export class PresenceRoom {
   async dropLogIfEmpty() {
     if (this.openSockets().length > 0) return false;
     const entries = await this.state.storage.list({ prefix: "u:" });
-    if (entries.size === 0) return false;
+    if (entries.size === 0) {
+      // Whose log this was goes too (`holdLogFor`), so an empty room stores nothing.
+      await this.state.storage.delete(["note"]);
+      return false;
+    }
     await this.state.storage.deleteAll();
     return true;
   }

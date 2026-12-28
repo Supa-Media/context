@@ -15,7 +15,7 @@ import { wireListSource, type ExtrasSink } from "./extras";
 type FolderLists = LiveEditorProps["folderLists"];
 
 /** The list half of the sink, read off `current()` for the reason every sink in `LiveEditor` is. */
-export function listSink(current: () => FolderLists): Required<ExtrasSink> {
+export function listSink(current: () => FolderLists): Required<Omit<ExtrasSink, "onThreadAt">> {
   return {
     onLoadList: async (folder, subfolders) => {
       const source = await current()?.load(folder, subfolders);
@@ -42,10 +42,14 @@ export function useExtras(
   canOpenNotes: boolean,
   /** What a screen reader calls the text box. */
   name: string,
+  meetingLength: string | null,
 ): void {
   useEffect(() => {
     bridge.setNoteName(name);
   }, [bridge, name]);
+  useEffect(() => {
+    bridge.setMeetingLength(meetingLength);
+  }, [bridge, meetingLength]);
   useEffect(() => {
     bridge.setCommenter(commenter ?? null, commentModerator);
   }, [bridge, commenter, commentModerator]);

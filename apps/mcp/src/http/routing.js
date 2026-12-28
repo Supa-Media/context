@@ -43,8 +43,11 @@ export function attachLinkCalls(store, session, controlPlane, env) {
   });
   // A vault link (`tools/vault.js`): a page where the person saves or shares
   // a login themselves, signed in. The control plane builds the URL.
+  // `chatCannot`: the control plane refuses every link this row asks for (`gatewayEditorClearance`), so none is tried.
+  const linkRow = (Array.isArray(session.workspaces) ? session.workspaces : []).find((row) => row?.workspaceId === session.workspaceId);
   Object.defineProperty(store, "vaultLinks", {
     value: {
+      chatCannot: linkRow?.homeOnly === true || linkRow?.askerOwn === true,
       request: (request) => controlPlane.vaultRequest(session.accessToken, session.workspaceId, request),
     },
     enumerable: false,
@@ -79,7 +82,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
       deliver: (line) =>
         deliverMail(env, {
           jobMailboxes,
-          askTex: (path, mailboxId) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId),
+          askTex: (path, mailboxId, line) => controlPlane.askTexMail(session.accessToken, session.workspaceId, path, mailboxId, line),
           askChat: (path, mailboxId) => controlPlane.askChatMail(session.accessToken, session.workspaceId, path, mailboxId),
         }, line),
       // The person's own Tex as the seat for an agent of theirs that holds none (`docs/decisions/note-mail.md`).
@@ -309,6 +312,13 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     writable: false,
     configurable: true,
   });
+  // `feature_flags`: staff read or set one of Context's flags; the control plane decides on this connection's own token.
+  Object.defineProperty(store, "featureFlags", {
+    value: (set) => controlPlane.featureFlags(session.accessToken, set),
+    enumerable: false,
+    writable: false,
+    configurable: true,
+  });
   // `notify_me`: a ping for this connection's person. The control plane
   // clears the owner of their personal workspace off this token and decides.
   Object.defineProperty(store, "requestAttention", {
@@ -323,7 +333,7 @@ export function attachLinkCalls(store, session, controlPlane, env) {
     value: {
       read: () => controlPlane.readMailHealth(session.accessToken, session.workspaceId),
       raise: (mailboxes) => controlPlane.raiseMailNotices(session.accessToken, session.workspaceId, mailboxes),
-      // Their own onboarding state (life rung and catalog marks), the same owner rule, for their Tex's Nudge.
+      // Their own onboarding state (life rung, catalog marks, an AI app connected), the same owner rule, for their Tex's Nudge.
       onboarding: () => controlPlane.readOnboardingState(session.accessToken, session.workspaceId),
     },
     enumerable: false,

@@ -175,6 +175,19 @@ describe("picking a row up", () => {
     });
     expect(started).toEqual(["2-areas/health"]);
   });
+
+  // WebKitGTK ends a drag that carries nothing the moment it starts. The type is the app's own, so a row let go
+  // over a note or another window types nothing there.
+  test("the drag carries the row under the app's own type, and no text", () => {
+    const { rowFor } = mountListing(dragHandlers());
+    const carried: [string, string][] = [];
+    const start = dragEvent("dragstart") as DragEvent;
+    start.dataTransfer!.setData = (type, value) => void carried.push([type, value]);
+    act(() => {
+      rowFor("health").dispatchEvent(start);
+    });
+    expect(carried).toEqual([["application/x-context-tree-row", "2-areas/health"]]);
+  });
 });
 
 describe("dropping on a row", () => {

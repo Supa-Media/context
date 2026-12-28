@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * THE NOTE PAGE, IN A REAL ENGINE (UI guide 12; Quiet, approved 2026-12-22).
  *
  * What jsdom cannot see: it lays nothing out and paints nothing, so a column
- * that is too wide, a line that wraps and a window that stays dim all pass
+ * that is too wide, a line that wraps and a window that dims all pass
  * there. `?screen=note-page&state=…` is the whole console over fixed notes.
  */
 const open = async (page: Page, state: string, size: { width: number; height: number }) => {
@@ -46,7 +46,8 @@ test("on a phone, a note with no heading has its name on the same edge as its wo
     return node.getBoundingClientRect().left + Number.parseFloat(style.paddingLeft);
   };
   const words = await page.locator('.cm-line:has-text("Small teams")').first().evaluate(ink);
-  expect(words).toBe(20);
+  // `layout.noteMargin`, the phone's one margin.
+  expect(words).toBe(16);
   expect(await page.getByTestId("note-inline-title").first().evaluate(ink)).toBe(words);
 });
 
@@ -80,23 +81,36 @@ test("a note with no heading has its name in the column from the first frame it 
   expect(lefts).toEqual([words]);
 });
 
-test("typing fades the window and moving the pointer brings it back", async ({ page }) => {
+test("nothing round the note fades while somebody types", async ({ page }) => {
   await open(page, "note", DESKTOP);
-  const bar = page.getByTestId("note-bar");
+  const round = ["note-bar", "frame-explorer-column", "frame-column-head", "aside-strip"];
+  /** As painted: a fade on any element above dims these too. */
+  const opacity = (id: string) =>
+    page.getByTestId(id).evaluate((node) => {
+      let shown = 1;
+      for (let at: Element | null = node; at !== null; at = at.parentElement) shown *= Number(getComputedStyle(at).opacity);
+      return shown;
+    });
   await page.locator('.cm-line:has-text("Small teams")').click();
-  await expect(bar).toHaveCSS("opacity", "1");
   await page.keyboard.type(" more");
-  await expect(bar).toHaveCSS("opacity", "0.35");
-  await page.mouse.move(700, 500);
-  await expect(bar).toHaveCSS("opacity", "1");
+  await expect(page.locator('.cm-line:has-text("Small teams")')).toContainText("more");
+  // Longer than a layout transition, so a fade that had started would show.
+  await page.waitForTimeout(600);
+  for (const id of round) expect(`${id}: ${await opacity(id)}`).toBe(`${id}: 1`);
 });
 
-test("a table on a phone stacks, with each value on one line beside its name", async ({ page }) => {
+/**
+ * The name is on its own line above the value since #1508 (2026-12-24): beside it, a long
+ * heading ran over the value. One line of each is 18 + 26, and 4 of room above.
+ */
+test("a table on a phone stacks, with each value on one line under its name", async ({ page }) => {
   await open(page, "note", PHONE);
   const cell = page.locator('td[data-lp-row="0"][data-lp-column="1"]').first();
   await cell.scrollIntoViewIfNeeded();
   const at = (await cell.boundingBox())!;
-  expect(at.height).toBeLessThanOrEqual(32);
+  expect(at.height).toBeLessThanOrEqual(48);
+  // The name is in the flow above the value, never hung over it.
+  expect(await cell.evaluate((node) => getComputedStyle(node, "::before").display)).toBe("block");
   expect(at.width).toBeGreaterThan(300);
 });
 

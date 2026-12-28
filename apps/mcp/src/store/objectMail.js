@@ -108,8 +108,8 @@ export function objectFirstMail(options) {
       }
     },
     /**
-     * A send's key (`workspaceStore/mailSendKeys.js`): with no `at`, the send kept for it, `{at, answer}` or null when
-     * none; with `at` (and `answer` once it landed), keeps the send and answers true. Null where unserved.
+     * A send's key (`workspaceStore/mailSendKeys.js`): with no `at`, the send kept for it, `{at, answer, times}` or null
+     * when none; with `at` (and `answer` once it landed), keeps the send and answers true. Null where unserved.
      */
     async key(path, { sender, key, at, answer }) {
       if (typeof client.mail.key !== "function") return null;

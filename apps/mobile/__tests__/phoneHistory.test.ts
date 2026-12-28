@@ -26,7 +26,7 @@ describe("the phone's ‹", () => {
   test("a deep note opened from Notes goes straight back to Notes", () => {
     walk("", DEEP);
     expect(back(DEEP)).toEqual({ folder: null, label: HOME_LABEL, view: "inbox" });
-    expect(HOME_LABEL).toBe("Notes");
+    expect(HOME_LABEL).toBe("Home");
   });
 
   test("goes back one page at a time, the way it came", () => {
@@ -69,10 +69,12 @@ describe("pressing it", () => {
     select: (path: string) => {
       log.push(path);
       visitPage(path, "w1");
+      return true;
     },
     deselect: () => {
       log.push("");
       visitPage("", "w1");
+      return true;
     },
   });
 

@@ -6,6 +6,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
 import { useFileBrowser } from "../../console/files/useFileBrowser";
 import { useNoteRoom } from "../../console/presence/useNoteRoom";
+import { isUnsaved } from "../../console/files/editor";
 import { NoteEditor } from "../../console/files/NoteEditor";
 import { PresencePile } from "../../console/presence/PresencePile";
 import { ConsoleGrantSessionContext } from "../../agent/useConsoleGrant";
@@ -41,6 +42,7 @@ function Session({ user, note }: { user: string; note: string }) {
   const { presence } = useNoteRoom({
     workspaceId: "ws_local_verify", endpoint: "http://127.0.0.1:8799/mcp",
     notePath: files.editor.path, conflicted: files.editor.status === "conflict",
+    unsaved: isUnsaved(files.editor),
     textForSeed: () => files.editor.draft,
     legacyDraft: () =>
       files.editor.draft !== files.editor.baseline

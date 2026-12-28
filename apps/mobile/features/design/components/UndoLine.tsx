@@ -26,6 +26,8 @@ export function UndoLine({
   undoLabel = "Undo",
   icon,
   touch = false,
+  whole = false,
+  bare = false,
   style,
   testID,
   undoTestID,
@@ -41,6 +43,10 @@ export function UndoLine({
   icon?: QuietIconName;
   /** On a phone: the word is a full 44pt target, without moving it. */
   touch?: boolean;
+  /** Every word, however many lines it takes: for a reason somebody has to read before choosing. */
+  whole?: boolean;
+  /** Undo alone, where there is no room for the words: they are still in its name. */
+  bare?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
   undoTestID?: string;
@@ -52,9 +58,11 @@ export function UndoLine({
   return (
     <View style={[styles.line, style]} {...(announce ? { role: "status" as const, accessibilityLiveRegion: "polite" as const } : {})} testID={testID}>
       {icon === undefined ? null : <QuietIcon name={icon} />}
-      <Text variant="paneSub" numberOfLines={2} style={[styles.message, tones[tone]]}>
-        {message}
-      </Text>
+      {bare ? null : (
+        <Text variant="paneSub" {...(whole ? {} : { numberOfLines: 2 })} style={[styles.message, tones[tone]]}>
+          {message}
+        </Text>
+      )}
       {onUndo === undefined ? null : (
         <Text
           variant="rowTitle"
@@ -96,7 +104,8 @@ const makeStyles = (colors: Colors) =>
     // The action is a bold word, not a button: no box, no fill, no underline.
     // Padded so the word is a finger-sized target without drawing a box.
     action: { fontWeight: "600", flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
-    touch: { paddingVertical: 12, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
+    // 13 above and below the word's 18 is the 44 a thumb needs.
+    touch: { paddingVertical: 13, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
   });
 
 const makeTones = (colors: Colors) =>

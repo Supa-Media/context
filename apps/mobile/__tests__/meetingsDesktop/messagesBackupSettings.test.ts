@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
-import type { MessagesBackupView } from "@context/desktop-bridge";
+import type { MessagesBackupView, MessagesLiveView } from "@context/desktop-bridge";
 import { fakeDesktopBridge, type FakeDesktopBridge } from "@context/desktop-bridge/fake";
 
 jest.mock("react-native-safe-area-context", () => ({
@@ -47,6 +47,8 @@ import { has, installShell, mount, resetDesktop, teardownDesktop } from "./fixtu
  *   the card's Turn off doing nothing                                       1
  *   the videos switch sending the pictures switch                           1
  *   Download offered off the Mac app                                        1
+ *   Download offered on a Mac app with no backup                            1
+ *   Delete asking a Mac app with no backup to turn it off first             1
  *   Download not saying what it saved                                       1
  *   Delete the backup deleting on the first press                           1
  *   Delete the backup not turning this Mac's backup off first               1
@@ -75,6 +77,12 @@ function shellWith(view: Partial<MessagesBackupView> | null, enabled = true): Fa
       ...(view === null ? {} : { backup: { ...VIEW, ...view } }),
     },
   });
+}
+
+/** The Mac app that copies nothing. */
+function liveShell(view: Partial<MessagesLiveView>): FakeDesktopBridge {
+  const live: MessagesLiveView = { phase: "online", account: "+1 ••• 4410", machine: "MacBook Pro", ...view };
+  return fakeDesktopBridge({ imessage: { enabled: true, permission: "granted", lastSyncedAt: null, lastError: null, live } });
 }
 
 async function settle() {
@@ -175,13 +183,78 @@ describe("Settings › Messages", () => {
     mounted.unmount();
   });
 
-  test("a Mac app from before the backup is asked to update, and offered no switch", async () => {
-    installShell(shellWith(null));
-    const mounted = mount(createElement(MessagesPanel, { owned: true }));
+  test("a Mac app that has no backup says so, in both rows, and offers no switch and no download", async () => {
+    actionCalls.length = 0;
+    const shell = shellWith(null);
+    installShell(shell);
+    const mounted = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws_mine" }));
     await settle();
 
-    expect(has(mounted.container, "messages-outdated")).toBe(true);
+    const text = (id: string) => mounted.container.querySelector(`[data-testid="${id}"]`)?.textContent;
+    const line = "Not in this version of the Mac app";
+    expect(text("messages-not-in-version")).toBe(`${line}. What's already copied stays.`);
+    expect(text("messages-download-detail")).toBe(line);
+    expect(mounted.container.textContent).not.toContain("Quit and reopen");
     expect(has(mounted.container, "messages-switch")).toBe(false);
+    expect(has(mounted.container, "messages-download")).toBe(false);
+
+    // What an earlier app copied can still be deleted, without asking an app that has no backup to turn one off.
+    press(mounted.container, "messages-delete");
+    await settle();
+    expect(mounted.container.textContent).toContain("turn it off there first");
+    expect(mounted.container.textContent).not.toContain("this Mac stops backing up");
+    press(mounted.container, "messages-delete-confirm");
+    await settle();
+    expect(shell.calls).not.toContain("imessage.forget");
+    expect(actionCalls).toEqual([{ workspaceId: "ws_mine" }]);
+    expect(mounted.container.textContent).toContain("Deleted.");
+    mounted.unmount();
+  });
+
+  test("a Mac app that reads live: its switch, that nothing is copied, and none of the backup's rows", async () => {
+    const shell = liveShell({});
+    installShell(shell);
+    const mounted = mount(createElement(MessagesPanel, { owned: true, workspaceId: "ws_1" }));
+    await settle();
+
+    expect(mounted.container.textContent).toContain("Texts for +1 ••• 4410 · MacBook Pro");
+    expect(mounted.container.textContent).toContain("Nothing is copied.");
+    for (const row of ["messages-outdated", "messages-progress", "messages-pictures-switch", "messages-download-detail"]) {
+      expect(has(mounted.container, row)).toBe(false);
+    }
+    // A backup an earlier app made can still be seen and deleted.
+    expect(has(mounted.container, "messages-delete")).toBe(true);
+    press(mounted.container, "messages-delete");
+    await settle();
+    expect(mounted.container.textContent).toContain("an earlier Mac app copied");
+    expect(mounted.container.textContent).not.toContain("this Mac stops backing up");
+    press(mounted.container, "messages-switch");
+    await settle();
+    expect(shell.imessageSetEnabledCalls).toEqual([false]);
+    expect(mounted.container.textContent).toContain("Your AIs can't read the texts on this Mac.");
+    mounted.unmount();
+  });
+
+  test("a Mac app that reads live and may not yet says what is in the way", async () => {
+    const shell = liveShell({ phase: "needs_permission" });
+    installShell(shell);
+    let mounted = mount(createElement(MessagesPanel, { owned: true }));
+    await settle();
+    press(mounted.container, "messages-open-settings");
+    await settle();
+    expect(shell.imessageFullDiskAccessRequests).toBe(1);
+    mounted.unmount();
+
+    installShell(liveShell({ phase: "not_connected" }));
+    mounted = mount(createElement(MessagesPanel, { owned: true }));
+    await settle();
+    expect(has(mounted.container, "this-machine-connect")).toBe(true);
+    mounted.unmount();
+
+    installShell(liveShell({ phase: "not_allowed" }));
+    mounted = mount(createElement(MessagesPanel, { owned: true }));
+    await settle();
+    expect(mounted.container.textContent).toContain("Open your own workspace. In Settings › Meetings, disconnect this Mac");
     mounted.unmount();
   });
 
@@ -302,6 +375,16 @@ describe("the first-run card", () => {
     await settle();
     expect(shell.imessageSetEnabledCalls).toEqual([false]);
     expect(has(document.body, "messages-backup-card")).toBe(false);
+    mounted.unmount();
+  });
+
+  test("on a Mac app that reads live, says that nothing is copied", async () => {
+    installShell(liveShell({ phase: "needs_permission" }));
+    const mounted = mount(createElement(MessagesBackupCard));
+    await settle();
+    expect(document.body.textContent).toContain("Texts for +1 ••• 4410 on MacBook Pro");
+    expect(document.body.textContent).toContain("Nothing is copied, and only you can ask.");
+    expect(document.body.textContent).not.toContain("Copying");
     mounted.unmount();
   });
 

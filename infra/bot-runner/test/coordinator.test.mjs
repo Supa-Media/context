@@ -1,4 +1,4 @@
-// SUPA-325: a bot whose card says `coordinator: on`. Its main process is a loop that wakes its own model for one short
+// SUPA-325: a bot whose card says `coordinator: on`. Its main process is a loop that wakes a small model for one short
 // turn at a time, answers people while its threads work, and ends only when they have. The first test runs the shipped
 // run command, ledger, helper pool, loop and thread tools with a stand-in `claude`; the rest drive the loop directly.
 import test from "node:test";
@@ -15,7 +15,7 @@ import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
 import { openThreads, stoppedFor } from "../src/coordinatorLedger.mjs";
 import { coordinatorOn } from "../src/coordinatorPlan.mjs";
 import { harnesses } from "../src/harnesses.js";
-import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand, runEnvOf } from "../src/scripts.js";
+import { leftoverCommand, itemsOf, mcpConfigOf, orchestrationEnv, resultCommand, runCommand } from "../src/scripts.js";
 
 test("a person who writes while a thread works is answered at once, and the run ends when the thread has", linux, async (t) => {
   const b = await box(t, [mail("a", "@ada")], `
@@ -47,7 +47,7 @@ test("a person who writes while a thread works is answered at once, and the run 
   assert.equal(readFileSync(join(b.dir, "exit"), "utf8").trim(), "0");
   assert.deepEqual(b.log("answered"), ["a:1", "b:1"], "each message answered once");
   assert.match(b.log("tools").join("\n"), /start_thread: Started t-1: Fix the export\nfinish_thread: Settled t-1\./);
-  assert.ok(b.wakes().every((w) => w.model === "claude-opus-5-6"), "the card's own model");
+  assert.ok(b.wakes().every((w) => w.model === "claude-haiku-5-5"), "the card's small model");
   assert.deepEqual(b.wakes().map((w) => w.resumed), b.wakes().map((_, i) => i > 0), "one session goes on");
   assert.deepEqual(itemsOf(b.shell(leftoverCommand())), [], "nothing is left for another run");
   const result = JSON.parse(b.shell(resultCommand()));
@@ -163,7 +163,7 @@ test("it says what it is on while a turn is still going, not once the turn is ov
   const now = () => { try { return readFileSync(join(l.dir, "coordinator-now.json"), "utf8"); } catch { return ""; } };
   const done = l.run();
   await until(() => now().includes("search"), "the tool of a turn that is going");
-  assert.deepEqual(JSON.parse(now()), { model: "claude-opus-5-6", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
+  assert.deepEqual(JSON.parse(now()), { model: "claude-haiku-5-5", doing: "mcp__context__search" }, "the model it runs on, a tool's name and nothing of the call");
   assert.equal(l.out.length, 0, "its output comes only at the end");
   writeFileSync(join(l.dir, "go"), "");
   await done;
@@ -225,21 +225,20 @@ test("a full session is replaced by a new one that starts from the last turns' r
   assert.match(two.input, /Your session was trimmed[\s\S]*Told Ada the export is fixed\./);
 });
 
-test("its turns run on the card's own model, a session of another model is not gone on with, and a switch goes back", linux, async (t) => {
+test("its turns run on the card's small model, and a session of another model is not gone on with", linux, async (t) => {
   const l = loop(t, { snapshots: [{}], claude: 'say("I run on " + args[args.indexOf("--model") + 1]);' });
-  await l.run({ CARD_MODEL_REPLIES: "0" });
-  await l.run({ CARD_MODEL_REPLIES: "1" });
+  mkdirSync(l.home, { recursive: true });
+  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", model: "claude-opus-5-6", harness: "claude-code", context: 10, recaps: [] }));
+  await l.run();
   await l.run();
   const turns = l.turns().map(({ args }) => [args[args.indexOf("--model") + 1], args.includes("--resume")]);
-  assert.deepEqual(turns, [["claude-haiku-5-5", false], ["claude-opus-5-6", false], ["claude-opus-5-6", true]]);
-  const given = (worker) => runEnvOf({}, orchestrationEnv(harnesses["claude-code"], { bot: "example" }, {}, true), worker).CARD_MODEL_REPLIES;
-  assert.deepEqual([given({}), given({ CARD_MODEL_REPLIES: "off" })], ["1", "0"]);
+  assert.deepEqual(turns, [["claude-haiku-5-5", false], ["claude-haiku-5-5", true]]);
 });
 
 test("a kept session that is gone starts a new one in the same wake", linux, async (t) => {
   const l = loop(t, { snapshots: [{}], claude: 'if (args.includes("--resume")) process.exit(1); say("ok");' });
   mkdirSync(l.home, { recursive: true });
-  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", model: "claude-opus-5-6", context: 10, recaps: [{ at: "x", text: "Said hello." }] }));
+  writeFileSync(join(l.home, "session.json"), JSON.stringify({ id: "11111111-2222-4333-8444-555555555555", model: "claude-haiku-5-5", context: 10, recaps: [{ at: "x", text: "Said hello." }] }));
   const { turns, failed } = await l.run();
   assert.deepEqual([turns, failed], [1, false]);
   assert.match(l.turns()[1].input, /Said hello\./);
@@ -250,7 +249,7 @@ test("a model at its limit ends the run as limited, but never while a thread run
   const idle = loop(t, { snapshots: [{}], claude });
   assert.equal((await idle.run()).failed, true);
   assert.equal(JSON.parse(idle.out.at(-1)).limited, true);
-  assert.equal(JSON.parse(idle.out.at(-1)).model, "claude-opus-5-6", "whose prices its own tokens are counted at");
+  assert.equal(JSON.parse(idle.out.at(-1)).model, "claude-haiku-5-5", "whose prices its own tokens are counted at");
   const busy = loop(t, { snapshots: [{ threads: [working] }], claude });
   let ended = false;
   const done = busy.run().then(() => { ended = true; });
@@ -293,7 +292,7 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
   assert.deepEqual([one.failed, two.failed], [false, false]);
   for (const { usage } of [one, two]) assert.deepEqual(usage, { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 });
   const [first, second] = readFileSync(turns, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-large", "-"]);
+  assert.deepEqual(first.args, ["exec", "--json", "--skip-git-repo-check", "--model", "gpt-small", "-"]);
   assert.deepEqual(second.args.slice(0, 2), ["exec", "resume"]);
   assert.equal(second.args.at(-2), loadSession(l.home, "codex").id);
   assert.equal(first.auth, '{"placeholder":true}');
@@ -301,6 +300,23 @@ test("a Codex bot's session goes on across runs, in a home of its own, and each 
   assert.equal(existsSync(join(codexHome, "config.toml")), false, "the helpers' own home is left alone");
   assert.equal(loadSession(l.home, "claude-code").id, null, "another harness never opens it");
   assert.equal(loadSession(l.home, "claude-code").recaps.length, 2, "but knows what was said");
+});
+
+test("a Codex run that fails says on its last row how its last turn ended", linux, async (t) => {
+  const lastRow = async (then, times) => {
+    const l = loop(t, { snapshots: [{}], claude: "" });
+    const bin = join(l.dir, "codex"), codexHome = join(l.dir, "helpers-codex"), out = [];
+    writeFileSync(bin, `#!/usr/bin/env node\nconst say = (row) => require("node:fs").writeSync(1, JSON.stringify(row) + "\\n");\nsay({ type: "turn.started" });\n${then}`, { mode: 0o755 });
+    mkdirSync(codexHome);
+    writeFileSync(join(codexHome, "auth.json"), "{}");
+    const { failed } = await coordinate({ dir: l.dir, env: { ...l.env, HELPER_HARNESS: "codex", CODEX_HOME: codexHome, MODEL: "gpt-large" }, times: { ...FAST, backoff: [1], ...times }, claude: bin, emit: (text) => out.push(text) });
+    assert.equal(failed, true);
+    return JSON.parse(out.join("").trim().split("\n").at(-1));
+  };
+  const refused = await lastRow(`say({ type: "turn.failed", error: { message: "unexpected status 429" } }); process.exit(1);`);
+  assert.deepEqual([refused.codexTurn, refused.error.message], ["failed", "unexpected status 429"]);
+  const cut = await lastRow("setTimeout(() => {}, 60_000);", { turn: 700, kill: 100 });
+  assert.deepEqual([cut.codexTurn, cut.error.message], ["cut", ""]);
 });
 
 test("Codex's own tools are off, its sandbox read-only, and no call waits for an approval nobody can give", () => {
@@ -415,13 +431,14 @@ test("a row the coordinator looked at twice and left doesn't wake it again until
   assert.deepEqual([...leftOf({ left: new Set(), before: state("b", ["r:1"]), snapshot: state("b", ["r:1", "n:1"]), idle: 1 })], ["r:1"], "a row that came during the turn was not looked at");
 });
 
+// With KEEP_BUSY on, what it leaves is started for it instead (`keepBusy.test.mjs`).
 test("work left alone is looked at twice, then no longer wakes it", linux, async (t) => {
   const b = await box(t, [mail("a", "bot-x"), mail("b", "bot-y")], `
     const first = !fs.existsSync(base + "/first");
     fs.writeFileSync(base + "/first", "");
     if (first) await tool("start_thread", { name: "Look", brief: "Look at it.", size: "small", keys: ["a:1"] });
     if (input.includes("Ended: settle it now")) { await context({ answer: "a" }); await tool("finish_thread", { thread: "t-1", evidence: "the reply is there" }); }`);
-  b.shell(runCommand());
+  b.shell(runCommand(), { KEEP_BUSY: "0" });
   await until(() => b.wakes().length === 3, "the two looks after the first turn");
   await sleep(600);
   assert.equal(b.wakes().length, 3);

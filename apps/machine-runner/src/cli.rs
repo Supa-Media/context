@@ -18,6 +18,8 @@ pub enum CliEvent {
     /// The CLI's session (Claude Code) or thread (Codex) id.
     Session(String),
     Step(StepLine),
+    /// The step with this call id came back marked as failed.
+    CallFailed(String),
     /// Something the agent said; the last one of a turn is the part's answer.
     Text(String),
     /// The agent's thinking, where the tool shows it.
@@ -43,6 +45,8 @@ pub struct StepLine {
     pub tool: String,
     pub action: String,
     pub target: String,
+    /// The tool's own id for this call, so a failure that comes later finds it. Never sent.
+    pub call: String,
 }
 
 const TARGET_MAX: usize = 120;
@@ -53,7 +57,13 @@ impl StepLine {
             tool: clip(tool, 40),
             action: clip(action, 60),
             target: clip(target, TARGET_MAX),
+            call: String::new(),
         }
+    }
+
+    pub fn called(mut self, id: &str) -> Self {
+        self.call = id.into();
+        self
     }
 }
 

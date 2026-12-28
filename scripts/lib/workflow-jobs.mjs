@@ -21,8 +21,7 @@ export function stepBlocks(job) {
 /**
  * `Test Gateway units` runs the unit files in slices. Every slice from 1 to N
  * must be in the matrix and run as `INDEX/N`, or files would silently run
- * nowhere (a slice missing) or twice; and the one check named `Test Gateway
- * units` must wait for them all.
+ * nowhere (a slice missing) or twice.
  */
 export function assertUnitSlices(yaml) {
   const unit = jobBlock(yaml, "unit");
@@ -32,9 +31,14 @@ export function assertUnitSlices(yaml) {
   if (shards.some((n, i) => n !== i + 1)) throw new Error(`mcp.yml:unit shards are ${shards.join(", ")}, not 1 to ${total}`);
   if (!unit.includes(`pnpm test:unit \${{ matrix.shard }}/${total}`)) throw new Error(`mcp.yml:unit does not run slice INDEX/${total}`);
   if (!unit.includes(`(\${{ matrix.shard }}/${total})`)) throw new Error(`mcp.yml:unit's name does not say /${total}`);
-  const units = jobBlock(yaml, "units");
-  if (!/\n    name: Test Gateway units\n/.test(units) || !/\n    needs: unit\n/.test(units) || !units.includes("always()")) {
-    throw new Error("mcp.yml:units is not the one `Test Gateway units` check over every slice");
-  }
+}
+
+/**
+ * The workflow files full-checks.yml calls, which is what runs on main after
+ * merges. A suite in no such file runs nowhere. Read from its `uses:` lines, not
+ * a list, so a suite dropped from it is dropped here too.
+ */
+export function fullCheckSuites(fullChecks) {
+  return [...fullChecks.matchAll(/^    uses: \.\/\.github\/workflows\/([\w.-]+\.ya?ml)$/gm)].map((match) => match[1]);
 }
 

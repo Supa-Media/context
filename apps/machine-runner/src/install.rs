@@ -89,6 +89,7 @@ pub struct Source {
 /// The source of `tool`'s build for `platform` at `version`.
 pub fn source(tool: Tool, platform: &str, version: &str) -> Option<Source> {
     match tool {
+        Tool::Antigravity | Tool::Pi => None,
         Tool::Claude => Some(Source {
             latest_of: "@anthropic-ai/claude-code".into(),
             package: format!("@anthropic-ai/claude-code-{platform}"),
@@ -423,6 +424,8 @@ fn label(tool: Tool) -> &'static str {
     match tool {
         Tool::Claude => "Claude Code",
         Tool::Codex => "Codex",
+        Tool::Antigravity => "Antigravity",
+        Tool::Pi => "Pi",
     }
 }
 

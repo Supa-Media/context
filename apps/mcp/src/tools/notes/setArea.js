@@ -37,7 +37,7 @@ import { isSpeaker, lookUpBot, speakerOf } from "./botCards.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { cutOverSeatOf, delegateRefusal, toolSetSeat } from "./personSeat.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { toolBotRun } from "../../botRunner/mcpAct.js";
+import { toolBotRunDoor } from "../../botOrder/doors.js";
 import { characterLines } from "./botCharacter.js";
 import { asksRunLines, runLines } from "../../botRunner/cardLines.js";
 
@@ -171,8 +171,8 @@ export async function toolSetArea(store, scope, rules, overrides, args, session)
   const refused = helperRefusal(store, args);
   if (refused) return refused;
   // A bot starting or ending a helper for deep work (`botHelpers.js`); it takes no area.
-  // A bot's Run and Spend, its own person's (`botRunner/mcpAct.js`); it takes no area.
-  if (args?.bot_run !== undefined) return await toolBotRun(store, args.bot_run, session);
+  // A bot's Run and Spend, its own person's (`botRunner/mcpAct.js`; its run order, `botOrder/doors.js`); it takes no area.
+  if (args?.bot_run !== undefined) return await toolBotRunDoor(store, args.bot_run, session);
   if (args?.start_helper !== undefined) return await toolStartHelper(store, scope, rules, overrides, args.start_helper);
   if (args?.end_helper !== undefined) return await toolEndHelper(store, scope, rules, overrides, args.end_helper);
   // An area routine sent to its bot now, the area panel's Run now (`routineRunNow.js`); it takes no area.

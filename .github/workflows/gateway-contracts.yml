@@ -57,46 +57,15 @@
 # keeps the part only it does: proving the cross-package contract still exists.
 name: Gateway Contracts
 
-# No `paths:` filter on pull_request, deliberately — the same reasoning as
-# mcp.yml and email-worker.yml. A filtered-out required check never reports and
-# leaves the pull request pending forever. Here it is also the specific bug
-# this workflow exists to fix, so a filter would be self-defeating.
-#
-# The push filter names apps/mobile and packages/shared because the suite
-# genuinely reaches into both — see the install step below. A filter that
-# contradicts the file's own comments is how this class of bug starts.
-#
-# And no `branches:` filter on pull_request either — see mcp.yml. A base-branch
-# filter means a pull request stacked on another branch runs no checks at all,
-# which once let a pull request merge with zero check runs. The key is absent rather than
-# `branches: ['**']` so that a tidy-up to `'*'` cannot silently stop matching
-# `claude/…`-shaped branches; `scripts/check-workflow-triggers.mjs` enforces it.
-# The `push:` filter below stays on `main`.
+# Part of the full set of checks: full-checks.yml calls this on main after merges
+# (and by hand on a branch). A pull request runs only merge-check.yml
+# (docs/decisions/testing/ci-pipelines.md, "One check before a merge").
 on:
-  pull_request:
-  # The merge queue asks for the required checks on its trial commit. No path
-  # filter exists for this event, so every job reports; ci-scope decides what
-  # runs from the merge group's own diff.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-    paths:
-      - "apps/mcp/**"
-      - "apps/convex/**"
-      - "apps/mobile/**"
-      - "packages/shared/**"
-      - "packages/collaboration/**"
-      - ".github/workflows/gateway-contracts.yml"
+  workflow_call:
 
 permissions:
   contents: read
   packages: read
-
-# Only the newest commit on a branch is worth checking.
-concurrency:
-  group: gateway-contracts-${{ github.workflow }}-${{ github.event.merge_group.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   contracts:
@@ -171,24 +140,3 @@ jobs:
             exit 1
           fi
           cd apps/convex && pnpm exec vitest run "${tests[@]}"
-
-  # The required gate (scripts/ci-required-gate.mjs, Patrick 2026-11-30): always runs, needs every job above, and
-  # fails on a failure, a cancel, or a skip its allow-list does not name. GitHub counts a skipped required check as
-  # passing, so this is the check branch protection requires. Nothing here may skip. A job added here joins `needs:`.
-  required-gate:
-    name: required gate (gateway-contracts)
-    if: ${{ always() }}
-    needs: [contracts]
-    runs-on: ${{ vars.CTX_PR_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 2
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci-required-gate.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Every needed job passed, or skipped for an allowed reason
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          DRAFT: ${{ github.event.pull_request.draft == true }}
-        run: node scripts/ci-required-gate.mjs

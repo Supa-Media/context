@@ -13,7 +13,7 @@ import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 const require = createRequire(import.meta.url);
 export const protocol = require("../../../packages/shared/src/machineProtocol.cjs");
 
-function sqlite() {
+export function sqlite() {
   const db = new DatabaseSync(":memory:");
   return {
     exec(query, ...binds) {
@@ -77,6 +77,8 @@ export function machineWorld({ workspaceId = "ws_a", clock = { at: 1_793_770_000
   const world = {
     workspaceId,
     clock,
+    /** The object's SQLite itself, for a test that writes a row as an older build left it. */
+    sql,
     machines,
     sockets,
     events,
@@ -85,7 +87,7 @@ export function machineWorld({ workspaceId = "ws_a", clock = { at: 1_793_770_000
     /** A machine the control plane paired, added the way the gateway adds it. */
     async add(id = "mch_1", fields = {}) {
       const keys = await keyPair();
-      const answer = await call("ws.machine.add", { machine: { id, name: id, os: "linux", ownerId: "user_owner", publicKey: keys.publicKey, folders: ["/srv/code"], ...fields } });
+      const answer = await call("ws.machine.add", { machine: { id, name: id, os: "linux", ownerId: "user_owner", publicKey: keys.publicKey, folders: ["/srv/code"], service: true, ...fields } });
       if (!answer.ok) throw new Error(`add refused: ${answer.code}`);
       return { id, keys };
     },

@@ -43,7 +43,8 @@ import { judgeFor } from "../src/workspaceStore/serve.js";
 import { serveWrites } from "../src/workspaceStore/serveWrites.js";
 import { trashListPage } from "../src/workspaceStore/trashList.js";
 import { trashCovers } from "../src/workspaceStore/trashCovers.js";
-import { currentSet, pinRestored } from "../src/workspaceStore/trashRules.js";
+import { judgingSet } from "../src/workspaceStore/accessWrite.js";
+import { pinRestored } from "../src/workspaceStore/trashRules.js";
 import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 const TEAMMATE = { scope: "team", groups: [], userId: "u2" };
@@ -327,7 +328,7 @@ test("a restored note made private keeps the people named on it", async () => {
   assert.equal((await restore(o, OWNER, to, "areas/plan.md")).ok, true);
   // No restore of a row with a record of its own is found to take this step today, so it is called as `restore` calls it.
   const ctx = { ...o.store, now: 900 };
-  pinRestored(ctx, { path: "areas/plan.md", as: null, lost: true }, currentSet(ctx));
+  pinRestored(ctx, { path: "areas/plan.md", as: null, lost: true }, judgingSet(ctx));
   const record = o.store.access.set().rows.find((row) => row.token === NOTE);
   assert.equal(record.base, "private");
   assert.deepEqual(record.grantees, grantees);

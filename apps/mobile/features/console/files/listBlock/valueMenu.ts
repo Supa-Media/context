@@ -22,6 +22,7 @@ import { compareGroups } from "../../../../../mcp/src/lists.js";
 import type { ListNote } from "./model";
 import { ownerRows, type OwnerResults, type OwnerSearch } from "../owners";
 import { isWritableProperty } from "./writable";
+import { isComposing } from "../../../engine/composing";
 
 export interface ValueMenuHost {
   /** Apply a choice; `null` clears. Resolves to a sentence when it did not land. */
@@ -105,7 +106,7 @@ export class ValueMenu {
     input.autocomplete = "off";
     input.setAttribute("aria-label", `New ${key}`);
     input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !isComposing(event)) {
         event.preventDefault();
         if (input.value.trim() !== "") void this.pick(input.value);
       }
@@ -222,6 +223,7 @@ export class ValueMenu {
   }
 
   private keydown(event: KeyboardEvent): void {
+    if (isComposing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

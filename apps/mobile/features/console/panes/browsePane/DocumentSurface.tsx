@@ -1,18 +1,26 @@
-import { useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { ScreenViewport, type useSurfacePadding } from "../../../app/Screen";
 import { PageSlide } from "../../../design/components/PageSlide";
 import { useThemedStyles } from "../../../design/theme";
 import { computerSlideDirection } from "../../home/computerHistory";
 import { slideDirection } from "../../home/phoneBack";
 import { EdgeSwipeHome } from "../../home/EdgeSwipeHome";
+import { projectsFolderNow } from "../../files/jobIcons/jobFoldersNow";
+import { barRoomFor } from "../../phoneShell/barRoom";
+import { usePhoneShell } from "../../phoneShell/PhoneShellContext";
 import type { classifyCommsPath } from "../../communications/paths";
 import type { entryAt } from "../../files/tree";
 import { makeStyles } from "./styles";
-import { rememberScroll, usePageScroll } from "./pageScroll";
+import { leftAt, rememberScroll, usePageScroll } from "./pageScroll";
 
 /** The phone slide's key for the map: no path can be it (`phoneBack.ts` reads it). */
 export const MAP_PAGE_KEY = "\u0000map";
+
+/** A page the phone's bar of tabs opens: Home, or Projects. */
+const isTabRoot = (key: string) => key === "" || key === projectsFolderNow();
 
 /**
  * Where the document goes: into its own scroller, into the phone's page
@@ -29,6 +37,7 @@ export function DocumentSurface({
   fill = false,
   flush = false,
   onSwipeHome,
+  home,
   topPage = "",
   noteComing = null,
   centred = false,
@@ -48,8 +57,10 @@ export function DocumentSurface({
   fill?: boolean;
   /** A pointer layout's written note, whose editor brings the page's padding itself. */
   flush?: boolean;
-  /** A phone's swipe in from the left edge: straight Home. Absent on Home. */
-  onSwipeHome?: () => void;
+  /** A phone's swipe in from the left edge: straight Home. Absent on Home. `false` when the page would not be left. */
+  onSwipeHome?: () => boolean;
+  /** The phone's Home, drawn under a page a finger is pulling off it (`EdgeSwipeHome`). */
+  home?: ReactNode;
   /** The page key when nothing is selected: Inbox (`""`) or Folders (`FOLDERS_PAGE`). */
   topPage?: string;
   /**
@@ -60,7 +71,15 @@ export function DocumentSurface({
   /** A page of a few words in the middle of the pane (`DidntOpenNote`): it fills the region, and scrolls only on a screen too short for it. */
   centred?: boolean;
 }) {
+  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
+  // There a swipe right is the files, from anywhere on the page.
+  const shell = usePhoneShell();
+  const inShell = shell !== null;
+  const insets = useSafeAreaInsets();
+  // Projects has the bar of tabs over its foot; Home's list leaves that room itself.
+  const workTab = shell?.work.at === "projects";
+  const foot = workTab && shell?.workPage?.back == null ? barRoomFor(insets.bottom) : padding.content.bottom;
   /**
    * Whether whatever `openDocument` is about to draw brings its own scroller.
    *
@@ -110,6 +129,12 @@ export function DocumentSurface({
   const restoredOffset = usePageScroll(pageKey);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
+  // A swipe has already carried Home into place, so it does not slide in as well.
+  const landed = useRef(false);
+  // From one of the phone's tabs to another is no step in or out either.
+  const tabs = useRef(inShell);
+  tabs.current = inShell;
+  const arrives = useCallback((from: string, to: string) => (landed.current || (tabs.current && isTabRoot(from) && isTabRoot(to)) ? "none" : slideDirection(from, to)), []);
 
   if (fill) {
     return compact ? (
@@ -157,8 +182,24 @@ export function DocumentSurface({
           a note — two different branches below — is still one navigation the
           slide can see (`PageSlide`).
         */
-        <EdgeSwipeHome onHome={onSwipeHome}>
-          <PageSlide pageKey={pageKey} directionOf={slideDirection} testID="page-slide">
+        <EdgeSwipeHome
+          onHome={inShell || pageKey === "" ? undefined : onSwipeHome}
+          home={
+            <ScreenViewport padding={padding} style={styles.statusBand}>
+              <ScrollView
+                contentOffset={{ x: 0, y: leftAt("") }}
+                showsVerticalScrollIndicator={false}
+                style={styles.scroll}
+                contentContainerStyle={{ paddingTop: padding.content.top, paddingBottom: padding.content.bottom }}
+              >
+                <View style={styles.bodyCompact}>{home}</View>
+              </ScrollView>
+            </ScreenViewport>
+          }
+          pageKey={pageKey}
+          landed={landed}
+        >
+          <PageSlide pageKey={pageKey} directionOf={arrives} testID="page-slide">
             {centred ? (
               <ScreenViewport padding={padding} style={styles.statusBand}>
                 <ScrollView
@@ -178,7 +219,7 @@ export function DocumentSurface({
               together on the content, the whole inset scrolled away with the
               listing and the folder's rows rode up under the clock.
             */
-              <ScreenViewport padding={padding} style={styles.statusBand}>
+              <ScreenViewport padding={padding} style={[styles.statusBand, workTab && styles.onGround]}>
                 <ScrollView
                   /*
                     One scroller per page. It was one for every page, so a
@@ -190,10 +231,11 @@ export function DocumentSurface({
                   contentOffset={startAt}
                   onScroll={(event) => rememberScroll(pageKey, event.nativeEvent.contentOffset.y)}
                   scrollEventThrottle={64}
-                  style={styles.scroll}
+                  style={[styles.scroll, workTab && styles.onGround]}
                   contentContainerStyle={{
+                    ...(fixesOn ? { flexGrow: 1 } : {}),
                     paddingTop: padding.content.top,
-                    paddingBottom: padding.content.bottom,
+                    paddingBottom: foot,
                   }}
                   scrollIndicatorInsets={{
                     top: padding.content.top,
@@ -202,7 +244,8 @@ export function DocumentSurface({
                   testID="browse-scroll"
                 >
                   {notices}
-                  <View style={styles.bodyCompact}>{openDocument}</View>
+                  {/* Notes has a ground of its own, which a short list brings down to the bottom of the screen; a folder's page stays as long as its rows. */}
+                  <View style={[styles.bodyCompact, fixesOn && pageKey === "" && styles.bodyGrows]}>{openDocument}</View>
                 </ScrollView>
               </ScreenViewport>
             )}
