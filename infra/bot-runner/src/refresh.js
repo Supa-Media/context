@@ -72,7 +72,9 @@ export function refreshedInjects(run, answer) {
   if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
   if (hosts.size === 0) return [];
-  return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host));
+  return egressPlan(fresh).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
+    // An OpenRouter key names its model, and the run is priced on the one it started with. The key itself doesn't expire.
+    !(typeof each.props?.openRouter === "object" && each.props.openRouter.model !== run.model));
 }
 
 /** Registers `injects` on the running `box` again: registering a host again replaces its handler. */

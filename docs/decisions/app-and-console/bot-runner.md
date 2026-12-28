@@ -8,7 +8,7 @@ everyone"); the flag is gone, and `CONTEXT_BOT_RUNNER` stays the deployment's of
 
 - **Where it runs.** `infra/bot-runner`: a Worker with no address, one Durable Object per bot
   (`<workspaceId>:<bot>`, placed `enam`), and a container started for each run and destroyed when it ends. v1 runs
-  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key or a DeepSeek key.
+  the Claude Code harness only, billed by the person's Claude subscription, an Anthropic key, a DeepSeek key or an OpenRouter key.
 - **How mail reaches it.** A workspace object that would tell the control plane to call a bot's webhook hands the
   item to the runner over the gateway's `BOT_RUNNER` binding instead (`apps/mcp/src/botRunner/deliver.js`). Only the
   item's kind and note path go over, never mail text. Items wait 10 minutes to become one run; a person's line or an

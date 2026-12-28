@@ -23,7 +23,7 @@ import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
-  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, runCost, statusOf,
+  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, priceIn, raise, runCost, statusOf,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
@@ -523,7 +523,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {

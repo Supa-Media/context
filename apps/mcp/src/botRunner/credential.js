@@ -1,5 +1,5 @@
 /**
- * A bot runner bot's model credential: its Claude sign-in token, or its Anthropic or DeepSeek API key
+ * A bot runner bot's model credential: its Claude sign-in token, or its Anthropic, DeepSeek or OpenRouter API key
  * (`projects/bot-runner`, SUPA-208; the 7:30 AM ET Dec 11 design). It is sealed in the bot's workspace vault with the
  * workspace's vault key, like every other key, and opened here, in the gateway, only when a run starts
  * (`botRunner/gate.js`), to be handed to that one container run. It is never on the card, in the runner's Durable
@@ -66,7 +66,7 @@ export async function saveCredential(store, { bot, name, billing, secret }) {
   const user = userOf(store);
   if (user === null) return { error: "Sign in again, then save the key." };
   if (!BOT.test(bot ?? "")) return { error: "That bot's name isn't valid." };
-  if (!BILLINGS.includes(billing)) return { error: "Pick how the bot pays: their Claude plan, an Anthropic key or a DeepSeek key." };
+  if (!BILLINGS.includes(billing)) return { error: "Pick how the bot pays: their Claude plan, or an Anthropic, DeepSeek or OpenRouter key." };
   if (!credentialShaped(secret)) return { error: "That doesn't look like a key. Paste it again, on one line." };
   const value = secret.trim();
   const ends = value.slice(-4);
@@ -113,6 +113,7 @@ const DEEPSEEK_BASE_URL = `https://${MODEL_HOSTS.deepseek}/anthropic`;
  */
 const OPENROUTER_BASE_URL = `https://${MODEL_HOSTS.openrouter}/api`;
 const OPENROUTER_KEY = /^sk-or-/;
+const CLAUDE_CODE_CONTEXT = 200_000;
 /** What the container holds where a credential would be: enough for the harness to start, worth nothing outside. */
 export const INJECTED_PLACEHOLDER = "placeholder-injected";
 
@@ -123,11 +124,25 @@ export const INJECTED_PLACEHOLDER = "placeholder-injected";
  * `Authorization: Bearer` (adding its own `anthropic-beta: oauth-…`), an API key as `x-api-key`, and
  * `ANTHROPIC_AUTH_TOKEN` (DeepSeek's or OpenRouter's Anthropic-compatible endpoint) as `Authorization: Bearer`; it reaches no other
  * host with them.
+ *
+ * An `openrouter-key` run also needs `offer`, its model's line of the catalogue (`openRouterCatalog.js`): which companies
+ * may serve it. Without one it throws, so no run goes out with nothing chosen.
  */
-export function harnessInjection({ billing, token, codexAccount, route }, model) {
+export function harnessInjection({ billing, token, codexAccount, route, offer }, model) {
   if (codexAccount) return { env: {}, secret: { host: "chatgpt.com", header: "Authorization", value: "Bearer " + token, codexAccount, route } };
   if (billing === CLAUDE_SIGN_IN) {
     return { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "Authorization", value: `Bearer ${token}` } };
+  }
+  if (billing === "openrouter-key") {
+    if (!offer) throw new Error("an OpenRouter run needs its offer");
+    return {
+      env: {
+        ANTHROPIC_BASE_URL: OPENROUTER_BASE_URL, ANTHROPIC_AUTH_TOKEN: INJECTED_PLACEHOLDER, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model,
+        // Claude Code takes a model it doesn't know to have 200,000 tokens; one with fewer is told, so it compacts in time.
+        ...(offer.context < CLAUDE_CODE_CONTEXT ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(offer.context) } : {}),
+      },
+      secret: { host: MODEL_HOSTS.openrouter, header: "Authorization", value: `Bearer ${token}`, openRouter: { model: offer.id, hosts: offer.hosts, private: offer.private } },
+    };
   }
   if (billing === "deepseek-key") {
     const openRouter = OPENROUTER_KEY.test(token);
