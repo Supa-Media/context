@@ -246,7 +246,6 @@ function treeListing(store, fields) {
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
  */
-
 function answerFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
   const judge = judgeFor(store.rows, fields, store.members ?? null);
@@ -257,6 +256,7 @@ function answerFacts(store, fields) {
   if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
+  if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
   return store.facts[fields.ask](fields, sees, folderSees);
 }
 

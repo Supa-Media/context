@@ -59,6 +59,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
     const allowed = new Map(candidates.map(({ path, noteId }) => [path, noteId]));
     const paths = [...allowed.keys()];
     const found = [];
+    let sortBytes = 0;
     let repairs = 0;
     let bytes = 0;
     for (let at = 0; at < paths.length; at += 64) {
@@ -85,7 +86,11 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
         if (!props) return fail("incomplete_properties");
         if (!terms.every(([k, op, v]) => matches(own(props, k), op, v))) continue;
         const [group, value] = rank(column === undefined ? undefined : own(props, column));
-        found.push({ path: note.path, noteId: note.noteId, version: note.etag, key: note.key, group, value });
+        // Bound retained UTF-16 text. Copy it so a short key cannot keep a
+        // substring's entire source document alive across batches.
+        if (group === 1 && (sortBytes += value.length * 2) > 2 * 1024 * 1024) return fail("sort_too_large");
+        found.push({ path: note.path, noteId: note.noteId, version: note.etag, key: note.key, group,
+          value: group === 1 ? structuredClone(value) : value });
       }
     }
     found.sort((a, b) => a.group - b.group || direction * compare(a.value, b.value) || compare(a.noteId, b.noteId));
@@ -99,10 +104,10 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
     const byKey = new Map(source.map(row => [row.key, row.props]));
     const rows = [];
     let total = 0;
-    for (const { path, noteId, version, key } of page) {
+    for (const { path, noteId, key } of page) {
       const props = JSON.parse(byKey.get(key)).properties;
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
-      const row = { noteId, path, version, properties };
+      const row = { noteId, path, properties };
       total += new TextEncoder().encode(JSON.stringify(row)).length + 1;
       if (total > RESPONSE_BYTES) {
         if (!rows.length) return fail("select_fewer_properties");

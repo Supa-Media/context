@@ -33,6 +33,12 @@ export function checkedQuery(input) {
   };
 }
 
+// Reserve a four-digit position and the snapshot digest even on page one.
+export function fitsQuery(folder, query) {
+  const body = { folder, query: { ...query, cursor: "1999." + "a".repeat(64) } };
+  return new TextEncoder().encode(JSON.stringify(body)).length <= 4096;
+}
+
 function request(input) {
   valid(object(input), "Expected a folder query");
   const { folder, ...options } = input;
@@ -40,7 +46,7 @@ function request(input) {
   const name = folder.replace(/\/$/, "");
   valid(name && !name.split("/").some(part => !part || part.startsWith(".")), "Expected a folder path");
   const body = { folder: name, query: checkedQuery(options) };
-  valid(new TextEncoder().encode(JSON.stringify(body)).length <= 4096, "Folder query exceeds 4 KiB");
+  valid(fitsQuery(name, body.query), "Folder query exceeds 4 KiB");
   return body;
 }
 

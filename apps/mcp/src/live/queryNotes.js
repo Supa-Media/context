@@ -1,5 +1,5 @@
 import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
-import { checkedQuery } from "../../../../packages/sdk/queryNotes.js";
+import { checkedQuery, fitsQuery } from "../../../../packages/sdk/queryNotes.js";
 import { normalizePath } from "../notes/paths.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
@@ -26,7 +26,7 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
   let query;
   try {
     query = checkedQuery(input);
-    if (new TextEncoder().encode(JSON.stringify({ folder, query })).length > 4096) return invalid;
+    if (!fitsQuery(folder, query)) return invalid;
   } catch {
     return invalid;
   }
@@ -36,7 +36,7 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
   try {
     const access = privacy ?? await loadPrivacyState(store);
     if (access.error) return unavailable;
-    const manifest = await client.rows.manifest({ folder, depth: 1, ...judged });
+    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged });
     if (!manifest?.served || settledBehind(manifest) || !Array.isArray(manifest.entries)) return unavailable;
     if (manifest.cursor != null) return { error: "folder_too_large" };
     const candidates = [];
@@ -48,7 +48,8 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
     }
     if (candidates.length > QUERY_NOTES) return { error: "folder_too_large" };
     if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : { kind: "noteQuery", rows: [], nextCursor: null };
-    const result = await client.facts({ ask: "queryNotes", folder, candidates, query, ...judged });
+    if (typeof manifest.stamp !== "string") return unavailable;
+    const result = await client.facts({ ask: "queryNotes", stamp: manifest.stamp, folder, candidates, query, ...judged });
     if (!result?.served || settledBehind(result)) return unavailable;
     if (result.error) return { error: result.error };
     const approved = new Map(candidates.map(({ path, noteId }) => [path, noteId]));

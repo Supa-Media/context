@@ -119,3 +119,39 @@ test("fail closed on a partial manifest or changed authority and check both laye
   assert.equal((await ask()).error, "note_query_unavailable");
   assert.equal((await runNoteQuery({}, "team", folder, {}, privacy)).error, "note_query_unavailable");
 });
+
+test("the first request reserves enough bytes for every continuation", async () => {
+  const wide = { folder, limit: 1, select: Array.from({ length: 31 }, (_, i) => "x".repeat(123) + i) };
+  assert.throws(() => queryNotes.request(wide), /4 KiB/);
+  const ok = { ...wide, select: wide.select.slice(1) };
+  assert.ok(queryNotes.request(ok));
+  assert.ok(queryNotes.request({ ...ok, cursor: "1999." + "a".repeat(64) }));
+});
+
+test("aggregate text sort keys are bounded even when the projection is empty", async () => {
+  const { ask } = await setup(Array.from({ length: 40 }, (_, i) => doc("title: " + "一".repeat(31000) + i)));
+  assert.equal((await ask({ select: [], sort: { title: "asc" } })).error, "sort_too_large");
+  assert.equal((await ask({ select: [], limit: 1 })).page.rows.length, 1);
+});
+
+test("a property projection still marks the turn even without the trust column", async () => {
+  const { newLedger, recordRead } = await import("../src/privacy/egress.js");
+  const { ask } = await setup([doc("type: meeting\ntrust: untrusted\nattendees: [Pat, Taylor]")]);
+  const query = { select: ["attendees"] };
+  const { page } = await ask(query);
+  assert.deepEqual(page.rows[0].properties, { attendees: ["Pat", "Taylor"] });
+  const ledger = newLedger();
+  const seen = (args, result) => recordRead(ledger, { name: "list_notes", args, result });
+  seen({}, { content: [] });
+  seen({ query }, { isError: true });
+  assert.equal(ledger.untrusted, false);
+  seen({ query }, { content: [{ type: "text", text: JSON.stringify(page) }] });
+  assert.ok(ledger.untrusted && ledger.outside);
+});
+
+test("the ChatGPT list_notes contract accepts property names chosen by the caller", async () => {
+  const { operationSchema } = await import("../src/mcp/chatgpt/tools.js");
+  const schema = operationSchema({ target: "list_notes" }).properties.query;
+  assert.equal(schema.additionalProperties, false);
+  for (const key of ["where", "sort"]) assert.notEqual(schema.properties[key].additionalProperties, false);
+});

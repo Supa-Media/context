@@ -16,7 +16,7 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
   const notes = Object.fromEntries(rows.map(({ storageKey }, i) =>
     [storageKey, "---\nprice: " + products[i][1] + "\nlabel: current etag example\ntags: [sale, organic]\n---\nBody"]));
   notes[SECRET_KEY] = "---\nprice: 0\n---\nPrivate";
-  const w = await world({ clientName: "ChatGPT", rows, notes, scopes: ["context:read", "context:private"] });
+  const w = await world({ clientName: "ChatGPT", aiGrant: "query-reader", rows, notes, scopes: ["context:read", "context:private"] });
   w.env.APP_ORIGIN = "https://app.context.test";
   const store = w.object.store;
   store.facts = workspaceFacts(store.sql, store.objects);
@@ -25,6 +25,8 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
     await workspaceClient(w.env, PWID).access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "shared", role, groups: [], at: 1 }]);
   };
   await role("editor");
+  await workspaceClient(w.env, PWID).mail.bind({ grantId: "query-reader", bot: "reader", name: "Reader" });
+  store.areaRoutines = { inbox: { counts: () => [] } };
   const query = { where: { price: { lt: 50 } }, sort: { price: "asc" }, limit: 2, select: ["price", "label"] };
   const rpc = async params => {
     const res = await send(w, "/@" + SLUG + "/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
@@ -38,7 +40,9 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
     const page = await table.query(options);
     const mcp = await rpc(queryNotes.mcp({ folder: "areas", ...options }));
     assert.ok(!mcp.isError, JSON.stringify(mcp));
-    assert.deepEqual(JSON.parse(mcp.content[0].text.split("\n")[0]), page);
+    assert.deepEqual(mcp.structuredContent, page);
+    assert.deepEqual(JSON.parse(mcp.content[0].text), page);
+    assert.ok(mcp.content.slice(1).some(block => block.text.includes("waiting for reader")));
     return page;
   }
   const first = await both(query);
@@ -46,6 +50,11 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
   assert.deepEqual(first.rows.map(r => r.noteId), [rows[1].noteId, rows[0].noteId]);
   assert.deepEqual(first.rows[0].properties, { price: "2", label: "current etag example" });
   assert.ok(first.nextCursor);
+  assert.deepEqual(Object.keys(first.rows[0]).sort(), ["noteId", "path", "properties"]);
+  for (const value of [null, "", false]) {
+    const bad = await rpc({ name: "fetch", arguments: { id: "areas/", args: { query: value } } });
+    assert.equal(bad.isError, true);
+  }
   const next = await both({ ...query, cursor: first.nextCursor });
   assert.deepEqual(next.rows.map(r => r.noteId), [rows[2].noteId]);
   assert.equal(next.nextCursor, null);
@@ -64,4 +73,24 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
   await role("editor");
   assert.equal((await post("/files/folder-notes", { folder: "areas", query: { ...query, cursor: owner.nextCursor } })).body.error, "stale_cursor");
   assert.ok(!(await both(query)).rows.some(r => r.path === "areas/secret.md"));
+  // Add a cheaper note, then raise the previous lowest price between the
+  // manifest and its facts. A complete, empty answer was never true.
+  const original = w.object.fetch;
+  let changed = false;
+  w.object.fetch = async request => {
+    const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+    if (op === "ws.facts" && !changed) {
+      changed = true;
+      const noteId = "0199a000-0000-7000-8000-000000000099";
+      const storageKey = "notes/" + noteId + ".md";
+      store.rows.put([{ id: "new", path: "areas/new.md", kind: "file", at: 80, noteId, storageKey }]);
+      await store.objects.put(storageKey, "---\nprice: 0\n---\n");
+      await store.objects.put(rows[3].storageKey, "---\nprice: 100\n---\n");
+    }
+    return original(request);
+  };
+  const cheapest = { where: { price: { lt: 2 } } };
+  assert.equal((await post("/files/folder-notes", { folder: "areas", query: cheapest })).body.error, "retry_query");
+  assert.ok(changed);
+  assert.deepEqual((await both(cheapest)).rows.map(row => row.path), ["areas/new.md"]);
 }

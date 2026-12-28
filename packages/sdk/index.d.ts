@@ -51,7 +51,7 @@ export type NoteQuery = {
   cursor?: string;
 };
 export type NoteQueryInput = NoteQuery & { folder: string };
-export type NoteRow = { noteId: string; path: string; version: string; properties: Record<string, string | string[]> };
+export type NoteRow = { noteId: string; path: string; properties: Record<string, string | string[]> };
 export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null };
 type NoteRequest = { folder: string; query: NoteQuery };
 type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;

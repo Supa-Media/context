@@ -127,7 +127,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ clientName = "Claude", notesHome = "object", flags = [], rows = [], notes = {}, scopes = ["context:read", "context:write"] } = {}) {
+async function world({ clientName = "Claude", aiGrant = "gClaude", notesHome = "object", flags = [], rows = [], notes = {}, scopes = ["context:read", "context:write"] } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -142,7 +142,7 @@ async function world({ clientName = "Claude", notesHome = "object", flags = [], 
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
   await access.connections.put([
     { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
-    { grantId: "gClaude", clientId: "claude", clientName, workspaceId: PWID, scopes, tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: aiGrant, clientId: "claude", clientName, workspaceId: PWID, scopes, tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
   await access.setHome(ACCESS_HOMES.OBJECT);
   await access.flags.put({ flags, at: 1 });

@@ -255,7 +255,7 @@ async function runTool(name, args, store, scope, options = {}) {
     case "list_notes":
       if (args.query !== undefined) {
         const page = await runNoteQuery(store, scope, args.prefix, args.query, privacy);
-        return page.error ? toolError(page.error) : toolText(JSON.stringify(page));
+        return page.error ? toolError(page.error) : { ...toolText(JSON.stringify(page)), structuredContent: page };
       }
       return toolListNotes(store, scope, rules, overrides, args.prefix);
     case "read_note":

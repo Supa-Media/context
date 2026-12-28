@@ -38,7 +38,7 @@ For MCP, call `fetch` with these arguments. The SDK can build the same call with
 }
 ```
 
-Both return a page with `kind: "noteQuery"`, `rows` and `nextCursor`. Each row contains the workspace `noteId`, current `path`, raw content `version` and `properties`. For an MCP edit, fetch the note in full and use its full etag. A query version alone cannot authorize a save. The older MCP interface takes `list_notes` with `prefix` and `query`. Omitting `query` on either transport preserves the original folder listing.
+Both return a page with `kind: "noteQuery"`, `rows` and `nextCursor`. Each row contains the workspace `noteId`, current `path` and `properties`. MCP returns the page in `structuredContent` and as JSON in the first text block. For an edit, read the full note by its ID and path and use the full etag. A page carries no save token. The older MCP interface takes `list_notes` with `prefix` and `query`. Omitting `query` on either transport preserves the original folder listing.
 
 ### What counts as a row
 
@@ -56,7 +56,7 @@ The folder path selects one level. `products/chair.md` and `products/desk/about.
 
 A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the same query with `cursor` set to `nextCursor` until it is null. If the visible matches, paths, versions or query change, restart on `stale_cursor`. The cursor never grants access.
 
-Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query`. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB. No incomplete page is reported as complete.
+Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
 
 ## Edit a property
 

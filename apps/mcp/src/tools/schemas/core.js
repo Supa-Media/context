@@ -163,7 +163,7 @@ export function coreToolDefinitions() {
       name: "list_notes",
       title: "List notes",
       description:
-        "List note paths under a folder prefix (e.g. 'projects'), or everywhere when omitted. " +
+        "List paths or query a folder's properties. " +
         "Use it to open up an area that orient only summarized — a project folder's contents, " +
         "what is sitting unfiled in inbox — before deciding something has not been written down.",
       inputSchema: {
