@@ -43,7 +43,7 @@ import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within, whyFailed } from "./within.js";
-import { holdsDeepSeekKey, gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
+import { openRouterKeyIn, gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
@@ -526,7 +526,7 @@ export class BotRunner extends DurableObject {
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
     const kept = { generation, countId: run.countId, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
-      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], ...(holdsDeepSeekKey(plan) ? { deepSeekKey: true } : {}), secretsAt: now,
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan), secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the

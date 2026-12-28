@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { egressPlan, injectFetch, secretsOf } from "../src/egressPlan.js";
 import { priceIn, runCost } from "../src/ledger.js";
-import { holdsDeepSeekKey, refreshedInjects } from "../src/refresh.js";
+import { openRouterKeyIn, refreshedInjects } from "../src/refresh.js";
 import { costSoFar } from "../src/texHelperScripts.js";
 import { parseModelClasses, modelClassesOf } from "../../../packages/shared/src/modelClasses.cjs";
 import { capabilities } from "../src/harnesses.js";
@@ -144,17 +144,17 @@ test("a refresh leaves the key as the run started with it, whatever its card say
   }
 });
 
-test("a DeepSeek card's key its person replaced reaches only a run that started with such a key", async () => {
-  const answer = (secret) => ({ run: { harness: "claude-code", env: {}, secrets: [{ host: "openrouter.ai", header: "Authorization", ...secret }] } });
-  const swapped = (startedWith) => {
-    const plan = egressPlan(answer(startedWith).run);
-    return refreshedInjects({ harness: "claude-code", injectHosts: ["openrouter.ai"], deepSeekKey: holdsDeepSeekKey(plan) }, answer({ value: "Bearer replaced", openRouter: true })).map((each) => each.props.value);
-  };
-  assert.deepEqual(swapped({ value: "Bearer first", openRouter: true }), ["Bearer replaced"]);
-  assert.deepEqual(swapped({ value: "Bearer first", openRouter: picked }), [], "a run on a picked model never moves to DeepSeek's");
-  assert.deepEqual(swapped({ value: "Bearer environment" }), [], "nor does one whose environment holds its own secret for that host");
+test("a run's OpenRouter key is replaced only by one of its own kind, and a picked model's never", async () => {
+  const answer = (value, openRouter) => ({ run: { harness: "claude-code", env: {}, secrets: [{ host: "openrouter.ai", header: "Authorization", value, ...(openRouter === undefined ? {} : { openRouter }) }] } });
+  const swapped = (startedWith, now) => refreshedInjects(
+    { harness: "claude-code", injectHosts: ["openrouter.ai"], openRouterKey: openRouterKeyIn(egressPlan(answer("Bearer first", startedWith).run)) },
+    answer("Bearer replaced", now),
+  ).length === 1;
+  // A DeepSeek card's, a picked model's, and an environment's own secret for that host, which holds a run to nothing.
+  const kinds = [true, picked, undefined];
+  assert.deepEqual(kinds.map((from) => kinds.map((to) => swapped(from, to))), [[true, false, false], [false, false, false], [false, false, true]]);
   for (const file of ["runner.js", "texHelpers.js"]) {
-    assert.match(await readFile(new URL(`../src/${file}`, import.meta.url), "utf8"), /\(holdsDeepSeekKey\(plan\) \? \{ deepSeekKey: true \} : \{\}\)/, file);
+    assert.match(await readFile(new URL(`../src/${file}`, import.meta.url), "utf8"), /openRouterKey: openRouterKeyIn\(plan\),/, file);
   }
 });
 
