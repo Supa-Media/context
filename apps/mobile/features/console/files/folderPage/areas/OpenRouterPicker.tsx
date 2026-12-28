@@ -94,6 +94,8 @@ export function OpenRouterPicker({ list, own, value, onPick }: { list: OpenRoute
         ref={field}
         label="Search models"
         submitBehavior="submit"
+        // The web reads only the older name.
+        blurOnSubmit={false}
         value={typed}
         onChangeText={search}
         placeholder={`Search ${models.length} models`}
