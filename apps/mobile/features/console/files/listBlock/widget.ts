@@ -361,7 +361,7 @@ export class ListView {
       current,
       valueChoices(this.notes, key),
       {
-        choose: (value) => this.setValue(path, key, value),
+        choose: (value) => this.setValue(path, key, value, current),
         close: (refocus) => this.closeMenu(refocus),
       },
       owners,
@@ -381,10 +381,10 @@ export class ListView {
   private menuAnchor: HTMLElement | null = null;
 
   /** Write one property of one listed note, and draw it at once when it lands. */
-  private async setValue(path: string, key: string, value: string | null): Promise<string | null> {
+  private async setValue(path: string, key: string, value: string | null, current: string | null): Promise<string | null> {
     const set = this.host?.current?.setProperty;
     if (set === undefined) return "This list can’t change notes here.";
-    const problem = await set(path, key, value);
+    const problem = await set(path, key, value, undefined, current === null ? {} : { [key]: current });
     if (problem === null) {
       this.chosen.set(`${path}\n${key}`, value === null ? null : value.trim());
       const config = this.fence.config;

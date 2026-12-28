@@ -138,3 +138,12 @@ test("MCP refuses a property patch on a store without conditional writes", async
   assert.match(result.content[0].text, /conditional writes/);
   assert.equal((await read()).content[0].text, before);
 });
+
+test("cell edits leave ambiguous front matter line endings to the Markdown editor", () => {
+  for (const breakChar of ["\r", "\u0085", "\u2028", "\u2029"]) {
+    const text = "---\nstatus: active" + breakChar + "owner: Maya\n---\n# Keep me";
+    for (const value of ["done", null]) assert.ok(propertyEdit.apply(text, [["status", value]]).error);
+  }
+  const note = "---\r\nstatus: active\r\nowner: Maya\r\n---\n# Keep\rme";
+  assert.deepEqual(propertyEdit.apply(note, [["status", "done"]]), { text: note.replace("active", "done") });
+});

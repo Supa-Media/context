@@ -453,6 +453,7 @@ test("a list edit and a Markdown save commit the same rebuildable properties, or
   const links = () => sql.exec("SELECT target FROM ws_links WHERE key = ?", key).toArray();
   const initial = await objects.put(key, TEXTS[1]);
   // A body can arrive before the tree. Inspect SQL before any read can repair it.
+  assert.equal(raw().etag, "", "links still need the note path");
   assert.equal(JSON.parse(raw().props).properties.status, "doing");
   assert.equal(listed(), undefined);
   rows.put([ROWS[0]]);

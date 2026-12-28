@@ -296,6 +296,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     if (next.size !== chosen.size) setChosen(next);
   }, [loaded, chosen]);
 
+  const notes = useMemo(
+    () => (loaded === null ? null : overlay(loaded.notes, chosen, Date.now())),
+    [loaded, chosen],
+  );
   const setProperty = source?.setProperty;
   const setProperties = source?.setProperties;
   const chooseMany = useCallback(
@@ -310,12 +314,14 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       });
       setPending((count) => count + 1);
       const options = creates ? { create: true } : undefined;
+      const seen = notes?.find(note => note.path === target)?.properties ??
+        front?.find(note => note.path === target)?.properties ?? (creates ? {} : undefined);
       const write =
         changes.length === 1 && !Array.isArray(changes[0][1])
-          ? setProperty(target, changes[0][0], changes[0][1] as string | null, options)
+          ? setProperty(target, changes[0][0], changes[0][1] as string | null, options, seen)
           : setProperties === undefined
             ? Promise.resolve("This folder’s statuses can’t be changed from here.")
-            : setProperties(target, changes, options);
+            : setProperties(target, changes, options, seen);
       const answer = await write.catch(() => "That change could not be saved.");
       if (alive.current) setPending((count) => Math.max(0, count - 1));
       if (answer !== null && alive.current) {
@@ -328,7 +334,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       }
       return answer;
     },
-    [setProperty, setProperties],
+    [setProperty, setProperties, notes, front],
   );
   const choose = useCallback(
     (target: string, key: string, value: string | null, creates: boolean) => chooseMany(target, [[key, value]], creates),
@@ -343,10 +349,6 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     [source],
   );
 
-  const notes = useMemo(
-    () => (loaded === null ? null : overlay(loaded.notes, chosen, Date.now())),
-    [loaded, chosen],
-  );
   const complete = useMemo(
     () => loaded !== null && holdsFolder({ notes: loaded.notes, complete: loaded.complete, missing: loaded.missing }, folder),
     [loaded, folder],

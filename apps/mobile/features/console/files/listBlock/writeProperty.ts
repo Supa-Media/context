@@ -1,10 +1,8 @@
 /**
  * One property of one note, changed from a list: read the note, change that
- * frontmatter line with `setNoteProperty`, write it back against the version
- * read. The write merges into anybody editing the note at the same moment
- * (see `writeNote` and docs/decisions/collaboration.md), and a note that moved
- * on between the read and the write is read again once, only if the same cell
- * has not changed to a competing value.
+ * frontmatter line with the SDK, write it back against the version read.
+ * Compare the value the menu showed before the first write. If the note
+ * moves on during the save, retry once only for an unrelated change.
  *
  * Every refusal comes back as a sentence for the menu, never as a throw.
  *
@@ -23,6 +21,7 @@
  * surface nobody taught is a key written without one.
  */
 
+import type { ListNote } from "./model";
 import { noteProperties, propertyEdit } from "@context/sdk";
 import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
@@ -44,8 +43,9 @@ export async function writeNoteProperty(
   key: string,
   value: PropertyWriteValue,
   options: { create?: boolean } = {},
+  seen?: ListNote["properties"],
 ): Promise<string | null> {
-  return writeNoteProperties(io, path, [[key, value]], options);
+  return writeNoteProperties(io, path, [[key, value]], options, seen);
 }
 
 /**
@@ -59,10 +59,11 @@ export async function writeNoteProperties(
   path: string,
   changes: readonly (readonly [string, PropertyWriteValue])[],
   options: { create?: boolean } = {},
+  seen?: ListNote["properties"],
 ): Promise<string | null> {
   const refused = changes.find(([key]) => !isWritableProperty(key));
   if (refused !== undefined) return whyNotWritable(refused[0]);
-  let original: ReturnType<typeof noteProperties> | undefined;
+  let original = seen;
   return rewriteNote(io, path, (text) => {
     const current = noteProperties(text);
     if (original) {

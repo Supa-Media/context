@@ -72,11 +72,13 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
     },
     ...(editable
       ? {
-          setProperty: (path: string, key: string, value: string | null) =>
+          setProperty: (path: string, key: string, value: string | null, _options?: { create?: boolean }, displayed?: Readonly<Record<string, string | readonly string[]>>) =>
             new Promise<string | null>((resolve) => {
               const id = `w${++token}`;
               pendingSets.set(id, resolve);
-              post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value });
+              const seen = displayed?.[key];
+              post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value,
+                ...(displayed && { seen: typeof seen === "string" ? seen : null }) });
             }),
         }
       : {}),

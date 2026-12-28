@@ -39,6 +39,7 @@ function mount(
   text: string,
   options: {
     writes?: Call[];
+    source?: ListHostContext["setProperty"];
     answer?: string | null;
     canWrite?: boolean;
     searchOwners?: OwnerSearch;
@@ -62,6 +63,7 @@ function mount(
         }
       : {}),
   };
+  if (options.source) host.setProperty = options.source;
   const parent = document.createElement("div");
   document.body.append(parent);
   return new EditorView({
@@ -140,6 +142,26 @@ describe("changing a value from a list", () => {
     expect(menu(view)).not.toBeNull();
     expect(items(view)).toEqual(["✓active", "planned", "done", "No status"]);
     expect(edits(view)[0].getAttribute("aria-expanded")).toBe("true");
+    view.destroy();
+  });
+
+  test("an open menu cannot replace a status changed before its first save read", async () => {
+    let status = "active";
+    let wrote = false;
+    const io = {
+      read: async () => ({ text: "---\nstatus: " + status + "\n---", etag: "latest" }),
+      write: async () => { wrote = true; },
+    };
+    const view = mount(doc("from: p", "group: status", "show: status"), {
+      source: (...args) => writeNoteProperty(io, ...args),
+    });
+    await flush();
+    edits(view)[1].click();
+    status = "cancelled";
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(wrote).toBe(false);
+    expect(menu(view)?.textContent).toContain("property changed");
     view.destroy();
   });
 

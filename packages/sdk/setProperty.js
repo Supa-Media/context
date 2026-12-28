@@ -59,6 +59,14 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
 
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const source = text.slice(bom.length);
+  // The reader splits only LF and CRLF. A second key after a bare CR or
+  // another line separator must never be mistaken for part of a scalar.
+  if (simple && /^---(?:\s|$)/.test(source)) {
+    const header = source.match(/^---[\s\S]*?\n---[ \t]*\r?(?:\n|$)/)?.[0] ?? source;
+    if (/\r(?!\n)|[\u0085\u2028\u2029]/.test(header)) {
+      return { error: "this note has ambiguous frontmatter line breaks. Edit it in the note" };
+    }
+  }
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
   // Keep each original terminator, including mixed endings in the body.
   const lines = source.split("\n");

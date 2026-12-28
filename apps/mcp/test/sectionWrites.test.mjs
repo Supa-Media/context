@@ -195,3 +195,13 @@ test("structured front matter edits preserve the body, refuse stale versions, an
   assert.match(after, /owner: Mia\nstatus: active\n---\n# Plan/);
   assert.match(after, /<!--c:k7f2-->Friday/);
 });
+
+test("an ambiguous line break cannot turn a second property into part of a cell", async () => {
+  const path = "projects/plan.md";
+  const note = "---\nstatus: active\rowner: Maya\n---\n# Plan";
+  const store = await storeWith({ [path]: note });
+  const version = etagOf(await callTool("read_note", { path }, store, "team"));
+  const patch = { path, expected_etag: version, properties: [{ key: "status", value: "done" }] };
+  assert.equal((await callTool("write_note", patch, store, "team")).isError, true);
+  assert.equal(await bodyNow(store, path), note);
+});

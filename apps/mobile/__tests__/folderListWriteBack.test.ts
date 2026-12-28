@@ -142,6 +142,15 @@ describe("a list write is what the device holds afterwards", () => {
     expect(await afterRefresh(path)).toBe("done");
   });
 
+  test("a folder choice compares the displayed value before writing a newer note", async () => {
+    const path = "1-projects/web/overview.md";
+    const page = source();
+    const seen = (await page.load("1-projects", true))!.notes[0].properties;
+    bucket.set(path, { text: "---\nstatus: cancelled\n---", etag: "e2" });
+    expect(await page.setProperty!(path, "status", "done", undefined, seen)).toContain("property changed");
+    expect(bucket.get(path)?.text).toContain("status: cancelled");
+  });
+
   test("a refused write moves nothing on the device", async () => {
     const refusing = folderListSource({
       workspaceId: W,

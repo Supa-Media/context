@@ -51,6 +51,8 @@ test("a concurrent success cannot hide a failed SDK guard in the local check", a
 
 test("a client binding cannot claim a different SDK operation", () => {
   const [edit] = sdkBindings;
+  const noCall = ["apps/mobile/features/console/files/listBlock/model.ts", ...edit.client.slice(1)];
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: noCall }] }), /missing SDK client/);
   const extra = { ...edit, field: "extra", id: "notes.extra" };
   assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:write_note.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, mcp: undefined }] }), /missing MCP/);
