@@ -186,7 +186,7 @@ test("after a coordinator that never reached its tools, the next run is an ordin
   assert.match(errorOf(1, { subtype: "error_no_tools", is_error: true }), /could not reach its tools/);
 });
 
-test("a stopped run is charged for the answers it had, once, and one that wrote its result for that alone", async () => {
+test("a stopped run is charged for the answers it had, once, and any run for its result or its answers, whichever is more", async () => {
   const tokens = { fresh: 100_000, cacheWrite: 0, cacheRead: 0, output: 10_000 };
   const spent = async (countId, told) => {
     const bot = fake();
@@ -207,13 +207,16 @@ test("a stopped run is charged for the answers it had, once, and one that wrote 
   assert.equal(two.spentUsd, 2 * one.spentUsd);
   assert.equal(two.tokensOut, 20_000);
   assert.equal((await spent("c1", ["other"])).spentUsd, 0, "another run's answers are never charged to this one");
-  const usage = { input_tokens: 7 };
+  const run = { countId: "c1", model: "claude-haiku-5-5", coordinator: true };
   const tally = tallyWith(null, "c1", { model: "somebody/unlisted", tokens });
-  assert.deepEqual(measured({ countId: "c1" }, { usage }, tally), { usage });
-  assert.deepEqual(measured({ countId: "c1" }, { usageByModel: { "": usage } }, tally), { usageByModel: { "": usage } });
+  const part = { usage: { input_tokens: 7 }, usageByModel: { "": { input_tokens: 7 } } };
+  assert.equal(measured(run, part, tally).usage.output_tokens, 10_000, "a run out of time wrote a result without the helpers it cut off");
+  const whole = { usage: { output_tokens: 90_000 }, usageByModel: { "": { output_tokens: 90_000 } } };
+  assert.equal(measured(run, whole, tally), whole, "a result with more in it stands");
+  assert.equal(tallyWith(tally, "c2", { model: "", tokens }).models[""].output_tokens, 10_000, "the next run starts from nothing");
   assert.deepEqual(measured({ countId: "c2" }, {}, tally), {});
   assert.deepEqual(measured({}, {}, undefined), {});
-  const both = measured({ countId: "c1" }, {}, tallyWith(tally, "c1", { model: "claude-haiku-5-5-20261001", tokens }));
+  const both = measured(run, {}, tallyWith(tally, "c1", { model: "claude-haiku-5-5-20261001", tokens }));
   assert.deepEqual(Object.keys(both.usageByModel), ["", "claude-haiku-5-5"], "a coordinator's helpers are priced on their own model");
   assert.equal(both.usage.output_tokens, 20_000);
 });

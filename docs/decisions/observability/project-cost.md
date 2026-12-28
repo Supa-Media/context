@@ -28,8 +28,9 @@ afterwards from the helpers' own words left about a tenth of the spending matche
   reads each answer's tokens (`infra/bot-runner/src/answerCount.js`) and tells the gateway (`/runner/use`), so a run stopped
   before it wrote its result still counts: one of 38 minutes had been recorded as nothing. Each helper's requests carry a
   header with its number and the folders of the rows it was given; the intercept takes it off before anything is sent on.
-  The daily limit is the box's own ledger, charged from a run's result; only a run that ended with none is charged from
-  these answers instead, never both. Dollars are what OpenRouter says it
+  The daily limit is the box's own ledger, charged once from a run's result or from these answers, whichever is more: a
+  stopped run has no result, and one out of time has one without the helpers it cut off. A box run's folders become ids at
+  each answer, so what follows a rename in the middle of a run counts as not said. Dollars are what OpenRouter says it
   charged, else the run's own price, else list price. `answer_use` logs the company that answered and the cached share.
 
 Not counted here: runs in the cloud box on Codex or Antigravity, and pull requests or people's own work.

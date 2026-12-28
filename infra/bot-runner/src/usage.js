@@ -82,15 +82,15 @@ export function tallyWith(tally, run, { model, tokens }) {
 }
 
 /**
- * A run's `result` with the tokens it used: its own, or, for one that wrote none (stopped, out of time, or its container
- * gone), those its answers were counted at as they passed. Without this it was charged nothing, and the bot's daily limit
- * never saw it (2026-12-27).
+ * A run's `result` with the tokens it used: its own, or those its answers were counted at as they passed, whichever cost
+ * more. A run that was stopped or lost its container wrote no result, and one that ran out of time wrote one without its
+ * helpers that were cut off. Both were charged too little, and the bot's daily limit never saw the rest (2026-12-27).
  */
 export function measured(run, result, tally) {
-  if ([result?.usage, ...Object.values(result?.usageByModel ?? {})].some((each) => used(splitOf(each)))) return result;
   if (typeof run?.countId !== "string" || tally?.run !== run.countId) return result;
   const usage = Object.fromEntries(Object.values(FIELDS).map((key) => [key, Object.values(tally.models).reduce((sum, each) => sum + whole(each[key]), 0)]));
-  return { ...result, usage, usageByModel: tally.models };
+  const passed = { ...result, usage, usageByModel: tally.models };
+  return runCost(run, passed).costUsd > runCost(run, result).costUsd ? passed : result;
 }
 
 /** The days no older than `KEPT_DAYS` counting `day` itself: a bot that ran rarely doesn't keep last month. */

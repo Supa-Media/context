@@ -6,8 +6,8 @@
  *
  * Only Claude Code's answers are read, from the hosts it asks. The box says which helper asks, and for which project, in
  * one header (`threads.mjs` `workHeader`) that never leaves this Worker; the bot could write anything there, and would
- * only miscount itself. The daily limit stays the ledger's: this count is charged to it only for a run that ended with no
- * result of its own, from the same answers (`usage.js` `measured`).
+ * only miscount itself. The daily limit stays the ledger's, charged from the run's result or from these same answers,
+ * whichever is more and never both (`usage.js` `measured`).
  */
 
 import { countedBody, tokenSplit } from "../../../packages/shared/src/answerUsage.cjs";

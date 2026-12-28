@@ -47,7 +47,8 @@ test("without a charge in the answer it is priced as the run is: its own prices,
   const usd = async (of) => (await pass(said, { of })).told[0].use.microUsd;
   const price = { inPerM: 1, outPerM: 10, cachePerM: 0.1, cacheWritePerM: 1 };
   assert.equal(await usd(countOf(who, { countId: "c1", model: "x/y", price })), 600);
-  assert.ok(await usd(count) <= 200, "never at the dearest model's price for a name we don't list");
+  const ours = await usd(count);
+  assert.ok(ours > 0 && ours <= 200, "neither free nor at the dearest model's price for a name we don't list");
 });
 
 test("a report the gateway didn't take is sent again under the same key, and one lost for good is logged", async () => {
