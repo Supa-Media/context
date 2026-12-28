@@ -58,11 +58,22 @@ afterEach(() => {
 test("shows today's spend against the cap, and a set cap reads as no cap", async () => {
   await draw({ spending: { totalUsd: 30, paidUsd: 10.89 } });
   expect(find("org-spending-paid")?.textContent).toContain("$10.89 of $30");
+  expect(find("org-spending-left")?.textContent).toBe("$19.11 left today");
   expect(find("org-spending-cap")?.textContent).toBe("$30");
   expect(find("org-spending-edit-open")).toBeNull();
+  expect(find("org-spending-hint")?.textContent).toBe("New runs stop at the cap. Resets at midnight ET.");
   await draw({ spending: { totalUsd: null, paidUsd: 3 } });
   expect(find("org-spending-paid")?.textContent).toBe("$3");
   expect(find("org-spending-cap")?.textContent).toBe("No cap");
+  expect(find("org-spending-meter")).toBeNull();
+  expect(find("org-spending-hint")?.textContent).toBe("No daily limit on what all bots spend.");
+});
+
+test("at the cap says so and shows no money left", async () => {
+  await draw({ spending: { totalUsd: 30, paidUsd: 30 } });
+  expect(find("org-spending-paid")?.textContent).toContain("$30 of $30");
+  expect(find("org-spending-at-cap")?.textContent).toBe("Cap reached — bots paused");
+  expect(find("org-spending-left")).toBeNull();
 });
 
 test("an owner edits the cap; an invalid cap is refused; a failed save stays open", async () => {
@@ -73,7 +84,7 @@ test("an owner edits the cap; an invalid cap is refused; a failed save stays ope
   expect(find("org-spending-field")).not.toBeNull();
   await type("0");
   await press("org-spending-save");
-  expect(find("org-spending-problem")?.textContent).toBe("A daily cap is dollars, more than $0 and up to $5000.");
+  expect(find("org-spending-problem")?.textContent).toBe("Enter dollars, more than $0 and up to $5,000.");
   expect(saved).toEqual([]);
   await type("50");
   fail = "That change could not be saved.";
@@ -82,6 +93,9 @@ test("an owner edits the cap; an invalid cap is refused; a failed save stays ope
   expect(find("org-spending-problem")?.textContent).toBe("That change could not be saved.");
   fail = null;
   await press("org-spending-remove");
+  expect(saved).toEqual([50], "Remove cap asks first and saves nothing yet");
+  expect(find("org-spending-remove-confirm")).not.toBeNull();
+  await press("org-spending-remove-yes");
   expect(saved).toEqual([50, null]);
   expect(find("org-spending-field")).toBeNull();
 });

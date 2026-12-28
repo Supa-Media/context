@@ -196,7 +196,7 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   const kim = { owner: "@kim", bot: "money" };
   const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
   assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
-  assert.equal(await botsTotalHere({}, WS, box), null, "no workspace object, no total");
+  await assert.rejects(botsTotalHere({}, WS, box), "no workspace object is not no total");
   w.store.areaRoutines.bots.dailyTotal = () => "$10";
   await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
@@ -234,7 +234,7 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
 });
 
 test("the total is the bots folder's own line, and a line that is no amount holds everything rather than nothing", () => {
-  assert.deepEqual([undefined, null, "", "30", "$30", 30, "0", "thirty", "-5"].map(totalOf), [null, null, null, 30, 30, 30, 0, 0, 0]);
+  assert.deepEqual([undefined, null, [], "", "30", "$30", 30, "0", "thirty", "-5"].map(totalOf), [null, null, 0, 0, 30, 30, 30, 0, 0, 0]);
   const asked = [];
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);

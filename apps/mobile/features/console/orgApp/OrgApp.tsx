@@ -92,7 +92,8 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       spending={data.live?.spending ?? null}
       canChangeSpending={route.role === "owner" && host?.source.setProperties !== undefined}
       saveSpending={saveProperties === undefined || route.role !== "owner" ? undefined : async (dollars) => {
-        const why = await saveProperties("bots/about.md", [["daily_total", dollars === null ? null : String(dollars)]]).catch(() => "That change could not be saved.");
+        // A workspace with no bots/about.md yet gets one: the notes folder does not make that file for every workspace.
+        const why = await saveProperties("bots/about.md", [["daily_total", dollars === null ? null : String(dollars)]], { create: true }).catch(() => "That change could not be saved.");
         if (why === null) await data.reload().catch(() => undefined);
         return why;
       }}

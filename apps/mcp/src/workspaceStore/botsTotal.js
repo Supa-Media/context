@@ -8,32 +8,66 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { cardOnOurModels } from "../botRunner/onTex.js";
+import { hasTable } from "./hasTable.js";
 
-const { spendDay } = botRunner;
+const { paidByKey, spendDay } = botRunner;
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_bots_total (day TEXT PRIMARY KEY, micro_usd INTEGER NOT NULL) WITHOUT ROWID";
 
-/** The dollars a `daily_total:` line says, or null for no line. One that is no amount is 0: a typo never lifts the total. */
+/** The dollars a `daily_total:` line says, or null for no line. A line with no amount (an empty value, or a bare
+ *  `daily_total:` that parses as `[]`) is 0: a typo or a cleared value never lifts the total. */
 export function totalOf(value) {
-  if (value === undefined || value === null || String(value).trim() === "") return null;
-  const usd = Number(String(value).trim().replace(/^\$/, ""));
+  if (value === undefined || value === null) return null;
+  const said = (Array.isArray(value) ? value.join("") : String(value)).trim();
+  const usd = Number(said.replace(/^\$/, ""));
   return Number.isFinite(usd) && usd > 0 ? usd : 0;
 }
 
-/** Counts `microUsd` on all the bots' day. */
-export function addToTotal(sql, microUsd, now) {
+/** Note ids of the bots whose spend is paid money: a card billed to a key, or one on our own models. */
+export function paidBotIds(store) {
+  const ids = new Set();
+  for (const card of store.areaRoutines?.bots?.cards?.() ?? []) {
+    if (!(paidByKey(card.props) || cardOnOurModels({ props: card.props }))) continue;
+    const row = store.rows?.byPath?.(card.path);
+    if (typeof row?.noteId === "string") ids.add(row.noteId);
+  }
+  return ids;
+}
+
+/** Today's already-counted spend of the paid bots, from the rows that predate `ws_bots_total` (first look on deploy day). */
+function seedFrom(sql, day, ids) {
+  if (!(ids instanceof Set) || ids.size === 0 || !hasTable(sql, "ws_bot_spend")) return 0;
+  let sum = 0;
+  for (const row of sql.exec("SELECT bot, micro_usd FROM ws_bot_spend WHERE day = ?", day).toArray()) {
+    if (ids.has(row.bot)) sum += row.micro_usd;
+  }
+  return sum;
+}
+
+/** Counts `microUsd` on all the bots' day. On the first count of a day without a row, seeds from today's paid spend already in `ws_bot_spend`. */
+export function addToTotal(sql, microUsd, now, paidIds = () => null) {
   if (!(microUsd > 0)) return;
   sql.exec(SCHEMA);
   const day = spendDay(now);
+  // A brand-new table on deploy day starts from what paid bots spent today before it existed. (Called before this
+  // answer's own spend is added to ws_bot_spend, so that spend is not counted twice.)
+  const fresh = sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0;
   // full-scan-ok: one row, today's; the day before goes as the next one starts
   sql.exec("DELETE FROM ws_bots_total WHERE day <> ?", day);
-  sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd", day, Math.ceil(microUsd));
+  const seed = fresh ? seedFrom(sql, day, paidIds()) : 0;
+  sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd", day, seed + Math.ceil(microUsd));
 }
 
 /** `{totalUsd, paidUsd}` for today: `totalUsd` is null when the workspace sets no total. */
 export function spendingToday(store, now) {
   const totalUsd = totalOf(store.areaRoutines?.bots?.dailyTotal?.());
   store.sql.exec(SCHEMA);
-  const [row] = store.sql.exec("SELECT micro_usd FROM ws_bots_total WHERE day = ?", spendDay(now)).toArray();
+  const day = spendDay(now);
+  // Only a brand-new table (first deploy mid-day) seeds today's already-counted paid spend; a later day starts at zero.
+  if (store.sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0) {
+    store.sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?)", day, seedFrom(store.sql, day, paidBotIds(store)));
+  }
+  const [row] = store.sql.exec("SELECT micro_usd FROM ws_bots_total WHERE day = ?", day).toArray();
   const paidUsd = (row?.micro_usd ?? 0) / 1e6;
   return { totalUsd, paidUsd };
 }

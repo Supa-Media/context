@@ -38,6 +38,7 @@ function harness({ card = { path: "bots/nora/ledger/about.md", props: CLOUD, nam
       store.treeFacts = async () => ({ served: true, props: [] });
     },
     findCard: async () => card,
+    botsTotal: async () => null,
     openKey: async () => key,
     bind: async (_store, what) => {
       calls.bound.push(what);

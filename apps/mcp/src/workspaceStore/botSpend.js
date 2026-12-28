@@ -20,7 +20,7 @@ import { cardOnOurModels } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
-import { addToTotal, totalToday } from "./botsTotal.js";
+import { addToTotal, paidBotIds, totalToday } from "./botsTotal.js";
 import { botDayLimit } from "./texLimits.js";
 
 const { paidByKey, spendDay } = botRunner;
@@ -120,9 +120,10 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   if (op === BOT_SPEND_OPS.ADD) {
     store.transact(() => {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
-      addSpend(store.sql, held.bot, fields.microUsd, now);
+      // Before addSpend so a brand-new table's seed does not count this answer's own row twice.
       // Before the projects' count, which may drop a report: money paid is counted whatever it was for.
-      addToTotal(store.sql, paidMicroUsd(fields, held.props), now);
+      addToTotal(store.sql, paidMicroUsd(fields, held.props), now, () => paidBotIds(store));
+      addSpend(store.sql, held.bot, fields.microUsd, now);
       if (fields.own === true && fields.use !== undefined) countUse(store, held.bot, fields, now);
     });
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };

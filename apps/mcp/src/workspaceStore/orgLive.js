@@ -25,6 +25,7 @@
  * never a note's path.
  */
 
+import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import presence from "../../../../packages/shared/src/botPresence.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "./positionMail.js";
@@ -40,6 +41,7 @@ import { spendingToday } from "./botsTotal.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
+const { botsHome } = areaRoutines;
 
 /** A bot that is online, owes nothing and did nothing of its own for this long is idle. */
 export const IDLE_AFTER_MS = 30 * 60 * 1000;
@@ -364,7 +366,8 @@ export function serveOrgLive(store, fields, judge) {
   }
   let spending;
   try {
-    spending = spendingToday(store, now);
+    // The cap is a line in bots/about.md: a reader who may not open that note is not shown the total or today's spend.
+    spending = deps.sees(`${botsHome("")}/about.md`) ? spendingToday(store, now) : { unread: true };
   } catch {
     spending = { unread: true };
   }
