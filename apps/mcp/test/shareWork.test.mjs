@@ -195,7 +195,7 @@ test("the workspace's own list: added after the bot's own projects, with only fr
   });
   const rows = watch.owned("lead", () => true, T0);
   assert.deepEqual(rows.map((row) => row.path), [about("mine"), about("b")]);
-  assert.deepEqual(rows[1].room, [{ bot: "helper", positions: ["Seat 1"], room: 6 }]);
+  assert.deepEqual(rows[1].room, [{ bot: "helper", positions: ["Seat 1"], room: 4 }]);
   assert.deepEqual(asked, [["lead", T0]]);
   assert.deepEqual(Object.keys(props).map((path) => watch.heldBy(path)), ["lead", "builder", null, null]);
 });
@@ -226,7 +226,7 @@ test("the real object: its cards, projects and runner give the manager the row, 
   assert.deepEqual(seen, { full: 1, waiting: 1, free: 2, told: 1 });
   const shown = store.projectStalls.owned("lead", () => true, start + 3 * LOOK_MS).filter((row) => row.overloaded);
   assert.deepEqual(shown.map((row) => [row.path, row.overloaded, row.priority]), [[about("b"), "builder", "P1"]]);
-  assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 6]], "lead sits in no seat");
+  assert.deepEqual(shown[0].room.map((each) => [each.bot, each.room]), [["helper", 4]], "lead sits in no seat");
   const source = readFileSync(new URL("../src/workspaceStore.js", import.meta.url), "utf8");
   assert.match(source, /sharework: \{ wake: \(\) => store\.shareWork\?\.wake\(\) \?\? null \}/, "the alarm asks when it is due");
   assert.match(source, /runIfDue\("sharework", "share_work_failed", \(\) => store\.shareWork\.run\(\)\)/, "and runs it");

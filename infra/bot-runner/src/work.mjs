@@ -96,7 +96,7 @@ const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:c
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
 // value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
 const MAX_REMAINS = 2000;
-const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];

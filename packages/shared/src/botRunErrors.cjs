@@ -57,7 +57,7 @@ function helperCounts(value) {
   const models = {};
   if (value.models && typeof value.models === "object") {
     for (const [model, count] of Object.entries(value.models).slice(0, 8)) {
-      if (/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(model) && Number.isSafeInteger(count) && count > 0 && count <= started) models[model] = count;
+      if (/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(model) && Number.isSafeInteger(count) && count > 0 && count <= started) models[model] = count;
     }
   }
   const failures = helperFailures(value.failures, started);
@@ -65,7 +65,7 @@ function helperCounts(value) {
     if (!item || typeof item !== "object") return null;
     const detail = {};
     if (Number.isSafeInteger(item.group) && item.group >= 0) detail.group = item.group;
-    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) detail.model = item.model;
+    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(item.model)) detail.model = item.model;
     if (Array.isArray(item.claims)) detail.claims = item.claims.filter(v => typeof v === "string").slice(0, 32);
     if (Number.isSafeInteger(item.minutes) && item.minutes >= 0) detail.minutes = item.minutes;
     if (Number.isSafeInteger(item.toolCalls) && item.toolCalls >= 0) detail.toolCalls = item.toolCalls;
@@ -107,7 +107,7 @@ function helperFailures(value, started) {
     if (!item || typeof item !== "object" || !failureReasons.has(item.reason)) continue;
     const failure = {reason: item.reason};
     if (Number.isSafeInteger(item.group) && item.group >= 0 && item.group < 10000) failure.group = item.group;
-    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(item.model)) failure.model = item.model;
+    if (typeof item.model === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/.test(item.model)) failure.model = item.model;
     if (Number.isInteger(item.exit) && item.exit >= 0 && item.exit <= 255) failure.exit = item.exit;
     if (typeof item.signal === "string" && /^SIG[A-Z0-9]{1,12}$/.test(item.signal)) failure.signal = item.signal;
     if (item.killed === "deadline" || item.killed === "shutdown" || item.killed === "idle" || item.killed === "memory" || item.killed === "stopped" || item.killed === "done-grace") failure.killed = item.killed;

@@ -101,6 +101,5 @@ export const SKIPS = {
   "not bound": "Context couldn't sign the run in as the bot.",
   "no environment": "The bot's environment note isn't there. Check the environment line on its card.",
   "bad environment": "The bot's environment note has a mistake. Open it and fix it.",
-  "no model": "OpenRouter isn't offering the bot's model right now. Pick another model on its card.",
   "old runner": "The runner is being updated. It will try again on the next mail.",
 };

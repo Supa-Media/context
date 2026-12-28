@@ -41,6 +41,11 @@ import { unlistedArgumentAdvice } from "./liveList.js";
  */
 export const TOOL_NEWS = Object.freeze([
   {
+    date: "2026-12-28",
+    text:
+      'New write action seat_check: a lifecycle.csv step of type "subagent approval" names a seat, and a fresh subagent checks it as that seat. write { action: "seat_check", args: { op: "start", project, step, version } } answers a brief to give a new subagent; its verdict sets the row to done or failed and is mailed to you in the project\'s mail. Saving such a row as done yourself is refused.',
+  },
+  {
     date: "2026-12-27",
     newTool: true,
     text:
@@ -845,7 +850,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "102fc521";
+export const TOOL_SHAPE = "f8c39fc3";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

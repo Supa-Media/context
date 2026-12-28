@@ -44,9 +44,10 @@ function titleOf(folder, title) {
 
 /**
  * Makes `path` when it is a missing mail note beside an `about.md`. Answers `"made"`, `"there"` (it already was),
- * `"not_mail"` (no mail note of an area or a bot: leave the caller's own "not found"), or an error's text.
+ * `"not_mail"` (no mail note of an area or a bot: leave the caller's own "not found"), or an error's text. `visibility`
+ * is given to a note made here, for one that may not take its folder's.
  */
-export async function makeMailNote(store, scope, rules, overrides, path) {
+export async function makeMailNote(store, scope, rules, overrides, path, { visibility } = {}) {
   const parts = mailNoteParts(path);
   if (parts === null || mailJoinName(parts.name) !== parts.name.toLowerCase()) return "not_mail";
   const about = `${parts.folder}/about.md`;
@@ -57,7 +58,7 @@ export async function makeMailNote(store, scope, rules, overrides, path) {
   if (!read?.isError) return "there";
   if (!/not found/i.test(textOf(read))) return textOf(read);
   const title = titleOf(parts.folder, /^title:\s*(.+)$/m.exec(textOf(settings))?.[1]);
-  const written = await toolWriteNote(store, scope, rules, overrides, { path, content: `# Mail with ${title}\n`, summary: "made this mail note" }, { mailOwn: true, mustCreate: true });
+  const written = await toolWriteNote(store, scope, rules, overrides, { path, content: `# Mail with ${title}\n`, summary: "made this mail note", ...(visibility ? { visibility } : {}) }, { mailOwn: true, mustCreate: true });
   if (!written?.isError) return "made";
   // Two first writes at once: the other made it.
   const again = await toolReadNote(store, scope, rules, overrides, path);

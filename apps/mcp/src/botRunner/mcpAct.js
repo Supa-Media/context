@@ -5,6 +5,7 @@
  *
  * - `{op: "status", bot}`: today's spend, limit raise, runs, and whether a key or Claude sign-in is saved.
  * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
+ * - `{op: "openrouter-models", bot}`: the models an OpenRouter key can run a bot on, with prices, for its card's `model`.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
  * - `{op: "stop", bot}`: stops the run going now and destroys its container, so a wedged run ends now; queued mail
@@ -45,7 +46,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "openrouter-models" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */

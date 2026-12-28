@@ -515,7 +515,7 @@ test("a workspace still unreachable after three binds starts nothing and ends th
 const OFFER = { id: "z-ai/glm-5.4", private: true, hosts: ["acme/fp8"], context: 131072, price: { inPerM: 1, outPerM: 4, cachePerM: 0.1, cacheWritePerM: 1 } };
 const ROUTED = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, billing: "openrouter-key", model: "Z-ai/GLM-5.4" }, name: "Ledger", owner: "@nora", mine: true };
 
-test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async () => {
+test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async (t) => {
   const token = "sk-or-v1-" + "d".repeat(40);
   const ask = async (body, openOffer, key = { billing: "openrouter-key", token }) => {
     const { calls, deps } = harness({ card: ROUTED, key });
@@ -533,7 +533,7 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   // Nothing starts on a runner that can't hold the key to one model, a model nobody offers, a list that didn't load, or another key.
   for (const [body, openOffer, skip, key] of [
     [{}, async () => OFFER, "old runner"], [{ openRouter: true }, async () => null, "no model"],
-    [{ openRouter: true }, async () => { throw new Error("down"); }, "workspace busy"],
+    [{ openRouter: true }, async () => { throw new Error("down"); }, "models unread"],
     [{ openRouter: true }, async () => OFFER, "no key", { billing: "deepseek-key", token }],
   ]) {
     const { calls, answer } = await ask(body, openOffer, key);
@@ -542,10 +542,19 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   // Renewing a going run's keys asks OpenRouter nothing, so its trouble never ends a run's other keys.
   const renewed = (await ask({ openRouter: true, step: "claude-code/own" }, async () => { throw new Error("asked"); })).answer.run;
   assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
-  // A name OpenRouter doesn't have is refused as itself, never swapped for the default.
+  // A name OpenRouter can't have is refused as itself: never swapped for the default, passed on or logged.
   const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
-  const named = [];
-  await serveRunnerGate(start({ openRouter: true }), env, { ...deps, openOffer: async (id) => { named.push(id); return null; } });
-  assert.deepEqual(named, ["z-ai/glm-5.4:tee"]);
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const typed = { ...deps, openOffer: async () => { throw new Error("asked"); } };
+  const refused = await (await serveRunnerGate(start({ openRouter: true }), env, typed)).json();
+  assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
+  // Typed over mid-run, it doesn't end the run's other keys.
+  assert.ok((await (await serveRunnerGate(start({ openRouter: true, step: "claude-code/own" }), env, typed)).json()).run);
+  assert.ok(lines.some((line) => line.includes('"event":"start"')));
+  assert.equal(lines.join().includes(":tee"), false);
+  // The log says whether a run's hosts are private.
+  await ask({ openRouter: true }, async () => ({ ...OFFER, private: false }));
+  assert.equal(JSON.parse(lines.findLast((line) => line.includes('"event":"start"'))).privateHosts, false);
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

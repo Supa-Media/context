@@ -24,6 +24,7 @@ import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
 import { BotRunBoxFixture } from "./BotRunBoxFixture";
+import { BotOpenRouterModelFixture } from "./BotOpenRouterModelFixture";
 import { BotRunOrderFixture } from "./BotRunOrderFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
@@ -258,6 +259,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
   if (first(params.screen) === "bot-run-order") return <BotRunOrderFixture {...(first(params.case) === undefined ? {} : { only: first(params.case)! })} />;
+  // The Model row of a bot on an OpenRouter key, in each state of its approved mocks.
+  if (first(params.screen) === "bot-openrouter-model") return <BotOpenRouterModelFixture {...(first(params.case) === undefined ? {} : { only: first(params.case)! })} />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
   if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.

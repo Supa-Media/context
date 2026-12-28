@@ -26,7 +26,7 @@ import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
 import { charge, keepAliveMs, ledgerFor, priceIn } from "./ledger.js";
-import { grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
+import { openRouterKeyIn, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
 import {
   HELPER_TOOLS, assignCommand, costSoFar, finishCommand, hasPoolCommand, helperCommandOf, messageCommand, outcomeOf,
@@ -61,7 +61,7 @@ const MAX_MESSAGES = 50;
 const MESSAGE_PART = 1900;
 const ROOT = "0:0";
 /** The gate's refusals that may pass by themselves; any other is an answer. */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy"]);
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "models unread", "no model"]);
 
 const decode = (buffer) => new TextDecoder().decode(buffer);
 const refusal = (error) => ({ ok: false, error });
@@ -354,7 +354,7 @@ async function open(runner, who, log) {
       coordinator: true, countId: run.countId, startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
       backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true,
       environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true,
-      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))],
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan),
     },
   };
   await storage.put("texBox", box);

@@ -6,6 +6,8 @@
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
  *   lastError, health, workspace: {kept, at}}, key: {saved, billing, ends}}`. `health` is `{ok: true}` or `{ok: false, why, words}`: the
  *   runner's own check (`infra/bot-runner/src/health.js`), `words` one plain sentence for the panel.
+ * - `{op: "openrouter-models", bot}` → `{on, models: [{id, name, maker, private, price: {inPerM, outPerM}}]}`: every model OpenRouter
+ *   lists that a bot can run on, newest first (`openRouterCatalog.js`). It is the same public list whoever asks.
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
  * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
  *   so its next run starts from a fresh container.
@@ -62,6 +64,7 @@ import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
 import { cardOnTex } from "./onTex.js";
+import { readCatalog } from "./openRouterCatalog.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
 import { forTeam, isTeamRead, teamSees } from "./teamRead.js";
 import { callComputers, computersOn } from "./machineRun.js";
@@ -80,7 +83,7 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "chat", "openrouter-models", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
@@ -114,7 +117,7 @@ export function askOfBody(body) {
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
-  if ((MANUAL_OPS.has(body.op) || body.op === "chat") && Object.keys(body).length !== 2) return null;
+  if ((MANUAL_OPS.has(body.op) || body.op === "chat" || body.op === "openrouter-models") && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -209,6 +212,17 @@ async function readAct(ask, store, session, env, card, { consoleDoor, computers,
   return ask.op === "live" ? liveAct(env, where) : ok({ on: true, run: await runNow(env, where, card, openWorkspace), key: NO_KEY });
 }
 
+/**
+ * OpenRouter's models for a picker: which companies serve one is the run's to read, not a choice to make here. One it
+ * lists no price for (a router, say) is left out: a daily limit couldn't count it, so it would never run.
+ */
+async function modelsAct(catalog) {
+  const models = await catalog().catch(() => null);
+  if (models === null) console.log(JSON.stringify({ event: "openrouter_unread", op: "openrouter-models" }));
+  if (models === null) return refused("Models didn’t load. Try again.");
+  return ok({ on: true, models: models.filter((each) => each.price !== null).map(({ id, name, maker, private: isPrivate, price }) => ({ id, name, maker, private: isPrivate, price: { inPerM: price.inPerM, outPerM: price.outPerM } })) });
+}
+
 async function liveAct(env, where) {
   const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
   return answer === null ? refused("The runner couldn't be reached. Try again.") : ok({ on: true, live: answer });
@@ -298,7 +312,7 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
@@ -307,6 +321,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const cloudOn = runnerOn(env);
   if (!cloudOn && !computersOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+  if (ask.op === "openrouter-models") return modelsAct(catalog);
   const workspaceId = store?.actor?.workspaceId;
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
   let card = await runnerCard(store, ask.bot).catch(() => undefined);
