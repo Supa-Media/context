@@ -124,6 +124,7 @@ export {
   expressLink,
   indexByName,
   normalizeSegments,
+  pageCopyOriginal,
   parseLinks,
   relativePath,
   resolveLink,

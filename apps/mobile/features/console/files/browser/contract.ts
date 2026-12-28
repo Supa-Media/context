@@ -957,8 +957,11 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * Never touches `editor`, `opening` or any of `select`'s bookkeeping — this
    * is a plain read, not a navigation, and does not compete with one for the
    * generation counters that keep a superseded read from landing.
+   *
+   * `path` is where the note was read: the address asked for, or the new path a move forwarded it to. Absent only
+   * from a browser that predates it.
    */
-  readRaw: (path: string) => Promise<{ text: string; etag: string } | null>;
+  readRaw: (path: string) => Promise<{ text: string; etag: string; path?: string } | null>;
 }
 
 /** Every folder currently loaded, for the move dialog's destination list. */

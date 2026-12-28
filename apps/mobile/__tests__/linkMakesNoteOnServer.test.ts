@@ -131,6 +131,24 @@ test("a note nobody has is made once beside this one and opened, however fast it
   expect(browser.linkPaths.filter((path) => path === "study/Romans 8.md")).toHaveLength(1);
 });
 
+test("an address a move forwarded opens the note it leads to, and nothing is written", async () => {
+  await open();
+  bucket.set("study/renamed.md", "# there\n");
+  actions[at("readNote")] = async (args: never) => {
+    const { path } = args as { path: string };
+    if (path === "study/old.page.md" || path === "study/renamed.md") {
+      return {
+        kind: "file", path: "study/renamed.md", text: "# there\n", etag: "e:renamed",
+        visibility: "private", inherited: "private", exception: false, readOnly: false,
+      };
+    }
+    throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
+  };
+  await press("/study/old.page.md");
+  expect(writes).toEqual([]);
+  expect(browser.editor.path).toBe("study/renamed.md");
+});
+
 test("a note in a folder nobody has opened is opened, and nothing is written", async () => {
   await open();
   bucket.set("far/away/romans-8.md", "# there\n");

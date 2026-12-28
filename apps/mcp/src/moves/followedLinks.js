@@ -25,8 +25,8 @@ const withoutSlash = (target) => target.replace(/^\//, "");
  * A bare name was written when a note since moved still had it, so a name nothing carries now is looked up among the
  * names notes moved away from.
  */
-export function linkBook(paths, ledger) {
-  return { names: indexByName(paths), gone: indexByName([...new Set(ledger.entries.map((entry) => entry.from))]), ledger };
+export function linkBook(paths, ledger, archives = []) {
+  return { names: indexByName(paths, archives), gone: indexByName([...new Set(ledger.entries.map((entry) => entry.from))]), ledger };
 }
 
 /** Whether two paths have been the same note's, whichever way it was moved between them (an undo moves it back). */

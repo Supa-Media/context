@@ -243,7 +243,7 @@ export async function toolConvertPages(store, scope, rules, overrides, args = {}
   // Names are compared without case, as the tree does.
   const lower = new Set(keys.map((key) => key.toLowerCase()));
   const taken = { has: (name) => lower.has(name.toLowerCase()), add: (name) => lower.add(name.toLowerCase()) };
-  const book = linkBook(keys, await readForwarding(store));
+  const book = linkBook(keys, await readForwarding(store), archives);
   const run = { store, scope, rules, overrides, dryRun, taken, copies, book, website: jobs.website ?? null, open: (path) => open(store, scope, rules, overrides, path) };
 
   const named = given.paths ? [...new Set(given.paths.map((path) => normalizePath(path)))] : null;

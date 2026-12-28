@@ -157,9 +157,9 @@ test("the full list stays compact", () => {
   // last meeting with somebody had to page through the newest 25): the list stands at 22,543.
   // Raised to 22,800 on 2026-12-27 for `send_to_human` (SUPA-493, asked for by the owner): one tool's line, and `creed`, `why`
   // and `draft` on mail: the list stands at 22,786.
-  // Raised to 22,900 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
-  // line, on top of the 22,786 above.
-  assert.ok(baseline < 22_900, `the list is ${baseline}`);
+  // Raised to 23,000 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
+  // tool's line on top of main's 22,786; the list stands at 22,936.
+  assert.ok(baseline < 23_000, `the list is ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
