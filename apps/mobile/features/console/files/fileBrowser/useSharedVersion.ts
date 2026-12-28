@@ -17,6 +17,8 @@ type SharedVersionDeps =
 interface JustWritten {
   /** Where the bucket holds the note. */
   path: string;
+  /** The text the write sent, when the caller has it: marks the read as the ancestor only if it holds exactly this. */
+  text?: string;
   /** The name this device shows it under; the same, unless it was renamed here. */
   shownAt?: string;
   /** The version the write answered with. */
@@ -48,7 +50,7 @@ export function useSharedVersion(deps: SharedVersionDeps) {
   }, []);
 
   return useCallback(
-    ({ path, shownAt = path, etag, quiet }: JustWritten): void => {
+    ({ path, shownAt = path, etag, text, quiet }: JustWritten): void => {
       if (workspaceId === null) return;
       const generation = openRun.current;
       // Still the open this write came from, on the version it made. A later
@@ -83,14 +85,15 @@ export function useSharedVersion(deps: SharedVersionDeps) {
             if (!shared && quiet !== undefined) return retry(attempt);
             // Something was typed, sent or renamed while the read was out.
             if (quiet?.() === false) return whenQuiet(attempt);
+            // A write's own sent text lets the read become the ancestor when it
+            // holds exactly what was sent; otherwise keep the raw ACK so a
+            // changed local draft is not replaced against the current shared version.
+            const asSent = shared && text !== undefined && canonical.text === text;
             dispatch({
               type: "queueCanonicalized",
               etag: canonical.etag,
               text: canonical.text,
-              // Keep the raw ACK as the historical ancestor whenever local text
-              // changed during the reread. Replacing against current c2 directly
-              // could overwrite peer edits already included in this response.
-              ...(shared ? { baseEtag: etag } : {}),
+              ...(shared ? { baseEtag: asSent ? canonical.etag : etag } : {}),
             });
             if (!shared) retry(attempt);
           })
