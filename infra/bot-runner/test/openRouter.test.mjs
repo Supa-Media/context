@@ -185,3 +185,15 @@ test("the runner says it can hold such a key, and keeps a run's price", async ()
   assert.match(helpers, /inject: true, openRouter: true,/);
   assert.match(helpers, /costSoFar\(box\.run\.model, said\.usageByModel, priceIn\(box\.run\)\)/);
 });
+
+test("a DeepSeek card on such a key counts at what its companies charge, cached text included, and any other as before", () => {
+  // A real run of two hours (2026-12-27): at DeepSeek's own peak rate it counted as $10.89.
+  const usage = { input_tokens: 5_375_612, cache_read_input_tokens: 271_452_032, output_tokens: 941_606 };
+  const card = { model: "deepseek-flash", coordinator: true };
+  const cost = (run) => runCost({ ...run, price: priceIn(run) }, { usage, usageByModel: { "deepseek-flash": usage } }).costUsd;
+  assert.equal(cost({ ...card, secrets: [{ host: "github.com" }, props] }), 2.1857);
+  assert.equal(cost({ ...card, secrets: [{ ...props, host: "api.deepseek.com", openRouter: undefined }] }), 10.8862);
+  const own = { inPerM: 1, outPerM: 1, cachePerM: 1, cacheWritePerM: 1 };
+  assert.deepEqual(priceIn({ ...card, price: own, secrets: [props] }), own, "a price the gateway read stands");
+  assert.equal(priceIn({ ...card, secrets: [{ ...props, openRouter: { model: "x/y", hosts: ["a"], private: true } }] }), null);
+});
