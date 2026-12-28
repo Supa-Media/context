@@ -24,7 +24,8 @@ test("a call is a read without to, and a whole change with it", () => {
   assert.equal(flagAskOf({}), null);
   assert.equal(flagAskOf({ flag: "bots.on-tex" }), null);
   assert.deepEqual(flagAskOf(ASK), { flag: "bots.on-tex", to: "people", why: "ready", read: "", override: "" });
-  for (const bad of [{ to: "off", why: "x" }, { ...ASK, to: "people" }, { ...ASK, to: "toString" }, { ...ASK, why: " " }, { ...ASK, to: true }]) {
+  assert.deepEqual(flagAskOf({ flag: ASK.flag, to: "everyone" }), { flag: ASK.flag, to: "everyone", why: "", read: "", override: "" });
+  for (const bad of [{ to: "off", why: "x" }, { ...ASK, to: "people" }, { ...ASK, to: "toString" }, { ...ASK, to: true }]) {
     assert.equal(typeof flagAskOf(bad).error, "string", JSON.stringify(bad));
   }
 });
@@ -40,11 +41,11 @@ test("each refusal is an error in words, and a bad call never reaches the contro
   assert.match(await said(null), /Context's staff, on their own AI connection/);
   const notAllowed = await said({ status: "not_allowed" });
   assert.ok(notAllowed.includes(FLAGS_ALLOW_AT));
-  assert.match(notAllowed, /Only the person can allow it/);
+  assert.doesNotMatch(notAllowed, /press Allow|Only the person/);
   assert.match(await said({ status: "guarded" }), /Not set: .*console.*https:/);
   assert.match(await said({ status: "refused", message: "Staff first." }), /Not set: Staff first\./);
   const before = asked.length;
-  assert.match(await said({ status: "set" }, { flag: "bots.on-tex", to: "everyone" }), /why is needed/);
+  assert.match(await said({ status: "set" }, { to: "everyone" }), /Pass flag/);
   assert.equal(asked.length, before);
   // An answer that never came is not "nothing changed".
   const lost = await toolFeatureFlags({ featureFlags: async () => { throw new Error("down"); } }, ASK);
