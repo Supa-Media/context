@@ -75,7 +75,12 @@ beforeEach(() => {
   actions[at("notePaths")] = async () => ({ kind: "notePaths", paths: [...bucket.keys()] });
   actions[at("readNote")] = async (args: never) => {
     const { path } = args as { path: string };
-    return { path, text: bucket.get(path) ?? "", etag: `e:${path}`, ...row };
+    const text = bucket.get(path);
+    if (text === undefined) {
+      const { ConvexError } = require("convex/values") as typeof import("convex/values");
+      throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
+    }
+    return { path, text, etag: `e:${path}`, ...row };
   };
   actions[at("writeNote")] = async (args: never) => {
     const { path, text, pressedAt } = args as { path: string; text: string; pressedAt?: number };
