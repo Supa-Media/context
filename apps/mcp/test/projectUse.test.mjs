@@ -88,6 +88,15 @@ test("a count that can't be kept never stops a run", async () => {
   assert.equal(w.machines.run(said.runId).projects, undefined, "nor does a look at the projects that failed");
 });
 
+test("a bot's run on a computer that isn't a turn or a helper counts as that bot's own", async () => {
+  const { sql } = durableSqlite();
+  const { w, env } = await setup({ sql });
+  const run = w.assignment("mac_nora", { kind: "bot", bot: { ownerId: "user_nora", name: "ledger" }, folder: "@work", chat: undefined, fromOwner: undefined, askerId: undefined });
+  const said = await (await env.WORKSPACE_STORE.get().fetch(new Request("https://store.internal/", { method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.machine.assign" })) }, body: JSON.stringify(run) }))).json();
+  assert.equal(said.ok, true, JSON.stringify(said));
+  assert.deepEqual(projectDays(sql).map(({ project, part, runs }) => [project, part, runs]), [["bot:id of bots/ledger/about.md", "turn", 1]]);
+});
+
 test("a bot's own turn is counted as a turn", async () => {
   const { sql } = durableSqlite();
   const { w, ask } = await setup({ sql, notes: {}, mac: { bots: "mine" } });

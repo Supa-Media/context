@@ -21,7 +21,7 @@ import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
-import { addRun, projectDays, projectsOf } from "./projectUse.js";
+import { addRun, projectDays, projectsOf, usedFor } from "./projectUse.js";
 import { awaySince } from "./serverWatch.js";
 import { turnStart } from "./texGiven.js";
 
@@ -193,7 +193,7 @@ function assign(store, fields) {
     return refused("offline");
   }
   // A longer piece of work goes on in further parts, which are the same run.
-  if (bot !== null && fields.part === 1) noteRun(store, run);
+  if (bot !== null && fields.part === 1) noteRun(store, run, bot.name);
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
 }
 
@@ -208,9 +208,9 @@ function projectsFor(store, fields) {
 }
 
 /** Counts the run for its projects, or a bot's own turn for the bot. The start stands whatever happens to the count. */
-function noteRun(store, run) {
+function noteRun(store, run, name) {
   try {
-    const card = run.turn ? (store.areaRoutines?.bots?.cardOfMail(run.bot) ?? null) : null;
+    const card = usedFor(run).part === "turn" ? (store.areaRoutines?.bots?.cardOfMail(name) ?? null) : null;
     addRun(store.sql, run, store.machines.now(), card === null ? null : (store.rows.byPath(card.path)?.noteId ?? null));
   } catch (error) {
     console.log(JSON.stringify({ event: "project_run_uncounted", runId: run.runId, reason: String(error?.name ?? "Error") }));

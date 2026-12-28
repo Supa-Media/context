@@ -118,13 +118,16 @@ function projectRow({ day, project, part, ...each }, names, bots) {
   const known = bot === "" && project !== "" && project !== UNNUMBERED;
   const name = known ? (names.get(project) ?? NOT_LISTED) : project === UNNUMBERED ? NO_ID : NONE;
   return {
-    row: `${day} ${known ? project : bot || name} ${part}`, day, id: known ? project : "", project: name, part, bot: bot === "" ? "" : (bots.get(bot) ?? NOT_LISTED), runs: String(each.runs), answers: String(each.answers),
+    row: `${day} ${known || bot !== "" ? project : name} ${part}`, day, id: known ? project : "", project: name, part, bot: bot === "" ? "" : (bots.get(bot) ?? NOT_LISTED), runs: String(each.runs), answers: String(each.answers),
     new_tokens: String(each.fresh), cached_tokens: String(each.cached), output_tokens: String(each.output), list_usd: String(each.usd),
   };
 }
 
-/** The bot's card id in a turn's row, which its `row` starts with after the day; null for any other row. */
-const botIn = ({ row, part, bot }) => (part === "turn" && bot ? (String(row).split(" ")[1] ?? null) : null);
+/** The bot's card id, which the `row` of its turns has after the day; null for any other row. */
+const botIn = ({ row }) => {
+  const of = String(row).split(" ")[1] ?? "";
+  return of.startsWith(BOT) ? of.slice(BOT.length) : null;
+};
 
 /** The projects' sheet, where there is one: null when it is written or not there, or why it was not. */
 async function writeProjects({ deps, client, reader, folder, store, now }) {
