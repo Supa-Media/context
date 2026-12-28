@@ -17,6 +17,7 @@ import { PhoneBack } from "./phone/PhoneBack";
 import { Still, useOpenNow, useStillOrg } from "./chart/still";
 import { ShowOnChart } from "./side/ShowOnChart";
 import { NeedsALook, SearchResults, Teams } from "./side/SideSections";
+import { Spending } from "./side/Spending";
 
 /** In a window this wide or less the list gives some of its width to the chart. */
 const NARROW = 1160;
@@ -91,6 +92,7 @@ function List() {
             {ui.view === "office" ? null : <ShowOnChart />}
             <Teams />
             <NeedsALook />
+            <Spending />
           </>
         )}
       </ScrollView>

@@ -279,6 +279,14 @@ const FLAGS = Object.freeze({
   },
   // On by default and guarded, so it can be turned off if needed (SUPA-486).
   "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
+  "files.offline-single-send": {
+    label: "Offline changes are sent once",
+    description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: false,
+  },
+
 });
 
 /**
