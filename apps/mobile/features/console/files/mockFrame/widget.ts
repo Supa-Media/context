@@ -58,6 +58,7 @@
 
 import { EditorView, WidgetType } from "@codemirror/view";
 import { MAX_HEIGHT, MIN_HEIGHT, DEFAULT_HEIGHT, FRAME_PATH, READY_TIMEOUT_MS, hasHung, newMockId, readFrameMessage, renderMessage, themeMessage } from "./bridge";
+import { iconStrokes } from "../../../design/components/icons/strokes";
 import { initialMode, type MockDevice } from "./device";
 import { HtmlPreviewWidget, previewDocument } from "../livePreview/htmlPreview";
 import { mockTheme, onMockTheme, type MockHost } from "./host";
@@ -79,11 +80,15 @@ export const RUN_BLANK = "It may look blank until you run it.";
 /** The Run bar's height, for the editor's first guess at the block's. */
 const RUN_BAR = 40;
 
-/** The drawn state marks (UI guide, section 7): a small icon and plain words, never a coloured dot. */
-const STATE_MARK = {
-  still: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  live: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>',
-} as const;
+/** The drawn state marks (UI guide, section 7): the app's own clock and check icons, never a coloured dot. */
+const STATE_MARK_SIZE = 14;
+const stateMarkSvg = (name: "clock" | "checkCircle"): string => {
+  const paths = iconStrokes(name)
+    .map(({ d, weight }) => `<path d="${d}" stroke-width="${12 * weight}"/>`)
+    .join("");
+  return `<svg viewBox="0 0 100 100" width="${STATE_MARK_SIZE}" height="${STATE_MARK_SIZE}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+};
+const STATE_MARK = { still: stateMarkSvg("clock"), live: stateMarkSvg("checkCircle") } as const;
 
 /** A `plain` mock's light ground (the summaries' charts were drawn on white); the page may override it. */
 const PAGE_GROUND = "<style>html{color-scheme:light;background:white}</style>";
