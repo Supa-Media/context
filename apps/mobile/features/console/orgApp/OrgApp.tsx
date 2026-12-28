@@ -37,8 +37,10 @@ import { usePublish, type Publishing } from "./usePublish";
 import { counted } from "./readingWords";
 import { useKeepDraft } from "./useKeepDraft";
 
-export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgRoute; compact: boolean; host?: FolderPageHost; listings?: Listings; onOpen?: (path: string) => void }) {
+export function OrgApp({ route, compact, host: given, listings, onOpen }: { route: OrgRoute; compact: boolean; host?: FolderPageHost; listings?: Listings; onOpen?: (path: string) => void }) {
   const context = useMemo(() => ({ id: route.workspaceId, slug: route.slug ?? "", ...(route.role === undefined ? {} : { role: route.role }) }), [route.workspaceId, route.slug, route.role]);
+  // The route and the file browser can change workspace on different renders.
+  const host = given?.workspaceId === context.id ? given : undefined;
   const data = useOrgData(context, host, listings);
   const publishing = usePublish(context, data);
   const mail = usePositionMail(context);
@@ -81,6 +83,7 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       {...(data.replay === undefined ? {} : { replay: data.replay })}
       holders={data.holders}
       projects={data.projects}
+      {...(host?.source.queryNotes === undefined ? {} : { projectSource: host.source })}
       readProjects={data.readProjects}
       reading={data.reading}
       metricNames={data.metricNames}

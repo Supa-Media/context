@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { queryNotes, queryProjects } from "../packages/sdk/index.js";
+import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
+
+const folder = "work/projects";
+const direct = { path: folder + "/site.md", noteId: "site", properties: { id: "TEST-3", owner: ["Pat", "Tao"] } };
+const child = { path: folder + "/shop/about.md", noteId: "shop", properties: { id: "TEST-3" }, diagnosis: { state: "review", percent: 75 } };
+const next = "1." + "a".repeat(64);
+const page = (rows, nextCursor = null) => ({ kind: "noteQuery", rows, nextCursor });
+
+test("Projects uses the same narrow notes.query on each SDK and MCP page, including short pages", async () => {
+  const select = ["id", "title", "status", "owner", "assignee", "builder", "area", "priority", "percent"];
+  const pages = [page([direct], next), page([child])];
+  const sdk = [];
+  const rows = await queryProjects(input => queryNotes.call(async (path, body) => {
+    assert.equal(path, "/files/folder-notes");
+    sdk.push(body);
+    return pages[sdk.length - 1];
+  }, input), folder + "/");
+  const query = { where: {}, sort: {}, limit: 100, select, diagnose: true };
+  assert.deepEqual(sdk, [{ folder, query }, { folder, query: { ...query, cursor: next } }]);
+  assert.deepEqual(rows, [direct, child]); // Shared front matter id does not collapse distinct notes.
+  let index = 0;
+  const mcp = await queryProjects(async input => {
+    const { params } = translateV2Params(queryNotes.mcp(input), { env: {} });
+    assert.deepEqual(params, { name: "list_notes", arguments: { prefix: folder, query: sdk[index].query } });
+    return pages[index++];
+  }, folder);
+  assert.deepEqual(mcp, rows);
+});
+
+test("a stale cursor drops the previous snapshot, including a replaced note at the same path", async () => {
+  const replacement = { ...direct, noteId: "other" };
+  const seen = [];
+  const rows = await queryProjects(async ({ cursor }) => {
+    seen.push(cursor);
+    if (cursor) throw new Error("stale_cursor");
+    return seen.length === 1 ? page([direct], next) : page([replacement]);
+  }, folder);
+  assert.deepEqual(seen, [undefined, next, undefined]);
+  assert.deepEqual(rows, [replacement]);
+});
+
+test("retry_query repeats the same page, and persistent errors surface instead of looping", async () => {
+  let count = 0;
+  assert.deepEqual(await queryProjects(async ({ cursor }) => {
+    if (!cursor) return page([direct], next);
+    assert.equal(cursor, next);
+    if (++count === 1) throw new Error("retry_query");
+    return page([child]);
+  }, folder), [direct, child]);
+  for (const message of ["retry_query", "stale_cursor"]) {
+    let attempts = 0;
+    await assert.rejects(queryProjects(async ({ cursor }) => {
+      assert.ok(++attempts <= 10);
+      if (!cursor) return page([direct], next);
+      throw new Error(message);
+    }, folder), new Error(message));
+  }
+});
+
+test("only a successful empty page yields an empty directory", async () => {
+  assert.deepEqual(await queryProjects(async () => page([]), folder), []);
+  for (const error of ["forbidden", "incomplete_properties", "note_query_unavailable", "folder_too_large"]) {
+    const failure = new Error(error);
+    await assert.rejects(queryProjects(async ({ cursor }) => {
+      if (cursor) throw failure;
+      return page([direct], next);
+    }, folder), err => err === failure);
+  }
+});
+
+test("invalid pages never count as complete or escape the requested folder", async () => {
+  for (const path of ["about.md", "nested/tasks.md", "a/b/about.md", "../about.md", "a.csv", "/about.md", "%2e%2e/about.md"]) {
+    await assert.rejects(queryProjects(async () => page([{ ...direct, path: folder + "/" + path }]), folder));
+  }
+  for (const bad of [
+    page([{ ...direct, path: folder + "-copy/site.md" }]), page([{ ...direct, noteId: "" }]),
+    page([direct, direct]), page([direct], ""), page([], next), {}, { error: "forbidden" },
+  ]) await assert.rejects(queryProjects(async () => bad, folder));
+  await assert.rejects(queryProjects(async ({ cursor }) => page([cursor ? child : direct], next), folder));
+  await assert.rejects(queryProjects(async () => assert.fail("sent"), "@elsewhere/projects"), TypeError);
+  await assert.rejects(queryProjects(async () => assert.fail("sent"), "work/%2e%2e/projects"), TypeError);
+});
+
+test("diagnosis is optional on notes.query, and a malformed opt-in never reaches a transport", async () => {
+  const defaults = { folder, limit: 1 };
+  assert.deepEqual(queryNotes.mcp({ ...defaults, diagnose: false }), queryNotes.mcp(defaults));
+  assert.deepEqual(queryNotes.request({ ...defaults, diagnose: false }), queryNotes.request(defaults));
+  for (const diagnose of ["true", 1, null, {}]) {
+    const input = { ...defaults, diagnose };
+    assert.throws(() => queryNotes.mcp(input), TypeError);
+    await assert.rejects(queryNotes.call(() => assert.fail("sent"), input), TypeError);
+  }
+});

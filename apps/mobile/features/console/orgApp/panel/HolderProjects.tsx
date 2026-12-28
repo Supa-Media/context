@@ -4,10 +4,23 @@ import { StatusWords } from "../../../design/components/StatusWords";
 import { Text } from "../../../design/components/Text";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { space } from "../../../design/tokens";
+import { ControllerPanel } from "../../files/folderPage/projects/ControllerPanel";
+import { projectsFolderNow } from "../../files/jobIcons/jobFoldersNow";
 import { priorityWord } from "../../files/folderPage/taskProps";
 import type { OrgHolder } from "../model";
 import { useOrg } from "../orgUi";
 import { Group, PanelRow } from "./panelParts";
+
+/** The overview is workspace-wide. A seat uses its bot's mail name or its person's handle. */
+export function OrgController({ holder }: { holder?: OrgHolder }) {
+  const { projectSource, workspace } = useOrg();
+  if (projectSource === undefined) return null;
+  // A person without a handle can be shown by a display name shared with somebody else.
+  if (holder?.kind === "human" && !/^@[^@\s]+$/.test(holder.name)) return null;
+  const who = holder?.kind === "human" ? holder.name : holder?.id;
+  if (holder !== undefined && !who?.trim()) return null;
+  return <ControllerPanel key={JSON.stringify([workspace.id, who])} source={projectSource} folder={projectsFolderNow()} {...(who === undefined ? {} : { holder: who })} />;
+}
 
 /** Every open project whoever holds the position has, most urgent first, each opening its own note. One list for all the positions they hold. */
 export function HolderProjects({ holder }: { holder: OrgHolder }) {
@@ -29,6 +42,7 @@ export function HolderProjects({ holder }: { holder: OrgHolder }) {
       ))}
       {mine.length > 0 ? null : <Text variant="paneSub" style={styles.quiet}>{projects.kind === "failed" ? "Projects couldn’t be read." : projects.kind === "loading" ? "Reading them now." : "No open projects."}</Text>}
       {projects.kind === "failed" && readProjects !== undefined ? <View style={styles.again}><Button kind="quiet" size={compact ? "lg" : "md"} label="Try again" onPress={readProjects} testID="org-projects-retry" /></View> : null}
+      <OrgController holder={holder} />
     </Group>
   );
 }

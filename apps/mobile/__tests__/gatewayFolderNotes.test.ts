@@ -279,11 +279,12 @@ test("a level read keeps the about words it carried, and only an about's", async
 test("project metadata survives the gateway; malformed entries fall back to sheet reads", async () => {
   const lifecycle = { path: "p/lifecycle.csv", own: true, etag: "v1", text: "id,step,state\nqa,QA,waiting\n" };
   const body = { kind: "projectNotes", notes: [
-    { path: "p/about.md", props: "{}", lifecycle },
+    { noteId: "note-p", path: "p/about.md", props: "{}", lifecycle },
     { path: "q/about.md", props: "{}", lifecycle: { ...lifecycle, text: undefined, steps: [] } },
     { path: "r/about.md", props: "{}", lifecycle: { ...lifecycle, sealed: true, text: null } },
   ] };
   const notes = await projectNotesThroughGateway({ mcpEndpoint: "https://gateway.test/mcp", token, fetchImpl: fakeFetch([{ status: 200, body }]) });
+  expect(notes?.[0].noteId).toBe("note-p");
   expect(notes?.[0].lifecycle).toEqual(lifecycle);
   expect(notes?.[1].lifecycle).toBeUndefined();
   expect(notes?.[2].lifecycle).toEqual({ ...lifecycle, sealed: true, text: null });

@@ -23,7 +23,7 @@ async function setup(texts) {
   for (const [i, text] of texts.entries()) await objects.put(key(i), text);
   const ask = (query, sees = yes, selected = candidates) => facts.queryNotes({ folder, candidates: selected, query }, sees, yes);
   const ids = async query => (await ask(query)).page.rows.map(r => r.noteId);
-  return { sql, objects, candidates, ask, ids };
+  return { sql, objects, candidates, ask, ids, facts, rows };
 }
 const doc = lines => "---\n" + lines + "\n---\nBody";
 
@@ -154,4 +154,50 @@ test("the ChatGPT list_notes contract accepts property names chosen by the calle
   const schema = operationSchema({ target: "list_notes" }).properties.query;
   assert.equal(schema.additionalProperties, false);
   for (const key of ["where", "sort"]) assert.notEqual(schema.properties[key].additionalProperties, false);
+});
+
+test("project diagnosis reads only current visible sheets and rejects a stale cursor", async () => {
+  const {ask: read, facts, rows, candidates} = await setup([doc("status: active"), doc("status: active")]);
+  const path = "products/0.lifecycle.csv";
+  const save = etag => rows.put([{id:"sheet",noteId:id(3),kind:"file",path,at:10,etag}]);
+  save("s1");
+  const options = {diagnose:true,limit:1,select:["status"]};
+  const text = "id,step,type,state,estimate_min,seat,check_run\nqa,Test,subagent approval,waiting,15,cto,private-marker";
+  facts.projectSheetSaved({path,etag:"s1",text});
+  assert.equal((await read(options)).page.rows[0].diagnosis.state,"unavailable");
+  const ask = (input, sees) => read(input, sees, candidates.map(row => ({...row, sheetVisible:true})));
+  const first = (await ask(options)).page;
+  assert.equal(first.rows[0].diagnosis.state,"review");
+  assert.equal(first.rows[0].diagnosis.total,15);
+  assert.ok(!JSON.stringify(first).includes("private-marker"));
+  const hidden = (await ask(options, p => p !== path)).page;
+  assert.equal(hidden.rows[0].diagnosis.state,"unavailable");
+  save("s2");
+  assert.equal((await ask({...options,cursor:first.nextCursor})).error,"stale_cursor");
+  assert.equal((await ask(options)).page.rows[0].diagnosis.state,"unavailable");
+  assert.equal((await ask(options,p=>p!==path)).page.nextCursor,hidden.nextCursor);
+});
+test("diagnosis handles a large authorized project without returning unselected fields", async () => {
+  const {ask} = await setup([doc("title: Hello\nother: " + "a".repeat(33000))]);
+  const {page} = await ask({diagnose:true,select:["title"]});
+  assert.deepEqual(page.rows[0].properties,{title:"Hello"});
+  assert.equal((await ask({})).error,"incomplete_properties");
+});
+
+test("session clearance separately authorizes each project lifecycle", async () => {
+  const note = candidate(0);
+  const privacy = {rules: [], overrides: new Map([[note.path,"team"]])};
+  let seen;
+  const client = { rows: { manifest: async () => ({served:true, entries:[note], stamp:"ok"}) },
+    facts: async input => {
+      seen = input.candidates[0];
+      return {served:true,page:{kind:"noteQuery", rows:[], nextCursor:null}};
+    }};
+  const store = { objectReading: {scope:"team", names:[], home:"object", client} };
+  const check = () => runNoteQuery(store,"team",folder,{diagnose:true},privacy);
+  await check();
+  assert.deepEqual(seen,note);
+  privacy.overrides.set(folder+"/0.lifecycle.csv","team");
+  await check();
+  assert.deepEqual(seen,{...note,sheetVisible:true});
 });

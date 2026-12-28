@@ -4,6 +4,7 @@ import { normalizePath } from "../notes/paths.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
+import { lifecycleCandidatesOf } from "../workspaceStore/projectSheets.js";
 import { QUERY_NOTES } from "../workspaceStore/noteQuery.js";
 
 const unavailable = { error: "note_query_unavailable" };
@@ -44,7 +45,11 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
       if (!isRow(path, folder + "/")) continue;
       const visible = names === undefined ? canSee(path, scope, access.rules, access.overrides)
         : canSee(path, scope, access.rules, access.overrides, names);
-      if (visible) candidates.push({ path, noteId });
+      if (!visible) continue;
+      const sheet = query.diagnose && lifecycleCandidatesOf(path)?.paths[0];
+      const sheetVisible = sheet && (names === undefined ? canSee(sheet, scope, access.rules, access.overrides)
+        : canSee(sheet, scope, access.rules, access.overrides, names));
+      candidates.push({ path, noteId, ...(sheetVisible ? { sheetVisible: true } : {}) });
     }
     if (candidates.length > QUERY_NOTES) return { error: "folder_too_large" };
     if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : { kind: "noteQuery", rows: [], nextCursor: null };

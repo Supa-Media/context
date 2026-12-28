@@ -46,6 +46,8 @@ export async function checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SE
     return page;
   }
   const first = await both(query);
+  const diagnosed = await both({ ...query, diagnose: true });
+  assert.equal(diagnosed.rows[0].diagnosis.state, "unavailable");
   assert.deepEqual(first, raw.body);
   assert.deepEqual(first.rows.map(r => r.noteId), [rows[1].noteId, rows[0].noteId]);
   assert.deepEqual(first.rows[0].properties, { price: "2", label: "current etag example" });

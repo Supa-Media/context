@@ -1,5 +1,7 @@
 /** Read only the authorized folder keys. Compare the cached Markdown scalars
  * inside the workspace object so only one page of properties crosses the wire. */
+import { diagnoseProject } from "../../../../packages/sdk/diagnoseProject.js";
+import { lifecycleCandidatesOf } from "./projectSheets.js";
 import { checkedQuery } from "../../../../packages/sdk/queryNotes.js";
 import { sha256Hex } from "../controlPlane/client.js";
 
@@ -41,7 +43,7 @@ const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const own = (props, key) => Object.hasOwn(props, key) ? props[key] : undefined;
 const fail = error => ({ served: true, error });
 
-export function queryFolderFacts({ sql, key, read, stale, parsed }) {
+export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncached }) {
   // Reuse the same keys and stale-fact repair as a list. A bounded batch
   // avoids both a query per row and holding the entire folder's JSON in memory.
   const statement = `SELECT r.path, r.note_id AS noteId, ${key} AS key, o.etag, o.size,
@@ -52,13 +54,15 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
     WHERE r.gone = 0 AND r.kind = 'file' AND r.path IN (SELECT value FROM json_each(?))`;
   return async function queryNotes({ folder, candidates, query }, sees, folderSees) {
     if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || !folderSees(folder)) return { served: false };
-    const { where, sort, limit, cursor, select } = checkedQuery(query);
+    const { where, sort, limit, cursor, select, diagnose } = checkedQuery(query);
     const [column] = Object.keys(sort);
     const direction = sort[column] === "desc" ? -1 : 1;
     const terms = Object.entries(where).flatMap(([k, conditions]) => Object.entries(conditions).map(([op, v]) => [k, op, v]));
     const allowed = new Map(candidates.map(({ path, noteId }) => [path, noteId]));
     const paths = [...allowed.keys()];
     const found = [];
+    const overflow = new Map();
+    let overflowBytes = 0;
     let sortBytes = 0;
     let repairs = 0;
     let bytes = 0;
@@ -80,7 +84,15 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
           facts = JSON.parse(note.props);
           sealed = note.sealed === 1;
         }
-        if (!parsed(note)) return fail("incomplete_properties");
+        if (!parsed(note)) {
+          if (!diagnose || !select || !note.etag || note.parsed !== note.etag ||
+              !Number.isSafeInteger(note.size) || note.size < 0 ||
+              (overflowBytes += note.size) > 4 * 1024 * 1024) return fail("incomplete_properties");
+          facts = uncached(note);
+          if (facts === undefined) return fail("incomplete_properties");
+          sealed = facts === null;
+          if (!sealed) overflow.set(note.key, facts.properties);
+        }
         if (sealed) continue;
         const props = facts?.properties;
         if (!props) return fail("incomplete_properties");
@@ -99,15 +111,36 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
     // visible matches enter the digest. A different result requires a restart.
     const offset = cursor ? Number(cursor.split(".")[0]) : 0;
     const page = found.slice(offset, offset + limit);
+    // Include only reader-visible sheet versions in the snapshot, never a
+    // parent template. A visibility change must invalidate earlier pages.
+    if (diagnose) {
+      const permitted = new Set(candidates.filter(row => row.sheetVisible === true).map(row => row.path));
+      for (let start = 0; start < found.length; start += 32) {
+        const batch = found.slice(start, start + 32);
+        for (const item of batch) {
+          const own = lifecycleCandidatesOf(item.path)?.paths[0];
+          if (own && permitted.has(item.path) && sees(own)) item.sheet = own;
+        }
+        const versions = sheets.versions(batch.map(item => item.sheet).filter(Boolean));
+        for (const item of batch) {
+          const version = versions.get(item.sheet);
+          if (version?.told) item.sheetEtag = version.etag;
+        }
+      }
+    }
     const source = sql.exec("SELECT key, props FROM ws_facts WHERE key IN (SELECT value FROM json_each(?))",
       JSON.stringify(page.map(row => row.key))).toArray();
     const byKey = new Map(source.map(row => [row.key, row.props]));
     const rows = [];
     let total = 0;
-    for (const { path, noteId, key } of page) {
-      const props = JSON.parse(byKey.get(key)).properties;
+    for (const { path, noteId, key, sheet, sheetEtag } of page) {
+      const props = overflow.get(key) ?? JSON.parse(byKey.get(key)).properties;
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
       const row = { noteId, path, properties };
+      if (diagnose) {
+        const current = sheetEtag ? sheets.own(sheet) : null;
+        row.diagnosis = diagnoseProject(props, current && current.etag === sheetEtag ? current.text : null);
+      }
       total += new TextEncoder().encode(JSON.stringify(row)).length + 1;
       if (total > RESPONSE_BYTES) {
         if (!rows.length) return fail("select_fewer_properties");
@@ -117,7 +150,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed }) {
     }
     const end = offset + rows.length;
     const snapshot = cursor || end < found.length ? await sha256Hex(JSON.stringify([
-      folder, where, sort, select, found.map(row => [row.noteId, row.path, row.version]),
+      folder, where, sort, select, found.map(row => diagnose ? [row.noteId, row.path, row.version, row.sheetEtag ?? null] : [row.noteId, row.path, row.version]),
     ])) : null;
     if (cursor && (offset >= found.length || cursor !== offset + "." + snapshot)) return fail("stale_cursor");
     return { served: true, page: { kind: "noteQuery", rows, nextCursor: end < found.length ? end + "." + snapshot : null } };

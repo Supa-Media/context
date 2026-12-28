@@ -43,7 +43,8 @@ import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { useDerivedProjectItemsState } from "./projects/useDerivedProjectItems";
-import { projectListItems } from "./projects/projectIds";
+import { ControllerPanel } from "./projects/ControllerPanel";
+import { isProjectId, projectListItems } from "./projects/projectIds";
 import { useOutsideProjectsState } from "./projects/useOutsideProjects";
 import { useDetailsHold } from "./projects/detailsHold";
 import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
@@ -693,6 +694,11 @@ export function FolderPage({
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;
+  // A lead's position can be vacant. Never show the whole workspace's checks as that lead's.
+  const lead = focused ? focus.trail.at(-1) : undefined;
+  const targets = lead && new Set([...lead.items, ...focus.parked.items, ...focus.finished.items].map(item => item.target));
+  const checkList = tracks && folder === projectsRoot && view === "list" && (lead === undefined || !!lead.position?.actor?.trim());
+  const checkProject = tracks && folder !== projectsRoot && isProjectId(summary?.properties.id);
   const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
   const areasNode = (
@@ -803,6 +809,14 @@ export function FolderPage({
         {directory || boardReadFailed || isProject || ranked ? null : rule}
       </FolderHead>
       )}
+      {!waiting && couldNotLoad === null && (checkList || checkProject) ? (
+        <ControllerPanel
+          key={JSON.stringify([host.workspaceId, folder, lead?.id, lead?.position?.actor])}
+          source={host.source}
+          folder={projectsRoot}
+          {...(checkProject && summary ? { project: summary.target } : targets ? { targets } : {})}
+        />
+      ) : null}
       </View>
       )}
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
