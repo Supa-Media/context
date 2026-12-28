@@ -108,7 +108,7 @@ export function readOf(stdout, groups) {
 }
 
 /** Reasons the box or the pool is at fault, and not the work: the same task may be started again. */
-const PASSING = new Set(["spawn", "supervisor", "killed-shutdown", "killed-idle", "signal"]);
+const PASSING = new Set(["spawn", "supervisor", "killed-shutdown", "killed-idle", "signal", "worktree"]);
 
 /**
  * A helper's own result file (`helperPool.mjs` `helperOutcome`) as Tex is told it. `why` is what this object itself asked

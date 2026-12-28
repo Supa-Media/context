@@ -49,6 +49,12 @@ for (const [why, text, name] of [
   ["a lower-case variable", note("x: y", `## Variables\n${FENCE}\nnode_env=x\n${FENCE}`), "x"],
   ["a variable the run sets", note("x: y", `## Variables\n${FENCE}\nPATH=/tmp\n${FENCE}`), "x"],
   ["a preload variable", note("x: y", `## Variables\n${FENCE}\nLD_PRELOAD=/tmp/x.so\n${FENCE}`), "x"],
+  ["a worktree switch", note("x: y", `## Variables\n${FENCE}\nHELPER_WORKTREE_MAX_MIB=1\n${FENCE}`), "x"],
+  ["a worktree path", note("x: y", `## Variables\n${FENCE}\nHELPER_WORKTREE=/tmp/x\n${FENCE}`), "x"],
+  ["a git directory override", note("x: y", `## Variables\n${FENCE}\nGIT_DIR=/tmp/x\n${FENCE}`), "x"],
+  ["a git config env override", note("x: y", `## Variables\n${FENCE}\nGIT_CONFIG_COUNT=1\n${FENCE}`), "x"],
+  ["a git exec path override", note("x: y", `## Variables\n${FENCE}\nGIT_EXEC_PATH=/tmp/x\n${FENCE}`), "x"],
+  ["a git ssh command override", note("x: y", `## Variables\n${FENCE}\nGIT_SSH_COMMAND=/tmp/x\n${FENCE}`), "x"],
   ["a setup section with no block", note("x: y", "## Setup\nnpm ci\n"), "x"],
   ["a bad name", "", "Web Env"],
   ["a name that lands on a bot's own file", "", "about"],
@@ -99,4 +105,10 @@ test("the note sits in the owner's environments folder beside the card, and the 
   assert.equal(cardEnvironment({}), null);
   assert.deepEqual(cardEnvironment({ environment: "../../x" }), { error: "invalid" });
   assert.equal(validName("sessions"), false);
+});
+
+test("an existing note with benign git author variables still parses", () => {
+  const parsed = parseEnvironment(note("x: y", `## Variables\n${FENCE}\nGIT_AUTHOR_NAME=Bot\nGIT_COMMITTER_NAME=Bot\n${FENCE}`), "x");
+  assert.equal(parsed.error, undefined, parsed.error);
+  assert.deepEqual(parsed.environment.variables, { GIT_AUTHOR_NAME: "Bot", GIT_COMMITTER_NAME: "Bot" });
 });
