@@ -16,7 +16,10 @@ import {
   worktreeMaxMiB,
   worktreesEnabled,
 } from "../src/worktrees.mjs";
-import { helperWorktreeMaxMiBOf, runEnvOf } from "../src/scripts.js";
+import { helperAgentsOf, helperWorktreeMaxMiBOf, helperWorktreesOn, orchestrationEnv, promptOf, runEnvOf } from "../src/scripts.js";
+import { harnesses } from "../src/harnesses.js";
+import { managedHelperEnd } from "../src/managedHelperNote.mjs";
+import botRunErrors from "../../../packages/shared/src/botRunErrors.cjs";
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
 
@@ -300,4 +303,93 @@ test("the runner forwards a validated worktree cap, and environment notes cannot
   assert.equal(helperWorktreeMaxMiBOf({ HELPER_WORKTREE_MAX_MIB: "999999" }), "32768");
   assert.equal(runEnvOf({}, {}, {}).HELPER_WORKTREE_MAX_MIB, undefined);
   assert.equal(runEnvOf({}, {}, { HELPER_WORKTREE_MAX_MIB: "512" }).HELPER_WORKTREE_MAX_MIB, "512");
+});
+
+test("the prompt wording follows the worktree rollback switch, and the runner forwards both switch and base", () => {
+  const on = promptOf({ botName: "B", bot: "b", cardPath: "c.md", unified: true });
+  const off = promptOf({ botName: "B", bot: "b", cardPath: "c.md", unified: true, helperWorktrees: false });
+  assert.match(on, /\$HELPER_WORKTREE/);
+  assert.doesNotMatch(on, /`git worktree add`/);
+  assert.match(off, /`git worktree add`/);
+  assert.doesNotMatch(off, /\$HELPER_WORKTREE/);
+  const agentsOff = JSON.parse(helperAgentsOf("B", true, "c.md", true, false)).helper.prompt;
+  assert.match(agentsOff, /Make your own git worktree/);
+  assert.doesNotMatch(agentsOff, /\$HELPER_WORKTREE/);
+  const envOff = runEnvOf({}, orchestrationEnv(harnesses["claude-code"], { bot: "b" }, {}, true, null, true, false), { HELPER_WORKTREES: "0" });
+  assert.equal(envOff.HELPER_WORKTREES, "0");
+  assert.match(envOff.PROMPT, /`git worktree add`/);
+  assert.match(JSON.parse(envOff.AGENTS).helper.prompt, /Make your own git worktree/);
+  assert.equal(runEnvOf({}, {}, {}).HELPER_WORKTREES, "1");
+  assert.equal(runEnvOf({}, {}, { HELPER_WORKTREES: "off" }).HELPER_WORKTREES, "0");
+  assert.equal(runEnvOf({}, {}, {}).HELPER_WORKTREE_BASE, "/home/bot/work");
+  assert.equal(helperWorktreesOn(undefined), true);
+  assert.equal(helperWorktreesOn("0"), false);
+  assert.equal(helperWorktreesOn("off"), false);
+  const wrangler = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+  assert.ok((wrangler.match(/"HELPER_WORKTREES": "1"/g) ?? []).length >= 2, "prod and staging carry the default-on switch");
+});
+
+test("worktree is a known helper failure reason in notes and run diagnostics", () => {
+  assert.deepEqual(managedHelperEnd({ status: "failed", reason: "worktree" }), { status: "stopped", progress: "worktree" });
+  const counts = botRunErrors.helperCounts({ limit: 4, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1 }] });
+  assert.equal(counts.failures[0].reason, "worktree");
+  assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /worktree/);
+});
+
+test("a worktree setup failure is recorded as reason worktree, not a supervisor crash", async (t) => {
+  const { work } = sandbox(t);
+  const runDir = join(work, "run");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "repos-ready"), "");
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }), REPOS: "Supa-Media/context" });
+  delete process.env.POOL_DEADLINE_MS;
+  delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
+  const lib = copyPool(work);
+  const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
+  const snapshot = () => {
+    if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", step: "code", note: "projects/p/about.md" }]]]);
+  };
+  await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(join(runDir, "never-runs.cjs"))}`, 1, null);
+  const result = JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8"));
+  assert.equal(result.status, "failed");
+  assert.equal(result.reason, "worktree");
+  assert.equal(result.detail, "worktree-setup");
+  const stats = JSON.parse(readFileSync(join(runDir, "helper-stats.json"), "utf8"));
+  assert.equal(stats.failures[0].reason, "worktree");
+  assert.equal(stats.failures[0].detail, "worktree-setup");
+});
+
+test("with the rollback switch off, a code helper runs in the shared checkout with no worktree", async (t) => {
+  const { work } = sandbox(t);
+  const repo = repoAt(work, "context");
+  const runDir = join(work, "run");
+  mkdirSync(runDir, { recursive: true });
+  const report = join(runDir, "seen.json");
+  const script = join(runDir, "helper.cjs");
+  writeFileSync(script, `const fs = require("node:fs");
+    fs.readFileSync(0, "utf8");
+    fs.writeFileSync(${JSON.stringify(report)}, JSON.stringify({ cwd: process.cwd(), wt: process.env.HELPER_WORKTREE ?? null }));
+    console.log(JSON.stringify({ type: "result", result: "done" }));`);
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "0", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }) });
+  delete process.env.POOL_DEADLINE_MS;
+  delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
+  delete process.env.REPOS;
+  const lib = copyPool(work);
+  const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
+  const snapshot = () => {
+    if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md" }]]]);
+  };
+  await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
+  const seen = JSON.parse(readFileSync(report, "utf8"));
+  assert.equal(seen.wt, null);
+  assert.notEqual(seen.cwd, join(realpathSync(work), WORKTREE_DIR, "wt-1", "context"));
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false);
+  assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
+  assert.equal(existsSync(repo), true);
 });

@@ -134,14 +134,15 @@ export async function sweepStaleWorktrees({ base, env = process.env, run = runGi
  */
 export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = { mkdirSync, existsSync, readdirSync, rmSync }, makeWritable = groupWritable } = {}) {
   const none = { root: null, cwd: undefined, repos: [], cleanup: async () => {} };
+  const failed = (error) => ({ ...none, error });
   const baseDir = typeof base === "string" ? base : env.HELPER_WORKTREE_BASE;
   if (!worktreesEnabled({ ...env, HELPER_WORKTREE_BASE: baseDir })) return none;
   if (!isCodeHelper(tasks)) return none;
-  if (!Number.isSafeInteger(group) || group < 0) return { error: "worktree-group" };
+  if (!Number.isSafeInteger(group) || group < 0) return failed("worktree-group");
   const repos = repositoriesUnder(baseDir, fs);
   if (repos.length === 0) {
     // Repositories were configured but none is on disk yet: never fall back to the shared checkout.
-    return typeof env.REPOS === "string" && env.REPOS.trim() !== "" ? { error: "worktree-setup" } : none;
+    return typeof env.REPOS === "string" && env.REPOS.trim() !== "" ? failed("worktree-setup") : none;
   }
   const container = join(baseDir, WORKTREE_DIR);
   const root = join(container, `wt-${group}`);
@@ -156,7 +157,7 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     fs.chmodSync?.(root, 0o2775);
     await makeWritable(root);
   } catch {
-    return { error: "worktree-setup" };
+    return failed("worktree-setup");
   }
   const created = [];
   const cleanup = async () => {
@@ -168,7 +169,7 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     const added = await run(["worktree", "add", "--detach", target, "HEAD"], { cwd: join(baseDir, repo), env });
     if (!added.ok) {
       await cleanup();
-      return { error: "worktree-setup" };
+      return failed("worktree-setup");
     }
     created.push(repo);
   }
@@ -176,11 +177,11 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const kib = await du(root);
   if (kib === null) {
     await cleanup();
-    return { error: "worktree-unmeasured" };
+    return failed("worktree-unmeasured");
   }
   if (kib > worktreeMaxMiB(env) * 1024) {
     await cleanup();
-    return { error: "worktree-disk-limit" };
+    return failed("worktree-disk-limit");
   }
   const cwd = created.length === 1 ? join(root, created[0]) : root;
   return { root, cwd, repos: created, cleanup };

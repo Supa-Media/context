@@ -329,8 +329,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const board = threadBoard(dir);
   const records = threadRecords();
   stepsFolder(dir);
-  // A worktree root left by an earlier crash is cleared before this run starts any helper.
-  if (worktreesEnabled(process.env)) await sweepStaleWorktrees({ base: process.env.HELPER_WORKTREE_BASE }).catch(() => 0);
+  // A worktree root left by an earlier crash is cleared before this run starts any helper, even under rollback.
+  const worktreeBase = process.env.HELPER_WORKTREE_BASE;
+  if (typeof worktreeBase === "string" && worktreeBase.trim() !== "") await sweepStaleWorktrees({ base: worktreeBase }).catch(() => 0);
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
   const report = (group) => {
@@ -443,7 +444,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
             return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
           } finally {
-            await space.cleanup().catch(() => {});
+            if (typeof space.cleanup === "function") await space.cleanup().catch(() => {});
           }
         })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
@@ -491,7 +492,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
-    if (worktreesEnabled(process.env)) await sweepStaleWorktrees({ base: process.env.HELPER_WORKTREE_BASE }).catch(() => 0);
+    {
+      const worktreeBase = process.env.HELPER_WORKTREE_BASE;
+      if (typeof worktreeBase === "string" && worktreeBase.trim() !== "") await sweepStaleWorktrees({ base: worktreeBase }).catch(() => 0);
+    }
     save();
     // The last notes' ends, retries included, but never long enough to hold up the run's own end.
     let timer;

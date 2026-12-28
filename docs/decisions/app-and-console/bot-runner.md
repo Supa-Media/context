@@ -581,13 +581,18 @@ running together, not several helpers editing code, so the limit moved to the co
   (orchestrator and six helpers, about 154 each) are 1075, one heavy command 1408, leaving 1613; keep 1024 free for the
   page cache and the kernel, and give each code step not holding the lock 256 for what it runs outside it (git, a
   single test file, a script): 589 / 256 is 2, plus the holder is 3. `INBOX_BUILD_LIMIT` (1 to 6) still overrides it.
-- **Own worktrees.** Each code helper starts in its own `git worktree` under `$HELPER_WORKTREE` (`~/work/.helper-worktrees/wt-<group>`, group-writable for Antigravity), created and swept by the runner (`worktrees.mjs`; SUPA-501), never a checkout another helper may use. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048). The rollback switch is the runner Worker's `HELPER_WORKTREES`, on by default; a setup failure fails only that helper with reason `worktree`.
+- **Own worktrees.** Each code helper starts in its own `git worktree` under `$HELPER_WORKTREE` (`~/work/.helper-worktrees/wt-<group>`, group-writable for Antigravity), created and swept by the runner (`worktrees.mjs`; SUPA-501), never a checkout another helper may use. A code helper waits for `PREPARE` to write `/tmp/botrun/repos-ready` before it starts; leftover roots are swept at run start and end. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048). A setup failure fails only that helper with reason `worktree`.
 
 Off switch: the runner Worker's `HEAVY_LOCK` variable (`infra/bot-runner/wrangler.jsonc`), on unless `off` or `0`;
 off, the wrappers pass every command straight through and the code-step cap is 1 again. Reversing it:
 `infra/bot-runner/test/heavyLock.test.mjs` and the SUPA-309 tests in `test/unified.test.mjs` fail. Not covered: a
 dev server (`expo start`) or a browser is not a heavy command, and the 256 MiB per code step is an estimate, not a
 measurement; the session note's `memory_peak` and `helper_memory_peak` are where to check it.
+
+Worktrees' off switch is the runner Worker's `HELPER_WORKTREES` variable (`infra/bot-runner/wrangler.jsonc`), on unless
+`off` or `0`; off restores shared `~/work` checkouts and the pre-SUPA-501 prompts (helpers make their own worktree with
+`git worktree add`). Reversing it: `infra/bot-runner/test/worktrees.test.mjs` (rollback case) and `runner.test.mjs`
+(prompt wording) fail.
 
 ## Light helpers and heavy slots (SUPA-317, Seyi, 2026-12-23)
 

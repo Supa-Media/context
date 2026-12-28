@@ -34,11 +34,11 @@ import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanRepl
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true, helperWorktrees = true) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
-  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst });
+  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst, helperWorktrees });
   // A run started for the work its bot already has says why, and how to unblock each kind of it (`wakePrompt.js`).
   const woken = scope ? "" : wakePromptOf(run.wakePlan);
   return {
@@ -63,7 +63,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
     // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
     RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
-    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
+    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst, helperWorktrees),
   };
 }
 
@@ -77,6 +77,11 @@ export const COORDINATOR_HOME = `${HOME}/.coordinator`;
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
  * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
  */
+/** SUPA-501's prompt wording follows the same switch as the runner: on unless the Worker variable is "0" or "off". */
+export function helperWorktreesOn(value) {
+  return restartRetryOf(value) === "1";
+}
+
 export function restartRetryOf(value) {
   // The same on-unless-"0"-or-"off" reading serves HEAVY_LOCK.
   return value === "0" || value === "off" ? "0" : "1";
