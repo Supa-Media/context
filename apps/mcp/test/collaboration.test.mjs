@@ -268,6 +268,8 @@ export async function runCollaborationChecks(check) {
     const both = await request(env, ownerToken, { path: "team/open.md", replacement: { expectedEtag: unseenFirst.etag, text: `${unseenFirst.text}Call Ola\n\n`, unseen: true } });
     check("an unseen save keeps the peer's matching line beside its own",
       peer.status === 200 && both.status === 200 && (await both.json()).text.split("Call Ola").length === 3);
+    check("the route accepts replacements both without the unseen mark and with it",
+      peer.status === 200 && both.status === 200);
     const badMark = await request(env, ownerToken, { path: "team/open.md", replacement: { ...line, unseen: "yes" } });
     check("an unseen mark that is not true or false is refused", badMark.status === 400);
 
