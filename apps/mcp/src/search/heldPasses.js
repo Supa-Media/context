@@ -36,7 +36,7 @@ function keyOf(store) {
  *   behind the response and says how many it started
  */
 export function holdSearchPasses(store) {
-  if (typeof store?.defer !== "function" || typeof store.holdSearchPass === "function") {
+  if (store?.readOnlyInner === true || typeof store?.defer !== "function" || typeof store.holdSearchPass === "function") {
     return { release: () => 0 };
   }
   const held = new Map();
@@ -78,6 +78,7 @@ export function holdSearchPasses(store) {
  * @param {() => Promise<unknown>} start the pass, not yet started
  */
 export function deferSearchPass(store, start) {
+  if (store?.readOnlyInner === true) return;
   if (typeof store.holdSearchPass === "function") {
     store.holdSearchPass(store, start);
     return;

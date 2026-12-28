@@ -56,6 +56,7 @@ import { splitMessageAnchor } from "../search/commsIndex.js";
 import { authorityPreviewEnabled, readsProjectAuthority } from "./projectAuthority.js";
 import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./advertised.js";
 import { toolError } from "./results.js";
+import { EXECUTE_FLAG } from "./execute/tool.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
@@ -83,6 +84,8 @@ import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { texMcpWriteRefusal } from "../http/texMcpReadOnly.js";
+import { stagingDeveloperRefusal } from "../http/stagingDevelopers.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
 /**
@@ -383,6 +386,15 @@ export async function callTexAction(params, store, session, door = {}) {
 export async function callToolForSession(params, store, session, options = {}) {
   let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  if (options.signal?.aborted) return toolError("request aborted");
+  // A Tex door call on a read-only console grant or Lab test chat re-applies its write refusal to every inner
+  // call, so `execute` cannot reach a v2 read that translates to a writing tool (e.g. fetch chat: -> google_chat).
+  if (options.door) {
+    const refused = texMcpWriteRefusal(params, store, session, { legacy: options.legacy, meta: options.door.meta ?? null });
+    if (refused !== null) return refused;
+    const developer = stagingDeveloperRefusal(params, store, session, { legacy: options.legacy });
+    if (developer !== null) return developer;
+  }
   // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
   {
     const seatRefused = seatRunRefusal(session, call);
@@ -391,6 +403,8 @@ export async function callToolForSession(params, store, session, options = {}) {
   // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
   call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
+  // SUPA-501: the read-only Code Mode tool is on for everyone by default; the flag `off` row is the instant rollback.
+  if (call?.name === "execute" && !flagOn(session, EXECUTE_FLAG)) return toolError("execute is turned off; call orient, search, fetch, read_note or read_notes directly.");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
   const sandbox = sandboxGateOf(store?.env) ?? session?.labSandbox ?? null;
@@ -447,7 +461,9 @@ export async function callToolForSession(params, store, session, options = {}) {
   // and, on a read, which notes beside it are named alike (`notes/namedAlike.js`).
   const groupClient = groupTurn(session, sandbox);
   if (groupClient) options = { ...options, markPrivate: true, namedAlike: true };
-  const result = await measuredCall(store, session, call, (routed) => routeToolCall(call, store, session, routed, options));
+  const runRouted = (routed) => routeToolCall(call, store, session, routed, options);
+  // An execute inner read reports no usage/token work of its own: the outer execute call is the measured call.
+  const result = options.readOnlyInner ? await runRouted({}) : await measuredCall(store, session, call, runRouted);
   // A real read in a Lab test chat, with what its turns wrote put in (`labSandbox/sandboxTools.js`).
   if (sandbox !== null && typeof sandbox.call === "function") {
     const read = await afterRead(canonicalToolName(call?.name), call?.arguments, result, sandbox);
@@ -457,6 +473,7 @@ export async function callToolForSession(params, store, session, options = {}) {
 }
 
 async function routeToolCall(params, store, session, routed, options = {}) {
+  if (options.signal?.aborted) return toolError("request aborted");
   // Read as the advertised types: a stale client sends an argument its copy lacks as text (`advertised.js`).
   const supplied = coercedArguments(params?.name, params?.arguments);
   const args = supplied && typeof supplied === "object" && !Array.isArray(supplied) ? { ...supplied } : {};
@@ -553,6 +570,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     // a context naming the caller's own personal workspace changes nothing, so the call runs as if it named none
     // (`ownAccountTarget.js`). Any other context reaches the gate's refusal.
     ({ target, targetStore } = ownAccountRoute(OWN_ACCOUNT_TOOLS.has(canonicalToolName(params?.name)), { session, store, target, targetStore }));
+    // A prefetched sibling was copied before the turn's egress ledger was attached; carry it onto the routed session
+    // so inner reads (including execute's) mark this turn.
+    if (session.egress && target !== session && !target.egress) target.egress = session.egress;
     routed.workspaceId = target.workspaceId;
   }
 
@@ -770,32 +790,44 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
   // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
   // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
-  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+  const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks", "execute"].includes(params?.name) ? { ...options, session: target, ...(params?.name === "execute" ? { innerCall: (innerName, innerArgs, innerOptions = {}) => callToolForSession({ name: innerName, arguments: { ...(typeof args.mailbox === "string" && args.mailbox ? { mailbox: args.mailbox } : {}), ...innerArgs } }, targetStore, target, { ...options, ...innerOptions, legacy: false, readOnlyInner: true }) } : {}) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
-  if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
+  if (options.appLinks && !options.readOnlyInner) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
   let result;
   try {
     result = await answeringNoteCap(() =>
       RELOCATING_TOOLS.has(params?.name)
         ? asRelocation(targetStore, dispatch)
         : HEAVY_READS.has(canonicalToolName(params?.name))
-          ? heavyReads.run(dispatch)
+          ? heavyReads.run(dispatch, options.signal)
           : dispatch()
     );
   } catch (error) {
     if (error instanceof InFlightBusy) return toolError(HEAVY_BUSY);
+    if (error?.name === "AbortError") return toolError("request aborted");
     throw error;
   }
+  // An execute inner read returns with its text alone: no receipts, activity, mail footer or identity/waiting wrappers.
+  if (options.readOnlyInner) {
+    if (!options.signal?.aborted) {
+      recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
+    }
+    return result;
+  }
+  // A timed-out or cancelled inner call stops before any post-read side effect (receipt, activity, audit).
+  if (options.signal?.aborted) return result;
   // A note the room could not open that the asker alone could (rule A, `roomRefusal.js`): still refused, marked.
   result = await withAskerCanOpen(result, args, { target, targetStore });
+  if (options.signal?.aborted) return result;
   // Whether the model now holds words from outside the workspace, for the turn's ledger.
   recordRead(session.egress?.ledger, { name: params?.name, args, result, writing: toolIsWriting(params?.name) });
   noteAgentActivity(targetStore, params?.name, args, result);
   // A project whose note now has its priority, estimate and builder: its planning step closes itself (`planningClose.js`).
   await closePlanningAfterTool(targetStore, target, { name: params?.name, args, result, options }, callToolForSession);
+  if (options.signal?.aborted) return result;
   // A note read in another context is an open of a search hit in two places (`search/quality.js`): `callTool`
   // reports it against that context by its plain path, for a search asked there with `context`, and this reports it
   // against the caller's own by `@name/path`, the key a search across every context gives it. `context` was taken
@@ -805,10 +837,13 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   }
   // When the caller joined a note's mail, the news rides on every answer.
   result = await withMailFooter(result, args, params?.name, { store, session, targetStore, target });
+  if (options.signal?.aborted) return result;
   // A bot on a shared or unbound connection that named no mailbox is told how to show as itself (`live/identityHint.js`).
   if (options.appLinks) result = await withIdentityHint(result, params?.name, args, targetStore);
+  if (options.signal?.aborted) return result;
   // What waits for the bot this call names, by its mail name (agent mail v2 change 3, `mail/waiting.js`).
   if (options.appLinks) result = await withWaitingLine(result, params?.name, args, targetStore);
+  if (options.signal?.aborted) return result;
   // Counted after the call, against the context the call was *routed to* —
   // `target`, never `session`. A cross-context call is activity in the workspace it
   // reached, and attributing it to the connection's default context would

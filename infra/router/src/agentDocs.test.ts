@@ -45,7 +45,7 @@ describe("agent docs", () => {
     expect(body).not.toContain("/terms");
   });
 
-  it("the agent primer says what Context is, where it connects, and the six tools", async () => {
+  it("the agent primer says what Context is, where it connects, and the seven tools", async () => {
     const response = agentDocResponse("agents-md", "GET");
     expect(response.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("Vary")).toBe("Accept");
@@ -54,7 +54,7 @@ describe("agent docs", () => {
     expect(AGENTS_MARKDOWN).toContain(`**Server URL:** \`${MCP_ENDPOINT}\``);
     expect(AGENTS_MARKDOWN).toContain("Context has an MCP server.");
     expect(AGENTS_MARKDOWN).toContain(`claude mcp add --transport http context ${MCP_ENDPOINT}`);
-    for (const tool of ["orient", "search", "fetch", "write", "manage", "send"]) {
+    for (const tool of ["orient", "search", "fetch", "execute", "write", "manage", "send"]) {
       expect(AGENTS_MARKDOWN).toContain(`- \`${tool}\`:`);
     }
     expect(AGENTS_MARKDOWN).toContain("Download as folders");

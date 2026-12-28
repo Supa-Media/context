@@ -58,8 +58,8 @@ export async function runProtocolVersioningChecks() {
     "modern tools/list works",
     modernList.status === 200 &&
       JSON.stringify(namesOf(modernList.body.result?.tools)) ===
-        JSON.stringify(["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]) &&
-      (await fullListFor("priv-token")).length === 79
+        JSON.stringify(["execute", "fetch", "manage", "orient", "search", "send", "send_to_human", "write"]) &&
+      (await fullListFor("priv-token")).length === 80
   );
   check(
     "modern tools/list carries the required freshness hints",
@@ -81,7 +81,7 @@ export async function runProtocolVersioningChecks() {
   check(
     "and a read-only grant is offered orient, search and fetch, which is all of it",
     JSON.stringify(namesOf((await modernFetch({ method: "tools/list", token: "readonly-token" })).body.result?.tools)) ===
-      JSON.stringify(["fetch", "orient", "search"])
+      JSON.stringify(["execute", "fetch", "orient", "search"])
   );
 
   const modernCall = await modernFetch({
@@ -292,7 +292,7 @@ export async function runProtocolVersioningChecks() {
   check(
     "a legacy client sending no version header still works",
     JSON.stringify(namesOf((await rpc("priv-token", "tools/list"))?.result?.tools)) ===
-      JSON.stringify(["fetch", "manage", "orient", "search", "send", "send_to_human", "write"])
+      JSON.stringify(["execute", "fetch", "manage", "orient", "search", "send", "send_to_human", "write"])
   );
   async function legacyWithVersionHeader(version) {
     return worker.fetch(

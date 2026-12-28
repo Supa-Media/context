@@ -173,7 +173,7 @@ export async function createEgressWorld() {
     controlPlane.addWorkspace("ws_egress_team", "egress-team", binding("tenant-egress-team"), { kind: "shared" });
     controlPlane.addWorkspace("ws_egress_editor", "egress-editor", binding("tenant-egress-editor"), { kind: "shared" });
     const grant = (accessToken, clientId, clientName, userId = "user_egress") =>
-      controlPlane.addGrant({
+      controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
         accessToken,
         workspaceId: "ws_egress",
         role: "owner",
@@ -191,7 +191,7 @@ export async function createEgressWorld() {
     await grant(TOKEN_ROUTINE, "context_routines", "Context (routines)");
     await grant(TOKEN_CHECKIN, "context_heartbeat", "Context (check-ins)");
     // Another person's console, on the same workspace (an editor): never theirs to answer.
-    await controlPlane.addGrant({
+    await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
       accessToken: TOKEN_STRANGER_CONSOLE,
       workspaceId: "ws_egress",
       role: "editor",
@@ -203,7 +203,7 @@ export async function createEgressWorld() {
     // and an `editor` of another: the default clamps write away, so their
     // console has to be able to approve a write over there.
     const memberOfEditor = [{ workspaceId: "ws_egress_editor", role: "editor" }];
-    await controlPlane.addGrant({
+    await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
       accessToken: TOKEN_MEMBER_MCP,
       workspaceId: "ws_egress_team",
       role: "member",
@@ -213,7 +213,7 @@ export async function createEgressWorld() {
       userId: "user_member",
       alsoMemberOf: memberOfEditor,
     });
-    await controlPlane.addGrant({
+    await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
       accessToken: TOKEN_MEMBER_CONSOLE,
       workspaceId: "ws_egress_team",
       role: "member",

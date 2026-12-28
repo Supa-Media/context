@@ -45,7 +45,7 @@ ${guideLinks}
 <li>Codex CLI: codex mcp add context --url https://mcp.context.lc/mcp, then codex mcp login context.</li>
 <li>Any other MCP client: add a remote HTTP server at that URL.</li>
 </ul>
-<p>Once connected, call <code>orient</code> first. The six tools are orient, search, fetch, write, manage, and send. The whole guide is at <a href="/agents">context.lc/agents</a>, as Markdown at <a href="/agents.md">/agents.md</a>, and with every setup guide at <a href="/llms-full.txt">/llms-full.txt</a>.</p>
+<p>Once connected, call <code>orient</code> first. The seven tools are orient, search, fetch, execute, write, manage, and send. The whole guide is at <a href="/agents">context.lc/agents</a>, as Markdown at <a href="/agents.md">/agents.md</a>, and with every setup guide at <a href="/llms-full.txt">/llms-full.txt</a>.</p>
 </main>
 <footer>
 <p>An agent connects at <a href="${MCP_ENDPOINT}">mcp.context.lc/mcp</a> and signs in with OAuth. <a href="/agents">Agents guide</a>. <a href="/claude">Claude guide</a>. <a href="/llms.txt">llms.txt</a>.</p>

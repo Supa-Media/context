@@ -60,8 +60,8 @@ export const CONTEXT_INTRO =
   "down. Write back what you learn, so the next session does not rediscover it.";
 
 /** The tool notice when the app's copy of the tools is current. */
-export const SIX_TOOLS_LINE =
-  "Six tools: orient, search, fetch, write, manage, send. orient about: \"tools\" lists every action and its arguments.";
+export const TOOLS_LINE =
+  "Seven tools: orient, search, fetch, execute, write, manage, send. orient about: \"tools\" lists every action and its arguments.";
 
 /** The values `about` takes besides an action name. `website` is also an action name, and the guide wins. */
 const ABOUT_WORDS = ["tools", "access", "website", "pages", "health", "roster", "bots", "obligations"];
@@ -269,7 +269,7 @@ async function overview(store, scope, rules, overrides) {
   const say = store.explicitToolContract ? await store.explicitToolContract.words() : (text) => inToolNames(text, { v2 });
   if (store.explicitToolContract) parts.push(store.explicitToolContract.notice);
   else if (v2 && news) parts.push(`${news}\n\n${await toolsManual(store, scope)}`);
-  else if (v2) parts.push(SIX_TOOLS_LINE);
+  else if (v2) parts.push(TOOLS_LINE);
 
   const current = currentEntryOf(store);
   const connected = connectedBlock({ entry: current, page, survey, areaSeats });

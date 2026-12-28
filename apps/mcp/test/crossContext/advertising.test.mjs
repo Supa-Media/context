@@ -98,7 +98,7 @@ export async function runCrossContextAdvertisingChecks(check, harness) {
   );
   check(
     "...and in the six v2 tools, offered no tool that writes, manages or sends",
-    JSON.stringify((await toolNamesFor(env, TOKEN_READ_ONLY)).sort()) === JSON.stringify(["fetch", "orient", "search"])
+    JSON.stringify((await toolNamesFor(env, TOKEN_READ_ONLY)).sort()) === JSON.stringify(["execute", "fetch", "orient", "search"])
   );
 
   /*

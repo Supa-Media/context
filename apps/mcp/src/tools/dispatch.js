@@ -32,6 +32,7 @@ import { toolApplyLayout, toolConnectGoogle, toolCreateWorkspace, toolInviteMemb
 import { toolDreamNow } from "./dreamNow.js";
 import { toolRunModel } from "./runModel.js";
 import { toolTexDev } from "../http/texDevForward.js";
+import { toolExecute } from "./execute/tool.js";
 import { toolFillDates } from "./fillDates.js";
 import { toolProjectAuthority } from "./projectAuthority.js";
 import { toolProjectIds } from "./projectIds.js";
@@ -176,7 +177,28 @@ export function batchedReadsView(view) {
   return oriented;
 }
 
+/**
+ * A per-inner-call read view: deferred work is a no-op (maintenance sees a deferring host and never runs inline),
+ * search marks and stored writes are hidden, search state is its own, and every sibling context opened during the
+ * call gets the same read-only view.
+ */
+function readOnlyInnerView(store) {
+  if (!store || typeof store !== "object") return store;
+  const view = Object.create(store);
+  const own = (name, value) => Object.defineProperty(view, name, { value, writable: true, enumerable: false, configurable: true });
+  own("defer", () => {});
+  own("readOnlyInner", true);
+  for (const name of ["reportSearchTiming", "reportSearchOpen", "reportSearchIndexProgress", "reportFormSubmission", "put", "delete", "deleteMany", "syncRoutineAlarms"]) own(name, undefined);
+  own("lastSearch", null);
+  own("searchRowPending", false);
+  const wrap = (opened) => (opened && typeof opened === "object" && opened.store ? { ...opened, store: readOnlyInnerView(opened.store) } : opened);
+  if (typeof store.openContext === "function") own("openContext", async (...args) => wrap(await store.openContext(...args)));
+  if (typeof store.openPinnedContext === "function") own("openPinnedContext", async (...args) => wrap(await store.openPinnedContext(...args)));
+  return view;
+}
+
 export async function callTool(name, args, store, scope, options = {}) {
+  if (options.signal?.aborted) return toolError("request aborted");
   // A part's etag (`;part`, `notes/readPart.js`) is made plain here for every tool, and a whole-note save made from one is refused.
   {
     const partial = takePartialEtags(name, args);
@@ -191,21 +213,28 @@ export async function callTool(name, args, store, scope, options = {}) {
     if (refusal !== undefined) return toolError(refusal);
   }
   try {
-    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(store, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : store;
+    const readOnly = options.readOnlyInner === true;
+    const base = readOnly ? readOnlyInnerView(store) : store;
+    const view = TREE_LISTING_TOOLS.has(name) ? servedListingStore(base, { narrow: flagOn(options.session, ORIENT_NARROW_LISTING_FLAG) }) : base;
     // One orient call's reads, batched and read once (`ORIENT_BATCHED_READS_FLAG`): marked on a view of its own, so
     // what it remembers lives only as long as this call.
     let oriented = name === "orient" && flagOn(options.session, ORIENT_BATCHED_READS_FLAG) ? batchedReadsView(view) : view;
     // A check-in waits only briefly for its lifecycle sweep; the rest finishes behind the answer (`orient/lifecycleSweep.js`).
-    if (oriented !== view && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    if (oriented !== view && !readOnly && flagOn(options.session, CHECK_SWEEP_BEHIND_FLAG)) oriented.sweepBehind = true;
+    const result = await runTool(name, args, oriented, scope, options);
+    // An execute inner read returns with its text alone: no open/AI/mail marks, no page-original check or other trailing work.
+    if (readOnly) return result;
+    if (options.signal?.aborted) return result;
     // And where the original of a converted page did not follow its note, that is said with it (`notes/originalsTold.js`).
-    const result = await withOriginalsTold(name, await runTool(name, args, oriented, scope, options), store);
+    const answered = await withOriginalsTold(name, result, store);
+    if (options.signal?.aborted) return answered;
     // A note's content handed back is an open of the search hit that named it, if one did (`search/quality.js`).
-    reportOpenedNote(name, args, store, result);
+    reportOpenedNote(name, args, store, answered);
     // And one AI read of the note, counted apart from people's opens for search to rank by (`search/opens.js`).
-    countAiRead(name, args, store, result);
+    countAiRead(name, args, store, answered);
     // And, for a note with mail, this client's read receipt (`mail/reads.js`).
-    countAiMailRead(name, args, store, result);
-    return result;
+    countAiMailRead(name, args, store, answered);
+    return answered;
   } catch (error) {
     if (error instanceof TreeUnavailable) return toolError(error.message);
     // The workspace's object could not answer now, and the control plane is never asked instead (`store/objectLookup.js`).
@@ -237,7 +266,32 @@ async function strayBotsMove(store, scope, rules, overrides, destinations, folde
   return null;
 }
 
+/** The stateful forms and marker-writing helpers `execute` refuses inside a read-only inner call. */
+const REFUSED_INNER_TOOLS = new Set(["render_page", "search_texts", "list_texts", "read_texts"]);
+
+function readOnlyInnerRefusal(name, args) {
+  if (name === "orient") {
+    const stateful = args?.check === true || args?.check === "true"
+      || (typeof args?.for === "string" && args.for.trim() !== "")
+      || (typeof args?.about === "string" && /^for\s+/i.test(args.about.trim()))
+      || args?.wait !== undefined || args?.cursor !== undefined || args?.work !== undefined
+      || args?.workPage !== undefined || args?.workSnapshot !== undefined || args?.block !== undefined;
+    if (stateful) return "execute runs read-only calls: orient with check, for, wait or work records state; call orient directly";
+  }
+  if (name === "read_note" && args?.mail !== undefined) {
+    return "execute runs read-only calls: read_note with mail advances the mailbox read mark; call read_note directly for mail";
+  }
+  if (REFUSED_INNER_TOOLS.has(name)) {
+    return `execute runs read-only calls without stored read markers: ${name} needs one; call it directly`;
+  }
+  return null;
+}
+
 async function runTool(name, args, store, scope, options = {}) {
+  if (options.readOnlyInner) {
+    const refused = readOnlyInnerRefusal(name, args);
+    if (refused) return toolError(refused);
+  }
   const privacy = await loadPrivacyState(store);
   if (privacy.error) {
     return toolError(
@@ -247,6 +301,8 @@ async function runTool(name, args, store, scope, options = {}) {
   const { rules, overrides } = privacy;
   let memoryMove;
   switch (name) {
+    case "execute":
+      return toolExecute(store, args, options);
     case "orient":
       return toolOrient(store, scope, rules, overrides, { about: args.about, since: args.since, tools: args.tools === true, area: args.area, all: args.all === true, for: args.for, check: args.check, wait: args.wait, cursor: args.cursor, work: args.work, workPage: args.workPage, workSnapshot: args.workSnapshot, block: args.block, onAsks: options.onAsks });
     case "scope_info":

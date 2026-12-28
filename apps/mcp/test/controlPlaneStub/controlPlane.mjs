@@ -195,6 +195,7 @@ export function createControlPlaneStub(options = {}) {
     expiresAt,
     texLivePersona, texStagingChat, texLabChat, // the control plane's words: Tex's staging test account, and its staging-only chat (`gatewayRoutes/sessions.ts`)
     toolsListedAt, texChatId, homeOnly, chatHome, // `texChatId`: a group chat's grant's chat (`liveGrants.ts` `texChatIdOf`); `homeOnly`: its one row is the home `chatHome`
+    flags, // a test's acting person's feature flags, as `/gateway/session` carries them
   }) {
     const grantId = `grant_${++grantCounter}`;
     grants.set(grantId, {
@@ -210,7 +211,7 @@ export function createControlPlaneStub(options = {}) {
       grantedNames,
       status: "active",
       expiresAt: expiresAt ?? Date.now() + 3_600_000,
-      toolsListedAt, texChatId, homeOnly, chatHome, texLivePersona, texStagingChat, texLabChat,
+      toolsListedAt, texChatId, homeOnly, chatHome, texLivePersona, texStagingChat, texLabChat, flags,
     });
     accessTokens.set(await sha256Hex(accessToken), grantId);
     if (refreshToken) refreshTokens.set(await sha256Hex(refreshToken), grantId);
@@ -342,6 +343,7 @@ export function createControlPlaneStub(options = {}) {
             defaultWorkspaceId: grant.workspaceId,
             workspaces: coveredContexts(grant),
             ...(grant.toolsListedAt === undefined ? {} : { toolsListedAt: grant.toolsListedAt }), ...(grant.texChatId === undefined ? {} : { texChatId: grant.texChatId }),
+            ...(Array.isArray(grant.flags) ? { flags: grant.flags } : {}),
             ...(grant.texLivePersona === undefined ? {} : { texLivePersona: grant.texLivePersona }), ...(grant.texStagingChat === undefined ? {} : { texStagingChat: grant.texStagingChat }), ...(grant.texLabChat === undefined ? {} : { texLabChat: grant.texLabChat }),
           },
         });
@@ -375,6 +377,7 @@ export function createControlPlaneStub(options = {}) {
               scopes: grant.scopes,
               role: target.role,
               kind: target.kind,
+              ...(Array.isArray(grant.flags) ? { flags: grant.flags } : {}),
               ...(target.grantedNames === undefined
                 ? {}
                 : { grantedNames: target.grantedNames }),

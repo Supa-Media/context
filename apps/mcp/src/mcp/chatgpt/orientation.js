@@ -60,7 +60,7 @@ export function explicitOrientation(tools) {
   const names = async () => new Set((await tools()).map((tool) => tool.name));
   return {
     next: NEXT_CALLS,
-    notice: "This ChatGPT interface exposes each operation by its own name. Call orient about: \"tools\" for this connection's exact tool list. Other Context clients may use the six-tool interface; its write/manage/send spellings are not callable here.",
+    notice: "This ChatGPT interface exposes each operation by its own name. Call orient about: \"tools\" for this connection's exact tool list. Other Context clients may use the seven-tool interface; its write/manage/send spellings are not callable here.",
     async words() {
       const offered = await names();
       return (text) => explicitWords(text, offered);

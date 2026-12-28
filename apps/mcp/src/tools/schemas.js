@@ -43,10 +43,12 @@ import { deviceToolDefinitions } from "./schemas/devices.js";
 import { attentionToolDefinitions } from "./schemas/attention.js";
 import { v2ToolDefinitions } from "./v2/schemas.js";
 import { texDevToolDefinitions } from "./schemas/texDev.js";
+import { executeToolDefinitions } from "./schemas/execute.js";
 
 export function baseToolDefinitions() {
   return [
     ...coreToolDefinitions(),
+    ...executeToolDefinitions(),
     ...communicationsToolDefinitions(),
     ...noteWriteToolDefinitions(),
     ...pluginToolDefinitions(),

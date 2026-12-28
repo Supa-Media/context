@@ -31,8 +31,8 @@ export const MAX_TRACE_ENTRIES = 64;
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 /** A tool's action, as the gateway names it (Tex's `gateway/agent/turnLog.js` `ACTION_NAME`). */
 export const ACTION_NAME = /^[a-z][a-z0-9_]{0,39}$/;
-/** The six tool names a call can be made as (Tex's `gateway/agent/turnLog.js` `SIX_NAMES`). */
-export const SIX_NAMES = new Set(["orient", "search", "fetch", "write", "manage", "send"]);
+/** The tool names a call can be made as (Tex's `gateway/agent/turnLog.js` `SIX_NAMES`), plus read-only execute. */
+export const SIX_NAMES = new Set(["orient", "search", "fetch", "execute", "write", "manage", "send"]);
 const PROVIDER = /^[a-z][a-z0-9_-]{0,31}$/;
 const MODEL = /^[\w@./:-]{1,128}$/;
 const MAX_MS = 15 * 60 * 1000;

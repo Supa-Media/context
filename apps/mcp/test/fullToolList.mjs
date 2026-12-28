@@ -25,4 +25,4 @@ export async function fullToolList(env, token, store = NO_SETTINGS) {
 }
 
 /** The six v2 names, sorted, as `tools/list` is expected to answer them. */
-export const V2_LIST_NAMES = ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"];
+export const V2_LIST_NAMES = ["execute", "fetch", "manage", "orient", "search", "send", "send_to_human", "write"];

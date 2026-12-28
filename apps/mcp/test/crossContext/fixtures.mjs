@@ -214,7 +214,7 @@ export async function createCrossContextHarness() {
 
   // One person, two memberships: owner of their own workspace, plain `member` of
   // somebody else's. The third context exists and is nothing to do with them.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_OWNER,
     workspaceId: "ws_own",
     role: "owner",
@@ -227,7 +227,7 @@ export async function createCrossContextHarness() {
     ],
   });
   // The same shape one rung up, for the write half.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_EDITOR,
     workspaceId: "ws_own",
     role: "owner",
@@ -238,7 +238,7 @@ export async function createCrossContextHarness() {
   });
   // A stranger to `user_cross` is not a stranger to everybody: this person is
   // an editor there, and a plain member of the context they connected from.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_GUEST,
     workspaceId: "ws_shared",
     role: "member",
@@ -247,7 +247,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross_guest",
     alsoMemberOf: [{ workspaceId: "ws_stranger", role: "editor" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_VISITOR,
     workspaceId: "ws_shared",
     role: "member",
@@ -256,7 +256,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross",
     alsoMemberOf: [{ workspaceId: "ws_own", role: "owner" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_READ_ONLY,
     workspaceId: "ws_own",
     role: "owner",
@@ -265,7 +265,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross",
     alsoMemberOf: [{ workspaceId: "ws_shared", role: "member" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_READ_ONLY_EDITOR,
     workspaceId: "ws_own",
     role: "owner",
@@ -276,7 +276,7 @@ export async function createCrossContextHarness() {
   });
   // The consoles that answer for the grants above, one per person and
   // workspace a held call is filed in.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: CONSOLE_TOKENS.get(TOKEN_OWNER),
     workspaceId: "ws_own",
     role: "owner",
@@ -288,7 +288,7 @@ export async function createCrossContextHarness() {
       { workspaceId: "ws_quiet", role: "member" },
     ],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: CONSOLE_TOKENS.get(TOKEN_EDITOR),
     workspaceId: "ws_own",
     role: "owner",
@@ -297,7 +297,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross_editor",
     alsoMemberOf: [{ workspaceId: "ws_shared", role: "editor" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: CONSOLE_TOKENS.get(TOKEN_GUEST),
     workspaceId: "ws_shared",
     role: "member",
@@ -306,7 +306,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross_guest",
     alsoMemberOf: [{ workspaceId: "ws_stranger", role: "editor" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: CONSOLE_TOKENS.get(TOKEN_OWNER_BOTH),
     workspaceId: "ws_own",
     role: "owner",
@@ -315,7 +315,7 @@ export async function createCrossContextHarness() {
     userId: "user_cross_owner_both",
     alsoMemberOf: [{ workspaceId: "ws_stranger", role: "owner" }],
   });
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_OWNER_BOTH,
     workspaceId: "ws_own",
     role: "owner",
@@ -330,7 +330,7 @@ export async function createCrossContextHarness() {
     workspaceId: `ws_extra_${n + 1}`,
     role: "member",
   }));
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"],
     accessToken: TOKEN_MANY,
     workspaceId: "ws_own",
     role: "owner",

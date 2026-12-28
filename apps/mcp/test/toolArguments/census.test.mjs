@@ -31,7 +31,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   // argument in this file would be answered by the routing refusal and the
   // schema would never be asked.
   controlPlane.addWorkspace(WORKSPACE_SHARED, "shared", s3Binding("args-shared", "CC"));
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: TOKEN_OWNER,
     workspaceId: WORKSPACE_MINE,
     role: "owner",
@@ -44,7 +44,7 @@ export async function runToolArgumentCensusChecks(check, harness) {
   // A `member` holds no write anywhere, and the unknown-tool path treats an
   // unrecognised name as writing, so a member would be refused for its scope
   // before the masking question could be asked at all.
-  await controlPlane.addGrant({
+  await controlPlane.addGrant({ flags: ["mcp.readonly-execute"], 
     accessToken: TOKEN_TEAM,
     workspaceId: WORKSPACE_MINE,
     role: "editor",
@@ -230,10 +230,13 @@ export async function runToolArgumentCensusChecks(check, harness) {
     SESSION.text,
     "export async function callToolForSession(params, store, session, options = {})"
   );
+  const routeCalls = SESSION.text.match(/routeToolCall\(/g) || [];
   check(
     "callToolForSession is the only way into routeToolCall",
-    (SESSION.text.match(/routeToolCall\(/g) || []).length === 2 &&
-      /measuredCall\(store, session, (params|call), \(routed\) => routeToolCall\(\1, store, session, routed, options\)\)/.test(wrapperBody)
+    routeCalls.length === 2 &&
+      (wrapperBody.match(/routeToolCall\(/g) || []).length === 1 &&
+      /const runRouted = \(routed\) => routeToolCall\(call, store, session, routed, options\);/.test(wrapperBody) &&
+      /options\.readOnlyInner \? await runRouted\(\{\}\) : await measuredCall\(store, session, call, runRouted\)/.test(wrapperBody)
   );
   /*
     Counted over every module that can reach the dispatcher — the one that
