@@ -71,3 +71,21 @@ test("patches cannot discard an unsupported block, nested configuration, or ambi
   assert.deepEqual(propertyEdit.apply(source, [["team", "new"]]), { text: "---\nteam: new\n---\n# Keep" });
   for (const value of [false, 42, {}, ["a", 3]]) assert.ok(propertyEdit.apply(source, [["team", value]]).error);
 });
+
+test("SDK edits preserve unrelated line endings and refuse unsafe list values or comments", () => {
+  const text = "---\r\nstatus: active\r\n---\r\nbody\nlast\r\n";
+  assert.deepEqual(propertyEdit.apply(text, [["status", "done"]]), { text: text.replace("active", "done") });
+  for (const line of ["[a, {name: Bo}]", "[a, [b, c]]", "active # keep", "\n  - A\n    - B", "\n  - A\n  - - B", "\n  - A # keep"]) {
+    assert.ok(propertyEdit.apply("---\nteam: " + line + "\n---", [["team", "public"]]).error, line);
+  }
+  for (const next of [["one", "{nested: key}"], ["a", "item: a"], [" A"], "x\u2028y", ["x\u2029y"], "  X\n", "\n", ["X\t"]]) {
+    assert.ok(propertyEdit.apply(text, [["status", next]]).error, String(next));
+  }
+});
+
+test("SDK edits cannot change encryption, system identifiers or automatic dates", async () => {
+  const { MARKER_KEY, KEY_MARKER_KEY } = await import("../apps/mcp/src/encryption/primitives.js");
+  for (const key of [MARKER_KEY, KEY_MARKER_KEY, "Id", "pos", "modified", "created_at", "date_modified", "updated"]) {
+    assert.ok(propertyEdit.apply("# Plaintext", [[key, "v1"]]).error, key);
+  }
+});

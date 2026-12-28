@@ -23,8 +23,7 @@ export type ChartInput = { position?: string; offset?: number; seats?: boolean }
 export const organizationChart: Paired<"chart", ChartInput>;
 
 export type PropertyChanges = readonly (readonly [string, string | readonly string[] | null])[];
-export function isWritableProperty(key: string): boolean;
-export function whyNotWritable(key: string): string;
+export { isWritableProperty, whyNotWritable } from "./writable.js";
 export function noteProperties(text: string): Record<string, string | string[]>;
 export function patchProperties(text: string, changes: PropertyChanges): { text: string } | { error: string };
 export const propertyEdit: {

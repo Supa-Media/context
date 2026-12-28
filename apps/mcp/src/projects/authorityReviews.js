@@ -47,6 +47,12 @@ export async function decisionId(proposal) {
   return "d-" + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// An owner can connect a client with team scope only. Such a client
+// must pass the same live policy and lifecycle checks as any team reader.
+export function fullChartOwner({ session, reader, principal }) {
+  return session.role === "owner" && principal.human && session.scope === "private" && reader.scope === "private";
+}
+
 // Review discovery uses the same lifecycle and policy visibility as opening
 // a gate. Never expose a hidden project's name to another team member.
 export async function chartView(ctx, chart, present, candidates = null) {
@@ -59,7 +65,11 @@ export async function chartView(ctx, chart, present, candidates = null) {
     (p) => p.kind === (principal.human ? "human" : "bot") && principal.actors.includes(p.actor),
   );
   const myPositions = mine.map((p) => p.id);
-  const admin = session.role === "owner" && principal.human;
+  const admin = fullChartOwner(ctx);
+  // The position notes already carry only areas visible to this reader.
+  // Even a grant's key can otherwise name an area the reader cannot see.
+  const areas = new Set((data?.positions ?? []).flatMap(p => p.areas ?? []));
+  const authorizedHumans = Object.fromEntries(Object.entries(data?.authorizedHumans ?? {}).filter(([area]) => areas.has(area)));
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
   // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
   const sheets = flagOn(session, REVIEW_SHEET_ONCE_FLAG) ? new Map() : null;
@@ -68,6 +78,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
       reviews = [];
     try {
       const { project, step, area, decision } = rule;
+      if (!admin && !areas.has(area)) return { rules, reviews };
       await requireDecisionAccess({ store, session, project, sheets, markdownReads: ctx.markdownReads === true });
       const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
       if (principal.observer) {
@@ -109,7 +120,7 @@ export async function chartView(ctx, chart, present, candidates = null) {
   const rules = shown.flatMap((each) => each.rules);
   const reviews = shown.flatMap((each) => each.reviews);
   return {
-    chart: data ? (admin ? data : { ...data, rules }) : null,
+    chart: data ? (admin ? data : { ...data, rules, authorizedHumans }) : null,
     version: chart?.version ?? 0,
     myPositions,
     reviews,

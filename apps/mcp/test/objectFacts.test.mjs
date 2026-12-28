@@ -489,3 +489,22 @@ test("a list edit and a Markdown save commit the same rebuildable properties, or
   objects.delete(key);
   assert.equal(raw(), undefined);
 });
+
+test("an interrupted relative-link repair stays stale even if the note moves back", { skip }, async () => {
+  const sql = durableSql();
+  const rows = workspaceRows(sql);
+  const objects = texObjects(sql);
+  const facts = workspaceFacts(sql, objects, { followsMoves: true });
+  const path = ROWS[0].path;
+  rows.put([ROWS[0]]);
+  await objects.put("notes/" + ID(1) + ".md", TEXTS[1]);
+  const first = facts.neighborRows({ path });
+  assert.ok(first.rows.links.length);
+  const moved = "elsewhere/plan.md";
+  rows.put([{ ...ROWS[0], path: moved, at: 20 }]);
+  sql.exec("CREATE TRIGGER interrupt BEFORE INSERT ON ws_links BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
+  assert.throws(() => facts.props({ paths: [moved] }, () => true), /interrupted/);
+  sql.exec("DROP TRIGGER interrupt");
+  rows.put([{ ...ROWS[0], at: 30 }]);
+  assert.deepEqual(facts.neighborRows({ path }), first);
+});

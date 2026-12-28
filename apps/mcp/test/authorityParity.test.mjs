@@ -31,7 +31,7 @@ const chart = {
 const lifecycle = "projects/orbit/lifecycle.csv";
 const policy = "organization/policies/product/launch.md";
 
-function fixture() {
+function fixture(privateArea = false) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...bindings) {
@@ -129,7 +129,7 @@ Other text.`,
           return { etag };
         },
       },
-      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: [] } },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: privateArea ? [{ path: "areas/product/about.md", visibility: "private" }] : [] } },
     );
   }
   const owner = sessionFor("u", "context_console");
@@ -387,4 +387,27 @@ test("owner connectors publish and rule directly while bot grants cannot inherit
   assert.equal(approved.delivery, "held");
   assert.match(sheet(), /Finance,launch,launch,/);
   assert.equal((await chatgptCall(decision, storeFor(owner), owner)).isError, true);
+});
+
+test("a limited owner and a member see only visible rules, area grants and seat holds", { skip: !DatabaseSync }, async () => {
+  const { consoleCall, mcpCall, hidePolicyFor, sessionFor, viewer, env } = fixture(true);
+  const { organizationChart } = await import("../../../packages/sdk/index.js");
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  env.CONTEXT_ORG_CORE = "on";
+  env.CONTEXT_ORG_CORE_HOLD = "not-visible";
+  const limited = sessionFor("u", "connector", "owner", ["context:read", "context:write"]);
+  for (const reader of [limited, viewer]) {
+    hidePolicyFor(reader.actorUserId);
+    const view = mcpAnswer(await mcpCall(organizationChart.request({ seats: true }), reader));
+    assert.deepEqual(view.chart.rules, []);
+    assert.deepEqual(view.chart.authorizedHumans, {});
+    assert.deepEqual(view.held, []);
+    if (reader === limited) {
+      const publish = { action: "configure", expectedVersion: 1, chart: { ...chart, rules: [], authorizedHumans: {} } };
+      assert.equal((await mcpCall(publish, reader)).isError, true);
+    } else {
+      assert.deepEqual(await consoleAnswer(await consoleCall({ action: "chart", seats: true }, reader)), view);
+    }
+  }
+  assert.equal(mcpAnswer(await mcpCall({ action: "chart" })).chart.rules.length, 1);
 });

@@ -3,8 +3,8 @@
  * frontmatter line with `setNoteProperty`, write it back against the version
  * read. The write merges into anybody editing the note at the same moment
  * (see `writeNote` and docs/decisions/collaboration.md), and a note that moved
- * on between the read and the write is read again once, since a property set
- * is the same change on either version.
+ * on between the read and the write is read again once, only if the same cell
+ * has not changed to a competing value.
  *
  * Every refusal comes back as a sentence for the menu, never as a throw.
  *
@@ -23,7 +23,7 @@
  * surface nobody taught is a key written without one.
  */
 
-import { propertyEdit } from "@context/sdk";
+import { noteProperties, propertyEdit } from "@context/sdk";
 import { toFileError } from "../browser/errors";
 import { isWritableProperty, whyNotWritable } from "./writable";
 
@@ -62,7 +62,20 @@ export async function writeNoteProperties(
 ): Promise<string | null> {
   const refused = changes.find(([key]) => !isWritableProperty(key));
   if (refused !== undefined) return whyNotWritable(refused[0]);
-  return rewriteNote(io, path, (text) => propertyEdit.apply(text, changes), options);
+  let original: ReturnType<typeof noteProperties> | undefined;
+  return rewriteNote(io, path, (text) => {
+    const current = noteProperties(text);
+    if (original) {
+      for (const [key, desired] of changes) {
+        const now = JSON.stringify(current[key] ?? null);
+        if (now !== JSON.stringify(original[key] ?? null) && now !== JSON.stringify(desired)) {
+          return { error: "the property changed while you were editing. Check its value and try again" };
+        }
+      }
+    }
+    original = current;
+    return propertyEdit.apply(text, changes);
+  }, options);
 }
 
 /**

@@ -1,1 +1,1 @@
-export { isWritableProperty, whyNotWritable } from "@context/sdk";
+export { isWritableProperty, whyNotWritable } from "@context/sdk/writable.js";

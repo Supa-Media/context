@@ -37,6 +37,7 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
     for (const item of value) {
       if (typeof item !== "string" || item.trim() === "") return { error: "a list holds words" };
       const trimmed = item.trim();
+      if (simple && !plainItem(item)) return { error: "use plain list items without surrounding whitespace" };
       if (/[,[\]"'\p{Cc}]/u.test(trimmed) || /\s#|^#/.test(trimmed)) {
         return { error: `"${trimmed}" cannot hold a comma, a bracket, a quote or " #"` };
       }
@@ -46,6 +47,7 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   } else if (value !== null) {
     if (typeof value !== "string") return { error: "a property takes text" };
     const trimmed = value.trim();
+    if (simple && (trimmed !== value || /[\u2028\u2029]/.test(value))) return { error: "use one line without surrounding whitespace" };
     if (trimmed === "") return { error: "a property needs a value; clear it instead" };
     // Any control character, line breaks included: a value is one line.
     if (/\p{Cc}/u.test(trimmed)) return { error: "a property is one line of text" };
@@ -58,31 +60,33 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   const bom = text.startsWith("\uFEFF") ? "\uFEFF" : "";
   const source = text.slice(bom.length);
   const eol = source.includes("\r\n") ? "\r\n" : "\n";
-  const lines = source.split(/\r?\n/);
+  // Keep each original terminator, including mixed endings in the body.
+  const lines = source.split("\n");
   const line = written === null ? null : `${key}: ${written}`;
 
-  let next;
+  let result;
   if (!/^---\s*$/.test(lines[0] ?? "") || lines.length < 2) {
     if (line === null) return { text };
-    next = ["---", line, "---", ...(source === "" ? [""] : ["", ...lines])];
+    result = bom + ["---", line, "---", ""].join(eol) + (source ? eol + source : "");
   } else {
     const close = lines.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
     if (close === -1) return { error: "this note's frontmatter is never closed" };
     const at = lastKeyLine(lines, close, key);
     if (simple && at > 0 && (lastKeyLine(lines, at, key) !== -1 || !simpleValue(lines, at, close))) {
-      return { error: "this property is repeated or has a complex value. Edit it in the note" };
+      return { error: "this property is repeated, commented or complex. Edit it in the note" };
     }
     if (at === -1) {
       if (line === null) return { text };
-      next = [...lines.slice(0, close), line, ...lines.slice(close)];
+      lines.splice(close, 0, line + (lines[0].endsWith("\r") ? "\r" : ""));
     } else {
       let end = at + 1;
       while (end < close && (/^\s/.test(lines[end]) || /^-\s/.test(lines[end])) && lines[end].trim() !== "") end++;
-      next = [...lines.slice(0, at), ...(line === null ? [] : [line]), ...lines.slice(end)];
+      const cr = lines[at].endsWith("\r") ? "\r" : "";
+      lines.splice(at, end - at, ...(line === null ? [] : [line + cr]));
     }
+    result = bom + lines.join("\n");
   }
 
-  const result = bom + next.join(eol);
   const back = noteProperties(result)[key];
   const same = Array.isArray(value)
     ? Array.isArray(back) && back.length === value.length && back.every((item, i) => item === value[i].trim())
@@ -97,15 +101,28 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
 
 // An SDK cell only represents text or a flat list. The low-level editor still
 // supports replacing a whole block. A cell must never remove one by accident.
+function plainItem(item) {
+  return item !== "" && item === item.trim() && !/[\u2028\u2029]/.test(item) && !/^[|>&*!#]|^[-?](?:\s|$)|:\s|:$|\s#|[{}[\]]/.test(item);
+}
+
 function simpleValue(lines, at, close) {
   const value = lines[at].slice(lines[at].indexOf(":") + 1).trim();
-  if (/^[{|>&*!]|^\[\s*[{[]/.test(value)) return false;
+  if (/^[{|>&*!#]|\s#/.test(value)) return false;
+  if (value.startsWith("[")) {
+    if (!value.endsWith("]")) return false;
+    const inside = value.slice(1, -1).trim();
+    if (inside && !inside.split(",").every(item => plainItem(item.trim()))) return false;
+  }
   let gap = false;
+  let indent;
   for (let i = at + 1; i < close; i++) {
     const line = lines[i];
     if (!line.trim() || line.startsWith("#")) { gap = true; continue; }
-    if (!/^(\s|-\s)/.test(line)) break;
-    if (gap || value !== "" || !/^\s*-\s+\S/.test(line) || /:\s|:$|[{}[\]]/.test(line)) return false;
+    if (!/^(\s|-(?:\s|$))/.test(line)) break;
+    const item = /^( *)- +(.+)$/.exec(line.replace(/\r$/, ""));
+    if (gap || value !== "" || !item || !plainItem(item[2])) return false;
+    indent ??= item[1];
+    if (item[1] !== indent) return false;
   }
   return true;
 }

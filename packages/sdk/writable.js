@@ -26,7 +26,14 @@
  * takes) both ask it, so a surface cannot offer what the write would refuse.
  */
 
-const NOT_A_PROPERTY = new Set(["visibility"]);
+// System identifiers and timestamps can be restored by a save. A cell
+// cannot promise to change them. An encryption marker on a plaintext note
+// would make it unreadable without ever encrypting any bytes.
+const MANAGED = new Set([
+  "context_encryption", "context_encryption_key", "id", "pos",
+  "date created", "created", "date_created", "created_at",
+  "date modified", "modified", "updated", "date_modified", "updated_at",
+]);
 
 /** Keys that publish on a website page, wherever its folder is. */
 const PUBLISHES = new Set(["folder"]);
@@ -34,11 +41,12 @@ const PUBLISHES = new Set(["folder"]);
 /** Whether a list or folder page may write `key`, on any note. */
 export function isWritableProperty(key) {
   const folded = key.trim().toLowerCase();
-  return !NOT_A_PROPERTY.has(folded) && !PUBLISHES.has(folded);
+  return folded !== "visibility" && !MANAGED.has(folded) && !PUBLISHES.has(folded);
 }
 
 /** Why `isWritableProperty` said no, as a sentence for a menu. */
 export function whyNotWritable(key) {
+  if (MANAGED.has(key.trim().toLowerCase())) return "Context manages this property. It cannot be changed from a cell.";
   return PUBLISHES.has(key.trim().toLowerCase())
     ? "On a website page, folder publishes that folder on your site. Set it in the note itself."
     : "Who can see a note is set with Share, not as a property.";

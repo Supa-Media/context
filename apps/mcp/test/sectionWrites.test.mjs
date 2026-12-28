@@ -178,14 +178,14 @@ test("a part write to a note the caller cannot see is refused as a whole write w
 
 test("structured front matter edits preserve the body, refuse stale versions, and apply all or none", async () => {
   const path = "projects/plan.md";
-  const store = await storeWith({ [path]: "---\nowner: Mia\n---\n" + NOTE, "private/plan.md": NOTE });
+  const store = await storeWith({ [path]: "---\nkind: drawing\nowner: Mia\n---\n" + NOTE, "private/plan.md": NOTE });
   const version = etagOf(await callTool("read_note", { path }, store, "team"));
   const save = (properties, extra = {}) => callTool("write_note", { path, expected_etag: version, properties, ...extra }, store, "team");
   const update = [{ key: "status", value: "active" }];
   for (const extra of [{ content: "" }, { section: "Goals" }, { path: "private/plan.md" }, { share: "anyone" }, { expected_etag: "" }]) {
     assert.equal((await save(update, extra)).isError, true);
   }
-  for (const key of ["Visibility", "FOLDER", "bad key"]) {
+  for (const key of ["Visibility", "FOLDER", "bad key", "context_encryption", "context_encryption_key", "id", "pos", "modified"]) {
     assert.equal((await save([...update, { key, value: "new" }])).isError, true);
   }
   const result = await save(update);

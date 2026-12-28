@@ -16,7 +16,7 @@ const draft = propertyEdit.apply(markdown, changes) // check for .error before s
 const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
 ```
 
-The two forms are alternatives. The console supplies its existing conditional save and conflict handling. MCP clients can submit the following to the existing `write` tool after reading the note.
+The two forms are alternatives. The console supplies its existing conditional save and conflict handling. MCP clients can submit the following to the existing `write` tool after reading the full note.
 
 ```json
 {
@@ -27,7 +27,7 @@ The two forms are alternatives. The console supplies its existing conditional sa
 }
 ```
 
-Patch 1–32 top-level properties in one request. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. Complex values, encrypted notes and patches mixed with other edits are refused. Existing whole-note writes still work.
+Patch 1–32 top-level properties in one request. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, encrypted notes and patches mixed with other edits are refused. Existing whole-note writes still work.
 
 Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. This does not add a general filtering engine or inherited folder schemas.
 

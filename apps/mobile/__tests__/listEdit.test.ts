@@ -320,6 +320,25 @@ describe("the read, the change and the write", () => {
     expect(twice.written).toHaveLength(0);
   });
 
+  test("retry merges unrelated changes but never overwrites a competing status", async () => {
+    for (const status of ["cancelled", "planned"]) {
+      const { store, written } = io({ "x.md": note }, ["CONFLICT"]);
+      let first = true;
+      store.read = async () => {
+        if (first) { first = false; return note; }
+        return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "e2" };
+      };
+      const error = await writeNoteProperty(store, "x.md", "status", "active");
+      if (status === "planned") {
+        expect(error).toBeNull();
+        expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "e2"]]);
+      } else {
+        expect(error).toMatch(/changed/);
+        expect(written).toEqual([]);
+      }
+    }
+  });
+
   test("an encrypted or read-only note is never written", async () => {
     const locked = io({ "x.md": { ...note, encrypted: true }, "y.md": { ...note, readOnly: true } });
     expect(await writeNoteProperty(locked.store, "x.md", "status", "active")).toMatch(/encrypted/);

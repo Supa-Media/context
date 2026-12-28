@@ -1,7 +1,7 @@
 import { effectivePolicy } from "./decisionDelegation.js";
 import { organizationFiles } from "./organizationFiles.js";
 import { grantsForFiles } from "./authorityBinding.js";
-import { chartView, decisionId, reviewCandidates } from "./authorityReviews.js";
+import { chartView, decisionId, fullChartOwner, reviewCandidates } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -242,7 +242,20 @@ export async function authorityAction({ store, session, args, markdownReads = fa
   // Independent reads: started together, so a slow workspace pays for the slower one, not both in turn.
   const [files, published] = await Promise.all([organizationFiles(ctx), readRecord(client, "chart")]);
   let stored = published;
-  if (action === "configure") stored = await publishChart({ ...ctx, previous: stored, files });
+  if (action === "configure") {
+    // A limited owner must never replace grants from a partial view. A
+    // delegated assistant has its own exact grant comparison in publishChart.
+    if (stored && principal.human && !fullChartOwner(ctx)) {
+      ensure(session.role === "owner");
+      const previous = await grantsForFiles(stored, files);
+      const { chart: visible } = await chartView(ctx, previous.chart, present);
+      const grants = stored.record;
+      ensure(!previous.authorityStale && visible.rules.length === grants.rules.length &&
+        visible.links.length === grants.links.length &&
+        Object.entries(grants.authorizedHumans).every(([area, ids]) => visible.authorizedHumans[area]?.length === ids.length));
+    }
+    stored = await publishChart({ ...ctx, previous: stored, files });
+  }
   const { chart, authorityStale } = await grantsForFiles(stored, files);
   // The organization simulator reads the same chart and files and changes nothing (`orgSim/action.js`).
   if (action === "simulate") return simulateOrganization(ctx, { chart, files });
@@ -270,7 +283,7 @@ export async function authorityAction({ store, session, args, markdownReads = fa
     if (action === "chart" && args.seats === true && !principal.observer) {
       // The seat settings panel (Supa HQ): the positions held on today's route, which it shows but never edits, and
       // where each bot position's card is, so it can pause a bot or change how it runs.
-      view.held = orgRouting(store?.env, session.workspaceSlug)?.hold ?? [];
+      view.held = (orgRouting(store?.env, session.workspaceSlug)?.hold ?? []).filter(id => seatOf(files, id));
       view.cards = await positionCards({ store, session, positions: files.positions });
     }
     return { ...view, canCreate: files.canCreate, issues: files.issues, ...(files.linkIssues ? { linkIssues: files.linkIssues } : {}), authorityStale };

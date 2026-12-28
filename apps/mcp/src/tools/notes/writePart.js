@@ -1,3 +1,4 @@
+import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
 import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
@@ -70,7 +71,7 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   const opened = read.opened;
   if (!opened || typeof opened.text !== "string") return toolError("this note cannot be changed in parts: write it whole.");
   if (opened.encrypted) return toolError("an encrypted note is changed whole: read it and write the whole note.");
-  if (/^kind: drawing$/m.test(read.content?.[0]?.text ?? "")) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
+  if (isDrawingPath(args.path)) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
   const current = /^etag: (\S+)$/m.exec(read.content?.[0]?.text ?? "")?.[1];
   const before = opened.text;
   if (args.properties !== undefined && (!current || args.expected_etag !== bareVersion(current))) {
