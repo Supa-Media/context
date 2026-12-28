@@ -44,13 +44,18 @@ when its inner read was already running. A storage read already running finishes
 Successful inner results obtained before a later error or timeout are included in the error text (bounded to 16 KB),
 so stored read effects match data the caller received.
 
-**Row accounting (R1).** One `execute` can make at most 32 inner calls from the allow-list: `search` (up to 1,400
-rows per call), `fetch`/`read_note` (one note each), `read_notes` (up to 100 notes per call) and `orient`; the
-workspace's heavy-read gate still caps concurrent `search`/`fetch`/`orient`/`read_notes` at 8 per isolate. Worst-case
-rows in one request are therefore above 5,000, and the reason is deliberate: these are the same lookups the bot
-already made in separate model calls (28.1 read-only calls per run on Closer), batched behind one 1 s wall and 16 KB
-output cap with no new query or index. The 7-day read measures whether total read-only calls per run fall; a miss
-rolls the flag back rather than widening the caps.
+**Row accounting (R1).** One `execute` can make at most 32 inner calls from the allow-list. Plain `search` reads up
+to 1,400 rows per call, `read_notes` up to 100 notes per call, `fetch`/`read_note` one note each, and `orient` its
+usual bounded sections; the same allow-listed tools also carry their existing variants (`search` with `grep` up to
+250 notes or with a dated range fanning out per day, `fetch`/`list_notes` listing the tree, `read_sheet` rows and
+connected-app reads), each bounded by its own tool limits. The workspace's heavy-read gate still caps concurrent
+`search`/`fetch`/`orient`/`read_notes` at 8 per isolate. Worst-case rows in one request are therefore above 5,000,
+and in its widest `list_notes`/dated-search variants can exceed that by much more; the reason is deliberate: these
+are the same lookups the bot already made in separate model calls (28.1 read-only calls per run on Closer), batched
+behind one 1 s wall and 16 KB output cap with no new query or index. The 7-day read measures whether total read-only
+calls per run fall; a miss rolls the flag back rather than widening the caps. Inner searches on a workspace without a
+search index schedule no index maintenance (defer is a no-op for inner reads), and cross-workspace sibling stores
+opened during an inner search carry the same read-only view, so no timing row, index write or read marker lands.
 
 ## Authority stays where it was
 

@@ -284,6 +284,8 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
+  // On by default and guarded, so it can be turned off if needed (SUPA-486).
+  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
 });
 
 /**

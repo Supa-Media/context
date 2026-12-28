@@ -176,15 +176,22 @@ export function batchedReadsView(view) {
   return oriented;
 }
 
-/** A per-inner-call read view: no deferred work, no search marks, no stored reads, and own search state. */
+/**
+ * A per-inner-call read view: deferred work is a no-op (maintenance sees a deferring host and never runs inline),
+ * search marks and stored writes are hidden, search state is its own, and every sibling context opened during the
+ * call gets the same read-only view.
+ */
 function readOnlyInnerView(store) {
   if (!store || typeof store !== "object") return store;
   const view = Object.create(store);
-  for (const name of ["defer", "reportSearchTiming", "reportSearchOpen", "put", "delete", "deleteMany", "syncRoutineAlarms"]) {
-    Object.defineProperty(view, name, { value: undefined, enumerable: false, configurable: true });
-  }
-  Object.defineProperty(view, "lastSearch", { value: null, writable: true, enumerable: false, configurable: true });
-  Object.defineProperty(view, "searchRowPending", { value: false, writable: true, enumerable: false, configurable: true });
+  const own = (name, value) => Object.defineProperty(view, name, { value, writable: true, enumerable: false, configurable: true });
+  own("defer", () => {});
+  for (const name of ["reportSearchTiming", "reportSearchOpen", "reportSearchIndexProgress", "reportFormSubmission", "put", "delete", "deleteMany", "syncRoutineAlarms"]) own(name, undefined);
+  own("lastSearch", null);
+  own("searchRowPending", false);
+  const wrap = (opened) => (opened && typeof opened === "object" && opened.store ? { ...opened, store: readOnlyInnerView(opened.store) } : opened);
+  if (typeof store.openContext === "function") own("openContext", async (...args) => wrap(await store.openContext(...args)));
+  if (typeof store.openPinnedContext === "function") own("openPinnedContext", async (...args) => wrap(await store.openPinnedContext(...args)));
   return view;
 }
 

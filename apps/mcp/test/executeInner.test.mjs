@@ -15,6 +15,7 @@ const NOTES = {
 function storeWithSpies({ delayPath = null, delayMs = 0 } = {}) {
   const files = new Map(Object.entries(NOTES));
   const calls = [];
+  const usage = [];
   const spy = (name) => (...args) => { calls.push([name, ...args]); };
   const base = {
     async list({ prefix } = {}) {
@@ -33,24 +34,26 @@ function storeWithSpies({ delayPath = null, delayMs = 0 } = {}) {
     put: async (...args) => { calls.push(["put", ...args]); return { etag: "new" }; },
     delete: async (...args) => { calls.push(["delete", ...args]); return {}; },
     countPersonUse: spy("countPersonUse"),
+    reportUsage: (payload) => { usage.push(payload); },
   };
-  return { store: withPrivacyAuthority(withServedTree(base), { rules: RULES }), calls };
+  return { store: withPrivacyAuthority(withServedTree(base), { rules: RULES }), calls, usage };
 }
 
 const session = () => ({ scope: "private", workspaceId: "ws-own", actorClientId: "some-client", flags: ["mcp.readonly-execute"] });
 
 test("execute inner reads record no open, receipt, search timing, deferred work or stored write", async () => {
-  const { store, calls } = storeWithSpies();
+  const { store, calls, usage } = storeWithSpies();
   const result = await callToolForSession({
     name: "execute",
     arguments: { code: 'const note = await tools.read_note({ path: "projects/plan.md" }); const hits = await tools.search({ query: "zanzibar" }); return [note.length > 0, hits.length > 0];' },
   }, store, session());
   assert.equal(result.isError, undefined, result.content?.[0]?.text);
   assert.deepEqual(calls, [], "no stored read marker, deferred work or open/receipt was recorded");
+  assert.equal(usage.some((payload) => /mcp\.calls|tokens/.test(JSON.stringify(payload))), false, "no inner boundary usage report");
 });
 
 test("a timed-out execute inner read records no stored marker after the timeout returns", async () => {
-  const { store, calls } = storeWithSpies({ delayPath: "projects/plan.md", delayMs: 60 });
+  const { store, calls, usage } = storeWithSpies({ delayPath: "projects/plan.md", delayMs: 60 });
   const result = await toolExecute(null, { code: 'return await tools.read_note({ path: "projects/plan.md" });' }, {
     limits: { timeoutMs: 15 },
     innerCall: (name, args, options) => callToolForSession({ name, arguments: args }, store, session(), { ...options, readOnlyInner: true }),
@@ -59,4 +62,22 @@ test("a timed-out execute inner read records no stored marker after the timeout 
   assert.match(result.content[0].text, /timed out/);
   await new Promise((resolve) => setTimeout(resolve, 90));
   assert.deepEqual(calls, [], "the in-flight inner read leaves no stored marker when it finishes after the timeout");
+  assert.equal(usage.length, 0);
+});
+
+test("an inner search across workspaces writes nothing in sibling stores and uses no-op defer", async () => {
+  const own = storeWithSpies();
+  const sibling = storeWithSpies();
+  own.store.contexts = [{ name: "@own", current: true, role: "owner" }, { name: "@other", role: "member" }];
+  own.store.openContext = async (name) => name === "@other"
+    ? { session: { scope: "team", workspaceId: "ws-other", workspaceSlug: "other" }, store: sibling.store }
+    : { session: { scope: "private", workspaceId: "ws-own", workspaceSlug: "own" }, store: own.store };
+  const result = await callToolForSession({
+    name: "execute",
+    arguments: { code: 'const hits = await tools.search({ query: "zanzibar" }); return hits.length > 0;' },
+  }, own.store, { ...session(), workspaceSlug: "own" });
+  assert.equal(result.isError, undefined, result.content?.[0]?.text);
+  assert.deepEqual(own.calls, []);
+  assert.deepEqual(sibling.calls, [], "no timing row, deferred work, read marker or stored write in the sibling workspace");
+  assert.equal(sibling.usage.length, 0);
 });

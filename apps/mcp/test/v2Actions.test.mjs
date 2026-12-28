@@ -667,6 +667,11 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
     });
     assert.equal(texts.isError, true);
     assert.match(textOf(texts), /read-only calls without stored read markers: search_texts/);
+    const readTexts = await tool(TOKEN_MCP, "execute", {
+      code: 'return await tools.fetch({ id: "texts:abc" });',
+    });
+    assert.equal(readTexts.isError, true);
+    assert.match(textOf(readTexts), /read-only calls without stored read markers: read_texts/);
   });
 
   test("with the execute flag off, tools/list omits execute and a call is refused", async () => {

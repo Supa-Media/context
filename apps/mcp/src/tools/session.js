@@ -461,7 +461,9 @@ export async function callToolForSession(params, store, session, options = {}) {
   // and, on a read, which notes beside it are named alike (`notes/namedAlike.js`).
   const groupClient = groupTurn(session, sandbox);
   if (groupClient) options = { ...options, markPrivate: true, namedAlike: true };
-  const result = await measuredCall(store, session, call, (routed) => routeToolCall(call, store, session, routed, options));
+  const runRouted = (routed) => routeToolCall(call, store, session, routed, options);
+  // An execute inner read reports no usage/token work of its own: the outer execute call is the measured call.
+  const result = options.readOnlyInner ? await runRouted({}) : await measuredCall(store, session, call, runRouted);
   // A real read in a Lab test chat, with what its turns wrote put in (`labSandbox/sandboxTools.js`).
   if (sandbox !== null && typeof sandbox.call === "function") {
     const read = await afterRead(canonicalToolName(call?.name), call?.arguments, result, sandbox);
