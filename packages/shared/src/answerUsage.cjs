@@ -1,7 +1,7 @@
 /**
  * The tokens a provider's streamed answer used, read as it passes through (SUPA-367). The answer is handed on byte for
  * byte; `done(model, usage)` is called once, before the answer closes, or when its reader leaves early with what had
- * been said by then. It never holds an answer: only the lines that carry a count are read, and nothing is kept of them.
+ * been said by then. It never holds an answer: Messages mode also checks each event for a terminal stop.
  * The gateway reads the bots' own computers' answers with it (`http/loginOut.js`), and the bot runner its boxes' (`answerCount.js`).
  */
 
@@ -38,20 +38,52 @@ function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
   return { fresh: Math.max(0, input - inputCached), cacheWrite, cacheRead: cacheRead + inputCached, output };
 }
 
-/** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, where the answer says them. */
-function countedBody(body, done) {
+/** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, plus incomplete on interrupted Messages streams. The caller owns the write deadline. */
+function countedBody(body, done, { requireStop = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
   let line = "";
-  let told = false;
-  const tell = async () => {
-    if (told) return;
-    told = true;
-    await done(seen.model, seen.usage, seen.more);
+  let stopped = false;
+  let report;
+  const tell = (complete = false) => {
+    if (report) return report;
+    if (requireStop && (!complete || !stopped)) seen.more.incomplete = true;
+    report = Promise.resolve().then(() => done(seen.model, seen.usage, seen.more));
+    return report;
   };
+  let data = "";
+  let cr = false;
+  // A blank line dispatches one SSE event. CR, LF and CRLF are all valid.
+  function messages(text) {
+    if (stopped) return;
+    if (cr && text.startsWith("\n")) text = text.slice(1);
+    if (!text) return;
+    cr = text.endsWith("\r");
+    const lines = (line + text).split(/\r\n|\r|\n/);
+    line = lines.pop();
+    if (line.length > MAX_LINE) throw new Error("Messages line too long");
+    for (const field of lines) {
+      if (field === "") {
+        const payload = data;
+        data = "";
+        if (!payload) continue;
+        let event;
+        try { event = JSON.parse(payload); } catch { continue; }
+        take(seen, payload);
+        if (event?.type === "message_stop") {
+          stopped = true;
+          return;
+        }
+      } else if (field.startsWith("data:")) {
+        data += field.slice(5).replace(/^ /, "") + "\n";
+        if (data.length > MAX_LINE) throw new Error("Messages event too long");
+      }
+    }
+  }
   const read = (text) => {
-    const lines = `${line}${text}`.split("\n");
+    if (requireStop) return messages(text);
+    const lines = (line + text).split("\n");
     line = lines.pop();
     if (line.length > MAX_LINE) line = "";
     for (const each of lines) if (each.includes('"usage"')) take(seen, each.replace(/^data:\s*/, ""));
@@ -66,11 +98,23 @@ function countedBody(body, done) {
         throw error;
       }
       if (part.done) {
-        read(`${decoder.decode()}\n`);
-        await tell();
+        read(requireStop ? decoder.decode() : decoder.decode() + "\n");
+        await tell(true);
         return controller.close();
       }
-      read(decoder.decode(part.value, { stream: true }));
+      try {
+        read(decoder.decode(part.value, { stream: true }));
+      } catch (error) {
+        await Promise.allSettled([reader.cancel(error), tell()]);
+        throw error;
+      }
+      // An SSE client may disconnect as soon as the stop event arrives.
+      if (requireStop && stopped) {
+        try { await tell(true); } catch (error) {
+          void reader.cancel(error).catch(() => {});
+          throw error;
+        }
+      }
       controller.enqueue(part.value);
     },
     async cancel(reason) {
