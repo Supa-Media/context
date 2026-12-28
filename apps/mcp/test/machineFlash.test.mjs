@@ -12,12 +12,7 @@ async function flash(model = "deepseek-flash", options = {}) {
 test("a computer Flash card cannot fall back to an environment subscription", async () => {
   const w = await flash();
   await w.approve();
-  const assign = await w.start();
-  assert.equal(assign?.logins?.claude, "key");
-  assert.ok(assign.logins.hosts.includes("api.example.org"));
-  const r = await w.out(assign);
-  assert.equal(r.tries.length, 0);
-  assert.equal(r.code, "no_login");
+  assert.equal(await w.start(), null);
 });
 
 test("legacy direct billing cannot be forwarded", async () => {
@@ -45,7 +40,9 @@ const settings = { harness: "claude-code", coordinator: "on", model, model_small
 
 async function machine() {
   const notes = { [CARD]: onComputer(settings), "bots/nora/environments/web.md": "---\nnetwork: full\n---\n" };
-  return setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, runSettings: true } });
+  const s = await setup({ notes, mac: { bots: "mine", dedicated: true }, facts: { ...NODE_FACTS, loginForwarder: true, runSettings: true } });
+  s.deps.listVault = async () => [{ id: "test", meta: { createdBy: bot().actorUserId, runner: { bot: "ledger", billing } } }];
+  return s;
 }
 
 for (const kind of ["turn", "helper"]) test("approved OpenRouter computer " + kind + " uses the forwarder", async () => {
@@ -78,6 +75,22 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.deepEqual(view.hosts, ["openrouter.ai"]);
   await w.approve();
   const assign = await w.start();
+  const send = w.out.bind(w);
+  w.out = async (a, opts, { site, deps = {} }) => {
+    const spent = [];
+    const adapter = deps.spendOf?.();
+    const flashSpendOf = (_env, _workspace, _run, { runId, nonce }) => ({
+      begin: async () => !(await adapter?.over()) && !(await adapter?.totalSpent()),
+      settle: async (usd, tokens) => {
+        const args = ["deepseek-flash", tokens, runId + ":" + nonce, true, usd];
+        if (adapter) return adapter.add(...args);
+        spent.push(args);
+      },
+      ambiguous: async () => {},
+      cancel: async () => {},
+    });
+    return { ...await send(a, opts, { site, deps: { flashSpendOf, ...deps } }), spent };
+  };
   const body = JSON.stringify({ model: "other", max_tokens: 32, messages: [{ role: "user", content: "Say hello" }], provider: { only: ["other"] }, stream: true });
   const reply = { model, provider: "Pareto Inference", usage: { input_tokens: 20, cache_read_input_tokens: 17, output_tokens: 4, cost: 0.000013 } };
   const site = () => new Response('data: ' + JSON.stringify({ message: reply }) + '\n\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } });
@@ -154,6 +167,41 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const over = await w.out(assign, { body }, { site, deps: { spendOf: () => ({ over: async () => true }) } });
   assert.equal(over.tries.length, 0);
   assert.equal(over.code, "over_limit");
+  const blocked = await w.out(assign, { body }, { site, deps: { flashSpendOf: () => ({
+    begin: async () => { throw Object.assign(new Error("Prior operation"), { code: "charge_unconfirmed" }); },
+  }) } });
+  assert.equal(blocked.code, "charge_unconfirmed");
+  assert.equal(blocked.tries.length, 0);
+  const ambiguous = [];
+  const lost = await w.out(assign, { body }, {
+    site: async () => { throw new Error("connection lost before headers"); },
+    deps: { flashSpendOf: () => ({ begin: async () => true, ambiguous: async () => ambiguous.push(true) }) },
+  });
+  assert.equal(lost.code, "charge_unconfirmed");
+  assert.equal(lost.tries.length, 1);
+  assert.deepEqual(ambiguous, [true]);
+  for (const stream of [true, false]) {
+    const abort = new AbortController();
+    let charges = 0;
+    const stopped = await w.out(assign, { ...(stream ? { body } : nonStreaming), signal: abort.signal }, {
+      site: stream ? site : json,
+      deps: { flashSpendOf: () => ({
+        begin: async () => true,
+        settle: async () => { charges++; abort.abort(); },
+      }) },
+    });
+    assert.equal(charges, 1);
+    assert.ok(!stopped.text.includes("message_stop") && !stopped.text.includes(plain));
+  }
+  const withdrawn = await w.out(assign, { body }, {
+    site,
+    deps: { flashSpendOf: () => ({
+      begin: async () => true,
+      settle: async () => w.machines.logins.withdraw("user_nora", "ledger"),
+    }) },
+  });
+  assert.ok(!withdrawn.text.includes("message_stop"));
+  await w.approve();
   await saveCredential(w.vault("nora"), { bot: "ledger", billing, secret: "synthetic-unsupported-provider" });
   const direct = await w.out(assign, { body }, { site });
   assert.equal(direct.tries.length, 0);

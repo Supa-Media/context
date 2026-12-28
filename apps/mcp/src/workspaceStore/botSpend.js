@@ -21,12 +21,13 @@ import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
 import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
+import { flashCharge } from "./flashCharge.js";
 import { botDayLimit } from "./texLimits.js";
 
 const { paidByKey, spendDay } = botRunner;
 
-export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
-export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
+export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add", FLASH: "ws.botspend.flash" });
+export const isBotSpendOp = (op) => Object.values(BOT_SPEND_OPS).includes(op);
 /**
  * The gateway's own count, for a helper's box: no person is asking, so there is no member to judge it by, and the
  * workspace's rules alone decide. Only the spend: opening or listing a bot's chats always names who asks.
@@ -128,6 +129,7 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
     return storedHome(store) === HOMES.BUCKET ? { served: false, reason: "no_object" } : { served: false };
   }
   if (fields.audience !== "member" || judge.clearance === null) return { served: false };
+  if (op === BOT_SPEND_OPS.FLASH) return flashCharge(store, fields, judge, now, { botSpentToday, addSpend, isMicroUsd });
   if (op === BOT_SPEND_OPS.ADD && !isMicroUsd(fields.microUsd)) return { served: false };
   if (fields.key !== undefined && !(typeof fields.key === "string" && KEY.test(fields.key))) return { served: false };
   const held = openStore(store, fields, judge);

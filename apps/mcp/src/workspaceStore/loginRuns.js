@@ -122,7 +122,7 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
  * none from then on, though its row stays live until its computer says it is over: a computer may never say so.
  * `own`: the bot's own work and not a helper's. A bot's turn on Tex is kept as a helper with the turn it answers.
  */
-function standing(machines, { machineId, runId }) {
+export function standing(machines, { machineId, runId }) {
   const machine = machines.get(machineId);
   const run = machines.run(runId);
   const logins = run?.logins;

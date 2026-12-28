@@ -314,7 +314,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { ...(environment?.flash ? { flash: environment.flash, flashEntry: route.entry } : {}), owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { ...(environment?.flash ? { flash: environment.flash, flashEntry: route.entry, cardId: read.cardId, cardEtag: read.cardEtag } : {}), owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
           ...(box !== null ? { box: { environment: box.environment, systemPrompt: computerSystemPrompt({ ...who, box: box.words }) } } : {}),
           settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { flash: environment?.flash, repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },

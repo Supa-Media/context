@@ -42,9 +42,12 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   const name = cardEnvironment(props);
   // Bind the paid route to the exact card. A change in provider must not reuse
   // an approval given for a local subscription.
+  // A list, even a one-item list, is not a billing choice. runSettings defaults
+  // unknown spellings to a subscription, which must never select a paid card's route.
+  if ((props.billing !== undefined && !botRunner.BILLINGS.includes(props.billing)) || Array.isArray(props.model)) return { skip: "bad environment" };
   const settings = botRunner.runSettings(props);
   const flash = ["deepseek-key", "openrouter-key"].includes(settings.billing);
-  if (flash && settings.billing !== props.billing) return { skip: "bad environment" };
+  if (flash && (!note.noteId || (card.botId && card.botId !== note.noteId))) return { skip: "bad environment" };
   if (flash && (!name || props.harness !== "claude-code" || props.model !== (props.billing === "openrouter-key" ? OPENROUTER_MODEL : "deepseek-flash") || props.runs_on !== "computer")) return { skip: "bad environment" };
   if (!flash && /^deepseek[/-]/i.test(String(props.model ?? "").trim())) return { skip: "bad environment" };
   let environment = null;
@@ -69,11 +72,11 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   }
   const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
   // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
-  const [version, ofCard, ofEnvironment] = await Promise.all([[flash ? "context-logins:flash:v1" : "context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
+  const [version, ofCard, ofEnvironment] = await Promise.all([[flash ? ["context-logins:flash:v2", note.noteId, store.actor.userId] : "context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
   // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
   // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
   const wide = flash || environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
-  return { version, ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
+  return { version, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
@@ -91,7 +94,9 @@ export async function loginsFor(store, environment, env, { list = listMeta, rout
   if (environment.flash && route) {
     // Resolve once per assignment. Only the workspace receives the reference.
     const matches = entries.filter(({ meta }) => meta?.createdBy === user && meta.runner?.bot === route.bot);
-    route.entry = matches.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0))[0]?.id ?? null;
+    const latest = matches.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0))[0];
+    if (!latest?.id || latest.meta.runner.billing !== environment.flash) return null;
+    route.entry = latest.id;
   }
   const mine = entries.map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));

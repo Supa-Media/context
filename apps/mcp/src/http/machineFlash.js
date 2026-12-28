@@ -29,3 +29,76 @@ export function flashCost(tokens, more, observed) {
   const modelCheck = observed == null ? "missing" : observed === OPENROUTER_MODEL || observed === "deepseek-flash" ? "confirmed" : "different";
   return { usd, billed, host, modelCheck };
 }
+
+/** Bound workspace waits. A timeout never authorizes another provider call. */
+export async function within(task, ms) {
+  let timer;
+  try {
+    return await Promise.race([Promise.resolve().then(task), new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Workspace confirmation timed out")), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** One immutable ledger operation for the whole request, including lost acknowledgements. */
+export function flashOperation({ ledger, live, now, deadline, signal, timeout }) {
+  const check = (f) => within(f, timeout);
+  let dispatched = false;
+  let settled = false;
+  let pending;
+  const allowed = async () => {
+    if (signal.aborted || now() >= deadline || !(await check(live)) || signal.aborted || now() >= deadline) {
+      throw new Error("Run no longer approved");
+    }
+  };
+  const uncertain = () => {
+    if (!dispatched || settled) return;
+    // Pending is itself a durable stop if this update cannot be confirmed.
+    pending ??= check(() => ledger.ambiguous()).catch(() => {});
+    return pending;
+  };
+  return {
+    allowed, uncertain,
+    async dispatch(send, refused) {
+      await allowed();
+      let accepted;
+      try {
+        accepted = await check(() => ledger.begin());
+      } catch (error) {
+        // A lost receipt could be a duplicate. Never cancel someone else's dispatch.
+        if (error?.code === "charge_unconfirmed") throw error;
+        throw Object.assign(new Error("Admission not confirmed"), { code: "admission_failed" });
+      }
+      if (!accepted) return refused;
+      try {
+        await allowed();
+      } catch (error) {
+        await check(() => ledger.cancel()).catch(() => {});
+        throw error;
+      }
+      dispatched = true;
+      try {
+        const response = await send();
+        if (!response.ok) await uncertain();
+        return response;
+      } catch (error) {
+        await uncertain();
+        throw error;
+      }
+    },
+    async settle(usd, tokens) {
+      const write = () => check(() => ledger.settle(usd, tokens));
+      try {
+        await write();
+      } catch {
+        try { await write(); } catch {
+          await uncertain();
+          throw new Error("OpenRouter spend unconfirmed");
+        }
+      }
+      settled = true;
+    },
+  };
+}

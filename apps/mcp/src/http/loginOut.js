@@ -24,11 +24,11 @@ import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
 import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
-import { flashCost, machineFlash } from "./machineFlash.js";
+import { flashCost, machineFlash, flashOperation, within } from "./machineFlash.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { vaultFor } from "../botRunner/workspaceEnvironments.js";
-import { botSpentHere, botsTotalHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
+import { botSpentHere, botsTotalHere, countBotSpend, flashSpendHere, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
 import { MAX_LIVE_WAIT_MS } from "../workspaceStore/loginRuns.js";
@@ -150,7 +150,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 /** One request with its login: `{response, secrets, kind}`, null when none could be used, or `OVER` for a key at the bots' total. */
 async function sent({ spend, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   if (run.flash && url.hostname === CLAUDE_HOST) {
-    if (!spend || await spend.totalSpent()) return OVER;
+    if (!spend) return OVER;
     return machineFlash({ store, run, url, body, signal, fetcher });
   }
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
@@ -206,7 +206,7 @@ export const spendHere = (env, workspaceId, { owner, bot, use }, record = countB
 export async function handleLoginOut(request, env, deps = {}) {
   const { fetcher = (...args) => fetch(...args), resolve = resolveSession, codexOut = codexWayOut(env), openStore = storeForSession, callWorkspace = call, spendOf = spendHere, now = Date.now } = deps;
   const { lookAgainMs = LOOK_AGAIN_MS, liveWaitMs = MAX_LIVE_WAIT_MS, giveUpMs = GIVE_UP_MS, againAfterMs = AGAIN_AFTER_MS, codexWait } = deps;
-  const sure = (check) => again(check, againAfterMs, request.signal);
+  const sure = (check) => again((failed) => within(() => check(failed), giveUpMs), againAfterMs, request.signal);
   const ask = askOf(request);
   if (ask === null) return refused("unauthorized");
   const controlPlane = deps.controlPlane ?? createControlPlane(env);
@@ -242,9 +242,11 @@ export async function handleLoginOut(request, env, deps = {}) {
     }
     // A model's use is held to the bot's own limit for the day, whoever pays, as in the cloud.
     const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
-    const spend = model ? spendOf(env, workspaceId, run) : null;
-    if (spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
+    const flash = run.flash && url.hostname === CLAUDE_HOST;
+    const ledger = flash && url.pathname === "/v1/messages" ? (deps.flashSpendOf ?? flashSpendHere)(env, workspaceId, run, { runId: ask.runId, nonce: ask.nonce }) : null;
+    const spend = flash ? (ledger ?? {}) : model ? spendOf(env, workspaceId, run) : null;
+    if (!flash && spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
+    return await passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -330,21 +332,34 @@ async function bodyOf(request, url) {
   return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
+async function passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
   const watch = watching({ env, where, run, callWorkspace, now, ...times, request });
+  const operation = ledger ? flashOperation({
+    ledger, now, deadline: run.deadline, signal: watch.signal, timeout: times.giveUpMs,
+    live: async () => (await callWorkspace(env, where.workspaceId, "ws.machine.logins", { act: "live", machineId: where.machineId, runId: where.runId, waitMs: 0 }))?.ok === true,
+  }) : null;
   let answer;
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
+  const upstream = operation ? (...args) => operation.dispatch(() => noted(fetcher)(...args), OVER) : noted(fetcher);
   try {
-    answer = await sent({ spend, env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
-  } catch {
+    answer = await sent({ spend, env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: upstream, renew: fetcher, out: noted(codexOut) });
+  } catch (error) {
     watch.stop();
+    if (operation && (error?.code === "charge_unconfirmed" || reached)) {
+      log({ ...where, outcome: "charge_unconfirmed" });
+      return unconfirmed();
+    }
+    if (operation && error?.code === "admission_failed") {
+      log({ ...where, outcome: "flash_admission_unconfirmed" });
+      return refused("no_login");
+    }
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });
     return refused(reached ? "unreachable" : "busy");
   }
-  if (answer === OVER) {
+  if (answer === OVER || answer?.response === OVER) {
     watch.stop();
     return refused("over_limit");
   }
@@ -354,6 +369,11 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     return refused("no_login");
   }
   const { response, secrets, kind } = answer;
+  if (operation && reached && !response.ok) {
+    watch.cut();
+    void response.body?.cancel().catch(() => {});
+    return unconfirmed();
+  }
   const spellings = spellingsOf(secrets);
   const headers = new Headers({ "Cache-Control": "no-store" });
   let leaked = holds(response.statusText ?? "", spellings);
@@ -365,6 +385,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   const packing = (response.headers.get("content-encoding") ?? "identity").toLowerCase();
   if (leaked || !["identity", "gzip", "br", ""].includes(packing)) {
     watch.cut();
+    await operation?.uncertain();
     log({ ...where, kind, outcome: leaked ? "login_in_answer" : "unreadable", status: response.status });
     return refused(leaked ? "login_in_answer" : "unreachable");
   }
@@ -374,6 +395,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   if (response.body === null) {
     watch.stop();
     if (flashAnswer) {
+      await operation.uncertain();
       log({ ...where, kind, outcome: "uncounted" });
       return unconfirmed();
     }
@@ -388,39 +410,28 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     if (kind === "openrouter" && !charge) return; // A token-count response is not a model answer.
     if (charge && !charge.billed && (!tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))) {
       log({ ...where, kind, outcome: "uncounted", modelCheck: charge.modelCheck });
+      await operation.uncertain();
       throw new Error("OpenRouter usage unavailable");
     }
     if (charge) name = charge.modelCheck === "confirmed" ? "deepseek-flash" : "other";
     if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(charge ?? {}), ...(outcome === "counted" ? tokens : {}) });
     if (name === null) return;
-    // The workspace deduplicates a lost acknowledgement by this exact report id.
-    const write = () => spend.add(name, usage, `${ask.runId}:${ask.nonce}`, kind.endsWith("_key") || !!charge, ...(charge ? [charge.usd] : []));
-    const add = async () => {
-      if (!charge) return write();
-      let timer;
-      try {
-        const timeout = new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Spend confirmation timed out")), times.giveUpMs);
-        });
-        await Promise.race([write(), timeout]);
-      } finally {
-        clearTimeout(timer);
-      }
-    };
-    try {
-      await add();
-    } catch {
-      if (charge) {
-        try { await add(); } catch {
-          log({ ...where, kind, outcome: "spend_unwritten" });
-          throw new Error("OpenRouter spend unconfirmed");
-        }
-      } else log({ ...where, outcome: "spend_unwritten" });
+    if (!charge) {
+      try { await spend.add(name, usage, `${ask.runId}:${ask.nonce}`, kind.endsWith("_key")); }
+      catch { log({ ...where, outcome: "spend_unwritten" }); }
+      return;
     }
-    if (charge && more.incomplete) {
+    try {
+      await operation.settle(charge.usd, tokens);
+    } catch (error) {
+      log({ ...where, kind, outcome: "spend_unwritten" });
+      throw error;
+    }
+    if (more.incomplete) {
       log({ ...where, kind, outcome: "cut" });
       throw new Error("OpenRouter stream incomplete");
     }
+    await operation.allowed();
   }, { requireStop: flashAnswer && events, wholeJSON: flashAnswer && !events });
   let complete = false;
   const passed = withoutLogins(counted, spellings, {
@@ -447,6 +458,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
         chunks.push(part.value);
       }
       if (!complete) return unconfirmed();
+      await operation.allowed();
       return new Response(new Blob(chunks), { status: response.status, headers });
     } catch {
       watch.cut();

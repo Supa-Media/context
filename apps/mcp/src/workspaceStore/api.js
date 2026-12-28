@@ -224,6 +224,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
+      flash: async (fields) => await ask("ws.botspend.flash", fields),
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
       add: async ({ bot, handles, microUsd, key, use, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...(use === undefined ? {} : { use }), ...reader }),
     },

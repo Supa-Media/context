@@ -193,3 +193,22 @@ withdraw its login approval and drain all outstanding runs and helpers.
 Verify no live assignments remain. Older gateways do not understand
 the stored provider marker and could use the environment's Claude login.
 Do not reapprove or resume these cards on older releases.
+
+### Accounting for an interrupted server request
+
+Only Messages calls start a charge. After the gateway validates the saved
+provider, the workspace transaction checks the current grant, card ID,
+owner, approved version, card revision and both posted spending limits.
+The limits count settled amounts. There is no cross-bot reservation.
+Each operation is identified by workspace, run and nonce. It keeps the
+original card and project attribution even if the card is later renamed.
+
+The workspace records a pending operation before dispatch. Pending and
+ambiguous entries prevent another paid dispatch for that card. A failed
+admission never permits a provider call. Reconcile outstanding entries in
+ws_flash_charges by run and nonce against provider records before retrying.
+Only a known pre-dispatch refusal can cancel a pending operation.
+Settlement posts the receipt, both totals and project usage together.
+A lost acknowledgement retries settlement once, never the model request.
+Withdrawal still preserves the charge. A fresh approval and deadline check
+precedes release of the final event or the buffered response.

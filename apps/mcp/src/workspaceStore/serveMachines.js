@@ -88,7 +88,7 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry, cardId: whose.cardId, cardEtag: whose.cardEtag } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
 }
 
 /**
@@ -119,6 +119,7 @@ function assign(store, fields) {
   const there = node ? notNew(machines, fields) : null;
   if (there !== null) return there;
   const logins = loginsOf(fields, bot);
+  if (logins?.kept.flash && (!logins.kept.cardId || !logins.kept.cardEtag || !logins.kept.flashEntry || fields.wide)) return refused("bad_assign");
   const asked = bot !== null
     ? { chat: "bot", askerId: bot.ownerId, jobId: String(fields.jobId ?? "") }
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
@@ -210,6 +211,7 @@ function projectsFor(store, fields) {
 /** Counts the run for its projects, or a bot's own turn for the bot. The start stands whatever happens to the count. */
 function noteRun(store, run, name) {
   try {
+    if (run.logins?.flash) return addRun(store.sql, run, store.machines.now(), run.logins.cardId);
     const card = usedFor(run).part === "turn" ? (store.areaRoutines?.bots?.cardOfMail(name) ?? null) : null;
     addRun(store.sql, run, store.machines.now(), card === null ? null : (store.rows.byPath(card.path)?.noteId ?? null));
   } catch (error) {
