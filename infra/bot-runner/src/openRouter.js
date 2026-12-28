@@ -1,8 +1,9 @@
 /**
- * A bot's DeepSeek runs paid with an OpenRouter key (Seyi, 2026-12-27). OpenRouter sells one model from dozens of
+ * A bot's runs paid with an OpenRouter key (Seyi, 2026-12-27): any model its card names (`openrouter-key`), or DeepSeek
+ * Flash on a DeepSeek card whose key is OpenRouter's. OpenRouter sells one model from dozens of
  * companies and picks between them by price, so the intercept that adds the key also writes what each request may use:
- * DeepSeek Flash alone, from the companies named here. Whatever model the box asks for, a run can't reach a Claude
- * model or a company nobody chose, and the key opens nothing on OpenRouter but messages.
+ * one model, from the companies chosen for it. Whatever model the box asks for, a run can't reach another model or a
+ * company nobody chose, and the key opens nothing on OpenRouter but messages.
  */
 
 export const OPENROUTER_HOST = "openrouter.ai";
@@ -25,12 +26,28 @@ const withoutDocuments = (content) => (!Array.isArray(content) ? content : conte
   if (block?.type === "document") return { type: "text", text: "[A document was left out: this model can't be sent files. Read it as text instead.]" };
   return Array.isArray(block?.content) ? { ...block, content: withoutDocuments(block.content) } : block;
 }));
+const MODEL = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/;
+const HOST = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/;
+/**
+ * What the gateway chose for the key: `true` (a DeepSeek card: the model and companies above) or `{model, hosts, private}`,
+ * the card's model and who may serve it, in order (`apps/mcp/src/botRunner/openRouterCatalog.js`). `private: false` is a
+ * model nobody offers privately: its host may keep what it is sent, and never train on it. Null for anything else.
+ */
+export function openRouterChoice(value) {
+  if (value === true) return true;
+  const { model, hosts } = value !== null && typeof value === "object" ? value : {};
+  if (typeof model !== "string" || !MODEL.test(model) || !Array.isArray(hosts) || hosts.length === 0 || hosts.length > 8) return null;
+  return hosts.every((host) => typeof host === "string" && HOST.test(host)) ? { model, hosts: [...hosts], private: value.private !== false } : null;
+}
 const PATHS = new Set(["/api/v1/messages", "/api/v1/messages/count_tokens"]);
 
 const refused = (status, type, message) => Response.json({ type: "error", error: { type, message } }, { status });
 
 /** The request to send in place of the box's, with `headers` (the key among them), or the refusal to answer. */
-export async function openRouterRequest(request, url, headers) {
+export async function openRouterRequest(request, url, headers, picked = true) {
+  const choice = openRouterChoice(picked);
+  if (choice === null) return refused(403, "permission_error", "No model was chosen for this key.");
+  const { model, hosts, private: isPrivate } = choice === true ? { model: OPENROUTER_MODEL, hosts: OPENROUTER_PROVIDERS, private: true } : choice;
   if (request.method !== "POST" || !PATHS.has(url.pathname)) return refused(403, "permission_error", "This key only sends messages.");
   let body;
   try {
@@ -39,7 +56,7 @@ export async function openRouterRequest(request, url, headers) {
     body = null;
   }
   if (body === null || typeof body !== "object" || Array.isArray(body)) return refused(400, "invalid_request_error", "The request isn't JSON.");
-  if (body.model === "deepseek-v4-pro") return refused(400, "invalid_request_error", "Only DeepSeek Flash runs on an OpenRouter key.");
+  if (choice === true && body.model === "deepseek-v4-pro") return refused(400, "invalid_request_error", "Only DeepSeek Flash runs on an OpenRouter key.");
   const kept = Object.fromEntries(FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]));
   if (Array.isArray(body.messages)) kept.messages = body.messages.map((each) => (Array.isArray(each?.content) ? { ...each, content: withoutDocuments(each.content) } : each));
   if (Array.isArray(body.tools)) {
@@ -50,6 +67,7 @@ export async function openRouterRequest(request, url, headers) {
   headers.delete("content-length");
   // OpenRouter's own headers can keep an answer there.
   for (const name of [...headers.keys()]) if (name.startsWith("x-openrouter-")) headers.delete(name);
-  const provider = { only: OPENROUTER_PROVIDERS, order: OPENROUTER_PROVIDERS, data_collection: "deny", zdr: true };
-  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...kept, model: OPENROUTER_MODEL, provider }), redirect: "manual", signal: request.signal });
+  // A company's name also reaches its dearer, faster service, which the run isn't priced at: `default` leaves that out.
+  const provider = { only: hosts, order: hosts, data_collection: "deny", ...(isPrivate ? { zdr: true } : {}) };
+  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...kept, model, provider, ...(choice === true ? {} : { service_tier: "default" }) }), redirect: "manual", signal: request.signal });
 }

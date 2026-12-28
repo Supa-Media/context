@@ -44,3 +44,26 @@ from two US companies, and only while OpenRouter lists them as keeping nothing. 
 price of new text, and most of a bot's text is cached: the lowest price for new text cost more for a real day than
 DeepSeek itself. The box can't widen it: the key opens nothing but messages, and tools OpenRouter would run itself, web search among them,
 are left out. An environment's own `openrouter.ai` secret isn't the bot's key and goes out untouched. V4 Pro is refused.
+
+## Any model OpenRouter lists
+
+**A card can name any model OpenRouter lists** (Seyi, 2026-12-27: "we should support openrouter natively, so we can
+select from any of the openrouter supported models"), with `billing: openrouter-key` and `model:` as OpenRouter names
+it (`z-ai/glm-5.4`). The gateway reads OpenRouter's lists live (`apps/mcp/src/botRunner/openRouterCatalog.js`), so a new
+model needs no release, and gives the run three things: the model, who may serve it, and its price. The DeepSeek card
+above is unchanged.
+
+- **Private wherever it can be.** A model that a US company serves, in no place OpenRouter names outside the US, and
+  that it lists as keeping nothing, runs only there. Most companies name no place, so this is about who holds the notes
+  and for how long, not where: only 37 of 147 such models had a company that says it is in the US (2026-12-27). "Safety retention" isn't that: `zdr: true` allows it by default,
+  and it stores requests whether flagged or not. An offer's tag also reaches every offer whose tag begins with it, so a
+  tag that would reach an unsafe one is left out.
+- **The rest run too** (Seyi, 2026-12-27, choosing all of them over private US hosts only). Their host may be outside
+  the US or keep the notes. Requests still ask for no company that collects data (`data_collection: "deny"`).
+- **Never unpriced.** Our own list has no price for these, and a model with none counted as $0, so a daily limit would
+  never have stopped it. A run is priced at the dearest of the offers it may use, and one with no price doesn't start.
+- **Set for the whole run.** A refresh renews a run's other keys and leaves this one, so a run never moves to another
+  model, company or price halfway.
+- **One model a run.** Helpers of every class run the card's model: the intercept sets it on every request.
+
+Reversing it: `apps/mcp/test/openRouterCatalog.test.mjs` and `infra/bot-runner/test/openRouter.test.mjs` fail.

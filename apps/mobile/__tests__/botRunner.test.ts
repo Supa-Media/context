@@ -31,7 +31,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
-import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
+import { billingsShown, runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
@@ -582,4 +582,13 @@ test("Google callback waits for discovery and identifies submission failures wit
     expect(result.error).toContain(hint);
     expect(result.error).not.toContain("secret-fixture");
   }
+});
+
+test("an OpenRouter card keeps its model through another edit, and the billing is offered only where a card has it", () => {
+  const card = runSettings({ runs_on: "cloudflare", harness: "claude-code", billing: "openrouter-key", model: "z-ai/glm-5.4", daily_limit: "10" });
+  expect(card.model).toBe("z-ai/glm-5.4");
+  expect(runEdit(card, { dailyLimit: 20 })).toEqual({ changes: [["daily_limit", "20"]] });
+  expect(runEdit(card, { billing: "deepseek-key" })).toEqual({ changes: [["model", "deepseek-flash"], ["billing", "deepseek-key"]] });
+  expect(billingsShown("openrouter-key")).toContain("openrouter-key");
+  expect(billingsShown("subscription")).not.toContain("openrouter-key");
 });

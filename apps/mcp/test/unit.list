@@ -703,6 +703,7 @@ test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
+test/openRouterCatalog.test.mjs
 test/botRunnerAlert.test.mjs
 test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs

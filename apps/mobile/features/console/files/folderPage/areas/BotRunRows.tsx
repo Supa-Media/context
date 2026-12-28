@@ -20,7 +20,7 @@ import { densityFor } from "../../../../app/frame";
 import { layout, radii, space, touchType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowText, useRowVariant } from "./RowText";
-import { BILLINGS, BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
+import { BILLING_LABEL, BOXES, BOX_SCALING, HARNESSES, HARNESS_LABEL, PLANS, boxFor, boxParts, type Harness, type Plan, type RunSettings, type RunsOn } from "@context/shared/src/botRunner.cjs";
 import type { PropertyChanges } from "../useFolderPage";
 import { ManagedHarness } from "./ManagedHarness";
 import { ClaudeConnect } from "./ClaudeConnect";
@@ -34,7 +34,7 @@ import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
 import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
-import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, billingsShown, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
 export type RowId = "harness" | "order" | "model" | "billing" | "runs_on" | "computer" | "logins" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
@@ -338,7 +338,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
       ) : null}
       {id === "billing" ? (
         <>
-          <OptionRows label="Billing" options={BILLINGS.map((each) => ({ id: each, label: BILLING_LABEL[each], meta: BILLING_META[each] }))} value={draft.billing} onPick={(billing) => put({ billing, plan: billing === "subscription" ? (draft.plan ?? "max-20x") : null })} testID="bot-run-billing" />
+          <OptionRows label="Billing" options={billingsShown(run.billing).map((each) => ({ id: each, label: BILLING_LABEL[each], meta: BILLING_META[each] }))} value={draft.billing} onPick={(billing) => put({ billing, plan: billing === "subscription" ? (draft.plan ?? "max-20x") : null })} testID="bot-run-billing" />
           {draft.billing === "subscription" ? (
             <>
               <View style={styles.labelled}>

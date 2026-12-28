@@ -150,15 +150,28 @@ export function deliveryRoute({ state, containerRunning }) {
 
 /**
  * Dollars a run cost, from Claude Code's JSON result: list price for the model, with cache writes at 1.25 times the
- * input price and cache reads at a tenth of it. An estimate for a subscription, which bills a plan, not tokens.
+ * input price and cache reads at a tenth of it. An estimate for a subscription, which bills a plan, not tokens. `price`
+ * is a run's own (`priceIn`), for a model no list of ours has.
  */
-export function usageCost(model, usage) {
+export function usageCost(model, usage, price = null) {
   const u = usage && typeof usage === "object" ? usage : {};
   const n = (value) => Math.max(0, Number(value) || 0);
   const tokensIn = n(u.input_tokens) + n(u.cache_creation_input_tokens) + n(u.cache_read_input_tokens);
   const tokensOut = n(u.output_tokens);
   const weightedIn = n(u.input_tokens) + 1.25 * n(u.cache_creation_input_tokens) + 0.1 * n(u.cache_read_input_tokens);
+  if (price !== null) {
+    const usd = (n(u.input_tokens) * price.inPerM + n(u.cache_creation_input_tokens) * price.cacheWritePerM + n(u.cache_read_input_tokens) * price.cachePerM + tokensOut * price.outPerM) / 1e6;
+    return { tokensIn, tokensOut, costUsd: round(usd) };
+  }
   return { tokensIn, tokensOut, costUsd: costOf(model, weightedIn, tokensOut) };
+}
+
+const PRICES = ["inPerM", "outPerM", "cachePerM", "cacheWritePerM"];
+/** A run's own prices per million tokens, as the gateway read them from OpenRouter, or null for a run on our list's. */
+export function priceIn(run) {
+  const price = run?.price;
+  if (price === null || typeof price !== "object" || !PRICES.every((name) => Number.isFinite(price[name]) && price[name] >= 0)) return null;
+  return Object.fromEntries(PRICES.map((name) => [name, price[name]]));
 }
 
 /**
@@ -166,10 +179,11 @@ export function usageCost(model, usage) {
  * its tokens are priced per model (`usageByModel`); any with no model we know, and every other run, at the run's.
  */
 export function runCost(run, { usage, usageByModel } = {}) {
-  if (!run.coordinator || !usageByModel || typeof usageByModel !== "object") return usageCost(run.model, usage);
+  const price = priceIn(run);
+  if (!run.coordinator || !usageByModel || typeof usageByModel !== "object") return usageCost(run.model, usage, price);
   const total = { tokensIn: 0, tokensOut: 0, costUsd: 0 };
   for (const [model, each] of Object.entries(usageByModel)) {
-    const cost = usageCost(modelOf(model) ? model : run.model, each);
+    const cost = usageCost(modelOf(model) ? model : run.model, each, price);
     for (const key of Object.keys(total)) total[key] += cost[key];
   }
   return { ...total, costUsd: round(total.costUsd) };
