@@ -27,7 +27,7 @@ had to approve, for as long as that bot was busy, paused or out of money.
   apply, is recorded. The app's own editor, which is people, is not held to this.
 - **What it is not.** It is not a security boundary. A subagent writes with its bot's own login, so a bot that set out to
   forge a verdict could, by answering its own ticket. It stops steps passed by hand or by habit, and leaves a record.
-  Who may see or do what never rests on it, and Context's own rule that an access file needs a second bot stands.
+  Permissions never depend on this verdict. Access changes follow the [sensitive self-review process](../repository-and-review.md#builders-review-their-own-code).
 - **Rejected:** a table of checks (the sheet already holds everything a person looks at); letting the bot write the
   subagent's instructions (it would word its own exam); waiting for the seat's real holder (the reason for all this).
 
