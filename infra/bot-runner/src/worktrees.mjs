@@ -1,6 +1,6 @@
 /**
  * Per-helper git worktrees for a run's code helpers (SUPA-501, PR1). The runner, not the helper's prompt, gives each
- * code helper its own checkout, sets its working directory there, and removes it when the helper ends, is stopped,
+ * code helper its own checkout, sets its working directory there, and attempts cleanup when the helper ends, is stopped,
  * times out, or the run ends. Each worktree is on its own local branch, so a commit made there stays reachable in the
  * repository after removal; uncommitted changes are removed with the worktree. No snapshots.
  *
@@ -10,15 +10,15 @@
  * a directory of their own, so a cloned repository named `wt-*` is never swept or mistaken for one. A worktree holds
  * `<root>/<repo>`; a single-repo helper starts inside it, a multi-repo helper at the `wt-<group>` root. The checkout's
  * size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048), and a setup failure or over-cap checkout fails
- * the helper cleanly with reason `worktree`; a root that cannot be removed fails its cleanup with `worktree-cleanup`.
+ * the helper cleanly with reason `worktree`. Stale roots block reuse. Cleanup failures report `worktree-cleanup`.
  * Roots and files are group-writable for Antigravity (`agy`, group `bot`);
  * only git's object/ref/log directories and the helper's own admin dir are shared writable, never hooks or config.
  * Git worktree operations on one repository are serialized in this process to avoid races between parallel helpers.
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, realpathSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { chmodSync, existsSync, lstatSync, realpathSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
 
@@ -30,7 +30,7 @@ export const worktreeMaxMiB = sharedWorktrees.worktreeMaxMiB;
 export const worktreesEnabled = sharedWorktrees.worktreesEnabled;
 const GIT_TIMEOUT_MS = 30_000;
 const DU_TIMEOUT_MS = 15_000;
-const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, rmSync, chmodSync, statSync };
+const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, rmdirSync, chmodSync, statSync };
 
 /** Serialize worktree-mutating git commands per shared repository path in this pool process. */
 const repoLocks = new Map();
@@ -184,33 +184,31 @@ function expectedRepos(env) {
   return env.REPOS.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((repo) => repo.split("/").pop().replace(/\.git$/, ""));
 }
 
-/** Remove one worktree root: each repo's worktree registration first, then the directory, then prune. Returns whether it is gone. */
-export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs = DEFAULT_FS, makeWritable = groupWritableOwned }) {
-  if (typeof root !== "string" || root === "") return true;
-  const exists = (path) => (fs.existsSync ?? existsSync)(path);
-  for (const repo of repos) {
-    const repoPath = join(base, repo);
-    const target = join(root, repo);
-    const removed = await withRepoLock(repoPath, async () => {
-      const result = await run(["worktree", "remove", "--force", target], { cwd: repoPath });
-      if (result.ok) return true;
-      // Partial setup can leave an unregistered directory. Never recursively delete a locked checkout.
-      const list = await run(["worktree", "list", "--porcelain", "-z"], { cwd: repoPath });
-      if (!list.ok) return false;
-      const canonical = join(realpathSync(base), relative(base, target));
-      return !list.stdout.split("\0").includes("worktree " + canonical);
-    });
-    if (!removed) return false;
-  }
-  await makeWritable(root);
-  try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* reported below */ }
-  const gone = !exists(root);
-  for (const repo of repos) {
-    const repoPath = join(base, repo);
-    const pruned = await withRepoLock(repoPath, () => run(["worktree", "prune"], { cwd: repoPath }));
-    if (!pruned.ok) return false;
-  }
-  return gone;
+// A previous run can have a different REPOS list. Only the invocation that made a directory
+// can remove it. Keep the identity as well as the path across awaits and cleanup retries.
+function directoryId(path) {
+  const st = lstatSync(path, { bigint: true });
+  if (!st.isDirectory()) throw Error("Expected helper directory");
+  return [st.dev, st.ino, st.birthtimeNs].join(":");
+}
+
+async function removeCheckout({ base, root, rootId, repo, checkout, run, env }) {
+  const cwd = join(base, repo);
+  const target = join(root, repo);
+  const owned = () => directoryId(root) === rootId && directoryId(target) === checkout.id;
+  return withRepoLock(cwd, async () => {
+    if (!owned()) return false;
+    const listed = await run(["worktree", "list", "--porcelain", "-z"], { cwd, env });
+    if (!listed.ok) return false;
+    const expectedPath = "worktree " + realpathSync(target);
+    const entry = listed.stdout.split("\0\0").map((row) => row.split("\0"))
+      .find(([path]) => path === expectedPath);
+    if (!entry?.includes("branch refs/heads/" + checkout.branch) ||
+        entry.some((line) => /^locked(?: |$)/.test(line))) return false;
+    // A second --force would override a Git lock. Never retry removal with more force.
+    if (!owned() || !(await groupWritableOwned(target)) || !owned()) return false;
+    return (await run(["worktree", "remove", "--force", target], { cwd, env })).ok;
+  });
 }
 
 /**
@@ -233,12 +231,27 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const root = join(container, `wt-${group}`);
   const created = [];
   const branches = new Map();
-  const cleanup = async () => {
-    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
-    if (!gone) {
-      console.log(JSON.stringify({ event: "worktree_cleanup_failed" }));
-      return false;
+  let rootId;
+  try {
+    fs.mkdirSync(container, { recursive: true, mode: 0o755 });
+    fs.chmodSync?.(container, 0o755);
+    fs.mkdirSync(root, { mode: 0o2775 });
+    rootId = directoryId(root);
+  } catch (error) {
+    // Never call cleanup on a directory whose creation we cannot prove.
+    return failed(error.code === "EEXIST" ? "worktree-stale" : "worktree-setup");
+  }
+  let completed = false, cleaning;
+  const release = async () => {
+    for (const [repo, checkout] of branches) {
+      if (checkout.removed) continue;
+      if (!await removeCheckout({ base: baseDir, root, rootId, repo, checkout, run, env })) return false;
+      checkout.removed = true;
     }
+    // An incomplete add or an unexpected file must keep the group blocked for inspection.
+    if (directoryId(root) !== rootId) return false;
+    (fs.rmdirSync ?? rmdirSync)(root);
+    completed = true;
     for (const [repo, { branch, baseCommit }] of branches) {
       if (!baseCommit) continue;
       const repoPath = join(baseDir, repo);
@@ -256,16 +269,17 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     branches.clear();
     return true;
   };
+  const cleanup = () => {
+    if (cleaning) return cleaning;
+    if (completed) return Promise.resolve(true);
+    cleaning = release().catch(() => false).then((ok) => {
+      if (!ok) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group }));
+      return ok;
+    }).finally(() => { cleaning = undefined; });
+    return cleaning;
+  };
   const fail = async (detail) => ((await cleanup()) ? failed(detail) : failed("worktree-cleanup"));
   try {
-    fs.mkdirSync(container, { recursive: true, mode: 0o755 });
-    fs.chmodSync?.(container, 0o755);
-    if ((fs.existsSync ?? existsSync)(root)) {
-      const removed = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
-      if (!removed) return failed("worktree-stale");
-      console.log(JSON.stringify({ event: "worktree_stale_removed" }));
-    }
-    fs.mkdirSync(root, { recursive: true, mode: 0o2775 });
     fs.chmodSync?.(root, 0o2775);
     if (!(await makeWritable(root))) return await fail("worktree-setup");
   } catch {
@@ -276,14 +290,14 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     const target = join(root, repo);
     let added;
     await withRepoLock(repoPath, async () => {
-      // A registration whose directory vanished must not poison `worktree add` at the same path.
-      await run(["worktree", "prune"], { cwd: repoPath, env });
       const head = await run(["rev-parse", "HEAD"], { cwd: repoPath, env });
       const branch = `helper-wt-${group}-${randomUUID().slice(0, 8)}`;
       added = await run(["worktree", "add", "-b", branch, target, "HEAD"], { cwd: repoPath, env });
       if (added.ok) branches.set(repo, { branch, baseCommit: head.ok ? head.stdout.trim() : null });
     });
     if (!added.ok) return await fail("worktree-setup");
+    try { branches.get(repo).id = directoryId(target); }
+    catch { return await fail("worktree-setup"); }
     created.push(repo);
     // The helper's own admin dir and git's object/ref/log dirs must be group-writable for Antigravity commits.
     // Hooks and config stay bot-only, so an agy helper cannot plant a hook the runner later runs.

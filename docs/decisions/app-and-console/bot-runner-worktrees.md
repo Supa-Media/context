@@ -2,12 +2,18 @@
 
 Each code helper (a `step: code`, `lifecycle:code` or free-form `task` assignment) starts in its own `git worktree`
 under `$HELPER_WORKTREE` (`~/work/.helper-worktrees/wt-<group>`, one folder per repository). The runner creates it
-and removes it when the helper ends, is stopped, times out or the run ends (`infra/bot-runner/src/worktrees.mjs`).
+and attempts cleanup when the helper ends, is stopped, times out or the run ends (`infra/bot-runner/src/worktrees.mjs`).
 A code helper waits for `PREPARE` to write `/tmp/botrun/repos-ready` before it starts, so a fresh clone is complete
 before its worktree is made; a worktree is created on a local helper branch so a commit made there stays reachable
 after removal; if `REPOS` is configured and no repository is on disk yet, that helper fails with reason
 `worktree` rather than falling back to the shared checkout. A stop during preparation or checkout prevents the next helper launch.
-Cleanup leaves a locked checkout intact and reports `worktree-cleanup` if removal or pruning fails. Tex does
+The runner creates the group directory exclusively. A previous run may have used a different repository list.
+If the directory already exists, setup reports `worktree-stale` and leaves it for inspection. Only the creating
+invocation cleans up. It checks directory identity, branch and registration before removing each checkout
+and removes the group directory only when empty. Git discards uncommitted changes in a normal owned checkout.
+Commit finished work on the assigned branch before exit. Locked, detached, changed-branch or uncertain checkouts
+and unexpected group files block cleanup with `worktree-cleanup`. Inspect the reported group and preserve any
+pending work before manually releasing it. There is no cross-run cleanup or quarantine in this release. Tex does
 not retry the assignment on that error because work may already be complete. The runner deletes a helper
 branch only if its tip still matches the starting commit. Existing notes may keep `GIT_CONFIG_NOSYSTEM`
 to skip system defaults. The runner strips all Git variables from its worktree commands. Git worktree commands on one repository are serialized in the pool process. Roots and files are

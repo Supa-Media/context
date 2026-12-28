@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -288,9 +288,9 @@ test("a worktree that cannot be removed reports cleanup failure and blocks reuse
   let failRemove = false;
   const customFs = {
     existsSync, mkdirSync, readdirSync, chmodSync, statSync,
-    rmSync: (path, options) => {
+    rmdirSync: (path, options) => {
       if (failRemove && path === join(work, WORKTREE_DIR, "wt-5")) throw new Error("busy");
-      return rmSync(path, options);
+      return rmdirSync(path, options);
     },
   };
   const space = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
@@ -571,7 +571,7 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "repos-ready"), "");
   const script = join(runDir, "helper.cjs");
-  writeFileSync(script, `require("node:fs").readFileSync(0, "utf8"); console.log(JSON.stringify({ type: "result", result: "done" }));`);
+  writeFileSync(script, `require("node:fs").readFileSync(0, "utf8"); require("node:fs").writeFileSync("../unexpected", "retain"); console.log(JSON.stringify({ type: "result", result: "done" }));`);
   const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
   t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
   Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }) });
@@ -579,11 +579,6 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
   delete process.env.REPOS;
   const lib = copyPool(work);
-  const file = join(lib, "worktrees.mjs");
-  const source = readFileSync(file, "utf8");
-  const needle = `  const cleanup = async () => {\n    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });`;
-  assert.ok(source.includes(needle), "copyPool kept the cleanup function");
-  writeFileSync(file, source.replace(needle, `  const cleanup = async () => {\n    const gone = false;`));
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
   const snapshot = () => {
     if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
