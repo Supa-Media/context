@@ -250,6 +250,8 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
       ...(Number.isFinite(entry.updatedAt) ? { updatedAt: entry.updatedAt } : {}),
       ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
       props: row.props,
+      ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}),
+      ...(typeof row.version === "string" ? { rawEtag: row.version } : {}),
     });
   }
   // A level listing (a folder page) also carries its lifecycle sheets' words, judged as its notes are.

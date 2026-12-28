@@ -27,6 +27,8 @@ export async function writeNoteHandler(
     path: string;
     text: string;
     expectedEtag?: string;
+    onlyCurrent?: true;
+    expectedNoteId?: string;
   },
 ): Promise<Extract<OperationResult, { kind: "written" }>> {
   const actorUserId = await callerId(ctx);
@@ -52,6 +54,8 @@ export async function writeNoteHandler(
       path: args.path,
       text: args.text,
       expectedEtag: args.expectedEtag,
+      ...(args.expectedNoteId !== undefined ? { expectedNoteId: args.expectedNoteId } : {}),
+      ...(args.onlyCurrent ? { onlyCurrent: true as const } : {}),
     },
   })) as Extract<OperationResult, { kind: "written" }>;
 

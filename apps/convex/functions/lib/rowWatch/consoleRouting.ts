@@ -25,14 +25,14 @@ export type ConsoleWorkspaceRouting = {
    */
   credential: <C extends object>(credential: C) => C & { workspaceId?: string; notesHome?: Home; notesBackfilledAt?: number };
   /** The factory's `workspaceStore` option, or absent for a bucket workspace. */
-  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; links?: Record<string, unknown> } | null };
+  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; links?: Record<string, unknown>; collab?: { replace: (fields: Record<string, unknown>) => Promise<unknown> } } | null };
 };
 
 /** Where this workspace's note texts live now, and the store options that follow it. */
 export async function consoleWorkspaceRouting(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
-  { links = false, ...options }: NonNullable<Parameters<typeof doorStub>[2]> & { links?: boolean } = {},
+  { links = false, cell = false, ...options }: NonNullable<Parameters<typeof doorStub>[2]> & { links?: boolean; cell?: boolean } = {},
 ): Promise<ConsoleWorkspaceRouting> {
   const { home, backfilledAt } = (await ctx.runQuery(internal.functions.workspaceObjectsRows.notesOf, { workspaceId })) as {
     home: Home;
@@ -45,8 +45,11 @@ export async function consoleWorkspaceRouting(
   if (stub === null) throw new Error("this workspace's notes live in its object, and this deployment cannot reach it");
   const bodies = new R2Store(texBucket(stub));
   // The object's log of moves, for the one operation that follows links from it (`lib/nodes/movedLinks.ts`).
-  const call = links ? objectDoor(ctx, workspaceId, options) : null;
-  const linkCalls = call === null ? {} : { links: Object.fromEntries(["waiting", "live", "settle", "save", "expire"].map((name) => [name, async (fields?: Record<string, unknown>) => await call(`ws.links.${name}`, fields)])) };
+  const call = links || cell ? objectDoor(ctx, workspaceId, options) : null;
+  // A form still needs the console's response-file handling. Its cell edit
+  // must use the same conditional replacement as the gateway.
+  const cellCalls = cell && call ? { collab: { replace: (fields: Record<string, unknown>) => call("ws.collab.replace", fields) } } : {};
+  const linkCalls = !links || !call ? {} : { links: Object.fromEntries(["waiting", "live", "settle", "save", "expire"].map((name) => [name, async (fields?: Record<string, unknown>) => await call(`ws.links.${name}`, fields)])) };
   return {
     credential: (credential) => ({
       ...credential,
@@ -55,6 +58,6 @@ export async function consoleWorkspaceRouting(
       // Read as the gateway reads: once the object holds everything, a key it lacks is not fetched from the bucket.
       ...(backfilledAt === null ? {} : { notesBackfilledAt: backfilledAt }),
     }),
-    options: { workspaceStore: (id: string) => (id === workspaceId ? { bodies, ...linkCalls } : null) },
+    options: { workspaceStore: (id: string) => (id === workspaceId ? { bodies, ...linkCalls, ...cellCalls } : null) },
   };
 }

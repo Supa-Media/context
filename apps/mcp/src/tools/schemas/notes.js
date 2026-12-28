@@ -1,3 +1,4 @@
+import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
  * `read_image`, `write_note`, and the tools that set a note's or a folder's visibility and encryption.
  *
@@ -134,8 +135,7 @@ export function noteWriteToolDefinitions() {
       name: "write_note",
       title: "Write note",
       description:
-        "Create or update a markdown note — this is how what you learned in this session survives " +
-        "it. Use it when a decision is made, a constraint is discovered, a preference is stated, " +
+        "Create or update a Markdown note for later sessions. Use it when a decision is made, a constraint is discovered, a preference is stated, " +
         "or a fact emerges that the user should never have to repeat to the next agent; prefer " +
         "improving the note that already covers the topic over adding a near-duplicate. " +
         "Folder rules are defaults; visibility is enforced by the access rules on folders and notes, never by frontmatter. New personal writes default private; new team writes default team; updates preserve existing visibility. A personal connection may explicitly publish one note as team even inside a private-default folder by passing visibility=team and confirm_team_publish=true. " +
@@ -177,7 +177,8 @@ export function noteWriteToolDefinitions() {
         type: "object",
         properties: {
           path: { type: "string", description: "Destination path ending in .md, or .csv for a sheet" },
-          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless comment or edits is passed instead." },
+          [propertyEdit.field]: propertyEdit.schema,
+          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless properties, comment or edits is passed instead." },
           site: {
             type: "object",
             additionalProperties: false,

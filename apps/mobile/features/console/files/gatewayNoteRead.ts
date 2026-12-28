@@ -32,6 +32,7 @@ export interface GatewayNoteRead {
   text: string;
   etag: string;
   rawEtag?: string;
+  noteId?: string;
   documentId?: string;
   visibility: Visibility;
   inherited: Visibility;
@@ -56,7 +57,7 @@ export function noteReadUrl(mcpEndpoint: string, slug: string | null): string | 
 /** The gateway's answer, or `null` for a body this build cannot read. */
 export function readNoteAnswer(body: unknown): GatewayNoteRead | null {
   if (!body || typeof body !== "object") return null;
-  const { kind, path, text, etag, rawEtag, documentId, visibility, inherited, exception, readOnly, encrypted } = body as Record<string, unknown>;
+  const { kind, path, text, etag, rawEtag, noteId, documentId, visibility, inherited, exception, readOnly, encrypted } = body as Record<string, unknown>;
   if (kind !== "file" || typeof path !== "string" || typeof text !== "string" || typeof etag !== "string" || etag === "") return null;
   if (typeof visibility !== "string" || typeof inherited !== "string") return null;
   if (typeof exception !== "boolean" || typeof readOnly !== "boolean" || typeof encrypted !== "boolean") return null;
@@ -65,6 +66,7 @@ export function readNoteAnswer(body: unknown): GatewayNoteRead | null {
     path,
     text,
     etag,
+    ...(typeof noteId === "string" ? { noteId } : {}),
     ...(typeof rawEtag === "string" ? { rawEtag } : {}),
     ...(typeof documentId === "string" ? { documentId } : {}),
     visibility: visibility as Visibility,

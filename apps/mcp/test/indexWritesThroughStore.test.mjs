@@ -90,3 +90,12 @@ test("the workspace object writes a note's meaning index rows inside a transacti
   const w = workspace();
   await follow(w, () => w.store.meaning.catchUp(), ["ws_meaning_passages", "ws_meaning_held"]);
 });
+
+test("a real workspace projects note properties and links during the save, before any read", async () => {
+  const w = workspace();
+  w.place("projects/app/about.md");
+  for (const table of ["ws_facts", "ws_links"]) {
+    const result = await w.built(() => w.save(`---\nstatus: ${table}\n---\n[[plan]]`), [table]);
+    assert.deepEqual(result, { written: true, outside: [] }, table);
+  }
+});

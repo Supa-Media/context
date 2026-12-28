@@ -637,6 +637,8 @@ async function runGuards(env) {
   return 0;
 }
 
+export const SDK_CHECK = "node --test scripts/sdk*.test.mjs && node scripts/sdk-guard.mjs";
+
 if (process.argv.includes("--self-test")) {
   try {
     selfTest();
@@ -673,14 +675,15 @@ if (process.argv.includes("--self-test")) {
   // It starts beside the others, and its suites run one after another inside it.
   const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
   if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
-  const [guards, typecheck, convex, architecture, tests] = await Promise.all([
+  const [sdk, guards, typecheck, convex, architecture, tests] = await Promise.all([
+    runShell("sdk", SDK_CHECK, env).then(stamp("SDK parity")),
     runGuards(env).then(stamp("fast guards")),
     typed,
     typed.then(() => runShell("convex", "node scripts/precheck-convex.mjs", env)).then(stamp("Convex typecheck")),
     runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [guards, typecheck, convex, architecture, tests];
+  const groups = [sdk, guards, typecheck, convex, architecture, tests];
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

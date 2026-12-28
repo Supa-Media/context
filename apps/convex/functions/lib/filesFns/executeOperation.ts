@@ -331,6 +331,8 @@ export async function executeOperation(
           path: operation.path,
           text: operation.text,
           expectedEtag: operation.expectedEtag,
+          ...(operation.expectedNoteId !== undefined ? { expectedNoteId: operation.expectedNoteId } : {}),
+          ...(operation.onlyCurrent ? { onlyCurrent: true } : {}),
           clearance,
           now,
           actorName: actor?.name ?? null,

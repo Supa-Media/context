@@ -117,12 +117,13 @@ export class ListView {
   private run = 0;
   private unsubscribe: (() => void) | null = null;
   private notes: readonly ListNote[] = [];
+  private displayed = new Map<string, ListNote>();
   /** Projects whose sub-projects are shown, by path. Kept across redraws. */
   private readonly open = new Set<string>();
   private panel: ListPanel | null = null;
   private menu: ValueMenu | null = null;
   /** Values chosen from a menu, drawn until the device's copy of the note agrees. */
-  private readonly chosen = new Map<string, string | null>();
+  private readonly chosen = new Map<string, { noteId?: string; value: string | null }>();
   private readonly outside = (event: MouseEvent): void => {
     if (!this.dom.contains(event.target as Node)) this.closePanel(false);
   };
@@ -210,6 +211,7 @@ export class ListView {
       return;
     }
     this.notes = this.withChosen(source.notes);
+    this.displayed = new Map(this.notes.map(note => [note.path, note]));
     const selection = selectRows(config, this.notes, selfPath);
     const now = Date.now();
     const counts = new Map<string, number>();
@@ -217,17 +219,20 @@ export class ListView {
     let group: string | null = null;
     rows.classList.toggle("cm-lp-list-rows-board", config.as === "board" && config.group !== null);
     if (config.as === "board" && config.group !== null) {
+      const shown = this.displayed;
+      const key = config.group;
       rows.append(
         drawBoard(selection.rows, config, {
           notes: this.notes,
-          canMove: this.canSet(),
+          canMove: path => this.canSet() && shown.has(path) && isEditableValue(key, shown.get(path)?.properties[key]),
           drawCard: (row) => {
             const face = this.drawRow(row, now, config, false);
             face.querySelector(".cm-lp-list-twisty")?.remove();
             return face;
           },
           move: (path, value) => {
-            void this.setValue(path, config.group!, value).then((problem) => {
+            const original = shown.get(path);
+            void this.setValue(path, key, value, original).then((problem) => {
               if (problem !== null) this.foot.textContent = problem;
             });
           },
@@ -328,7 +333,7 @@ export class ListView {
   /** A value beside a title; a button that opens its menu when the reader may change it. */
   private drawValue(path: string, key: string, value: ListRow["values"][number]["value"], className: string, now: number): HTMLElement {
     const text = formatValue(key, value, now);
-    if (!this.canSet() || !isEditableValue(key, value)) return el("span", className, text);
+    if (!this.canSet() || !isEditableValue(key, value) || Array.isArray(this.displayed.get(path)?.properties[key])) return el("span", className, text);
     const button = el("button", `${className} cm-lp-list-edit${text === "" ? " cm-lp-list-unset" : ""}`, text === "" ? "Set" : text);
     button.type = "button";
     button.title = `Change ${key}`;
@@ -355,13 +360,16 @@ export class ListView {
             ...(suggestOwner === undefined ? {} : { suggest: (prefer: readonly string[]) => suggestOwner(path, prefer) }),
           }
         : undefined;
+    // A column label can normalize the spelling of a status. Compare
+    // against the raw property from the row that opened this menu.
+    const displayed = this.displayed.get(path);
     const menu = new ValueMenu(
       key,
       path,
       current,
       valueChoices(this.notes, key),
       {
-        choose: (value) => this.setValue(path, key, value),
+        choose: (value) => this.setValue(path, key, value, displayed),
         close: (refocus) => this.closeMenu(refocus),
       },
       owners,
@@ -381,12 +389,14 @@ export class ListView {
   private menuAnchor: HTMLElement | null = null;
 
   /** Write one property of one listed note, and draw it at once when it lands. */
-  private async setValue(path: string, key: string, value: string | null): Promise<string | null> {
+  private async setValue(path: string, key: string, value: string | null, displayed: ListNote | undefined): Promise<string | null> {
     const set = this.host?.current?.setProperty;
     if (set === undefined) return "This list can’t change notes here.";
-    const problem = await set(path, key, value);
+    if (!displayed) return "The note changed. Reopen it and try again.";
+    const options = { displayedEtag: displayed.rawEtag, noteId: displayed.noteId };
+    const problem = await set(path, key, value, options, displayed.properties);
     if (problem === null) {
-      this.chosen.set(`${path}\n${key}`, value === null ? null : value.trim());
+      this.chosen.set(`${path}\n${key}`, { noteId: displayed.noteId, value: value === null ? null : value.trim() });
       const config = this.fence.config;
       if (config !== null) this.load(config);
     }
@@ -413,11 +423,11 @@ export class ListView {
     if (this.chosen.size === 0) return notes;
     return notes.map((note) => {
       let properties = note.properties;
-      for (const [id, value] of this.chosen) {
+      for (const [id, { noteId, value }] of this.chosen) {
         const [path, key] = id.split("\n");
         if (path !== note.path) continue;
         const have = properties[key];
-        if ((value === null && have === undefined) || have === value) {
+        if (noteId !== note.noteId || (value === null && have === undefined) || have === value) {
           this.chosen.delete(id);
           continue;
         }

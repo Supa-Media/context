@@ -462,6 +462,10 @@ checked is not a guard.**
   entry. A PR that adds an app route adds its line; one that opens the step to
   agents deletes its `cant` entry (decided by the owner, 2026-11-08; moved to
   the contract by the owner, 2026-11-29). Context's CI checks the list.
+  Add new user-facing operations through [@context/sdk](./packages/sdk/README.md).
+  Register the client and MCP action or documented handoff, and test both
+  paths. Run `pnpm sdk:report` to see what still uses the older paths.
+  Remove migrated entries from `scripts/sdk-legacy.json`. Never add to it.
 - **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
   Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
   new table, index, function or route not in `apps/convex/scope.json`

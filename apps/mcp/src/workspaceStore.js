@@ -231,6 +231,7 @@ export class WorkspaceStore {
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
+      project: (key, saved) => store.facts.projectBody(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).

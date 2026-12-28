@@ -55,12 +55,14 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
   const rows: FolderNotesPage["notes"] = [];
   for (const note of notes) {
     if (!note || typeof note !== "object") return null;
-    const { path, updatedAt, props, text, lifecycle } = note as Record<string, unknown>;
+    const { path, updatedAt, props, text, lifecycle, rawEtag, noteId } = note as Record<string, unknown>;
     const indexed = indexedLifecycle(lifecycle);
     if (typeof path !== "string" || typeof props !== "string") return null;
     rows.push({
       path,
       props,
+      ...(typeof noteId === "string" ? { noteId } : {}),
+      ...(typeof rawEtag === "string" ? { rawEtag } : {}),
       ...(indexed === undefined ? {} : { lifecycle: indexed }),
       ...(typeof updatedAt === "number" && Number.isFinite(updatedAt) ? { updatedAt } : {}),
       // An about's words, where the answer carried them (`words`); a row without them is read by name as before.
