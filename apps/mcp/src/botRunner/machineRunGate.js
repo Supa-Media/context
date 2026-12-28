@@ -70,6 +70,7 @@ const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().
  */
 export async function environmentNeedsSecrets(store, environment, { list = listMeta } = {}) {
   if (environment === null) return false;
+  if (environment.flash) return true;
   if (Array.isArray(environment.repos) && environment.repos.length > 0) return true;
   const entries = await list(store, store?.encryptionKey, store?.actor?.workspaceId);
   return entries.some(({ meta }) => meta?.runnerNetwork?.environment === environment.name || meta?.runnerEnvironment?.environment === environment.name);
@@ -114,11 +115,11 @@ export function githubWords(repos, logins, author) {
  * What a bot is told on a computer kept for its person's bots. `own.repos` are its environment's repositories, `own.secrets`
  * whether that environment has saved secrets, which stay in Context: a bot that finds one missing must say so, not guess.
  */
-function ownWords({ repos, secrets, logins = null, author = null }) {
+function ownWords({ flash, repos, secrets, logins = null, author = null }) {
   if (logins !== null) {
     return [
       "This computer is kept for your person's own bots. Work in a folder of your own, named after you, inside the folder this run was given: other bots work beside you, so leave their folders and any sign-in files alone.",
-      `No login is on this computer for you. For these websites Context adds your environment's login to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${githubWords(repos, logins, author)}`,
+      `No login is on this computer for you. ${flash ? "OpenRouter bills this bot for DeepSeek Flash. Context adds approved logins" : "For these websites Context adds your environment's login"} to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${githubWords(repos, logins, author)}`,
       "Your environment's setup steps and network rule were not applied here. If work needs an access you do not have, say plainly in the thread which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
     ];
   }
@@ -259,14 +260,16 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   if (settings.computer === null) return refuse("noComputer");
   let needs = true;
   let secrets = false;
+  const route = { bot: ask.bot };
   let logins = null;
   try {
     needs = await environmentNeedsSecrets(store, environment, { list: d.listVault });
-    if (needs) secrets = await hasNetworkSecret(store, environment, d.listVault);
-    if (needs) logins = await loginsFor(store, environment, env, { list: d.listVault });
+    if (needs && !environment?.flash) secrets = await hasNetworkSecret(store, environment, d.listVault);
+    if (needs) logins = await loginsFor(store, environment, env, { list: d.listVault, route });
   } catch {
     return refuse("vaultUnread");
   }
+  if (environment?.flash && !logins?.claude) return refuse("vaultUnread");
   const bot = { ownerId, name: ask.bot };
   const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, version, wide, environment: keyOf(environment), logins: logins !== null };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
@@ -311,9 +314,9 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { ...(environment?.flash ? { flash: environment.flash, flashEntry: route.entry } : {}), owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
           ...(box !== null ? { box: { environment: box.environment, systemPrompt: computerSystemPrompt({ ...who, box: box.words }) } } : {}),
-          settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
+          settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { flash: environment?.flash, repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },
       }),
     )

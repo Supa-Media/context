@@ -118,7 +118,7 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
             return await answer(url, init, tries.length);
           },
           callWorkspace,
-          spendOf: () => ({ over: async () => false, add: async (...each) => void spent.push(each) }),
+          spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async (...each) => void spent.push(each) }),
           now: () => m.clock.at,
           againAfterMs: [1, 1],
           ...deps,

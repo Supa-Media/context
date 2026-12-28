@@ -68,8 +68,8 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
 async function loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace }) {
   const read = await readForLogins(card, { store, session, env, readNote, callWorkspace });
   if (read.skip) throw new Error("card unread");
-  const logins = needs ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
-  return { version: read.version, wide: read.wide, environment: keyOf(read.environment), logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
+  const logins = needs || read.environment?.flash ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
+  return { ...(read.environment?.flash ? { flash: true } : {}), version: read.version, wide: read.wide, environment: keyOf(read.environment), logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
 }
 
 /**
@@ -79,16 +79,24 @@ async function loginsAsked(card, { store, session, env, needs, readNote, listVau
 export async function botRunners({ store, session, env, bot, card }, { readNote = readNoteForGateway, listVault = listMeta, callWorkspace = call } = {}) {
   const settings = runSettings(card.props);
   const picked = await environmentOf(card, { store, session, readNote, env, callWorkspace });
-  const box = await environmentRunner({ store, session, env, bot, card, picked, settings });
+  const flash = card.props.runs_on === "computer" && ["openrouter-key", "deepseek-key"].includes(card.props.billing);
+  if (flash && picked.skip) return [];
+  const box = flash ? null : await environmentRunner({ store, session, env, bot, card, picked, settings });
   const machineId = helperComputerOf(card.props);
-  if (machineId === null) return [box];
+  if (machineId === null) return flash ? [] : [box];
   const needs = !picked.skip && (await environmentNeedsSecrets(store, picked.environment, { list: listVault }));
   const asked = picked.skip ? {} : await loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace });
+  if (flash && !asked.flash) return [];
   const answer = await callWorkspace(env, session.workspaceId, "ws.machine.runners", { bot: { ownerId: session.actorUserId, name: bot }, machineId, ...asked });
   if (answer?.ok !== true) throw new Error("computers unread");
   // The rules a start on a computer is held to (`machines/botHelpers.js`): no secret goes there, so a
   // bot that needs one is offered only a computer kept for its person's bots, and never a colleague's for `only_my_computers`.
   const barred = picked.skip ? "badEnvironment" : needs ? "needsSecrets" : null;
+  if (asked.flash) {
+    // Same choices as assignBotHelper: no box, other engine or borrowed computer.
+    return answer.runners.filter((r) => r.mine && r.dedicated && r.engines.includes("claude-code"))
+      .map(({ mine: _mine, dedicated: _dedicated, ...runner }) => ({ ...runner, pays: null, engines: ["claude-code"] }));
+  }
   const computers = settings.onlyMyComputers ? answer.runners.filter((runner) => runner.mine) : answer.runners;
   const open = (dedicated) => barred === null || (barred === "needsSecrets" && dedicated === true);
   return [...computers.map(({ mine: _mine, dedicated, ...runner }) => (open(dedicated) ? runner : { ...runner, closed: barred })), box];
