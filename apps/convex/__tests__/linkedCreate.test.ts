@@ -7,10 +7,12 @@ import { describe, expect, test } from "vitest";
 import { writeFile } from "../functions/lib/fileOps/writing";
 import { storeForBinding } from "../../mcp/src/store/factory.js";
 import { withActorSaver } from "../functions/lib/filesFns/actorSaver";
+import { PRIVACY_KEY, replacePrivacyRulesBlock, type Visibility } from "../functions/lib/privacy";
+import { renderPrivacyManifest } from "./seededRules.helpers";
 
 const PRESS = 1_790_000_000_000;
 
-function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0, listed = [] as string[] } = {}) {
+function built(answer: Record<string, unknown>, { home = "object", noteCap = null as number | null, count = 0, listed = [] as string[], allowPut = false } = {}) {
   const calls: Record<string, unknown>[] = [];
   const puts: string[] = [];
   const bodies = {
@@ -37,7 +39,10 @@ function built(answer: Record<string, unknown>, { home = "object", noteCap = nul
         workspaceStore: () => ({ bodies, collab }),
         noteCap,
         noteCount: async () => count,
-        fetchImpl: async () => new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 }),
+        fetchImpl: async (_url: unknown, init?: { method?: string }) =>
+          allowPut && init?.method === "PUT"
+            ? new Response(null, { status: 200, headers: { etag: '"e1"' } })
+            : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 }),
       },
     ),
     "user-1",
@@ -72,6 +77,17 @@ describe("a link's new note through the control plane", () => {
   ])("answers %j as %s and writes nothing else", async (answer, code) => {
     const { store, puts } = built(answer);
     await expect(write(store)).rejects.toMatchObject({ code });
+    expect(puts).toEqual([]);
+  });
+
+  test("a link pressed in a group folder with no listing on the client falls back to an ordinary create", async () => {
+    const privacy = replacePrivacyRulesBlock(renderPrivacyManifest("para"), [{ prefix: "1-projects/group", vis: "@leaders" as Visibility }], new Map());
+    const { store, calls, puts } = built({ outcome: "created", etag: "e1" }, { allowPut: true });
+    const get = (store as { get: (key: string, ...rest: unknown[]) => Promise<unknown> }).get.bind(store);
+    (store as { get: (key: string, ...rest: unknown[]) => Promise<unknown> }).get = async (key, ...rest) =>
+      key === PRIVACY_KEY ? { etag: "privacy-1", text: async () => privacy } : await get(key, ...rest);
+    await expect(write(store, { path: "1-projects/group/plan.md" })).resolves.toMatchObject({ path: "1-projects/group/plan.md", etag: "e1" });
+    expect(calls).toEqual([]);
     expect(puts).toEqual([]);
   });
 

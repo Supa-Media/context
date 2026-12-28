@@ -356,7 +356,7 @@ export async function drainOutbox(
             if (op !== undefined && there !== null && acts) current = rebaseOp(current, op.id, there.etag);
           }
         } else if (outcome.kind === "later") {
-          // Not counted towards giving up, and nothing behind it is held back.
+          // Not counted towards giving up; the note's queued op is held back in this pass.
           current = { ...current, writes: current.writes.map((one) => (one.path === write.path ? { ...one, lastError: outcome.message } : one)) };
           held = true;
         } else if (outcome.kind === "conflict") {

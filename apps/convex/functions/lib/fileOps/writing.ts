@@ -167,7 +167,14 @@ export async function writeFile(
   if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
-  if (options.linked !== undefined) return await createLinkedFile(store, { ...options, linked: options.linked }, path, state);
+  // A folder shared with a group is not written by the once-only create; save it as an ordinary create
+  // instead of making the press retry for ever, even when the client's listings could not tell it.
+  if (options.linked !== undefined) {
+    const linkedVisibility = visibilityOf(path, state.rules);
+    if (linkedVisibility === "private" || linkedVisibility === "team") {
+      return await createLinkedFile(store, { ...options, linked: options.linked }, path, state);
+    }
+  }
 
   const existing = await store.get(path);
 
