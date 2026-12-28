@@ -266,7 +266,7 @@ async function runTool(name, args, store, scope, options = {}) {
         let read = await toolReadNote(store, scope, rules, overrides, args.path, { before: args.before, job: args.job });
         // Bind the version before links or other formatting copy only public
         // fields and lose the read's non-enumerable opened.noteId.
-        placeAnswerEtags(read, options.readWorkspace);
+        if (!read.isError) placeAnswerEtags(read, options.readWorkspace);
         // A data source's about.md carries its sync status in the header (`data/sync/aboutStatus.js`).
         read = await withSyncLine(read, store);
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
