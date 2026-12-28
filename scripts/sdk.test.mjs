@@ -95,3 +95,13 @@ test("removing a property cannot treat a body separator as an opening fence", ()
   const body = "---  \nstatus: This paragraph is body text\n---\n# Keep me";
   assert.ok(propertyEdit.apply(body, [["status", null]]).error);
 });
+
+test("a local draft and an MCP patch agree on batch and key limits", () => {
+  for (const changes of [[], Array.from({ length: 33 }, (_, i) => ["k" + i, "text"]), [["a".repeat(129), "text"]]]) {
+    assert.ok(propertyEdit.apply("# Draft", changes).error);
+    assert.throws(() => propertyEdit.mcp("note.md", "e1", changes), TypeError);
+  }
+  const changes = Array.from({ length: 32 }, (_, i) => ["k" + i, "text"]);
+  assert.ok(propertyEdit.apply("# Draft", changes).text);
+  assert.equal(propertyEdit.mcp("note.md", "e1", changes).arguments.args.properties.length, 32);
+});
