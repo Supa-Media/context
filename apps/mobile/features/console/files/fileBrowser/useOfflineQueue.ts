@@ -122,7 +122,7 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     if (!newer) dispatch({ type: "queueSettled", etag: result.etag });
     else dispatch({ type: "queueCanonicalized", etag: result.etag });
     if (workspaceId === null) return;
-    readShared({ path: result.path, shownAt, etag: result.etag });
+    readShared({ path: result.path, shownAt, etag: result.etag, text: result.text });
   }, [readShared, workspaceId]);
 
   /**
