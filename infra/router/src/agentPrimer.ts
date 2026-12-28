@@ -55,11 +55,12 @@ The browser opens to context.lc, the person signs in, and they approve the clien
 
 ## What you can do once connected
 
-The server has six tools. Call \`orient\` first, every session.
+The server has seven tools. Call \`orient\` first, every session.
 
 - \`orient\`: the person's front page, what they touched recently, a map of every folder, and the workspaces this connection reaches. \`about: "tools"\` lists every tool and action with its arguments.
 - \`search\`: their notes, by words and by meaning. It can also search their email and a range of days.
 - \`fetch\`: one note by path, a folder listing, or several notes at once. It returns an etag.
+- \`execute\`: run one short confined script calling the read-only tools in one step.
 - \`write\`: create and update notes, remember a fact about the person, and save a session. Pass the etag back so a concurrent edit is caught.
 - \`manage\`: move, archive, change who sees a note, share links, create a workspace, invite people.
 - \`send\`: steps outside Context that cannot be taken back, such as an email or a calendar change. Each waits for the person's yes.
@@ -120,7 +121,7 @@ Context does not charge for an account. Anyone can sign up. One connection reach
 
 ## Guides
 
-- [Context for AI agents](${GUIDE_ORIGIN}/agents.md): what Context is, how to connect any client, the six tools, and how Context defines LLMs, agents, and bots
+- [Context for AI agents](${GUIDE_ORIGIN}/agents.md): what Context is, how to connect any client, the tools, and how Context defines LLMs, agents, and bots
 - [Claude](${GUIDE_ORIGIN}/claude.md): set up Context in Claude and Claude Code
 - [Grok Bot](${GUIDE_ORIGIN}/grokbot.md): set up Context in Grok Bot
 - [Connect over MCP](${GUIDE_ORIGIN}/mcp.md): the endpoint, the transport, and the sign-in for any MCP client

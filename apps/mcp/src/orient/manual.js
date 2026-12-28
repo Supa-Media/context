@@ -1,6 +1,6 @@
 /**
  * `orient about: "tools"` and `orient about: "<action>"`: the manual of the
- * six tools and of every action the write, manage and send tools carry.
+ * offered tools and of every action the write, manage and send tools carry.
  *
  * Nothing here is written by hand except the fetch ids, which are the
  * gateway's own spellings. The tools are the connection's offered list
@@ -80,7 +80,7 @@ async function offeredToolsOf(store) {
   }
 }
 
-/** The whole manual: the six tools, every action, and the fetch ids. */
+/** The whole manual: the offered tools, every action, and the fetch ids. */
 export async function toolsManual(store, scope) {
   const offered = await offeredToolsOf(store);
   if (offered === null) {

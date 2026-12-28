@@ -84,6 +84,7 @@ import { CALENDAR_TOOL } from "./calendarWrite.js";
 import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
+import { texMcpWriteRefusal } from "../http/texMcpReadOnly.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
 
 /**
@@ -385,6 +386,12 @@ export async function callToolForSession(params, store, session, options = {}) {
   let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
   if (options.signal?.aborted) return toolError("request aborted");
+  // A Tex door call on a read-only console grant or Lab test chat re-applies its write refusal to every inner
+  // call, so `execute` cannot reach a v2 read that translates to a writing tool (e.g. fetch chat: -> google_chat).
+  if (options.door) {
+    const refused = texMcpWriteRefusal(params, store, session, { legacy: options.legacy, meta: options.door.meta ?? null });
+    if (refused !== null) return refused;
+  }
   // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
   {
     const seatRefused = seatRunRefusal(session, call);

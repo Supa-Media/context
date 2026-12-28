@@ -64,3 +64,24 @@ test("work that throws still gives its turn back", async () => {
   assert.equal(await gate.run(async () => "after"), "after");
   assert.deepEqual(gate.counts(), { running: 0, waiting: 0 });
 });
+
+test("an aborted waiter leaves the queue without running and frees nothing it did not hold", async () => {
+  const gate = inFlightGate(1, 5_000);
+  const hold = later();
+  const first = gate.run(() => hold.promise);
+  const controller = new AbortController();
+  let ran = false;
+  const waiting = gate.run(async () => { ran = true; }, controller.signal);
+  assert.deepEqual(gate.counts(), { running: 1, waiting: 1 });
+  controller.abort();
+  await assert.rejects(waiting, (error) => error.name === "AbortError");
+  assert.deepEqual(gate.counts(), { running: 1, waiting: 0 });
+  hold.open();
+  await first;
+  assert.equal(ran, false);
+  assert.equal(await gate.run(async () => "next"), "next");
+  const already = new AbortController();
+  already.abort();
+  await assert.rejects(gate.run(async () => "never", already.signal), (error) => error.name === "AbortError");
+  assert.deepEqual(gate.counts(), { running: 0, waiting: 0 });
+});

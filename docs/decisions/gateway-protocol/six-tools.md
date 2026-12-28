@@ -89,7 +89,8 @@ passing an unknown name through to the dispatcher.
 
 - **Adding a tool for a new capability.** A stale client cannot call a new
   name until it reconnects, and some never do. That is the whole reason for
-  the six names; a seventh is the change this decision exists to stop.
+  the six names; a seventh is the change this decision exists to stop, except
+  the separately reviewed read-only `execute` ([readonly-execute.md](./readonly-execute.md)).
 - **Folding the six into one dispatcher with `execute`.** Models read
   `execute` as "run code" and misuse it; the name `send` was chosen for the
   outside-call meaning, and the split by risk is lost with it.
@@ -108,7 +109,7 @@ passing an unknown name through to the dispatcher.
 
 The texting assistant is a separate service that reaches the gateway through
 its own door, and it is shown the same six tools, each listing only the
-actions it was granted.
+actions it was granted, plus the read-only `execute` when its flag is on.
 
 ## Tests
 

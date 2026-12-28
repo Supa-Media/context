@@ -12,7 +12,7 @@ import worker from "../src/index.js";
 import { toolDefinitions } from "../src/tools/registry.js";
 import { TOOL_NEWS } from "../src/tools/news.js";
 import { appDropsUnknownArguments, liveToolListSection, refreshStep, purposeOf, toolLine, typeOf } from "../src/tools/liveList.js";
-import { SIX_TOOLS_LINE } from "../src/orient/tool.js";
+import { TOOLS_LINE } from "../src/orient/tool.js";
 import { CONTROL_PLANE_ORIGIN, GATEWAY_SECRET, createControlPlaneStub, createS3Backend } from "./controlPlaneStub.mjs";
 import { createWorkerCtx } from "./workerCtx.mjs";
 import { texStoreNamespace } from "./texStoreFixture.mjs";
@@ -324,16 +324,16 @@ test("a current client gets the one line, and the list when it asks", async () =
   const text = await orient(CURRENT);
   assert.ok(!text.includes(HEADING));
   assert.ok(!text.includes("## New in Context's tools"));
-  assert.ok(text.includes(SIX_TOOLS_LINE));
+  assert.ok(text.includes(TOOLS_LINE));
   const asked = await orient(CURRENT, { tools: true });
   assert.ok(asked.includes(HEADING));
-  assert.ok(!asked.includes(SIX_TOOLS_LINE));
+  assert.ok(!asked.includes(TOOLS_LINE));
 });
 
 test("an unknown listing time gets the line, never a guess that the copy is current", async () => {
   const text = await orient(UNKNOWN);
   assert.ok(!text.includes(HEADING));
-  assert.ok(text.includes(SIX_TOOLS_LINE));
+  assert.ok(text.includes(TOOLS_LINE));
   assert.ok(!text.includes("is current."));
 });
 

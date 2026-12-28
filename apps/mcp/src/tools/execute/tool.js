@@ -50,6 +50,7 @@ export async function toolExecute(_store, args, options = {}) {
   if (args.code.trim() === "") return toolError("execute needs code: a non-empty script");
   if (typeof options?.innerCall !== "function") return toolError("execute is not available on this connection");
   const controller = new AbortController();
+  const partials = [];
   const tools = Object.fromEntries(EXECUTE_TOOLS.map((name) => [name, async (inner) => {
     if (controller.signal.aborted) throw new ExecuteError("execution timed out");
     let result;
@@ -62,6 +63,8 @@ export async function toolExecute(_store, args, options = {}) {
     if (controller.signal.aborted) throw new ExecuteError("execution timed out");
     const text = (Array.isArray(result?.content) ? result.content : []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n");
     if (result?.isError === true) throw new ExecuteError(text || `${name} failed`);
+    // Keep returned results so a later error or timeout still delivers the reads whose stored effects happened.
+    partials.push(capOutput(text, EXECUTE_OUTPUT_BYTES));
     return text;
   }]));
   const runtime = createRuntime({ tools, onTimeout: () => controller.abort(), ...(options.limits ? { limits: options.limits } : {}) });
@@ -74,7 +77,9 @@ export async function toolExecute(_store, args, options = {}) {
     if (output === undefined) output = "null";
     return toolText(capOutput(output, EXECUTE_OUTPUT_BYTES));
   } catch (error) {
-    const message = error instanceof ExecuteError ? error.message : "execution failed";
+    let message = error instanceof ExecuteError ? error.message : "execution failed";
+    if (!(error instanceof ExecuteError)) console.warn(JSON.stringify({ event: "execute_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
+    if (partials.length) message += `\n\nResults returned before the error:\n${partials.join("\n\n")}`;
     return toolError(capOutput(`execute: ${message}`, EXECUTE_OUTPUT_BYTES));
   } finally {
     controller.abort();

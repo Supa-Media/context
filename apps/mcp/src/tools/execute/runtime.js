@@ -6,7 +6,7 @@
  */
 import { ExecuteSyntaxError, parse } from "./language.js";
 import {
-  ExecuteError, MAX_ARRAY, MAX_OBJECT_KEYS, MAX_STRING,
+  ExecuteError, MAX_ARRAY, MAX_JSON_NODES, MAX_OBJECT_KEYS, MAX_STRING,
   checkArrayLength, checkJson, checkString, clampLimit, isPlainObject, safeKey, typeName,
 } from "./values.js";
 
@@ -21,7 +21,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxDepth: 24,
 });
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor", "caller", "callee", "arguments", "call", "apply", "bind", "toString", "valueOf", "toLocaleString", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"]);
+const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor", "caller", "callee", "arguments", "call", "apply", "bind", "then", "toString", "valueOf", "toLocaleString", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"]);
+const MAX_RESULT_CHARS = 1_000_000;
 const truthy = (value) => Boolean(value);
 class Flow {
   constructor(kind, value = undefined) { this.kind = kind; this.value = value; }
@@ -168,7 +169,7 @@ function stringMethod(value, key) {
       }
     }
     if (s.length + count * (to.length - from.length) > MAX_STRING) throw new ExecuteError("text is too large");
-    const out = all ? s.replaceAll(from, to) : s.replace(from, to);
+    const out = all ? s.replaceAll(from, () => to) : s.replace(from, () => to);
     if (out.length > MAX_STRING) throw new ExecuteError("text is too large");
     return out;
   };
@@ -369,7 +370,10 @@ export class Runtime {
   triggerTimeout() {
     if (this.expired) return;
     this.expired = true;
-    try { this.onTimeout?.(); } catch { /* the timeout still fails the script */ }
+    try { this.onTimeout?.(); }
+    catch (error) {
+      console.warn(JSON.stringify({ event: "execute_abort_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
+    }
   }
 
   checkCall() {
@@ -398,21 +402,30 @@ export class Runtime {
   }
 
   stringify(value) {
-    try { return JSON.stringify(this.plain(value)); } catch { return "[unprintable]"; }
+    try { return JSON.stringify(this.plain(value)); }
+    catch (error) {
+      if (error instanceof ExecuteError) throw error;
+      console.warn(JSON.stringify({ event: "execute_stringify_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
+      return "[unprintable]";
+    }
   }
 
-  plain(value, depth = 0) {
+  plain(value, depth = 0, budget = { nodes: 0, chars: 0 }) {
+    this.checkDeadline();
     if (depth > 32) throw new ExecuteError("result is nested too deeply");
     if (value && value.__userFunction === true) throw new ExecuteError("result cannot contain a function");
+    budget.nodes += 1;
+    if (budget.nodes > MAX_JSON_NODES) throw new ExecuteError("result is too large");
     if (value === null || value === undefined) return null;
     if (typeof value === "number" || typeof value === "boolean") return value;
     if (typeof value === "string") {
-      if (value.length > MAX_STRING) throw new ExecuteError("result is too large");
+      budget.chars += value.length;
+      if (value.length > MAX_STRING || budget.chars > MAX_RESULT_CHARS) throw new ExecuteError("result is too large");
       return value;
     }
     if (Array.isArray(value)) {
       if (value.length > MAX_ARRAY) throw new ExecuteError("result is too large");
-      return value.map((item) => this.plain(item, depth + 1));
+      return value.map((item) => this.plain(item, depth + 1, budget));
     }
     if (isPlainObject(value)) {
       const entries = Object.entries(value);
@@ -420,7 +433,7 @@ export class Runtime {
       const out = {};
       for (const [key, inner] of entries) {
         if (FORBIDDEN_KEYS.has(key) || key.startsWith("__")) continue;
-        out[key] = this.plain(inner, depth + 1);
+        out[key] = this.plain(inner, depth + 1, budget);
       }
       return out;
     }
@@ -548,11 +561,10 @@ export class Runtime {
       case "Await": return await this.expression(node.argument, env, depth);
       case "Unary": {
         if (node.op === "typeof") {
-          try {
-            const value = await this.expression(node.argument, env, depth);
-            if (value && value.__userFunction === true) return "function";
-            return typeof value;
-          } catch { return "undefined"; }
+          if (node.argument.type === "Identifier" && env.find(node.argument.name) === null) return "undefined";
+          const value = await this.expression(node.argument, env, depth);
+          if (value && value.__userFunction === true) return "function";
+          return typeof value;
         }
         const value = await this.expression(node.argument, env, depth);
         if (node.op === "!") return !truthy(value);
@@ -662,7 +674,8 @@ export class Runtime {
       return { value: value === undefined ? undefined : this.plain(value), logs: [...this.logs], toolCalls: this.toolCalls };
     } catch (error) {
       if (error instanceof ExecuteError) throw error;
-      if (error instanceof Flow) throw new ExecuteError("return outside a function");
+      if (error instanceof Flow) throw new ExecuteError("return or loop control outside a function");
+      console.warn(JSON.stringify({ event: "execute_runtime_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
       throw new ExecuteError("execution failed");
     } finally {
       clearTimeout(timer);

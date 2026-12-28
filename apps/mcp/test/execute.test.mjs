@@ -57,6 +57,8 @@ test("supports arrow functions, async arrows, nested calls, computed members and
 
 test("error paths are safe and do not leak host errors", async () => {
   await assert.rejects(() => run('return tools.nope({});'), /nope|undefined/);
+  await assert.rejects(() => run('return typeof tools.fetch({ id: "missing" });'), /not found/);
+  await assert.rejects(() => run('return await Promise.resolve({ then: tools.fetch });'), /not allowed/);
   await assert.rejects(() => run('return process.env;'), /process is not defined/);
   await assert.rejects(() => run('return eval("1+1");'), /eval is not defined/);
   await assert.rejects(() => run('const x = "a"; return x.constructor;'), /not allowed/);
@@ -117,6 +119,27 @@ test("strings and arrays expose bounded safe methods only", async () => {
     return [parts.join("|"), parts[1].startsWith("w"), found, some, every, nums.indexOf(2), nums.slice(0, 2).join(",")];
   `);
   assert.deepEqual(r.value, ["hello|world", true, 2, true, true, 2, "3,1"]);
+});
+
+test("a later inner error or timeout still returns earlier successful results", async () => {
+  let calls = 0;
+  const innerCall = async (name) => {
+    calls += 1;
+    if (name === "orient") return { content: [{ type: "text", text: "FIRST-RESULT" }] };
+    if (calls === 2) return { isError: true, content: [{ type: "text", text: "boom" }] };
+    return await new Promise(() => {});
+  };
+  const failed = await toolExecute(null, { code: 'const a = await tools.orient({}); const b = await tools.fetch({ id: "x" }); return a + b;' }, { innerCall });
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /boom/);
+  assert.match(failed.content[0].text, /FIRST-RESULT/);
+  const timedOut = await toolExecute(null, { code: 'const a = await tools.orient({}); const b = await tools.fetch({ id: "x" }); return a + b;' }, {
+    innerCall: async (name) => name === "orient" ? { content: [{ type: "text", text: "FIRST-RESULT" }] } : await new Promise(() => {}),
+    limits: { timeoutMs: 20 },
+  });
+  assert.equal(timedOut.isError, true);
+  assert.match(timedOut.content[0].text, /timed out/);
+  assert.match(timedOut.content[0].text, /FIRST-RESULT/);
 });
 
 test("toolExecute enforces the read-only allowlist, propagates tool errors as text and caps output", async () => {

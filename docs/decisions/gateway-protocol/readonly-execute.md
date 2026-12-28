@@ -13,6 +13,11 @@ It ships **on for everyone by default** behind the feature flag `mcp.readonly-ex
 refuses calls with `execute is turned off; call orient, search, fetch, read_note or read_notes directly.` The flag
 is cleaned up within seven days: deleted if the live read passes, or the tool removed if it rolls back.
 
+**Deploy order.** Deploy the shared flags change and the Convex control plane first, so `flagsFor` starts returning
+`mcp.readonly-execute` on a person's default-on session; then deploy the gateway Worker. If the Worker goes first the
+tool stays off (fail-closed) until the control plane is deployed. The console `off` row wins on the next call; a
+kept session's flag copy can lag by up to 10 s (`/mcp`) or 60 s (Tex door), the existing session cache.
+
 ## Why not JavaScript in a sandbox
 
 The gateway Worker has no host JavaScript execution it can confine cheaply or deterministically. `execute` instead
@@ -24,10 +29,22 @@ allow-list over values the script made.
 
 Limits per call: 8 KB code, 32 tool calls, 16 KB output (cut at a UTF-8 boundary with a marker), 1 second wall time,
 128 loop iterations, 20,000 expression/statement steps, call nesting depth 24, and bounded values (strings at most
-1,000,000 characters, arrays at most 100,000 items, JSON at most 200,000 nodes; methods check the size before they
-allocate). Output is the return value as a string (or JSON); `console.log` lines are returned only when there is no
-return value. On timeout or abort the runtime stops at the next step and aborts in-flight inner calls through an
-`AbortSignal`; an aborted call records no read receipt, activity or search open.
+1,000,000 characters, arrays at most 100,000 items, JSON at most 200,000 nodes, returned value at most 1,000,000
+characters; methods check the size before they allocate, replacement strings are literal, and `then` is refused so
+no host async function becomes a thenable). Output is the return value as a string (or JSON); `console.log` lines are
+returned only when there is no return value. On timeout or abort the runtime stops at the next check and signals
+inner calls with an `AbortSignal`: queued heavy reads are removed immediately, post-read receipts/activity/search
+opens are skipped, and a storage read already running finishes its in-flight slot but records no new side effect.
+Successful inner results obtained before a later error or timeout are included in the error text (bounded to 16 KB),
+so stored read effects match data the caller received.
+
+**Row accounting (R1).** One `execute` can make at most 32 inner calls from the allow-list: `search` (up to 1,400
+rows per call), `fetch`/`read_note` (one note each), `read_notes` (up to 100 notes per call) and `orient`; the
+workspace's heavy-read gate still caps concurrent `search`/`fetch`/`orient`/`read_notes` at 8 per isolate. Worst-case
+rows in one request are therefore above 5,000, and the reason is deliberate: these are the same lookups the bot
+already made in separate model calls (28.1 read-only calls per run on Closer), batched behind one 1 s wall and 16 KB
+output cap with no new query or index. The 7-day read measures whether total read-only calls per run fall; a miss
+rolls the flag back rather than widening the caps.
 
 ## Authority stays where it was
 
