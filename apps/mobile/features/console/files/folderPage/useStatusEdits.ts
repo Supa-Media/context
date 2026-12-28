@@ -37,6 +37,7 @@ export interface StatusPlan {
   readonly list: StatusList | null;
   /** The notes whose status changes. */
   readonly paths: readonly string[];
+  readonly seen: ReadonlyMap<string, ListNote["properties"]>;
   /** Their new status; null clears it. */
   readonly to: string | null;
 }
@@ -75,7 +76,7 @@ export function useStatusEdits(
             : { target: frontTarget, creates: frontCreates },
     [loaded.canEdit, note, folder, frontTarget, frontCreates],
   );
-  const { chooseMany, choose, loadAll } = loaded;
+  const { chooseMany, loadAll } = loaded;
 
   const save = useCallback(
     async (next: StatusList): Promise<string | null> => {
@@ -88,10 +89,13 @@ export function useStatusEdits(
   );
 
   const using = useCallback(
-    async (word: string): Promise<string[] | string> => {
+    async (word: string): Promise<Pick<StatusPlan, "paths" | "seen"> | string> => {
       const notes: readonly ListNote[] | null = await loadAll(within);
       if (notes === null) return "The notes that use it could not be read on this device.";
-      return notesUsing(word, from, within, notes);
+      const paths = notesUsing(word, from, within, notes);
+      const affected = new Set(paths);
+      const seen = new Map(notes.filter(note => affected.has(note.path)).map(note => [note.path, note.properties]));
+      return { paths, seen };
     },
     [loadAll, within, from],
   );
@@ -103,8 +107,8 @@ export function useStatusEdits(
       const next = renameStatus(list, old, name);
       const issue = statusListIssue(next);
       if (issue !== null) return issue;
-      const paths = await using(old);
-      return typeof paths === "string" ? paths : { list: next, paths, to: name };
+      const used = await using(old);
+      return typeof used === "string" ? used : { list: next, ...used, to: name };
     },
     [list, using],
   );
@@ -114,16 +118,16 @@ export function useStatusEdits(
       const next = removeStatus(list, word);
       const issue = statusListIssue(next);
       if (issue !== null) return issue;
-      const paths = await using(word);
-      return typeof paths === "string" ? paths : { list: next, paths, to: replacementFor(list, word) };
+      const used = await using(word);
+      return typeof used === "string" ? used : { list: next, ...used, to: replacementFor(list, word) };
     },
     [list, using],
   );
 
   const planMerge = useCallback(
     async (word: string, into: string): Promise<StatusPlan | string> => {
-      const paths = await using(word);
-      return typeof paths === "string" ? paths : { list: null, paths, to: into };
+      const used = await using(word);
+      return typeof used === "string" ? used : { list: null, ...used, to: into };
     },
     [using],
   );
@@ -136,13 +140,14 @@ export function useStatusEdits(
       }
       let failed = 0;
       for (const path of plan.paths) {
-        // One at a time: each is its own read and write, merged into anybody typing in that note.
-        if ((await choose(path, "status", plan.to, false)) !== null) failed += 1;
+        // This may be a sibling outside the folder being displayed.
+        const seen = plan.seen.get(path);
+        if (!seen || (await chooseMany(path, [["status", plan.to]], false, seen)) !== null) failed += 1;
       }
       if (failed === 0) return null;
       return failed === 1 ? "One note could not be changed; its status is as it was." : `${failed} notes could not be changed; their status is as it was.`;
     },
-    [save, choose],
+    [save, chooseMany],
   );
 
   const place = useCallback((word: string, group: StatusGroup) => save(placeStatus(list, word, group)), [save, list]);

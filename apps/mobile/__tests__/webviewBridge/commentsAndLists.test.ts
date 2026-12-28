@@ -182,10 +182,10 @@ describe("the host's half", () => {
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w0", path: "1-projects/website.md", key: "owner", value: "Ada" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-load", token: "l1", folder: "1-projects", subfolders: false }, reply);
     await settle();
-    extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Maya" }, reply);
+    extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w1", path: "1-projects/website.md", key: "owner", value: "Ada", seen: "Maya", projectId: "101" }, reply);
     extras.receive({ v: PROTOCOL_VERSION, type: "list-set", token: "w2", path: "privacy.md", key: "owner", value: "Ada" }, reply);
     await settle();
-    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya"]]);
+    expect(set.mock.calls).toEqual([["1-projects/website.md", "owner", "Ada", "Maya", "101"]]);
     const results = replies.filter((message) => message.type === "list-set-result");
     // Refusals answer at once and a write answers when it lands, so by token.
     expect(results.map((message) => [message.token, message.error]).sort()).toEqual([

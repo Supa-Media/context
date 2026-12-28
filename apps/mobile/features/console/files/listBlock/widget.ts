@@ -228,8 +228,8 @@ export class ListView {
             return face;
           },
           move: (path, value) => {
-            const original = shown.find(note => note.path === path)?.properties[config.group!];
-            void this.setValue(path, config.group!, value, typeof original === "string" ? original : null).then((problem) => {
+            const original = shown.find(note => note.path === path)?.properties;
+            void this.setValue(path, config.group!, value, original).then((problem) => {
               if (problem !== null) this.foot.textContent = problem;
             });
           },
@@ -357,13 +357,16 @@ export class ListView {
             ...(suggestOwner === undefined ? {} : { suggest: (prefer: readonly string[]) => suggestOwner(path, prefer) }),
           }
         : undefined;
+    // A column label can normalize the spelling of a status. Compare
+    // against the raw property from the row that opened this menu.
+    const displayed = this.notes.find(note => note.path === path)?.properties;
     const menu = new ValueMenu(
       key,
       path,
       current,
       valueChoices(this.notes, key),
       {
-        choose: (value) => this.setValue(path, key, value, current),
+        choose: (value) => this.setValue(path, key, value, displayed),
         close: (refocus) => this.closeMenu(refocus),
       },
       owners,
@@ -383,10 +386,11 @@ export class ListView {
   private menuAnchor: HTMLElement | null = null;
 
   /** Write one property of one listed note, and draw it at once when it lands. */
-  private async setValue(path: string, key: string, value: string | null, current: string | null): Promise<string | null> {
+  private async setValue(path: string, key: string, value: string | null, displayed: ListNote["properties"] | undefined): Promise<string | null> {
     const set = this.host?.current?.setProperty;
     if (set === undefined) return "This list can’t change notes here.";
-    const problem = await set(path, key, value, undefined, current === null ? {} : { [key]: current });
+    if (!displayed) return "The note changed. Reopen it and try again.";
+    const problem = await set(path, key, value, undefined, displayed);
     if (problem === null) {
       this.chosen.set(`${path}\n${key}`, value === null ? null : value.trim());
       const config = this.fence.config;

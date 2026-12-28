@@ -67,6 +67,9 @@ export async function writeNoteProperties(
   return rewriteNote(io, path, (text) => {
     const current = noteProperties(text);
     if (original) {
+      if (original.id !== undefined && JSON.stringify(original.id) !== JSON.stringify(current.id)) {
+        return { error: "the note at this path changed. Reopen it and try again" };
+      }
       for (const [key, desired] of changes) {
         const now = JSON.stringify(current[key] ?? null);
         if (now !== JSON.stringify(original[key] ?? null) && now !== JSON.stringify(desired)) {

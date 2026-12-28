@@ -82,6 +82,14 @@ export interface NewTask {
 
 type Changes = readonly (readonly [string, PropertyWriteValue])[];
 
+// A plan can move a note before editing it. Its old path may no longer
+// appear in the listing, and undo must compare with the value just saved.
+function beforeWrite(values: Changes): ListNote["properties"] {
+  const result: Record<string, NonNullable<PropertyWriteValue>> = Object.create(null);
+  for (const [key, value] of values) if (value !== null) result[key] = value;
+  return result;
+}
+
 export type TaskStep =
   | { readonly kind: "create"; readonly path: string; readonly text: string }
   | { readonly kind: "move"; readonly from: string; readonly to: string }
@@ -362,7 +370,7 @@ export interface TaskWriteIO {
   /** `moveEntry`: a note or folder, with every link to it rewritten. */
   move(from: string, to: string): Promise<unknown>;
   /** `FolderListSource.setProperties`: resolves to why not, or null. */
-  setProperties(path: string, changes: Changes, options?: { create?: boolean }): Promise<string | null>;
+  setProperties(path: string, changes: Changes, options?: { create?: boolean }, seen?: ListNote["properties"]): Promise<string | null>;
   /** To the trash — how a created task is undone. Without it a plan that creates has no undo. */
   remove?(path: string): Promise<unknown>;
   /** A new folder (`createDirectory`): the data folder and its `metrics/`, made before the first source when there is none. */
@@ -409,7 +417,7 @@ async function perform(io: TaskWriteIO, step: TaskStep): Promise<string | null> 
   try {
     if (step.kind === "create") await io.create(step.path, step.text);
     else if (step.kind === "move") await io.move(step.from, step.to);
-    else return await io.setProperties(step.path, step.changes, step.creates ? { create: true } : undefined);
+    else return await io.setProperties(step.path, step.changes, step.creates ? { create: true } : undefined, beforeWrite(step.previous));
     return null;
   } catch (error) {
     return toFileError(error).message;
@@ -430,7 +438,7 @@ function inverse(io: TaskWriteIO, step: TaskStep): (() => Promise<string | null>
   if (step.kind === "move") return attempt(() => io.move(step.to, step.from));
   if (step.kind === "create") return remove === undefined ? null : attempt(() => remove(step.path));
   if (step.creates && remove !== undefined) return attempt(() => remove(step.path));
-  return () => io.setProperties(step.path, step.previous).catch((error: unknown) => toFileError(error).message);
+  return () => io.setProperties(step.path, step.previous, undefined, beforeWrite(step.changes)).catch((error: unknown) => toFileError(error).message);
 }
 
 async function unwind(undos: readonly (() => Promise<string | null>)[]): Promise<string | null> {

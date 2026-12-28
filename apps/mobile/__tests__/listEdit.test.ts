@@ -480,3 +480,27 @@ describe("the read, the change and the write", () => {
     });
   });
 });
+
+test("a board menu uses the original status, including its casing and the project identity", async () => {
+  for (const id of ["101", "102"]) {
+    const notes = [
+      { path: "p/a.md", updatedAt: 3, properties: { status: "active", id: "100" } },
+      { path: "p/b.md", updatedAt: 2, properties: { status: "Active", id: "101" } },
+      { path: "p/c.md", updatedAt: 1, properties: { status: "done", id: "103" } },
+    ];
+    let text = `---\nid: ${id}\nstatus: Active\n---`;
+    const io = {
+      read: async () => ({ text, etag: "latest" }),
+      write: async (_path: string, next: string) => { text = next; },
+    };
+    const view = mount(doc("from: p", "group: status", "as: board", "show: owner"), {
+      notes, source: (...args) => writeNoteProperty(io, ...args),
+    });
+    await flush();
+    edits(view).filter(x => x.title === "Change status")[1].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][1].click();
+    await flush();
+    expect(text).toContain(id === "101" ? "status: done" : "status: Active");
+    view.destroy();
+  }
+});

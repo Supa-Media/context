@@ -26,6 +26,8 @@ import {
   type TaskSnapshot,
   type TaskWriteIO,
 } from "../features/console/files/folderPage/tasks/taskWrites";
+import { planUnpark } from "../features/console/files/folderPage/tasks/backlogFolder";
+import { writeNoteProperties } from "../features/console/files/listBlock/writeProperty";
 import { cleanTitle, taskStem, uniqueStem } from "../features/console/files/folderPage/tasks/taskNames";
 
 const P = "1-projects/cafe";
@@ -408,4 +410,22 @@ describe("running a plan", () => {
     ]);
     expect(taskWriteIO({ workspaceId: "ws_test", writeNote: async () => null, moveEntry: async () => null, setProperties: undefined })).toBeNull();
   });
+});
+
+test("moving a task out of Backlog checks its status from before the move", async () => {
+  const path = P + "/Backlog/Launch.md";
+  const planned = planUnpark(task(path, "note", "Launch", "doing"), P + "/Backlog", "done", SNAPSHOT);
+  expect(planned.ok).toBe(true);
+  let body = "---\nstatus: doing\n---";
+  const io = {
+    read: async () => ({ text: body, etag: "latest" }),
+    write: async (_path: string, text: string) => { body = text; },
+  };
+  const result = await runPlanned({
+    ...recorder().io,
+    move: async () => { body = body.replace("doing", "cancelled"); },
+    setProperties: (...args) => writeNoteProperties(io, ...args),
+  }, planned);
+  expect(result.ok).toBe(false);
+  expect(body).toContain("status: cancelled");
 });

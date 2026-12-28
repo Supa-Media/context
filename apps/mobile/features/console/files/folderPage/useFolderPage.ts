@@ -118,7 +118,7 @@ export interface FolderNotes {
   readonly saving: boolean;
   choose(target: string, key: string, value: string | null, creates: boolean): Promise<string | null>;
   /** Several properties of one note in one write; drawn at once, like `choose`. */
-  chooseMany(target: string, changes: PropertyChanges, creates: boolean): Promise<string | null>;
+  chooseMany(target: string, changes: PropertyChanges, creates: boolean, expected?: ListNote["properties"]): Promise<string | null>;
   /** Every note under `folder`, subfolders included, for a change that rewrites many. */
   loadAll(folder: string): Promise<readonly ListNote[] | null>;
 }
@@ -303,7 +303,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   const setProperty = source?.setProperty;
   const setProperties = source?.setProperties;
   const chooseMany = useCallback(
-    async (target: string, changes: PropertyChanges, creates: boolean): Promise<string | null> => {
+    async (target: string, changes: PropertyChanges, creates: boolean, expected?: ListNote["properties"]): Promise<string | null> => {
       if (setProperty === undefined) return "You can read this folder but not change it.";
       const ids = changes.map(([key]) => `${target}\n${key}`);
       setProblem(null);
@@ -314,8 +314,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       });
       setPending((count) => count + 1);
       const options = creates ? { create: true } : undefined;
-      const seen = notes?.find(note => note.path === target)?.properties ??
-        front?.find(note => note.path === target)?.properties ?? (creates ? {} : undefined);
+      const displayed = notes?.find(note => note.path === target)?.properties ??
+        front?.find(note => note.path === target)?.properties;
+      const seen = expected === undefined ? displayed ?? (creates ? {} : undefined)
+        : displayed?.id === undefined ? expected : { id: displayed.id, ...expected };
       const write =
         changes.length === 1 && !Array.isArray(changes[0][1])
           ? setProperty(target, changes[0][0], changes[0][1] as string | null, options, seen)
@@ -344,7 +346,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     async (under: string): Promise<readonly ListNote[] | null> => {
       if (source === undefined) return null;
       const result = await source.load(under, true).catch(() => null);
-      return result?.notes ?? null;
+      return result?.complete && !result.missing?.length ? result.notes : null;
     },
     [source],
   );

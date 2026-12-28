@@ -32,6 +32,7 @@ import type { TaskHost } from "../features/console/files/folderPage/tasks/taskHo
 import { forgetViews } from "../features/console/files/folderPage/viewMemory";
 import type { ListNote } from "../features/console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../features/console/files/types";
+import { writeNoteProperty } from "../features/console/files/listBlock/writeProperty";
 import { wroteMessage } from "../features/console/files/folderPage/tasks/taskEdits";
 
 const roots: (() => void)[] = [];
@@ -199,6 +200,23 @@ const card = (name: string) => all("folder-card").find((node) => strip(node.text
 const column = (label: string) => all("folder-board-column").find((node) => node.getAttribute("aria-label")?.startsWith(`${label},`))!;
 
 describe("a card's status", () => {
+  test.each([false, true])("Undo checks the status written by the card. Concurrent change %s", async (changed) => {
+    const { page, seen } = host();
+    let body = "---\nstatus: to do\n---\n# Take photos for the menu";
+    const io = {
+      read: async () => ({ text: body, etag: "current" }),
+      write: async (_path: string, text: string) => { body = text; },
+    };
+    await mount({ ...page, source: { ...page.source!, setProperty: (...args) => writeNoteProperty(io, ...args) } });
+    await press(one("folder-card-status", card("Take photos for the menu")));
+    await press(all("menu-item-choice:3")[0]!);
+    expect(body).toContain("status: in progress");
+    if (changed) body = body.replace("in progress", "cancelled");
+    await act(async () => seen.toasts.at(-1)!.undo!());
+    await settle();
+    expect(body).toContain(changed ? "status: cancelled" : "status: to do");
+  });
+
   test("picked from its menu, writes the one line, said with an Undo that takes it back", async () => {
     const { page, seen } = host();
     await mount(page);
