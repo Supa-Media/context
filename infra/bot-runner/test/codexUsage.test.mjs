@@ -50,7 +50,7 @@ test("a thread given more, and one reopened in a later run, count each turn once
   // As the box holds them: `work.mjs` under the name the pool imports.
   const src = fileURLToPath(new URL("../src/", import.meta.url)), lib = join(base, "lib");
   mkdirSync(lib);
-  for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs") || name === "helperWorktrees.cjs")) copyFileSync(join(src, file), join(lib, file));
+  for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs"))) copyFileSync(join(src, file), join(lib, file));
   copyFileSync(join(src, "work.mjs"), join(lib, "context-work.mjs"));
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
   const run = async (name, group, task, more = false) => {

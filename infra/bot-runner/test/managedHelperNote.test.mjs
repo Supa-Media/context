@@ -19,7 +19,6 @@ test('outcome retains only a fixed reason, never a report or stderr', () => {
   assert.deepEqual(managedHelperEnd({ status: 'done', report: 'secret' }), { status: 'done', progress: 'Finished' });
   assert.deepEqual(managedHelperEnd({ status: 'failed', reason: 'exit', stderr: 'secret' }), { status: 'stopped', progress: 'exit' });
   assert.deepEqual(managedHelperEnd({ status: 'failed', reason: 'secret' }), { status: 'stopped', progress: 'error' });
-  assert.deepEqual(managedHelperEnd({ status: 'failed', reason: 'worktree' }), { status: 'stopped', progress: 'worktree' });
 });
 
 import { helperFolder, helperNotes } from '../src/managedHelperNote.mjs';

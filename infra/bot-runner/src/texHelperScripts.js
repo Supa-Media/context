@@ -108,7 +108,7 @@ export function readOf(stdout, groups) {
 }
 
 /** Reasons the box or the pool is at fault, and not the work: the same task may be started again. */
-const PASSING = new Set(["spawn", "supervisor", "killed-shutdown", "killed-idle", "signal", "worktree"]);
+const PASSING = new Set(["spawn", "supervisor", "killed-shutdown", "killed-idle", "signal"]);
 
 /**
  * A helper's own result file (`helperPool.mjs` `helperOutcome`) as Tex is told it. `why` is what this object itself asked
@@ -127,8 +127,6 @@ export function outcomeOf(result, why = null) {
   if (why === "limit") return { ...failed, outcome: "limit", reason: "killed-deadline" };
   if (result?.sessionGone === true) return { ...failed, outcome: "error", error: "sessionGone" };
   if (reason === "max-turns") return { ...failed, outcome: "limit" };
-  // A helper may already have completed a write. Repeating it cannot repair local cleanup.
-  if (reason === "worktree" && result?.detail === "worktree-cleanup") return { ...failed, outcome: "error", error: reason, retry: false };
   if (LIMITED.test(answer) || LIMITED.test(text(result?.stderr, 500))) return { ...failed, outcome: "error", reason: "usage-limit", error: "usage-limit", retry: true };
   return { ...failed, outcome: "error", error: reason, retry: PASSING.has(reason) };
 }
