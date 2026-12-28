@@ -12,6 +12,7 @@
 import { helperLimitOf, DEFAULT_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
 import { parseModelClasses } from "../../../packages/shared/src/modelClasses.cjs";
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import helperWorktrees from "./helperWorktrees.cjs";
 import { RUN_SECONDS } from "./ledger.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 
@@ -73,15 +74,15 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
  */
 export const COORDINATOR_HOME = `${HOME}/.coordinator`;
 
+/** SUPA-501's prompt wording follows the same switch as the runner: on unless the Worker variable is "0" or "off". */
+export function helperWorktreesOn(value) {
+  return !helperWorktrees.worktreesOff(value);
+}
+
 /**
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
  * unless it is "0" or "off" (SUPA-242, piece 4). Only "1" or "0" reaches the container.
  */
-/** SUPA-501's prompt wording follows the same switch as the runner: on unless the Worker variable is "0" or "off". */
-export function helperWorktreesOn(value) {
-  return restartRetryOf(value) === "1";
-}
-
 export function restartRetryOf(value) {
   // The same on-unless-"0"-or-"off" reading serves HEAVY_LOCK.
   return value === "0" || value === "off" ? "0" : "1";
@@ -103,9 +104,8 @@ export function helperClassesOf(worker, run) {
  * (`botEnvironment.cjs` reserves the HELPER_WORKTREE* keys).
  */
 export function helperWorktreeMaxMiBOf(worker) {
-  const raw = String(worker?.HELPER_WORKTREE_MAX_MIB ?? "").trim();
-  if (!/^[1-9][0-9]{0,5}$/.test(raw)) return undefined;
-  return String(Math.min(Number(raw), 32768));
+  const parsed = helperWorktrees.parseMaxMiB(worker?.HELPER_WORKTREE_MAX_MIB);
+  return parsed === null ? undefined : String(parsed);
 }
 
 const INBOX = `${RUN_DIR}/inbox`;

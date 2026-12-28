@@ -58,11 +58,18 @@ export async function headless({
   const env = {
     ...(probe ? { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" } : process.env),
     HOME: home,
-    // Helper worktrees are owned by bot, while Antigravity runs commands as agy; let its git trust them.
-    GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "safe.directory",
-    GIT_CONFIG_VALUE_0: "*",
   };
+  // Helper worktrees are owned by bot, while Antigravity runs commands as agy; trust only this helper's worktree.
+  const worktree = process.env.HELPER_WORKTREE;
+  if (typeof worktree === "string" && worktree !== "") {
+    const trusted = [worktree];
+    if (process.cwd().startsWith(worktree + "/")) trusted.push(process.cwd());
+    env.GIT_CONFIG_COUNT = String(trusted.length);
+    trusted.forEach((dir, index) => {
+      env[`GIT_CONFIG_KEY_${index}`] = "safe.directory";
+      env[`GIT_CONFIG_VALUE_${index}`] = dir;
+    });
+  }
   for (const name of [
     "SSL_CERT_FILE",
     "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH",
