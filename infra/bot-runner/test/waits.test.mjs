@@ -95,6 +95,8 @@ test("live: a finished production deploy that has the merge, or the deploy or ma
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), "failed");
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "success")] }), undefined, "the deploy has not started yet");
   assert.equal(await said({ work: [], full: [run("completed", "failure")] }), undefined, "a repository with no production deploy workflow stays not known");
+  // A separate OTA upload workflow is not itself the backend deploy: its success must not say the merge is live.
+  assert.equal(await said({ work: [...WORKFLOWS.workflows, { id: 103, name: "Publish production OTA", path: ".github/workflows/deploy-production-ota.yml" }], deploys: [], extra: { "/repos/acme/app/actions/workflows/103/runs": { workflow_runs: [run("completed", "success")] } } }), undefined, "an OTA success is not the deploy");
   // A renamed production deploy workflow is found by the same name rule the GitHub connector uses.
   assert.equal(await said({ work: [{ id: 101, name: "Release to Production", path: ".github/workflows/release.yml" }], deploys: [run("completed", "success")] }), "passed");
   // A failed run that failed only at its deploy gate was refused, not a broken deploy.

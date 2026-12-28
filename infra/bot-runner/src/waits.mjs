@@ -88,9 +88,13 @@ const DEPLOY_WORD = /\b(deploy|deploys|release|publish|ship)\b/i;
 const PRODUCTION_WORD = /\b(prod|production)\b/i;
 const GATE_JOBS = new Map([["Deploy to Production", ["Require the full checks to be green on main"]]]);
 function prodDeploy(w) {
+  const name = String(w?.name ?? "");
+  // An OTA upload is dispatched from a deploy run and ships only its exported bundle, so its own success says
+  // nothing about the backends a merge is live in; the deploy workflow that produced the bundle decides that.
+  if (/\bOTA\b|over[- ]the[- ]air/i.test(name)) return false;
   const file = String(w?.path ?? "").split("/").pop().replace(/\.ya?ml$/i, "").replace(/[-_.]+/g, " ");
   const says = (words) => DEPLOY_WORD.test(words) && PRODUCTION_WORD.test(words);
-  return says(String(w?.name ?? "")) || says(file);
+  return says(name) || says(file);
 }
 /** true refused at gate, false a real failure, null when the jobs could not be read (never treat unknown as failed). */
 async function refusedAtGate(github, repo, run) {
