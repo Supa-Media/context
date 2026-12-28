@@ -40,12 +40,14 @@ test("a run for several projects is shared evenly, so a day adds up to what was 
   assert.deepEqual([sum("fresh"), sum("cached"), sum("output"), sum("usd")], [120, 600, 12, 3]);
 });
 
-test("a bot's own turn is a part of its own, and work that names no project is under no name", () => {
+test("a bot's own turn is the bot's cost whatever it names, and work that names no project is under no name", () => {
   const { sql } = durableSqlite();
   addUse(sql, { ...usedFor({ kind: "helper", turn: { id: "t" } }), ...tokens }, 1, NOW);
-  addUse(sql, { ...usedFor({ kind: "bot" }), ...tokens }, 1, NOW);
+  addUse(sql, { ...usedFor({ kind: "bot", projects: ["A-1"] }), ...tokens }, 1, NOW);
+  addUse(sql, { ...usedFor({ kind: "bot", projects: ["A-1"] }), ...tokens }, 1, NOW, "card-1");
+  addRun(sql, { kind: "bot" }, NOW, "card-2");
   addUse(sql, { ...usedFor({ kind: "helper" }), ...tokens }, 1, NOW);
-  assert.deepEqual(projectDays(sql).map(({ project, part, answers }) => [project, part, answers]), [["", "helper", 1], ["", "turn", 2]]);
+  assert.deepEqual(projectDays(sql).map(({ project, part, answers }) => [project, part, answers]), [["", "helper", 1], ["", "turn", 2], ["bot:card-1", "turn", 1], ["bot:card-2", "turn", 0]]);
 });
 
 test("days older than the ones kept go when a run starts", () => {
@@ -88,8 +90,9 @@ test("a count that can't be kept never stops a run", async () => {
 
 test("a bot's own turn is counted as a turn", async () => {
   const { sql } = durableSqlite();
-  const { ask } = await setup({ sql, notes: {}, mac: { bots: "mine" } });
+  const { w, ask } = await setup({ sql, notes: {}, mac: { bots: "mine" } });
   const said = await ask("assign", turnOf());
   assert.equal(said.ok, true, JSON.stringify(said));
-  assert.deepEqual(projectDays(sql).map(({ part, runs }) => [part, runs]), [["turn", 1]]);
+  assert.equal(typeof w.machines.run(said.runId).bot, "string");
+  assert.deepEqual(projectDays(sql).map(({ project, part, runs }) => [project, part, runs]), [[`bot:id of bots/${w.machines.run(said.runId).bot}/about.md`, "turn", 1]]);
 });

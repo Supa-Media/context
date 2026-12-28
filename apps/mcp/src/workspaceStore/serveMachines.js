@@ -207,10 +207,11 @@ function projectsFor(store, fields) {
   }
 }
 
-/** Counts the run for its projects. The start stands whatever happens to the count. */
+/** Counts the run for its projects, or a bot's own turn for the bot. The start stands whatever happens to the count. */
 function noteRun(store, run) {
   try {
-    addRun(store.sql, run, store.machines.now());
+    const card = run.turn ? (store.areaRoutines?.bots?.cardOfMail(run.bot) ?? null) : null;
+    addRun(store.sql, run, store.machines.now(), card === null ? null : (store.rows.byPath(card.path)?.noteId ?? null));
   } catch (error) {
     console.log(JSON.stringify({ event: "project_run_uncounted", runId: run.runId, reason: String(error?.name ?? "Error") }));
   }

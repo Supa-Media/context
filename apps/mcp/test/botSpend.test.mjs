@@ -181,7 +181,7 @@ test("an answer in a bot's box is counted on its projects by folder, with its ow
   assert.deepEqual(kept(), [{ project: "?", part: "helper", runs: 1, answers: 2, fresh: 200, cached: 1000, output: 14, usd: 0.06 }]);
   assert.equal(w.usd(), 0, "the box keeps the limit's count itself");
   await countBoxUse(w.env, WS, { ...box, key: "use:3", use: { ...use, part: "turn", run: "r1", named: [] } });
-  assert.deepEqual(kept().map(({ project, part, runs }) => [project, part, runs]), [["", "turn", 1], ["?", "helper", 1]]);
+  assert.deepEqual(kept().map(({ project, part, runs }) => [project, part, runs]), [["?", "helper", 1], [`bot:${LEDGER}`, "turn", 1]]);
   for (const bad of [{ microUsd: -1 }, { microUsd: 1.5 }, { run: "a b" }, { run: 7 }, { fresh: "9" }, { part: "x" }]) await countBoxUse(w.env, WS, { ...box, key: `use:${JSON.stringify(bad).replace(/[^\w]/g, "")}`, use: { ...use, ...bad } });
   assert.equal(kept().reduce((sum, row) => sum + row.answers, 0), 3, "a malformed one is dropped");
   await assert.rejects(countBoxUse(w.env, WS, { ...box, owner: "@kim", key: "use:9", use }));
