@@ -117,6 +117,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
   const chosen = helperComputerOf(card.props);
   if (chosen === null && !botRunner.runsOnComputer(card.props)) return refused("notComputer");
   const settings = runSettings(card.props);
+  if (environment?.flash && body.tool !== "claude") return refused("tool");
   if (turn) {
     const { choice } = engineLinesOf(card.props, "bot");
     if (choice?.place !== "computer") return refused("notComputer");
@@ -129,11 +130,12 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     logins = await loginsFor(as, environment, env, { list: deps.listVault ?? listMeta }).catch(() => undefined);
     if (logins === undefined) return refused("vaultUnread");
   }
+  if (environment?.flash && !logins?.claude) return refused("vaultUnread");
   const whole = { version, wide, environment: keyOf(environment), logins: logins !== null };
 
   const bot = { ownerId: session.actorUserId, name };
   const machineId = turn || body.machineId === undefined || body.machineId === ANY ? chosen : body.machineId;
-  if (machineId === null) return refused("noComputer");
+  if (machineId === null || (environment?.flash && chosen !== ANY && machineId !== chosen)) return refused("noComputer");
   // One that needs secrets goes only to a computer kept for its person's bots, which `admit` asks again as it starts.
   if (machineId !== ANY) {
     const machine = await usable(machineId, { env, workspaceId, bot, onlyMine: turn || settings.onlyMyComputers });
@@ -171,7 +173,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole, turn }) : async () => machineId,
     kept,
     mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
-    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [], ...(environment.payer ? { payer: environment.payer } : {}) } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
+    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { ...(environment.flash ? { flash: environment.flash } : {}), owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [], ...(environment.payer ? { payer: environment.payer } : {}) } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
     shown: (code) => (HIDDEN.has(code) ? "unknown_machine" : code),
   });
 }
