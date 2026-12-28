@@ -294,15 +294,15 @@ describe("file waiting edits by account, part 4", () => {
   const facts = (older: number | undefined, counts = none) => ({ reachability: "online" as const, counts, durable: true, ready: true, ...(older === undefined ? {} : { older }) });
 
   test("file waiting edits by account 20", () => {
-    expect(syncSegments(facts(1)).map((one) => one.text)).toEqual(["1 waiting to check"]);
-    expect(syncSegments(facts(3)).map((one) => one.text)).toEqual(["3 waiting to check"]);
+    expect(syncSegments(facts(1)).map((one) => one.text)).toEqual(["1 older edit to check"]);
+    expect(syncSegments(facts(3)).map((one) => one.text)).toEqual(["3 older edits to check"]);
     expect(syncSegments(facts(0))).toEqual([]);
     expect(syncSegments(facts(undefined))).toEqual([]);
   });
 
   test("file waiting edits by account 21", () => {
-    expect(compactSync(facts(2), null)?.text).toBe("2 waiting to check");
-    expect(compactSync(facts(2, { ...none, pending: 1 }), null)?.text).toBe("2 waiting to check");
+    expect(compactSync(facts(2), null)?.text).toBe("2 older edits to check");
+    expect(compactSync(facts(2, { ...none, pending: 1 }), null)?.text).toBe("2 older edits to check");
     expect(compactSync(facts(2, { ...none, conflicted: 1 }), null)?.text).toBe("1 note needs you");
     expect(syncSheetSections(facts(2, { ...none, conflicted: 1 }), { queued: [], conflicted: [] }, null).map((one) => one.id)).toEqual(["stuck", "older"]);
   });
@@ -348,6 +348,9 @@ describe("file waiting edits by account, part 5", () => {
     await open();
     expect(at("older-edit-waiting")!.textContent).toBe("Words");
     expect(at("older-edit-now")!.textContent).toBe("Now");
+    expect(at("older-edit-discard")!.textContent).toBe("Discard");
+    expect(at("older-edit-send")!.textContent).toBe("Send as me");
+    expect(at("older-edit-page")!.textContent).toContain("Someone else who used this device may have written it. If you send it, it's saved under your name.");
     act(() => { view.pressSend(); view.pressSend(); });
     expect(at("older-edit-send")!.textContent).toBe("Sending…");
     expect(at("older-edit-says")!.textContent).toBe("Sending…");
@@ -364,6 +367,9 @@ describe("file waiting edits by account, part 5", () => {
     await open();
     await press("older-edit-send");
     expect(at("older-edit-question")!.textContent).toContain("Replace what's in 'plan' now?");
+    expect(at("older-edit-question")!.textContent).toContain("Sending replaces it with the waiting words, under your name.");
+    expect(at("older-edit-question")!.textContent).toContain("Replace note");
+    expect(at("older-edit-page")!.textContent).toContain("The note has changed since this was written.");
     expect(asked).toEqual([]);
     notes["Projects/plan.md"] = { text: "Newest", etag: "v2" };
     await press("older-edit-confirm");
@@ -379,6 +385,9 @@ describe("file waiting edits by account, part 5", () => {
     await mount();
     await open();
     await press("older-edit-discard");
+    expect(at("older-edit-question")!.textContent).toContain("Discard this edit to 'plan'?");
+    expect(at("older-edit-question")!.textContent).toContain("Someone else may have written it.");
+    expect(at("older-edit-question")!.textContent).toContain("Discard edit");
     expect(document.activeElement).toBe(at("older-edit-cancel"));
     await press("older-edit-cancel");
     expect(await waiting()).toBe(1);
@@ -393,14 +402,18 @@ describe("file waiting edits by account, part 5", () => {
     await mount();
     await open();
     expect(at("older-edit-discard")!.textContent).toBe("Keep note");
+    expect(at("older-edit-send")!.textContent).toBe("Delete as me");
+    expect(at("older-edit-page")!.textContent).toContain("This delete was waiting before an update. Someone else who used this device may have asked for it. If you send it, the note goes to the trash under your name.");
     await press("older-edit-discard");
     expect(await waiting()).toBe(0);
     act(() => root.unmount());
     await queue(trashFolder("Projects"));
     await mount();
     await open();
+    expect(at("older-edit-page")!.textContent).toContain("the folder and everything in it goes to the trash under your name.");
     await press("older-edit-send");
     expect(at("older-edit-question")!.textContent).toContain("Delete the folder 'Projects' now?");
+    expect(at("older-edit-question")!.textContent).toContain("Everything in it now goes to the trash under your name, including anything added since.");
     expect(asked).toEqual([]);
   });
 

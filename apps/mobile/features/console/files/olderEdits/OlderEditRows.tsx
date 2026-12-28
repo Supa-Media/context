@@ -5,7 +5,7 @@ import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
 import type { OlderEditsView } from "./useOlderEditsState";
-import { CANT_OPEN, folderOf, titleOf } from "./words";
+import { CANT_OPEN, folderOf, isFolder, titleOf } from "./words";
 
 export function OlderEditRows({ older, onOpened }: { older: OlderEditsView; onOpened: () => void }) {
   return (
@@ -22,7 +22,7 @@ export function OlderEditRows({ older, onOpened }: { older: OlderEditsView; onOp
           style={styles.row}
           testID={`older-row-${look.edit.id}`}
         >
-          <Icon name="file" size={16} />
+          <Icon name={isFolder(look) ? "folder" : "file"} size={16} />
           <View style={styles.words}>
             <Text variant="rowTitle" numberOfLines={1}>
               {titleOf(look)}

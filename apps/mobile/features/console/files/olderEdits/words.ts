@@ -3,9 +3,12 @@ import type { CheckedEdit } from "./actions";
 import { baseName, displayName, displayPath, parentPath } from "../paths";
 import { describeOp } from "../pendingMarks";
 
-export const olderCount = (count: number): string => `${count} waiting to check`;
+export const olderCount = (count: number): string => `${count} older ${count === 1 ? "edit" : "edits"} to check`;
 
-export const olderDetail = (_count: number): string => "This change is still waiting. Check it before you send it.";
+export const olderDetail = (count: number): string =>
+  count === 1
+    ? "Waiting since before an update. Someone else who used this device may have made this."
+    : "Waiting since before an update. Someone else who used this device may have made these.";
 
 export const CANT_OPEN = "This edit can't be opened right now.";
 export const CHECK_TITLE = "Check this before you send it";
@@ -20,6 +23,8 @@ const nameOf = (path: string) => displayName(baseName(path));
 
 export const isDelete = ({ edit }: CheckedEdit) => edit.kind === "change" && (edit.op.kind === "trash" || edit.op.kind === "folderTrash");
 const deletesFolder = ({ edit }: CheckedEdit) => edit.kind === "change" && edit.op.kind === "folderTrash";
+export const isFolder = ({ edit }: CheckedEdit) =>
+  edit.kind === "change" && (edit.op.kind === "folder" || edit.op.kind === "folderTrash" || edit.op.kind === "folderArchive" || edit.op.kind === "folderMove");
 
 export function titleOf({ edit, now }: CheckedEdit): string {
   if (edit.kind === "change") return describeOp(edit.op);
@@ -31,10 +36,20 @@ export function folderOf({ edit, now }: CheckedEdit): string {
   return folder === "" ? "in your context root" : displayPath(folder);
 }
 
-export const noticeOf = (_look: CheckedEdit): string => "This change is still waiting. Check it before you send it.";
+export function noticeOf(look: CheckedEdit): string {
+  if (isDelete(look)) {
+    const what = deletesFolder(look) ? "the folder and everything in it" : "the note";
+    return `This delete was waiting before an update. Someone else who used this device may have asked for it. If you send it, ${what} goes to the trash under your name.`;
+  }
+  if (look.edit.kind === "change") {
+    return "This change was waiting before an update. Someone else who used this device may have made it. If you send it, it's made under your name.";
+  }
+  const changed = look.changed ? " The note has changed since this was written." : "";
+  return `This was waiting before an update. Someone else who used this device may have written it. If you send it, it's saved under your name.${changed}`;
+}
 
 export const discardLabel = (look: CheckedEdit): string => (!isDelete(look) ? "Discard" : deletesFolder(look) ? "Keep folder" : "Keep note");
-export const sendLabel = (look: CheckedEdit): string => (isDelete(look) ? "Delete" : "Send");
+export const sendLabel = (look: CheckedEdit): string => (isDelete(look) ? "Delete as me" : "Send as me");
 
 export interface Question {
   title: string;
@@ -46,17 +61,24 @@ export function discardQuestion(look: CheckedEdit): Question | null {
   const { edit, now } = look;
   if (isDelete(look)) return null;
   const name = nameOf(now?.path ?? edit.path);
-  if (edit.kind === "change") {
+  if (edit.kind === "text") {
+    if (now === null) {
+      return {
+        title: `Discard the new note '${name}'?`,
+        body: "This deletes it from this device for good. Someone else may have written it.",
+        confirm: "Discard note",
+      };
+    }
     return {
-      title: `Discard this change to '${name}'?`,
-      body: "This change is still waiting. Check it before you send it.",
-      confirm: "Discard change",
+      title: `Discard this edit to '${name}'?`,
+      body: "This deletes it from this device for good. Someone else may have written it.",
+      confirm: "Discard edit",
     };
   }
   return {
-    title: now === null ? `Discard the new note '${name}'?` : `Discard this edit to '${name}'?`,
-    body: "This change is still waiting. Check it before you send it.",
-    confirm: now === null ? "Discard note" : "Discard edit",
+    title: `Discard this change to '${name}'?`,
+    body: "This deletes it from this device for good. Someone else may have made it.",
+    confirm: "Discard change",
   };
 }
 
@@ -65,7 +87,7 @@ export function sendQuestion(look: CheckedEdit): Question | null {
   if (deletesFolder(look)) {
     return {
       title: `Delete the folder '${nameOf(edit.path)}' now?`,
-      body: "This change is still waiting. Check it before you send it.",
+      body: "Everything in it now goes to the trash under your name, including anything added since.",
       confirm: "Delete folder",
     };
   }
@@ -73,14 +95,14 @@ export function sendQuestion(look: CheckedEdit): Question | null {
   if (isDelete(look)) {
     return {
       title: `Delete '${nameOf(edit.path)}' now?`,
-      body: "This change is still waiting. Check it before you send it.",
+      body: "The note has changed since this delete was asked for. It goes to the trash, under your name.",
       confirm: "Delete note",
     };
   }
   if (edit.kind === "change") return null;
   return {
     title: `Replace what's in '${nameOf(now.path)}' now?`,
-    body: "This change is still waiting. Check it before you send it.",
+    body: "Sending replaces it with the waiting words, under your name.",
     confirm: "Replace note",
   };
 }
