@@ -122,7 +122,7 @@ export async function mirroredListNotes(
       continue;
     }
     const known = memo.notes.get(entry.path);
-    if (known !== undefined && known.etag === entry.etag) notes.push({ ...known.note, rawEtag: known.etag });
+    if (known !== undefined && known.etag === entry.etag) notes.push({ ...known.note, rawEtag: entry.rawEtag ?? entry.etag });
     else wanted.push(entry);
   }
   for (let at = 0; at < wanted.length; at += READ_BATCH) {
@@ -146,7 +146,7 @@ export async function mirroredListNotes(
       };
       memo.notes.set(entry.path, { etag: entry.etag, note });
       changed = true;
-      notes.push({ ...note, rawEtag: entry.etag });
+      notes.push({ ...note, rawEtag: entry.rawEtag ?? entry.etag });
     });
   }
   // A note gone from the index is gone from memory too, not kept until a forget.

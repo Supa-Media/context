@@ -230,3 +230,25 @@ describe("a sync that fetched bodies says so", () => {
     expect(fetched).toEqual([]);
   });
 });
+
+test.each(["fresh", "memo", "kept"])("a %s mirror keeps the raw version of a collaborative note", async mode => {
+  const path = "1-projects/web/overview.md";
+  bucket.set(path, { text: "---\nstatus: active\n---\n# Web\n", etag: "c2.document.revision" });
+  const page = folderListSource({
+    workspaceId: W,
+    scope: "private",
+    canEdit: true,
+    io: { ...io, readNote: async name => ({ ...noteAt(name), rawEtag: "raw-object-version" }) },
+    openMirror: async () => store,
+    needed: async () => () => new Set(),
+    online: () => true,
+    deviceFirst: true,
+  });
+  await page.remember!([path], []);
+  if (mode !== "fresh") await page.load("1-projects", true);
+  if (mode === "kept") forgetMirrorLists();
+  const shown = (await page.load("1-projects", true))!.notes[0];
+  expect(shown.rawEtag).toBe("raw-object-version");
+  expect(await page.setProperty!(path, "status", "done", { displayedEtag: shown.rawEtag }, shown.properties)).toBeNull();
+  expect(bucket.get(path)?.text).toContain("status: done");
+});
