@@ -3,7 +3,8 @@
  * row a bot a day, by the note id of its card, so a rename keeps the count, and by the Eastern day a card's
  * `daily_limit` counts in (`botRunner.cjs` `spendDay`). Whole millionths of a dollar, at list price.
  *
- * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over}`
+ * - `ws.botspend.check {bot, handles, run?, ...reader}` → `{served, bot, usd, limitUsd, until, over, total}`; `total` is
+ *   what all the bots together may still spend (`botsTotal.js`), or null
  * - `ws.botspend.add {bot, handles, microUsd, key?, use?, ...reader}` → `{served, bot, usd}`: the same `key` counts once;
  *   `use`, the gateway's own alone, is what one answer used and for which projects (`projectUse.js`)
  *
@@ -18,9 +19,10 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
+import { addToTotal, totalToday } from "./botsTotal.js";
 import { botDayLimit } from "./texLimits.js";
 
-const { spendDay } = botRunner;
+const { paidByKey, spendDay } = botRunner;
 
 export const BOT_SPEND_OPS = Object.freeze({ CHECK: "ws.botspend.check", ADD: "ws.botspend.add" });
 export const isBotSpendOp = (op) => op === BOT_SPEND_OPS.CHECK || op === BOT_SPEND_OPS.ADD;
@@ -83,7 +85,7 @@ export function dropBotSpend(sql, bot) {
 const isMicroUsd = (value) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_MICRO_USD;
 
 /** The answer on its projects' count. The bot's own, which its limit is held to, is kept whatever happens to it. */
-function countUse({ sql, facts }, bot, { use: said, microUsd }, now) {
+function countUse({ sql, facts }, { bot, props }, { use: said, microUsd }, now) {
   try {
     // A box says its projects by folder, its own dollars and which run it is; a computer's run is known by its row.
     const use = Array.isArray(said?.named) ? { ...said, projects: projectsOf(facts, said.named) } : said;
@@ -92,6 +94,8 @@ function countUse({ sql, facts }, bot, { use: said, microUsd }, now) {
     if (!isMicroUsd(usd) || (use.run !== undefined && !(typeof use.run === "string" && KEY.test(`run:${use.run}`)))) throw new TypeError("not a use");
     if (use.run !== undefined && firstTime(sql, bot, `run:${use.run}`, now)) addRun(sql, { kind: use.part, projects: use.projects }, now);
     addUse(sql, use, usd, now);
+    // The box's own answers, by its card. A lent computer's run is on a sign-in, which nobody pays by the answer.
+    if (use.microUsd !== undefined && paidByKey(props)) addToTotal(sql, usd, now);
   } catch (error) {
     console.log(JSON.stringify({ event: "project_use_uncounted", reason: String(error?.name ?? "Error") }));
   }
@@ -108,14 +112,18 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
     store.transact(() => {
       if (fields.key !== undefined && !firstTime(store.sql, held.bot, fields.key, now)) return;
       addSpend(store.sql, held.bot, fields.microUsd, now);
-      if (fields.own === true && fields.use !== undefined) countUse(store, held.bot, fields, now);
+      if (fields.own === true && fields.use !== undefined) countUse(store, held, fields, now);
+      // No report from the gateway itself: a bot running on Tex, on the workspace's own allowance.
+      if (fields.own !== true) addToTotal(store.sql, fields.microUsd, now);
     });
     return { served: true, bot: held.bot, usd: botSpentToday(store.sql, held.bot, now).usd };
   }
   const { usd } = botSpentToday(store.sql, held.bot, now);
   // Today's raise counts, and so does the one run a person's urgent line started past the limit.
   const { usd: limitUsd, until, exempt } = botDayLimit(store.sql, held.bot, held.props, now, fields.run ?? null);
-  return { served: true, bot: held.bot, usd, limitUsd, until, over: usd >= limitUsd && !exempt };
+  const total = totalToday(store, now);
+  const spentOut = total !== null && total.leftUsd <= 0 && fields.own !== true;
+  return { served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
 }
 
 /** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */

@@ -27,6 +27,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
 - [What each project's bot runs use is counted](./observability/project-cost.md) (2026-12-27)
+- [All the bots share one daily total](./observability/bots-daily-total.md) (2026-12-28)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
 - [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)

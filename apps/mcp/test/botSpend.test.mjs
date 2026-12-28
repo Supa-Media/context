@@ -12,12 +12,14 @@ import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { botSpendOf, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
+import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import { texObjects } from "../src/texStore/objects.js";
 import { texModelAction } from "../src/tools/texModel.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { bindingRows } from "../src/workspaceStore/bindingRows.js";
+import { botDirectory } from "../src/workspaceStore/botDirectory.js";
+import { totalOf } from "../src/workspaceStore/botsTotal.js";
 import { botSpentToday, dayEnds } from "../src/workspaceStore/botSpend.js";
 import { erasedBotStores, noteErasedBots, wipeBotStores } from "../src/workspaceStore/botStores.js";
 import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
@@ -186,6 +188,46 @@ test("an answer in a bot's box is counted on its projects by folder, with its ow
   assert.equal(kept().reduce((sum, row) => sum + row.answers, 0), 3, "a malformed one is dropped");
   await assert.rejects(countBoxUse(w.env, WS, { ...box, owner: "@kim", key: "use:9", use }));
   await assert.rejects(countBoxUse(w.env, WS, { ...box, key: "", use }));
+});
+
+test("all the bots share one day's total: a key's answers and a run on Tex count on it, a sign-in's never do", async () => {
+  const w = await spendWorld({ limit: "50" });
+  const box = { owner: "@nora", bot: "ledger" };
+  const kim = { owner: "@kim", bot: "money" };
+  const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
+  assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
+  assert.equal(await botsTotalHere({}, WS, box), null, "no workspace object, no total");
+  w.store.areaRoutines.bots.dailyTotal = () => "$10";
+  await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
+  assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
+  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
+  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
+  await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
+  await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
+  assert.deepEqual(await botsTotalHere(w.env, WS, kim), { totalUsd: 10, paidUsd: 7, leftUsd: 3 });
+  // A lent computer's run is on a sign-in, and says no dollars of its own.
+  await countBotSpend(w.env, WS, { ...box, usd: 5, key: "run-1:h-1", use: { projects: [], part: "helper", fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1 } });
+  assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 7);
+  await model(w, { op: "round", body: BODY });
+  assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 9);
+  assert.equal((await model(w, { op: "start" })).structuredContent.allowed, true, "under the total still");
+  await model(w, { op: "round", body: BODY });
+  const over = await model(w, { op: "round", body: BODY });
+  assert.deepEqual([over.structuredContent.refused, over.asked], ["bot_limit", []], "past the total, far under its own limit");
+  w.sql.exec("UPDATE ws_bots_total SET day = '2020-01-01'");
+  assert.equal((await botsTotalHere(w.env, WS, box)).leftUsd, 10, "yesterday's is not today's");
+  w.down(true);
+  await assert.rejects(botsTotalHere(w.env, WS, box));
+});
+
+test("the total is the bots folder's own line, and a line that is no amount holds everything rather than nothing", () => {
+  assert.deepEqual([undefined, null, "", "30", "$30", 30, "0", "thirty", "-5"].map(totalOf), [null, null, null, 30, 30, 30, 0, 0, 0]);
+  const asked = [];
+  const directory = (props) => botDirectory({ rows: {}, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
+  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
+  assert.equal(directory([]).dailyTotal(), null);
+  assert.deepEqual(asked, ["bots/about.md", "bots/about.md"]);
 });
 
 test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {

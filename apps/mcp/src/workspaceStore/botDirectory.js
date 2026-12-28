@@ -55,6 +55,13 @@ export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () =>
 
   const directory = {
     cards,
+    /** The bots folder's own `daily_total:` line, as written (`botsTotal.js`), or null. Read each time: it holds money back. */
+    dailyTotal() {
+      const root = areasRoot();
+      if (root === null) return null;
+      const note = facts.props({ paths: [`${botsHome(root)}/about.md`] }, () => true).props?.[0];
+      return JSON.parse(note?.props ?? "null")?.properties?.daily_total ?? null;
+    },
     /** The mail name an area's holder line (`Muse`, `Muse (@shyoh)`) reaches. */
     mailOf: (holder) => mailNameFor(cards(), holder),
     /** The card `holder` names, or null (none, or a name two owners share with neither named). */

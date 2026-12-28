@@ -212,6 +212,9 @@ function runSettings(props) {
   return { runsOn, harness, model, billing, plan, dailyLimit, batchMinutes, helperLimit, warmMinutes, system, onlyMyComputers, computer };
 }
 
+/** Whether a bot's box is paid by a key, not a sign-in. A card's fallbacks are all sign-ins, so its own billing decides. */
+const paidByKey = (props) => runSettings(props).billing !== "subscription";
+
 /**
  * Whether a card asks to run on a lent computer (`runs_on: computer`). Never true of a Cloudflare card, and a
  * Cloudflare card is never this: the two are told apart by the one `runs_on` word. A harness a computer can't start
@@ -393,6 +396,7 @@ module.exports = {
   isOpenRouterId,
   DEFAULT_DAILY_LIMIT,
   MAX_DAILY_LIMIT,
+  paidByKey,
   RAISE_STEP,
   MIN_HELPER_LIMIT,
   MAX_HELPER_LIMIT,

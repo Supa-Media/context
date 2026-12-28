@@ -14,6 +14,7 @@
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { cardOnTex } from "../botRunner/onTex.js";
 import { botSpentToday, dayEnds } from "./botSpend.js";
+import { totalToday } from "./botsTotal.js";
 
 const { runSettings, spendDay } = botRunner;
 
@@ -70,7 +71,9 @@ export function texLimits(store, { now = Date.now, spent = botSpentToday } = {})
     const at = now();
     const { usd, until, exempt } = botDayLimit(sql, botId, card.props, at, run);
     const spentUsd = spent(sql, botId, at).usd;
-    return { spentUsd, limitUsd: usd, raisedUsd: rowOf(sql, botId, spendDay(at)).raisedUsd, until, over: spentUsd >= usd && !exempt };
+    const total = totalToday(store, at);
+    const spentOut = total !== null && total.leftUsd <= 0;
+    return { spentUsd, limitUsd: usd, raisedUsd: rowOf(sql, botId, spendDay(at)).raisedUsd, until, over: (spentUsd >= usd || spentOut) && !exempt, ...(spentOut ? { totalUsd: total.totalUsd } : {}) };
   };
 
   return {

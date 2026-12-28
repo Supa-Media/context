@@ -69,6 +69,19 @@ export async function botSpentHere(env, workspaceId, { owner, bot }) {
   return { usd, limitUsd, over, until };
 }
 
+/**
+ * What all the bots here may still spend today (`workspaceStore/botsTotal.js`): `{totalUsd, paidUsd, leftUsd}`, or null
+ * when no total is set, or none can be: the notes aren't in the workspace's object. Throws when it can't be read.
+ */
+export async function botsTotalHere(env, workspaceId, { owner, bot }) {
+  const client = workspaceClient(env, workspaceId);
+  if (client === null) return null;
+  const answer = await client.botSpend.check({ own: true, scope: "private", groups: [], audience: "member", bot, handles: [`@${String(owner ?? "").replace(/^@/, "")}`] });
+  if (answer?.served === false) return null;
+  if (answer?.served !== true) throw new Error("not read");
+  return answer.total ?? null;
+}
+
 /** Counts `usd` on the bot alone, never its person's allowance. `key` names the report: sent twice, it counts once. `use` counts it on the run's projects too (`workspaceStore/projectUse.js`). */
 export async function countBotSpend(env, workspaceId, { owner, bot, usd, key, use }) {
   if (!(Number.isFinite(usd) && usd >= 0) || typeof key !== "string" || key === "") throw new Error("not a spend");
