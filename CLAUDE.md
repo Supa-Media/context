@@ -426,9 +426,10 @@ checked is not a guard.**
      sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
-     Before marking it ready, run the self-review: fresh subagents check the
-     change against the code guide (`resources/engineering/code-guide.md` in
-     @supa) until none finds a serious one. Then add `Self-review: pass at
+     Before marking it ready, follow the current review procedure in
+     `resources/engineering/code-guide.md` in @supa. Classify risk, run
+     the required passes and recheck only fixes and affected paths.
+     Then add `Self-review: pass at
      <commit>, <n> rounds`; CI checks the line. Only a change to a file that
      decides who can see or do what also needs a second bot (CI names the file), and
      there are no merge turns
