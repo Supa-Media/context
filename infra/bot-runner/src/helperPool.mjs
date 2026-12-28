@@ -446,9 +446,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
                 : "") + worktreeRule(space);
               const go = (words, extra, before) => {
-                // Claude Code looks for --resume sessions under the current cwd's project directory. Only a worktree
-                // changes that directory; a helper without one stays in the shared cwd where Claude wrote its session.
-                if (space.cwd && !placeClaudeSession(record.sessionId, space.cwd, process.env)) {
+                // Claude Code looks for --resume sessions under the cwd the helper will spawn in: its worktree when it
+                // has one, otherwise this process's shared working directory. A session written in a worktree must
+                // move back here when the thread is reopened with worktrees off or with a non-code task.
+                if (!placeClaudeSession(record.sessionId, space.cwd ?? process.cwd(), process.env)) {
                   console.log(JSON.stringify({ event: "claude_session_move_failed" }));
                 }
                 return execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
