@@ -48,10 +48,18 @@ async function legacyStops(ctx: QueryCtx, grants: Grant[]) {
   const stopped = new Set<string>();
   if (old.length === 0) return stopped;
   const since = Math.min(...old.map((g) => g.createdAt));
-  const events = await ctx.db.query("adminAuditEvents").withIndex("by_at", (q) => q.gte("at", since))
-    .filter((q) => q.eq(q.field("action"), "flag.connection_stopped")).take(1000);
-  if (events.length === 1000) return new Set(old.map((g) => String(g._id)));
+  // Bound the actual rows read, including unrelated actions. The extra row dates the first gap.
+  // Decide coverage per grant so checking one grant and checking a page give the same answer.
+  const events = await ctx.db.query("adminAuditEvents")
+    .withIndex("by_at", (q) => q.gte("at", since))
+    .order("desc")
+    .take(1001);
+  const gap = events[1000];
+  if (gap) {
+    for (const grant of old) if (grant.createdAt <= gap.at) stopped.add(grant._id);
+  }
   for (const event of events) {
+    if (event.action !== "flag.connection_stopped") continue;
     const id = event.details?.grantId;
     if (typeof id === "string") stopped.add(id);
   }

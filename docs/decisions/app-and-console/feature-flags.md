@@ -148,7 +148,9 @@ Tester lists and groups remain in the console. Tex manages its own flags separat
 - The Flags page lists the staff member's own writable AI connections. Stop blocks a connection immediately.
   Only its owner can restore it through the staff console. Staff can also stop explicitly approved connections
   listed for other accounts. Old Stops only cleared the approval field, so the first check consults the staff
-  history for that grant, including changes outside the recent undo list.
+  history for that grant, including changes outside the recent undo list. If more than 1,000 audit
+  entries cover an old unmarked grant, access stays stopped until its owner restores it. The console
+  and gateway use the same per-grant cutoff. Newly issued grants carry the decision directly.
 - Sensitive flags remain labeled because changing a mode back cannot undo every effect. For example,
   `files.tree-copy-stopped` skips changes that nothing replays. Keep marking these flags in the registry.
 - The record includes the staff account, connection, grant and old and new modes. Undo checks the last change
@@ -157,6 +159,11 @@ Tester lists and groups remain in the console. Tex manages its own flags separat
 **Tradeoff.** Any existing writable AI app connected by staff can now change a flag for everyone, including
 a bot bound to that same connection. The tool tells agents to take instructions only from the person.
 A malicious message could still fool an agent. Stop and disconnect remain available to staff.
+
+**Rollback.** To reinstate opt-in, require an explicit `maySetFlags` mark in the gateway mutation
+and console listing. Retain the optional `flagChangesStopped` field and keep writing both fields
+on Stop and Allow. Removing a field already stored on grants would fail schema validation.
+These decisions stay in the control plane and do not change the connection that a person object holds.
 
 The original gateway route and two functions stay with the flags until the control plane moves
 ([convex-auth-only](../storage-and-credentials/convex-auth-only.md)). The tests are

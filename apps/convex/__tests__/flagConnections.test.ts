@@ -120,6 +120,44 @@ describe("who may set a flag from an AI connection", () => {
     expect(await row(t, "tex.sample")).toBeNull();
   });
 
+  test.each(["existing", "new"])("a staff connection with object access can list, set, stop and restore (%s)", async (age) => {
+    const { t, staff, space, console } = await world();
+    const { token, grantId } = await connect(t, space, staff);
+    await t.run(async (ctx) => {
+      if (age === "new") await ctx.db.patch(grantId, { flagChangesStopped: false });
+      await ctx.db.insert("workspaceObjectHomes", { workspaceId: space, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 });
+    });
+    const allow = (allow: boolean) => console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow });
+    expect(await call(t, token)).toMatchObject({ allowed: true });
+    expect(await call(t, token, up)).toMatchObject({ status: "set" });
+    await allow(false);
+    expect(await call(t, token, { ...up, to: "off" })).toEqual({ status: "not_allowed" });
+    await allow(true);
+    expect(await call(t, token, { ...up, to: "off" })).toMatchObject({ status: "set" });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
+  });
+
+  test("old grants on opposite sides of a full history agree with their Stop controls", async () => {
+    const { t, staff, space, console } = await world();
+    const old = await connect(t, space, staff);
+    const recent = await connect(t, space, staff);
+    await t.run(async (ctx) => {
+      const at = Date.now() - 1000;
+      await ctx.db.patch(old.grantId, { createdAt: at - 1000 });
+      await ctx.db.insert("adminAuditEvents", { actorUserId: staff, actorEmail: STAFF, at: at - 500, action: "flag.connection_stopped", details: { grantId: old.grantId } });
+      for (let i = 0; i < 1100; i++) {
+        await ctx.db.insert("adminAuditEvents", { actorUserId: staff, actorEmail: STAFF, at, action: "flag.connection_stopped", details: { grantId: "other" } });
+      }
+    });
+    const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
+    for (const [connection, allowed] of [[old, false], [recent, true]] as const) {
+      expect(connections.find((c) => c.grantId === connection.grantId)?.allowed).toBe(allowed);
+      expect(await call(t, connection.token)).toMatchObject({ allowed });
+    }
+    expect(await call(t, old.token, up)).toEqual({ status: "not_allowed" });
+    expect(await call(t, recent.token, up)).toMatchObject({ status: "set" });
+  });
+
   test("a Stop from before the change still holds beyond the recent trail", async () => {
     const { t, staff, space, console } = await world();
     const { token, grantId } = await connect(t, space, staff);
