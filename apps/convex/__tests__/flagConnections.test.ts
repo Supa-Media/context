@@ -279,6 +279,7 @@ describe("what an allowed connection can do", () => {
       "app.instant-pages",
       "mobile.small-page-fixes",
       "files.offline-single-send",
+      "notes.linked-create",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
   });
