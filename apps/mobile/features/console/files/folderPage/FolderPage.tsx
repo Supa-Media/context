@@ -44,7 +44,7 @@ import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { useDerivedProjectItemsState } from "./projects/useDerivedProjectItems";
 import { ControllerPanel } from "./projects/ControllerPanel";
-import { isProjectId, projectListItems } from "./projects/projectIds";
+import { isProjectId, projectListItems, withAlternateFronts } from "./projects/projectIds";
 import { useOutsideProjectsState } from "./projects/useOutsideProjects";
 import { useDetailsHold } from "./projects/detailsHold";
 import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
@@ -205,7 +205,12 @@ export function FolderPage({
   const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
-  const pending = usePendingNotes(folder, loaded.notes, rows);
+  const outside = useOutsideProjectsState(host?.source, redesign && folder !== "" && folder === projectsFolderNow());
+  const listingNotes = useMemo(() => loaded.directoryOnly && loaded.notes
+    ? withAlternateFronts(folder, loaded.notes, outside.notes) : loaded.notes, [loaded.directoryOnly, loaded.notes, outside.notes, folder]);
+  const listingRows = useMemo(() => loaded.directoryOnly && listingNotes
+    ? entriesIn(folder, listingNotes) : rows, [loaded.directoryOnly, listingNotes, folder, rows]);
+  const pending = usePendingNotes(folder, listingNotes, listingRows);
   const notes = pending.notes;
   // How long the Areas folder waits, empty, for its notes before it draws the plain listing instead.
   const [gaveUp, setGaveUp] = useState<string | null>(null);
@@ -250,7 +255,6 @@ export function FolderPage({
   );
   // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
   const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
-  const outside = useOutsideProjectsState(host?.source, projectsList);
   const outsideProjects = outside.notes;
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
@@ -699,6 +703,11 @@ export function FolderPage({
   const targets = lead && new Set([...lead.items, ...focus.parked.items, ...focus.finished.items].map(item => item.target));
   const checkList = tracks && folder === projectsRoot && view === "list" && (lead === undefined || !!lead.position?.actor?.trim());
   const checkProject = tracks && folder !== projectsRoot && isProjectId(summary?.properties.id);
+  // The reading column is 800px. Let the lead title and its eight
+  // columns share the wider ranked list measure when the pane permits.
+  const focusWidth = lead && !compact && beside === null && pageWidth > pageColumnWidth + 64
+    ? Math.min(pageWidth - 64, RANKED_WIDTH) : null;
+  const focusStyle = focusWidth === null ? undefined : [styles.wide, { width: focusWidth }];
   const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
   const areasNode = (
@@ -737,7 +746,7 @@ export function FolderPage({
     <>
       {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
       {phonePanelOpen ? null : (
-      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : undefined}>
+      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : focusStyle}>
       {focused && !waiting && couldNotLoad === null && focus.trail.length > 0 ? (
         <FocusHead focus={focus} title={pageTitleText(summary?.title ?? fallbackTitle)} compact={compact} />
       ) : (
@@ -861,7 +870,7 @@ export function FolderPage({
           couldNotLoad ?? (waiting ? (
             <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />
           ) : (
-            <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
+            <View style={focusStyle ?? (rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }])} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
               {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
               <View style={listPanel === null ? undefined : styles.hidden}>
                 <FocusPage readWork={host?.botRun?.work} focus={focus} compact={compact} openPath={panel.path} onOpen={openItem} faceOf={(name) => faceFor({ faceOf, owners }, name)} />

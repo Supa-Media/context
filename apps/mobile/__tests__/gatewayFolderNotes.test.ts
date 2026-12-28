@@ -328,3 +328,15 @@ test("the SDK queries the signed-in folder route and never turns a failed query 
   await expect(queryNotesThroughGateway(args, input)).rejects.toThrow("stale_cursor");
   expect(sent.length).toBe(3);
 });
+
+test("a refused query remains refused if renewal fails", async () => {
+  const args = {
+    mcpEndpoint: "https://gateway.test/mcp",
+    token: async (refresh: false | { rejected: string }) => {
+      if (refresh) throw new Error("expired");
+      return token(false);
+    },
+    fetchImpl: fakeFetch([{ status: 401, body: {} }]),
+  };
+  await expect(queryNotesThroughGateway(args, { folder: "projects" })).rejects.toThrow("folder_query_refused");
+});

@@ -5,6 +5,11 @@ const select = Object.freeze([
   "id", "title", "status", "owner", "assignee", "builder", "area", "priority", "percent",
 ]);
 
+// The list draws these fields before any detail is opened. Lifecycle
+// evidence arrives separately from the workspace-wide project index.
+const listFields = Object.freeze([...select, "name", "size", "estimate", "risk", "threads", "prs", "repo",
+  "due", "tags", "loop", "parent", "created", "modified", "lead", "blocked", "type", "icon", "color"]);
+
 // notes.query returns one level. Reject a broken page as a unit so that an
 // unexpected path or missing identity cannot silently shrink the directory.
 function isProjectRow(row, prefix) {
@@ -18,7 +23,8 @@ function isProjectRow(row, prefix) {
 
 /** Collect a complete folder snapshot. The caller supplies its signed-in
  * notes.query adapter and decides which workspace project IDs are eligible. */
-export async function queryProjects(queryPage, folder) {
+export async function queryProjects(queryPage, folder, view = "controller") {
+  const fields = view === "list" ? { select: listFields } : { select, diagnose: true };
   const { folder: root } = queryNotes.request({ folder });
   if (normalizePath(root) !== root) throw new TypeError("Expected a folder path");
   const rows = [];
@@ -29,7 +35,7 @@ export async function queryProjects(queryPage, folder) {
   for (;;) {
     let page;
     try {
-      page = await queryPage({ folder: root, limit: 100, select, diagnose: true, ...(cursor ? { cursor } : {}) });
+      page = await queryPage({ folder: root, limit: 100, ...fields, ...(cursor ? { cursor } : {}) });
     } catch (error) {
       if (error?.message === "retry_query" && retries++ < 2) continue;
       if (error?.message !== "stale_cursor" || !cursor || restarted) throw error;

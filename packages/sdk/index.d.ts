@@ -74,7 +74,7 @@ export const queryNotes: {
   mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
   call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
 };
-export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string): Promise<NoteRow[]>;
+export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string, view?: "controller" | "list"): Promise<NoteRow[]>;
 export function createDataClient(send: NoteTransport): {
   table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
 };

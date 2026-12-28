@@ -38,6 +38,7 @@ export function useOutsideProjectsState(
       setNotes(NONE);
       return;
     }
+    setNotes(NONE);
     let live = true;
     let last = 0;
     let changes = 0;
@@ -80,5 +81,5 @@ export function useOutsideProjectsState(
       unsubscribe?.();
     };
   }, [load, source]);
-  return { notes, known: load === undefined || answered?.load === load };
+  return { notes: answered?.load === load ? notes : NONE, known: load === undefined || answered?.load === load };
 }

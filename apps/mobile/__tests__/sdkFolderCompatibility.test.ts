@@ -27,3 +27,21 @@ test.each(["park", "unpark"])("%s keeps the existing folder command for a list-s
   expect(result.ok).toBe(true);
   expect(text).toContain(mode === "park" ? "status: backlog" : "status: done");
 });
+
+test("a directory edit follows the same note ID and rejects a replacement at the old path", async () => {
+  let noteId = "original";
+  let writes = 0;
+  const io: NoteReadWrite = {
+    read: async () => ({ text: "---\nstatus: doing\n---\n# A", etag: "before", noteId }),
+    write: async (_, next, expected, onlyCurrent, id) => {
+      expect(next).toContain("status: done");
+      expect([expected, onlyCurrent, id]).toEqual(["before", true, "original"]);
+      writes++;
+    },
+  };
+  const edit = () => writeNoteProperties(io, "projects/a.md", [["status", "done"]], { noteId: "original" });
+  expect(await edit()).toBeNull();
+  noteId = "replacement";
+  expect(await edit()).toMatch(/note changed/i);
+  expect(writes).toBe(1);
+});

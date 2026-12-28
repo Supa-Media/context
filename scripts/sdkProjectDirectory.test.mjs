@@ -94,3 +94,17 @@ test("diagnosis is optional on notes.query, and a malformed opt-in never reaches
     await assert.rejects(queryNotes.call(() => assert.fail("sent"), input), TypeError);
   }
 });
+
+test("the list asks SDK and MCP for the same display fields, without diagnosis, on every page", async () => {
+  const pages = [page([direct], next), page([child])];
+  let index = 0;
+  const rows = await queryProjects(input => queryNotes.call(async (_, body) => {
+    const { params } = translateV2Params(queryNotes.mcp(input), { env: {} });
+    assert.deepEqual(params.arguments.query, body.query);
+    assert.equal(body.query.diagnose, undefined);
+    assert.equal(body.query.cursor, index ? next : undefined);
+    for (const field of ["id", "owner", "assignee", "size", "estimate"]) assert.ok(body.query.select.includes(field));
+    return pages[index++];
+  }, input), folder, "list");
+  assert.deepEqual(rows, [direct, child]);
+});

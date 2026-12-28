@@ -29,6 +29,9 @@
  * page shows anyway, and all of it is in memory only: a reload starts empty.
  */
 
+import { isServerRefusal } from "../browser/errors";
+import { queryProjects } from "@context/sdk";
+import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { isEncryptedNote } from "../../encryption/envelope";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import type { FolderListSource, ListNote, ListSource } from "../listBlock/model";
@@ -39,6 +42,7 @@ import { behindIndex, forgetAllIndexed, rememberNamed } from "./projects/indexed
 import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 
 export interface FolderRead {
+  readonly directoryOnly?: boolean;
   readonly notes: readonly ListNote[];
   readonly complete: boolean;
   readonly missing?: readonly string[];
@@ -164,7 +168,7 @@ export function cachedFront(source: FolderListSource | undefined, folder: string
   if (source === undefined) return undefined;
   const cache = peek(source);
   const own = cache?.front.get(folder);
-  if (own !== undefined || cache === undefined || folder === "") return own;
+  if (own !== undefined || cache === undefined || folder === "" || (source.queryNotes && folder === projectsFolderNow())) return own;
   // A folder read above this one already holds its front notes.
   const above = readAbove(cache, folder);
   return above === undefined ? undefined : above.read.notes.filter((note) => parentOf(note.path) === folder && isFrontNote(note.path));
@@ -182,7 +186,7 @@ export function cachedFolder(source: FolderListSource | undefined, folder: strin
   const cache = peek(source);
   if (cache === undefined) return undefined;
   const own = cache.folders.get(folder);
-  if (own !== undefined || folder === "") return own;
+  if (own !== undefined || folder === "" || (source.queryNotes && folder === projectsFolderNow())) return own;
   const above = readAbove(cache, folder);
   return above === undefined ? undefined : within(above.read, folder);
 }
@@ -190,6 +194,7 @@ export function cachedFolder(source: FolderListSource | undefined, folder: strin
 function readAbove(cache: SourceCache, folder: string): { folder: string; read: FolderRead } | undefined {
   for (const at of ancestorsOf(folder)) {
     const read = cache.folders.get(at);
+    if (read?.directoryOnly) return undefined;
     if (read !== undefined) return { folder: at, read };
   }
   return undefined;
@@ -316,6 +321,7 @@ export function ancestorsOf(folder: string): string[] {
  * Never the subtree: on @supa the Projects page read every note in every project, a page at a time.
  */
 export const PAGE_DEPTH = 2;
+const directoryLoads = new WeakMap<FolderListSource, object>();
 
 /**
  * The folder's notes two levels down (`PAGE_DEPTH`), and the front notes of every folder
@@ -326,6 +332,41 @@ export const PAGE_DEPTH = 2;
 export function readFolder(source: FolderListSource, folder: string, fresh = false): Promise<FolderRead> {
   return once(source, `folder\u0000${folder}`, async () => {
     const started = generation;
+    const marker = folder && folder === projectsFolderNow() && source.queryNotes ? {} : undefined;
+    const current = () => started === generation && (!marker || directoryLoads.get(source) === marker);
+    if (marker) {
+      const cache = cacheOf(source);
+      directoryLoads.set(source, marker);
+      try {
+        // Never publish individual pages or count a partial result. A directory
+        // has one level only and cannot stand in for its children's listings.
+        const [rows, fronts] = await Promise.all([
+          queryProjects(input => source.queryNotes!(input), folder, "list"),
+          source.loadFront?.([folder, ...ancestorsOf(folder)]) ?? [],
+        ]);
+        // A root README can occur in both results. Keep its full status
+        // definitions and the identity returned by the directory query.
+        const byPath = new Map<string, ListNote>(rows.map(row => [row.path, row]));
+        for (const note of fronts) {
+          const row = byPath.get(note.path);
+          if (row && note.noteId && row.noteId !== note.noteId) throw new Error("retry_query");
+          byPath.set(note.path, row ? { ...note, noteId: row.noteId } : note);
+        }
+        const read: FolderRead = { notes: [...byPath.values()], complete: true, directoryOnly: true };
+        if (current()) rememberFolder(source, folder, read);
+        return read;
+      } catch (error) {
+        if (current() && (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused"))) {
+          cache.folders.delete(folder);
+          cache.front.delete(folder);
+          keepForTab(source, cache);
+          changed();
+        }
+        // The device mirror is still the offline reader. No widening a
+        // rejected or incomplete SDK query into an unfiltered folder read.
+        if (!(error instanceof Error && error.message === "offline")) throw error;
+      }
+    }
     const folders = ancestorsOf(folder);
     const above: Promise<readonly (readonly ListNote[])[]> =
       source.loadFront !== undefined
@@ -341,7 +382,7 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       complete: result.complete,
       ...(result.missing === undefined ? {} : { missing: result.missing }),
     };
-    if (started === generation) {
+    if (current()) {
       rememberFolder(source, folder, read);
       if (result.sheets !== undefined) rememberLifecycles(source, folder, result.notes, result.sheets, result.complete);
       rememberAboutWords(source, result.notes);
