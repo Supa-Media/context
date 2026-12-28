@@ -27,7 +27,7 @@ import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
 import { charge, keepAliveMs, ledgerFor, priceIn } from "./ledger.js";
 import { openRouterKeyIn, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
-import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
+import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, helperWorktreesOn, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
 import {
   HELPER_TOOLS, assignCommand, costSoFar, finishCommand, hasPoolCommand, helperCommandOf, messageCommand, outcomeOf,
   poolCommand, readCommand, readOf, reapCommand, stopCommand,
@@ -327,7 +327,7 @@ async function open(runner, who, log) {
   const plan = egressPlan(run, countOf(who, run, "helper"));
   const env = runEnvOf(run, {
     ...gitEnvOf(run.gitIdentity), PATH, HOME, MODEL: run.model, MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-    ...orchestrationEnv(adapter, who, run, true),
+    ...orchestrationEnv(adapter, who, run, true, null, true, helperWorktreesOn(worker.HELPER_WORKTREES)),
     PROMPT: "", UNIFIED_INBOX: "0", HELPER_COMMAND: helperCommandOf(run.harness),
   }, worker);
   // Tex passes on what one helper needs to tell another.

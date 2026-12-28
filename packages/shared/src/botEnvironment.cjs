@@ -78,6 +78,16 @@ const RESERVED_KEYS = new Set([
   "NODE_OPTIONS",
   "BASH_ENV",
   "ENV",
+  "HELPER_WORKTREES",
+  "HELPER_WORKTREE",
+  "HELPER_WORKTREE_BASE",
+  "HELPER_WORKTREE_MAX_MIB",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ]);
 /** Headers a network secret may not set: they would change where a request goes or how it is framed. */
 const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
