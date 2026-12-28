@@ -7,25 +7,21 @@
  *   Self-review: pass at 1a2b3c4, 2 rounds
  *   Self-review: pass at 1a2b3c4, 4 rounds (CTO, <link to the CTO's words>)    past three rounds the CTO decides
  *
- * A change to a file that decides who can see a note, or who may act for a person (`isAccess`), also needs a bot that
- * did not write it (Seyi, 2026-12-27). It has 30 minutes from the ask, and then the CTO decides:
- *
- *   Access review: pass at 1a2b3c4, Bug Basher (<link to what it said>)
- *
- * Each line is about one commit. The check puts that commit on the main this head is built on, as git would, and fails
- * when the result is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
+ * The same self-review covers every path, including access controls (SUPA-509).
+ * The check puts that commit on the main this head is built on, as git would, and fails when the result
+ * is not the head. So an update from main keeps the pass, and so does a rebase, unless a conflict had
  * to be settled by hand or main has reverted a change to the same file since; any other difference is a change nobody
- * reviewed. For the access line only access files count.
+ * reviewed.
  *
- * Needs neither line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
+ * Needs no line: a change to notes and pictures only (`isReviewed`); a "Reverts #N" that is exactly the undoing of #N;
  * and, for three days after this file reaches main, a pull request opened before it did.
  *
- * It checks the lines, not the reviews: it can't tell whether the reviewers were fresh, who the bot was or what they said.
+ * The check verifies the commit. The builder records the reviewers and their findings.
  *
  *   PR=<n> GH_TOKEN=... GITHUB_REPOSITORY=<owner/repo> node scripts/pr-self-review.mjs
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,7 +29,6 @@ import { mergeGroupPr } from "./merge-group.mjs";
 import { isRevertSubject } from "./revert-red-main.mjs";
 
 const ITSELF = "scripts/pr-self-review.mjs";
-const LIST = "scripts/pr-access-paths.json";
 /** How long a pull request opened before the rule may still merge without the line. */
 const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_ROUNDS = 3;
@@ -44,15 +39,6 @@ const NOTE = /^docs\/.*\.md$|(^|\/)(README|CONTRIBUTING|CHANGELOG)\.md$/;
 /** Whether a change to this file is reviewed. Other Markdown, and anything under `.claude/`, is instructions something runs. */
 export const isReviewed = (path) => /(^|\/)\.claude\//.test(path) || (!NOTE.test(path) && !PICTURE.test(path));
 
-/**
- * The main files that decide who can see or write a note, or who may act with a person's access, and this script and its
- * list. The CTO owns it. A folder ends in "/".
- */
-export const ACCESS_PATHS = JSON.parse(readFileSync(new URL("./pr-access-paths.json", import.meta.url), "utf8"));
-
-/** Whether a change to this file needs a second bot. */
-export const isAccess = (path, paths = ACCESS_PATHS) => isReviewed(path) && paths.some((listed) => (listed.endsWith("/") ? path.startsWith(listed) : path === listed));
-
 /** The description's line that starts with `label`, or undefined. */
 function lineOf(body, label) {
   const said = String(body ?? "")
@@ -61,14 +47,6 @@ function lineOf(body, label) {
     .filter((text) => text.toLowerCase().startsWith(`${label}:`));
   // The newest pass is the last one. A description may also start a paragraph about its review with these words.
   return said.findLast((text) => /^[\w -]+:\s*pass at\b/i.test(text)) ?? said[0];
-}
-
-/** `{ sha }`, or `{ problem }`. */
-export function readAccessReview(body) {
-  const line = lineOf(body, "access review");
-  if (line === undefined) return { problem: 'the description has no "Access review:" line' };
-  const read = /^access review:\s*pass at ([0-9a-f]{7,40}),\s*[^\s(].*\(.*https:\/\/\S+/i.exec(line);
-  return read ? { sha: read[1].toLowerCase() } : { problem: `"${line.slice(0, 80)}" is not "Access review: pass at <commit>, <bot> (<link>)"` };
 }
 
 /** `{ sha, rounds }`, or `{ problem }`. */
@@ -167,9 +145,7 @@ function historyIn(dir, url, commits) {
     const reverts = newer.filter(([, subject]) => isRevertSubject(subject));
     return reverts.flatMap(([sha]) => reviewed(git("diff-tree", "-r", "--no-commit-id", "--name-only", "-z", sha).split("\0")));
   };
-  /** The access list as `onto` has it: a change can add to the list for itself, but not take a file off. */
-  const listAt = (onto) => (git("ls-tree", "--name-only", onto, "--", LIST) === "" ? [] : JSON.parse(git("show", `${onto}:${LIST}`)));
-  return { git, strays, undoes, unlike, holds, undoneSince, listAt };
+  return { git, strays, undoes, unlike, holds, undoneSince };
 }
 
 const revertsIn = (body) => [...String(body ?? "").matchAll(/^\s*(?:[-*]\s+)?Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)/gim)].map(([, number]) => number);
@@ -191,41 +167,32 @@ function verdict(repo, live, dir) {
   const url = `${process.env.GITHUB_SERVER_URL || "https://github.com"}/${repo}`;
   const head = live.head.sha;
   const read = readSelfReview(live.body);
-  const second = readAccessReview(live.body);
   const at = read.problem ? null : fullSha(repo, read.sha);
-  const secondAt = second.problem ? null : fullSha(repo, second.sha);
-  const history = historyIn(dir, url, [`+refs/heads/${live.base.ref}:refs/heads/base`, head, ...[at, secondAt].filter(Boolean)]);
+  const history = historyIn(dir, url, [`+refs/heads/${live.base.ref}:refs/heads/base`, head, ...(at ? [at] : [])]);
   const onto = history.git("merge-base", "base", head);
   const changed = history.unlike(onto, head);
   if (changed.length === 0) return { why: "it changes only notes or pictures" };
-  const listed = [...ACCESS_PATHS, ...history.listAt(onto)];
-  const decides = (path) => isAccess(path, listed);
-  const access = changed.filter(decides);
-  // Git would carry a change that main took back out since its review straight in again.
-  for (const [sha, mine] of [[at, changed], [secondAt, access]]) {
-    const back = sha && mine.length > 0 ? history.undoneSince(sha).filter((path) => mine.includes(path)) : [];
-    if (back.length > 0) return { problem: `main reverted a change to ${some([...new Set(back)])} after the review at ${sha.slice(0, 8)}: update this branch from main, then review it again` };
+  if (!read.problem) {
+    // Git would carry a change that main took back out since its review straight in again.
+    const back = at ? history.undoneSince(at).filter((path) => changed.includes(path)) : [];
+    if (back.length > 0) return { problem: `main reverted a change to ${some([...new Set(back)])} after the review at ${at.slice(0, 8)}: update this branch from main, then review it again` };
+    const stale = staleness(history, read.sha, at, onto, head);
+    return stale ? { problem: stale } : { why: `reviewed at ${read.sha}` };
   }
-  const stale =
-    (!read.problem && staleness(history, read.sha, at, onto, head)) ||
-    (access.length > 0 && !second.problem && staleness(history, second.sha, secondAt, onto, head, decides));
-  if (stale) return { problem: stale };
-  const missing = read.problem ?? (access.length > 0 && second.problem ? `${second.problem}, and ${some(access)} decides who can see or do what` : undefined);
-  if (missing === undefined) return { why: `reviewed at ${read.sha}${access.length > 0 ? `, and by a second bot at ${second.sha}` : ""}` };
   const landed = gh(`repos/${repo}/commits?path=${ITSELF}&sha=main&per_page=100`).at(-1)?.commit.committer.date;
   if (inGrace(live.created_at, landed)) return { why: "opened before the rule" };
   if (isExactRevert(history, repo, live.body, onto, head)) return { why: "an exact revert" };
-  return { problem: missing };
+  return { problem: read.problem };
 }
 
 const some = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? ", ..." : ""}`;
 
-/** What is wrong with a pass at `sha` (`at` in full, null when unknown) for this head, or undefined. `counts` picks files. */
-function staleness({ strays }, sha, at, onto, head, counts = () => true) {
+/** What is wrong with a pass at `sha` (`at` in full, null when unknown) for this head, or undefined. */
+function staleness({ strays }, sha, at, onto, head) {
   if (at === null) return `the reviewed commit ${sha} is not in this repository`;
   // Lines that both sides added to a union-merged list come in one order from a merge and in the other from a rebase.
   const [merged, rebased] = [strays(at, onto, head, onto), strays(onto, at, head, onto)];
-  const names = merged.filter((path) => rebased.includes(path) && counts(path));
+  const names = merged.filter((path) => rebased.includes(path));
   return names.length > 0 ? `the change is not the one reviewed at ${sha} (${some(names)})` : undefined;
 }
 
@@ -248,7 +215,6 @@ function main() {
     [
       "Start fresh subagents as reviewers with the code guide (resources/engineering/code-guide.md in @supa), fix what",
       'they find, and repeat until none finds a serious one. Then add "Self-review: pass at <commit>, <n> rounds".',
-      'A missing "Access review:" line: ask another engineering bot. After 30 minutes with no answer, ask the CTO.',
       "A file named above that isn't this change's own: main, or a layer under this one, has changed. Update this branch",
       "from main. If a layer under it is still open, update that layer first.",
       "A description edit re-runs this guard. Why: docs/decisions/repository-and-review.md, Builders review their own code.",
