@@ -11,6 +11,7 @@
  */
 
 import { OPENROUTER_MODEL } from "../../../../infra/bot-runner/src/openRouter.js";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { PLAN_MODEL_API_PATHS } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
@@ -41,9 +42,11 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   const name = cardEnvironment(props);
   // Bind the paid route to the exact card. A change in provider must not reuse
   // an approval given for a local subscription.
-  const flash = ["deepseek-key", "openrouter-key"].includes(props.billing);
+  const settings = botRunner.runSettings(props);
+  const flash = ["deepseek-key", "openrouter-key"].includes(settings.billing);
+  if (flash && settings.billing !== props.billing) return { skip: "bad environment" };
   if (flash && (!name || props.harness !== "claude-code" || props.model !== (props.billing === "openrouter-key" ? OPENROUTER_MODEL : "deepseek-flash") || props.runs_on !== "computer")) return { skip: "bad environment" };
-  if (!flash && /^deepseek[/-]/i.test(props.model ?? "")) return { skip: "bad environment" };
+  if (!flash && /^deepseek[/-]/i.test(String(props.model ?? "").trim())) return { skip: "bad environment" };
   let environment = null;
   let words = null;
   let place = null;
