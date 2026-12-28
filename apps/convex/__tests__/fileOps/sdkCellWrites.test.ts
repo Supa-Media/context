@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { clearanceOf } from "../../functions/lib/clearance";
-import { movePath, readFile, writeFile } from "../../functions/lib/fileOps";
+import { type FileStore, movePath, readFile, writeFile } from "../../functions/lib/fileOps";
 import { NOW, bucket, capture } from "./fixtures.helpers";
 import { keyedBucket, keyAt, textAt } from "./keyedFixture.fileops1.helpers";
 
