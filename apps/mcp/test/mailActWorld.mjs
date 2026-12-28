@@ -150,8 +150,8 @@ export async function actWorld({ on = true, settings = {}, capabilities = { cond
   workspaceDecisionLedger(team.sql).create("chart", { links: [] });
 
   /** One call as the app makes it: the bearer's session, its store, then the route. `null` is "not an act". */
-  const called = async (who, body, work) => {
-    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const called = async (who, body, work, headers = {}) => {
+    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
     const controlPlane = createControlPlane(env);
     const session = await resolvePresentedSession(request, { pathToken: null, path: "/files/mail", slug: "team", controlPlane });
     const store = await storeForSession(session, env, controlPlane);
@@ -159,8 +159,8 @@ export async function actWorld({ on = true, settings = {}, capabilities = { cond
     decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin: null });
     return await work(request, store, session);
   };
-  const act = async (who, body) => {
-    const response = await called(who, body, handleMailAct);
+  const act = async (who, body, headers) => {
+    const response = await called(who, body, handleMailAct, headers);
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
   /** The act itself, for `who`'s own app and past the route's own checks. */
