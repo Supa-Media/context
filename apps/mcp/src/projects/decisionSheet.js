@@ -8,7 +8,7 @@
  * `projects/seatSteps.js`, which guards a seat's check the same way for the same reason.
  */
 import { parseSheet } from "../sheets/csv.js";
-import { cellOf } from "./seatSteps.js";
+import { cellOf, seatStepProblem } from "./seatSteps.js";
 
 /** The organization's sheet. A project fewer people see keeps its own, `<project>/decisions.csv`. */
 export const DECISIONS = "organization/decisions.csv";
@@ -57,3 +57,7 @@ export function decisionRowsProblem(path, previous, next) {
   const dropped = [...old.keys()].find((id) => !seen.has(id));
   return dropped === undefined ? null : refuse(`${dropped} would be dropped`);
 }
+
+/** What an ordinary save may not write in the sheets one action keeps, or null. The action itself says so in `options`. */
+export const ownRowsProblem = (path, previous, next, { seatCheck, askLead }) =>
+  (seatCheck === true ? null : seatStepProblem(path, previous, next)) ?? (askLead === true ? null : decisionRowsProblem(path, previous, next));

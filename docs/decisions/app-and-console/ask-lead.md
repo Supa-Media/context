@@ -19,7 +19,7 @@ wait for one.
 - **Every answer is a rule** in `organization/decisions.csv`, one row a question (`projects/decisionSheet.js`). The same
   question from any project gets it back. A yes to a reserved question holds for that project and that one time.
 - **A person overturns one in its `overturned` cell,** which is always open and comes before the answer. Every other cell is
-  written by `ask_lead` alone (`decisionRowsProblem`, asked in `tools/notes/write.js`). The app's editor, which is people,
+  written by `ask_lead` alone (`decisionRowsProblem`, `ownRowsProblem` in `tools/notes/write.js`). The app's editor, which is people,
   is not held to this.
 - **A project fewer people see keeps its own `decisions.csv`,** no wider than the project. Its lead is not mailed, because
   other people read that mail, so a reserved question there is refused.
