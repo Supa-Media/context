@@ -120,7 +120,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   function notes(where = "", ...binds) {
     const found = all(
       sql.exec(
-        `SELECT r.path AS path, r.note_id AS noteId, ${KEY} AS key, o.etag AS etag, f.etag AS parsed, f.whole AS whole, f.place AS place, r.at AS at
+        `SELECT r.path AS path, r.note_id AS noteId, ${KEY} AS key, o.etag AS etag, o.size AS size, f.etag AS parsed, f.whole AS whole, f.place AS place, r.at AS at
          FROM ws_rows r
          LEFT JOIN objects o ON o.key = ${KEY}
          LEFT JOIN ws_facts f ON f.key = ${KEY}
@@ -183,6 +183,14 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     return props;
   }
 
+  // The cache can omit a large property or too many links. Recover only
+  // the exact authorized version, without marking truncated links complete.
+  function uncached(note) {
+    const value = objects.get(note.key, {});
+    if (!value?.body || value.etag !== note.etag) return undefined;
+    return propsOf(new TextDecoder().decode(value.body));
+  }
+
   /** Read again every note whose text changed, up to the budget. Whether all are current now. */
   function catchUp(byPath, budget = READ_BUDGET) {
     let left = budget;
@@ -235,13 +243,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
 
   return {
     queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sheets,
-      // A large links list or long property can exceed the shared cache.
-      // Only recover the exact authorized version. Never trust a partial cache.
-      uncached(note) {
-        const value = objects.get(note.key, {});
-        if (!value?.body || value.etag !== note.etag) return undefined;
-        return propsOf(new TextDecoder().decode(value.body));
-      },
+      uncached,
     }),
     /** Called inside the body transaction, never from the private Tex store. */
     projectBody(key, saved) {
@@ -321,7 +323,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      * `{ask: "props", paths}`: each named note the reader may see, with its props (`propsOf` as JSON) at the
      * version they were read at; a sealed note's props are `null`; a note with no facts is absent.
      */
-    props({ paths }, sees) {
+    props({ paths, folderListing = false }, sees) {
+      let remaining = 4 * 1024 * 1024;
       const asked = pathList(paths, PROPS_ASK_PATHS);
       const props = [];
       for (const path of asked) {
@@ -329,7 +332,19 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
         // Judged before it is read, so a path the reader may not see is never read.
         if (!note || !sees(path)) continue;
         if (stale(note)) read(note);
-        if (!parsed(note)) continue;
+        if (!parsed(note)) {
+          // A single missing note prevents a folder page from drawing at all.
+          // Bound both input and serialized output across this batch.
+          if (!folderListing || !local(note) || stale(note) || Number(note.whole) !== 0 ||
+              !Number.isSafeInteger(note.size) || note.size < 0 || note.size > remaining) continue;
+          remaining -= note.size;
+          const facts = uncached(note);
+          if (facts === undefined) continue;
+          const json = facts === null ? null : JSON.stringify(facts);
+          if (json !== null && (remaining -= new TextEncoder().encode(json).length) < 0) continue;
+          props.push({ path, ...(note.noteId && facts !== null ? { noteId: note.noteId } : {}), version: note.etag, sealed: facts === null, props: json });
+          continue;
+        }
         const row = all(sql.exec("SELECT props, sealed FROM ws_facts WHERE key = ?", note.key))[0];
         if (!row) continue;
         props.push({ path, ...(note.noteId && !Number(row.sealed) ? { noteId: note.noteId } : {}), version: note.etag, sealed: Number(row.sealed) === 1, props: row.props ?? null });

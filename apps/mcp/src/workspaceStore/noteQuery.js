@@ -85,7 +85,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
           sealed = note.sealed === 1;
         }
         if (!parsed(note)) {
-          if (!diagnose || !select || !note.etag || note.parsed !== note.etag ||
+          if (!select || !note.etag || note.parsed !== note.etag ||
               !Number.isSafeInteger(note.size) || note.size < 0 ||
               (overflowBytes += note.size) > 4 * 1024 * 1024) return fail("incomplete_properties");
           facts = uncached(note);

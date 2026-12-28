@@ -231,7 +231,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   for (let at = 0; at < paths.length; at += perAsk) asks.push(paths.slice(at, at + perAsk));
   let answers;
   try {
-    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
+    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, folderListing: true, ...judged }));
   } catch {
     return json({ error: "unavailable" }, 503);
   }

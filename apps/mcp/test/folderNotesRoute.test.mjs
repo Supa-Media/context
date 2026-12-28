@@ -561,3 +561,24 @@ test("with `indexed`, a sheet the project index holds is named and its file is n
   }
   for (const bad of [{ folder: "areas", indexed: true }, { folder: "areas", depth: 1, indexed: "yes" }]) assert.equal((await handleFolderNotes(request(bad), store, TEAM)).status, 400);
 });
+
+test("a project with more properties than the cache holds does not strand the folder on retry", { skip }, async () => {
+  const w = await world();
+  const store = w.alice.object.store;
+  const listing = { folder: "areas", depth: 1, subfolders: true, words: true, indexed: true };
+  const path = "areas/health.md";
+  const large = "x".repeat(33000);
+  await store.objects.put(`notes/${id(1)}.md`, `---\nid: DEMO-1\nstatus: active\ndetails: ${large}\n---\n# Health\n`);
+  for (let i = 0; i < 2; i++) {
+    const { status, body } = await ask(w, w.alice, listing);
+    assert.equal(status, 200);
+    assert.deepEqual(body.missing, []);
+    const row = body.notes.find(n => n.path === path);
+    assert.equal(row.noteId, id(1));
+    assert.ok(row.rawEtag);
+    assert.equal(JSON.parse(row.props).properties.details.length, large.length);
+  }
+  await store.objects.put(`notes/${id(1)}.md`, "# Updated\n");
+  const { body } = await ask(w, w.alice, listing);
+  assert.equal(JSON.parse(body.notes.find(n => n.path === path).props).heading, "Updated");
+});
