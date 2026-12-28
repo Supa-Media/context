@@ -474,7 +474,7 @@ export function useOfflineNotes(options: {
     if (!mine()) return;
     if (pass !== undefined) {
       applyPass(
-        { commit, outboxRef, onMoved, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
+        { commit, outboxRef, onMoved: moved, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
         pass,
       );
       for (const done of pass.report.ops.done) rememberOpDone(done);
