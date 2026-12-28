@@ -10,7 +10,5 @@ import { retryMessage } from "../src/harnesses.js";
 test("a card not matched to its person is retried, never dropped", () => {
   assert.equal(typeof retryMessage("not their bot", () => {}), "string");
   assert.equal(typeof retryMessage("workspace busy", () => {}), "string");
-  // A model with no host for a minute, or a list that couldn't be read, keeps a queued routine too.
-  for (const skip of ["no model", "models unread"]) assert.match(retryMessage(skip, () => {}), /Work is waiting/, skip);
   assert.ok(!retryMessage("paused", () => {}));
 });

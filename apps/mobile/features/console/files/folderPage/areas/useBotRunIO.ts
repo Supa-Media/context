@@ -13,7 +13,6 @@ import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { runPlaceOf, type RunComputer } from "./botComputers";
 import { computersReader } from "./botComputersIO";
-import { openRouterModelsOf, type OpenRouterModel } from "./openRouterModels";
 import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
 import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
@@ -63,8 +62,6 @@ export interface BotRunIO {
   work?: (bot: string) => Promise<{ items: readonly WorkItem[] } | Refused | null>;
   /** Answers, approves, stops or restarts one item. */
   workAct?: (bot: string, id: string, act: WorkAct) => Promise<{ ok: true } | Refused>;
-  /** Every model an OpenRouter key can run the bot on, or null when the list couldn't be read. */
-  openRouterModels?: (bot: string) => Promise<readonly OpenRouterModel[] | null>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
   wake(bot: string): Promise<{ ok: true } | Refused>;
   urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
@@ -235,7 +232,6 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "work-act", bot, id, do: act.do, ...(act.do === "answer" ? { text: act.text } : {}) });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That didn't go through. Try again.");
     },
-    openRouterModels: async (bot) => openRouterModelsOf(ok(await call({ op: "openrouter-models", bot }))),
     raise: async (bot) => {
       const answer = await call({ op: "raise", bot });
       const body = ok(answer);

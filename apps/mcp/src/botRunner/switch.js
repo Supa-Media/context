@@ -9,7 +9,6 @@ import { toolWriteNote } from "../tools/notes/write.js";
 import { availableModels, connect, connection, disconnect, codexFetch, openCodex, rememberProbe } from "./codexVault.js";
 import { harnessInjection, openCredential } from "./credential.js";
 import { claudeConnected, disconnectClaude } from "./ownSignIn.js";
-import { readOffer } from "./openRouterCatalog.js";
 import { callRunner } from "./runnerClient.js";
 
 const ok = (data) => [data, 200];
@@ -43,7 +42,7 @@ export function validSwitchAsk(a) {
   if (a.op === "device-check" || (a.op === "status" && a.loginId !== undefined))
     return typeof a.loginId === "string" && /^[a-f0-9-]{8,64}$/.test(a.loginId);
   if (a.op === "disconnect" || (a.op === "status" && a.harness !== undefined && a.loginId === undefined)) return ["codex", "claude-code"].includes(a.harness);
-  if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && (!!shared.modelOf(a.model) || (a.harness === "claude-code" && shared.isOpenRouterId(a.model)));
+  if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && !!shared.modelOf(a.model);
   return a.harness === "codex";
 }
 
@@ -169,6 +168,8 @@ export async function switchAct(ask, store, session, env, card, person) {
   if (codex && !auth) return signIn(person);
   if (!codex && (!auth || model !== previous || auth.billing !== billing))
     return refuse("Reconnect the previous Claude Code account first.");
+  // This test has no companies or price to hand over, so an OpenRouter card is changed in its Run settings instead.
+  if (!codex && billing === "openrouter-key") return refuse("Change this bot’s model in its Run settings.");
   if (codex) {
     const models = await availableModels(auth, codexFetch(env), report);
     if (diagnostic) return refuse(diagnostic);
@@ -177,11 +178,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (!models.includes(model)) return refuse("Choose a model available on this ChatGPT plan.");
   }
   if ((!entry && !prior) || (codex && auth.version !== entry?.meta.codex.version)) return stale();
-  // The companies an OpenRouter key's test may use, chosen as a run's are.
-  const offer = !codex && billing === "openrouter-key" ? await readOffer(model).catch(() => undefined) : undefined;
-  if (offer === null) return refuse("OpenRouter doesn’t offer this bot’s model now. Pick another on its card.");
-  if (offer === undefined && !codex && billing === "openrouter-key") return refuse("OpenRouter couldn’t be reached. Try again.");
-  const result = await callRunner(env, "/probe", { ...where, model, harness, ...harnessInjection({ ...auth, offer }, model) }, { timeoutMs: 80000 });
+  const result = await callRunner(env, "/probe", { ...where, model, harness, ...harnessInjection(auth, model) }, { timeoutMs: 80000 });
   if (!result?.ok) return refuse("The test failed. Check access and usage limits. Your bot is unchanged.");
   const testId = crypto.randomUUID();
   const probe = {

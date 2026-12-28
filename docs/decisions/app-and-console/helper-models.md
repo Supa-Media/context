@@ -65,11 +65,5 @@ above is unchanged.
 - **Set for the whole run.** A refresh renews a run's other keys and leaves this one, so a run never moves to another
   model, company or price halfway.
 - **One model a run.** Helpers of every class run the card's model: the intercept sets it on every request.
-- **Picked by searching** (mocks approved by Seyi, 2026-12-27). A card billed to an OpenRouter key searches the whole list
-  in its Model row (`OpenRouterPicker.tsx`), with each price; the gateway's `openrouter-models` answers it, for an agent
-  too (`bot_run`). One with no private offer says "Host may keep notes" under its name and again below the list once
-  picked. OpenRouter is a billing any card can choose; Add a bot doesn't offer it yet.
-- **Work waits.** A model nobody offers for a moment, or a list that can't be read, keeps the bot's queue and tries again:
-  a routine or a wake has no other copy.
 
-Reversing it: `apps/mcp/test/openRouterCatalog.test.mjs`, `apps/mobile/__tests__/openRouterPicker.test.ts` and `infra/bot-runner/test/openRouter.test.mjs` fail.
+Reversing it: `apps/mcp/test/openRouterCatalog.test.mjs` and `infra/bot-runner/test/openRouter.test.mjs` fail.

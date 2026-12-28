@@ -67,8 +67,8 @@ const CLASS_DEFAULTS = Object.freeze({
  */
 const CODEX_DEFAULTS = Object.freeze({ small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
 
-/** A model id as a card line may name one, a slash included (`z-ai/glm-5.4`): no spaces, quotes or shell characters. */
-const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
+/** A model id as a card line may name one: no spaces, quotes or shell characters. */
+const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
 const CODEX_ID = /^gpt-[a-z0-9][a-z0-9.-]{0,59}$/;
 
 /**

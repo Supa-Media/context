@@ -7,12 +7,7 @@ import { egressPlan, injectFetch, secretsOf } from "../src/egressPlan.js";
 import { priceIn, runCost } from "../src/ledger.js";
 import { refreshedInjects } from "../src/refresh.js";
 import { costSoFar } from "../src/texHelperScripts.js";
-import { parseModelClasses, modelClassesOf } from "../../../packages/shared/src/modelClasses.cjs";
 import { capabilities } from "../src/harnesses.js";
-import { humanReplyModel } from "../src/humanReplyPlan.mjs";
-import { helperModel } from "../src/work.mjs";
-import { managedHelperNote } from "../src/managedHelperNote.mjs";
-import { helperCounts } from "../../../packages/shared/src/botRunErrors.cjs";
 import { askOf } from "../src/asks.js";
 import { OPENROUTER_MODEL } from "../src/openRouter.js";
 
@@ -142,17 +137,6 @@ test("a refresh leaves the key as the run started with it, whatever its card say
     const secrets = [{ host: "openrouter.ai", header: "Authorization", value: props.value, openRouter }, { host: "mcp.example.invalid", header: "Authorization", value: "Bearer fresh" }];
     assert.deepEqual(refreshedInjects(going, { run: { harness: "claude-code", env: {}, secrets } }).map((each) => each.host), ["mcp.example.invalid"]);
   }
-});
-
-test("a coordinator and its helpers take a model named with a slash", () => {
-  const same = { small: picked.model, medium: picked.model, large: picked.model };
-  const classes = modelClassesOf({}, { harness: "claude-code", model: picked.model, provider: "openrouter", modelOf: () => null });
-  assert.deepEqual(classes, same);
-  assert.deepEqual(parseModelClasses(JSON.stringify(classes)), same);
-  assert.equal(helperModel("small", JSON.stringify(same), "other"), picked.model);
-  assert.equal(humanReplyModel({ MODEL: picked.model }), picked.model);
-  assert.match(managedHelperNote({ bot: "ledger", name: "helper", harness: "claude-code", model: picked.model, tasks: [], started: "2026-12-27T00:00:00.000Z", ends: "2026-12-27T01:00:00.000Z" }), new RegExp(`model: "?${picked.model}"?`));
-  assert.deepEqual(helperCounts({ limit: 2, started: 1, running: 1, peak: 1, failed: 0, models: { [picked.model]: 1 } }).models, { [picked.model]: 1 });
 });
 
 test("the runner says it can hold such a key, and keeps a run's price", async () => {
