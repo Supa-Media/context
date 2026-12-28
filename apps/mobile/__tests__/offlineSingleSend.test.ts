@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { getOutbox, putOutbox } from "../features/offline/cache";
-import { emptyOutbox, enqueue, type PendingWrite } from "../features/offline/outbox";
+import { enqueue, type PendingWrite } from "../features/offline/outbox";
 import { openStore } from "../features/offline/store";
 import type { WriteOutcome } from "../features/offline/sync";
 import { useBackgroundDrain } from "../features/offline/useBackgroundDrain";
