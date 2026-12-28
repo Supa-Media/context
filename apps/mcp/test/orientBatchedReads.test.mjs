@@ -98,13 +98,14 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
     "areas/people", "bots", "projects", ...Array.from({ length: extraAreas }, (_, i) => [`areas/owned-${i}`, `bots/p${i}`, `bots/p${i}/helper-${i}`, `projects/p${i}`]).flat(),
   ];
   raw.rows.put(folders.map((path, index) => ({ id: `folder-${index}`, path, kind: "folder", at: 1 })));
+  const uploadedAt = Date.now();
   for (const [index, [path, body]] of Object.entries(notes).entries()) {
     const noteId = "0199a000-0000-7000-8000-" + String(index + 1).padStart(12, "0");
     const storageKey = `notes/${noteId}.md`;
     const { etag } = await raw.objects.put(storageKey, body);
     raw.rows.put([{
       id: `row-${index}`, path, noteId, storageKey, etag,
-      uploaded: Date.now(), size: body.length, kind: "file", at: 2,
+      uploaded: uploadedAt + index, size: body.length, kind: "file", at: 2,
     }]);
   }
   raw.rows.putRules(privacy, "member");
@@ -182,9 +183,14 @@ const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.author
 const BATCHED = [...FLAGS, "mcp.orient-batched-reads"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
-// Two fixtures save their notes in the same millisecond, so "Recently updated" may order ties either way. The minute can
-// turn between the two answers, so "as of" is left out too.
-const same = (text) => text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now")).join("\n");
+// The minute can turn between the two answers, so "as of" is left out too. A batched sweep hands its lifecycle sheets
+// over in parallel, so equal-priority lifecycle lines can arrive in either order; compare those lines as a set.
+const same = (text) => {
+  const lines = text.replace(stamp, "").replace(/as of \d{4}-\d\d-\d\dT\d\d:\d\dZ/g, "as of now").split("\n").filter((line) => !line.endsWith(" — just now"));
+  const lifecycle = lines.filter((line) => line.startsWith("- lifecycle step ")).sort();
+  let next = 0;
+  return lines.map((line) => (line.startsWith("- lifecycle step ") ? lifecycle[next++] : line)).join("\n");
+};
 const total = (byOp) => Object.values(byOp).reduce((sum, count) => sum + count, 0);
 
 test("overview reuses the visible person cards when resolving area seats", async (t) => {

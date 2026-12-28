@@ -1,18 +1,18 @@
 /**
  * The tokens a provider's streamed answer used, read as it passes through (SUPA-367). The answer is handed on byte for
  * byte; `done(model, usage)` is called once, before the answer closes, or when its reader leaves early with what had
- * been said by then. It never holds an answer: only the lines that carry a count are read, and nothing is kept of them.
- * The gateway reads the bots' own computers' answers with it (`http/loginOut.js`), and the bot runner its boxes' (`answerCount.js`).
+ * been said by then. It never holds an answer: Messages mode also checks each event for a terminal stop.
+ * Opt-in Messages parsing withholds the stop until accounting settles. The gateway reads the bots' own computers' answers with it (`http/loginOut.js`), and the bot runner its boxes' (`answerCount.js`).
  */
 
-/** One line, or a whole answer that is not a stream, longer than this is not looked at for a count. */
+/** One line, or a whole answer that is not a stream, longer than this is skipped by default and refused in Messages mode. */
 const MAX_LINE = 1024 * 1024;
 const count = (value) => (Number.isFinite(value) && value > 0 ? value : 0);
 
-function take(seen, text) {
+function take(seen, text, parsed) {
   let said;
   try {
-    said = JSON.parse(text);
+    said = parsed ?? JSON.parse(text);
   } catch {
     return;
   }
@@ -38,20 +38,52 @@ function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
   return { fresh: Math.max(0, input - inputCached), cacheWrite, cacheRead: cacheRead + inputCached, output };
 }
 
-/** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, where the answer says them. */
-function countedBody(body, done) {
+/** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, plus incomplete on interrupted Messages streams. The caller owns the write deadline. */
+function countedBody(body, done, { requireStop = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
   let line = "";
-  let told = false;
-  const tell = async () => {
-    if (told) return;
-    told = true;
-    await done(seen.model, seen.usage, seen.more);
+  let stopped = false;
+  let report;
+  const tell = (complete = false) => {
+    if (report) return report;
+    if (requireStop && (!complete || !stopped)) seen.more.incomplete = true;
+    report = Promise.resolve().then(() => done(seen.model, seen.usage, seen.more));
+    return report;
   };
+  let data = "";
+  let cr = false;
+  // A blank line dispatches one SSE event. CR, LF and CRLF are all valid.
+  function messages(text) {
+    if (stopped) return;
+    if (!text) return;
+    if (cr && text.startsWith("\n")) text = text.slice(1);
+    cr = text.endsWith("\r");
+    const lines = (line + text).split(/\r\n|\r|\n/);
+    line = lines.pop();
+    if (line.length > MAX_LINE) throw new Error("Messages line too long");
+    for (const field of lines) {
+      if (field === "") {
+        const payload = data;
+        data = "";
+        if (!payload) continue;
+        let event;
+        try { event = JSON.parse(payload); } catch { throw new Error("Malformed Messages event"); }
+        take(seen, payload, event);
+        if (event?.type === "message_stop") {
+          stopped = true;
+          return;
+        }
+      } else if (field.startsWith("data:")) {
+        data += field.slice(5).replace(/^ /, "") + "\n";
+        if (data.length > MAX_LINE) throw new Error("Messages event too long");
+      }
+    }
+  }
   const read = (text) => {
-    const lines = `${line}${text}`.split("\n");
+    if (requireStop) return messages(text);
+    const lines = (line + text).split("\n");
     line = lines.pop();
     if (line.length > MAX_LINE) line = "";
     for (const each of lines) if (each.includes('"usage"')) take(seen, each.replace(/^data:\s*/, ""));
@@ -66,15 +98,31 @@ function countedBody(body, done) {
         throw error;
       }
       if (part.done) {
-        read(`${decoder.decode()}\n`);
-        await tell();
+        try { read(requireStop ? decoder.decode() : decoder.decode() + "\n"); }
+        catch (error) { await tell(); throw error; }
+        await tell(true);
         return controller.close();
       }
-      read(decoder.decode(part.value, { stream: true }));
+      try {
+        read(decoder.decode(part.value, { stream: true }));
+      } catch (error) {
+        void reader.cancel(error).catch(() => {});
+        await tell();
+        throw error;
+      }
+      // An SSE client may disconnect as soon as the stop event arrives.
+      if (requireStop && stopped) {
+        try { await tell(true); } catch (error) {
+          void reader.cancel(error).catch(() => {});
+          throw error;
+        }
+      }
       controller.enqueue(part.value);
     },
     async cancel(reason) {
-      await Promise.allSettled([reader.cancel(reason), tell()]);
+      if (!requireStop) return Promise.allSettled([reader.cancel(reason), tell()]);
+      void reader.cancel(reason).catch(() => {});
+      await tell();
     },
   });
 }

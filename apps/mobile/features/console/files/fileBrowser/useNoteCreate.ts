@@ -46,7 +46,7 @@ type NoteCreateDeps =
   & { options: FileBrowserOptions }
   & Pick<FileActionsValues, "workspaceId" | "workspaceGenerationRef" | "writeNote">
   & Pick<BrowserStateValues, "beginOnlineCreate" | "drawLocally" | "editor" | "editorRef" | "openRun" | "setExpanded" | "setNotice" | "unsentCreates">
-  & Pick<OfflineQueueValues, "kept" | "listings" | "listingsRef" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listings" | "listingsRef" | "offlineRef" | "onCreateMoved">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
   & Pick<RunOperationValues, "run">
   & Pick<SavingValues, "performSave">
@@ -85,7 +85,7 @@ export function useNoteCreate(deps: NoteCreateDeps) {
   const {
     options, beginOnlineCreate, drawLocally, openRun, listings, listingsRef, offlineRef, refresh, reportRefreshFailure, run, select,
     setExpanded, setNotice, unsentCreates, workspaceId, workspaceGenerationRef, writeNote, performSave, editor, editorRef,
-    kept: keptNew,
+    kept: keptNew, onCreateMoved,
   } = deps;
 
   /** A link's new note is kept on the device until it is stored (`offline/linkedCreate.ts`). */
@@ -114,6 +114,16 @@ export function useNoteCreate(deps: NoteCreateDeps) {
    * (`useLinkedTitle`) rather than as a note just opened.
    */
   const retargeted = useRef<Map<string, string>>(new Map());
+
+  // A queued new note that moved on keeps its claim to a title, as an online one does.
+  useEffect(
+    () =>
+      onCreateMoved((from, to, open) => {
+        if (awaitingTitle.current.delete(from)) awaitingTitle.current.add(to);
+        if (open) retargeted.current.set(to, from);
+      }),
+    [onCreateMoved],
+  );
 
   /** The newest create; only it may move the selection when its write lands. */
   const latestCreate = useRef(0);

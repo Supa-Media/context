@@ -1,7 +1,11 @@
+import { rememberTried, sameNote } from "./lostSend";
 import { folderOpWaits, isFolderOp } from "./outboxPaths";
 import {
   drainUnits,
+  find,
   findOp,
+  freeUntitledPath,
+  isUntitledCreate,
   markConflict,
   markFailed,
   markOpConflict,
@@ -10,6 +14,7 @@ import {
   markRejected,
   opsOf,
   rebaseOp,
+  retargetCreate,
   settle,
   settleOp,
   type OpKind,
@@ -148,6 +153,12 @@ export function classifyWriteFailure(error: FileError): WriteOutcome {
 
 export interface DrainDeps {
   write: (write: PendingWrite) => Promise<WriteOutcome>;
+  /**
+   * What is stored at a path now, or `null` when nothing this person can read
+   * is. Lets a new note whose generated name is taken move to the next one;
+   * without it, the refusal is parked for a person. Rejects when unknown.
+   */
+  stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** Leave writes owned by another persistence protocol queued. */
   shouldWrite?: (write: PendingWrite) => boolean;
   /**
@@ -199,6 +210,8 @@ export interface Sent {
    * but only an op asked about the same version, which this is how to tell.
    */
   sentBaseEtag: string | null;
+  /** What was written. */
+  text?: string;
 }
 
 /** One op that reached the bucket. */
@@ -220,6 +233,8 @@ export interface DrainReport {
   sent: Sent[];
   conflicted: string[];
   rejected: string[];
+  /** New notes that took the next free name. The other lists use the new one. */
+  moved: { from: string; to: string }[];
   /** A link's presses that left the queue with nothing sent or saved (a repeat, or too old to send). */
   dropped?: { writes: { path: string; sentUpdatedAt: number }[]; ops: string[] };
   /** Ops, by id. Separate from the edits, whose lists are paths. */
@@ -232,12 +247,59 @@ export const EMPTY_REPORT: DrainReport = {
   sent: [],
   conflicted: [],
   rejected: [],
+  moved: [],
   ops: { done: [], conflicted: [], rejected: [] },
   stoppedEarly: false,
 };
 
 const EXHAUSTED_MESSAGE =
   "This has failed to reach your bucket several times. It is still here — try it again, or open the note and copy what you need.";
+
+/** How many taken names one drain steps a new note past before parking it. */
+const NAMES_TRIED = 20;
+
+/**
+ * Send a queued write. A new note nobody named is never put to a person when
+ * its name is taken: it takes the next free one, as it does online. Unless
+ * what is stored there is this very note, from a send whose answer was lost.
+ */
+async function sendWrite(
+  outbox: Outbox,
+  first: PendingWrite,
+  deps: DrainDeps,
+): Promise<{ outbox: Outbox; write: PendingWrite; outcome: WriteOutcome | null }> {
+  let current = outbox;
+  let write = first;
+  for (let tries = 0; ; tries += 1) {
+    const outcome = await deps.write(write);
+    // The account changed mid-request: stop, with nothing counted and nothing more asked.
+    if (outcome.kind !== "written" && deps.maySend?.() === false) return { outbox: current, write, outcome: null };
+    if (outcome.kind !== "conflict" || write.pressedAt !== undefined || !isUntitledCreate(write) || deps.stored === undefined) {
+      return { outbox: current, write, outcome };
+    }
+    let found: { text: string; etag: string } | null;
+    try {
+      found = await deps.stored(write.path);
+    } catch {
+      return { outbox: current, write, outcome: { kind: "failed", message: outcome.message } };
+    }
+    if (deps.maySend?.() === false) return { outbox: current, write, outcome: null };
+    if (found !== null && sameNote(found.text, write.text)) {
+      return { outbox: current, write, outcome: { kind: "written", etag: found.etag, conflictCheck: "read-compare" } };
+    }
+    const stored = found;
+    if (stored !== null && write.tried?.some((text) => sameNote(stored.text, text))) {
+      // Our own earlier words, with more typed since: an ordinary edit of it.
+      write = { ...write, baseEtag: stored.etag, state: "pending", tried: undefined };
+      current = { ...current, writes: current.writes.map((one) => (one.path === write.path ? write : one)) };
+      continue;
+    }
+    if (tries >= NAMES_TRIED) return { outbox: current, write, outcome };
+    const to = freeUntitledPath(current, write.path);
+    current = retargetCreate(current, write.path, to);
+    write = find(current, to)!;
+  }
+}
 
 export async function drainOutbox(
   outbox: Outbox,
@@ -248,6 +310,7 @@ export async function drainOutbox(
   const conflicted: string[] = [];
   const rejected: string[] = [];
   const ops: DrainReport["ops"] = { done: [], conflicted: [], rejected: [] };
+  const moved: DrainReport["moved"] = [];
   let stoppedEarly = false;
   const dropped = { writes: [] as { path: string; sentUpdatedAt: number }[], ops: [] as string[] };
   /** A link's press leaves with nothing saved; `withOp` takes what was waiting behind it too. */
@@ -277,12 +340,14 @@ export async function drainOutbox(
       break;
     }
     let held = false;
-    const write = unit.write;
+    let write = unit.write;
     if (write !== undefined) {
       if (deps.shouldWrite !== undefined && !deps.shouldWrite(write)) continue;
       // A new note nobody wrote in is not sent; leaving it drops it (`blankNewNote.ts`).
       if (write.baseEtag === null && isBlankNewNote(write.path, write.text)) continue;
-      if (write.state !== "pending") {
+      // A new note parked for its name before it could move is sent again.
+      const parkedName = write.state === "conflicted" && isUntitledCreate(write) && deps.stored !== undefined;
+      if (write.state !== "pending" && !parkedName) {
         held = true;
       } else {
         let sending = write;
@@ -295,8 +360,13 @@ export async function drainOutbox(
           const { pressedAt: _old, ...ordinary } = write;
           sending = ordinary;
         }
-        const outcome = await deps.write(sending);
-        if (outcome.kind !== "written" && deps.maySend?.() === false) {
+        const asked: string = sending.path;
+        const step = await sendWrite(current, sending, deps);
+        current = step.outbox;
+        write = step.write;
+        const outcome = step.outcome;
+        if (write.path !== asked) moved.push({ from: asked, to: write.path });
+        if (outcome === null) {
           stoppedEarly = true;
           break;
         }
@@ -309,6 +379,7 @@ export async function drainOutbox(
             conflictCheck: outcome.conflictCheck,
             sentUpdatedAt: write.updatedAt,
             sentBaseEtag: write.baseEtag,
+            text: write.text,
           });
           deps.onWritten?.({
             path: write.path,
@@ -392,6 +463,12 @@ export async function drainOutbox(
             rejected.push(write.path);
           } else {
             current = markFailed(current, write.path, outcome.message);
+            if (write.baseEtag === null) {
+              current = {
+                ...current,
+                writes: current.writes.map((one) => (one.path === write!.path ? { ...one, tried: rememberTried(one.tried, write!.text) } : one)),
+              };
+            }
           }
           // Stops either way: whatever this write ran into is almost certainly
           // still happening to the entries behind it.
@@ -491,7 +568,7 @@ export async function drainOutbox(
   }
 
   const left = dropped.writes.length === 0 ? {} : { dropped };
-  return { outbox: current, report: { sent, conflicted, rejected, ops, stoppedEarly, ...left } };
+  return { outbox: current, report: { sent, conflicted, rejected, moved, ops, stoppedEarly, ...left } };
 }
 
 const ORPHANED_MESSAGE =

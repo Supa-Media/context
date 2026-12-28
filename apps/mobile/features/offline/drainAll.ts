@@ -1,5 +1,6 @@
 import { linkedSending } from "./linkedCreate";
 import { getOutbox, putOutbox } from "./cache";
+import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
 import { maySend } from "./filed";
@@ -104,6 +105,8 @@ export interface DrainAllDeps {
    * warned about and chose to discard. `epoch.ts` carries the argument.
    */
   mine: () => boolean;
+  /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
+  stored?: (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null>;
   /**
    * Claim each queue before reading it, and fold the result over the queue as
    * it is at write-back (`queuePasses.ts`). Behind `files.offline-single-send`.
@@ -179,8 +182,9 @@ export async function drainOtherContexts(
       const sendOp = deps.op;
       const { outbox: next, report } = await drainOutbox(outbox, {
         write: (write) => deps.write(workspaceId, write),
-        shouldWrite: (write) => !linkedSending.has(write.pressedAt) && !owned.has(write.path),
+        shouldWrite: (write) => !linkedSending.has(write.pressedAt) && (write.baseEtag === null || !owned.has(write.path)),
         ...(deps.read === undefined ? {} : { read: (path: string) => deps.read!(workspaceId, path) }),
+        ...(deps.stored === undefined ? {} : { stored: (path: string) => deps.stored!(workspaceId, path) }),
         ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
         onOpDone: (done) => deps.onOpDone?.(workspaceId, done),
         now: deps.now,
@@ -212,8 +216,13 @@ export async function drainOtherContexts(
         continue;
       }
 
+      for (const { from, to } of report.moved) {
+        await moveNewDraft(store, workspaceId, from, to, deps.mine).catch(() => {});
+      }
+
       for (const sent of report.sent) {
-        const entry = outbox.writes.find((write) => write.path === sent.path);
+        const sourcePath = report.moved.find((one) => one.to === sent.path)?.from ?? sent.path;
+        const entry = outbox.writes.find((write) => write.path === sourcePath);
         if (entry !== undefined) {
           deps.onSent?.(workspaceId, { path: sent.path, text: entry.text, etag: sent.etag });
         }
