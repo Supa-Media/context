@@ -1,6 +1,6 @@
 /** Rewriting the links that point at a moved note. */
 
-import { archiveRoots, canSee, effectiveVisibility, narrowerVisibility } from "../../privacy/engine.js";
+import { canSee, effectiveVisibility, narrowerVisibility } from "../../privacy/engine.js";
 import { recordChange } from "../../activity/record.js";
 import { generatedCollaborationBase } from "../../notes/sealing.js";
 import { getWithLegacyFallback } from "../../storageLayout.js";
@@ -101,9 +101,8 @@ export async function rewriteReferences(store, scope, rules, overrides, renames,
 
   const wasAt = new Map();
   for (const [from, to] of renames) wasAt.set(to, from);
-  const archives = archiveRoots(rules);
-  const byName = indexByName(allVisibleKeys.map((key) => wasAt.get(key) ?? key), archives);
-  const names = indexByName(allVisibleKeys, archives); // as they are after the move
+  const byName = indexByName(allVisibleKeys.map((key) => wasAt.get(key) ?? key));
+  const names = indexByName(allVisibleKeys); // as they are after the move
   // The forwarding ledger includes earlier moves whose link sweeps could not
   // run in a large workspace. Owner sweeps can repair those stale references
   // while preserving the relative style of each link.

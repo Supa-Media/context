@@ -24,7 +24,6 @@ import { attachedTree, namesListing } from "./walk";
 import { bareNameOf } from "../../../../mcp/src/tree/links.js";
 import { readForwarding } from "../../../../mcp/src/forwarding.js";
 import { areaLineCandidates, movedAreaFolders, withAreaLine } from "../../../../mcp/src/moves/areaLines.js";
-import { archiveRoots } from "../archiveRoots";
 
 /**
  * How many notes a move will read looking for references to what moved.
@@ -125,9 +124,8 @@ export async function rewriteReferences(
   // A bare link is followed only where it can mean one note, so these are every visible note, or every one whose name
   // loosely matches a name that moved, old or new (`lookedUp`): no other name can change what this rewrites. Only the
   // notes that can hold a link to what moved are read, so the cap is on those, not on the workspace.
-  const archives = archiveRoots(options.state.rules);
-  const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))], archives);
-  const names = indexByName(keys, archives); // as they are after the move
+  const byName = indexByName([...new Set(keys.map((key) => wasAt.get(key) ?? key))]);
+  const names = indexByName(keys); // as they are after the move
   const only = options.only === undefined ? null : new Set(options.only);
   const candidates = known === null && only === null ? await linkCandidates(store, options.renames, isInbound, namesOnly) : null;
   if (known !== null) {

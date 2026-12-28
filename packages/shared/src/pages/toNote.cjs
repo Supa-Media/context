@@ -165,8 +165,7 @@ function frontMatterAsNote(source, bodyStart) {
     const top = /^([A-Za-z][\w-]*)[ \t]*:[ \t]*(.*)$/.exec(line);
     if (top) {
       const key = top[1].toLowerCase();
-      // The page design skill's stamp says who read which guide before writing a page: a note has no use for it.
-      dropping = LOOK_FIELDS.has(key) || (key === "skill" && /^["']?pages-[0-9a-f]+["']?$/i.test(top[2].trim()));
+      dropping = LOOK_FIELDS.has(key);
       if (key === "cover") cover = top[2].trim().replace(/^(["'])(.*)\1$/, "$2") || null;
       if (dropping) {
         dropped.push(key);
