@@ -12,7 +12,6 @@
 import { helperLimitOf, DEFAULT_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
 import { parseModelClasses } from "../../../packages/shared/src/modelClasses.cjs";
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
-import helperWorktrees from "./helperWorktrees.cjs";
 import { RUN_SECONDS } from "./ledger.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 
@@ -35,11 +34,11 @@ import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanRepl
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true, helperWorktrees = true) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
-  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst, helperWorktrees });
+  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst });
   // A run started for the work its bot already has says why, and how to unblock each kind of it (`wakePrompt.js`).
   const woken = scope ? "" : wakePromptOf(run.wakePlan);
   return {
@@ -64,7 +63,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
     // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
     RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
-    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst, helperWorktrees),
+    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
   };
 }
 
@@ -73,11 +72,6 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
  * In the bot's home, so it is part of the kept workspace, and outside ~/work, so no repository's files are read there.
  */
 export const COORDINATOR_HOME = `${HOME}/.coordinator`;
-
-/** SUPA-501's prompt wording follows the same switch as the runner: on unless the Worker variable is "0" or "off". */
-export function helperWorktreesOn(value) {
-  return !helperWorktrees.worktreesOff(value);
-}
 
 /**
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
@@ -96,16 +90,6 @@ export function restartRetryOf(value) {
 export function helperClassesOf(worker, run) {
   if (restartRetryOf(worker?.HELPER_CLASSES) === "0") return "0";
   return run?.helperClasses === false ? "0" : "1";
-}
-
-/**
- * SUPA-501's checkout cap: the runner Worker's HELPER_WORKTREE_MAX_MIB when it is a positive whole number of MiB, or
- * undefined for the box's own default (2048). A value from an environment's variables never reaches the box
- * (`botEnvironment.cjs` reserves the HELPER_WORKTREE* keys).
- */
-export function helperWorktreeMaxMiBOf(worker) {
-  const parsed = helperWorktrees.parseMaxMiB(worker?.HELPER_WORKTREE_MAX_MIB);
-  return parsed === null ? undefined : String(parsed);
 }
 
 const INBOX = `${RUN_DIR}/inbox`;
@@ -200,8 +184,6 @@ export const PREPARE = [
   `    timeout ${CLONE_SECONDS} git clone --depth 1 --quiet "https://github.com/$repo.git" "$dir" >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
   "  fi",
   'done <<< "${REPOS:-}"',
-  // Code helpers wait for this marker before they get a worktree (`helperPool.mjs`); setup runs after the clones.
-  `: > ${RUN_DIR}/repos-ready`,
   'if [ -n "${SETUP:-}" ]; then',
   `  printf '%s\\n' "\${SETUP:-}" > ${RUN_DIR}/setup.sh`,
   `  (cd "$HOME/work" && timeout --kill-after=10 ${SETUP_SECONDS} bash ${RUN_DIR}/setup.sh < /dev/null >> ${RUN_DIR}/setup.log 2>&1)`,
@@ -258,10 +240,6 @@ export function runEnvOf(run, extra, worker) {
     MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
-    // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
-    HELPER_WORKTREES: helperWorktrees.worktreesOff(worker?.HELPER_WORKTREES) ? "0" : "1",
-    HELPER_WORKTREE_BASE: `${HOME}/work`,
-    ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
     // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".

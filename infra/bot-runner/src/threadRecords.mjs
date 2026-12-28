@@ -61,33 +61,6 @@ function writeRecords(home, { last, threads }) {
 const rootOf = (harness, env) => harness === "codex" ? join(env.COORDINATOR_HOME, "thread-sessions")
   : join(env.CLAUDE_CONFIG_DIR || join(env.HOME ?? "/nonexistent", ".claude"), "projects");
 
-const claudeProject = (cwd) => String(cwd).replace(/[^A-Za-z0-9]/g, "-");
-
-/**
- * Move a Claude Code session file to the project dir of the cwd that will resume it, since Claude Code looks under
- * the current cwd's encoded folder. A new session has no file yet and creates it there. Returns whether a file was
- * found and is now in place (true also when there was nothing to move).
- */
-export function placeClaudeSession(session, cwd, env = process.env) {
-  if ((env.HELPER_HARNESS || "claude-code") !== "claude-code") return true;
-  if (session === undefined || session === null) return true;
-  if (typeof cwd !== "string" || cwd === "" || !UUID.test(session)) return false;
-  const root = rootOf("claude-code", env);
-  const target = join(root, claudeProject(cwd), `${session}.jsonl`);
-  if (existsSync(target)) return true;
-  const rel = sessionFiles("claude-code", env).get(session);
-  if (!rel) return true;
-  const source = join(root, rel);
-  if (source === target) return true;
-  try {
-    mkdirSync(dirname(target), { recursive: true });
-    renameSync(source, target);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Every session file of a harness by session id, as paths under its root. */
 function sessionFiles(harness, env) {
   const files = new Map();
@@ -126,7 +99,7 @@ function usedBefore(harness, session, env) {
 // ── The pool's side ──
 
 const rowsOf = (tasks) => tasks.filter((task) => task.kind !== "task" && task.note).map(({ note, thread }) => ({ note, ...(thread ? { thread } : {}) }));
-const nothing = { env: {}, prompt: "", session() {}, get sessionId() { return null; }, end() {} };
+const nothing = { env: {}, prompt: "", session() {}, end() {} };
 
 /** Drops what is too old or too much, with the conversations no record names any more. */
 function pruned(threads, env, now) {
@@ -188,8 +161,6 @@ export function threadRecords(env = process.env, now = Date.now) {
           record.session = id;
           save();
         },
-        /** The session id a harness is started or resumed with (the `session(id)` method above is the Codex setter). */
-        get sessionId() { return record.session; },
         end(result, row) {
           Object.assign(record, { endedAt: now(), state: row?.state ?? (result.status === "done" ? "done" : "failed"), ...(result.reason ? { reason: words(result.reason, 40) } : {}),
             ...(row?.pr ? { pr: row.pr } : {}), ...(typeof result.report === "string" ? { result: words(result.report, MAX_RESULT) } : {}) });

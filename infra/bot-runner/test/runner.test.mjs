@@ -345,21 +345,15 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
 });
 
 test("every bot prompt says code steps share the box: own worktrees, light helpers and heavy slots (SUPA-309, SUPA-317)", async () => {
-  const { BUILDS, buildsOf } = await import("../src/prompts.js");
-  const unified = [
+  const { BUILDS } = await import("../src/prompts.js");
+  const prompts = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
-    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
-  ];
-  const classic = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
+    JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
     JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
   ];
-  for (const prompt of unified) {
+  for (const prompt of prompts) {
     assert.equal(prompt.split(BUILDS).length, 2, "said once");
-    assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
-  }
-  for (const prompt of classic) {
-    assert.equal(prompt.split(buildsOf(false)).length, 2, "said once with self-made worktrees outside the pool");
     assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
   }
   assert.match(BUILDS, /own git worktree/);
