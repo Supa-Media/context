@@ -175,8 +175,6 @@ export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ??
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
 export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token", "openrouter-key": "Pay per token" };
-/** OpenRouter is offered only where a card already has it, until its model list is drawn. */
-export const billingsShown = (now: Billing): Billing[] => BILLINGS.filter((each) => each !== "openrouter-key" || now === each);
 
 /** The spend block's numbers and words. A raise adds to today's limit only; the card's limit is tomorrow's. */
 export function spendOf(run: RunSettings, now: RunNow) {

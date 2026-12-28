@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { catalogOf, catalogReader, readOffer, MAX_HOSTS } from "../src/botRunner/openRouterCatalog.js";
+import { askOfBody, runAct } from "../src/botRunner/appRoute.js";
+import { SCOPE_READ } from "../src/session.js";
 
 const model = (id, more = {}) => ({ id, name: `Maker: ${id.split("/")[1]}`, created: 1, context_length: 200000, supported_parameters: ["tools"], architecture: { output_modalities: ["text"] }, endpoints: ["/api/v1/messages"], pricing: { prompt: "0.000001", completion: "0.000002" }, ...more });
 const offer = (tag, more = {}) => ({ model_id: "maker/one", provider_name: "Acme", tag, context_length: 200000, supported_parameters: ["tools"], service_tier: null, safety_retention: false, quantization: "fp8", pricing: { prompt: "0.000001", completion: "0.000002", input_cache_read: "0.0000001" }, ...more });
@@ -65,6 +67,11 @@ test("a model with no private offer runs on what there is, marked, and one nobod
   await assert.rejects(readOffer("maker/two", serving({ ...lists, status: 503 }), catalogReader()));
 });
 
+test("an offer that says it costs nothing to read has no price a limit could count", () => {
+  const free = { prompt: "0", completion: "0.000002" };
+  assert.equal(one([offer("acme", { pricing: free })]).private, false);
+});
+
 test("the list is kept ten minutes, and an old one stands in for a read that fails", async () => {
   let at = 0;
   const asked = [];
@@ -79,6 +86,23 @@ test("the list is kept ten minutes, and an old one stands in for a read that fai
   const changed = { ...lists, "/endpoints/zdr": [offer("acme", { safety_retention: undefined })] };
   assert.equal((await read(serving(changed)))[0].private, true);
   await assert.rejects(catalogReader()(serving(changed)));
+  for (const path of ["/models", "/providers", "/endpoints/zdr"]) await assert.rejects(catalogReader()(serving({ ...lists, [path]: [] })), path);
   at = 25 * 60 * 60_000;
   await assert.rejects(read(serving({ status: 500 })), "a day-old list is too old");
+});
+
+test("the picker is given each model's name, price and whether it is private, and a refusal when the list can't be read", async () => {
+  const env = { CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch() {} } };
+  const session = { scopes: [SCOPE_READ] };
+  const ask = askOfBody({ op: "openrouter-models", bot: "ledger" });
+  const act = (catalog, as = session) => runAct(ask, { actor: { workspaceId: "w1" } }, as, env, { catalog });
+  const [body, status] = await act(async () => [{ id: "maker/one", name: "One", maker: "Maker", private: false, hosts: ["acme"], price: { inPerM: 1, outPerM: 2, cachePerM: 0.1 }, context: 200000 }]);
+  assert.equal(status, 200);
+  assert.deepEqual(body, { on: true, models: [{ id: "maker/one", name: "One", maker: "Maker", private: false, price: { inPerM: 1, outPerM: 2 } }] });
+  const unpriced = catalogOf({ models: [model("maker/one"), model("maker/router", { pricing: { prompt: "-1", completion: "-1" } })], providers, privateOffers: [offer("acme")] });
+  assert.equal(unpriced.length, 2);
+  assert.deepEqual((await act(async () => unpriced))[0].models.map((each) => each.id), ["maker/one"], "one with no price is left out, and never stops the list");
+  assert.equal((await act(async () => { throw new Error("down"); }))[1], 409);
+  assert.equal((await act(async () => [], { scopes: [] }))[1], 403);
+  assert.equal(askOfBody({ op: "openrouter-models", bot: "ledger", secret: "x" }), null);
 });

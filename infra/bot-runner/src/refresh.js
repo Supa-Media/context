@@ -40,7 +40,7 @@ export const REFRESH_RETRY_MS = [1, 2, 4, 8, 15].map((minutes) => minutes * 60 *
  * environment"); the run started with both, so at a refresh either one is the moment, not a decision
  * (2026-12-25: Tex Worker and Torvalds each lost one refresh to a busy @supa and were never tried again).
  */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "no environment"]);
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "models unread", "no environment"]);
 
 /** Whether a refresh that answered `answer` and swapped `swapped` hosts left the run without fresh credentials for a reason that may pass. */
 export function refreshFailed(answer, { swapped }) {

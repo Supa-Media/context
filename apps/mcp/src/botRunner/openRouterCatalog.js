@@ -123,9 +123,8 @@ export function catalogReader({ now = Date.now } = {}) {
     if (kept !== null && now() - kept.at < FRESH_MS) return kept.catalog;
     try {
       const [models, providers, privateOffers] = await Promise.all(["/models", "/providers", "/endpoints/zdr"].map((path) => read(path, fetcher)));
-      if ([models, providers, privateOffers].some((each) => listed(each).length === 0)) throw new Error("OpenRouter's list didn't load");
       const catalog = catalogOf({ models, providers, privateOffers });
-      // No private model at all is a list that changed shape or came back cut, never a reason to run every bot openly.
+      // No private model at all is a list that came back empty, cut or in another shape, never a reason to run every bot openly.
       if (!catalog.some((each) => each.private)) throw new Error("OpenRouter's private list couldn't be read");
       kept = { at: now(), catalog };
     } catch (error) {
