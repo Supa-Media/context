@@ -127,7 +127,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object", flags = [], rows = [], notes = {} } = {}) {
+async function world({ clientName = "Claude", notesHome = "object", flags = [], rows = [], notes = {} } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -142,7 +142,7 @@ async function world({ notesHome = "object", flags = [], rows = [], notes = {} }
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
   await access.connections.put([
     { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
-    { grantId: "gClaude", clientId: "claude", clientName: "Claude", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: "gClaude", clientId: "claude", clientName, workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
   await access.setHome(ACCESS_HOMES.OBJECT);
   await access.flags.put({ flags, at: 1 });
@@ -460,7 +460,7 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
   const { propertyEdit } = await import("../../../packages/sdk/index.js");
   const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
   const { savepoints } = await import("./durableSqlite.mjs");
-  const w = await world();
+  const w = await world({ clientName: "ChatGPT" });
   const store = w.object.store;
   const { sql } = store;
   store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
@@ -476,10 +476,19 @@ test("a cell, MCP and the note editor see the same workspace property in SQLite"
     const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
     return (await res.json()).result?.content?.[0]?.text;
   };
-  const note = await rpc({ name: "read_note", arguments: { path } });
+  // Production links add a line to a read. The property writer needs the
+  // same placed version with that line, through both MCP read shapes.
+  w.env.APP_ORIGIN = "https://app.context.test";
+  const note = await rpc({ name: "fetch", arguments: { id: path, args: { full: true } } });
+  assert.match(note, /^link: https:\/\/app\.context\.test\//m);
   assert.match(note, /status: active/);
   const placed = /etag: (\S+)/.exec(note)[1];
   assert.ok(placed.includes(`/${ROWS[1].noteId}:`));
+  const direct = await rpc({ name: "read_note", arguments: { path } });
+  assert.equal(/etag: (\S+)/.exec(direct)[1], placed);
+  const fetched = JSON.parse(await rpc({ name: "fetch", arguments: { id: path } }));
+  assert.equal(fetched.metadata.etag, placed);
+  assert.equal(fetched.text, cell.text);
   const wrong = placed.replace(`/${ROWS[1].noteId}:`, `/${ROWS[2].noteId}:`);
   assert.match(await rpc(propertyEdit.mcp(path, wrong, [["status", "done"]])), /conflict/);
   assert.equal(status(), "active");
