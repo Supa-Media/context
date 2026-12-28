@@ -107,7 +107,9 @@ export function recordRead(ledger, { name, args, result, writing = false }) {
   if (!ledger || !result || result.isError === true) return;
   if (writing && !UNTRUSTED_READS.has(name)) return;
   if (LISTING_TOOLS.has(name)) {
-    if (UNTRUSTED_LISTINGS.has(name)) ledger.untrusted = ledger.outside = true;
+    // Folder queries carry arbitrary content, including invitees from outside
+    // the workspace. A projection can omit every provenance field.
+    if (UNTRUSTED_LISTINGS.has(name) || (name === "list_notes" && args?.query !== undefined)) ledger.untrusted = ledger.outside = true;
     return;
   }
   if (UNTRUSTED_READS.has(name) || readsCapturedContent(name, args) || readsSheetRows(name, args) || result.untrusted === true || carriesUntrustedFrontmatter(result)) {

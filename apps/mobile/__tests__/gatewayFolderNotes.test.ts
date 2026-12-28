@@ -1,5 +1,5 @@
 import { describe, expect, test } from "@jest/globals";
-import { aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
+import { queryNotesThroughGateway, aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
 import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
@@ -312,4 +312,18 @@ describe("the areas' about notes for the org chart", () => {
     expect(await abouts([{ status: 400, body: { error: "invalid_request" } }])).toBeNull();
     await expect(abouts([{ status: 503, body: { error: "unavailable" } }])).rejects.toThrow("about_notes_unavailable");
   });
+});
+
+test("the SDK queries the signed-in folder route and never turns a failed query into a listing", async () => {
+  const sent: { url: string; init: RequestInit }[] = [];
+  const body = { kind: "noteQuery", rows: [], nextCursor: null };
+  const args = { token, mcpEndpoint: "https://gateway.test/mcp", fetchImpl: fakeFetch([
+    { status: 401, body: {} }, { status: 200, body }, { status: 409, body: { error: "stale_cursor" } },
+  ], sent) };
+  const input = { folder: "products", where: { price: { lt: 50 } } };
+  expect(await queryNotesThroughGateway(args, input)).toEqual(body);
+  expect(sent[1].url).toBe(URL_);
+  expect(JSON.parse(String(sent[1].init.body)).query.where).toEqual(input.where);
+  await expect(queryNotesThroughGateway(args, input)).rejects.toThrow("stale_cursor");
+  expect(sent.length).toBe(3);
 });

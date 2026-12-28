@@ -92,9 +92,9 @@ const FETCH_ACTIONS = [
     name: "folder",
     action: "list",
     call: { id: "projects/" },
-    args: [],
+    args: ["query"],
     hot: true,
-    line: "a folder path ending in `/`: lists it",
+    line: "list a folder ending in `/`. For front matter pass `query:{where:{price:{lt:50}},sort:{price:'asc'},limit:10}`. Continue with query.cursor = nextCursor",
   },
   {
     name: "calendar:",

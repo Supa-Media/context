@@ -13,6 +13,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
+import { queryNotes, type NoteQueryInput } from "@context/sdk";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";
@@ -324,4 +325,18 @@ export async function peekNoteThroughGateway(options: {
   } catch {
     return null;
   }
+}
+
+/** A structured query never falls back to a partial or unfiltered folder listing. */
+export function queryNotesThroughGateway(
+  options: Pick<Parameters<typeof postWithGrant>[0], "token" | "fetchImpl" | "timeoutMs"> & { mcpEndpoint: string },
+  input: NoteQueryInput,
+) {
+  return queryNotes.call(async (path, body) => {
+    const url = new URL(path, options.mcpEndpoint);
+    if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid gateway endpoint");
+    const result = await postWithGrant({ ...options, url: url.href, body: JSON.stringify(body) });
+    if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
+    return result.body;
+  }, input);
 }

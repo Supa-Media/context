@@ -22,6 +22,7 @@
  * one does.
  */
 
+import { queryFolderFacts } from "./noteQuery.js";
 import { linkRowsOf } from "../tree/links.js";
 import { bareNameOf } from "../tree/links.js";
 import { isRelativeKey, linkCounts } from "../moves/linkReplay.js";
@@ -179,6 +180,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     note.parsed = found.etag;
     note.etag = found.etag;
     note.whole = whole ? 1 : 0;
+    return props;
   }
 
   /** Read again every note whose text changed, up to the budget. Whether all are current now. */
@@ -232,6 +234,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
+    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed }),
     /** Called inside the body transaction, never from the private Tex store. */
     projectBody(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;
@@ -424,7 +427,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

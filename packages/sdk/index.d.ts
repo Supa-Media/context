@@ -37,3 +37,34 @@ export const propertyEdit: {
     arguments: { action: "save"; path: string; expected_etag: string; args: { properties: { key: string; value: string | readonly string[] | null }[] } };
   };
 };
+
+type Scalar = string | number | boolean;
+export type PropertyCondition = Scalar | {
+  eq?: Scalar; ne?: Scalar; lt?: string | number; lte?: string | number;
+  gt?: string | number; gte?: string | number; exists?: boolean; contains?: string;
+};
+export type NoteQuery = {
+  where?: Record<string, PropertyCondition>;
+  sort?: Record<string, "asc" | "desc">;
+  select?: readonly string[];
+  limit?: number;
+  cursor?: string;
+};
+export type NoteQueryInput = NoteQuery & { folder: string };
+export type NoteRow = { noteId: string; path: string; properties: Record<string, string | string[]> };
+export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null };
+type NoteRequest = { folder: string; query: NoteQuery };
+type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;
+export const queryNotes: {
+  readonly id: "notes.query";
+  readonly path: "/files/folder-notes";
+  readonly field: "query";
+  readonly agent: { family: "fetch"; name: "list"; tool: "list_notes" };
+  readonly schema: object;
+  request(input: NoteQueryInput): NoteRequest;
+  mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
+  call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
+};
+export function createDataClient(send: NoteTransport): {
+  table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
+};

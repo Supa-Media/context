@@ -298,6 +298,11 @@ export function workspaceRows(sql) {
   return {
     /** What changed in the tree since an app last asked (`treeChanges.js`), told of each row written here. The object sets it. */
     treeLog: null,
+    // Internal only, for a query split over the listing and the authorized facts.
+    queryStamp(judge) {
+      const clearance = judge.clearance;
+      return JSON.stringify([files.lastChange(), judge.accessVersion, clearance?.scope, [...(clearance?.names ?? [])]]);
+    },
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
      * older than the object's own write to it keeps the fields the object wrote (see `originate`).
