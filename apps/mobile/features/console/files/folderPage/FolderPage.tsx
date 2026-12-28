@@ -864,7 +864,7 @@ export function FolderPage({
             <View style={rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }]} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
               {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
               <View style={listPanel === null ? undefined : styles.hidden}>
-                <FocusPage focus={focus} compact={compact} openPath={panel.path} onOpen={openItem} faceOf={(name) => faceFor({ faceOf, owners }, name)} />
+                <FocusPage readWork={host?.botRun?.work} focus={focus} compact={compact} openPath={panel.path} onOpen={openItem} faceOf={(name) => faceFor({ faceOf, owners }, name)} />
               </View>
             </View>
           ))

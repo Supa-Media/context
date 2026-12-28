@@ -10,6 +10,7 @@
  * - Parked and finished projects are counted apart, at the foot, and shown there when asked for.
  */
 
+import { useProjectActivity } from "./projectActivity";
 import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -32,11 +33,12 @@ import type { ProjectFocus } from "./useProjectFocus";
 
 const ROW_WHO = 20;
 /** Narrower than this, a row says its assignee under its name: a phone, and a list beside an open panel. */
-const COLUMN_FROM = 690;
+const COLUMN_FROM = 820;
 
 const countWords = (count: number) => (count === 1 ? "1 project" : `${count} projects`);
 
 export interface FocusPageProps {
+  readonly readWork?: import("../areas/useBotRunIO").BotRunIO["work"];
   readonly focus: ProjectFocus;
   readonly compact: boolean;
   /** The project open in the panel beside the list; null for none. */
@@ -57,8 +59,9 @@ export function FocusPage(props: FocusPageProps) {
   const where = [focus.view, ...at].join("\n");
   const [otherAt, setOtherAt] = useState<string | null>(null);
   const other = otherAt === where && here !== undefined && here.own.length > 0;
+  const report = useProjectActivity(here ? (other ? here.own : here.items) : [], props.readWork);
   const rows = (items: readonly FolderItem[], saysWho: boolean) => (
-    <ProjectWorkTable wide={columns} rows={items.map(item => workRow(props, item, saysWho))} />
+    <ProjectWorkTable wide={columns} rows={items.map(item => ({...workRow(props, item, saysWho), ...report(item)}))} />
   );
   /** On a position's own page every row is that position's. */
   const saysWho = !(focus.view === "leads" && focus.trail.length > 1 && here?.inside.length === 0);

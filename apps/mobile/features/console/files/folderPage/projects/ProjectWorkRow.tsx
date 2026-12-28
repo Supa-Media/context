@@ -12,6 +12,8 @@ import type { FolderItem } from "../model";
 import { assigneeOf } from "../taskProps";
 
 export interface WorkRow {
+  activity?: string;
+  timing?: ReturnType<typeof import("./projectActivity").stepTime>;
   item: FolderItem;
   name: string;
   position?: string;
@@ -31,11 +33,24 @@ const columns: readonly Column[] = [
     hint: "Estimated minutes with evidence of completion divided by total estimated minutes",
   },
   { label: "Lifecycle stage", sortKey: "stage", flex: 1.6 },
+  {
+    label: "Activity",
+    sortKey: "activity",
+    width: 82,
+    hint: "Assignee’s runner on this project. Working means progress within five minutes. Quiet means an open run without recent progress.",
+  },
+  {
+    label: "Step time",
+    sortKey: "time",
+    width: 108,
+    align: "right",
+    hint: "Elapsed since marked active, including waits, versus scoped minutes. Parallel steps show the highest ratio.",
+  },
   { label: "Assignee", sortKey: "assignee", flex: 1.55 },
   { label: "Owner", sortKey: "owner", flex: 1.1 },
 ];
 
-function summary({ item, name, position, status }: WorkRow) {
+function summary({ item, name, position, status, activity = "Unknown", timing }: WorkRow) {
   const { properties: p, projectWork: work } = item;
   const estimate = String(p.size || p.estimate || "").trim();
   const size = /^(?:\d+\s*[x×]\s*)?(?:XS|S|M|L|XL|XXL)\b/i.exec(estimate)?.[0]?.toUpperCase();
@@ -52,19 +67,25 @@ function summary({ item, name, position, status }: WorkRow) {
     name,
     status?.words,
     "Stage · " + stage,
+    "Activity " + activity,
+    timing ? "Elapsed versus scope " + timing.step + " " + timing.label + (timing.over ? " over twice estimate" : "") : "",
     (size ? "Size " + size : "Size unset") + " · " + progress,
     position ? assigned + " · " + position : assigned,
     "Owner " + (owner || "unset"),
   ]
     .filter(Boolean)
     .join(", ");
-  return { size, measured, percent, stage, assignee, owner, label };
+  return { activity, timing, size, measured, percent, stage, assignee, owner, label };
 }
 
 type Cell = ReturnType<typeof summary>;
 const sizes = ["XS", "S", "M", "L", "XL", "XXL"];
 function sortValue(row: WorkRow, s: Cell, key: string) {
   switch (key) {
+    case "activity":
+      return s.activity === "Unknown" ? null : s.activity;
+    case "time":
+      return s.timing?.ratio ?? null;
     case "progress":
       return s.measured ? s.measured.part / s.measured.total : null;
     case "size":
@@ -132,6 +153,25 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
       )}
     </View>
   );
+  const activity =
+    s.activity === "Working" ? (
+      <StatusWords tone="track" variant="meta">
+        Working
+      </StatusWords>
+    ) : (
+      <Text style={st.cell}>{s.activity}</Text>
+    );
+  const time = (
+    <View style={st.number}>
+      {s.timing?.over && (
+        <StatusWords tone="blocked" variant="meta">
+          Over 2×
+        </StatusWords>
+      )}
+      <Text style={st.cell}>{s.timing?.label ?? (s.stage === "Finished" ? "—" : "Unknown")}</Text>
+      {s.timing?.step ? <RowFact wrap>{s.timing.step}</RowFact> : null}
+    </View>
+  );
   const assignment = (
     <View style={st.person}>
       {face}
@@ -173,6 +213,16 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
             </View>
             <View style={st.pair}>
               <View style={st.half}>
+                <RowFact>Activity</RowFact>
+                {activity}
+              </View>
+              <View style={st.number}>
+                <RowFact>Step time</RowFact>
+                {time}
+              </View>
+            </View>
+            <View style={st.pair}>
+              <View style={st.half}>
                 <RowFact>Assignee</RowFact>
                 {assignment}
               </View>
@@ -192,6 +242,8 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
     <Text style={st.cell}>{s.size ?? "Unset"}</Text>,
     verified,
     stage,
+    activity,
+    time,
     assignment,
     <Text style={st.cell}>{s.owner || "Unset"}</Text>,
   ];

@@ -35,6 +35,7 @@ export interface LifecycleStep {
   readonly state: StepState;
   readonly by: string;
   readonly at: string;
+  readonly estimateMinutes?: number;
   readonly link: string;
   /** Approvers who have approved so far, from the `approved` column (or, in an older copy, "X approved" in `link`). */
   readonly approved: readonly string[];
@@ -107,6 +108,7 @@ export function parseLifecycle(text: string): LifecycleStep[] {
         state,
         by: col(cells, "by"),
         at: col(cells, "at"),
+        ...(col(cells, "estimate_min") ? { estimateMinutes: Number(col(cells, "estimate_min")) } : {}),
         link,
         note: col(cells, "note") || skippedLifecycleReason(stateCell),
         due: col(cells, "due"),
