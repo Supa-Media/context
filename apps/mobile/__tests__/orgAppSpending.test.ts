@@ -93,7 +93,7 @@ test("an owner edits the cap; an invalid cap is refused; a failed save stays ope
   expect(find("org-spending-problem")?.textContent).toBe("That change could not be saved.");
   fail = null;
   await press("org-spending-remove");
-  expect(saved).toEqual([50], "Remove cap asks first and saves nothing yet");
+  expect(saved).toEqual([50]); // Remove cap asks first and saves nothing yet.
   expect(find("org-spending-remove-confirm")).not.toBeNull();
   await press("org-spending-remove-yes");
   expect(saved).toEqual([50, null]);
