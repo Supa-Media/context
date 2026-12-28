@@ -5,7 +5,7 @@ import { describe, expect, test } from "@jest/globals";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { lineStateOf, decodeLineState } from "../features/console/files/lineState";
-import { emptyTitle, showTitleHint, untitledTitle } from "../features/console/files/untitledTitle";
+import { emptyTitle, setTitleTapFix, showTitleHint, untitledTitle } from "../features/console/files/untitledTitle";
 
 /**
  * Board 3 of `meeting-2026-10-17/phone-inbox/`: a new note draws a grey
@@ -56,6 +56,49 @@ describe("a new note's title line", () => {
     expect(press()).toBe(true);
     expect(view.state.selection.main.head).toBe(2);
     expect(word.style.userSelect).toBe("none");
+  });
+
+  test("the rollback switch returns a tap on the word to the old behavior (SUPA-444)", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({ doc: "# \n\n", extensions: [untitledTitle({ titleTapFix: false })] }),
+      parent,
+    });
+    const word = () => view.contentDOM.querySelector<HTMLElement>(".cm-untitled-title")!;
+    const press = () => {
+      const event = new MouseEvent("mousedown", { bubbles: false, cancelable: true });
+      word().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(word().dataset.testid).toBe("note-title-placeholder");
+    expect(word().style.userSelect).toBe("");
+    view.dispatch({ selection: { anchor: 4 } });
+    word().dispatchEvent(new Event("touchend"));
+    expect(press()).toBe(false);
+    expect(view.state.selection.main.head).toBe(4);
+  });
+
+  test("turning the rollback switch off and on again redraws the word and its tap handling (SUPA-444)", () => {
+    const view = mount("# \n\n");
+    const word = () => view.contentDOM.querySelector<HTMLElement>(".cm-untitled-title")!;
+    const press = () => {
+      const event = new MouseEvent("mousedown", { bubbles: false, cancelable: true });
+      word().dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    view.dispatch({ effects: setTitleTapFix.of(false) });
+    expect(word().style.userSelect).toBe("");
+    view.dispatch({ selection: { anchor: 4 } });
+    word().dispatchEvent(new Event("touchend"));
+    expect(press()).toBe(false);
+    expect(view.state.selection.main.head).toBe(4);
+
+    view.dispatch({ effects: setTitleTapFix.of(true) });
+    expect(word().style.userSelect).toBe("none");
+    word().dispatchEvent(new Event("touchend"));
+    expect(press()).toBe(true);
+    expect(view.state.selection.main.head).toBe(2);
   });
 
   test("behind frontmatter too", () => {

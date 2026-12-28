@@ -286,6 +286,13 @@ export type ToGuest =
   /** Show Markdown (Settings › Writing), on mount and when switched. See `livePreview/symbols.ts`. */
   | { v: number; type: "symbols"; shown: boolean }
   /**
+   * Whether a tap on a new note's grey "Title" puts the caret in the empty
+   * title (SUPA-444). On by default; the console's `off` row for
+   * `mobile.title-tap-keeps-letters` turns it off, sent on mount and on change.
+   * See `untitledTitle.ts`.
+   */
+  | { v: number; type: "titleTapFix"; on: boolean }
+  /**
    * How much of the editor is covered by something else — the iOS keyboard, an
    * accessory bar. The guest pads its scroller by this so the caret can always
    * be scrolled clear of it, and hands the same number to CodeMirror as a
@@ -701,6 +708,7 @@ export const TO_GUEST_TYPES: ReadonlySet<ToGuest["type"]> = new Set([
   "editable",
   "theme",
   "symbols",
+  "titleTapFix",
   "inset",
   "command",
   "links",

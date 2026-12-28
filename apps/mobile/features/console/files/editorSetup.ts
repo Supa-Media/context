@@ -688,6 +688,12 @@ export function editorExtensions(options: {
   mocks?: MockHost;
   /** Show Markdown (Settings › Writing) as the note opens; off when absent. See `livePreview/symbols.ts`. */
   showMarkdown?: boolean;
+  /**
+   * A tap on a new note's grey "Title" puts the caret in the empty title
+   * (SUPA-444). On when absent, as the flag is on for everyone. See
+   * `untitledTitle.ts` and `titleTapFlag.ts`.
+   */
+  titleTapFix?: boolean;
 }): Extension[] {
   const {
     editable,
@@ -769,7 +775,7 @@ export function editorExtensions(options: {
     EditorView.lineWrapping,
     placeholder(EDITOR_PLACEHOLDER),
     // A new note's "Title" and the line under it (board 3). See `untitledTitle.ts`.
-    untitledTitle(),
+    untitledTitle({ titleTapFix: options.titleTapFix !== false }),
     // A web starter note's empty item, with its hint drawn in (SUPA-205). See `starterItemHint.ts`.
     starterItemHint(),
     lineStateReporter(options.handlers),
