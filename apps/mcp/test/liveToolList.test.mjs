@@ -159,6 +159,7 @@ test("the full list stays compact", () => {
   // and `draft` on mail: the list stands at 22,786.
   // Raised to 22,900 on 2026-12-28 for `seat_check` (a project step checked by a fresh subagent for a seat): the list
   // stands at 22,857.
+  // Raised to 23,000 the same day for `ask_lead` (a stuck bot's question, for its lead or a stand-in): it stands at 22,948.
   // Raised to 23,100 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
   // tool's line on top of main's 22,857.
   // Raised to 23,250 on 2026-12-28 for `execute` (SUPA-501: read-only Code Mode, one line and its argument): the list

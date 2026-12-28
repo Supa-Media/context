@@ -128,7 +128,12 @@ state write that applies it (the last 64 per document), so a resend whose first
 answer was lost returns the current note instead of merging again over whatever
 was edited since. `packages/collaboration/test/replay.mjs` fails if this is
 reversed. It does not help when what a peer added reads the same as the writer's
-own late typing: only the sender can say which it is (SUPA-415).
+own late typing: only the sender can say which it is. A replacement marked
+`unseen` says it: nothing the document gained since the base is the sender's,
+apart from earlier sends of the same base and text. The text is then not read as
+evidence and the exact-base merge keeps both. A sender may mark it only if it
+resends word for word until answered; one that sends a longer text after a lost
+answer would have its words inserted twice. No app marks it yet (SUPA-415).
 
 ## Permission and identity boundaries
 
