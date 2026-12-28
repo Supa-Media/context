@@ -195,6 +195,19 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
     assert.equal(charges, 1);
     assert.ok(!stopped.text.includes("message_stop") && !stopped.text.includes(plain));
   }
+  for (const stream of [true, false]) {
+    let settled = 0;
+    const removed = await w.out(assign, stream ? { body } : nonStreaming, {
+      site: stream ? site : json,
+      deps: { flashSpendOf: () => ({
+        begin: async () => true,
+        settle: async () => { settled++; w.members.delete("user_nora"); },
+      }) },
+    });
+    assert.equal(settled, 1);
+    assert.ok(!removed.text.includes("message_stop") && !removed.text.includes(plain));
+    w.members.add("user_nora");
+  }
   const withdrawn = await w.out(assign, { body }, {
     site,
     deps: { flashSpendOf: () => ({

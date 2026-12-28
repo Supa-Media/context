@@ -131,6 +131,9 @@ export function standing(machines, { machineId, runId }) {
   if (!takesLogins(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   // One started under the one approval goes on when its card changes, as one approved word for word does; a changed environment, or the yes taken back, ends it.
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
+  // Flash authorization must end with membership even if the saved
+  // per-card approval record has not yet been withdrawn.
+  if (logins.flash && !machines.logins.isMember(logins.ownerId)) return null;
   // Another member's environment is theirs to lend only while they belong here.
   if (logins.payer !== undefined && !machines.logins.isMember(logins.payer)) return null;
   return { ...logins, deadline: run.deadline, use: usedFor(run), own: run.kind !== "helper" || run.turn !== undefined };
