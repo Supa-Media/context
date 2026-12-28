@@ -37,7 +37,7 @@ import { answeringNow, answersEdit, answersOf, STILL_IN_CLOUD, backupWords, plac
 import { pullLink, workFact, workItemsOf, workStatus, workSummary, type WorkAct } from "../features/console/files/folderPage/areas/botWork";
 import { botRunIOOver, type BotRunIO } from "../features/console/files/folderPage/areas/useBotRunIO";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
-import { all, one, press, strip } from "./projectPage/fixtures";
+import { all, one, press, strip, type } from "./projectPage/fixtures";
 
 const MAC: OwnComputer = { id: "mac-1", name: "Nora's Mac", state: "online", mine: true };
 const TEX_CARD = { ...CARD, system: "tex", runs_on: "computer", computer: "mac-1" };
@@ -344,4 +344,41 @@ test("a server Flash bot exposes its private OpenRouter setup only to its owner"
   expect(all("bot-run-row-keys", other.container)).toHaveLength(0);
   const plan = await panel({ run: texIO().io, props: TEX_CARD });
   expect(all("bot-run-row-keys", plan.container)).toHaveLength(0);
+});
+
+test("the private Flash field discards cancelled input, validates, retries and saves without writing the card", async () => {
+  const props = { ...TEX_CARD, only_my_computers: "on", billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
+  const attempts: string[][] = [];
+  const run: BotRunIO = {
+    ...texIO().io,
+    status: async () => ({ ...status("idle", 1), key: { saved: false, billing: null, ends: null } }),
+    key: async (bot, billing, value) => {
+      attempts.push([bot, billing, value === "fixture" ? "trimmed" : "unexpected"]);
+      return attempts.length === 1 ? { error: "Couldn’t save. Try again." } : { ends: "demo" };
+    },
+  };
+  const { container, writes } = await panel({ run, props });
+  const click = (id: string) => press(one("bot-run-" + id, container));
+  const input = () => one("bot-run-key-field", container) as HTMLInputElement;
+  await click("row-keys");
+  await type(input(), "discard");
+  await click("keys-cancel");
+  await click("row-keys");
+  expect(input().value).toBe("");
+  await type(input(), "  ");
+  await click("keys-save");
+  expect(container.textContent).toContain("Paste the new key first.");
+  expect(attempts).toHaveLength(0);
+  await type(input(), " fixture ");
+  await click("keys-save");
+  expect(container.textContent).toContain("Couldn’t save. Try again.");
+  expect(input().type).toBe("password");
+  expect(container.textContent).not.toContain("fixture");
+  await click("keys-save");
+  expect(attempts).toEqual(Array(2).fill(["steve-jobs", "openrouter-key", "trimmed"]));
+  expect(all("bot-run-key-field", container)).toHaveLength(0);
+  expect(strip(one("bot-run-value-keys", container).textContent)).toBe("••••demo");
+  await click("row-keys");
+  expect(input().value).toBe("");
+  expect(writes).toEqual([]);
 });
