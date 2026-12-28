@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import comments from "../../../packages/shared/src/comments.cjs";
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
@@ -34,10 +35,9 @@ const WREN = { bot: "wren", botName: "Wren", name: "Fern", mail: "fern-via-wren-
 const ROOK = { bot: "rook", botName: "Rook", name: "Ash", mail: "ash-via-rook-1a2b" };
 const QUESTION = "Ship the two fixes together?";
 const MAIL_PATH = "projects/gate/mail.md";
-const TALK = "inbox/mail/direct/pos-3--pos-25.md";
 
-/** `presence` is what the workspace object says of the CTO's bot (`workspaceStore/mailReaders.js` `readerOf`). */
-function world({ presence = "paused" } = {}) {
+/** `presence` and `sees` are what the workspace object says of the CTO's bot (`workspaceStore/mailReaders.js` `readerOf`). */
+function world({ presence = "paused", sees = true, seats = SEATS } = {}) {
   const objects = new Map();
   const failing = new Map();
   const pinned = [];
@@ -70,27 +70,11 @@ function world({ presence = "paused" } = {}) {
     },
   };
   const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] }, setAccess: async (...asked) => (pinned.push(JSON.stringify(asked)), { ok: true, version: 2 }) });
-  const state = { presence };
-  const sends = new Map();
-  const chart = { ok: true, decision: { version: 1, record: { mailSeats: SEATS, links: [] } } };
-  Object.defineProperty(store, "objectReading", { configurable: true, value: { client: { readDecision: async () => chart }, home: "object", scope: "team", names: [], workspaceId: "ws_one", userId: "user-1" } });
+  const state = { presence, sees, seats };
+  const chart = () => (state.seats === null ? { ok: false } : { ok: true, decision: { version: 1, record: { mailSeats: state.seats, links: [] } } });
+  Object.defineProperty(store, "objectReading", { configurable: true, value: { client: { readDecision: async () => chart() }, home: "object", scope: "team", names: [], workspaceId: "ws_one", userId: "user-1" } });
   store.objectMail = {
-    readers: async (path, names) => (state.presence === null ? null : names.map((name) => ({ name, kind: "bot", sees: true, lastCheck: null, runtime: "tex", presence: state.presence, checksEvery: 60 }))),
-    key: async (path, { sender, key, at, answer }) => {
-      const id = `${path} ${sender} ${key}`;
-      if (at === undefined) return sends.get(id) ?? null;
-      sends.set(id, { at, answer: answer ?? null, times: 1 });
-      return true;
-    },
-  };
-  // The position mail's own questions, as the workspace object answers them for these two seats.
-  const seatOfBot = (by) => (by === WREN.mail ? "pos-25" : "pos-3");
-  store.objectBots = {
-    position: async (op, { by, to } = {}) => (op === "acts" ? { ok: true, position: seatOfBot(by), ...(to ? { to, toBot: true, titles: {} } : {}) } : op === "candidates" ? { ok: true, items: [] } : null),
-  };
-  store.mailPositionChart = async (role) => {
-    const positions = SEATS.map((seat) => ({ ...seat, aliases: [] }));
-    return { chart: { positions, links: [] }, version: 1, issues: [], authorityStale: false, deliverySeat: positions.find((seat) => seat.id === role) };
+    readers: async (path, names) => (state.presence === null ? null : names.map((name) => ({ name, kind: "bot", sees: state.sees, lastCheck: null, runtime: "tex", presence: state.presence, checksEvery: 60 }))),
   };
   const put = (key, text) => objects.set(key, { etag: `e${(etag += 1)}`, text });
   put("projects/gate/about.md", "---\ntitle: Gate\nstatus: in progress\n---\n# Gate\n");
@@ -112,6 +96,8 @@ function world({ presence = "paused" } = {}) {
     },
     ask: (more = {}) => w.call({ op: "ask", question: QUESTION, kind: "choice", ...more }),
     rows: (path = DECISIONS) => (objects.has(path) ? parseSheet(objects.get(path).text).rows : []),
+    asks: () => w.lines().filter((line) => line.mailKind === "ask"),
+    threads: () => mailThreads.threadsOf(mail.parseMail(w.objects.get(MAIL_PATH)?.text ?? "").events).map((thread) => thread.state),
     lines: (path = MAIL_PATH) => mail.parseMail(objects.get(path)?.text ?? "").events.filter((event) => event.kind === "mail"),
   };
   return w;
@@ -159,18 +145,19 @@ test("an awake lead is mailed the question, and a stand-in answers only once it 
   const w = world({ presence: "on" });
   assert.match((await w.ask()).text, /^asked: CTO has your question/);
   assert.equal(w.rows()[0].state, "with lead");
-  const [line] = w.lines(TALK);
-  assert.deepEqual([line.to, line.mailKind], ["role:pos-3", "ask"]);
+  const [line] = w.asks();
+  assert.deepEqual([line.from, line.to, line.mailKind], ["wren", "role:pos-3", "ask"]);
   assert.match(line.text, /Ship the two fixes together\?/);
   w.wait(29);
   assert.match((await w.ask()).text, /^waiting: CTO was asked/);
-  assert.equal(w.lines(TALK).length, 1, "it is asked once");
+  assert.equal(w.asks().length, 1, "it is asked once");
   w.wait(2);
   const said = await w.ask();
   assert.match(said.text, /has not answered in 30 minutes/);
   await w.call({ ...ANSWER, ...briefOf(said) });
   assert.equal(w.rows().length, 1);
   assert.equal(w.rows()[0].decided_by, "stand-in for CTO");
+  assert.deepEqual(w.threads(), ["closed", "closed"], "the lead owes nothing once a stand-in answered");
 });
 
 test("only the lead answers without a ticket, and its answer goes back in the thread it was asked in", async () => {
@@ -184,9 +171,11 @@ test("only the lead answers without a ticket, and its answer goes back in the th
   const said = await w.call({ ...ANSWER, id });
   assert.match(said.text, /^recorded/, said.text);
   assert.equal(w.rows()[0].decided_by, "Rook (CTO)");
-  const lines = w.lines(TALK);
+  const lines = w.lines();
   assert.equal(lines.length, 2);
-  assert.equal(lines[1].replyTo, lines[0].at);
+  assert.deepEqual([lines[1].from, lines[1].to, lines[1].replyTo, lines[1].answer], ["rook", "wren", lines[0].at, "done"]);
+  assert.match((await w.call({ ...ANSWER, id })).text, /^recorded/, "the same answer again changes nothing");
+  assert.equal(w.lines().length, 2);
   assert.match((await w.call({ ...ANSWER, answer: "Yes", id })).text, /^already answered by Rook/);
 });
 
@@ -196,7 +185,7 @@ test("a stand-in is never started for access, money or what can't be undone, who
     assert.match((await w.ask({ kind })).text, /^asked: .*Only CTO can answer this/s);
     w.wait(600);
     for (const again of [kind, "choice"]) assert.match((await w.ask({ kind: again })).text, /^waiting: .*Only CTO can answer this/, "nor by calling it a choice later");
-    assert.equal(w.lines(TALK).length, 1);
+    assert.equal(w.asks().length, 1);
     assert.equal(readRun(w.rows()[0].run).ticket, null);
   }
 });
@@ -218,7 +207,7 @@ test("a question found to be the lead's own while a stand-in has it ends the sta
   const brief = briefOf(await w.ask());
   assert.match((await w.ask({ kind: "irreversible" })).text, /^waiting: .*can't be undone/);
   assert.match((await w.call({ ...ANSWER, ...brief })).text, /this question is over for you/);
-  assert.equal(w.lines(TALK).length, 1);
+  assert.equal(w.asks().length, 1);
 });
 
 test("a yes to a reserved question is for that project alone", async () => {
@@ -242,43 +231,135 @@ test("a ticket works once, and a newer one replaces it", async () => {
   assert.equal(w.rows()[0].answer, ANSWER.answer);
 });
 
-test("an answer whose row could not be saved is mailed once, and can't change", async () => {
+test("an answer that could not be saved reaches nobody, and one that could not be mailed is mailed when it is sent again", async () => {
   const w = world();
   const brief = briefOf(await w.ask());
   w.failing.set(DECISIONS, 50);
   assert.equal((await w.call({ ...ANSWER, ...brief })).isError, true);
+  assert.equal(w.lines().length, 0);
   w.failing.set(DECISIONS, 0);
-  assert.match((await w.call({ ...ANSWER, ...brief, answer: "Yes" })).text, /already sent another answer/);
-  assert.match((await w.call({ ...ANSWER, ...brief })).text, /^recorded/);
+  w.failing.set(MAIL_PATH, 50);
+  assert.match((await w.call({ ...ANSWER, ...brief })).text, /^recorded .*could not be told.*Send the same answer again/);
+  w.failing.set(MAIL_PATH, 0);
+  assert.match((await w.call({ ...ANSWER, ...brief, answer: "Yes" })).text, /^already answered/);
+  for (let time = 0; time < 2; time += 1) assert.match((await w.call({ ...ANSWER, ...brief })).text, /^recorded/);
   assert.equal(w.lines().filter((line) => line.mailKind !== "close").length, 1);
 });
 
 test("a lead's mail that could not be sent is sent by the next call, once", async () => {
   const w = world({ presence: "on" });
-  w.failing.set(TALK, 50);
-  assert.match((await w.ask()).text, /could not be mailed.*make this same call again/s);
-  w.failing.set(TALK, 0);
+  w.failing.set(MAIL_PATH, 50);
+  assert.match((await w.ask()).text, /could not be asked.*make this same call again/s);
+  w.failing.set(MAIL_PATH, 0);
   assert.match((await w.ask()).text, /^asked: CTO/);
-  assert.equal(w.lines(TALK).length, 1);
+  assert.equal(w.asks().length, 1);
   assert.equal(w.rows().length, 1);
 });
 
-test("a private project's question stays in its folder, and only a stand-in is asked", async () => {
-  const w = world({ presence: "on" });
+/** The project, its sheet and its mail for its owners alone, as the private saves left them. */
+async function privateWorld(options) {
+  const w = world(options);
   w.pin("projects/gate/about.md", "private");
   assert.match((await w.ask()).text, /not found/, "somebody who can't open it can't ask in it");
   w.access[1] = "private";
-  const own = "projects/gate/decisions.csv";
+  return w;
+}
+const OWN = "projects/gate/decisions.csv";
+
+test("a private project's question stays in its folder", async () => {
+  const w = await privateWorld({ sees: false });
   const brief = briefOf(await w.ask());
   assert.equal(w.objects.has(DECISIONS), false);
-  assert.equal(w.objects.has(TALK), false);
-  assert.ok(w.pinned.some((asked) => asked.includes(own) && asked.includes("private")), `the sheet was made private: ${w.pinned}`);
-  w.pin(own, "private");
+  assert.ok(w.pinned.some((asked) => asked.includes(OWN) && asked.includes("private")), `the sheet was made private: ${w.pinned}`);
+  w.pin(OWN, "private");
   assert.match((await w.call({ ...ANSWER, ...brief })).text, /^recorded/);
   assert.ok(w.pinned.some((asked) => asked.includes(MAIL_PATH) && asked.includes("private")));
   w.pin(MAIL_PATH, "private");
-  assert.match((await w.ask({ question: "Delete the old table?", kind: "irreversible" })).text, /can't be asked there, and no stand-in/);
-  assert.equal(w.rows(own).length, 1);
+  assert.match((await w.ask({ question: "Delete the old table?", kind: "irreversible" })).text, /CTO can't open projects\/gate.*no stand-in/);
+  assert.equal(w.rows(OWN).length, 1);
+});
+
+test("a private project asks a lead who can open it, in its own mail alone", async () => {
+  const w = await privateWorld({ presence: "on" });
+  assert.match((await w.ask()).text, /^asked: CTO/);
+  assert.deepEqual([...w.objects.keys()].filter((key) => w.objects.get(key).text.includes("two fixes")).sort(), [OWN, MAIL_PATH]);
+  assert.ok(w.pinned.some((asked) => asked.includes(MAIL_PATH) && asked.includes("private")));
+});
+
+test("a private project follows the organization's rules, and its sheet is never written while others can read it", async () => {
+  const w = world();
+  await w.call({ ...ANSWER, ...briefOf(await w.ask({ project: "other" })) });
+  w.pin("projects/gate/about.md", "private");
+  w.access[1] = "private";
+  assert.match((await w.ask()).text, /^already answered by stand-in for CTO.*\(q-\w+ in organization\/decisions.csv/s);
+  w.put(OWN, HEADER);
+  assert.match((await w.ask({ question: "Another?" })).text, /seen by more people than the project/);
+  assert.equal(w.rows(OWN).length, 0);
+});
+
+test("a title is not written where people who can't open its position read it", async () => {
+  const w = world({ presence: "on" });
+  w.pin("organization/positions/cto/about.md", "private");
+  w.pin(DECISIONS, "private");
+  w.access[1] = "private";
+  await w.ask({ kind: "money" });
+  assert.equal(w.asks().length, 1);
+  assert.doesNotMatch(w.objects.get(MAIL_PATH).text, /CTO/);
+});
+
+test("an open question asked again of another seat is that seat's: the first owes nothing", async () => {
+  const seats = [...SEATS, { id: "pos-9", kind: "bot", actor: "lark", path: "organization/positions/finance-lead/about.md", parent: "pos-1", title: "Finance Lead" }];
+  const w = world({ presence: "on", seats });
+  w.put("organization/positions/finance-lead/about.md", "---\ntitle: Finance Lead\n---\n");
+  await w.ask({ kind: "money" });
+  assert.match((await w.ask({ kind: "money", seat: "finance-lead" })).text, /^asked: Finance Lead/);
+  assert.match((await w.ask({ kind: "money" })).text, /^waiting: Finance Lead/, "and stays it");
+  assert.deepEqual(w.asks().map((line) => line.to), ["role:pos-3", "role:pos-9"]);
+  assert.deepEqual(w.threads().sort(), ["closed", "waiting"]);
+  const { id } = w.rows()[0];
+  w.as(ROOK);
+  assert.match((await w.call({ ...ANSWER, id })).text, /only the bot that holds Finance Lead/);
+  w.as({ bot: "lark", botName: "Lark", name: "Ivy", mail: "ivy-via-lark-1a2b" });
+  assert.match((await w.call({ ...ANSWER, id })).text, /^recorded/);
+});
+
+test("a question its lead closed with no answer is asked again", async () => {
+  const w = world({ presence: "on" });
+  await w.ask({ kind: "money" });
+  const body = w.objects.get(MAIL_PATH).text;
+  const closed = mail.appendMail(body, { from: "rook", app: "Context", at: "2026-12-28T16:00:00.000Z", to: "everyone", mailKind: "close", replyTo: w.asks()[0].at, text: "Not now." });
+  w.put(MAIL_PATH, comments.applyChanges(body, closed.changes));
+  assert.match((await w.ask({ kind: "money" })).text, /^asked: CTO/);
+  assert.equal(w.asks().length, 2);
+});
+
+test("the same question asked twice at once is one question, with the answer one of them got", async () => {
+  const w = world({ presence: "on" });
+  const said = await Promise.all([w.ask(), w.ask()]);
+  assert.deepEqual(said.map((each) => each.isError), [false, false], JSON.stringify(said));
+  assert.equal(w.rows().length, 1);
+  assert.equal(w.asks().length, 1);
+});
+
+test("a lead that is paused is said to be, when only it can answer", async () => {
+  assert.match((await world().ask({ kind: "money" })).text, /^asked: .*CTO can't be reached now \(it is paused\).*send_to_human/s);
+});
+
+test("an org chart that can't be read is said to be, and is not taken for one with no lead", async () => {
+  const w = world({ seats: null });
+  for (const more of [{}, { seat: "cto", kind: "money" }]) assert.match((await w.ask(more)).text, /org chart can't be read here/);
+  assert.equal(w.rows().length, 0);
+});
+
+test("a bot in several positions is asked for by the one that has another above it", async () => {
+  const seats = [...SEATS, { id: "pos-30", kind: "bot", actor: "wren", path: "organization/positions/closer-two/about.md", parent: "pos-25", title: "Second" }];
+  briefOf(await world({ seats }).ask());
+});
+
+test("a stand-in can't answer another project's question", async () => {
+  const w = world();
+  const brief = briefOf(await w.ask());
+  assert.match((await w.call({ op: "open", ...brief, project: "other" })).text, /has no question/);
 });
 
 test("an ordinary save can't write, change or drop an answer", async () => {
@@ -293,6 +374,10 @@ test("an ordinary save can't write, change or drop an answer", async () => {
   assert.match(decisionRowsProblem(DECISIONS, null, `${HEADER}q-1,,,,,,,answered,Yes,,,,,\n`), /not an answer/);
   assert.match(decisionRowsProblem(DECISIONS, w.objects.get(DECISIONS).text, "id:text\n"), /would be dropped/, "nor by taking its columns away");
   assert.equal(decisionRowsProblem("projects/x/decisions.csv", null, "date,choice\n2026,Blue\n"), null, "a sheet of somebody's own is left alone");
+  assert.equal(decisionRowsProblem(DECISIONS, `${HEADER}q-1,too,few\n`, w.objects.get(DECISIONS).text), null, "a broken sheet can be put right");
+  assert.match(decisionRowsProblem(DECISIONS, w.objects.get(DECISIONS).text, `${HEADER}q-1,too,few\n`), /not read back whole/);
+  const [first, one] = w.objects.get(DECISIONS).text.split("\n");
+  assert.match(decisionRowsProblem(DECISIONS, w.objects.get(DECISIONS).text, `${first}\n${one}\n${one}\n`), /not an answer/, "nor by writing it twice");
   assert.equal(decisionRowsProblem("data/decisions.csv", null, `${HEADER}q-1,,,,,,,,,,,,,\n`), null);
 });
 
@@ -341,7 +426,7 @@ test("calls that say too little or too much are told what is wrong", () => {
 });
 
 test("the run cell reads back as written, questions match by their words, and write's action carries ask_lead", async () => {
-  const run = { ticket: "a".repeat(64), to: "wren", asked: "2026-12-28T15:00:00.000Z", mail: TALK, thread: "2026-12-28T15:00:01.000Z" };
+  const run = { ticket: "a".repeat(64), to: "wren", asked: "2026-12-28T15:00:00.000Z" };
   assert.deepEqual(readRun(writeRun(run)), run);
   assert.equal(sameQuestion("Ship it?", "ship  IT"), true);
   assert.equal(sameQuestion("?", "!"), false);

@@ -44,14 +44,14 @@ export function wider([, , rules, overrides], path, than) {
 
 /**
  * The seat's position: `{slug, title}`, or `{error}`. "devops-lead" → "DevOps Lead", its title in its own note; its
- * folder's name where that note is seen by fewer people than the project the title is written into.
+ * folder's name where that note is seen by fewer people than one of the notes the title is written `into`.
  */
-export async function seatOf(access, seat, project) {
+export async function seatOf(access, seat, ...into) {
   const path = `${POSITIONS}/${seat}/about.md`;
   const about = SEAT.test(seat) ? await toolReadNote(...access, path) : null;
   if (about?.isError && !/not found/i.test(textOf(about))) return { error: `${path} could not be read: ${textOf(about)}` };
   if (about === null || about.isError) return { error: `it names seat "${seat}", and there is no ${POSITIONS}/<seat>/about.md for it here. Name a position's folder as the seat.` };
-  const title = wider(access, project, path) ? "" : oneLine(/^title:\s*(.+)$/m.exec(textOf(about))?.[1] ?? "").replace(/^["']|["']$/g, "");
+  const title = into.some((note) => wider(access, note, path)) ? "" : oneLine(/^title:\s*(.+)$/m.exec(textOf(about))?.[1] ?? "").replace(/^["']|["']$/g, "");
   return { slug: seat, title: title || seat.replace(/-/g, " ") };
 }
 
@@ -89,31 +89,29 @@ export const lineOf = (body, from, run) => parseMail(body).events.find((event) =
 export const senderOf = (seat) => mailName(`${seat.slug.slice(0, 15)}-subagent`);
 
 /**
- * `line` as one closed thread in the project's mail, from the seat's subagent to whoever ran it: it asks nothing, so
- * nobody owes an answer. `{there}` is the line this `run` had already posted, or null when it was posted now; or `{error}`.
+ * Lines in the project's own mail, seen by no more people than the project is. `build(events, at)` is given the mail as it
+ * stands and answers the lines to add, or `{there}` when there is nothing left to say; it is asked again when somebody
+ * else wrote in between. → `{there}` (null when lines were added) or `{error}`.
  */
-export async function postFromSeat(access, { folder, path: narrow, seat }, { to, line, run, summary }, now) {
+export async function postInProject(access, { folder, path: narrow }, build, summary, now) {
   const path = projectMail.projectMailPath(folder);
   const tier = mailTier(access, { folder, path: narrow });
   if (tier.error) return { error: tier.error };
   const made = await makeMailNote(...access, path, { visibility: tier.visibility });
   if (made === "there" && tier.mustMake) return { error: `${path} is seen by more people than the project. Make it private, then try again` };
   if (made !== "made" && made !== "there") return { error: made === "not_mail" ? `${folder} has no about.md` : made };
-  const from = senderOf(seat);
   let failed = "the note kept changing";
   for (let attempt = 0; attempt < TRIES; attempt += 1) {
     const read = await toolReadNote(...access, path);
     if (read?.isError) return { error: textOf(read) };
     const { fields: { etag }, body } = parseRead(read) ?? { fields: {}, body: "" };
-    const there = lineOf(body, from, run);
-    if (there) return { there };
-    const at = now();
+    const start = Date.parse(now());
+    const at = (index) => new Date(start + index).toISOString();
+    const lines = build(parseMail(body).events, at);
+    if (!Array.isArray(lines)) return lines;
     let next = body;
-    for (const entry of [
-      { at, to: to ?? "everyone", text: line },
-      { at: new Date(Date.parse(at) + 1).toISOString(), to: "everyone", mailKind: "close", replyTo: at, text: "No answer needed." },
-    ]) {
-      const outcome = appendMail(next, { from, app: "Context", ...entry });
+    for (const [index, line] of lines.entries()) {
+      const outcome = appendMail(next, { app: "Context", at: at(index), ...line });
       if (outcome.error) return { error: outcome.error };
       next = comments.applyChanges(next, outcome.changes);
     }
@@ -123,4 +121,20 @@ export async function postFromSeat(access, { folder, path: narrow, seat }, { to,
     if (!isConflict(saved)) break;
   }
   return { error: failed };
+}
+
+/** The line that closes the thread `thread` opened, so nobody in it owes anything. */
+export const closing = (from, thread) => ({ from, to: "everyone", mailKind: "close", replyTo: thread, text: "No answer needed." });
+
+/**
+ * `line` as one closed thread in the project's mail, from the seat's subagent to whoever ran it: it asks nothing, so
+ * nobody owes an answer. `{there}` is the line this `run` had already posted, or null when it was posted now; or `{error}`.
+ */
+export function postFromSeat(access, { folder, path, seat }, { to, line, run, summary }, now) {
+  const from = senderOf(seat);
+  const build = (events, at) => {
+    const there = events.find((event) => event.from === from && String(event.text ?? "").includes(run));
+    return there ? { there } : [{ from, to: to ?? "everyone", text: line }, closing(from, at(0))];
+  };
+  return postInProject(access, { folder, path }, build, summary, now);
 }

@@ -24,18 +24,19 @@ const plain = (question) => question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "
 /** Whether two questions are the same one, whatever their letter case, spacing and punctuation. */
 export const sameQuestion = (one, other) => plain(one) !== "" && plain(one) === plain(other);
 
-const FIELDS = { ticket: /\bticket ([0-9a-f]{64})\b/, to: /\bfor ([a-z0-9][a-z0-9-]*)/, asked: /\basked (\S+)/, mail: /\bmail (\S+)/, thread: /\bthread (\S+)/ };
-/** The `run` cell: the stand-in's hashed ticket, the mail name the answer goes to, and when and where the lead was asked. */
+const FIELDS = { ticket: /\bticket ([0-9a-f]{64})\b/, to: /\bfor ([a-z0-9][a-z0-9-]*)/, asked: /\basked (\S+)/ };
+/** The `run` cell: the stand-in's hashed ticket, the mail name the answer goes to, and when the lead was asked. */
 export const readRun = (cell) => Object.fromEntries(Object.entries(FIELDS).map(([name, shape]) => [name, shape.exec(cell)?.[1] ?? null]));
-export const writeRun = ({ ticket, to, asked, mail, thread }) =>
-  [["ticket", ticket], ["for", to], ["asked", asked], ["mail", mail], ["thread", thread]].flatMap(([name, value]) => (value ? [`${name} ${value}`] : [])).join(" · ");
+export const writeRun = ({ ticket, to, asked }) =>
+  [["ticket", ticket], ["for", to], ["asked", asked]].flatMap(([name, value]) => (value ? [`${name} ${value}`] : [])).join(" · ");
 
 const isDecisions = (path) => path === DECISIONS || /(?:^|\/)(?:1-)?projects\/.+\/decisions\.csv$/.test(path);
 /** A sheet of somebody's own that is only called decisions.csv has none of these. */
 const isOurs = (sheet) => ["id", "decided_by", "overturned", "run"].every((name) => sheet.columns.some((column) => column.name === name));
 
 /**
- * The refusal for an ordinary save that writes, changes or drops an answer, or null. `overturned` is always open.
+ * The refusal for an ordinary save that writes, changes or drops an answer, or null. `overturned` is always open, and a
+ * sheet that no longer reads back whole can be put right.
  */
 export function decisionRowsProblem(path, previous, next) {
   if (!isDecisions(path) || typeof next !== "string") return null;
@@ -44,6 +45,7 @@ export function decisionRowsProblem(path, previous, next) {
   if (!(before && isOurs(before)) && !isOurs(after)) return null;
   const refuse = (why) => `nothing was written: ${why}. Rows here are written by write action ask_lead alone. To overturn an answer, write what holds instead in its overturned cell, with rows { update: { match: { id }, set: { overturned } } }.`;
   if (after.tooLarge || after.errors.length) return refuse("this sheet would not read back whole");
+  if (before && (before.tooLarge || before.errors.length)) return null;
   const old = new Map((before?.rows ?? []).map((row) => [cellOf(row, "id"), row]));
   const seen = new Set();
   for (const row of after.rows) {
