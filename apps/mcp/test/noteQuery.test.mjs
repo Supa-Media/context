@@ -241,3 +241,30 @@ test("cold diagnoses read only authorized page sheets at the snapshot version wi
   assert.deepEqual(reads,[paths[0]]);
   assert.equal((await read({limit:1,cursor:first.nextCursor})).rows[0].path,candidates[1].path);
 });
+
+test("a sheet warming during a query cannot advance the cursor past an unread project", async () => {
+  const {facts, rows, candidates} = await setup(Array(10).fill(doc("status: active")));
+  const privacy = {rules: [], overrides: new Map()};
+  const text = "id,step,state,estimate_min\nt,Build,active,30";
+  const seen = [];
+  for (const [i, {path}] of candidates.entries()) {
+    const sheet = path.replace(/\.md$/, ".lifecycle.csv");
+    privacy.overrides.set(path, "team");
+    privacy.overrides.set(sheet, "team");
+    rows.put([{id:"s"+i,noteId:id(150+i),path:sheet,kind:"file",etag:"v",size:i===9?999999:40,at:10}]);
+  }
+  const client = {rows:{manifest:async()=>({served:true,entries:candidates,stamp:"ok"})},
+    facts: input => facts.queryNotes(input, yes, yes)};
+  const store = {objectReading:{scope:"team",names:[],home:"object",client}, get: async path => {
+    seen.push(path);
+    if (seen.length===1) facts.projectSheetSaved({path,etag:"v",text});
+    return {etag:"v",text:async()=>text};
+  }};
+  const read = input => runNoteQuery(store,"team",folder,{diagnose:true,...input},privacy);
+  const first = await read({});
+  assert.equal(first.rows.length,8);
+  const next = await read({cursor:first.nextCursor});
+  assert.equal(next.rows[0].diagnosis.total,30);
+  assert.equal(next.rows[1].diagnosis.state,"unavailable");
+  assert.equal(seen.length,9);
+});

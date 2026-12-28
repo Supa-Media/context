@@ -126,7 +126,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
           const version = versions.get(item.sheet);
           if (version) {
             item.sheetEtag = version.etag;
-            item.cold = !version.told;
+            item.cold = !version.told && !version.oversized;
           }
         }
       }

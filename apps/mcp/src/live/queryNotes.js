@@ -84,7 +84,8 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
       const projections = copies.filter(Boolean);
       if (!projections.length) return result.page;
       // Recheck the same manifest stamp, visibility and sheet versions.
-      result = await client.facts({ ...request, projections });
+      // Do not admit unread rows if another sheet warms or a diagnosis shrinks.
+      result = await client.facts({ ...request, query: { ...query, limit: rows.length }, projections });
     }
   } catch {
     return unavailable;
