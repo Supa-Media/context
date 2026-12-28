@@ -53,6 +53,7 @@ export function allBotsPaid(store) {
 function seedFrom(sql, day, ids, everyPaid = false) {
   let bots = 0;
   if (ids instanceof Set && ids.size > 0 && hasTable(sql, "ws_bot_spend")) {
+    // full-scan-ok: one row per bot for one day; a workspace has few bots, and this runs only once on deploy day
     for (const row of sql.exec("SELECT bot, micro_usd FROM ws_bot_spend WHERE day = ?", day).toArray()) {
       if (ids.has(row.bot)) bots += row.micro_usd;
     }
@@ -73,6 +74,7 @@ export function addToTotal(sql, microUsd, now, paidIds = () => null, everyPaid =
   const day = spendDay(now);
   // A brand-new table on deploy day starts from what paid bots spent today before it existed. (Called before this
   // answer's own spend is added to ws_bot_spend, so that spend is not counted twice.)
+  // full-scan-ok: the table holds today's single row; LIMIT 1
   const fresh = sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0;
   // full-scan-ok: one row, today's; the day before goes as the next one starts
   sql.exec("DELETE FROM ws_bots_total WHERE day <> ?", day);
@@ -86,6 +88,7 @@ export function spendingToday(store, now) {
   store.sql.exec(SCHEMA);
   const day = spendDay(now);
   // Only a brand-new table (first deploy mid-day) seeds today's already-counted paid spend; a later day starts at zero.
+  // full-scan-ok: the table holds today's single row; LIMIT 1
   if (store.sql.exec("SELECT 1 AS hit FROM ws_bots_total LIMIT 1").toArray().length === 0) {
     store.sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?)", day, seedFrom(store.sql, day, paidBotIds(store), allBotsPaid(store)));
   }
