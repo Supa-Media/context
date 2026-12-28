@@ -26,8 +26,12 @@ the same day, and bots on the shared server have worked this way since. It was b
   Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
-  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. A server that boxes each run is asked again as
+  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. Through MCP,
+  an unbound owner or their explicitly delegated admin can use `bot_run` with `logins-status`, review the card
+  and environment, then send that exact `version` to `logins-approve`. An assistant cannot approve or wake itself.
+  MCP grants access for that card alone. Use `logins-withdraw` for individual access. Shared approvals stay in
+  the app. Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
+  `status` for the result. Tex threads use `work-act` instead. A server that boxes each run is asked again as
   the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
 - **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve

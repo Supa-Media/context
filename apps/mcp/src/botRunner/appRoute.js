@@ -82,7 +82,7 @@ export function runnerOn(env) {
 }
 
 const MAX_BODY_BYTES = 4096;
-const MANUAL_OPS = new Set(["wake", "urgent"]);
+const MANUAL_OPS = new Set(["wake", "restart", "urgent"]);
 const OPS = new Set([...MANUAL_OPS, "chat", "openrouter-models", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -279,7 +279,14 @@ async function ownerConnection(store, session, card) {
 }
 
 /** The switch ops an Executive assistant holding `admin` takes for its person: test a model, then switch to it. */
-const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "live"]);
+const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "live", "wake", "restart", "logins-status", "logins-approve", "logins-withdraw"]);
+
+/** MCP only. An explicit admin delegation covers other bots, never the caller itself. */
+async function operator(ask, store, session, card) {
+  const who = await ownerConnection(store, session, card);
+  if (who === "bot" && await assistantMaySwitch(ask, store, session, card)) return "admin";
+  return who;
+}
 
 /**
  * Whether a bot-bound connection of the bot's own person may test and switch how that bot runs, as their Executive
@@ -340,12 +347,16 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
+  if (ask.op === "restart" && consoleDoor) return [{ error: "forbidden" }, 403];
   if (isLoginsAsk(ask)) {
+    const mcpOwner = !consoleDoor && ["owner", "admin"].includes(await operator(ask, store, session, card));
+    if (!consoleDoor && !mcpOwner) return [{ error: "forbidden" }, 403];
     if (ask.op !== "logins-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
-    return loginsAct(ask, store, session, env, card, { person, computers: (fields) => computers(env, workspaceId, fields) });
+    return loginsAct(ask, store, session, env, card, { person, mcpOwner, computers: (fields) => computers(env, workspaceId, fields) });
   }
+  if (ask.op === "restart" && cardOnTex(card)) return refused("Restart a Tex thread with work-act and its thread id.");
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.
-  if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op)) {
+  if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op) && !(ask.op === "wake" && cardOnTex(card))) {
     return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields) });
   }
   if (!cloudOn) return ok({ on: false });
@@ -372,19 +383,23 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     return switchAct(ask,store,session,env,card,person).catch(()=>refused("Couldn't check the connection. Reopen Setup and try again."));
   }
 
-  // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
+  // Manual delivery requires a managed bot and a verified operator.
   const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
   const managed = boxed || (card !== null && cardOnTex(card));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
-    : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
-  const manual = asker === "owner";
+    : person ? "owner" : consoleDoor ? "other" : await operator(ask, store, session, card);
+  const manual = asker === "owner" || asker === "admin";
   if (MANUAL_OPS.has(ask.op)) {
     if (card === null) return refused("Add the bot first.");
     if (!managed) return refused("Wake is only for a bot Context runs, and this one runs elsewhere.");
-    if (asker !== "owner") log({ op: ask.op, workspaceId, bot: ask.bot, refused: asker });
+    if (!manual) log({ op: ask.op, workspaceId, bot: ask.bot, refused: asker });
     if (asker === "unread") return refused(BUSY);
-    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can wake one.");
+    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner or their delegated admin can wake one.");
     if (!manual) return refused("Only the owner's own connection can wake a bot.");
+    if (ask.op === "restart") {
+      const stop = await callRunner(env, "/stop", where);
+      if (stop?.ok !== true) return refused("Could not stop the runner. No wake sent.");
+    }
     if (ask.op === "urgent") {
       // Stage one interrupt against this person's own mail note. The ordinary
       // note write still enforces clearance and checks the current revision.
@@ -406,6 +421,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       ...where, owner: card.owner, botName: name, batchMinutes: botRunner.runSettings(card.props).batchMinutes,
       urgent: true, item: { type: "wake", unified: "1", urgency: "urgent", version: crypto.randomUUID() },
     });
+    if (ask.op === "restart" && answer?.ok !== true) return refused("Stop succeeded but wake failed. Try wake again.");
     return answer?.ok === true ? ok({ ok: true }) : refused("The runner couldn't be reached. Try again.");
   }
   if (ask.op === "live") {
@@ -474,7 +490,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 }
 
 /** What a computer bot's panel asks of its workspace object; every other op is the cloud runner's or the vault's. */
-const COMPUTER_OPS = new Set(["status", "live", "wake", "stop", "raise", "reset"]);
+const COMPUTER_OPS = new Set(["status", "live", "wake", "restart", "stop", "raise", "reset"]);
 
 /** A computer bot's reason code, bounded to a word. */
 const reasonOf = (value) => (typeof value === "string" && /^[A-Za-z0-9_]{1,32}$/.test(value) ? value : null);
@@ -508,12 +524,14 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
   if (ask.op === "live") return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
   if (ask.op === "raise" || ask.op === "reset") return refused("This bot runs on a computer: it has no daily limit to raise and nothing kept here to reset.");
   if (!hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
-  if (ask.op === "wake") {
-    const asker = person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
+  if (ask.op === "wake" || ask.op === "restart") {
+    const asker = person ? "owner" : consoleDoor ? "other" : await operator(ask, store, session, card);
     if (asker === "unread") return refused(BUSY);
-    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner's own connection can wake one.");
-    if (asker !== "owner") return refused("Only the owner's own connection can wake a bot.");
+    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner or their delegated admin can wake one.");
+    if (asker !== "owner" && asker !== "admin") return refused("Only the owner's own connection can wake a bot.");
+    if (ask.op === "restart" && (await computers({ action: "stop", ...where }))?.ok !== true) return refused("Could not stop the computer run. No wake sent.");
     const answer = await computers({ action: "wake", ...where });
+    if (ask.op === "restart" && answer?.ok !== true) return refused("Stop succeeded but wake failed. Try wake again.");
     return answer?.ok === true ? ok({ ok: true }) : refused("Its workspace couldn't be reached. Try again.");
   }
   // stop

@@ -99,8 +99,8 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
      * two. One approval was for all of the person's bots, so where there is one, every yes of theirs goes with it. The
      * environment isn't asked for: a card that can't be read must not keep its logins.
      */
-    withdraw(ownerId, bot) {
-      if (anyAll(ownerId)) {
+    withdraw(ownerId, bot, single = false) {
+      if (!single && anyAll(ownerId)) {
         sql.exec("DELETE FROM ws_login_approvals_all WHERE owner = ?", ownerId);
         sql.exec("DELETE FROM ws_login_approvals WHERE owner = ?", ownerId);
       }
@@ -186,8 +186,10 @@ export async function serveLogins(machines, fields, { userOf = () => null } = {}
     if (fields.wide !== undefined) machines.logins.savers.settle(fields.wide.note, fields.ownerId, fields.wide.etag);
     return { ok: true };
   }
-  if (fields.act === "withdraw") {
-    machines.logins.withdraw(fields.ownerId, fields.bot);
+  if (fields.act === "withdraw" || fields.act === "withdraw-one") {
+    const single = fields.act === "withdraw-one";
+    machines.logins.withdraw(fields.ownerId, fields.bot, single);
+    if (single && machines.logins.givenAll(fields.ownerId).any) return { ok: true, shared: true };
     return { ok: true };
   }
   return refused("bad_call");
