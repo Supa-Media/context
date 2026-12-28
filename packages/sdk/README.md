@@ -14,7 +14,7 @@ const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
 
 List cells use the workspace note ID from the selected row. Pass it through every read, retry and conditional save. The path supplies the current location and permissions. A front matter `id` is editable data. A content version can match a different note. If the row lacks an ID or the note moved, refresh the list. MCP clients must pass the complete etag returned by the read, including the workspace and note ID.
 
-The gateway and fallback require the current version to change one existing scalar cell. A single retry can preserve unrelated changes to the same collaborative document. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
+Both transports use the workspace Durable Object to check the ID, path and version together at commit. If it cannot serve the edit, the save stops. A conditional bucket write alone cannot make that guarantee. A single retry can preserve unrelated changes to the same collaborative document. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
 
 ```json
 {

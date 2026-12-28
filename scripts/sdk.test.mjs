@@ -49,10 +49,20 @@ test("each action requires either an agent mapping or an explicit human handoff"
 });
 
 import { propertyEdit } from "../packages/sdk/index.js";
+import { replaceText } from "../packages/collaboration/src/index.js";
 import { callToolForSession } from "../apps/mcp/src/tools/session.js";
 import { createMemoryStore } from "../apps/mcp/test/gmailSync/fixtures.mjs";
 import { withServedTree } from "../apps/mcp/test/servedTree.mjs";
 import { withPrivacyAuthority } from "../apps/mcp/src/store/privacyAuthority.js";
+
+function selectedRow(store) {
+  store.capabilities.conditionalCreate = true;
+  Object.assign(store, {
+    noteIdAt: async () => "row-plan",
+    oneWrite: () => store,
+    replaceInObject: async (path, input) => ({ served: true, result: await replaceText(store, path, input) }),
+  });
+}
 
 test("MCP write.save takes the SDK patch with a live etag through the same grant checks", async () => {
   const path = "projects/site/about.md";
@@ -61,7 +71,8 @@ test("MCP write.save takes the SDK patch with a live etag through the same grant
   const store = withPrivacyAuthority(withServedTree(raw), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
   });
-  const reader = { workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read"] };
+  selectedRow(store);
+  const reader = { workspaceSlug: "demo", workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read"] };
   const editor = { ...reader, scopes: ["context:read", "context:write"] };
   const read = () => callToolForSession({ name: "read_note", arguments: { path } }, store, reader);
   const first = (await read()).content[0].text;
@@ -128,7 +139,8 @@ test("MCP refuses a property patch on a store without conditional writes", async
   const store = withPrivacyAuthority(withServedTree(raw), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
   });
-  const editor = { workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read", "context:write"] };
+  selectedRow(store);
+  const editor = { workspaceSlug: "demo", workspaceId: "w", actorUserId: "a", actorClientId: "example", scopes: ["context:read", "context:write"] };
   const read = () => callToolForSession({ name: "read_note", arguments: { path } }, store, editor);
   const before = (await read()).content[0].text;
   const version = /^etag: (\S+)$/m.exec(before)?.[1];

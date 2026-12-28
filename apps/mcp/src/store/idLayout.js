@@ -632,10 +632,11 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
    * that answer serves the write's own reads (the find, the load, the engine's `noteIdAt`) and the save itself (`put`,
    * `replaceInObject`). A save asked the workspace object the same question three times in a row before this.
    *
-   * Drop the answer after a write. If the object declines a cell save, keep its selected row for the
-   * conditional fallback so the same path can never resolve to another note halfway through the save.
+   * After any write through the view the path's answer is dropped, so whatever the write changed is asked afresh. A
+   * remembered answer that went stale meanwhile can only refuse a save, never misplace one: the bucket's own version
+   * check and the object's row check (`replaceInObject`, `wrote`) judge the write against what is there now.
    */
-  wrapped.oneWrite = (outer = wrapped, pinnedPath = null) => {
+  wrapped.oneWrite = (outer = wrapped) => {
     // A one-path question asks for the note's Markdown too, so an edit's load is served from the same trip.
     const ask = rememberingLookup((paths) => lookup(paths, { withBody: paths.length === 1 }));
     const view = Object.create(outer);
@@ -666,9 +667,11 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     }
     if (typeof outer.replaceInObject === "function") {
       define("replaceInObject", async (path, input) => {
-        const result = await outer.replaceInObject(path, carrying(input));
-        if (path !== pinnedPath || result?.served === true) ask.forget(path);
-        return result;
+        try {
+          return await outer.replaceInObject(path, carrying(input));
+        } finally {
+          ask.forget(path);
+        }
       });
     }
     if (typeof outer.delete === "function") {

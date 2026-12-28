@@ -373,6 +373,10 @@ export async function serveInObject(store, fields, run, { transact = store.trans
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
       const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
+      // The engine awaited the document. Verify the same row immediately
+      // before the synchronous flush, including on a retry.
+      const current = liveNoteAt(sql, path);
+      if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
       if (held.flush(transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);

@@ -75,3 +75,12 @@ test("an operation inside write_note.edits needs its own registration", () => {
     : binding);
   assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties"]);
 });
+
+test("every top-level write field needs registration, including open-ended selectors", () => {
+  for (const key of ["op", "action"]) {
+    const definitions = structuredClone(baseToolDefinitions());
+    const fields = definitions.find(tool => tool.name === "write_note").inputSchema.properties;
+    fields[key] = { type: "string" };
+    assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /unregistered SDK entry/);
+  }
+});

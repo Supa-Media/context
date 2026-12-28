@@ -5,7 +5,7 @@
  * the rules every operation keeps.
  */
 
-import { noteWriteTarget } from "../../../../../packages/sdk/identity.js";
+import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { PRIVACY_KEY, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
 import { type Clearance } from "../clearance";
@@ -239,7 +239,10 @@ export async function writeFile(
       !(await collaborationDocumentStarted(store, path));
     if (!quiet && collaborationEligible(path, existingText!) && options.expectedEtag !== undefined) {
       try {
-        if (isEncryptedNote(options.text)) {
+        if (options.onlyCurrent) {
+          if (isEncryptedNote(options.text)) throw new FileOpError("CONFLICT", "Open the note to edit it.");
+          collaborationResult = await replaceSelectedNote(store, path, { expectedEtag: options.expectedEtag, text: options.text });
+        } else if (isEncryptedNote(options.text)) {
           const base = await readCollaborationDocument(store, path);
           const sealed = await sealCollaborationDocument(store, path, {
             documentId: base.documentId,
@@ -251,7 +254,6 @@ export async function writeFile(
           // The replacement loads the document itself and holds the base to the generation the etag names,
           // so reading it here first only to name that generation was a second whole load per save.
           collaborationResult = await replaceCollaborationText(store, path, {
-            onlyCurrent: options.onlyCurrent === true,
             expectedEtag: options.expectedEtag,
             text: options.text,
           });
@@ -282,6 +284,8 @@ export async function writeFile(
     }
   }
 
+  // A conditional bucket put cannot verify the path and note ID together.
+  if (options.onlyCurrent && !collaborationResult) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
   if (options.expectedEtag === undefined) {
     if (existing !== null) {
       throw new FileOpError(

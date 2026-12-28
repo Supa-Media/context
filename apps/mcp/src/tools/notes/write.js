@@ -4,6 +4,7 @@
  * recorded afterwards.
  */
 
+import { replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
@@ -465,6 +466,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
   );
+  if (options.selectedPath && (path !== options.selectedPath || !collaborationEligibleExisting)) return toolError("conflict: read the note again.");
   if (collaborationEligibleExisting && expectedEtag === undefined) {
     const opened = await openStoredNote(store, storedBody);
     return opened.ok ? toolError(await alreadyThereRefusal(store, path, existing, opened.text)) : encryptedNoteRefusal(path);
@@ -485,12 +487,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       }
       // The replacement loads the document itself and holds the etag to its generation; reading it here
       // first only to name that generation was a second whole load per write.
+      const replace = options.selectedPath ? replaceSelectedNote : replaceNoteText;
       collaborationResult = await phase(store, "write_collab", () =>
-        replaceNoteText(store, path, {
-          expectedEtag,
-          onlyCurrent: true,
-          text: content,
-        }),
+        replace(store, path, { expectedEtag, onlyCurrent: true, text: content }),
       );
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.

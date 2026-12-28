@@ -538,3 +538,38 @@ test("only the note ID selected in the list can receive the edit, even with iden
   assert.equal(await stored(w, ROWS[2].storageKey), change.text);
   assert.equal(await stored(w, TODO_KEY), template);
 }));
+
+for (const by of ["app", "MCP"]) {
+  test(`a move while ${by} saves a cell refuses the edit, even if the new row is identical`, { skip }, withBucket(async () => {
+    const w = await world();
+    const store = w.object.store;
+    const path = "todo.md";
+    const template = "---\nstatus: planned\n---\n# Task";
+    await store.objects.put(TODO_KEY, template);
+    await store.objects.put(ROWS[2].storageKey, template);
+    const rpc = async (params) => {
+      const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+      return (await res.json()).result?.content?.[0]?.text;
+    };
+    const { propertyEdit } = await import("../../../packages/sdk/index.js");
+    const old = (await open(w, path)).body;
+    const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+    const change = { path, text: template.replace("planned", "done"), expectedEtag: old.etag, onlyCurrent: true, expectedNoteId: old.noteId };
+    const fetch = w.object.fetch;
+    let moved = false;
+    w.object.fetch = (request) => {
+      const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+      if (op === "ws.collab.replace" && !moved) {
+        moved = true;
+        store.rows.put([{ ...ROWS[1], path: "projects/previous.md", at: 10 }, { ...ROWS[2], path, at: 11 }]);
+      }
+      return fetch(request);
+    };
+    const result = by === "app" ? await save(w, change) : await rpc(propertyEdit.mcp(path, placed, [["status", "done"]]));
+    assert.equal(moved, true);
+    if (by === "app") assert.equal(result.status, 409);
+    else assert.match(result, /conflict/);
+    assert.equal(await stored(w, TODO_KEY), template);
+    assert.equal(await stored(w, ROWS[2].storageKey), template);
+  }));
+}

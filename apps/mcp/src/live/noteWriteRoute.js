@@ -25,7 +25,7 @@
  */
 
 import { announceCommittedToPresence, announceWriteToPresence, presenceActor } from "./presence.js";
-import { noteWriteTarget } from "../../../../packages/sdk/identity.js";
+import { noteWriteTarget, replaceSelectedNote } from "../../../../packages/sdk/identity.js";
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
@@ -204,7 +204,8 @@ export async function handleNoteWrite(request, store, session) {
   let result;
   try {
     // Merged from the version the app read, inside the note's object (`collaborationInObject.js`).
-    result = await replaceLiveText(store, path, { expectedEtag, text, onlyCurrent: asked.onlyCurrent === true });
+    const replace = asked.onlyCurrent ? replaceSelectedNote : replaceLiveText;
+    result = await replace(store, path, { expectedEtag, text });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);

@@ -107,7 +107,8 @@ function etagArguments(args) {
  *
  * `workspace` is `@name` of the context the call was routed to, `store` that
  * context's store (asked for a note's id only when an etag names one).
- * `args` is changed in place: each placed etag becomes its bare version.
+ * `args` is changed in place: each placed etag becomes its bare version except the
+ * property edit's expected_etag, which carries the selected ID to the save.
  */
 export async function checkEtagPlaces(args, { workspace, store }) {
   if (!args || typeof args !== "object") return null;

@@ -79,7 +79,7 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   if (args.properties !== undefined && (!current || bareVersion(args.expected_etag) !== bareVersion(current))) {
     return toolError("conflict: read the note again and pass its current expected_etag.");
   }
-  if (args.properties !== undefined && (opened.noteId || typeof store.noteIdAt === "function")) {
+  if (args.properties !== undefined) {
     const selected = parsePlacedEtag(args.expected_etag)?.noteId;
     const target = propertyEdit.sameNote(selected, opened.noteId) && await noteWriteTarget(store, args.path, selected);
     if (!target) return toolError("conflict: read the note again and pass its complete expected_etag.");
@@ -98,7 +98,8 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
     return toolError("refused: this would take out a comment's anchor (<!--c:…-->) and leave its thread hanging. Nothing was written; keep the markers, or resolve the comment first.");
   }
   const { section, insert, edits, properties, expected_etag: _read, expected_part_hash: _hash, ...rest } = args;
-  const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, options);
+  const save = properties === undefined ? options : { ...options, selectedPath: args.path };
+  const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, save);
   if (written.isError && /^conflict/.test(written.content?.[0]?.text ?? "")) {
     if (properties !== undefined) return toolError("conflict: the save could not be confirmed. Read the note again before retrying.");
     // Somebody saved between the read above and this write. The conflict answer carries the whole note; this is a part.

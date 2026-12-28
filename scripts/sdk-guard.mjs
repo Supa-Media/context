@@ -51,9 +51,10 @@ export function inventory(definitions = tools) {
       }
       for (const [key, child] of Object.entries(schema.properties ?? {})) {
         const name = prefix + "." + key;
+        if (prefix === "tool:write_note") ids.push(name);
         if (key === "action" || key === "op") {
           for (const value of child.enum ?? []) ids.push(prefix + "." + value);
-        } else if (prefix === "tool:write_note") ids.push(name);
+        }
         visit(name, child);
       }
     }
