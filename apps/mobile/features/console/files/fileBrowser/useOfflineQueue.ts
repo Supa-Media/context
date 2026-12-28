@@ -13,7 +13,6 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { linkedReader } from "../queuedWrite";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { parentPath } from "../paths";
 import { useOfflineNotes } from "../../../offline/useOfflineNotes";
@@ -244,7 +243,6 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     workspaceId,
     tier: options.tier,
     write: sendQueued,
-    read: async (path) => (workspaceId === null ? null : await linkedReader(readNote)(workspaceId, path)),
     shouldWrite: (write) => !collaborationPaths.current.has(write.path),
     onWritten: onDrained,
     op: sendQueuedOpTracked,

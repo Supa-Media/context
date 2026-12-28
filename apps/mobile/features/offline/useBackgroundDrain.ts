@@ -46,8 +46,6 @@ export function useBackgroundDrain(options: {
   write: DrainAllDeps["write"];
   /** Sends one queued op, in the workspace its queue is filed under. */
   op?: DrainAllDeps["op"];
-  /** Reads a note, for a link's press that had already landed. */
-  read?: DrainAllDeps["read"];
   /** What is stored at a path, for a new note whose name is taken. */
   stored?: DrainAllDeps["stored"];
   /** For a caller that wants to say something about what a pass did. */
@@ -75,8 +73,6 @@ export function useBackgroundDrain(options: {
   writeRef.current = options.write;
   const opRef = useRef(options.op);
   opRef.current = options.op;
-  const readRef = useRef(options.read);
-  readRef.current = options.read;
   const storedRef = useRef(options.stored);
   storedRef.current = options.stored;
   /*
@@ -126,9 +122,6 @@ export function useBackgroundDrain(options: {
       ...(opRef.current === undefined
         ? {}
         : { op: (workspaceId: string, op: PendingOp) => opRef.current!(workspaceId, op) }),
-      ...(readRef.current === undefined
-        ? {}
-        : { read: (workspaceId: string, path: string) => readRef.current!(workspaceId, path) }),
       onOpDone: (workspaceId, done) => {
         // The mirror of a context nobody is looking at: a renamed or removed
         // note, or folder, leaves its old name. The next sync files the rest.

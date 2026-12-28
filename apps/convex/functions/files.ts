@@ -456,8 +456,6 @@ export const writeNote = action({
     path: v.string(),
     text: v.string(),
     expectedEtag: v.optional(v.string()),
-    /** A link's new note: when it was pressed (SUPA-416). The same on every send, so it is made once. */
-    pressedAt: v.optional(v.number()),
     onlyCurrent: v.optional(v.literal(true)),
     expectedNoteId: v.optional(v.string()),
   },
