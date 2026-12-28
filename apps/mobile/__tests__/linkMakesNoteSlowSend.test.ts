@@ -128,8 +128,6 @@ const pressLink = async () => {
   expect(asked).toEqual([MADE]);
 };
 
-const said = () => [browser.notice, ...browser.toasts.map((toast) => toast.message)].filter(Boolean).join(" ");
-
 test("control: a write that is sent at once makes the note and opens it", async () => {
   held = false;
   await open();

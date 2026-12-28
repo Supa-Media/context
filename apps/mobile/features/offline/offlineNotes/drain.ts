@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { isEmpty, localPathOf, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
+import { isEmpty, type Outbox, type PendingOp, type PendingWrite } from "../outbox";
 import { linkedSending } from "../linkedCreate";
 import { drainOutbox, type DrainDeps, type DrainReport, type OpOutcome, type OpSent, type WriteOutcome } from "../sync";
 import type { OpenNote, Visibility } from "../../console/files/types";
