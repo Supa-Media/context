@@ -248,17 +248,18 @@ export function writeAccess(ctx, body) {
     return { answer: { ok: true, version: set.version }, change: null, narrows: WAIT_FOR_MIRROR && ctx.mirrorPending?.() === true };
   }
 
-  return commitAccess(ctx, set, row, { base: nextBase, grantees: nextList }, actor);
+  return commitAccess(ctx, set, row, { base: nextBase, grantees: nextList }, actor, differs);
 }
 
-/** `row`'s access made `next` (`{base, grantees}`), decided already: kept, rendered and handed to the mirror. Inside the op's transaction. */
-export function commitAccess(ctx, set, row, next, actor = {}) {
+/** `row`'s access made `next` (`{base, grantees}`), decided already: kept, rendered and handed to the mirror. `differs`, for a push left behind, is who this object last said differently. Inside the op's transaction. */
+export function commitAccess(ctx, set, row, next, actor = {}, differs = []) {
   const token = row.noteId ?? row.id;
   const held = set.rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
   const heldBase = held?.base ?? null;
   const heldList = held?.grantees ?? [];
   const { base: nextBase, grantees: nextList } = next;
   const version = Math.max(ctx.now, set.version + 1);
+  const nextRoles = new Map(nextList.map((grantee) => [keyOf(grantee), grantee.role]));
   const told = new Set(differs.map(keyOf));
   // Somebody a push left otherwise than this object last said is given their grant again here, by this actor and now.
   const written = withGranters(nextList, heldList.filter((grantee) => !told.has(keyOf(grantee))), actor.userId, ctx.now);
