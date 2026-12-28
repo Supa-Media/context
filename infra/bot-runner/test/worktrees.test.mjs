@@ -225,6 +225,23 @@ test("a repository named wt-* is still a repository and other worktree folders a
   assert.deepEqual(repositoriesUnder(work), ["wt-tools"]);
 });
 
+test("a commit made in a helper worktree stays reachable after cleanup", async (t) => {
+  const { work } = sandbox(t);
+  const repo = repoAt(work, "context");
+  const space = await createHelperWorktrees({ base: work, group: 14, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
+  assert.equal(space.error, undefined);
+  writeFileSync(join(space.cwd, "README.md"), "# changed in helper\n");
+  git(space.cwd, "config", "user.email", "helper@example.invalid");
+  git(space.cwd, "config", "user.name", "Helper");
+  git(space.cwd, "add", "README.md");
+  git(space.cwd, "commit", "-qm", "helper commit to keep");
+  await space.cleanup();
+  assert.equal(existsSync(space.root), false);
+  assert.match(git(repo, "log", "--all", "--format=%s"), /helper commit to keep/);
+  assert.match(git(repo, "branch", "--list", "helper-wt-14-*"), /helper-wt-14-/);
+  assert.doesNotMatch(git(repo, "worktree", "list"), /wt-14/);
+});
+
 test("cleanup removes a worktree holding a read-only directory, and the group can be reused", async (t) => {
   const { work } = sandbox(t);
   repoAt(work, "context");

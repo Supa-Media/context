@@ -56,8 +56,8 @@ export const NODE_22 =
  */
 export const WORKTREES_RUNNER = helperWorktrees.WORKTREES_RUNNER;
 export const WORKTREES_SELF = helperWorktrees.WORKTREES_SELF;
-const USE_RUNNER_WORKTREE = "Use the runner's worktree at $HELPER_WORKTREE for code changes, never the shared copies in ~/work/<repo>.";
-const MAKE_OWN_WORKTREE = "Make your own git worktree for code changes, never shared with another helper.";
+const USE_RUNNER_WORKTREE = helperWorktrees.USE_RUNNER_WORKTREE;
+const MAKE_OWN_WORKTREE = helperWorktrees.MAKE_OWN_WORKTREE;
 export const ownWorktreeAgents = helperWorktrees.ownWorktreeAgents;
 export function buildsOf(helperWorktrees = true) {
   return "Builds: every helper is light, and code steps are no longer capped at 3: how many helpers run is set by the box's memory. Light = reading or editing code, docs, reviews, directing, analysis, mail. Heavy = builds, typechecks, full test runs, installs, exports. " + (helperWorktrees ? WORKTREES_RUNNER : WORKTREES_SELF) + " A heavy command (pnpm, npm, npx, yarn, tsc, vitest, jest, expo export) takes one of this box's heavy slots while it runs; run it by name, never by a path into node_modules/.bin. When it prints `heavy-lock: waiting`, it is waiting for a slot and enough free memory: keep editing, do not start another build, and let it wait; it gives up by itself at the run's deadline. Never stop another helper's build. Prefer targeted tests (one test file stays light) to a full run. Run `/tmp/botrun/work budget` to see the box's live memory and how many light helpers and heavy slots are free now.";

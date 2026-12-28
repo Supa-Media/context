@@ -40,4 +40,4 @@ function ownWorktreeAgents(agents) {
   } catch { return agents; }
 }
 
-module.exports = { DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, ownWorktreeAgents };
+module.exports = { DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };

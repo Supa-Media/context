@@ -4,7 +4,8 @@ Each code helper (a `step: code`, `lifecycle:code` or free-form `task` assignmen
 under `$HELPER_WORKTREE` (`~/work/.helper-worktrees/wt-<group>`, one folder per repository). The runner creates it
 and removes it when the helper ends, is stopped, times out or the run ends (`infra/bot-runner/src/worktrees.mjs`).
 A code helper waits for `PREPARE` to write `/tmp/botrun/repos-ready` before it starts, so a fresh clone is complete
-before its worktree is made; if `REPOS` is configured and no repository is on disk yet, that helper fails with reason
+before its worktree is made; a worktree is created on a local helper branch so a commit made there stays reachable
+after removal; if `REPOS` is configured and no repository is on disk yet, that helper fails with reason
 `worktree` rather than falling back to the shared checkout. Cleanup succeeds only when the root is actually gone; a
 root that cannot be removed fails the helper with reason `worktree` and detail `worktree-cleanup`, and is left on
 disk for inspection. Git worktree commands on one repository are serialized in the pool process. Roots and files are
@@ -14,8 +15,8 @@ made group-writable, never hooks or config (`git` hooks could run as `bot`), and
 allow-list. Claude Code session files move to the new cwd's project dir before a resumed helper starts, so thread
 resume and thread-more keep their conversation. The prompt is per helper: a code helper is told to work in
 `$HELPER_WORKTREE`; a helper without one keeps the pre-SUPA-501 wording and makes its own git worktree if it needs a
-code change. Runner-created worktrees are promised only in unified-inbox runs, which run `helperPool.mjs`;
-non-unified runs keep the old prompt. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, from the
+code change. Runner-created worktrees are promised in runner-helper runs that use `helperPool.mjs` (the bot runner and
+Tex helper boxes); non-unified classic runs keep the old prompt. The checkout's size is capped when created (`HELPER_WORKTREE_MAX_MIB`, from the
 runner Worker, default 2048 MiB); a setup over cap fails only that helper with reason `worktree` and records its
 detail (`worktree-setup`, `worktree-unmeasured`, `worktree-disk-limit`, `worktree-group`, `worktree-stale`,
 `worktree-cleanup`).

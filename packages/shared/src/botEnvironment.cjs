@@ -98,7 +98,7 @@ const DEFAULT_SCHEME = "Bearer";
 
 /** Whether `key` may name one of an environment's variables. */
 function validVariableKey(key) {
-  return typeof key === "string" && VARIABLE_KEY.test(key) && !RESERVED_KEYS.has(key);
+  return typeof key === "string" && VARIABLE_KEY.test(key) && !RESERVED_KEYS.has(key) && !key.startsWith("GIT_");
 }
 
 /** Whether `name` may name an environment. */
@@ -306,7 +306,7 @@ function parseEnvironment(markdown, named) {
     const at = line.indexOf("=");
     const key = at === -1 ? line : line.slice(0, at).trim();
     if (at === -1 || !VARIABLE_KEY.test(key)) return { error: `variables: ${key.slice(0, 60)} isn't a name like NODE_ENV (capitals, digits, _)` };
-    if (RESERVED_KEYS.has(key)) return { error: `variables: ${key} is set by the run itself` };
+    if (RESERVED_KEYS.has(key) || key.startsWith("GIT_")) return { error: `variables: ${key} is set by the run itself` };
     const value = unquote(line.slice(at + 1));
     if (value.length > MAX_VALUE || /[\0\n]/.test(value)) return { error: `variables: ${key}'s value is one line of up to ${MAX_VALUE} characters` };
     if (secretShaped(key, value)) return { error: `variables: ${key} looks like a secret. Save it as a network secret for its host instead, so the bot never sees it` };
