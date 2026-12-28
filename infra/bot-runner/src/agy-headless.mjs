@@ -1,6 +1,6 @@
 // Runs under the locked-down agy user via /usr/local/bin/agy-run so BOT_USER cannot read AGY_HOME (0700).
 import { spawn } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -59,6 +59,23 @@ export async function headless({
     ...(probe ? { PATH: "/usr/local/bin:/usr/bin:/bin", LANG: "C.UTF-8" } : process.env),
     HOME: home,
   };
+  // Helper worktrees are owned by bot, while Antigravity runs commands as agy; trust only this helper's worktree.
+  const worktree = process.env.HELPER_WORKTREE;
+  if (typeof worktree === "string" && worktree !== "") {
+    const trusted = new Set([worktree]);
+    if (process.cwd().startsWith(worktree + "/")) trusted.add(process.cwd());
+    try {
+      for (const entry of readdirSync(worktree, { withFileTypes: true })) {
+        if (entry.isDirectory()) trusted.add(worktree + "/" + entry.name);
+      }
+    } catch { /* no child repositories to add */ }
+    const list = [...trusted];
+    env.GIT_CONFIG_COUNT = String(list.length);
+    list.forEach((dir, index) => {
+      env[`GIT_CONFIG_KEY_${index}`] = "safe.directory";
+      env[`GIT_CONFIG_VALUE_${index}`] = dir;
+    });
+  }
   for (const name of [
     "SSL_CERT_FILE",
     "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH",
@@ -69,6 +86,7 @@ export async function headless({
     "INBOX_HELPER_LIMIT",
     "SLOW_INBOX_READ",
     "NODE_EXTRA_CA_CERTS",
+    "HELPER_WORKTREE",
   ]) {
     if (process.env[name]) env[name] = process.env[name];
   }
