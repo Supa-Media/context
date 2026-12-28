@@ -199,7 +199,8 @@ function runSettings(props) {
   const harness = oneOf(HARNESSES, p.harness, "claude-code");
   const billing = oneOf(BILLINGS, p.billing, "subscription");
   const provider = harness === "codex" ? "openai" : providerOf(billing);
-  const named = provider === "openrouter" ? (isOpenRouterId(word(p.model)) ? { id: word(p.model), provider } : null) : modelOf(p.model);
+  // A name OpenRouter doesn't have is kept, so the run is refused by name and never starts on another model.
+  const named = provider === "openrouter" ? (word(p.model) === "" ? null : { id: word(p.model), provider }) : modelOf(p.model);
   const model = harness === "antigravity" ? (typeof p.model === "string" ? p.model : "") : named !== null && named.provider === provider ? named.id : DEFAULT_MODEL[provider];
   const plan = harness === "claude-code" && billing === "subscription" ? oneOf(PLANS, p.plan, null) : null;
   const dailyLimit = dollars(p.daily_limit) ?? DEFAULT_DAILY_LIMIT;

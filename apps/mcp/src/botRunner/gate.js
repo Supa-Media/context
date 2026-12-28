@@ -297,8 +297,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let offer = null;
   if (settings.billing === "openrouter-key") {
     if (body.openRouter !== true) return end("old runner");
-    offer = await openOffer(settings.model, fetcher).catch(() => undefined);
-    if (offer === undefined) return end("workspace busy");
+    // A going run keeps the companies and price it started with (`infra/bot-runner/src/refresh.js`), so renewing its other
+    // keys never waits on OpenRouter: this one names nobody, and the runner doesn't use it.
+    offer = body.step !== undefined ? { id: settings.model, private: true, hosts: [], context: Infinity } : await openOffer(settings.model, fetcher).catch(() => undefined);
+    if (offer === undefined) {
+      log({ event: "openrouter_unread", workspaceId: body.workspaceId, bot: body.bot });
+      return end("workspace busy");
+    }
     if (offer === null) return end("no model");
   }
   // What this run writes is signed as the bot, not as its person's app.
@@ -333,7 +338,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       grant: mine.grants[0],
       model: settings.model,
       harness: settings.harness,
-      ...(offer === null ? {} : { price: offer.price }),
+      ...(offer === null ? {} : { price: offer.price ?? null }),
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),

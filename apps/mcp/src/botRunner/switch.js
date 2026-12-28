@@ -168,6 +168,8 @@ export async function switchAct(ask, store, session, env, card, person) {
   if (codex && !auth) return signIn(person);
   if (!codex && (!auth || model !== previous || auth.billing !== billing))
     return refuse("Reconnect the previous Claude Code account first.");
+  // This test has no companies or price to hand over, so an OpenRouter card is changed in its Run settings instead.
+  if (!codex && billing === "openrouter-key") return refuse("Change this bot’s model in its Run settings.");
   if (codex) {
     const models = await availableModels(auth, codexFetch(env), report);
     if (diagnostic) return refuse(diagnostic);

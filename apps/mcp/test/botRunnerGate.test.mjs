@@ -539,5 +539,13 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
     const { calls, answer } = await ask(body, openOffer, key);
     assert.deepEqual([answer.skip, answer.run, calls.ended], [skip, undefined, 1]);
   }
+  // Renewing a going run's keys asks OpenRouter nothing, so its trouble never ends a run's other keys.
+  const renewed = (await ask({ openRouter: true, step: "claude-code/own" }, async () => { throw new Error("asked"); })).answer.run;
+  assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
+  // A name OpenRouter doesn't have is refused as itself, never swapped for the default.
+  const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
+  const named = [];
+  await serveRunnerGate(start({ openRouter: true }), env, { ...deps, openOffer: async (id) => { named.push(id); return null; } });
+  assert.deepEqual(named, ["z-ai/glm-5.4:tee"]);
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

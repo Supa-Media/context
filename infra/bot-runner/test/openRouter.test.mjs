@@ -1,11 +1,13 @@
 /** A bot's runs on an OpenRouter key (`src/openRouter.js`): one model, the companies chosen for it, and messages alone. */
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { egressPlan, injectFetch, secretsOf } from "../src/egressPlan.js";
 import { priceIn, runCost } from "../src/ledger.js";
 import { refreshedInjects } from "../src/refresh.js";
 import { costSoFar } from "../src/texHelperScripts.js";
+import { capabilities } from "../src/harnesses.js";
 import { askOf } from "../src/asks.js";
 import { OPENROUTER_MODEL } from "../src/openRouter.js";
 
@@ -105,7 +107,7 @@ const routed = async (choice) => {
 
 test("a card's own model goes out alone, to its hosts, and privately unless nobody offers it so", async () => {
   const provider = { only: picked.hosts, order: picked.hosts, data_collection: "deny" };
-  assert.deepEqual((await routed(picked)).body, { messages: [], model: picked.model, provider: { ...provider, zdr: true } });
+  assert.deepEqual((await routed(picked)).body, { messages: [], model: picked.model, provider: { ...provider, zdr: true }, service_tier: "default" });
   assert.equal((await routed({ ...picked, private: undefined })).body.provider.zdr, true, "private unless said otherwise");
   assert.deepEqual((await routed({ ...picked, private: false })).body.provider, provider);
 });
@@ -129,9 +131,21 @@ test("a run on it is priced with the run's own prices, cached text included, wha
   assert.equal(priceIn({ price: { ...price, outPerM: null } }), null);
 });
 
-test("a refresh leaves the key alone when the card moved to another model mid-run", () => {
-  const answer = { run: { harness: "claude-code", env: {}, secrets: [{ host: "openrouter.ai", header: "Authorization", value: props.value, openRouter: picked }] } };
-  const going = { harness: "claude-code", injectHosts: ["openrouter.ai"] };
-  assert.equal(refreshedInjects({ ...going, model: picked.model }, answer).length, 1);
-  assert.equal(refreshedInjects({ ...going, model: "maker/other" }, answer).length, 0);
+test("a refresh leaves the key as the run started with it, whatever its card says now", () => {
+  const going = { harness: "claude-code", injectHosts: ["openrouter.ai", "mcp.example.invalid"], model: picked.model };
+  for (const openRouter of [picked, true]) {
+    const secrets = [{ host: "openrouter.ai", header: "Authorization", value: props.value, openRouter }, { host: "mcp.example.invalid", header: "Authorization", value: "Bearer fresh" }];
+    assert.deepEqual(refreshedInjects(going, { run: { harness: "claude-code", env: {}, secrets } }).map((each) => each.host), ["mcp.example.invalid"]);
+  }
+});
+
+test("the runner says it can hold such a key, and keeps a run's price", async () => {
+  assert.equal(capabilities.openRouter, true);
+  for (const file of ["runner.js", "texHelpers.js"]) {
+    const source = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
+    assert.match(source, /model: run\.model, price: priceIn\(run\),/, file);
+  }
+  const helpers = await readFile(new URL("../src/texHelpers.js", import.meta.url), "utf8");
+  assert.match(helpers, /inject: true, openRouter: true,/);
+  assert.match(helpers, /costSoFar\(box\.run\.model, said\.usageByModel, priceIn\(box\.run\)\)/);
 });

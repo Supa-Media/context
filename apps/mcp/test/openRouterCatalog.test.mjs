@@ -11,6 +11,7 @@ const offer = (tag, more = {}) => ({ model_id: "maker/one", provider_name: "Acme
 const providers = [{ name: "Acme", headquarters: "US", datacenters: null }, { name: "Beta", headquarters: "US", datacenters: ["US"] }, { name: "Mixed", headquarters: "US", datacenters: ["US", "SG"] }, { name: "Abroad", headquarters: "CN", datacenters: ["US"] }, { name: "Unsaid", headquarters: null, datacenters: null }];
 const one = (privateOffers, more) => catalogOf({ models: [model("maker/one", more)], providers, privateOffers })[0];
 
+// A US company that names no place counts: most name none, and the notes say so.
 test("only a US company's own offer that keeps nothing is private", () => {
   assert.deepEqual(one([offer("acme")]).hosts, ["acme"]);
   for (const bad of [
@@ -60,6 +61,7 @@ test("a model with no private offer runs on what there is, marked, and one nobod
   assert.equal((await readOffer("maker/one", fetcher, catalogReader())).private, true);
   assert.equal(await readOffer("maker/three", fetcher, catalogReader()), null);
   assert.equal(await readOffer("maker/two", serving(lists), catalogReader()), null);
+  await assert.rejects(readOffer("maker/two", serving({ ...lists, "/models/maker/two/endpoints": {} }), catalogReader()));
   await assert.rejects(readOffer("maker/two", serving({ ...lists, status: 503 }), catalogReader()));
 });
 
@@ -73,4 +75,10 @@ test("the list is kept ten minutes, and an old one stands in for a read that fai
   assert.equal(asked.length, 3);
   at = 11 * 60_000;
   assert.equal((await read(serving({ status: 500 }))).length, 2);
+  // A private list that changed shape never turns every model into one that isn't private.
+  const changed = { ...lists, "/endpoints/zdr": [offer("acme", { safety_retention: undefined })] };
+  assert.equal((await read(serving(changed)))[0].private, true);
+  await assert.rejects(catalogReader()(serving(changed)));
+  at = 25 * 60 * 60_000;
+  await assert.rejects(read(serving({ status: 500 })), "a day-old list is too old");
 });

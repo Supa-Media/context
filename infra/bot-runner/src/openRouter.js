@@ -67,6 +67,7 @@ export async function openRouterRequest(request, url, headers, picked = true) {
   headers.delete("content-length");
   // OpenRouter's own headers can keep an answer there.
   for (const name of [...headers.keys()]) if (name.startsWith("x-openrouter-")) headers.delete(name);
+  // A company's name also reaches its dearer, faster service, which the run isn't priced at: `default` leaves that out.
   const provider = { only: hosts, order: hosts, data_collection: "deny", ...(isPrivate ? { zdr: true } : {}) };
-  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...kept, model, provider }), redirect: "manual", signal: request.signal });
+  return new Request(url.href, { method: "POST", headers, body: JSON.stringify({ ...kept, model, provider, ...(choice === true ? {} : { service_tier: "default" }) }), redirect: "manual", signal: request.signal });
 }

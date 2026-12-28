@@ -1,8 +1,9 @@
 /**
  * What OpenRouter offers a bot, read live (Seyi, 2026-12-27: "we should support openrouter natively, so we can select
  * from any of the openrouter supported models"). OpenRouter sells each model from several companies, and a bot's request
- * carries its person's private notes. So a model runs only on private offers wherever it has one: a US company, no
- * region outside the US or that may be anywhere, and listed by OpenRouter as keeping nothing. "Safety retention" isn't
+ * carries its person's private notes. So a model runs only on private offers wherever it has one: a US company, in no
+ * place OpenRouter names outside the US, that it lists as keeping nothing. Most companies name no place at all (63 of 91
+ * US ones on 2026-12-27), so private is a promise about who holds the notes and for how long, not about where. "Safety retention" isn't
  * that: OpenRouter's `zdr: true` allows it by default, and it stores requests whether flagged or not. A model with no
  * private offer runs on what there is, and says so (`private: false`): Seyi chose all of them on 2026-12-27, told that
  * their host may be outside the US or keep the notes. None may train on them (`infra/bot-runner/src/openRouter.js`).
@@ -18,6 +19,8 @@ const TIMEOUT_MS = 8_000;
 export const MIN_CONTEXT = 100_000;
 /** The offers a run may use: the cheapest for a bot's text, then its backups. */
 export const MAX_HOSTS = 3;
+/** How long a list that can't be read again stands in: past this its prices and promises are too old to run on. */
+const STALE_MS = 24 * 60 * 60_000;
 /** What a bot's text is, by weight: nearly all of it is read again from cache (measured Dec 2026). */
 const MIX = { inPerM: 0.05, cachePerM: 0.93, outPerM: 0.02 };
 /** Parts of an offer's tag that say it may run outside the US. */
@@ -108,7 +111,9 @@ async function read(path, fetcher) {
   // OpenRouter has no such model any more: an answer, not a failure to read one.
   if (answer.status === 404) return null;
   if (!answer.ok) throw new Error("OpenRouter didn't answer");
-  return (await answer.json())?.data ?? null;
+  const data = (await answer.json())?.data;
+  if (data === undefined || data === null) throw new Error("OpenRouter's answer couldn't be read");
+  return data;
 }
 
 /** Reads the catalogue, kept for ten minutes. A read that fails answers with the last good one, or throws. */
@@ -119,9 +124,12 @@ export function catalogReader({ now = Date.now } = {}) {
     try {
       const [models, providers, privateOffers] = await Promise.all(["/models", "/providers", "/endpoints/zdr"].map((path) => read(path, fetcher)));
       if ([models, providers, privateOffers].some((each) => listed(each).length === 0)) throw new Error("OpenRouter's list didn't load");
-      kept = { at: now(), catalog: catalogOf({ models, providers, privateOffers }) };
+      const catalog = catalogOf({ models, providers, privateOffers });
+      // No private model at all is a list that changed shape or came back cut, never a reason to run every bot openly.
+      if (!catalog.some((each) => each.private)) throw new Error("OpenRouter's private list couldn't be read");
+      kept = { at: now(), catalog };
     } catch (error) {
-      if (kept === null) throw error;
+      if (kept === null || now() - kept.at > STALE_MS) throw error;
     }
     return kept.catalog;
   };
@@ -133,7 +141,9 @@ export const readCatalog = catalogReader();
 export async function readOffer(id, fetcher = fetch, catalog = readCatalog) {
   const model = (await catalog(fetcher)).find((each) => each.id === id);
   if (model === undefined || model.private) return model ?? null;
-  const offers = listed((await read(`/models/${id}/endpoints`, fetcher))?.endpoints).map(usable).filter(Boolean);
+  const said = await read(`/models/${id}/endpoints`, fetcher);
+  if (said !== null && !Array.isArray(said.endpoints)) throw new Error("OpenRouter's offers couldn't be read");
+  const offers = listed(said?.endpoints).map(usable).filter(Boolean);
   const best = chosen(offers);
   return best === null ? null : { ...model, ...best };
 }

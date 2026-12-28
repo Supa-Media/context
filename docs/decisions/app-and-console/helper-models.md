@@ -53,14 +53,17 @@ it (`z-ai/glm-5.4`). The gateway reads OpenRouter's lists live (`apps/mcp/src/bo
 model needs no release, and gives the run three things: the model, who may serve it, and its price. The DeepSeek card
 above is unchanged.
 
-- **Private wherever it can be.** A model that a US company serves, in no region that may be outside the US, and that
-  OpenRouter lists as keeping nothing, runs only there. "Safety retention" isn't that: `zdr: true` allows it by default,
+- **Private wherever it can be.** A model that a US company serves, in no place OpenRouter names outside the US, and
+  that it lists as keeping nothing, runs only there. Most companies name no place, so this is about who holds the notes
+  and for how long, not where: only 37 of 147 such models had a company that says it is in the US (2026-12-27). "Safety retention" isn't that: `zdr: true` allows it by default,
   and it stores requests whether flagged or not. An offer's tag also reaches every offer whose tag begins with it, so a
   tag that would reach an unsafe one is left out.
 - **The rest run too** (Seyi, 2026-12-27, choosing all of them over private US hosts only). Their host may be outside
   the US or keep the notes. Requests still ask for no company that collects data (`data_collection: "deny"`).
 - **Never unpriced.** Our own list has no price for these, and a model with none counted as $0, so a daily limit would
   never have stopped it. A run is priced at the dearest of the offers it may use, and one with no price doesn't start.
+- **Set for the whole run.** A refresh renews a run's other keys and leaves this one, so a run never moves to another
+  model, company or price halfway.
 - **One model a run.** Helpers of every class run the card's model: the intercept sets it on every request.
 
 Reversing it: `apps/mcp/test/openRouterCatalog.test.mjs` and `infra/bot-runner/test/openRouter.test.mjs` fail.
