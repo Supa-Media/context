@@ -20,6 +20,9 @@ jest.mock("../features/console/files/data/DataFolderPage", () => ({ DataFolderPa
 jest.mock("../features/console/files/ShareDialog", () => ({ ShareDialog: function ShareDialog() {} }));
 jest.mock("../features/console/files/ConflictResolver", () => ({ ConflictResolver: function ConflictResolver() {} }));
 jest.mock("../features/console/aside/MeetingsTab", () => ({ MeetingsTab: function MeetingsTab() {} }));
+jest.mock("../features/meetings/page/MeetingPage", () => ({ MeetingPage: function MeetingPage() {} }));
+jest.mock("../features/meetings/table/MeetingsTable", () => ({ MeetingsTable: function MeetingsTable() {} }));
+jest.mock("../features/meetings/MeetingsListScreen", () => ({ MeetingsListScreen: function MeetingsListScreen() {} }));
 jest.mock("../features/tex/chat/TexChatTab", () => ({ TexChatTab: function TexChatTab() {} }));
 jest.mock("../features/agentSetup/AgentSetupOverlay", () => ({ AgentSetupOverlay: function AgentSetupOverlay() {} }));
 jest.mock("../features/kitSheet/ComponentSheet", () => ({ ComponentSheet: function ComponentSheet() {} }));
@@ -51,6 +54,10 @@ import * as ConflictResolverEntry from "../features/console/files/ConflictResolv
 import * as ConflictResolverModule from "../features/console/files/ConflictResolver";
 import * as MeetingsTabEntry from "../features/console/aside/MeetingsTabEntry";
 import * as MeetingsTabModule from "../features/console/aside/MeetingsTab";
+import * as MeetingViewsEntry from "../features/meetings/MeetingViewsEntry";
+import * as MeetingPageModule from "../features/meetings/page/MeetingPage";
+import * as MeetingsTableModule from "../features/meetings/table/MeetingsTable";
+import * as MeetingsListScreenModule from "../features/meetings/MeetingsListScreen";
 import * as TexChatTabEntry from "../features/tex/chat/TexChatTabEntry";
 import * as TexChatTabModule from "../features/tex/chat/TexChatTab";
 import * as AgentSetupOverlayEntry from "../features/agentSetup/AgentSetupOverlayEntry";
@@ -118,6 +125,12 @@ describe("code split entries with the flag off", () => {
   it("hands the aside the same Meetings tab as before", () => {
     expect(MeetingsTabEntry.MeetingsTab).toBe(MeetingsTabModule.MeetingsTab);
     expect(TexChatTabEntry.TexChatTab).toBe(TexChatTabModule.TexChatTab);
+  });
+
+  it("hands a meeting the same page and tables as before", () => {
+    expect(MeetingViewsEntry.MeetingPage).toBe(MeetingPageModule.MeetingPage);
+    expect(MeetingViewsEntry.MeetingsTable).toBe(MeetingsTableModule.MeetingsTable);
+    expect(MeetingViewsEntry.MeetingsListScreen).toBe(MeetingsListScreenModule.MeetingsListScreen);
   });
 
   it("hands the kit preview route the same component sheet as before", () => {

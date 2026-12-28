@@ -6,6 +6,8 @@
  * - `{op: "status", bot}` → `{on, run: {state, spentUsd, raisedUsd, tokensIn, tokensOut, runsToday, lastRunAt,
  *   lastError, health, workspace: {kept, at}}, key: {saved, billing, ends}}`. `health` is `{ok: true}` or `{ok: false, why, words}`: the
  *   runner's own check (`infra/bot-runner/src/health.js`), `words` one plain sentence for the panel.
+ * - `{op: "openrouter-models", bot}` → `{on, models: [{id, name, maker, private, price: {inPerM, outPerM}}]}`: every model OpenRouter
+ *   lists that a bot can run on, newest first (`openRouterCatalog.js`). It is the same public list whoever asks.
  * - `{op: "raise", bot}` → `{ok, raisedUsd}`: today's limit goes up by `RAISE_STEP` dollars, until midnight ET.
  * - `{op: "reset", bot}` → `{ok, dropped}`: the bot's kept workspace (its last run's container snapshot) is dropped,
  *   so its next run starts from a fresh container.
@@ -36,7 +38,8 @@
  * null` (the computer its run is on), `chosen: {id, name | null} | null` (the one its card names, `any` with no name) and `waiting: {since, reason?} | null` ("Waiting for a computer"), and `stop`
  * cancels the run on that computer. It has no spend to raise and no kept workspace to reset.
  *
- * Only the bot's own person: a bot whose card names somebody else is refused. A bot with no card yet may have its
+ * Only the bot's own person changes anything. Anyone in the workspace who may see its card reads its `status` and
+ * `live`, without its sign-ins or its computer's name (`teamRead.js`; Dev, 2026-12-27); every other op is refused. A bot with no card yet may have its
  * credential saved (Add a bot signs in before it creates the card), and only its own person's entry is ever opened.
  * The run settings themselves (runs on, harness, model, billing, plan, daily limit) are card lines, written as any
  * card line is, so an agent sets them the same way.
@@ -60,8 +63,10 @@ import { runnerCard } from "./cards.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
-import { onTexFor } from "./onTex.js";
+import { cardOnTex } from "./onTex.js";
+import { readCatalog } from "./openRouterCatalog.js";
 import { callRunner, runnerBound } from "./runnerClient.js";
+import { forTeam, isTeamRead, teamSees } from "./teamRead.js";
 import { callComputers, computersOn } from "./machineRun.js";
 import { giveToTex } from "./texBots.js";
 import { personPlace } from "./texBotCard.js";
@@ -78,7 +83,7 @@ export function runnerOn(env) {
 
 const MAX_BODY_BYTES = 4096;
 const MANUAL_OPS = new Set(["wake", "urgent"]);
-const OPS = new Set([...MANUAL_OPS, "chat", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
+const OPS = new Set([...MANUAL_OPS, "chat", "openrouter-models", "status", "live", "raise", "reset", "stop", "key", "login-start", "login-finish", "secret", "secrets", "secret-remove"]);
 const ENVIRONMENT_OPS = new Set(["secret", "secrets", "secret-remove"]);
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGIN_ID = /^[a-z0-9]{8,64}$/;
@@ -112,7 +117,7 @@ export function askOfBody(body) {
   const allowed = new Set(["op", "bot", "billing", "secret", "loginId", "code", "environment", "host", "header", "scheme"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return null;
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
-  if ((MANUAL_OPS.has(body.op) || body.op === "chat") && Object.keys(body).length !== 2) return null;
+  if ((MANUAL_OPS.has(body.op) || body.op === "chat" || body.op === "openrouter-models") && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
@@ -157,10 +162,11 @@ function usageDaysOf(value) {
 
 const BUSY_LIMIT = "Today's limit couldn't be raised. Try again in a minute.";
 /** The day of a bot on Tex's system, which the box does not count (`workspaceStore/texLimits.js`). */
-const texRunOf = (run, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
+const texRunOf = ({ unread: _unread, ...run }, day) => ({ ...run, spentUsd: day.spentUsd, raisedUsd: day.raisedUsd, ...(day.over ? { state: "paused" } : {}) });
 
 function runOf(answer) {
-  if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return idle;
+  // Said, so no page shows $0 spent for a day nobody could read.
+  if (answer === null || typeof answer !== "object" || typeof answer.state !== "string") return { ...idle, unread: true };
   const number = (value) => (Number.isFinite(value) ? value : 0);
   // Counts only: why each helper failed (its stderr tail) belongs in the run log and the session note, not the status.
   // eslint-disable-next-line no-unused-vars
@@ -190,6 +196,44 @@ export async function handleBotRun(request, store, session, env) {
   if (ask === null) return json({ error: "invalid_request" }, 400);
   const [body, status] = await runAct(ask, store, session, env, { consoleDoor: true });
   return json(body, status);
+}
+
+const NO_KEY = { saved: false, billing: null, ends: null };
+
+/** `status` or `live` of somebody else's bot: the runner or the computer is asked as for its person, and no vault is opened. */
+async function readAct(ask, store, session, env, card, { consoleDoor, computers, openWorkspace, cloudOn }) {
+  const { workspaceId } = store.actor;
+  const where = { workspaceId, bot: ask.bot };
+  log({ op: ask.op, workspaceId, bot: ask.bot, theirs: true });
+  if (botRunner.runsOnComputer(card.props) && computersOn(env)) {
+    return computerAct(ask, store, session, card, { person: false, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields), keyOf: async () => NO_KEY });
+  }
+  if (!cloudOn) return ok({ on: false });
+  return ask.op === "live" ? liveAct(env, where) : ok({ on: true, run: await runNow(env, where, card, openWorkspace), key: NO_KEY });
+}
+
+/**
+ * OpenRouter's models for a picker: which companies serve one is the run's to read, not a choice to make here. One it
+ * lists no price for (a router, say) is left out: a daily limit couldn't count it, so it would never run.
+ */
+async function modelsAct(catalog) {
+  const models = await catalog().catch(() => null);
+  if (models === null) console.log(JSON.stringify({ event: "openrouter_unread", op: "openrouter-models" }));
+  if (models === null) return refused("Models didn’t load. Try again.");
+  return ok({ on: true, models: models.filter((each) => each.price !== null).map(({ id, name, maker, private: isPrivate, price }) => ({ id, name, maker, private: isPrivate, price: { inPerM: price.inPerM, outPerM: price.outPerM } })) });
+}
+
+async function liveAct(env, where) {
+  const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
+  return answer === null ? refused("The runner couldn't be reached. Try again.") : ok({ on: true, live: answer });
+}
+
+/** What the runner says of today, with the day Tex counts for a bot on its system. */
+async function runNow(env, where, card, openWorkspace, asked = callRunner(env, "/status", where)) {
+  const [run, day] = await Promise.all([asked, cardOnTex(card) ? Promise.resolve(openWorkspace(env, where.workspaceId)?.texLimit({ act: "today", bot: where.bot })).catch(() => null) : null]);
+  if (day?.ok === true) return texRunOf(runOf(run), day);
+  // The runner counts none of what a bot on Tex spends, so without Tex's day there is no number to give.
+  return cardOnTex(card) ? { ...runOf(run), spentUsd: 0, unread: true } : runOf(run);
 }
 
 const refused = (message) => [{ error: "refused", message }, 409];
@@ -268,7 +312,7 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
@@ -277,6 +321,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const cloudOn = runnerOn(env);
   if (!cloudOn && !computersOn(env)) return ok({ on: false });
   if (WRITES.has(ask.op) && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
+  if (ask.op === "openrouter-models") return modelsAct(catalog);
   const workspaceId = store?.actor?.workspaceId;
   // The one ownership check, for every op. A card that could not be read is neither "no such bot" nor "not yours".
   let card = await runnerCard(store, ask.bot).catch(() => undefined);
@@ -287,7 +332,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     return refused(BUSY);
   }
   card ??= null;
-  if (card !== null && !card.mine) return refused("Only the bot's own person changes how it runs.");
+  // A card this reader may not see is no bot at all to a read, so its name can't be guessed.
+  if (card !== null && !card.mine && isTeamRead(ask) && !(await teamSees(store, session, card))) card = null;
+  const theirs = card !== null && !card.mine;
+  if (theirs && !isTeamRead(ask)) return refused("Only the bot's own person changes how it runs.");
+  if (theirs) return forTeam(await readAct(ask, store, session, env, card, { consoleDoor, computers, openWorkspace, cloudOn }));
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
@@ -325,7 +374,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 
   // Past ownership, a wake asks two more things: the bot is one Context runs, and the owner's own connection asks, never a bot's.
   const boxed = card !== null && botRunner.runsOnCloudflare(card.props) && unifiedInbox(env, session.workspaceSlug);
-  const managed = boxed || (card !== null && onTexFor(card, session));
+  const managed = boxed || (card !== null && cardOnTex(card));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await ownerConnection(store, session, card);
   const manual = asker === "owner";
@@ -347,10 +396,10 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       const result = await store.objectMail?.urgent?.(path, { sender, to: ask.bot, at, human: true });
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
-    if (onTexFor(card, session)) {
+    if (cardOnTex(card)) {
       const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
       if (said === "taken") return ok({ ok: true });
-      if (said === "held") return refused("The bot reached its limit for today. Raise it for today, then wake it.");
+      if (said === "held") return refused("The bot, or all the bots together, reached today's limit. Raise it, then wake the bot.");
       if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {
@@ -361,19 +410,17 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   }
   if (ask.op === "live") {
     if (card === null) return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
-    const answer = await callRunner(env, "/live", where, { timeoutMs: 15_000 });
-    if (answer === null) return refused("The runner couldn't be reached. Try again.");
-    return ok({ on: true, live: answer });
+    return liveAct(env, where);
   }
   if (ask.op === "status") {
-    if (card === null) return ok({ on: true, run: idle, key: { saved: false, billing: null, ends: null } });
-    const [run, key] = await Promise.all([callRunner(env, "/status", where), credentialFacts(store, ask.bot)]);
-    const day = onTexFor(card, session) ? await openWorkspace(env, workspaceId)?.texLimit({ act: "today", bot: ask.bot }).catch(() => null) : null;
-    return ok({ on: true, run: day?.ok === true ? texRunOf(runOf(run), day) : runOf(run), key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
+    if (card === null) return ok({ on: true, run: { ...idle, unread: true }, key: NO_KEY });
+    const asked = callRunner(env, "/status", where);
+    const [run, now, key] = await Promise.all([asked, runNow(env, where, card, openWorkspace, asked), credentialFacts(store, ask.bot)]);
+    return ok({ on: true, run: now, key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
     if (card === null) return refused("Add the bot first.");
-    if (onTexFor(card, session)) {
+    if (cardOnTex(card)) {
       const raised = await openWorkspace(env, workspaceId)?.texLimit({ act: "raise", bot: ask.bot, usd: RAISE_STEP }).catch(() => null);
       return raised?.ok === true ? ok({ ok: true, raisedUsd: raised.raisedUsd }) : refused(BUSY_LIMIT);
     }
@@ -438,10 +485,10 @@ const placeOf = (value) => (value !== null && typeof value === "object" && typeo
  * (`machineRun.js` `serve`). `status` is the cloud answer's shape, so the panel draws it unchanged, plus `computer`
  * and `waiting`. A wake is the owner's own connection's, as for a bot Context runs in its cloud.
  */
-async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers }) {
+async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers, keyOf = () => credentialFacts(store, ask.bot) }) {
   const where = { bot: ask.bot, owner: card.owner };
   if (ask.op === "status") {
-    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), credentialFacts(store, ask.bot).catch(() => ({ saved: false, billing: null, ends: null }))]);
+    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), keyOf().catch(() => NO_KEY)]);
     if (answer?.ok !== true) return refused(BUSY);
     const status = answer.status ?? {};
     const computer = placeOf(status.computer);

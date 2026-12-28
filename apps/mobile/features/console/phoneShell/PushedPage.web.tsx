@@ -40,6 +40,52 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
     [width, reduced],
   );
 
+  const under = useRef<View | null>(null);
+  /** What the keyboard was on when a page came over it. */
+  const before = useRef<HTMLElement | null>(null);
+  const had = useRef(shown);
+  useLayoutEffect(() => {
+    if (had.current === shown) return undefined;
+    had.current = shown;
+    const at = document.activeElement;
+    const nowhere = at === null || at === document.body;
+    // The page left behind is inert, and what was pressed there with it: the keyboard comes along, unless a field here has it.
+    if (shown && (nowhere || element(under)?.contains(at) === true)) {
+      before.current = nowhere ? null : (at as HTMLElement);
+      element(page)?.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    }
+    if (shown || !(nowhere || element(page)?.contains(at) === true)) return undefined;
+    const opener = before.current;
+    before.current = null;
+    if (opener?.isConnected === true) return opener.focus({ preventScroll: true });
+    // What opened it has gone. The list may have a better place of its own (`useKeepsFocus`), and is given the time.
+    const timer = setTimeout(() => {
+      const now = document.activeElement;
+      if (now === null || now === document.body || element(page)?.contains(now) === true) element(under)?.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [shown]);
+
+  // What a page draws in place of what it had, once it has loaded or gone a step on, takes the pressed button with it.
+  useEffect(() => {
+    const node = shown ? element(page) : null;
+    if (node === null) return undefined;
+    let held: Element | null = node.contains(document.activeElement) ? document.activeElement : null;
+    const hold = (event: FocusEvent) => void (held = event.target as Element);
+    const watch = new MutationObserver(() => {
+      const at = document.activeElement;
+      if (held === null || held.isConnected || (at !== null && at !== document.body)) return;
+      held = null;
+      node.querySelector<HTMLElement>(PRESSABLE)?.focus({ preventScroll: true });
+    });
+    node.addEventListener("focusin", hold);
+    watch.observe(node, { childList: true, subtree: true });
+    return () => {
+      node.removeEventListener("focusin", hold);
+      watch.disconnect();
+    };
+  }, [shown]);
+
   const was = useRef(shown);
   useLayoutEffect(() => {
     if (was.current === shown) return;
@@ -89,7 +135,7 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   const drawn = over ?? (gone ? null : kept.current);
   return (
     <View ref={root} style={styles.root}>
-      <View style={styles.fill} {...(shown ? INERT : null)}>
+      <View ref={under} style={styles.fill} {...(shown ? INERT : null)}>
         {children}
       </View>
       {drawn === null ? null : (
@@ -104,6 +150,7 @@ export function PushedPage({ over, onBack, children }: PushedPageProps) {
   );
 }
 
+const PRESSABLE = "[role=button], button, a[href]";
 const CLIP = { overflow: "clip" } as unknown as ViewStyle;
 
 const makeStyles = (colors: Colors) =>

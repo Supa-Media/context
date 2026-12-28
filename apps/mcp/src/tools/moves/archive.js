@@ -41,6 +41,7 @@ import { remapIcons } from "../../../../../packages/shared/src/folderIcons.cjs";
 import { rewriteReferencesAfterMove } from "./references.js";
 import { destinationRefusal } from "./destination.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { rowVersionOf, startKeyedNoteMove } from "./queuedFolder.js";
 import { phase } from "../../mcp/phase.js";
 import { objectServesMoves, startObjectMove } from "./objectMove.js";
@@ -77,6 +78,8 @@ async function archiveInObject(store, scope, rules, overrides, path, expectedEta
 export async function toolArchiveNote(store, scope, rules, overrides, pathArg, expectedEtag) {
   const path = normalizePath(pathArg);
   if (!path) return toolError("invalid path");
+  const capRefusal = botsTotalRefusal(store, [path]);
+  if (capRefusal) return toolError(capRefusal);
   // Both questions asked, then decided — `toolReadNote` argues it in full. It
   // stays ahead of the archive-root resolution below on purpose: a note this
   // caller may not see is "not found", never the sentence about whether this

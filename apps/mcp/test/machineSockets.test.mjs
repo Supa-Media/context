@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { foldersOf } from "../src/workspaceStore/machines.js";
-import { CLOSE_PROTOCOL, CLOSE_REAUTH, MACHINE_SOCKET_MAX_MS } from "../src/workspaceStore/machineSockets.js";
+import { CLOSE_PROTOCOL, CLOSE_REAUTH, HELLO_RUNS, MACHINE_SOCKET_MAX_MS } from "../src/workspaceStore/machineSockets.js";
 import { FACTS, keyPair, machineWorld, protocol } from "./machineWorld.mjs";
 
 const parsedServer = (frame) => protocol.parseServerFrame(JSON.stringify(frame));
@@ -203,6 +203,26 @@ test("a run asks no more than the machine's longest job, and a plan-limit signal
   assert.equal(held.until, world.clock.at + 7200000);
 });
 
+test("a server keeps taking work when one plan runs out: its runner is told not to pause, and a pause it names is not kept", async () => {
+  const world = machineWorld();
+  const machine = await world.add();
+  const paused = { type: "status", ready: true, busy: 0, freeMemoryMb: 90_000, pausedUntil: world.clock.at + 72 * 3600000 };
+  const socket = await world.connect(machine, { hello: { facts: { ...FACTS, memoryMb: 128_000, sizedRuns: true, environments: true, keepsMb: 2048 } } });
+  assert.equal(world.machines.get(machine.id).limits.pauseNearPlanLimit, true, "its owner's setting is left as it is");
+  assert.equal(socket.last().rules.limits.pauseNearPlanLimit, false);
+  await world.frame(socket, paused);
+  const one = await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_one" }));
+  assert.equal(one.ok, true, one.code);
+  await world.frame(socket, { type: "usage", runId: one.runId, wallMs: 1000, planLimited: true, planResetsAt: paused.pausedUntil });
+  assert.equal((await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_two" }))).ok, true);
+  // Somebody's own computer, whose own login it is, still pauses.
+  const laptop = await world.add("mch_laptop");
+  const own = await world.connect(laptop);
+  assert.equal(own.last().rules.limits.pauseNearPlanLimit, true);
+  await world.frame(own, paused);
+  assert.equal((await world.call("ws.machine.assign", world.assignment(laptop.id, { jobId: "job_own" }))).code, "plan_limit");
+});
+
 test("after a dropped connection the job resumes the same session; a run the runner lost ends as lost", async () => {
   const world = machineWorld();
   const machine = await world.add();
@@ -282,4 +302,35 @@ test("the runner's reported OS replaces a wrong one on the machine row", async (
   const machine = await world.add("mch_mac", { os: "linux" });
   await world.connect(machine, { hello: { facts: { ...FACTS, os: "macos" } } });
   assert.equal(world.machines.get(machine.id).os, "macos");
+});
+
+test("a run left out of a full list is asked after, not called lost: its result still counts, and `unknown` ends it", async () => {
+  const world = machineWorld();
+  const machine = await world.add();
+  const checks = { ...FACTS, runChecks: true };
+  const server = await world.connect(machine, { hello: { facts: checks } });
+  const done = await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_done" }));
+  const gone = await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_gone" }));
+  const row = async ({ runId }) => (await world.call("ws.machine.run", { runId })).run;
+  server.readyState = 3;
+  await world.sockets.closed(server);
+  // Finished runs of the hours before, kept there since the last welcome.
+  const old = Array.from({ length: HELLO_RUNS }, (_, n) => ({ runId: `run_${String(n).padStart(24, "0")}`, alive: false }));
+  const back = await world.connect(machine, { runs: old, hello: { facts: checks } });
+  const welcome = back.sent.find((frame) => frame.type === "welcome");
+  assert.deepEqual([...welcome.keepRuns].sort(), [done.runId, gone.runId].sort(), "or the runner would clear the result away");
+  const asked = back.sent.filter((frame) => frame.type === "checkRun");
+  assert.deepEqual(asked.map(({ runId }) => runId).sort(), [done.runId, gone.runId].sort());
+  assert.notEqual((await row(done)).state, "ended");
+  await world.frame(back, { type: "result", runId: done.runId, outcome: "finished", answer: "Done.", wallMs: 1000 });
+  assert.deepEqual([(await row(done)).result.outcome, (await row(done)).result.answer], ["finished", "Done."]);
+  await world.frame(back, { type: "runState", runId: gone.runId, askId: asked.find(({ runId }) => runId === gone.runId).askId, state: "unknown" });
+  assert.deepEqual([(await row(gone)).state, (await row(gone)).result.outcome], ["ended", "lost"]);
+  // A runner that can't be asked has its list taken as it is.
+  const plain = await world.connect(machine);
+  const third = await world.call("ws.machine.assign", world.assignment(machine.id, { jobId: "job_third" }));
+  plain.readyState = 3;
+  await world.sockets.closed(plain);
+  await world.connect(machine, { runs: old, hello: { facts: FACTS } });
+  assert.equal((await row(third)).result.outcome, "lost");
 });

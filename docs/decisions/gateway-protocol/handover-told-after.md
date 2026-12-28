@@ -1,7 +1,7 @@
 # Gateway protocol: a handover notice is told only once an answer shows it
 
-**Decided 2026-12-25** (SUPA-380), behind the flag `mcp.handover-told-after`,
-on for everyone. A bot whose ask was handed to another bot is told once. The
+**Decided 2026-12-25** (SUPA-380). Launched for everyone on 2026-12-26 and its
+flag removed (SUPA-483), so the way back is a revert. A bot whose ask was handed to another bot is told once. The
 workspace object marked that notice told as it read it, so it was lost when the
 full orient failed, when a blocker or settle call used it up unseen, or when no
 check-in answer arrived.
@@ -20,5 +20,5 @@ A check-in reads notices and leaves them untold. The gateway calls
   the notice shows again.
 - **Not covered:** an answer lost between the gateway and the bot's app.
 
-With the flag off, a notice is told as it is read, as before. Tests:
+Tests:
 `apps/mcp/test/handoverToldAfter.test.mjs`.

@@ -1,0 +1,76 @@
+/**
+ * One row per dispatch, scoped by the workspace object. A stopped Worker leaves
+ * a pending row. Pending and ambiguous rows block another dispatch for this card
+ * until reconciled, even on a fresh run. Different bots share a posted-only
+ * workspace cap (bots-daily-total.md). Settlement counts on its Eastern day.
+ */
+import { openStore } from "./botStores.js";
+import { addToTotal, totalToday } from "./botsTotal.js";
+import { userOfHandle } from "./commentReach.js";
+import { standing } from "./loginRuns.js";
+import { addUse, isUse } from "./projectUse.js";
+import { botDayLimit } from "./texLimits.js";
+
+const TABLE = `CREATE TABLE IF NOT EXISTS ws_flash_charges (
+  run TEXT NOT NULL, nonce TEXT NOT NULL, bot TEXT NOT NULL, owner TEXT NOT NULL,
+  version TEXT NOT NULL, attribution TEXT NOT NULL, started INTEGER NOT NULL,
+  status TEXT NOT NULL, micro_usd INTEGER, finished INTEGER,
+  PRIMARY KEY (run, nonce)
+) WITHOUT ROWID`;
+const OPEN = "status IN ('pending','ambiguous')";
+const refused = { served: false };
+
+function start(store, fields, judge, now, botSpentToday) {
+  const { sql, machines } = store;
+  const { runId, nonce, cardId, ownerId, version, grantHash, bot, handles } = fields;
+  if (store.marks?.behind()) return refused;
+  const machineId = machines.run(runId)?.machineId;
+  const run = machineId && standing(machines, { machineId, runId });
+  if (!run?.flash || run.cardId !== cardId || run.ownerId !== ownerId || run.version !== version || run.grantHash !== grantHash || run.bot !== bot) return refused;
+  const handle = "@" + run.owner;
+  if (handles?.length !== 1 || handles[0] !== handle || !machines.logins.isMember(ownerId) || userOfHandle(store, store.commentPings, handle) !== ownerId) return refused;
+  const held = openStore(store, fields, judge);
+  if (!held || held.bot !== cardId || held.props.billing !== run.flash || !run.cardEtag || store.objects.head(`notes/${cardId}.md`)?.etag !== run.cardEtag) return refused;
+
+  const blocked = { served: true, bot: cardId, accepted: false };
+  const [heldCharge] = sql.exec(`SELECT run, status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray();
+  if (heldCharge) return { ...blocked, conflict: heldCharge.run, status: heldCharge.status };
+  const limit = botDayLimit(sql, cardId, held.props, now);
+  if (botSpentToday(sql, cardId, now).usd >= limit.usd || totalToday(store, now)?.leftUsd <= 0) return blocked;
+  sql.exec("INSERT INTO ws_flash_charges (run, nonce, bot, owner, version, attribution, started, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+    runId, nonce, cardId, ownerId, version, JSON.stringify(run.use), now);
+  return { served: true, bot: cardId, accepted: true };
+}
+
+/** No live run, card lookup or approval is needed to finish a charge already incurred. */
+export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend, isMicroUsd }) {
+  const { sql } = store;
+  const { act, runId, nonce, cardId, ownerId, version, microUsd, tokens } = fields;
+  if (fields.own !== true || !/^[\w-]{1,64}$/.test(runId ?? "") || !/^[\w-]{22}$/.test(nonce ?? "")) return refused;
+  return store.transact(() => {
+    sql.exec(TABLE);
+    sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot) WHERE ${OPEN}`);
+    const [row] = sql.exec("SELECT * FROM ws_flash_charges WHERE run = ? AND nonce = ?", runId, nonce).toArray();
+    if (!row) return act === "begin" ? start(store, fields, judge, now, botSpentToday) : refused;
+    if (row.bot !== cardId || row.owner !== ownerId || row.version !== version) return refused;
+    const reply = { served: true, bot: row.bot };
+    if (act === "begin") return { ...reply, accepted: false, conflict: runId, status: row.status };
+    if (row.status === "settled") return { ...reply, status: row.status, microUsd: row.micro_usd };
+    if (row.status === "cancelled") return { ...reply, status: row.status };
+    if (act === "settle") {
+      const { fresh, cacheWrite, cacheRead, output } = tokens ?? {};
+      const use = { ...JSON.parse(row.attribution), fresh, cacheWrite, cacheRead, output };
+      if (!isUse(use) || !isMicroUsd(microUsd) || microUsd <= 0) return refused;
+      // The total was seeded during admission. Both counts and the receipt commit together.
+      addToTotal(sql, microUsd, now);
+      addSpend(sql, row.bot, microUsd, now);
+      addUse(sql, use, microUsd, now, row.bot);
+      sql.exec("UPDATE ws_flash_charges SET status = 'settled', micro_usd = ?, finished = ? WHERE run = ? AND nonce = ?", microUsd, now, runId, nonce);
+      return { ...reply, status: "settled", microUsd };
+    }
+    if (act !== "ambiguous" && !(act === "cancel" && row.status === "pending")) return refused;
+    const status = act === "cancel" ? "cancelled" : "ambiguous";
+    if (row.status !== status) sql.exec("UPDATE ws_flash_charges SET status = ?, finished = ? WHERE run = ? AND nonce = ?", status, now, runId, nonce);
+    return { ...reply, status };
+  });
+}

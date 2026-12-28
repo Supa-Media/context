@@ -18,9 +18,12 @@ export const savepoints = (sql) => (work) => {
 
 export function durableSqlite() {
   const db = new DatabaseSync(":memory:");
+  // Each query is prepared once: most of a long test's time was preparing the same few hundred again.
+  const prepared = new Map();
   const sql = {
     exec(query, ...binds) {
-      const statement = db.prepare(query);
+      if (!prepared.has(query)) prepared.set(query, db.prepare(query));
+      const statement = prepared.get(query);
       if (/^\s*(SELECT|EXPLAIN|PRAGMA)\b/i.test(query)) {
         const all = statement.all(...binds);
         return { toArray: () => all };

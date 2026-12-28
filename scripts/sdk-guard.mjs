@@ -1,0 +1,202 @@
+/** Compare real gateway inventories with SDK definitions, never with a hand-entered SDK count. */
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import ts from "typescript";
+import { APP_ROUTES } from "../apps/mcp/src/http/appRoutes.js";
+import { MACHINE_APP_PATHS } from "../apps/mcp/src/machines/appRoutes.js";
+import { FILE_OP_PATHS } from "../apps/mcp/src/live/fileOpsRoute.js";
+import { TEX_PAGE_PATHS } from "../apps/mcp/src/http/texPage/serve.js";
+import { TEX_COMPUTER_PATHS } from "../apps/mcp/src/http/texComputer.js";
+import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
+import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
+import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
+import * as sdk from "../packages/sdk/index.js";
+const { propertyEdit } = sdk;
+
+const baseline = "scripts/sdk-legacy.json";
+export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
+const consoleRoot = "apps/mobile/features/console/";
+export const sdkBindings = [
+  { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
+];
+// This existing human-only step predates the SDK. New handoffs need both
+// a client binding here and the documented workaround in the capability list.
+const existingHandoff = "route:/machines/app/answer";
+const tools = baseToolDefinitions();
+const routes = [...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
+const human = new Map();
+for (const capability of capabilities.CAPABILITIES) {
+  for (const item of capability.cant) {
+    for (const path of item.appRoutes ?? []) {
+      if (!item.workaround?.text?.trim() || !item.what?.trim()) throw Error("missing handoff for " + path);
+      human.set("route:" + path, item.workaround.text);
+    }
+  }
+}
+
+export function inventory(definitions = tools) {
+  const ids = routes.map(path => "route:" + path);
+  for (const [family, actions] of Object.entries(ACTIONS)) {
+    for (const action of Object.keys(actions)) ids.push(family + "." + action);
+  }
+  // A transport may carry both legacy and SDK operations. Keep it as its own entry.
+  for (const { name, inputSchema } of definitions) {
+    const id = "tool:" + name;
+    ids.push(id);
+    function visit(prefix, schema) {
+      if (schema.items) {
+        const items = Array.isArray(schema.items) ? schema.items : [schema.items];
+        for (const item of items) visit(prefix + "[]", item);
+      }
+      for (const [key, child] of Object.entries(schema.properties ?? {})) {
+        const name = prefix + "." + key;
+        if (prefix === "tool:write_note") ids.push(name);
+        if (key === "action" || key === "op") {
+          for (const value of child.enum ?? []) ids.push(prefix + "." + value);
+        }
+        visit(name, child);
+      }
+    }
+    visit(id, inputSchema);
+  }
+  return ids.sort();
+}
+
+function unique(values, kind) {
+  const seen = new Set();
+  for (const value of values) {
+    if (seen.has(value)) throw Error("duplicate " + kind + ": " + value);
+    seen.add(value);
+  }
+  return seen;
+}
+
+export function inspectSdk({ entries = inventory(), previous = legacy, bindings = sdkBindings } = {}) {
+  const current = unique(entries, "entry");
+  const old = unique(legacy, "legacy entry");
+  const ids = unique(bindings.map(b => b.id), "SDK id");
+  const claimed = new Set();
+  const known = new Set(previous);
+  for (const id of old) {
+    if (!known.has(id)) throw Error("legacy baseline grew: " + id);
+    if (!current.has(id)) throw Error("remove retired legacy entry: " + id);
+  }
+  const paired = new Set();
+  for (const binding of bindings) {
+    const { agent, path, action, field, id } = binding;
+    if (binding.handoff) {
+      const route = "route:" + path;
+      if (agent || !current.has(route) || !human.has(route) || typeof binding.call !== "function") {
+        throw Error("missing human handoff for " + id);
+      }
+      paired.add(route);
+      continue;
+    }
+    if (!id || !agent || typeof binding.mcp !== "function") throw Error("missing MCP binding for " + id);
+    const family = agent.family + "." + agent.name;
+    const tool = "tool:" + agent.tool;
+    const operation = tool + "." + (action ?? field);
+    if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
+      throw Error("missing MCP mapping for " + id);
+    }
+    if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
+      throw Error("missing implementation for " + id);
+    }
+    if (claimed.has(operation)) throw Error("duplicate binding: " + operation);
+    claimed.add(operation);
+    for (const key of [family, tool, operation, ...(path ? ["route:" + path] : [])]) {
+      if (!current.has(key)) throw Error("missing " + key + " for " + id);
+      paired.add(key);
+    }
+    if (old.has(operation)) throw Error("remove migrated legacy entry: " + operation);
+  }
+  for (const id of current) {
+    if (!old.has(id) && !paired.has(id) && !(id === existingHandoff && human.has(id))) throw Error("unregistered SDK entry: " + id);
+  }
+  for (const operation of bindings) {
+    const { id, client } = operation;
+    const [file, symbol, method] = client ?? [];
+    const exported = sdk[symbol];
+    if (!file || exported?.id !== id || exported.mcp !== operation.mcp ||
+        !["apply", "request", "call"].includes(method) || typeof exported[method] !== "function" || !callsSdk(file, readFileSync(file, "utf8"), symbol, method)) throw Error("missing SDK client for " + id);
+  }
+  return { sdk: [...ids], human: [...human].map(([key, why]) => key + " — " + why), legacy: [...old].sort() };
+}
+
+// Require an actual invocation of the named import at the registered site.
+// A parity test still has to show that the result reaches the right handler.
+export function callsSdk(path, source, symbol, method) {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
+  const imported = file.statements.some(n => ts.isImportDeclaration(n) && n.moduleSpecifier.text === "@context/sdk" &&
+    !n.importClause?.isTypeOnly && n.importClause?.namedBindings?.elements?.some(spec =>
+      !spec.isTypeOnly && !spec.propertyName && spec.name.text === symbol));
+  const visit = n => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) &&
+    ts.isIdentifier(n.expression.expression) && n.expression.expression.text === symbol && n.expression.name.text === method
+    || ts.forEachChild(n, visit);
+  return Boolean(imported && visit(file));
+}
+
+// Inspect real syntax, including an extra call in an existing module. This catches
+// direct client I/O. Local view state and arbitrary custom wrappers need review.
+export function directCalls(path, source) {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
+  const calls = [];
+  const nameOf = n => ts.isIdentifier(n) ? n.text : ts.isPropertyAccessExpression(n) ? n.name.text : "";
+  const visit = node => {
+    if (ts.isCallExpression(node)) {
+      const name = nameOf(node.expression);
+      const first = node.arguments[0];
+      if (["fetch", "postDataSync", "useQuery", "useMutation", "useAction"].includes(name) ||
+          (["query", "action", "mutation"].includes(name) && first?.getText(file).startsWith("api."))) {
+        calls.push(name + "(" + (first?.getText(file).replace(/\s+/g, "") ?? "") + ")");
+      }
+      if (first && ts.isObjectLiteralExpression(first) && ["send", "ask", "run", "request", "stringify"].includes(name)) {
+        for (const prop of first.properties) {
+          if (ts.isPropertyAssignment(prop) && ["action", "ask"].includes(prop.name.text) &&
+              ts.isStringLiteralLike(prop.initializer)) calls.push(name + ":" + prop.initializer.text);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return calls;
+}
+
+export function additions(before, after) {
+  const left = [...before];
+  return after.filter(call => {
+    const i = left.indexOf(call);
+    if (i < 0) return true;
+    left.splice(i, 1);
+    return false;
+  });
+}
+
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+function checkClients(base) {
+  const paths = ["apps/mobile/features", "apps/mobile/app", "apps/desktop/src", "packages"];
+  const changed = git("diff", "--no-renames", "--name-only", "--diff-filter=AM", "-z", base, "--", ...paths);
+  const existing = new Set(git("ls-tree", "-r", "-z", "--name-only", base, "--", ...paths).split("\0"));
+  for (const path of changed.split("\0")) {
+    if (!/\.[cm]?[jt]sx?$/.test(path) || /\/(?:__tests__|e2e|test|fixtures)\/|\.(test|spec)\./.test(path)) continue;
+    if (path.startsWith("packages/") && !path.startsWith("packages/app-")) continue;
+    const before = existing.has(path) ? git("show", base + ":" + path) : "";
+    const added = additions(directCalls(path, before), directCalls(path, readFileSync(path, "utf8")));
+    if (added.length) throw Error(path + ": new direct call (" + added[0].split("(")[0] + "). Use a registered SDK action and host transport.");
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const base = process.env.BASE_SHA;
+  const previous = base && git("ls-tree", "--name-only", base, "--", baseline).trim()
+    ? JSON.parse(git("show", base + ":" + baseline)) : legacy;
+  const report = inspectSdk({ previous });
+  if (base) checkClients(base);
+  if (process.argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
+  else for (const [name, rows] of Object.entries(report)) {
+    console.log(name + " (" + rows.length + ")");
+    if (name !== "legacy" || process.argv.includes("--all")) for (const row of rows) console.log("  " + row);
+  }
+}

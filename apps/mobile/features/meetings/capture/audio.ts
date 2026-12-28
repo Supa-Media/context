@@ -223,7 +223,7 @@ export { CAPTURE_MESSAGES } from "./phoneAudio/messages";
  * honest fallback.
  *
  * **The Live Activity** is ActivityKit, a Swift widget extension and a new
- * native target. `RecordingBar` is the in-app equivalent and is what ships.
+ * native target. `RecordingPill` is the in-app equivalent and is what ships.
  */
 
 // Once, at module evaluation, before any recorder exists — see `sweepLeftovers`.

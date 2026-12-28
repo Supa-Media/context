@@ -9,6 +9,7 @@
 //   state           working | waiting (on a person) | review (ended with a pull request it opened) | done | failed
 //   model, startedAt, lastProgressAt, endedAt (null while it runs), pr ("owner/repo#12" or null)
 //   steps           its checklist, [{ text, state: todo | doing | done }] (`threadSteps.mjs`)
+//   waits           ended only: what it waits on now, { kind, which } (`waits.mjs`)
 //   reason          failed only: helperOutcome's fixed word
 //
 // An ended thread stays in the file until the run ends. `lastProgressAt` moves on any output or tool call, and while
@@ -40,6 +41,21 @@ export function threadName(tasks) {
 }
 
 const cleanNote = (note) => typeof note === "string" && NOTE.test(note) && !note.includes("..");
+
+const PROJECT = /(?:^|[\s(`"'[])(?:archive\/)?projects\/(?:backlog\/)?(?!backlog\/)([a-z0-9][a-z0-9-]{0,79})\//g;
+const projectsIn = (text) => [...String(text ?? "").matchAll(PROJECT)].map(([, folder]) => folder);
+
+/**
+ * The header a helper's requests to its model carry, so what it uses is counted on its projects (`answerCount.js`): the
+ * folders of the rows it was given, else those its name, description or brief says.
+ */
+export function workHeader(group, tasks) {
+  const rows = (Array.isArray(tasks) ? tasks : []).filter(Boolean);
+  const given = rows.flatMap((each) => projectsIn(each.note));
+  const [first] = rows;
+  const folders = given.length ? given : projectsIn([first?.name, first?.description, first?.brief].join("\n"));
+  return ["x-context-work: t-" + group, ...[...new Set(folders)].slice(0, 5)].join(" ");
+}
 
 /** The pull request a command opened, "owner/repo#12", from the command and what it printed; null for any other command. */
 export function openedPull(command, output) {
@@ -75,15 +91,17 @@ export function threadBoard(dir, now = Date.now) {
         id: "t-" + group, name: threadName(tasks), task: tasks.find((task) => cleanNote(task?.note))?.note ?? null,
         state: "working", model: model ?? null, startedAt: at, lastProgressAt: at, endedAt: null, pr: null, steps: [],
       };
+      let waits = null; // what it said it waits on, which counts once it has ended
       threads.push(row);
       flush();
       return {
         progress() { row.lastProgressAt = now(); },
         /** What the thread itself last said (`threadSteps.mjs`): its checklist, and whether it waits on a person. */
-        report({ steps, state }) {
+        report({ steps, state, wait }) {
           if (row.endedAt !== null) return;
           row.steps = steps;
           row.state = state;
+          waits = wait ?? null;
         },
         opened(pr) {
           if (!pr || row.pr === pr) return;
@@ -95,7 +113,10 @@ export function threadBoard(dir, now = Date.now) {
           if (result?.status !== "done") {
             row.state = "failed";
             row.reason = result?.reason ?? "error";
-          } else if (row.state !== "waiting") row.state = row.pr ? "review" : "done";
+          } else if (row.state !== "waiting") {
+            row.state = row.pr ? "review" : "done";
+            if (waits) row.waits = waits;
+          }
           flush();
           return row;
         },

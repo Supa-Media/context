@@ -111,6 +111,10 @@ already works changes:
   allow-listed details — never note content, never a transcript fragment.
 - **`list_meetings` and `read_meeting` are ordinary MCP tools** over ordinary
   notes, filtered by the same privacy engine as everything else.
+  `list_meetings` narrows by person, words and days with the rule the app's
+  Meetings table uses, `packages/meetings/src/filter.js`, so a person and their
+  AI app are never shown different meetings for the same words. How many to-dos
+  a meeting has left is read from its note (`meetingTasks`), never stored apart.
 
 ## The customer's bucket
 
@@ -124,7 +128,9 @@ Obsidian opens it, `rclone` copies it, and every AI client they have connected
 reads it through the endpoint they already added — with one limit worth knowing:
 `list_meetings` reads the default folder, so a meeting filed elsewhere is
 reached like any other note rather than through that tool, and the tool says so
-in its own description. Revoke our credential and the meetings are still there.
+in its own description. In the app a filed meeting is that note and nothing else:
+its facts line and folded transcript are drawn from the file, and Resume adds to
+it ([meeting-page](../decisions/meetings/meeting-page.md)). Revoke our credential and the meetings are still there.
 
 ## The control plane
 

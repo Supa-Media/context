@@ -21,6 +21,9 @@
  *   going based off pricing per token"): a model priced above `ULTRA_FROM_PER_M` per million input tokens. No class
  *   ever starts a helper on one, whatever the card says; only `model:`, the orchestrator, may run one.
  *
+ * `model_people:` (Seyi, 2026-12-27) is no class: it is the model a coordinator on a computer answers a person on, whatever
+ * the classes say (`peopleModelOf`). No size is ever sorted onto it, and `helper_models:` does not move it.
+ *
  * A model's class is read from its list price (`tierOf`), so a new model joins the right class by its price alone.
  *
  * Pure and dependency-free. Read by the gateway, which hands the classes to a run, and by the runner's helper pool.
@@ -64,8 +67,8 @@ const CLASS_DEFAULTS = Object.freeze({
  */
 const CODEX_DEFAULTS = Object.freeze({ small: "gpt-6-luna", medium: "gpt-6-luna", large: "gpt-6-luna" });
 
-/** A model id as a card line may name one: no spaces, quotes or shell characters. */
-const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+/** A model id as a card line may name one, a slash included (`z-ai/glm-5.4`): no spaces, quotes or shell characters. */
+const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 const CODEX_ID = /^gpt-[a-z0-9][a-z0-9.-]{0,59}$/;
 
 /**
@@ -154,6 +157,12 @@ function modelClassesOf(props, { harness, model, provider, modelOf }) {
   return clamped;
 }
 
+/** The card's `model_people:`, or null for a card that names none, or one this harness can't run. */
+function peopleModelOf(props, { harness, provider, modelOf }) {
+  const named = typeof props?.model_people === "string" ? props.model_people.trim() : "";
+  return runnable(named, { harness, provider, modelOf }) ? named : null;
+}
+
 /** A class name as an orchestrator writes it, or null. */
 function modelClassOf(value) {
   const word = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -175,5 +184,5 @@ function parseModelClasses(text) {
 
 module.exports = {
   MODEL_CLASSES, CLASS_DEFAULTS, ULTRA_FROM_PER_M, tierOf, helperModelsRange,
-  modelClassesOf, modelClassOf, parseModelClasses,
+  modelClassesOf, peopleModelOf, modelClassOf, parseModelClasses,
 };

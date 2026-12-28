@@ -25,5 +25,7 @@ export const LARGEST = 1.15;
 /** The air round the chart, and what the key and the zoom buttons take at the foot. */
 export const EDGE = 24;
 export const TOOLS = 60;
+/** The same on a phone, where what the drawings mean stands over the key. */
+export const PHONE_TOOLS = 80;
 /** What the side panel takes off the chart when it opens. */
 export const PANEL = layout.asideWidth;

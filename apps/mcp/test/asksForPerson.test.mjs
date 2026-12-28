@@ -16,6 +16,8 @@
 // 13. The direct-parent check in `texSitsFor` loosened to any depth → "a position further down" fails.
 // 14. `reader.me` dropped from `assistantsOf` → "never signed a comment" fails.
 // 10. `a.left - b.left` dropped from `ordered` in `mailRows/asks.js` → "what was left for them first" fails.
+// 15. `walk` left out of the pages in `asksOf` → "looks the open asks up once" fails.
+// 16. `openAsks` in `readAsks` kept after its `now` changed → the same case fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import mail from "../../../packages/shared/src/mail.cjs";
@@ -23,7 +25,7 @@ import { seedChart, seedSeats } from "./orgSeats.mjs";
 import { at, line, note, workspace } from "./mailRowsFixture.mjs";
 import { botCheckAnswer } from "../src/orient/botCheck.js";
 import { objectFirstBots } from "../src/store/objectBots.js";
-import { asksForPeople, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPerson.js";
+import { asksForPeople, asksOf, MAX_FOR_PERSON } from "../src/workspaceStore/asks/forPerson.js";
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { commentPings } from "../src/workspaceStore/commentPings.js";
@@ -219,6 +221,32 @@ test("a held check is not ended by them, and a long list says how many more", as
   let waits = 0;
   await w.check({ wait: async () => void (waits += 1, (w.space.clock.now += 60_000)) }, { wait: 60 });
   assert.ok(waits > 0, "it waited for something of its own");
+});
+
+// SUPA-476: each of up to eight pages walked every open ask again, most of what a check-in read.
+test("a list of several pages looks the open asks up once, and is the same list", async () => {
+  const w = await office({ asks: Array.from({ length: 130 }, (_, n) => [n % 59, `Ask ${n}`]) });
+  const now = w.space.clock.now;
+  const fields = { ask: "asks", userId: "acct-ada", handles: ["@ada"] };
+  const paged = [];
+  for (let next; next !== null; ) {
+    const answer = serveMailRowAsk(w.store, { ...fields, ...(next ? { next } : {}) }, SEES, { now });
+    paged.push(...answer.you);
+    next = answer.next;
+  }
+  assert.equal(paged.length, 130);
+  let walks = 0;
+  const { exec } = w.space.sql;
+  w.space.sql.exec = (query, ...binds) => ((walks += query.includes("INDEXED BY ws_obligations_asks WHERE") ? 1 : 0), exec(query, ...binds));
+  const listed = asksOf(w.store, "helper", { account: "acct-ada", handle: "@ada" }, SEES, now);
+  assert.deepEqual(listed.map((each) => each.ask), paged.map((each) => each.ask));
+  assert.equal(walks, 1);
+  // Kept for one list at one moment only: another moment, or the next list, looks again.
+  const walk = {};
+  serveMailRowAsk(w.store, fields, SEES, { now, walk });
+  serveMailRowAsk(w.store, fields, SEES, { now: now + 1, walk });
+  asksOf(w.store, "helper", { account: "acct-ada", handle: "@ada" }, SEES, now);
+  assert.equal(walks, 4);
 });
 
 test("in a managed run's work list each is the person's, with how to end it, and its version holds between checks", async () => {

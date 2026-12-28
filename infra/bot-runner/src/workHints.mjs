@@ -17,6 +17,7 @@ const threadHints = new Map([
   ["Thread name", "Give the thread a short name and a brief that says what to do."],
   ["No thread", "There is no such running thread. Use check_work for their ids."],
   ["Can't nudge", "Threads on this harness can't be messaged while they work. Stop it and start it again with the new brief."],
+  ["Thread full", "That thread has as many rows as one takes. Start another thread for these."],
   ["Can't stop", "Threads on this harness can't be stopped from here."],
 ]);
 const coordinatorHint = (message) => threadHints.get(message) ?? "Context didn't answer. Try once more, or leave it for your next wake.";
@@ -53,23 +54,24 @@ const hints = new Map([
   ["Late large", "Too late in this run for a large group: the 2-hour stop would cut it off. Leave it for the next run; small and medium work can still start."],
   ["Lock files", "heavy-lock: cannot open the lock files; the dispatch did not run. Keep working on what you hold and try again in a minute."],
   ["Limit", "Use work overview, or work list --limit N with a limit from 1 to 50."],
-  ["Unknown command", "Use work overview, budget, list, dispatch, thread, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
+  ["Unknown command", "Use work overview, budget, list, dispatch, thread, add, nudge, stop, helpers, claim, claimed, verified, blocked, retry, wait or refresh."],
 ]);
 
 export function correctiveHint(error) {
   // A refusal that carries its own words (SUPA-317's "Light helpers full (10 of 10 ...)", SUPA-473's "Hand it over: ...").
-  if (["Light full", "Hand it over", "Blocker refused"].includes(error?.message) && typeof error.hint === "string") return error.hint;
+  if (["Light full", "Hand it over", "Keep it", "Blocker refused"].includes(error?.message) && typeof error.hint === "string") return error.hint;
   if (process.env.COORDINATOR === "1") return coordinatorHint(error?.message);
   return hints.get(error?.message) ?? "Inbox unavailable. Retry work refresh --overview before deciding the inbox is empty. Keep existing claims.";
 }
 
 /**
- * Throws the gateway's refusal to block a held project on another bot (`apps/mcp/src/workspaceStore/projectHandoff.js`,
- * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told who to pass the project to. Any
+ * Throws the gateway's refusal to block a held project on another bot or a person (`apps/mcp/src/workspaceStore/projectHandoff.js`,
+ * SUPA-473). It is thrown before the block is saved, so the claim stands and the bot is told what to do instead. Any
  * other error is given back.
  */
 export function handedOver(error) {
-  if (String(error?.detail ?? "").startsWith("Hand it over:")) throw Object.assign(Error("Hand it over"), { hint: error.detail });
+  const said = ["Hand it over", "Keep it"].find((words) => String(error?.detail ?? "").startsWith(`${words}:`));
+  if (said) throw Object.assign(Error(said), { hint: error.detail });
   return error;
 }
 

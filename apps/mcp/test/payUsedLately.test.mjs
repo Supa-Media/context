@@ -34,7 +34,7 @@ const MINUTE = 60 * 1000;
 const SHOP = "shop.example";
 
 const own = (userId = "user_a") => ({ workspaceId: "ws_1", workspaceKind: "personal", actorUserId: userId, actorClientId: "context_texts", scope: "private", scopes: [], grantedGroups: [] });
-const inGroup = (userId = "user_a", chat = CHAT) => ({ ...own(userId), workspaceKind: "shared", actorClientId: "context_texts_group", flags: ["tex.group-chat-cards"], texChatId: chat, texTaggerId: userId });
+const inGroup = (userId = "user_a", chat = CHAT) => ({ ...own(userId), workspaceKind: "shared", actorClientId: "context_texts_group", texChatId: chat, texTaggerId: userId });
 const KINDS = { "one-to-one": own(), group: inGroup() };
 
 async function saveCard(store, name = "Visa") {

@@ -30,7 +30,7 @@
  * And a bar lifted by the keyboard's full height lands *inside* whatever the
  * keyboard was covering, so a caller whose content did not shrink has put an
  * opaque control in the middle of its own text. `useKeyboardHeight` below is
- * the second half; `NoteAccessory` and `LiveMeetingScreen` are the two callers
+ * the second half; `NoteAccessory` and `MeetingPage` are the two callers
  * and both now pay both.
  */
 

@@ -159,19 +159,19 @@ test("preview run inspection treats missing and skipped deploy jobs as non-deplo
   const sha = (letter) => letter.repeat(40);
   const requests = [];
   const runs = [
-    { id: 7, conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
-    { id: 6, conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
-    { id: 5, conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
-    { id: 4, conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
+    { id: 7, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("a")}` },
+    { id: 6, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("b")}` },
+    { id: 5, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("c")}` },
+    { id: 4, status: "completed", conclusion: "failure", display_title: `Preview: feature/x ${sha("d")}` },
   ];
   const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url, options) => {
     requests.push([String(url), options.headers.Authorization]);
     const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
     const jobs = id === 7
-      ? [{ name: "deploy", status: "completed", conclusion: "skipped" }]
+      ? [{ name: "Deploy preview 2186", status: "completed", conclusion: "skipped" }]
       : id === 6
         ? []
-        : [{ name: "deploy", status: "completed", conclusion: "success" }];
+        : [{ name: "Find the pull request and choose what to deploy", status: "completed", conclusion: "success" }, { name: "Deploy preview 2186", status: "completed", conclusion: "success" }];
     return { ok: true, json: async () => ({ jobs }) };
   });
   assert.deepEqual(inspected.map((run) => run.deploy_job), [
@@ -179,10 +179,35 @@ test("preview run inspection treats missing and skipped deploy jobs as non-deplo
   ]);
   assert.equal(requests.length, 3, "failed workflow runs need no job lookup");
   assert.ok(requests.every(([url, authorization]) => url.includes("/owner/repo/actions/runs/") && authorization === "Bearer token"));
+  assert.deepEqual(baseCommits(inspected, 8, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
+  assert.match(workflow, /name: Deploy preview \$\{\{ needs\.resolve\.outputs\.pr \}\}/);
 });
 
 const production = buildGraph("production");
 const promote = (...files) => on(selectComponents(files, production, { target: "production" }).selected);
+
+test("preview job lookup errors warn without exposing errors and retain conservative bases", async () => {
+  const sha = (letter) => letter.repeat(40);
+  const runs = [12, 11, 10].map((id, index) => ({ id, status: "completed", conclusion: "success", display_title: `Preview: feature/x ${sha("abc"[index])}` }));
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    const inspected = await previewRunsWithDeployJobs(runs, "feature/x", "owner/repo", "token", async (url) => {
+      const id = Number(String(url).match(/runs\/(\d+)\/jobs/)[1]);
+      if (id === 12) return { ok: false, status: 403 };
+      if (id === 11) throw new Error("secret-token");
+      return { ok: true, json: async () => ({ jobs: [{ name: "Deploy preview 2186", status: "completed", conclusion: "success" }] }) };
+    });
+    assert.deepEqual(baseCommits(inspected, 13, { requireDeployJob: true }), [sha("a"), sha("b"), sha("c")]);
+    assert.match(warnings.join("\n"), /12.*HTTP 403.*unverified/);
+    assert.match(warnings.join("\n"), /11.*request or response failed.*unverified/);
+    assert.doesNotMatch(warnings.join("\n"), /secret-token/);
+  } finally {
+    console.warn = originalWarn;
+  }
+});
 
 test("production selects the same way, per reusable workflow", () => {
   assert.deepEqual(promote("docs/staging.md", ".github/workflows/ci.yml"), []);
@@ -324,4 +349,12 @@ test("a preview copies Tex's setup again when its pull request is labelled refre
   assert.match(workflow, /refresh_setup: \$\{\{ steps\.pr\.outputs\.refresh_setup \}\}/);
   const step = workflow.split("- name: Give the preview's pin Tex's setup")[1].split("\n")[1];
   assert.match(step, /env\.PREVIEW_SETUP_MISSING == '1' \|\| needs\.resolve\.outputs\.refresh_setup == 'true'/);
+});
+
+// The root also installs TypeScript 7 (`typescript-native`, for the quick check), and both packages name their command
+// `tsc`. The deploy ran the root's, got the wrong one and stopped every Convex deploy (2026-12-26, run 51999451319).
+test("the Convex deploy typechecks with apps/convex's own compiler, the one CI checks with", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-convex.yml", import.meta.url), "utf8");
+  const runs = workflow.split("\n").filter((line) => /^\s*(- )?run:.*\btsc\b/.test(line)).map((line) => line.trim());
+  assert.deepEqual(runs, ["run: pnpm --dir apps/convex exec tsc --project tsconfig.json"]);
 });

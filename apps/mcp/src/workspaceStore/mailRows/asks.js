@@ -16,12 +16,15 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import { leftAmong, looksFor } from "../asks/looks.js";
 import { propsOf } from "../commentReach.js";
 import { authorKey } from "../commentRecipients.js";
+import { askReader, awaits, owes } from "../commentOwed.js";
+import { isPerson } from "../commentPings.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
 import { docAskKey } from "../docAskLines.js";
 import { shortWords } from "../lifecycleAsks.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";
 import { TEX } from "../texInbox.js";
+import { FINISHED, finishOf } from "../projectFinished.js";
 import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE } from "./schema.js";
@@ -180,33 +183,55 @@ function countsOf(found) {
 
 export const countAsks = (ctx) => countsOf(apart(ctx, openAsks(ctx, ctx.now), ctx.now).found);
 
-/**
- * Who wrote the comment a doc ask was made from (`docAsks.js`), by the ask's key: a hash of that comment's thread,
- * writer and time, so it is found by making the hash again. Null for an ask made from a line of the page, whose writer
- * nothing keeps, and for a project assigned to a person (`assigneeRoutes.js`).
- */
-function commenterOf(ctx, row) {
-  const asked = roleThreadOf(row.thread);
-  if (asked === null && !row.thread.startsWith("c")) return null;
-  if (!ctx.comments.has(row.note_id)) {
+/** The comment threads of an ask's note, read once for a page of asks. */
+function threadsIn(ctx, noteId) {
+  if (!ctx.comments.has(noteId)) {
     let threads = [];
     try {
-      threads = parseComments(new TextDecoder().decode(ctx.store.objects.get(`notes/${row.note_id}.md`).body)).threads;
+      threads = parseComments(new TextDecoder().decode(ctx.store.objects.get(`notes/${noteId}.md`).body)).threads;
     } catch {
       // A note that can't be read names nobody.
     }
-    ctx.comments.set(row.note_id, threads.flatMap(({ id, events }) => events.filter((event) => event.kind === "comment").map(({ author, at }) => ({ author, at, thread: id, base: `${id}|${author}|${at}` }))));
+    ctx.comments.set(noteId, threads);
   }
-  const said = ctx.comments.get(row.note_id);
-  // A position's ask is one a thread, opened by the newest comment that asked it (`commentRoles.js`).
-  const author = (asked === null ? said.find(({ base }) => row.thread === docAskKey(row.owed_by, base, true)) : said.find((each) => each.thread === asked && Date.parse(each.at) === row.opened_at))?.author;
-  return author === undefined ? null : authorKey(author, (tag) => ctx.reader.botNamed(tag));
+  return ctx.comments.get(noteId);
+}
+
+/**
+ * The comment an ask was made from, `{ author, text }`: a position's or a person's is one a thread, opened by the newest
+ * comment that asked them; a doc ask's (`docAsks.js`) is found by making its key again, a hash of that comment's thread,
+ * writer and time. Null for an ask made from a line of the page, whose writer nothing keeps, and for a project assigned
+ * to a person (`assigneeRoutes.js`).
+ */
+function commentOf(ctx, row) {
+  const asked = roleThreadOf(row.thread);
+  if (asked === null && !row.thread.startsWith("c")) return null;
+  for (const { id, events } of threadsIn(ctx, row.note_id)) {
+    if (asked !== null && id !== asked) continue;
+    const said = events.filter((event) => event.kind === "comment");
+    // Comments are timed to the second: an ask and its answer within one are told apart by their order.
+    const found = asked === null ? said.find(({ author, at }) => row.thread === docAskKey(row.owed_by, `${id}|${author}|${at}`, true)) : said.findLast(({ at }) => Date.parse(at) === row.opened_at);
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
+/** Whether what a person's comment row waits for is their yes to an answer (`commentOwed.js`), rather than an answer. */
+export function acceptsComment(ctx, row) {
+  const asked = row.source === "comment" ? roleThreadOf(row.thread) : null;
+  const thread = asked === null || !isPerson(row.owed_by) ? undefined : threadsIn(ctx, row.note_id).find(({ id }) => id === asked);
+  if (thread === undefined) return false;
+  const state = askReader({ botOf: (tag) => ctx.reader.botNamed(tag), roles: ctx.store.commentRoles ?? null })(thread);
+  return awaits(state, [row.owed_by]) && !owes(state, [row.owed_by]);
 }
 
 /** Who asked: the mail line that opened it, or the comment it was written in; null where nothing kept says. */
 export function askerOf(ctx, row, thread) {
   if (row.source === "mail") return all(ctx.sql.exec(`SELECT sender FROM ${T.messages} WHERE id = ?`, `${row.note_id}:${row.opened_at}`))[0]?.sender ?? thread?.opened_by ?? null;
-  return row.source === "comment" ? commenterOf(ctx, row) : null;
+  if (row.source !== "comment") return null;
+  if (row.thread === FINISHED || acceptsComment(ctx, row)) return row.owed_by;
+  const author = commentOf(ctx, row)?.author;
+  return author === undefined ? null : authorKey(author, (tag) => ctx.reader.botNamed(tag));
 }
 
 /** A project given to a person says what they are asked, its `ask:` line, after its title (SUPA-473). */
@@ -238,11 +263,16 @@ function waitingOn(ctx, row, seat) {
 
 export function askOf(ctx, found, row, now) {
   const mailThread = row.source === "mail" ? `${row.note_id}:${row.thread}` : null;
-  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by, last_from, excerpt FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
+  const thread = mailThread === null ? null : all(ctx.sql.exec(`SELECT id, chat, topic, opened_by, last_from, excerpt, answer, state FROM ${T.threads} WHERE id = ?`, mailThread))[0] ?? null;
   const review = row.source === "review" && found.path === row.note_id;
   if (!review) ctx.uses(row.note_id);
   const chat = thread === null ? null : ctx.reader.chats.of(row.note_id, thread.chat);
   const asker = askerOf(ctx, row, thread);
+  const answered = thread !== null && thread.state === "waiting" && thread.answer !== null;
+  const comment = row.source === "comment" ? commentOf(ctx, row) : null;
+  const accepts = comment !== null && acceptsComment(ctx, row);
+  // A project they asked for, marked finished: theirs to accept (`projectFinished.js`).
+  const finish = row.source === "comment" && row.thread === FINISHED ? finishOf(ctx.sql, row.note_id) : null;
   const due = Number.isSafeInteger(row.due_at) ? row.due_at : null;
   const debtor = waitingOn(ctx, row, found.seat);
   return {
@@ -258,8 +288,13 @@ export function askOf(ctx, found, row, now) {
     topic: aboutOf(ctx, row, found, thread, now),
     from: ctx.id(asker),
     // What it says, for the page: only while the last message is still the one who asked.
-    ...(ctx.page === true && thread !== null && thread.last_from === asker ? { excerpt: thread.excerpt } : {}),
+    ...(ctx.page === true && thread !== null && (answered || thread.last_from === asker) ? { excerpt: thread.excerpt } : {}),
+    ...(ctx.page === true && comment !== null ? { excerpt: shortWords(comment.text ?? "", 160) } : {}),
     waiting_on: ctx.id(debtor),
+    // Their own ask, answered: to accept, or to ask again (SUPA-493). Its excerpt is the answer's.
+    ...(answered ? { answer: thread.answer, answered_by: ctx.id(thread.last_from) } : {}),
+    ...(accepts ? { answer: "done", answered_by: ctx.id(authorKey(comment.author, (tag) => ctx.reader.botNamed(tag))) } : {}),
+    ...(finish === null ? {} : { answer: "done", answered_by: ctx.id(finish.by), ...(ctx.page === true ? { excerpt: `marked it ${shortWords(finish.status, 60)}` } : {}) }),
     ...(ctx.page === true && thread !== null ? progressOf(ctx, thread.id, debtor) : {}),
     since: row.opened_at,
     // A formal review is one with no marking.
@@ -278,7 +313,9 @@ export function readAsks(ctx, { next }) {
   if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
   const now = pinned ? from.now : ctx.now;
-  const { found, later } = apart(ctx, openAsks(ctx, now), now);
+  // One caller reading page after page in the same step hands them one `walk`, so every open ask is found once for them all.
+  if (ctx.walk !== null && ctx.walk.now !== now) Object.assign(ctx.walk, { now, open: openAsks(ctx, now) });
+  const { found, later } = apart(ctx, ctx.walk?.open ?? openAsks(ctx, now), now);
   const rest = found.sort(ordered).filter((each) => !pinned || ordered(from, each) < 0);
   const { items, last, more } = pageOf(rest, (each) => each);
   // What was put off comes whole, with the first page: it is a short list, and it is not part of the pages.

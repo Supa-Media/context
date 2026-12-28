@@ -17,7 +17,6 @@ import { api } from "@context/convex/_generated/api";
 import { AdminChrome } from "../AdminPane";
 import { StaffOnly } from "../StaffOnly.web";
 import { StaffFactorGate } from "../StaffFactorGate";
-import { useFlagOnceKnown } from "../../flags/useFlag";
 import { ensureFontsLoaded } from "../../design/fonts.web";
 import { CONSOLE_CSS } from "./consoleCss";
 import { oneWait } from "./marks";
@@ -206,11 +205,7 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
   }, []);
 
   const row = ROW[S.p] ?? ROW.home;
-  // A page being replaced (`next`) is the new one while its flag is on. Until the flag is known the new one is drawn
-  // waiting and nothing is read, so the old page is never read or seen on the way.
-  const nextOn = useFlagOnceKnown(row.next?.flag ?? "");
-  const deciding = row.next !== undefined && nextOn === undefined;
-  const page = row.next !== undefined && nextOn !== false ? row.next.page : row.page;
+  const page = row.page;
   const pageRef = useRef(page);
   pageRef.current = page;
   const data = dataRef.current?.page === page ? dataRef.current.d : undefined;
@@ -368,8 +363,8 @@ export function Console({ offerFactor }: { offerFactor: Factor | null }) {
 
   return (
     <div className={"app" + (S.sideOpen ? " sideopen" : "")} id="app" ref={root} data-v={version}>
-      <Guard key={"p-" + S.p + "-" + S.d + (page === row.page ? "" : "-next")} onError={onPageError}>
-        {deciding ? null : <PageData page={page} onData={onData} v={version} />}
+      <Guard key={"p-" + S.p + "-" + S.d} onError={onPageError}>
+        <PageData page={page} onData={onData} v={version} />
       </Guard>
       <Guard key={"n-" + S.d}>
         <NeedsData onNeeds={onNeeds} v={version} />

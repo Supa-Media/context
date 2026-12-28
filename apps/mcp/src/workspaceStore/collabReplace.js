@@ -27,7 +27,7 @@
 
 import { CollaborationError, commitUpdate, replaceText } from "@context/collaboration";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
-import { HOMES, isRevisionKey } from "./api.js";
+import { HOMES, isRevisionKey, documentStateId } from "./api.js";
 import { liveRowByPath } from "./rowsByPath.js";
 import { objectRowId } from "./treeOps.js";
 import { WRITE_OPS, WriteOpRefused } from "./writeOps.js";
@@ -63,7 +63,7 @@ function passes(meta, onlyIf) {
  * object's own clock on the work read 0 — the wait is the commits after the handler). Held here, the same writes
  * commit once. A row that moved meanwhile fails the whole flush, and the save is computed again.
  */
-function heldObjects(objects, saver = null) {
+function heldObjects(objects, saver = null, own = () => false) {
   const ops = [];
   // The open put of each key: the one a later put to it (with no delete of it between) folds into.
   const openPut = new Map();
@@ -141,7 +141,7 @@ function heldObjects(objects, saver = null) {
             objects.delete(op.keys);
             continue;
           }
-          const written = objects.putPrepared(op.key, op.bytes, op.etag, { ...(op.onlyIf ? { onlyIf: op.onlyIf } : {}), ...(typeof saver === "string" && saver !== "" ? { saver } : {}) });
+          const written = objects.putPrepared(op.key, op.bytes, op.etag, { ...(op.onlyIf ? { onlyIf: op.onlyIf } : {}), ...(typeof saver === "string" && saver !== "" ? { saver, ...(own() ? { own: true } : {}) } : {}) });
           if (written === null) throw new FlushConflict();
           puts.push(op);
         }
@@ -190,7 +190,10 @@ export function notHeldHere(error) {
 function liveNoteAt(sql, path) {
   const cursor = sql.exec("SELECT note_id, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
   const row = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
-  return row ? { noteId: row.note_id ?? null, key: row.storage_key ?? null } : null;
+  // A row without an explicit key uses its ID, as on read (collabRead.js).
+  if (!row) return null;
+  const key = row.storage_key ?? (typeof row.note_id === "string" ? `notes/${row.note_id}.md` : null);
+  return { noteId: row.note_id ?? null, key };
 }
 
 /**
@@ -200,6 +203,9 @@ function liveNoteAt(sql, path) {
 export function engineStore(objects, { path, key, noteId, legacyEtag = null, rowEtag = null, markdown = null }) {
   const writes = [];
   const deletes = [];
+  // An earlier save that stopped between its two writes is finished by whoever saves next (`finalizePending`), so its
+  // words land under the wrong name. `"pending":{` stands in the state itself and never in a note's text, whose quotes are escaped.
+  let leftover = false;
   const keyOf = (asked) => {
     if (asked === path) return key;
     if (typeof asked === "string" && asked.startsWith(COLLABORATION_ROOT)) return asked;
@@ -227,7 +233,9 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
         return null;
       }
       const body = stored.body ?? new Uint8Array(0);
-      return { key: asked, etag: stored.etag, size: stored.size, text: async () => decoder.decode(body), arrayBuffer: async () => body.slice().buffer };
+      const text = documentStateId(asked) === null ? null : decoder.decode(body);
+      if (text?.includes('"pending":{')) leftover = true;
+      return { key: asked, etag: stored.etag, size: stored.size, text: async () => text ?? decoder.decode(body), arrayBuffer: async () => body.slice().buffer };
     },
     async head(asked) {
       const meta = objects.head(keyOf(asked));
@@ -260,11 +268,11 @@ export function engineStore(objects, { path, key, noteId, legacyEtag = null, row
       throw new NotHeldHere("a listing, which the bucket answers", "listing");
     },
   };
-  return { store, writes, deletes };
+  return { store, writes, deletes, leftover: () => leftover };
 }
 
 /** Record the save's new Markdown version on its row, as `ws.write.wrote` does: whether it was. Never fails the save. */
-function recordVersion(store, fields, markdown) {
+export function recordVersion(store, fields, markdown) {
   const { rows, sql, transact, mirror } = store;
   if (typeof transact !== "function" || typeof mirror?.enqueue !== "function") return false;
   const body = { path: fields.path, key: fields.key, etag: markdown.etag, size: markdown.size, at: fields.record.at, keyed: true };
@@ -304,7 +312,7 @@ const wantsRecord = (fields) => typeof fields.workspaceId === "string" && Number
 
 /**
  * Serve one replacement. `store` is the object's ready store (`{rows, sql, objects}`); `fields` is
- * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, record?, writer?}`: the row's version
+ * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, unseen?, record?, writer?}`: the row's version
  * and its old name, as the id layer resolved them, `record: {at}` to record the new version here too, and `writer`, who
  * is saving, for a memo (`memoCheck.js`). `onlyCurrent`
  * defaults to true (an agent's whole-note write); the app's exact-base replacement (`/collaboration`) sends false and
@@ -314,7 +322,7 @@ export async function serveCollabReplace(store, fields) {
   const { expectedEtag, text } = fields ?? {};
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
-  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text }));
+  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true }));
 }
 
 /**
@@ -328,8 +336,11 @@ export async function serveCollabCommit(store, fields) {
   return await serveInObject(store, fields, (engine, path) => commitUpdate(engine, path, { documentId, update }));
 }
 
-/** One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. */
-async function serveInObject(store, fields, run) {
+/**
+ * One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. A repair
+ * of links (`linkSave.js`) lands its own rows with the text (`transact`) and is not a person writing (`judged: false`).
+ */
+export async function serveInObject(store, fields, run, { transact = store.transact, judged = true } = {}) {
   // The object's own clock, which moves only across its awaits (a digest, a read): the call's time inside, without the trip.
   const started = Date.now();
   // How long the call waited before it ran: queued behind the object's other work, and on the way here. By two
@@ -350,7 +361,7 @@ async function serveInObject(store, fields, run) {
   // A save that loses a race against another writer is computed again. Three is the engine's own bound for one attempt
   // (`MAX_RETRIES` there covers a retry inside the attempt); past that the caller is told it was a conflict.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null);
+    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null, () => fields.writer?.own === true && !engine.leftover());
     const engine = engineStore(held.api, { path, key, noteId, legacyEtag: typeof fields.legacyEtag === "string" ? fields.legacyEtag : null, rowEtag: typeof fields.rowEtag === "string" ? fields.rowEtag : null });
     // Only where each key ended goes back: the bucket keeps the last write of each key the engine made.
     // Nothing is handed back until the flush commits: a refused save wrote nothing.
@@ -360,12 +371,16 @@ async function serveInObject(store, fields, run) {
     try {
       const result = await run(engine.store, path);
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
-      const refused = memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer });
+      const refused = judged ? memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer }) : null;
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
-      const seatRefused = seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer });
+      const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
-      if (held.flush(store.transact) === "conflict") continue;
+      // The engine awaited the document. Verify the same row immediately
+      // before the synchronous flush, including on a retry.
+      const current = liveNoteAt(sql, path);
+      if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
+      if (held.flush(transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);
       return timed({ served: true, result, markdown: markdown === null ? null : { etag: markdown.etag, size: markdown.size }, recorded, sizes: sizesOf(held.landedPuts(), key), ...handedBack() });

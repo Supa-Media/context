@@ -16,15 +16,18 @@ import type { Listings } from "../files/data/useDataWorkspace";
 import type { FolderPageHost } from "../files/folderPage/useFolderPage";
 import { useMailRoute } from "../mailPage/MailRouteContext";
 import type { OrgRoute } from "../orgPage/OrgRouteContext";
+import { PhoneWorkTop } from "../phoneShell/PhoneWorkTop";
 import { usePositionMail } from "../orgPage/positionMailClient";
 import { usePlace } from "../orgPage/peopleNames";
 import { setOrgDraft, useOrgDraft } from "./draft";
 import { lostEdits } from "./edits";
 import { OrgBar } from "./OrgBar";
-import { OrgChart } from "./chart/OrgChart";
-import { TOOLS } from "./chart/sizes";
+import { ChartCanvas } from "./chart/ChartCanvas";
+import { PHONE_TOOLS, TOOLS } from "./chart/sizes";
 import { OrgOffice } from "./office/OrgOffice";
 import { OrgSide } from "./OrgSide";
+import { OrgPhone } from "./phone/OrgPhone";
+import { usePhoneFoot } from "./phone/usePhoneFoot";
 import { OrgOverlays } from "./panel/OrgOverlays";
 import { OrgPanel } from "./panel/OrgPanel";
 import { ORG_HOME } from "./orgAddress";
@@ -42,24 +45,33 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
   const mailRoute = useMailRoute();
   const place = usePlace();
   const [now] = useState(() => Date.now());
+  const saveProperties = host?.source.setProperties;
   const styles = useThemedStyles(makeStyles);
-  if (data.read.kind === "loading") return <View style={styles.page} testID="org-app-loading" />;
+  // A phone has its own way to the Projects over the app, whatever came of the read.
+  const over = compact ? <PhoneWorkTop /> : null;
+  if (data.read.kind === "loading") return <View style={[styles.page, styles.down, compact && styles.ground]} testID="org-app-loading">{over}</View>;
   if (data.read.kind === "failed")
     return (
-      <View style={[styles.page, styles.said]} testID="org-app-failed">
-        <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
-        <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
+      <View style={[styles.page, styles.down, compact && styles.ground]}>
+        {over}
+        <View style={styles.said} testID="org-app-failed">
+          <Text variant="paneSub" style={styles.crit}>{data.read.said}</Text>
+          <Button label="Try again" onPress={() => void data.reload()} testID="org-app-retry" />
+        </View>
       </View>
     );
   if (data.read.model.seats.length === 0)
     return (
-      <View style={[styles.page, styles.said]}>
-        <EmptyState
-          icon="people"
-          headline="No positions yet"
-          detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
-          testID="org-app-empty"
-        />
+      <View style={[styles.page, styles.down, compact && styles.ground]}>
+        {over}
+        <View style={styles.said}>
+          <EmptyState
+            icon="people"
+            headline="No positions yet"
+            detail="A position is a folder in organization/positions/ whose about.md gives its title, who holds it and whom it reports to."
+            testID="org-app-empty"
+          />
+        </View>
       </View>
     );
   return (
@@ -68,6 +80,8 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       live={data.live}
       {...(data.replay === undefined ? {} : { replay: data.replay })}
       holders={data.holders}
+      projects={data.projects}
+      readProjects={data.readProjects}
       reading={data.reading}
       metricNames={data.metricNames}
       workspace={{ id: context.id, name: place.name }}
@@ -75,6 +89,14 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       address={route.address ?? ORG_HOME}
       go={route.go ?? (() => undefined)}
       canEdit={host?.source.setProperties !== undefined && (route.role === "owner" || route.role === "editor")}
+      spending={data.live?.spending ?? null}
+      canChangeSpending={route.role === "owner" && host?.source.setProperties !== undefined}
+      saveSpending={saveProperties === undefined || route.role !== "owner" ? undefined : async (dollars) => {
+        // A workspace with no bots/about.md yet gets one: the notes folder does not make that file for every workspace.
+        const why = await saveProperties("bots/about.md", [["daily_total", dollars === null ? null : String(dollars)]], { create: true }).catch(() => "That change could not be saved.");
+        if (why === null) await data.reload().catch(() => undefined);
+        return why;
+      }}
       compact={compact}
       now={data.live?.at ?? now}
       mail={async (seat, text) => {
@@ -102,6 +124,8 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
     const lost = publishing.left === null ? lostEdits(ui.base, ui.edits) : 0;
     const [next, count] = [ui.model, ui.edits.length - lost];
     const why = lost === 0 ? "" : `${counted(lost, "change")} no longer fit, because somebody changed the same thing first.`;
+    // The last change's own Undo goes with the press: half published, it would take back a change already written.
+    ui.clearToasts();
     if (!(await publishing.publish(ui.base, next))) return;
     setOrgDraft(workspaceId, ({ published }) => ({ edits: [], settling: next, published: published + 1 }));
     ui.close();
@@ -118,22 +142,25 @@ export function OrgAppView({ publishing, reload, areasFailed = false, ...input }
   const locked = publishing.busy || publishing.left !== null || settling !== null;
   const shared = useMemo(() => (locked ? { ...ui, canEdit: false } : ui), [ui, locked]);
   const phone = input.compact;
-  // Over the chart, clear of its key and zoom; on a phone a line as wide as the glass, whatever page is up.
-  const toasts = <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} {...(phone ? { strip: true } : { bottomInset: ui.view === "office" ? 0 : TOOLS })} />;
-  const page = (
-    <View style={styles.main}>
-      <OrgBar publishing={publishing} onPublish={() => void publish()} onDrop={() => void drop()} areasFailed={areasFailed} />
-      <View style={styles.view}>{ui.view === "office" ? <OrgOffice /> : <OrgChart />}</View>
-      {phone ? null : toasts}
-    </View>
-  );
+  const foot = usePhoneFoot();
+  const over = ui.open !== null || ui.listing;
+  // Over the chart, clear of its key and zoom; on a phone a line as wide as the glass, clear of the bar of tabs too.
+  const toasts = <ToastHost toasts={[...ui.toasts]} onDismiss={ui.dropToast} {...(phone ? { strip: true, bottomInset: over ? 0 : foot + (ui.view === "office" ? space.x4 : PHONE_TOOLS + space.x4) } : { bottomInset: ui.view === "office" ? 0 : TOOLS })} />;
+  const bar = { publishing, onPublish: () => void publish(), onDrop: () => void drop(), areasFailed };
+  const drawn = ui.view === "office" ? <OrgOffice /> : <ChartCanvas />;
   return (
     <OrgUiContext.Provider value={shared}>
-      <View style={styles.page} testID="org-app">
-        {phone ? ui.open !== null ? <OrgPanel /> : ui.deep ? page : <OrgSide /> : (
+      <View style={[styles.page, phone && styles.ground]} testID="org-app">
+        {phone ? (
+          <OrgPhone bar={bar}>{drawn}</OrgPhone>
+        ) : (
           <>
             <OrgSide />
-            {page}
+            <View style={styles.main}>
+              <OrgBar {...bar} />
+              <View style={styles.view}>{drawn}</View>
+              {toasts}
+            </View>
             {ui.open === null ? null : <OrgPanel />}
           </>
         )}
@@ -149,6 +176,8 @@ const makeStyles = (colors: Colors) =>
     page: { flex: 1, minHeight: 0, flexDirection: "row", backgroundColor: colors.noteSheet },
     main: { flex: 1, minWidth: 0 },
     view: { flex: 1, minHeight: 0 },
-    said: { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: space.x4, padding: space.x8 },
+    ground: { backgroundColor: colors.ground },
+    down: { flexDirection: "column" },
+    said: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.x4, padding: space.x8 },
     crit: { color: colors.critText },
   });

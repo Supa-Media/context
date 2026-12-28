@@ -4,6 +4,7 @@
  * recorded afterwards.
  */
 
+import { replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { shrinkRefusal } from "../partialEtag.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { announceCommittedToPresence, announceWriteToPresence, isConsoleActor, presenceActor } from "../../live/presence.js";
@@ -35,6 +36,7 @@ import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { alreadyThereRefusal } from "./alreadyThere.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { storeNoteImages } from "../../notes/uploadedImages.js";
 import { prepareAttachedImages } from "./attachedImages.js";
 import { botPictureClash } from "../../notes/botPictureClash.js";
@@ -52,6 +54,7 @@ import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { positionNumberForWrite } from "../../projects/positionNumbering.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
+import { ownRowsProblem } from "../../projects/decisionSheet.js";
 import { noInboxProblem } from "../../projects/assigneeInbox.js";
 import { fillTexStarters, fillsStarters } from "../../notes/starterFill.js";
 import { followMovedFolder } from "./movedFolderWrite.js";
@@ -93,7 +96,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       return toolError(`nothing was written: fix the CSV, then save it again. It does not read back whole as a sheet: ${lines}.`);
     }
   }
-  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files");
+  if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files"); const capRefusal = botsTotalRefusal(store, [path]); if (capRefusal) return toolError(capRefusal);
   // Tex's memory of the person has a hard size (owner, 2026-10-14), from every writer.
   const tooLong = aboutMeTooLong(path, content);
   if (tooLong) return toolError(tooLong);
@@ -153,11 +156,11 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   // A `.page.md` note is checked the same way: a block an agent got wrong (a
   // chart with no numbers, a choice of one) is told while the text is in hand.
-  // And a page is written only by a caller who read the page design skill as it is now (`pageSkill.js`).
-  // A slip with one reading is fixed first and said in the answer (`repairPage`), never refused.
-  const repaired = isPagePath(path) && pageSkillMissing(content) === null ? repairPage(content) : { content, fixed: [] };
+  // Only a caller who read the page design skill as it is now writes one (`pageSkill.js`); a slip is fixed (`repairPage`).
+  const checksPage = isPagePath(path) && options.pageAsWritten !== true; // `tools/convertPages.js` saves it as it is.
+  const repaired = checksPage && pageSkillMissing(content) === null ? repairPage(content) : { content, fixed: [] };
   content = repaired.content;
-  const pageRefusal = isPagePath(path) ? pageSkillMissing(content) ?? pageProblems(content) : null;
+  const pageRefusal = checksPage ? pageSkillMissing(content) ?? pageProblems(content) : null;
   if (pageRefusal) return toolError(pageRefusal);
   // Any override that is not `team` is a destination a team connection may not
   // write, and `!== "team"` rather than `=== "private"` is the whole of it.
@@ -198,7 +201,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // What a date stamp reads (the note's dates from the object and, where it keeps no fresh zone, the owner's zone from
   // the control plane), asked now beside the find and read only at the stamp (`notes/dateStamp.js` `stampInputsAhead`).
   // Reads only, for a private connection as the name check above, and never where the object's create is left the checks.
-  const stampAsked = scope === "private" && !sheet && !leaving ? stampInputsAhead(store, path, content) : null;
+  const stamp = !sheet && !options.selectedPath; // A property patch must leave every other field intact.
+  const stampAsked = scope === "private" && stamp && !leaving ? stampInputsAhead(store, path, content) : null;
   // Whether it exists, from the tree; the note itself is opened only once
   // every check below has passed (`present.js`).
   const found = leaving ? { exists: false } : await phase(store, "write_find", () => noteBeingWritten(store, path, { editing: !creating }));
@@ -369,6 +373,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   });
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
+  // Rows one action alone writes: a step a seat approves (`notes/seatCheck.js`), and a lead's answers (`notes/askLead.js`).
+  const undecided = sheet ? ownRowsProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, options) : null;
+  if (undecided) return toolError(undecided);
   // A project's new holder, or a new or changed open step's owner, must reach an inbox (`projects/assigneeInbox.js`, `projects/lifecycleOwners.js`).
   const ownerless = await noInboxProblem(store, path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content, { sheet });
   if (ownerless) return toolError(ownerless);
@@ -413,21 +420,19 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   // Date properties the note asked for (`date created:`, `date modified:`) are filled in this same save, so the etag
   // handed back covers them and the change log gets one entry (`notes/dateStamp.js`).
-  if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
+  if (stamp && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
   // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
   const beforeId = content;
-  if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
+  if (stamp) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
   // A position's permanent number, given when its note is saved without one (`projects/positionNumbering.js`, SUPA-281).
-  if (!sheet) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
+  if (stamp) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
   // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
   // (`projects/lifecycleOnCreate.js`).
-  const newProject = sheet
-    ? null
-    : await phase(store, "write_project_fields", () =>
-        newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
-      );
+  const newProject = !stamp ? null : await phase(store, "write_project_fields", () =>
+    newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
+  );
   if (newProject?.newProject) content = newProject.content;
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
@@ -451,6 +456,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const attached = await prepareAttachedImages(store, path, content, args.images, storedBody);
   if (attached.error) return toolError(attached.error);
   content = attached.content;
+  if (options.selectedPath && content !== args.content) return toolError("This save also requires changes outside the patch. Edit the note directly.");
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
   // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).
@@ -460,6 +466,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const collaborationEligibleExisting = Boolean(
     existing && collaborationSupported(store) && collaborationEligible(path, storedBody),
   );
+  if (options.selectedPath && (path !== options.selectedPath || !collaborationEligibleExisting)) return toolError("conflict: read the note again.");
   if (collaborationEligibleExisting && expectedEtag === undefined) {
     const opened = await openStoredNote(store, storedBody);
     return opened.ok ? toolError(await alreadyThereRefusal(store, path, existing, opened.text)) : encryptedNoteRefusal(path);
@@ -480,12 +487,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       }
       // The replacement loads the document itself and holds the etag to its generation; reading it here
       // first only to name that generation was a second whole load per write.
+      const replace = options.selectedPath ? replaceSelectedNote : replaceNoteText;
       collaborationResult = await phase(store, "write_collab", () =>
-        replaceNoteText(store, path, {
-          expectedEtag,
-          onlyCurrent: true,
-          text: content,
-        }),
+        replace(store, path, { expectedEtag, onlyCurrent: true, text: content }),
       );
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.

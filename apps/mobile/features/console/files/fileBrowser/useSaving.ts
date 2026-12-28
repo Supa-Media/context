@@ -13,14 +13,16 @@ import { trackEvent } from "../../../observability/client";
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { isDrawingPath, mergeDrawings } from "@context/drawings";
 import { toFileError } from "../browser";
 import type { ConflictCheck, FileError } from "../types";
 import { SAVE_TIMEOUT_MS, autosaves } from "../editor";
-import { parentPath } from "../paths";
+import { isMarkdown, parentPath } from "../paths";
+import { isUntitled } from "../untitled";
 import { draftIsKept } from "./copy";
 import { isBlankNewNote } from "./unsentNotes";
+import { storeUnderFreeName } from "./keptNew";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { ListingsValues } from "./useListings";
@@ -36,6 +38,7 @@ type SavingDeps =
     | "autosaveNowRef"
     | "collaborationPaths"
     | "dispatch"
+    | "editor"
     | "editorRef"
     | "openRun"
     | "renamingRef"
@@ -46,7 +49,7 @@ type SavingDeps =
     | "setSelectedPath"
     | "unsentCreates"
   >
-  & Pick<OfflineQueueValues, "announceSaved" | "offlineRef">
+  & Pick<OfflineQueueValues, "announceSaved" | "offlineRef" | "readShared">
   & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
   & Pick<NoteReadsValues, "readRaw">
   & Pick<TrashedNoteValues, "trashedRef">;
@@ -56,9 +59,9 @@ const MAX_DRAWING_MERGES = 5;
 
 export function useSaving(deps: SavingDeps) {
   const {
-    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editorRef, offlineRef, openRun, saveLedger,
+    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, offlineRef, openRun, saveLedger,
     refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice, workspaceId, writeNote, trashedRef,
-    setSelectedPath, unsentCreates, readRaw,
+    setSelectedPath, unsentCreates, readRaw, readShared,
   } = deps;
   // For the one retry below that saves again under another name.
   const performSaveRef = useRef<(path: string, text: string, expectedEtag: string | null, session?: number) => void>(() => {});
@@ -132,6 +135,8 @@ export function useSaving(deps: SavingDeps) {
       dispatch({ type: "saveSucceeded", etag: result.etag, conflictCheck: result.conflictCheck, text });
     };
     const reopened = openRun.current !== session && shown.draft !== text;
+    // Back on a new note before its first save landed: it is the same note, and what was typed since goes next (SUPA-391).
+    if (reopened && expectedEtag === null && shown.etag === null && !late) return succeeded();
     if (late && (inFlight.current.has(path) || shown.etag !== expectedEtag || shown.status === "conflict")) {
       return keep(shown.draft, reopened ? shown.etag ?? result.etag : result.etag);
     }
@@ -168,6 +173,37 @@ export function useSaving(deps: SavingDeps) {
       },
     });
   };
+
+  /**
+   * A new note's first save landed: read it back, so its window joins live
+   * sync now rather than at its second save. Until it does, somebody else who
+   * opens the note is on live sync and never sees what is typed here (SUPA-383).
+   *
+   * Only while nothing here is unsaved, being saved or being renamed. The
+   * next save answers with the shared version itself, and a rename that lands
+   * reads the note again, so either one ends the wait.
+   */
+  const firstSaved = useRef<{ path: string; etag: string } | null>(null);
+  const joinLiveSync = (path: string, etag: string) => {
+    if (isMarkdown(path) && !isDrawingPath(path) && !etag.startsWith("c2.")) firstSaved.current = { path, etag };
+  };
+  // From an effect, so the editor holds the version the save made before the read is judged against it.
+  useEffect(() => {
+    const saved = firstSaved.current;
+    if (saved === null || editor.path !== saved.path || editor.etag !== saved.etag) return;
+    firstSaved.current = null;
+    readShared({
+      ...saved,
+      quiet: () => {
+        const shown = editorRef.current;
+        return (
+          shown.status === "saved" && shown.draft === shown.baseline &&
+          !inFlight.current.has(saved.path) && renamingRef.current?.path !== saved.path &&
+          trashedRef.current?.path !== saved.path
+        );
+      },
+    });
+  }, [editor.etag, editor.path, readShared]);
 
   /**
    * One conditional write, whatever asked for it.
@@ -230,14 +266,20 @@ export function useSaving(deps: SavingDeps) {
         of the rename — see `serverPathOf` — and the drain runs now.
       */
       const renamedHere = offline.serverPathOf(path) !== path;
-      if (offline.reachability === "offline" || renamedHere) {
+      // A new note still in the queue is created by the drain, which gives it
+      // the next name if this one is taken; a write from here would only be refused.
+      const queuedNew = expectedEtag === null && isUntitled(path) && offline.pendingCreate(path) !== undefined;
+      if (offline.reachability === "offline" || renamedHere || queuedNew) {
         trackEvent("note_save_result", { result: "queued" });
         offline.queueSave({ path, text, baseEtag: expectedEtag });
         offline.forgetDraft(path);
         dispatch({
           type: "saveQueued",
           message:
-            offline.reachability !== "offline"
+            // Online, a new note is on its way at once: no line of its own.
+            queuedNew && offline.reachability !== "offline"
+              ? ""
+              : offline.reachability !== "offline"
               ? "Waiting for the rename before it to reach your bucket."
               : offline.durable
                 ? "No connection, so this is written down on this device and will be sent when you are back."
@@ -252,6 +294,11 @@ export function useSaving(deps: SavingDeps) {
         return;
       }
       inFlight.current.add(path);
+      const firstSave = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
+      if (firstSave !== undefined) {
+        firstSave.sending = true;
+        firstSave.sent = text;
+      }
 
       const mine = (saveRuns.current.get(path) ?? 0) + 1;
       saveRuns.current.set(path, mine);
@@ -279,6 +326,7 @@ export function useSaving(deps: SavingDeps) {
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
           owed.current.delete(path);
+          if (firstSave !== undefined) firstSave.sending = false;
           gaveUp = true;
           saveLedger.gaveUp(path, { base: expectedEtag, text });
           // Bump past `mine` so the write, if it ever lands, cannot come back
@@ -300,6 +348,7 @@ export function useSaving(deps: SavingDeps) {
 
       const settle = () => {
         inFlight.current.delete(path);
+        if (firstSave !== undefined) firstSave.sending = false;
         const timer = saveTimers.current.get(path);
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -330,6 +379,7 @@ export function useSaving(deps: SavingDeps) {
             saveLedger.settleAbandoned(path);
             offlineRef.current.rememberBody({ path, text, etag: result.etag });
             announceSaved({ path, etag: result.etag });
+            if (expectedEtag === null) joinLiveSync(path, result.etag);
             afterLanding({ path, text, expectedEtag, session, late: true }, result);
             void refresh([parentPath(path)]).catch(reportRefreshFailure);
             return;
@@ -368,7 +418,7 @@ export function useSaving(deps: SavingDeps) {
             bucket with the *stale* base etag it was parked on, which raises the
             same conflict again about a decision that has already been made.
           */
-          offlineRef.current.landedQueued(path, result.etag);
+          offlineRef.current.landedQueued(path, result.etag, expectedEtag === null);
           /*
             The editor describes the note that is **open**, and with autosave
             this write is routinely for one that is not: leaving a note flushes
@@ -384,6 +434,7 @@ export function useSaving(deps: SavingDeps) {
             and is what stops the device copy resurrecting a draft that was
             written.
           */
+          if (expectedEtag === null) joinLiveSync(path, result.etag);
           afterLanding({ path, text, expectedEtag, session, late: false }, result);
           void refresh([parentPath(path)]).catch(reportRefreshFailure);
           // A save held while this one was out goes now, on top of the version this one made.
@@ -407,18 +458,44 @@ export function useSaving(deps: SavingDeps) {
             saves there, as the press used to before it opened at once.
           */
           if (unsent !== undefined && failure.code === "CONFLICT" && editorRef.current.path === path) {
-            const to = unsent.retarget();
-            if (to !== null) {
-              unsentCreates.current.delete(path);
-              // Only the file's name moves. The made-up name is not in the
-              // note's text (`seedFor`), so nothing typed there is rewritten.
+            const taken = failure;
+            const device = offlineRef.current;
+            const first = editorRef.current.draft;
+            // Held until the move is made, so no save goes to the taken name meanwhile.
+            inFlight.current.add(path);
+            // The words are written under the new name before the editor or a save goes there.
+            void storeUnderFreeName(device, unsentCreates, unsent, first).then((moved) => {
+              inFlight.current.delete(path);
+              owed.current.delete(path);
+              // Discarded, or another workspace's: only the copy just made is left to drop.
+              const same = unsentCreates.current.get(path) === unsent;
               const shown = editorRef.current;
-              editorRef.current = { ...shown, path: to };
-              dispatch({ type: "renamed", from: path, to });
-              setSelectedPath(to);
-              performSaveRef.current(to, shown.draft, null);
-              return;
-            }
+              if (moved !== null && same && shown.path === path) {
+                const { to, stored } = moved;
+                unsentCreates.current.delete(path);
+                // Only the file's name moves. The made-up name is not in the
+                // note's text (`seedFor`), so nothing typed there is rewritten.
+                editorRef.current = { ...shown, path: to };
+                dispatch({ type: "renamed", from: path, to });
+                setSelectedPath(to);
+                if (!stored || shown.draft !== first) {
+                  device.rememberDraft({ path: to, text: shown.draft, baseEtag: null, savedAt: Date.now() });
+                }
+                // The old copy goes only once the words are under the new name.
+                if (stored) device.forgetDraft(path);
+                performSaveRef.current(to, shown.draft, null);
+                return;
+              }
+              if (moved !== null) {
+                unsentCreates.current.get(moved.to)?.discard();
+                unsentCreates.current.delete(moved.to);
+                if (moved.stored) device.forgetDraft(moved.to);
+              }
+              if (!same) return;
+              if (editorRef.current.path === path) dispatch({ type: "saveFailed", error: taken });
+              else setNotice(`${path} could not be saved: ${taken.message} ${draftIsKept(offlineRef.current.durable)}`);
+            });
+            return;
           }
           /*
             **A refusal by this device's own save is not a conflict.**

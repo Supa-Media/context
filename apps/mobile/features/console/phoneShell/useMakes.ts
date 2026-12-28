@@ -50,6 +50,6 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
         }
       : {}),
     ...(onRecord === null ? {} : { record: onRecord }),
-    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder) } : {}),
+    ...(files.canEdit && folder !== null ? { photo: () => void addPhoto(folder), csv: () => files.createUntitled(folder, "sheet") } : {}),
   };
 }

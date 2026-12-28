@@ -5,6 +5,7 @@
  *   closeAsks(store, session, { asks, reason, acting })
  *     asks     1 to 50 ids as the list gives them: "ob-12", or "wait-<thread id>"
  *     reason   why, one line of at most 200 characters; the asker reads it
+ *     cant      true where whoever owes them can't or won't do them, rather than has
  *     acting   null when the person closes it themselves, or { person, bot, power, rule, ruleName }: the account a bot
  *              acts for, the bot's mail name, and the power or rule it says it acts under. By a standing rule, `bot` is
  *              null where the person's own app runs it, and `reason` is left out: the rule's own words are the reason
@@ -20,7 +21,8 @@
  *
  *   mail              a close line in the thread with the reason, and the bot that asked is woken once to read it. Where
  *                     somebody else still owes an answer in that thread, a quiet line instead, so theirs stays open
- *   a page's comment  a reply in that comment thread with the reason, left unresolved
+ *   a page's comment  a reply in that comment thread with the reason, left unresolved; the thread resolved where it is an
+ *                     answer waiting for whoever asked
  *   a line of a page  the receipt alone: nothing records who wrote the line, so there is nobody to tell
  *   a review, or a project's pinned step   refused: one needs a decision, the other clears as its sheet moves on
  *
@@ -41,7 +43,8 @@ import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
 import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
-import { MORE, SETTLES, landed } from "../tools/notes/moreLines.js";
+import { fourMessagesOn } from "../tools/notes/fourMessages.js";
+import { AS_IS, MORE, SETTLES, landed } from "../tools/notes/moreLines.js";
 import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
 import { mayEditNote } from "./mayEdit.js";
@@ -106,7 +109,7 @@ async function inOneSave(lines, write, alone = false) {
 }
 
 /** The session's own reach and names, as every ask of this act is judged and signed, or null where nothing serves it. */
-export async function open(store, session, acting) {
+export async function open(store, session, acting, { asIs = false } = {}) {
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || typeof reader.client?.mailRows?.look !== "function") return null;
   const privacy = await loadPrivacyState(store);
@@ -129,16 +132,17 @@ export async function open(store, session, acting) {
   const mailAll = async (path, lines) =>
     await inOneSave(lines, async (some) => {
       const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
-      const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
+      const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(asIs ? { [AS_IS]: true } : {}), ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
       return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
     });
   // A bot's replies may each be signed for somebody else, so those go one by one.
   const commentAll = async (path, replies) =>
     await inOneSave(replies, async (some) => {
-      const [{ thread, text: words }, ...more] = some;
+      const [{ thread, text: words, resolve }, ...more] = some;
+      if (resolve === true) return { result: await toolCommentNote(...at, { path, comment: { action: "resolve", thread, ...(bot === null ? {} : { as: bot }) } }), at: null };
       const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(bot === null ? {} : { as: bot }) }, ...(more.length === 0 ? {} : { [MORE]: more }) });
       return { result, at: null };
-    }, bot !== null);
+    }, bot !== null || replies.some((each) => each.resolve === true));
   return {
     acting,
     policy: (said, { op, reason }) => {
@@ -289,23 +293,28 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, acting = null, wakeAsker = false, quiet = false } = {}) {
+export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
   const byRule = (as?.rule ?? null) !== null;
   const wrong = byRule ? null : reasonProblem(reason);
   if (wrong !== null) return { problem: wrong };
-  const act = await open(store, session, as);
+  const act = await open(store, session, as, { asIs: quiet || wakeAsker });
   if (act === null) return { problem: SAY.busy };
   const rule = byRule ? await ruleOver(act, asks) : null;
   if (rule?.problem !== undefined) return rule;
   const words = rule?.say ?? reason.trim();
+  // Work that is finished ends its asks by itself; any other close is an Accept by whoever asked, or the answer of whoever
+  // owes it ("can't" where they say so), which the send itself says and delivers (`tools/notes/fourMessages.js`).
+  const four = !quiet && !wakeAsker && fourMessagesOn(store.env);
   const tell = (said, batch) => {
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";
+    if (said.source === "comment" && said.comment !== null && four) return { comment: said.accepts ? { thread: said.comment, resolve: true } : { thread: said.comment, text: cant ? `Can't: ${words}` : words }, told: true };
     if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: `${lead}: ${words}` }, told: true };
     if (!said.live) return {};
+    if (four) return { mail: { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words, ...(cant || said.approval ? { cant: true } : {}) }, told: true };
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };

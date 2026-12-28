@@ -4,14 +4,17 @@
  * - `readForLogins` reads the card and its environment once and answers from those very words: the settings, the
  *   environment, and `version`, the hash the person approves. An edit between two reads can't slip past the approval, and
  *   a yes given before GitHub was offered there doesn't cover it.
- * - `loginsFor` names the websites whose login this person saved for the environment, from the vault's own list. One a
- *   colleague saved is never named, so nothing of theirs can be spent.
+ * - `loginsFor` names the websites whose login the environment's own person saved for it, from the vault's own list: the
+ *   bot's person, or the member whose environment the card names (`workspaceEnvironments.js`). Nobody else's is named.
  *
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
 
+import { OPENROUTER_MODEL } from "../../../../infra/bot-runner/src/openRouter.js";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { PLAN_MODEL_API_PATHS } from "../../../../packages/shared/src/texContract/planModel.cjs";
+import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
 import { sha256Hex } from "../controlPlane/client.js";
 import { noteProperties } from "../lists/properties.js";
 import { listMeta } from "../vault/entries.js";
@@ -20,6 +23,7 @@ import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
+import { withPayer } from "./workspaceEnvironments.js";
 
 const { cardEnvironment, environmentPathOf, hostOf, parseEnvironment } = botEnvironment;
 
@@ -31,27 +35,48 @@ const GITHUBS = ["github.com", "githubusercontent.com"];
 const under = (host, parent) => host === parent || host.endsWith(`.${parent}`);
 
 /** `{version, parts, props, environment}` from one read of each note, or `{skip}` when either isn't there or can't be read. */
-export async function readForLogins(card, { store, session, env, readNote }) {
+export async function readForLogins(card, { store, session, env, readNote, callWorkspace }) {
   const note = await readNoteText(store, session, card.path, readNote).catch(() => null);
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
   const name = cardEnvironment(props);
+  // Bind the paid route to the exact card. A change in provider must not reuse
+  // an approval given for a local subscription.
+  // A list, even a one-item list, is not a billing choice. runSettings defaults
+  // unknown spellings to a subscription, which must never select a paid card's route.
+  if ((props.billing !== undefined && !botRunner.BILLINGS.includes(props.billing)) || Array.isArray(props.model)) return { skip: "bad environment" };
+  const settings = botRunner.runSettings(props);
+  const flash = ["deepseek-key", "openrouter-key"].includes(settings.billing);
+  if (flash && (!note.noteId || (card.botId && card.botId !== note.noteId))) return { skip: "bad environment" };
+  if (flash && (!name || props.harness !== "claude-code" || props.model !== (props.billing === "openrouter-key" ? OPENROUTER_MODEL : "deepseek-flash") || props.runs_on !== "computer")) return { skip: "bad environment" };
+  if (!flash && /^deepseek[/-]/i.test(String(props.model ?? "").trim())) return { skip: "bad environment" };
   let environment = null;
   let words = null;
+  let place = null;
   if (name !== null) {
     const path = typeof name === "string" ? environmentPathOf(card.path, name) : null;
     if (path === null) return { skip: "bad environment" };
     const read = await readNoteText(store, session, path, readNote).catch(() => null);
     if (read === null) return { skip: "no environment" };
     words = read.text;
+    place = path;
     const parsed = parseEnvironment(words, name);
     if (parsed.error) return { skip: "bad environment" };
-    ({ environment } = parsed);
+    environment = await withPayer(parsed.environment, card.path, name, { env, store, callWorkspace }).catch(() => undefined);
+    if (environment === undefined) return { skip: "unread" };
+    if (environment === null) return { skip: "no environment" };
+  }
+  if (flash) {
+    if (!environment || environment.payer) return { skip: "bad environment" };
+    environment = { ...environment, flash: props.billing };
   }
   const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
   // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
-  const [version, ofCard, ofEnvironment] = await Promise.all([["context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
-  return { version, parts: { card: ofCard, environment: ofEnvironment }, props, environment };
+  const [version, ofCard, ofEnvironment] = await Promise.all([[flash ? ["context-logins:flash:v2", note.noteId, store.actor.userId] : "context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
+  // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
+  // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
+  const wide = flash || environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
+  return { version, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
@@ -61,11 +86,19 @@ function hostAllowed(host, env) {
   return host !== own && !under(host, "context.lc") && !under(host, CHATGPT_HOST) && !GITHUBS.some((each) => under(host, each));
 }
 
-/** `{hosts, claude?, codex?}` for this person's `environment`, as an assignment says it, or null when there is none. */
-export async function loginsFor(store, environment, env, { list = listMeta } = {}) {
-  const user = store?.actor?.userId;
+/** `{hosts, claude?, codex?}` for `environment`, from what its own person saved, as an assignment says it, or null when there is none. */
+export async function loginsFor(store, environment, env, { list = listMeta, route } = {}) {
+  const user = environment?.payer ?? store?.actor?.userId;
   if (environment === null || typeof user !== "string" || user === "") return null;
-  const mine = (await list(store, store.encryptionKey, store.actor.workspaceId)).map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
+  const entries = await list(store, store.encryptionKey, store.actor.workspaceId, { requireComplete: !!environment.flash });
+  if (environment.flash && route) {
+    // Resolve once per assignment. Only the workspace receives the reference.
+    const matches = entries.filter(({ meta }) => meta?.createdBy === user && meta.runner?.bot === route.bot);
+    const latest = matches.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0))[0];
+    if (!latest?.id || latest.meta.runner.billing !== environment.flash) return null;
+    route.entry = latest.id;
+  }
+  const mine = entries.map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));
   const signedIn = (harness) => environmentSignInsOn(env) && mine.some(({ madeBy, runnerEnvironment: each }) => madeBy === "bot-runner" && each?.environment === environment.name && each.harness === harness && each.off !== true);
   const keyFor = (host, header) => saved.some((each) => each.host === host && each.header.toLowerCase() === header);
@@ -74,6 +107,14 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
   // A plan before a key that costs money, as for Claude; the key is still there for the bot's other programs.
   const codex = signedIn("codex") && codexWayOut(env) !== null ? "sign-in" : key ? "key" : null;
   const github = await githubFor(env, store.actor.workspaceId, environment.repos);
+  if (environment.flash) {
+    const sites = saved.map(({ host }) => host).filter((host) => ![CLAUDE_HOST, CHATGPT_HOST, OPENAI_HOST, "openrouter.ai", "api.deepseek.com"].includes(host));
+    // The CLI speaks the Messages protocol to its local forwarder. Only
+    // the gateway makes the upstream request, exclusively to OpenRouter.
+    const hosts = [...new Set([CLAUDE_HOST, ...(github ? GITHUB_HOSTS : []), ...sites])];
+    if (hosts.length > 40) throw new Error("Too many computer login hosts");
+    return { claude: "key", hosts };
+  }
   const hosts = [...new Set([...(github ? GITHUB_HOSTS : []), ...(claude ? [CLAUDE_HOST] : []), ...(codex === "sign-in" ? [CHATGPT_HOST] : []), ...(key ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
   return hosts.length === 0 ? null : { hosts, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
 }

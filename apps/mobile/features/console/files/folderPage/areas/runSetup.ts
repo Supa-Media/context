@@ -17,6 +17,7 @@ import {
   MAX_HELPER_LIMIT,
   DEFAULT_HELPER_LIMIT,
   helperLimitOf,
+  isOpenRouterId,
   batchMinutesOf,
   DEFAULT_MODEL,
   HARNESS_LABEL,
@@ -47,6 +48,8 @@ export interface RunNow {
   readonly runsToday: number;
   readonly lastRunAt: number | null;
   readonly lastError: string | null;
+  /** Nothing answered for today, so no number here is one: never drawn as $0. */
+  readonly unread?: true;
   /** The runner's own check (`infra/bot-runner/src/health.js`): `words` is one plain line for the person. */
   readonly health: RunHealth;
   /** Whether its last run's files carry over to the next, and when that run was (`workspace: {kept, at}`). */
@@ -79,6 +82,13 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
 }
 
+/** A server bot whose private model billing is handled by Context. */
+export function serverFlash(run: RunSettings): boolean {
+  return run.runsOn === "computer" && run.harness === "claude-code" &&
+    ((run.billing === "openrouter-key" && run.model === "deepseek/deepseek-v4.1-flash-1214") ||
+     (run.billing === "deepseek-key" && run.model === "deepseek-flash"));
+}
+
 /** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
 export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
   const named = cardEnvironment(props);
@@ -94,6 +104,7 @@ export const CLOUD_ONLY_WORDS = "Context runs Claude Code, Codex and Google Anti
 
 /** The billings that can pay for a model's provider. */
 export function billingsFor(model: string): Billing[] {
+  if (isOpenRouterId(model)) return ["openrouter-key"];
   return modelOf(model)?.provider === "deepseek" ? ["deepseek-key"] : ["subscription", "anthropic-key"];
 }
 
@@ -122,7 +133,7 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
     next.model === run.model && unlistedCodex(run.model);
   if (next.harness === "codex" && (next.billing !== "subscription" || (!keepCodex && modelOf(next.model)?.provider !== "openai"))) return { error: "Choose a ChatGPT model in Harness." };
   if (next.harness === "antigravity" && (next.billing !== "subscription" || next.model !== run.model || run.harness !== next.harness)) return {error:"Test a Google model in Harness."};
-  if (next.harness !== "antigravity" && next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
+  if (next.harness !== "antigravity" && next.harness !== "codex" && (next.billing === "openrouter-key" ? !isOpenRouterId(next.model) : modelOf(next.model)?.provider !== providerOf(next.billing))) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $5000." };
   if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
@@ -169,7 +180,7 @@ export const billingWords = (run: RunSettings) => run.harness === "antigravity" 
 export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
-export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token" };
+export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token", "openrouter-key": "Pay per token" };
 
 /** The spend block's numbers and words. A raise adds to today's limit only; the card's limit is tomorrow's. */
 export function spendOf(run: RunSettings, now: RunNow) {
@@ -184,6 +195,7 @@ export function spendOf(run: RunSettings, now: RunNow) {
     atLimit: now.state === "paused" || now.spentUsd >= limit,
     paused: now.state === "paused",
     raised: now.raisedUsd > 0,
+    unread: now.unread === true,
   };
 }
 

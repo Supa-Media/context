@@ -5,12 +5,12 @@ import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { asUser, createUser, createWorkspace, setupTest, type TestConvex } from "./fixtures.helpers";
 
 /**
- * The console's Growth page leaves our own team and synthetic accounts out, behind `console.growth-no-staff`
- * (`functions/lib/adminFns/growthStaff.ts`, SUPA-347). Every person here is made up.
+ * The console's Growth page asks for `leaveOutStaff`, which leaves our own team and synthetic accounts out of the
+ * census and the usage report (`functions/lib/staffAccounts.ts`, SUPA-347). Every person here is made up.
  *
  * Sabotage record (2026-12-24; each applied, the named test seen failing, reverted):
- * 1. `staffLeftOut` not reading the flag: "the off switch ..." fails.
- * 2. `staffLeftOut` not asking for `leaveOutStaff`: "a page that does not ask ..." fails.
+ * 1. The reports reading a `console.growth-no-staff` row again: "a row left from the retired off switch ..." fails.
+ * 2. The reports not asking for `leaveOutStaff`: "a page that does not ask ..." fails.
  * 3. The census dropping memberships of staff-made workspaces: "a customer in a workspace our team made ..." fails.
  * 4. The census not calling `withoutAccounts`: "a let-in staff member ..." fails.
  * 5. `usageReportHandler` always reading `testUserIds`: "Growth leaves ..." fails on the active workspaces.
@@ -76,12 +76,14 @@ describe("Growth without staff", () => {
     expect(usage.activeContexts.distinctInWindow).toBe(3);
   });
 
-  test("the off switch brings staff back, figures and mark together", async () => {
+  test("a row left from the retired off switch changes nothing: staff stay out", async () => {
     const w = await world();
+    const before = await reports(w, true);
     await w.t.run(async (ctx) => {
       await ctx.db.insert("featureFlags", { flagId: "console.growth-no-staff", mode: "off", updatedBy: w.staff, updatedAt: NOW });
     });
-    expect(await reports(w, true)).toEqual(await reports(w));
+    expect(before.census.staffLeftOut).toBe(true);
+    expect(await reports(w, true)).toEqual(before);
   });
 
   test("a customer in a workspace our team made still counts as in a shared workspace", async () => {

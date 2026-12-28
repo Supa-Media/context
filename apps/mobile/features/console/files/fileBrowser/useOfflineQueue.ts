@@ -20,12 +20,16 @@ import { holdAncestors, releaseAncestors } from "../../../offline/mirrorHolds";
 import { requestMirrorRefresh } from "../../../offline/mirrorEvents";
 import { useMirrorStatus } from "../../../offline/mirrorStatus";
 import type { OpOutcome, OpSent } from "../../../offline/sync";
-import { queuedOpSender } from "../queuedWrite";
+import { applyNoteCreate } from "../optimistic";
+import { queuedOpSender, storedNoteReader } from "../queuedWrite";
 import type { PendingOp } from "../../../offline/outbox";
 import { overlayKey, overlayListings } from "../../../offline/overlay";
 import type { FileBrowserOptions } from "./types";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
+import type { FolderListing } from "../types";
+import { useKeptNewNotes } from "./useKeptNewNotes";
+import { useSharedVersion } from "./useSharedVersion";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type OfflineQueueDeps =
@@ -46,16 +50,49 @@ type OfflineQueueDeps =
     | "dispatch"
     | "editor"
     | "editorRef"
+    | "setSelectedPath"
+    | "drawLocally"
+    | "noteRenamed"
     | "openRun"
     | "overlayOnlineMoves"
+    | "unsentCreates"
   >
   & Pick<WritesAndImagesValues, "sendQueued">;
 
 export function useOfflineQueue(deps: OfflineQueueDeps) {
   const {
-    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, editor,
-    editorRef, moveEntry, openRun, overlayOnlineMoves, readNote, sendQueued, trashEntry, workspaceId,
+    options, archiveEntry, bucketListings, collaborationPaths, createDirectory, dispatch, drawLocally, editor,
+    editorRef, moveEntry, noteRenamed, openRun, overlayOnlineMoves, unsentCreates, readNote, sendQueued, setSelectedPath, trashEntry, workspaceId,
   } = deps;
+
+  // A note's first write, queued or not, is read back for its shared version.
+  const readShared = useSharedVersion({ dispatch, editorRef, openRun, readNote, workspaceId });
+
+  /*
+    A queued new note whose name was taken has moved to the next free one. The
+    same note under a new name, exactly as an online create's `retarget`: the
+    editor holding it is relabelled, and nothing typed there is touched. An
+    editor showing the stored note at the old name (it has a version) stays.
+  */
+  const movedListeners = useRef(new Set<(from: string, to: string, open: boolean) => void>());
+  const onCreateMoved = useCallback((handler: (from: string, to: string, open: boolean) => void) => {
+    movedListeners.current.add(handler);
+    return () => {
+      movedListeners.current.delete(handler);
+    };
+  }, []);
+  const onMoved = useCallback((from: string, to: string) => {
+    const shown = editorRef.current;
+    const open = shown.path === from && !shown.etag;
+    for (const handler of [...movedListeners.current]) handler(from, to, open);
+    if (!open) return;
+    // At once: a keystroke before the next render is this note's, at its new name.
+    editorRef.current = { ...shown, path: to };
+    // The tab, and live sync, follow it as a rename rather than opening another note.
+    noteRenamed(from, to);
+    dispatch({ type: "renamed", from, to });
+    setSelectedPath(to);
+  }, []);
 
   /**
    * A drained write moves the open editor onto the etag the bucket now holds.
@@ -64,9 +101,16 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
    * queued draft was typed against — which the drain has just superseded — and
    * your very next Save conflicts you against your own write of a moment ago.
    */
-  const onDrained = useCallback((result: { path: string; etag: string; shownAt?: string }) => {
+  const onDrained = useCallback((result: { path: string; etag: string; shownAt?: string; created?: boolean; text?: string }) => {
+    /*
+      A new note has left the queue, which was all that listed it. It is listed
+      here before the next read of the folder, or the open note would be taken
+      for a deleted one and closed under the person typing in it.
+    */
+    if (result.created === true) {
+      drawLocally((listed) => applyNoteCreate(listed, result.path));
+    }
     const current = editorRef.current;
-    const generation = openRun.current;
     /*
       The bucket's path, or the name this device shows it under: an edit of a
       note renamed here is sent to the note's old name, ahead of the rename,
@@ -78,45 +122,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     if (!newer) dispatch({ type: "queueSettled", etag: result.etag });
     else dispatch({ type: "queueCanonicalized", etag: result.etag });
     if (workspaceId === null) return;
-    // A create ACK may carry the legacy raw etag. Read the note through the
-    // authorized file path so the editor can bind durable collaboration only
-    // after the backend has initialized and advertised its c2 generation.
-    const reread = (attempt: number): void => {
-      void readNote({ workspaceId, path: result.path })
-        .then((canonical) => {
-          const open = editorRef.current;
-          if (openRun.current !== generation) return;
-          if (open.path !== result.path && open.path !== shownAt) return;
-          // A later raw/collaboration save owns the editor now. This reread
-          // must not relabel that newer text or move its etag backwards.
-          if (open.etag !== result.etag) return;
-          const canonicalGeneration = canonical.etag.startsWith("c2.");
-          dispatch({
-            type: "queueCanonicalized",
-            etag: canonical.etag,
-            text: canonical.text,
-            // Keep the raw ACK as the historical ancestor whenever local text
-            // changed during the reread. Replacing against current c2 directly
-            // could overwrite peer edits already included in this response.
-            ...(canonicalGeneration ? { baseEtag: result.etag } : {}),
-          });
-          if (!canonicalGeneration && attempt < 2) {
-            const delay = [500, 1500][attempt] ?? 1500;
-            setTimeout(() => {
-              if (openRun.current === generation) reread(attempt + 1);
-            }, delay);
-          }
-        })
-        .catch(() => {
-          if (attempt >= 2) return;
-          const delay = [500, 1500][attempt] ?? 1500;
-          setTimeout(() => {
-            if (openRun.current === generation) reread(attempt + 1);
-          }, delay);
-        });
-    };
-    reread(0);
-  }, [readNote, workspaceId]);
+    readShared({ path: result.path, shownAt, etag: result.etag, text: result.text });
+  }, [readShared, workspaceId]);
 
   /**
    * One queued rename, move, archive, delete or new folder — `queuedOpSender`,
@@ -229,7 +236,10 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     [sendQueuedOp],
   );
 
+  const storedIn = useMemo(() => storedNoteReader(readNote), [readNote]);
   const offline = useOfflineNotes({
+    stored: (path) => (workspaceId === null ? Promise.reject(new Error("No context is open.")) : storedIn(workspaceId, path)),
+    onMoved,
     workspaceId,
     tier: options.tier,
     write: sendQueued,
@@ -268,10 +278,15 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
     overlayShape.current = { key: shapeKey, outbox: offline.outbox };
   }
   const shapedOutbox = overlayShape.current.outbox;
+  const keptListings = useRef<Readonly<Record<string, FolderListing | undefined>>>({});
+  const kept = useKeptNewNotes({
+    offlineRef, ready: offline.ready, editor, editorRef, unsentCreates, listingsRef: keptListings, readNote, workspaceId,
+  });
   const listings = useMemo(
-    () => overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox)),
-    [bucketListings, shapedOutbox, overlayOnlineMoves],
+    () => [...kept.rows.keys()].reduce(applyNoteCreate, overlayOnlineMoves(overlayListings(bucketListings, shapedOutbox))),
+    [bucketListings, shapedOutbox, overlayOnlineMoves, kept.rows],
   );
+  keptListings.current = listings;
 
   /*
     Declared here, straight after the `listings` it holds, rather than beside
@@ -307,8 +322,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
   useEffect(() => () => releaseAncestors(editorHold), [editorHold]);
 
   return {
-    onExternalWrite, onSaved, announceSaved, onOpLanded, offline, offlineRef, listings, listingsRef,
-    mirrorStatus,
+    onExternalWrite, onSaved, announceSaved, onOpLanded, onCreateMoved, offline, offlineRef, listings, listingsRef,
+    mirrorStatus, readShared, kept,
   };
 }
 

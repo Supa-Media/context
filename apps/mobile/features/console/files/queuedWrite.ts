@@ -92,6 +92,24 @@ export function queuedWriteSender(writeNote: WriteNoteAction): QueuedWriteSender
   };
 }
 
+/**
+ * What is stored at a path, for a queued new note whose name is taken
+ * (`offline/sync.ts`): `null` when there is nothing there this person can read.
+ */
+export function storedNoteReader(
+  readNote: (args: { workspaceId: Id<"workspaces">; path: string }) => Promise<{ text: string; etag: string }>,
+) {
+  return async (workspaceId: string, path: string) => {
+    try {
+      const note = await readNote({ workspaceId: workspaceId as Id<"workspaces">, path });
+      return { text: note.text, etag: note.etag };
+    } catch (error) {
+      if (toFileError(error).code === "FILE_NOT_FOUND") return null;
+      throw error;
+    }
+  };
+}
+
 /* ------------------------------------------------------------------------ */
 /*                 renames, moves, archives, deletes, folders                */
 /* ------------------------------------------------------------------------ */

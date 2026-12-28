@@ -27,7 +27,10 @@ export function stepsText(steps) {
 const SIGNALS = {
   quiet: "has been quiet for 10 minutes", budget: "passed its budget", checks_red: "has red checks on its pull request",
   pr_merged: "had its pull request merged", question: "asks a question", finished: "finished", failed: "failed", exited: "stopped",
+  wait_passed: "waited for something that has now passed", wait_failed: "waited for something that has now failed", wait_long: "has waited too long",
 };
+
+const WAITED = { passed: "which passed", failed: "which failed", long: "which is still not over after an hour: find out why" };
 
 /** One line for why the coordinator was woken: ids and kinds only, as they came. */
 export function eventText(item) {
@@ -46,7 +49,7 @@ export function eventText(item) {
  * How to read the one thread a person waits in. A note's mail holds every thread with that person, and a coordinator
  * that read all of it answered "any updates" in one thread with news from the others (2026-12-24).
  */
-function threadRead(person) {
+export function threadRead(person) {
   const note = one(person?.note, 240), thread = one(person?.thread, 80);
   if (!note || !thread || person.kind !== "mail") return [];
   return [`  Their thread, alone: fetch ${JSON.stringify({ id: note, args: { mail: thread } })}. Its first line is the thread's subject; their newest message there is what to answer.`];
@@ -74,16 +77,18 @@ export function wakeText({ snapshot, messages = [], events = [], recaps = [], st
   lines.push("", threads.length ? "Your threads:" : "You have no threads.");
   for (const t of threads) {
     const steps = stepsText(t.steps);
-    lines.push(`- ${t.id} "${one(t.name, 80)}": ${t.state}${t.reason ? ` (${one(t.reason, 40)})` : ""}${steps ? `, ${steps}` : ""}${Number.isFinite(t.minutes) ? `, ${t.minutes} min` : ""}${t.pr ? `, pull request ${one(typeof t.pr === "object" ? t.pr.url ?? t.pr.number : t.pr, 200)}` : ""}${t.ended ? ". Ended: settle it now." : ""}`);
+    lines.push(`- ${t.id} "${one(t.name, 80)}": ${t.state}${t.reason ? ` (${one(t.reason, 40)})` : ""}${steps ? `, ${steps}` : ""}${Number.isFinite(t.minutes) ? `, ${t.minutes} min` : ""}${t.pr ? `, pull request ${one(typeof t.pr === "object" ? t.pr.url ?? t.pr.number : t.pr, 200)}` : ""}${t.waits ? `. It ended to wait for ${one(t.waits, 200)}, and holds no slot. Leave it: you are woken when that is over.` : t.ended ? ". Ended: settle it now." : ""}`);
+    if (t.waited) lines.push(`  It ended to wait for ${one(t.waited.on, 200)}, ${WAITED[t.waited.over] ?? "which is over"}. If its work isn't finished, resume_thread it and say so.`);
+    if (t.news?.length && !t.ended) lines.push(`  New in rows it has: ${t.news.slice(0, 10).map((key) => one(key, 80)).join(", ")}. If it asks something of you, give it to this thread with add_to_thread.`);
     if (t.stopped) lines.push(`  Why it was stopped: ${one(t.stopped, 400)} A restart is told this.`);
-    if (t.ended && t.report) lines.push(`  Its report: ${JSON.stringify(t.report.slice(0, MAX_REPORT))}${t.report.length > MAX_REPORT ? " (cut; read_report has the rest)" : ""}`);
+    if (t.ended && !t.waits && t.report) lines.push(`  Its report: ${JSON.stringify(t.report.slice(0, MAX_REPORT))}${t.report.length > MAX_REPORT ? " (cut; read_report has the rest)" : ""}`);
   }
   if (focus) return [...lines, "", "Someone was still waiting when your last turn ran out of time. In this turn only answer them: an answer, or an ack and a thread. The rest of your work is in the next turn."].join("\n").slice(0, MAX_WAKE);
   if (messages.length) {
     lines.push("", "Messages between your threads (copies for you; step in only where they are stuck, disagree or got it wrong):");
     for (const m of messages) lines.push(`- ${one(m.from, 10)} to ${one(m.to, 10)}: ${JSON.stringify(one(m.text, 500))}${m.unread ? ` ${one(m.to, 10)} never read it, so it is yours: act on it, or pass it on with nudge_thread (where that is refused, restart the thread it matters to, if it matters enough).` : ""}`);
   }
-  if (left > 0) lines.push("", `You left ${plural(left, "row")} not started with ${plural(snapshot.free, "thread slot")} free. In this turn start a thread for each, settle it, or record what it waits on as blocked. What you leave now is started for you, so a row that must wait on somebody or something has to be blocked, not left. A thread not being free is never a blocker.`);
+  if (left > 0) lines.push("", `You left ${plural(left, "row")} not started with ${plural(snapshot.free, "thread slot")} free. In this turn give each to a thread, related ones to the same thread and a row \`with\` a thread to that thread, or settle it, or record what it waits on as blocked. What you leave now is started for you, so a row that must wait on somebody or something has to be blocked, not left. A thread not being free is never a blocker.`);
   lines.push("", snapshot.work.length ? `Work not started, in order (${plural(snapshot.free, "thread slot")} free${roomOf(snapshot)}${snapshot.late ? ", but this run is nearly over: start nothing new" : ""}):` : "No other work is waiting.");
   for (const w of snapshot.work) lines.push("- " + JSON.stringify(w));
   if (snapshot.moreWork) lines.push(`- and ${snapshot.moreWork} more; check_work lists them`);
@@ -100,7 +105,7 @@ export function addUsage(total, usage) {
 const LIMIT = /\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\b/i;
 
 const NO_CHANGE = new Set([...["orient", "search", "fetch"].map((name) => "mcp__context__" + name),
-  ...["start_thread", "nudge_thread", "stop_thread", "check_work", "find_threads", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
+  ...["start_thread", "add_to_thread", "nudge_thread", "stop_thread", "check_work", "find_threads", "read_report", "check_pull_request"].map((name) => "mcp__threads__" + name)]);
 /**
  * Whether the work list has to be read again after a tool call. Settling a row does: the next read is what checks that
  * its answer was really sent (`deliveryReviews` in `work.mjs`). So does a call this doesn't know.
@@ -143,12 +148,12 @@ export function turnOutcome({ stdout = "", code = null, cut = false }) {
  */
 export function unreached({ turns, calls, offered = false, failed, limited, snapshot }) {
   if (turns === 0 || calls > 0 || offered || limited) return false;
-  return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended)));
+  return failed || Boolean(snapshot && (snapshot.people.length || snapshot.work.length || snapshot.threads.some((t) => t.ended && !t.waits)));
 }
 
 /** What a turn could settle or start now: ended threads by id, and work rows by key while a slot is free. */
 export const openOf = (snapshot) => [
-  ...snapshot.threads.filter((t) => t.ended).map((t) => t.id),
+  ...snapshot.threads.filter((t) => t.ended && !t.waits).map((t) => t.id),
   ...(snapshot.free > 0 && !snapshot.late ? snapshot.work.map((w) => w.key) : []),
 ];
 

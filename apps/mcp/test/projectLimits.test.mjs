@@ -15,15 +15,24 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { aboutRowsChanged, aboutSaved } from "../src/workspaceStore/aboutSaved.js";
+import { shortWords } from "../src/workspaceStore/lifecycleAsks.js";
 import { holderOf, isPutOff, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { projectHolders } from "../src/workspaceStore/projectHolders.js";
-import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits } from "../src/workspaceStore/projectLimits.js";
+import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits, raisedAsk } from "../src/workspaceStore/projectLimits.js";
 import { REST_MS, workWake } from "../src/workspaceStore/workWake.js";
 
 const T0 = Date.parse("2026-12-25T18:00:00Z");
 const MIN = 60_000;
 const PATH = "projects/p/about.md";
 const BOTS = ["worker", "checker", "lead", "chief"];
+
+test("whoever a project goes up to is asked for one bot to the end, in words the work list never cuts", () => {
+  for (const why of ["cant", "answered", "offline", "left", "away", "bounced"]) {
+    const ask = raisedAsk({ holder: "a-claude-project-thread-with-a-long-name", why });
+    assert.match(ask, /to the bot that will carry it to the end/, why);
+    assert.equal(shortWords(ask, 300), ask, `${why} is ${ask.length} characters`);
+  }
+});
 
 function world({ assignee = "worker", status = "in progress" } = {}) {
   const { sql } = durableSqlite();

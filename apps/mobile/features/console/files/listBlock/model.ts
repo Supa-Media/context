@@ -78,6 +78,9 @@ export interface IndexedLifecycle {
 
 /** A note the host can already see, with its frontmatter read. */
 export interface ListNote {
+  /** Storage version that supplied the properties, before any optimistic cell changes. */
+  readonly rawEtag?: string;
+  readonly noteId?: string;
   readonly path: string;
   readonly updatedAt?: number;
   readonly lifecycle?: IndexedLifecycle;
@@ -91,6 +94,8 @@ export interface ListNote {
   readonly heading?: string | null;
   /** The note's first paragraph, which a folder page draws under its title. */
   readonly lede?: string | null;
+  /** A meeting's to-dos, counted where its note was read; no other note carries them. */
+  readonly tasks?: { readonly open: number; readonly done: number };
   /**
    * The note's whole text, where the read that listed it had it anyway: a
    * front note read by name (`serverFrontNotes`). A folder page draws its
@@ -187,8 +192,9 @@ export interface FolderListSource {
    *
    * `create` is for a folder page setting a folder's first property: the note
    * may not exist yet, and is then written new (see `writeNoteProperty`).
+   * Pass the displayed properties so that a menu open during a concurrent edit cannot replace it.
    */
-  setProperty?(path: string, key: string, value: string | null, options?: { create?: boolean }): Promise<string | null>;
+  setProperty?(path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, seen?: ListNote["properties"]): Promise<string | null>;
   /**
    * Several properties of one note in one write, the same road as
    * `setProperty`. A folder's status list is three keys (`folderPage/statuses.ts`).
@@ -247,8 +253,9 @@ export interface ListSource {
    * A level listing's lifecycle sheets (`lifecycle.csv`, kept in the files bucket), every one listed: its words, read
    * by the gateway in the same answer so no row reads its own, or `null` where it could not read it (read as before).
    * Absent where the server did not carry them.
+   * `indexed`: the project index tells the reader of it (`loadProjects`), so its file was not opened; `etag` is the save it tells of.
    */
-  readonly sheets?: readonly { readonly path: string; readonly text: string | null }[];
+  readonly sheets?: readonly { readonly path: string; readonly text: string | null; readonly indexed?: true; readonly etag?: string }[];
   /**
    * The device holds every note this clearance may see. `false` while a first
    * sync is still arriving, so the list can say it may be missing some rather
@@ -277,7 +284,7 @@ export interface ListHostContext {
   /** Called whenever the notes may have changed; returns the unsubscribe. */
   subscribe?(listener: () => void): () => void;
   /** See `FolderListSource.setProperty`. */
-  setProperty?(path: string, key: string, value: string | null): Promise<string | null>;
+  setProperty?: FolderListSource["setProperty"];
   /** See `FolderListSource.searchOwners`. */
   searchOwners?: OwnerSearch;
   /** See `FolderListSource.suggestOwner`. */

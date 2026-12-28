@@ -120,7 +120,8 @@ jobs:
         run: pnpm check
 
       # Last, so nothing slow comes after it: a result about words or labels that have
-      # since changed must not let auto-merge through.
+      # since changed must not let auto-merge through. What is left is the time GitHub then takes to
+      # close the job: usually one to three seconds, nine in one run.
       - name: The title, description and labels did not change during this run
         env:
           GH_TOKEN: ${{ github.token }}

@@ -140,7 +140,7 @@ export type FileOperation =
   | { kind: "folderNotes"; folder: string; subfolders: boolean; cursor?: string }
   /** The chaos score for this reader, and one folder's own. See `chaosOps.ts`. */
   | { kind: "chaosScore"; folder?: string }
-  | { kind: "write"; path: string; text: string; expectedEtag?: string }
+  | { kind: "write"; path: string; text: string; expectedEtag?: string; onlyCurrent?: true; expectedNoteId?: string }
   | {
       kind: "importVault";
       files: Array<{ path: string; bytes: ArrayBuffer; contentType: string }>;
@@ -182,7 +182,7 @@ export type FileOperation =
   /** Who read the Messages backup, for Settings › Messages (`lib/messagesBackup/exportLog.ts`); run by the barrier. */
   | { kind: "readMessagesReads" }
   /** A queued move's links followed (`lib/nodes/linkRepair.ts`); run by the barrier. */
-  | { kind: "repairLinks"; pairs: { from: string; to: string }[]; only?: string[]; inbound?: true; queued?: string[] }
+  | { kind: "repairLinks"; pairs: { from: string; to: string }[]; only?: string[]; inbound?: true; queued?: string[]; movedOn?: string[]; expire?: true }
   | { kind: "delete"; path: string; confirmation: string }
   /**
    * Rows mode: the activity line a tier change records on the file path, for a change written to the rows

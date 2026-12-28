@@ -34,7 +34,7 @@ function askLine(ask, now) {
 }
 
 /** The section, or no lines where the bot assists nobody with an ask left to go through. */
-export function forPeopleLines(answer, now = Date.now()) {
+export function forPeopleLines(answer, now = Date.now(), say = (words) => words) {
   const people = (Array.isArray(answer?.forPeople) ? answer.forPeople : []).filter((each) => each && typeof each.person === "string" && Array.isArray(each.asks) && each.asks.length > 0);
   if (people.length === 0) return [];
   return [
@@ -43,18 +43,18 @@ export function forPeopleLines(answer, now = Date.now()) {
       ...asks.map((ask) => askLine(ask, now)),
       ...(Number(more) > 0 ? [`- and ${more} more, once these are done`] : []),
     ]),
-    ...FOR_PEOPLE_RULES,
+    ...FOR_PEOPLE_RULES.map(say),
   ];
 }
 
 /** What this bot asked that is closing because nobody replied, so it can open again what it still needs. */
-export function unansweredLines(answer) {
+export function unansweredLines(answer, say = (words) => words) {
   const { asks = [], days } = answer?.unanswered ?? {};
   if (asks.length === 0) return [];
   return [
     `Asks of yours closing now: nobody replied for ${days} ${days === 1 ? "day" : "days"} (${asks.length}):`,
     ...asks.slice(0, 10).map(({ ask, topic, note }) => `- ${ask}${line(topic) ? ` ${JSON.stringify(line(topic))}` : ""}: ${note}`),
     ...(asks.length > 10 ? [`- and ${asks.length - 10} more on your next check-ins`] : []),
-    'Still need one? Open it again: manage { action: "asks", args: { op: "reopen", asks: ["<id>"], reason: "<why you still need it>" } }. An ask opened again never closes by itself.',
+    say('Still need one? Open it again: manage { action: "asks", args: { op: "reopen", asks: ["<id>"], reason: "<why you still need it>" } }. An ask opened again never closes by itself.'),
   ];
 }

@@ -105,7 +105,8 @@ export function keepAges(store, fields, judge, { now = Date.now() } = {}) {
 
 /** The words of a waiting thread that has gone unanswered long enough, or null where something about it keeps it open. */
 function quietWords({ sql, now }, { days }, thread) {
-  if (thread.archived !== null || thread.last_at > now - days * DAY_MS || standing(thread, now).state !== "waiting") return null;
+  // Whoever asked closes it, by accepting the answer: never its age.
+  if (thread.answer || thread.archived !== null || thread.last_at > now - days * DAY_MS || standing(thread, now).state !== "waiting") return null;
   const lines = all(sql.exec(`SELECT sender, text FROM ${T.messages} WHERE thread = ? ORDER BY seq DESC LIMIT ?`, thread.id, MAX_LINES + 1));
   if (lines.length === 0 || lines.length > MAX_LINES || isApproval(sql, thread.id)) return null;
   const words = [`About: ${thread.topic ?? ""}`, ...lines.reverse().map((line) => `${line.sender}: ${line.text}`)].join("\n\n");
@@ -116,7 +117,7 @@ function quietWords({ sql, now }, { days }, thread) {
   return words;
 }
 
-const COLUMNS = "id, note_id, topic, state, waiting_on, since, closes_at, last_at, last_from, closed_by, reason, archived";
+const COLUMNS = "id, note_id, topic, state, waiting_on, since, closes_at, last_at, last_from, closed_by, reason, archived, answer";
 
 /** Whether this thread's ask on `person` closes by age now. */
 export function closesUnanswered(ctx, setting, { threadId, person }) {

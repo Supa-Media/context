@@ -334,9 +334,9 @@ are deliberately **not** built — do not foreclose them.
 Work goes through pull requests; do not push to `main`. **Review is self-review,
 and merging is yours to do.** Nobody is waiting to approve, so a branch parked
 green and unmerged is not delivered, it is abandoned — a change is finished when
-it is *merged*, on green CI and never on red. Read your own diff as an adversary
-would and say what you found; a self-review that finds nothing on a non-trivial
-diff did not happen.
+it is *merged*, on green CI and never on red. The self-review is done by fresh
+subagents, never by rereading your own diff, and you say what they found
+([how](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
 
 **Never ask whether to open the PR or whether to merge it. The answer is always
 yes, it was given once, and it is this paragraph.** "Implement X" means branch,
@@ -407,7 +407,9 @@ checked is not a guard.**
   gateway, mobile and Convex test files the change reaches (capped; a suite no change reaches is skipped). Do not push a red precheck. A follow-up's
   `Ran for real:` link can only exist after the first push, so precheck only notes it when the line is missing
   (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
-  `pnpm install` and stays within a couple of minutes.
+  `pnpm install` and stays within a couple of minutes. In a bot's box on the shared server it is a check of a minute
+  at most, and whole suites don't start there; GitHub runs the rest
+  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)).
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
      or missed; CI requires it and it counts the follow-up fix rate
@@ -416,23 +418,28 @@ checked is not a guard.**
      `Project: none (<why>)`; CI checks its format
      ([project-ids](./docs/decisions/app-and-console/project-ids.md)).
      During the one-week trial (Dec 24 to Dec 30, 2026) it also has a `Size:` line, `Size: S`, `M` or `L`:
-     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. S needs no brief or
-     approval, M a half-page brief and one approval, L the usual rules
+     `BASE_SHA=$(git merge-base origin/main HEAD) node scripts/pr-size.mjs` prints yours. It decides the brief: S needs
+     none, M half a page and one approval of the brief, L the usual rules
      ([lanes](./docs/decisions/repository-and-review.md#small-medium-and-large-lanes-trial-dec-24-to-dec-30-2026)).
   1. To iterate on code, open the pull request early as a draft, with auto-merge
      off, and push as often as you need: each push redeploys its preview
      sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
-     Where approvals are needed, whoever gives the last one marks it ready
-     for that exact commit, within 15 minutes, unless something still holds it
-     ([last approval](./docs/decisions/repository-and-review.md#the-last-approval-marks-it-ready)).
+     Before marking it ready, follow the current review procedure in
+     `resources/engineering/code-guide.md` in @supa. Classify risk, run
+     the required passes and recheck only fixes and affected paths.
+     Then add `Self-review: pass at
+     <commit>, <n> rounds`; CI checks the line. Only a change to a file that
+     decides who can see or do what also needs a second bot (CI names the file), and
+     there are no merge turns
+     ([self-review](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
      with `GITHUB_TOKEN`; that merge does not start the deploy. Skip a pull
      request Seyi said to hold, and skip jewunetie's.
-     No path waits for a sign-off: every pull request merges on the
-     required checks (Dev, 2026-11-30;
+     No path waits for a person's sign-off: every pull request merges on the
+     required checks, which read the review lines (Dev, 2026-11-30;
      [repository-and-review](./docs/decisions/repository-and-review.md#auto-merge-waits-for-no-sign-off)).
   3. After opening, do not merge or rebase main into the branch unless GitHub
      reports a merge conflict (`mergeable_state` `dirty`). Main does not
@@ -441,7 +448,7 @@ checked is not a guard.**
      job (`gh run rerun <id> --failed`). Do not push.
   4. Done means live in production. Open to live in 10 minutes, 30 at most.
   5. Stack changes that build on each other (Seyi, 2026-12-25); keep unrelated ones separate. A push to a lower
-     layer means re-checking and re-approving those above, so settle it first. The steps to open, link and merge a
+     layer means re-checking those above, so settle it first. The steps to open, link and merge a
      stack are in [repository-and-review](./docs/decisions/repository-and-review.md#stack-pull-requests-that-build-on-each-other).
      Screen changes add rules (the score names its commit; the stack merges all at once): see
      `resources/engineering/stacked-pull-requests.md` in @supa.
@@ -455,6 +462,10 @@ checked is not a guard.**
   entry. A PR that adds an app route adds its line; one that opens the step to
   agents deletes its `cant` entry (decided by the owner, 2026-11-08; moved to
   the contract by the owner, 2026-11-29). Context's CI checks the list.
+  Add new user-facing operations through [@context/sdk](./packages/sdk/README.md).
+  Register the client and MCP action or documented handoff, and test both
+  paths. Run `pnpm sdk:report` to see what still uses the older paths.
+  Remove migrated entries from `scripts/sdk-legacy.json`. Never add to it.
 - **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
   Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
   new table, index, function or route not in `apps/convex/scope.json`

@@ -1,10 +1,13 @@
 import { getOutbox, putOutbox } from "./cache";
+import { moveNewDraft } from "./newNoteDraft";
 import { parseKey } from "./keys";
 import { collaborationOwnedPaths } from "./collaborationOwnership";
 import { maySend } from "./filed";
 import type { KeyValueStore } from "./memory";
 import { counts, isEmpty, type Outbox, type PendingOp, type PendingWrite } from "./outbox";
 import { drainOutbox, type OpOutcome, type OpSent, type WriteOutcome } from "./sync";
+import { claimQueue, type QueuePass } from "./queuePasses";
+import { reconcile } from "./offlineNotes/reconcile";
 
 /**
  * Emptying the queues of the contexts nobody is looking at.
@@ -99,6 +102,13 @@ export interface DrainAllDeps {
    * warned about and chose to discard. `epoch.ts` carries the argument.
    */
   mine: () => boolean;
+  /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
+  stored?: (workspaceId: string, path: string) => Promise<{ text: string; etag: string } | null>;
+  /**
+   * Claim each queue before reading it, and fold the result over the queue as
+   * it is at write-back (`queuePasses.ts`). Behind `files.offline-single-send`.
+   */
+  singleSend?: boolean;
   /**
    * A write this pass made landed: `text` is in the bucket at `etag`, in the
    * context the queue is filed under. For the device's copy of that note to
@@ -152,61 +162,79 @@ export async function drainOtherContexts(
     if (workspaceId === exceptWorkspaceId) continue;
     if (!deps.mine() || !maySend(store)) break;
 
-    let outbox: Outbox;
+    const release = deps.singleSend === true ? claimQueue(workspaceId) : undefined;
+    // Another pass is sending this queue.
+    if (release === null) continue;
+    let pass: QueuePass | undefined;
     try {
-      outbox = await getOutbox(store, workspaceId);
-    } catch {
-      continue;
-    }
-    if (isEmpty(outbox)) continue;
-    const owned = await collaborationOwnedPaths(store, workspaceId);
-
-    const sendOp = deps.op;
-    const { outbox: next, report } = await drainOutbox(outbox, {
-      write: (write) => deps.write(workspaceId, write),
-      shouldWrite: (write) => !owned.has(write.path),
-      ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
-      onOpDone: (done) => deps.onOpDone?.(workspaceId, done),
-      now: deps.now,
-      maySend: () => maySend(store),
-      /*
-        No `onWritten`. Its job is to move the **open** editor onto the etag the
-        bucket now holds, and by construction none of these queues belongs to
-        the open context — so there is no editor to move, and calling it would
-        hand the console an etag for a note it is not showing.
-      */
-    });
-
-    /*
-      The write-back is guarded again rather than once at the top: a queue of
-      forty entries is forty round trips, and a sign-out that happened during
-      them would otherwise be undone here, one context at a time.
-    */
-    if (!deps.mine()) break;
-    try {
-      await putOutbox(store, next);
-    } catch {
-      // The queue on disk is still the pre-drain one, so the entries this pass
-      // sent will be attempted again and refused as conflicts or settled as
-      // no-ops. Both are visible; silently dropping them would not be.
-      continue;
-    }
-
-    for (const sent of report.sent) {
-      const entry = outbox.writes.find((write) => write.path === sent.path);
-      if (entry !== undefined) {
-        deps.onSent?.(workspaceId, { path: sent.path, text: entry.text, etag: sent.etag });
+      let outbox: Outbox;
+      try {
+        outbox = await getOutbox(store, workspaceId);
+      } catch {
+        continue;
       }
-    }
+      if (isEmpty(outbox)) continue;
+      const owned = await collaborationOwnedPaths(store, workspaceId);
 
-    const settled = counts(next);
-    reports.push({
-      workspaceId,
-      sent: report.sent.length + report.ops.done.length,
-      conflicted: settled.conflicted,
-      rejected: settled.rejected,
-      stoppedEarly: report.stoppedEarly,
-    });
+      const sendOp = deps.op;
+      const { outbox: next, report } = await drainOutbox(outbox, {
+        write: (write) => deps.write(workspaceId, write),
+        shouldWrite: (write) => write.baseEtag === null || !owned.has(write.path),
+        ...(deps.stored === undefined ? {} : { stored: (path: string) => deps.stored!(workspaceId, path) }),
+        ...(sendOp === undefined ? {} : { op: (op: PendingOp) => sendOp(workspaceId, op) }),
+        onOpDone: (done) => deps.onOpDone?.(workspaceId, done),
+        now: deps.now,
+        maySend: () => maySend(store),
+        /*
+          No `onWritten`. Its job is to move the **open** editor onto the etag the
+          bucket now holds, and by construction none of these queues belongs to
+          the open context — so there is no editor to move, and calling it would
+          hand the console an etag for a note it is not showing.
+        */
+      });
+
+      /*
+        The write-back is guarded again rather than once at the top: a queue of
+        forty entries is forty round trips, and a sign-out that happened during
+        them would otherwise be undone here, one context at a time.
+      */
+      if (!deps.mine()) break;
+      pass = { from: outbox, next, report };
+      try {
+        // Typing saved to the device while this pass was on the wire is kept.
+        const latest = deps.singleSend === true ? reconcile(await getOutbox(store, workspaceId), next, report) : next;
+        if (!deps.mine()) break;
+        await putOutbox(store, latest);
+      } catch {
+        // The queue on disk is still the pre-drain one, so the entries this pass
+        // sent will be attempted again and refused as conflicts or settled as
+        // no-ops. Both are visible; silently dropping them would not be.
+        continue;
+      }
+
+      for (const { from, to } of report.moved) {
+        await moveNewDraft(store, workspaceId, from, to, deps.mine).catch(() => {});
+      }
+
+      for (const sent of report.sent) {
+        const sourcePath = report.moved.find((one) => one.to === sent.path)?.from ?? sent.path;
+        const entry = outbox.writes.find((write) => write.path === sourcePath);
+        if (entry !== undefined) {
+          deps.onSent?.(workspaceId, { path: sent.path, text: entry.text, etag: sent.etag });
+        }
+      }
+
+      const settled = counts(next);
+      reports.push({
+        workspaceId,
+        sent: report.sent.length + report.ops.done.length,
+        conflicted: settled.conflicted,
+        rejected: settled.rejected,
+        stoppedEarly: report.stoppedEarly,
+      });
+    } finally {
+      release?.({ tell: true, pass: deps.mine() ? pass : undefined });
+    }
   }
 
   return reports;

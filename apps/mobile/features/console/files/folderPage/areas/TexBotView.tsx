@@ -15,10 +15,13 @@ import { Section } from "../../../agentMail/parts/Section";
 import type { BotView } from "../../../agentMail/ports";
 import type { PropertyChanges } from "../useFolderPage";
 import { BotAnswersRows } from "./BotAnswersRows";
+import { BotLimit, BotSpend } from "./BotSpend";
+import { serverFlash } from "./runSetup";
 import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
 import { answeringNow, answersOf, onComputer, waitsNow, type OwnComputer } from "./botAnswers";
 import type { Bot } from "./bots";
+import { runOfCard, type RunNow } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 import { useBotWork } from "./useBotWork";
 
@@ -49,25 +52,42 @@ export function texBotStatus(tex: TexBot, paused: boolean): { tone: StatusTone; 
  * cloud is kept there, so that row shows wherever the cloud may answer for it. On a computer kept for its person's bots it
  * starts only with their yes to its logins there, so that row is here too (docs/decisions/app-and-console/computer-logins.md).
  */
-export function texBotView(tex: TexBot, view: BotView, { editable, write, rows }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null }): BotView {
+export function texBotView(tex: TexBot, view: BotView, { editable, write, rows, now: today = null, onRaise }: { editable: boolean; write: (changes: PropertyChanges) => Promise<string | null>; rows: Omit<BotRunRowsProps, "only"> | null; /** What was spent today. */ now?: RunNow | null; onRaise?: () => Promise<string | null> }): BotView {
   const { trouble: _trouble, onWake: _wake, run: _run, hint: _hint, ...rest } = view;
   const answers = answersOf(tex.props);
-  const now = texBotStatus(tex, view.paused);
+  // At its limit it answers nobody until midnight, whatever its card says.
+  const now = !view.paused && today?.state === "paused" ? { tone: "waiting" as const, words: "Paused at today’s limit" } : texBotStatus(tex, view.paused);
+  const flash = rows !== null && serverFlash(rows.run);
   const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
+  // Only Tex's models are paid for by the day; a person's own plan is theirs, with nothing here to limit.
+  const limited = (flash || answers.with === "tex") && today !== null && onRaise !== undefined;
+  const run = flash ? rows.run : runOfCard({ ...tex.props, billing: "anthropic-key" }, tex.bot.card.bot);
   return {
     ...rest,
     status: { tone: now.tone, words: now.words },
     facts: [],
-    work: <TexBotWork key={tex.bot.slug} io={tex.io} bot={tex.bot} mayAct={editable} />,
+    // The gateway gives its list to its person alone: a thread can quote notes nobody else here may open.
+    ...(tex.bot.mine ? { work: <TexBotWork key={tex.bot.slug} io={tex.io} bot={tex.bot} mayAct={editable} /> } : {}),
     settings: (
-      <Section head="How it runs">
-        <View style={styles.pad}>
-          <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
-          {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
-          {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
-          {rows !== null && onComputer(answers) ? <BotRunRows {...rows} only={cloudMayAnswer ? ["logins"] : ["environment", "logins"]} /> : null}
-        </View>
-      </Section>
+      <>
+        <Section head="How it runs">
+          <View style={styles.pad}>
+            <BotAnswersRows flash={flash} key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
+            {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
+            {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
+            {rows !== null && onComputer(answers) ? <BotRunRows {...rows} only={cloudMayAnswer ? ["logins"] : ["environment", "logins"]} /> : null}
+            {rows && flash && tex.bot.mine && editable && !rows.readOnly ? <BotRunRows {...rows} only={["keys"]} names={{ keys: "OpenRouter key" }} /> : null}
+          </View>
+        </Section>
+        {!limited ? null : (
+          <Section head="Limits">
+            <View style={styles.pad}>
+              <BotSpend run={run} now={today} editable={editable} onRaise={onRaise} />
+              <BotLimit run={run} now={today} editable={editable} onLimit={(dollars) => write([["daily_limit", String(dollars)]])} />
+            </View>
+          </Section>
+        )}
+      </>
     ),
     ...(tex.bot.mine ? {} : { hint: `Only ${tex.bot.whose || "its person"} changes its setup.` }),
   };

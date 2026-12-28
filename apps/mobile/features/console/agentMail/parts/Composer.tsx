@@ -20,6 +20,8 @@ import { FILE_SAY, MOST_FILES, takeFiles, type Picked } from "../data/attachment
 import { composed, NO_DRAFT, tooLong, topicOf, type Draft } from "../data/compose";
 import { missing } from "../data/words";
 import { FilesContext } from "./filesPort";
+import { focusFromKeyboard } from "../../../design/focusModality";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { usePhoneSpeech } from "../../../voice/phone/usePhoneSpeech";
 import { heardLine, MicKey, phoneBusyLine, phoneOverLine } from "./MicKey";
@@ -145,6 +147,9 @@ export function Composer({
     setSending(false);
     setSay(problem);
     if (!look.compact) wordsField.current?.focus();
+    // Sent from the key, or from a box that has gone now its topic is open: on to the box that is there. Not after a finger, which
+    // would bring up the phone's keyboard.
+    if (focusFromKeyboard()) keepFocus("agent-mail-words");
   };
   useEffect(() => {
     if (taken > 0 && !look.compact) wordsField.current?.focus();

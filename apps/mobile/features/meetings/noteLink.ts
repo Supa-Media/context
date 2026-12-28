@@ -17,7 +17,7 @@ import type { MeetingRecord } from "./record";
  *
  * ## Its own module, and that is not tidiness
  *
- * It lived in `MeetingNoteScreen`, which imports `expo-router` — so the console
+ * It lived in the meeting's page, which imports `expo-router` — so the console
  * panel asking this one question pulled a navigator into its module graph and
  * the panel's own tests could not load at all. `route.ts` states the rule this
  * follows: a fact a caller needs about meetings lives where it can be imported

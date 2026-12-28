@@ -9,8 +9,8 @@ import { useAskPhones } from "./useAskPhones";
 export const LOADS_WITHIN_MS = 10_000;
 
 /**
- * A tapped alert, on its way to its thread: `/alert/<id>`, replaced by the thread's own address once the gateway says
- * which it is. Where it can't be opened the page says only that, never whose message it was or where.
+ * A tapped alert, on its way to its thread: `/alert/<id>`, left for the thread's own address once the gateway says which
+ * it is. Where it can't be opened the page says only that, never whose message it was or where.
  */
 export function AlertScreen({ id: given }: { id: unknown }) {
   const router = useRouter();
@@ -29,7 +29,9 @@ export function AlertScreen({ id: given }: { id: unknown }) {
     let live = true;
     void placeOfAlert(id, ask).then((place) => {
       if (!live) return;
-      if (place.to === "thread") router.replace(place.href as never);
+      // Back to the console underneath, where there is one. `replace` would draw a second over it, and each has its own
+      // sender of waiting mail (SUPA-490).
+      if (place.to === "thread") router.dismissTo(place.href as never);
       else setState(place.to);
     });
     return () => {
@@ -38,7 +40,7 @@ export function AlertScreen({ id: given }: { id: unknown }) {
   }, [ask, id, router, tries]);
 
   const again = useCallback(() => setTries((count) => count + 1), []);
-  const home = { label: "Open Context", onPress: () => router.replace(CONSOLE_ROUTE), testID: "alert-home" };
+  const home = { label: "Open Context", onPress: () => router.dismissTo(CONSOLE_ROUTE), testID: "alert-home" };
   if (state === "waiting") return <FlowWait words="Opening your message" testID="alert-opening" />;
   if (state === "gone") return <FlowEnd title="You don't have access to this any more" testID="alert-gone" action={home} />;
   return <FlowEnd title="Your message didn't open" testID="alert-unsure" action={{ label: "Try again", onPress: again, testID: "alert-again" }} second={home} />;

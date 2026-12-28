@@ -1,5 +1,12 @@
 # Meetings — UI surfaces
 
+*Since 2026-12-27 a meeting is the note page with a little added, every meeting is
+in one table on a computer too, and the floating recording bar is a pill at the
+top of every page: [meeting-page](./meeting-page.md). `LiveMeetingScreen`,
+`MeetingNoteScreen`, `RecordingBar` and `MEETINGS_PANEL_HREF` below are gone. The
+reasons they were built the way they were are kept, because the page has to
+answer the same ones.*
+
 ### The way in is on the surface each density has, and it navigates rather than records
 
 Everything above is about a recording that is already running. **Nothing in the
@@ -319,6 +326,8 @@ itself, `the app's other place is the last key, and pressing it records`.
 
 ### The meetings list is a phone's page, and the panel is everyone else's (2026-10-21)
 
+*Reversed 2026-12-27: a computer has the same table where a note would be ([meeting-page](./meeting-page.md)).*
+
 **On a layout with a right panel, `/meetings` was a second copy of the panel's
 Meetings tab**, drawn full-window with its own record button and no console
 around it. On the Mac app that window had no way out but quitting. The owner's
@@ -338,6 +347,8 @@ Reversing it fails `Meetings in the switcher opens the right panel`
 (`consoleChrome/switcherAndNav.test.ts`) and `meetingsPanelRedirect.test.ts`.
 
 ### A meeting opens in the panel, and the corner is a `+` (2026-09-19)
+
+*The first half was reversed 2026-12-27: a meeting opens on the note page ([meeting-page](./meeting-page.md)).*
 
 **A meeting was a page, and it should not have been.** `/meetings/:id` is a full
 screen: opening a running meeting from the console replaced the note somebody

@@ -28,7 +28,8 @@ import {
 
 export type Loaded =
   | { kind: "loading" }
-  | { kind: "note"; path: string; text: string }
+  /** `alone`: a public link, which opens this note and none it links to. */
+  | { kind: "note"; path: string; text: string; alone?: boolean }
   /** A folder share, which the share's own page lists: @shared opens notes. */
   | { kind: "folder" }
   | { kind: "refused" };
@@ -74,7 +75,7 @@ export function SharedNoteView({
         if (!live) return;
         setLoaded(
           note.kind === "note" && note.text !== null
-            ? { kind: "note", path: note.path, text: note.text }
+            ? { kind: "note", path: note.path, text: note.text, alone: note.openToAnyone }
             : { kind: "folder" },
         );
       })
@@ -210,9 +211,11 @@ export function SharedNoteShown({
               onDiscard={canEdit ? editing.onDiscard : nothing}
               onUseTheirs={canEdit ? editing.onUseTheirs : nothing}
               onKeepMine={canEdit ? editing.onKeepMine : nothing}
-              // A link in the note follows the share's own reach, on its own page.
-              onOpenLink={(target) =>
-                onGo(linkHref ? linkHref(target) : `${sharedLinkHref(token ?? "")}?path=${encodeURIComponent(target)}`)
+              // A link in the note follows the share's own reach, on its own page; a public link reaches this note alone.
+              onOpenLink={
+                loaded.kind === "note" && loaded.alone === true
+                  ? undefined
+                  : (target) => onGo(linkHref ? linkHref(target) : `${sharedLinkHref(token ?? "")}?path=${encodeURIComponent(target)}`)
               }
             />
           </View>

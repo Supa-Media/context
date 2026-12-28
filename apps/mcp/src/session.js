@@ -51,7 +51,6 @@ import { ROW_NAME_PATTERN } from "./privacy/rowAccess.js";
 import { SessionRefusal, normalizeSession } from "./sessionPayload.js";
 import { ownFolderName, READS_AS_CHAT, READS_AS_GUEST } from "./privacy/engine.js";
 import { botOfClient, helperOfClient } from "./botRunner/runClient.js";
-import { flagOn } from "./flags.js";
 import { PINNED_CONTEXT_NAME } from "./orient/globalNote.js";
 import { SCOPE_READ, SCOPE_WRITE, SCOPE_CAPTURE, SCOPE_PRIVATE, hasScope } from "../../../packages/shared/src/texContract/scopes.cjs";
 import { effectiveScopes, reachForRole, visibilityTierForGrant } from "../../../packages/shared/src/texContract/scopeClamp.cjs";
@@ -546,7 +545,7 @@ export function grantedGroupsOf(names) {
  */
 export function ownFolderNames(session, workspace) {
   if (workspace.workspaceId !== session.defaultWorkspaceId || workspace.kind !== "personal" || workspace.role !== "owner") return [];
-  if (workspace.askerOwn === true || !flagOn(session, "bots.own-folder")) return [];
+  if (workspace.askerOwn === true) return [];
   const bot = botOfClient(session.clientId) ?? helperOfClient(session.clientId);
   if (bot === null) return [];
   return [workspace.slug, ...(workspace.aliases ?? [])].map((person) => ownFolderName(`bots/${person}/${bot}`)).filter((name) => name !== null);
