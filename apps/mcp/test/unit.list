@@ -907,6 +907,7 @@ test/loginRuns.test.mjs
 test/serverForAll.test.mjs
 test/boxEnvironment.test.mjs
 test/loginOut.test.mjs
+test/machineFlash.test.mjs
 test/keepComments.test.mjs
 test/wholeSaveComments.test.mjs
 test/loginCodex.test.mjs

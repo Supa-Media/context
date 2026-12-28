@@ -287,7 +287,7 @@ const freeOf = (looked) => (looked === null ? null : looked.machines.length > 0)
  */
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: keyOf(read.environment) });
+  return read.skip ? null : await free({ ...(read.environment?.flash ? { dedicated: true, logins: true } : {}), version: read.version, wide: read.wide, environment: keyOf(read.environment) });
 }
 
 /**
