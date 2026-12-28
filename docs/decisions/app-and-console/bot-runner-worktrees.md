@@ -10,7 +10,9 @@ after removal; if `REPOS` is configured and no repository is on disk yet, that h
 The runner creates the group directory exclusively. A previous run may have used a different repository list.
 If the directory already exists, setup reports `worktree-stale` and leaves it for inspection. Only the creating
 invocation cleans up. It checks directory identity, branch and registration before removing each checkout
-and removes the group directory only when empty. Git discards uncommitted changes in a normal owned checkout.
+and removes the group directory only when empty. On the runner’s Git files backend, cleanup acquires the
+checkout’s HEAD lock and checks the registration and branch again before removal. A busy or unsupported
+checkout stays in place. Cleanup still attempts the other checkouts independently. Git discards uncommitted changes in a normal owned checkout.
 Commit finished work on the assigned branch before exit. Locked, detached, changed-branch or uncertain checkouts
 and unexpected group files block cleanup with `worktree-cleanup`. Inspect the reported group and preserve any
 pending work before manually releasing it. There is no cross-run cleanup or quarantine in this release. Tex does

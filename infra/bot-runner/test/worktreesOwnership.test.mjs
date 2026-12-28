@@ -99,3 +99,60 @@ test("a detached commit stays registered for inspection and blocks reuse", async
   assert.equal(git("A", "worktree", "list", "--porcelain"), registration);
   assert.equal(git("A", "-C", space.cwd, "log", "-1", "--format=%s").trim(), "pending");
 });
+
+test("a locked first checkout does not strand the next owned checkout", async (t) => {
+  const { create, git, root } = fixture(t);
+  const space = await create("org/A\norg/B");
+  git("A", "worktree", "lock", join(root, "A"));
+  assert.equal(await space.cleanup(), false);
+  assert.match(git("A", "worktree", "list", "--porcelain"), /locked/);
+  assert.equal(existsSync(join(root, "B")), false);
+  assert.doesNotMatch(git("B", "worktree", "list"), /wt-1/);
+  git("A", "worktree", "unlock", join(root, "A"));
+  assert.equal(await space.cleanup(), true);
+});
+
+test("a commit detached after the registration snapshot stays reachable", async (t) => {
+  const { create, git, root } = fixture(t);
+  const target = join(root, "A");
+  let commit;
+  const space = await create("org/A", async (args, opts) => {
+    const result = await runGit(args, opts);
+    if (!commit && args[0] === "worktree" && args[1] === "list") {
+      git("A", "-C", target, "switch", "-q", "--detach");
+      git("A", "-C", target, "-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "--allow-empty", "-qm", "later");
+      commit = git("A", "-C", target, "rev-parse", "HEAD").trim();
+      writeFileSync(join(target, "pending"), "unfinished");
+    }
+    return result;
+  });
+  assert.equal(await space.cleanup(), false);
+  assert.ok(commit);
+  assert.ok(git("A", "rev-list", "--all").includes(commit));
+  assert.equal(readFileSync(join(target, "pending"), "utf8"), "unfinished");
+});
+
+test("Git cannot detach in the gap between final validation and removal", async (t) => {
+  const { create, root } = fixture(t);
+  let switched;
+  const space = await create("org/A", async (args, opts) => {
+    if (args[0] === "worktree" && args[1] === "remove") {
+      switched = await runGit(["switch", "--detach"], { cwd: join(root, "A") });
+    }
+    return runGit(args, opts);
+  });
+  assert.equal(await space.cleanup(), true);
+  assert.equal(switched?.ok, false);
+  assert.match(switched.stderr, /lock/);
+});
+
+test("cleanup preserves another writer's HEAD lock and can retry after release", async (t) => {
+  const { create, git } = fixture(t);
+  const space = await create();
+  const lock = join(git("A", "-C", space.cwd, "rev-parse", "--absolute-git-dir").trim(), "HEAD.lock");
+  writeFileSync(lock, "other writer", { flag: "wx" });
+  assert.equal(await space.cleanup(), false);
+  assert.equal(readFileSync(lock, "utf8"), "other writer");
+  rmSync(lock);
+  assert.equal(await space.cleanup(), true);
+});

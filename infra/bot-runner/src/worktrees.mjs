@@ -17,7 +17,7 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, realpathSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, openSync, unlinkSync, lstatSync, realpathSync, mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
@@ -192,22 +192,49 @@ function directoryId(path) {
   return [st.dev, st.ino, st.birthtimeNs].join(":");
 }
 
+// The runner uses Git's files backend. Its HEAD.lock excludes checkout, detach and commit
+// through removal. A writer holding the lock wins. A crashed owner's lock blocks reuse.
+async function withHeadLock(admin, work) {
+  const path = join(admin, "HEAD.lock");
+  const fd = openSync(path, "wx", 0o600);
+  try {
+    return await work();
+  } finally {
+    try {
+      // Successful removal also deletes the admin directory. Never clear another owner's lock.
+      const held = fstatSync(fd);
+      const current = lstatSync(path, { throwIfNoEntry: false });
+      if (current && held.dev === current.dev && held.ino === current.ino) unlinkSync(path);
+    } finally { closeSync(fd); }
+  }
+}
+
 async function removeCheckout({ base, root, rootId, repo, checkout, run, env }) {
   const cwd = join(base, repo);
   const target = join(root, repo);
-  const owned = () => directoryId(root) === rootId && directoryId(target) === checkout.id;
-  return withRepoLock(cwd, async () => {
-    if (!owned()) return false;
+  const owned = () => directoryId(root) === rootId && directoryId(target) === checkout.id &&
+    directoryId(checkout.admin) === checkout.adminId;
+  const registered = async () => {
     const listed = await run(["worktree", "list", "--porcelain", "-z"], { cwd, env });
     if (!listed.ok) return false;
     const expectedPath = "worktree " + realpathSync(target);
     const entry = listed.stdout.split("\0\0").map((row) => row.split("\0"))
       .find(([path]) => path === expectedPath);
-    if (!entry?.includes("branch refs/heads/" + checkout.branch) ||
-        entry.some((line) => /^locked(?: |$)/.test(line))) return false;
-    // A second --force would override a Git lock. Never retry removal with more force.
-    if (!owned() || !(await groupWritableOwned(target)) || !owned()) return false;
-    return (await run(["worktree", "remove", "--force", target], { cwd, env })).ok;
+    return entry?.includes("branch refs/heads/" + checkout.branch) &&
+      !entry.some((line) => /^locked(?: |$)/.test(line));
+  };
+  return withRepoLock(cwd, async () => {
+    if (!owned() || !(await registered()) || !owned()) return false;
+    if (!(await groupWritableOwned(target)) || !owned()) return false;
+    const format = await run(["rev-parse", "--show-ref-format"], { cwd: target, env });
+    if (!format.ok || format.stdout.trim() !== "files") return false;
+    return withHeadLock(checkout.admin, async () => {
+      // A writer could have changed HEAD during the permission walk. Check again under its lock.
+      const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
+      if (!admin.ok || admin.stdout.trim() !== checkout.admin || !(await registered()) || !owned()) return false;
+      // A second --force would override a Git worktree lock.
+      return (await run(["worktree", "remove", "--force", target], { cwd, env })).ok;
+    });
   });
 }
 
@@ -245,9 +272,14 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const release = async () => {
     for (const [repo, checkout] of branches) {
       if (checkout.removed) continue;
-      if (!await removeCheckout({ base: baseDir, root, rootId, repo, checkout, run, env })) return false;
-      checkout.removed = true;
+      try {
+        checkout.removed = await removeCheckout({ base: baseDir, root, rootId, repo, checkout, run, env });
+      } catch {
+        // An unavailable or locked checkout must not prevent releasing independent siblings.
+        checkout.removed = false;
+      }
     }
+    if ([...branches.values()].some((checkout) => !checkout.removed)) return false;
     // An incomplete add or an unexpected file must keep the group blocked for inspection.
     if (directoryId(root) !== rootId) return false;
     (fs.rmdirSync ?? rmdirSync)(root);
@@ -304,7 +336,11 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
     // Never guess `<repo>1`/`<repo>2`: parallel groups share a repo basename, so a guessed path could make another helper's admin dir writable.
     if (!admin.ok || !admin.stdout.trim()) return await fail("worktree-setup");
-    if (!(await makeWritable(admin.stdout.trim()))) return await fail("worktree-setup");
+    const checkout = branches.get(repo);
+    checkout.admin = admin.stdout.trim();
+    try { checkout.adminId = directoryId(checkout.admin); }
+    catch { return await fail("worktree-setup"); }
+    if (!(await makeWritable(checkout.admin))) return await fail("worktree-setup");
     for (const sub of ["objects", "refs", "logs"]) {
       const dir = join(repoPath, ".git", sub);
       if ((fs.existsSync ?? existsSync)(dir) && !(await makeSharedWritable(dir))) return await fail("worktree-setup");
