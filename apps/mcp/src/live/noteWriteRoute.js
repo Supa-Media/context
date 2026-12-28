@@ -28,6 +28,8 @@
  */
 
 import { announceCommittedToPresence, announceWriteToPresence, presenceActor } from "./presence.js";
+import { propertyEdit } from "../../../../packages/sdk/propertyEdit.js";
+import { noteWriteTarget, replaceSelectedNote } from "../../../../packages/sdk/identity.js";
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
@@ -110,8 +112,10 @@ async function readBody(request) {
 
 /** The body, checked field by field; unknown keys are refused, so nothing rides along. */
 function parse(body) {
-  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "pressedAt"].includes(key))) return null;
-  const { workspaceId, path, text, expectedEtag, pressedAt } = body;
+  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "pressedAt", "onlyCurrent", "expectedNoteId"].includes(key))) return null;
+  const { workspaceId, path, text, expectedEtag, pressedAt, onlyCurrent, expectedNoteId } = body;
+  if (onlyCurrent === true ? typeof expectedNoteId !== "string" || !expectedNoteId || expectedNoteId.length > 64 : expectedNoteId !== undefined) return null;
+  if (onlyCurrent !== undefined && (onlyCurrent !== true || expectedEtag === undefined)) return null;
   if (typeof workspaceId !== "string" || workspaceId === "" || workspaceId.length > 128) return null;
   if (typeof path !== "string" || path.length > MAX_PATH || path.includes("\0")) return null;
   if (typeof text !== "string") return null;
@@ -122,7 +126,7 @@ function parse(body) {
   if (!normalized) return null;
   // `sentPath` is the name as the app sent it, which a link's id is made from on both routes.
   const linked = pressedAt === undefined ? {} : { pressedAt, sentPath: path };
-  return { workspaceId, path: normalized, text, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
+  return { workspaceId, path: normalized, text, onlyCurrent, expectedNoteId, ...(expectedEtag === undefined ? {} : { expectedEtag }), ...linked };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -165,6 +169,7 @@ export async function handleNoteWrite(request, store, session) {
   const memory = await positionMemoryEdit(store, path, text);
   if (memory?.refusal) return refusedPosition(memory.refusal);
   if (memory) text = memory.sign(text);
+  if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
   // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
   if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
@@ -182,13 +187,18 @@ export async function handleNoteWrite(request, store, session) {
 
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   if (asked.pressedAt !== undefined) return await createLinked(store, session, rules, overrides, { path, text, sentPath: asked.sentPath, pressedAt: asked.pressedAt });
-
+  if (asked.onlyCurrent) {
+    const target = await noteWriteTarget(store, path, asked.expectedNoteId);
+    if (!target) return conflict("changed");
+    store = target;
+  }
   const stored = await getWithLegacyFallback(store, path);
   // Only the person may move their own delegate seat, from the app as from an agent (`personSeat.js`, SUPA-194).
   if (stored === null) {
     const seatRefused = await seatChangeRefusal(store, path, text, null);
     if (seatRefused) return refusedSeat(seatRefused);
   }
+  if (stored === null && asked.onlyCurrent) return conflict("gone");
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
   if (isTexKey(stored.key)) return notServed(store, "tex");
   const storedText = await stored.text();
@@ -197,6 +207,7 @@ export async function handleNoteWrite(request, store, session) {
     return notServed(store, "not_collaborative");
   }
   if (expectedEtag === undefined) return conflict("exists", stored.etag);
+  if (asked.onlyCurrent && !propertyEdit.matchesCell(storedText, text)) return conflict("changed");
   const seatRefused = await seatChangeRefusal(store, path, text, storedText);
   if (seatRefused) return refusedSeat(seatRefused);
   // A memo: only its area's owner or delegate posts in it, or turns it on or off (`mail/memo.js`).
@@ -207,7 +218,8 @@ export async function handleNoteWrite(request, store, session) {
   let result;
   try {
     // Merged from the version the app read, inside the note's object (`collaborationInObject.js`).
-    result = await replaceLiveText(store, path, { expectedEtag, text });
+    const replace = asked.onlyCurrent ? replaceSelectedNote : replaceLiveText;
+    result = await replace(store, path, { expectedEtag, text });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);
@@ -233,10 +245,14 @@ export async function handleNoteWrite(request, store, session) {
     await projectWrittenNoteAfterResponse(store, { path, content: result.text, version: result.etag, visibility });
   }
   await announceCommittedToPresence(store, path, result);
-  if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
-  // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
-  stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
-  stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  // A cell edits only the selected field. A later stamp could assign an ID,
+  // fill a deliberately cleared owner or even land after a move.
+  if (!asked.onlyCurrent) {
+    if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
+    // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
+    stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
+    stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  }
   // Its planning step closes itself once its note has the facts and typing has paused (`projects/planningClose.js`).
   if (result.text !== storedText) closePlanningAfterAppSave(store, session, path, result.text, callToolForSession);
   return written(path, result.etag, result.text);

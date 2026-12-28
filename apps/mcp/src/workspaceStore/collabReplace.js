@@ -190,7 +190,10 @@ export function notHeldHere(error) {
 function liveNoteAt(sql, path) {
   const cursor = sql.exec("SELECT note_id, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
   const row = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
-  return row ? { noteId: row.note_id ?? null, key: row.storage_key ?? null } : null;
+  // A row without an explicit key uses its ID, as on read (collabRead.js).
+  if (!row) return null;
+  const key = row.storage_key ?? (typeof row.note_id === "string" ? `notes/${row.note_id}.md` : null);
+  return { noteId: row.note_id ?? null, key };
 }
 
 /**
@@ -373,6 +376,10 @@ export async function serveInObject(store, fields, run, { transact = store.trans
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
       const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
+      // The engine awaited the document. Verify the same row immediately
+      // before the synchronous flush, including on a retry.
+      const current = liveNoteAt(sql, path);
+      if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
       if (held.flush(transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);

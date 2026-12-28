@@ -31,9 +31,10 @@ beforeAll(() => {
 
 type Call = [path: string, key: string, value: string | null];
 
-function mount(text: string, writes: Call[] | null): EditorView {
+function mount(text: string, writes: Call[] | null, notes = NOTES, subscribe?: ListHostContext["subscribe"]): EditorView {
   const host: ListHostContext = {
-    load: async () => ({ notes: NOTES, complete: true }),
+    subscribe,
+    load: async () => ({ notes, complete: true }),
     open: () => undefined,
     selfPath: "p/README.md",
     ...(writes !== null
@@ -89,6 +90,31 @@ describe("a board", () => {
     view.destroy();
   });
 
+  test("a grouped owner list keeps every co-owner on a board", async () => {
+    const writes: Call[] = [];
+    const notes = [
+      { path: "p/web.md", updatedAt: 2, properties: { owner: ["Ada", "Bea"] } },
+      { path: "p/app.md", updatedAt: 1, properties: { owner: "Cal" } },
+    ];
+    const view = mount(doc("from: p", "group: owner", "as: board", "show: status"), writes, notes);
+    await flush();
+    try {
+      const first = lanes(view).find(lane => cardsIn(lane).includes("web"))!;
+      const next = lanes(view).find(lane => cardsIn(lane).includes("app"))!;
+      const card = first.querySelector<HTMLElement>(".cm-lp-board-card")!;
+      const data = new Map<string, string>();
+      card.dispatchEvent(drag("dragstart", data));
+      next.dispatchEvent(drag("drop", data));
+      await flush();
+      expect(writes).toEqual([]);
+      expect(card.getAttribute("draggable")).not.toBe("true");
+      expect(card.querySelector('[title="Change owner"]')).toBeNull();
+      expect(next.querySelector('[title="Change owner"]')).not.toBeNull();
+    } finally {
+      view.destroy();
+    }
+  });
+
   test("a card dropped on another column writes that one property", async () => {
     const writes: Call[] = [];
     const view = mount(doc("from: p", "group: status", "as: board"), writes);
@@ -136,4 +162,28 @@ describe("a board", () => {
     reader.destroy();
     writer.destroy();
   });
+});
+
+test("a card may only be dropped on the board render that started the drag", async () => {
+  const writes: Call[] = [];
+  let refresh!: () => void;
+  const notes = [...NOTES];
+  const spec = doc("from: p", "group: status", "as: board");
+  const view = mount(spec, writes, notes, listener => { refresh = listener; return () => {}; });
+  const other = mount(spec, writes);
+  try {
+    await flush();
+    const data = new Map<string, string>();
+    view.dom.querySelector<HTMLElement>(".cm-lp-board-card")!.dispatchEvent(drag("dragstart", data));
+    lanes(other)[2].dispatchEvent(drag("drop", data));
+    notes[0] = { ...notes[0], properties: { status: "cancelled" } };
+    refresh();
+    await flush();
+    lanes(view)[heads(view).indexOf("Done")].dispatchEvent(drag("drop", data));
+    await flush();
+    expect(writes).toEqual([]);
+  } finally {
+    other.destroy();
+    view.destroy();
+  }
 });

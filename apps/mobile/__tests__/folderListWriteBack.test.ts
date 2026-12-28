@@ -18,7 +18,7 @@
 
 import { beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import { currentEpoch } from "../features/offline/epoch";
+import { currentEpoch, endSession } from "../features/offline/epoch";
 import { putMirroredNotes } from "../features/offline/mirror";
 import { memoryMirrorStore, type MirrorStore } from "../features/offline/mirrorStoreCore";
 import { forgetMirrorLists } from "../features/offline/mirrorLists";
@@ -39,6 +39,7 @@ const noteAt = (path: string): OpenNote & { updatedAt: number } => {
   }
   return {
     path,
+    noteId: "row-web",
     text: held.text,
     etag: held.etag,
     visibility: "team",
@@ -120,6 +121,38 @@ describe("a list write is what the device holds afterwards", () => {
     expect(heard.length).toBeGreaterThan(0);
   });
 
+  test("a cell save completing after sign-out leaves the cleared mirror empty", async () => {
+    const path = "1-projects/web/overview.md";
+    const sourceBeforeSignOut = folderListSource({
+      workspaceId: W, scope: "private", canEdit: true,
+      io: { ...io, writeNote: async (...args) => {
+        const result = await io.writeNote(...args);
+        endSession();
+        store = memoryMirrorStore();
+        return result;
+      } },
+      openMirror: async () => store,
+      needed: async () => () => new Set(),
+      online: () => false,
+    });
+    expect(await sourceBeforeSignOut.setProperty!(path, "status", "done")).toBeNull();
+    expect(bucket.get(path)?.text).toContain("status: done");
+    await sourceBeforeSignOut.remember!([path], []);
+    expect(await afterRefresh(path)).toBeUndefined();
+    await source().remember!([path], []);
+    expect(await afterRefresh(path)).toBe("done");
+  });
+
+  test("a folder choice compares the displayed value before writing a newer note", async () => {
+    const path = "1-projects/web/overview.md";
+    const page = source();
+    const row = (await page.load("1-projects", true))!.notes[0];
+    expect(row.noteId).toBe("row-web");
+    bucket.set(path, { text: "---\nstatus: cancelled\n---", etag: "e2" });
+    expect(await page.setProperty!(path, "status", "done", { noteId: row.noteId, displayedEtag: row.rawEtag }, row.properties)).toContain("note changed");
+    expect(bucket.get(path)?.text).toContain("status: cancelled");
+  });
+
   test("a refused write moves nothing on the device", async () => {
     const refusing = folderListSource({
       workspaceId: W,
@@ -198,4 +231,27 @@ describe("a sync that fetched bodies says so", () => {
     );
     expect(fetched).toEqual([]);
   });
+});
+
+test.each(["fresh", "memo", "kept"])("a %s mirror keeps the raw version of a collaborative note", async mode => {
+  const path = "1-projects/web/overview.md";
+  bucket.set(path, { text: "---\nstatus: active\n---\n# Web\n", etag: "c2.document.revision" });
+  const page = folderListSource({
+    workspaceId: W,
+    scope: "private",
+    canEdit: true,
+    io: { ...io, readNote: async name => ({ ...noteAt(name), noteId: "row-a", rawEtag: "raw-object-version" }) },
+    openMirror: async () => store,
+    needed: async () => () => new Set(),
+    online: () => true,
+    deviceFirst: true,
+  });
+  await page.remember!([path], []);
+  if (mode !== "fresh") await page.load("1-projects", true);
+  if (mode === "kept") forgetMirrorLists();
+  const shown = (await page.load("1-projects", true))!.notes[0];
+  expect(shown.noteId).toBe("row-a");
+  expect(shown.rawEtag).toBe("raw-object-version");
+  expect(await page.setProperty!(path, "status", "done", { displayedEtag: shown.rawEtag, noteId: shown.noteId }, shown.properties)).toBeNull();
+  expect(bucket.get(path)?.text).toContain("status: done");
 });

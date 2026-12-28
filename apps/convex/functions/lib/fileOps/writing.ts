@@ -6,6 +6,8 @@
  */
 
 import { isPressTime } from "../../../../mcp/src/store/noteIdKeys.js";
+import { propertyEdit } from "../../../../../packages/sdk/index.js";
+import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { PRIVACY_KEY, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
 import { type Clearance } from "../clearance";
@@ -139,6 +141,8 @@ export async function writeFile(
     path: string;
     text: string;
     expectedEtag?: string;
+    onlyCurrent?: boolean;
+    expectedNoteId?: string;
     clearance: Clearance;
     now: number;
     startsNoDocument?: boolean;
@@ -166,6 +170,12 @@ export async function writeFile(
   // that is not theirs, so the folder's default is not an oracle either.
   if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
 
+  if (options.expectedNoteId !== undefined && !options.onlyCurrent) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
+  if (options.onlyCurrent && store.capabilities?.conditionalWrite === true) {
+    const target = options.expectedEtag && await noteWriteTarget(store, path, options.expectedNoteId);
+    if (!target) throw new FileOpError("CONFLICT", "The note changed. Refresh the list and try again.");
+    store = target;
+  }
   // Before anything about the name is looked up: a repeat is answered alike whatever became of the note.
   // A folder shared with a group is not written by the once-only create; save it as an ordinary create
   // instead of making the press retry for ever, even when the client's listings could not tell it.
@@ -177,6 +187,9 @@ export async function writeFile(
   }
 
   const existing = await store.get(path);
+  if (options.onlyCurrent && store.capabilities?.conditionalWrite !== true) {
+    throw new FileOpError("STORAGE_UNSAFE", "This storage cannot check the note version during a cell edit. Open the note to edit it.");
+  }
 
   /*
    * AND A CREATE ASKS A SECOND QUESTION: DOES THE FOLDER ADMIT A NOTE FROM
@@ -286,7 +299,12 @@ export async function writeFile(
       !(await collaborationDocumentStarted(store, path));
     if (!quiet && collaborationEligible(path, existingText!) && options.expectedEtag !== undefined) {
       try {
-        if (isEncryptedNote(options.text)) {
+        if (options.onlyCurrent) {
+          if (isEncryptedNote(options.text) || !propertyEdit.matchesCell(existingText!, options.text)) {
+            throw new FileOpError("CONFLICT", "Open the note to edit it.");
+          }
+          collaborationResult = await replaceSelectedNote(store, path, { expectedEtag: options.expectedEtag, text: options.text });
+        } else if (isEncryptedNote(options.text)) {
           const base = await readCollaborationDocument(store, path);
           const sealed = await sealCollaborationDocument(store, path, {
             documentId: base.documentId,
@@ -328,6 +346,8 @@ export async function writeFile(
     }
   }
 
+  // A conditional bucket put cannot verify the path and note ID together.
+  if (options.onlyCurrent && !collaborationResult) throw new FileOpError("CONFLICT", "Refresh the list before editing.");
   if (options.expectedEtag === undefined) {
     if (existing !== null) {
       throw new FileOpError(

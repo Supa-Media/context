@@ -428,7 +428,8 @@ export async function drainOutbox(
           }
         } else if (outcome.kind === "later") {
           // Not counted towards giving up; the note's queued op is held back in this pass.
-          current = { ...current, writes: current.writes.map((one) => (one.path === write.path ? { ...one, lastError: outcome.message } : one)) };
+          const at = write.path;
+          current = { ...current, writes: current.writes.map((one) => (one.path === at ? { ...one, lastError: outcome.message } : one)) };
           held = true;
         } else if (outcome.kind === "conflict") {
           current = markConflict(current, write.path, {

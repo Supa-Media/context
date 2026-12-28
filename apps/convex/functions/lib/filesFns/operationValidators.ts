@@ -324,6 +324,8 @@ export const operationValidator = v.union(
   }),
   v.object({
     kind: v.literal("write"),
+    onlyCurrent: v.optional(v.literal(true)),
+    expectedNoteId: v.optional(v.string()),
     path: v.string(),
     text: v.string(),
     expectedEtag: v.optional(v.string()),

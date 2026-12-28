@@ -443,7 +443,7 @@ export const behind = internalQuery({
 export const propsAt = internalQuery({
   args: { workspaceId: v.id("workspaces"), paths: v.array(v.string()) },
   returns: v.array(
-    v.object({ path: v.string(), version: v.union(v.string(), v.null()), sealed: v.boolean(), props: v.union(v.string(), v.null()) }),
+    v.object({ path: v.string(), noteId: v.optional(v.string()), version: v.union(v.string(), v.null()), sealed: v.boolean(), props: v.union(v.string(), v.null()) }),
   ),
   handler: async (ctx, { workspaceId, paths }) => {
     if (paths.length > PROPS_AT_PATHS) throw new Error("nodes.props_at_too_many");
@@ -453,6 +453,7 @@ export const propsAt = internalQuery({
       if (row === null || row.parsed === undefined) continue;
       found.push({
         path,
+        ...(row.noteId && row.sealed !== true ? { noteId: row.noteId } : {}),
         version: row.parsed === "" ? null : row.parsed,
         sealed: row.sealed === true,
         props: row.props ?? null,

@@ -25,14 +25,14 @@ export type ConsoleWorkspaceRouting = {
    */
   credential: <C extends object>(credential: C) => C & { workspaceId?: string; notesHome?: Home; notesBackfilledAt?: number };
   /** The factory's `workspaceStore` option, or absent for a bucket workspace. */
-  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; collab?: unknown; links?: Record<string, unknown> } | null };
+  options: { workspaceStore?: (workspaceId: string) => { bodies: unknown; links?: Record<string, unknown>; collab?: { createLinked?: (fields: Record<string, unknown>) => Promise<unknown>; replace?: (fields: Record<string, unknown>) => Promise<unknown> } } | null };
 };
 
 /** Where this workspace's note texts live now, and the store options that follow it. */
 export async function consoleWorkspaceRouting(
   ctx: ActionCtx,
   workspaceId: Id<"workspaces">,
-  { links = false, ...options }: NonNullable<Parameters<typeof doorStub>[2]> & { links?: boolean } = {},
+  { links = false, cell = false, ...options }: NonNullable<Parameters<typeof doorStub>[2]> & { links?: boolean; cell?: boolean } = {},
 ): Promise<ConsoleWorkspaceRouting> {
   const { home, backfilledAt } = (await ctx.runQuery(internal.functions.workspaceObjectsRows.notesOf, { workspaceId })) as {
     home: Home;
@@ -48,7 +48,12 @@ export async function consoleWorkspaceRouting(
   // (`apps/mcp/src/workspaceStore/linkedCreate.js`, SUPA-416). The same door answers the object's move log for the
   // one operation that follows links from it (`lib/nodes/movedLinks.ts`).
   const call = objectDoor(ctx, workspaceId, options);
-  const collab = { createLinked: (fields: Record<string, unknown>) => call("ws.createLinked", { ...fields, workspaceId }) };
+  const collab = {
+    createLinked: (fields: Record<string, unknown>) => call("ws.createLinked", { ...fields, workspaceId }),
+    // A form still needs the console's response-file handling. Its cell edit
+    // must use the same conditional replacement as the gateway.
+    ...(cell ? { replace: (fields: Record<string, unknown>) => call("ws.collab.replace", fields) } : {}),
+  };
   const linkCalls = links
     ? { links: Object.fromEntries(["waiting", "live", "settle", "save", "expire"].map((name) => [name, async (fields?: Record<string, unknown>) => await call(`ws.links.${name}`, fields)])) }
     : {};

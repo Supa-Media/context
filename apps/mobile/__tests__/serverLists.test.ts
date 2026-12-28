@@ -253,11 +253,13 @@ describe("tableListNotes", () => {
       folderNotes: async (_folder, _subfolders, cursor) => {
         asked.push(cursor);
         return cursor === undefined
-          ? { available: true, notes: [{ path: "1-projects/a.md", updatedAt: 3, props: props("doing") }], cursor: "1-projects/a.md", missing: [] }
+          ? { available: true, notes: [{ path: "1-projects/a.md", updatedAt: 3, rawEtag: "listed", noteId: "row-a", props: props("doing") }], cursor: "1-projects/a.md", missing: [] }
           : { available: true, notes: [{ path: "1-projects/b.md", props: props("done") }], cursor: null, missing: [] };
       },
     };
     const result = await tableListNotes(table, "1-projects", true);
+    expect(result?.notes[0].noteId).toBe("row-a");
+    expect(result?.notes[0].rawEtag).toBe("listed");
     expect(result?.notes.map((note) => [note.path, note.properties.status, note.heading])).toEqual([
       ["1-projects/a.md", "doing", "H"],
       ["1-projects/b.md", "done", "H"],

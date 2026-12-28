@@ -49,6 +49,7 @@ export function gatewayFirstWriter(deps: {
         workspaceId: args.workspaceId,
         path: args.path,
         text: args.text,
+        ...(args.onlyCurrent ? { onlyCurrent: true, expectedNoteId: args.expectedNoteId } : {}),
         ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
         ...(args.pressedAt === undefined ? {} : { pressedAt: args.pressedAt }),
         ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),

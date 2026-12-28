@@ -61,6 +61,7 @@ const SCHEMA = [
     own_fields TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS ws_rows_note ON ws_rows (note_id)`,
+  `CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_path ON ws_rows (path)`,
   // A move's case-twin check (`moveWrites.js` `twinsByCase`) and the job lookup (`treeOps.js` `jobsNow`) read these
   // instead of every row: at 30,000 rows each scan cost several ms on every move (2026-11-03).

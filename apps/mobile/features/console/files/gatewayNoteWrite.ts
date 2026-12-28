@@ -79,6 +79,8 @@ export async function writeNoteThroughGateway(options: {
   expectedEtag?: string;
   /** A link's new note: when it was pressed (`offline/linkedCreate.ts`). */
   pressedAt?: number;
+  onlyCurrent?: boolean;
+  expectedNoteId?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayWritten | null> {
@@ -89,6 +91,7 @@ export async function writeNoteThroughGateway(options: {
     path: options.path,
     text: options.text,
     // Never dropped and never replaced: no version is a create, and the gateway refuses it over an existing note.
+    ...(options.onlyCurrent ? { onlyCurrent: true, expectedNoteId: options.expectedNoteId } : {}),
     ...(options.expectedEtag === undefined ? {} : { expectedEtag: options.expectedEtag }),
     ...(options.pressedAt === undefined ? {} : { pressedAt: options.pressedAt }),
   });
