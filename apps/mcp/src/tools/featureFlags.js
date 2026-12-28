@@ -23,7 +23,7 @@ const NOT_ALLOWED =
 const line = (flag) => {
   const set = flag.set === "default" ? `by default (${WORDS[flag.default] ?? flag.default})` : (WORDS[flag.set] ?? flag.set);
   const held = flag.set !== "off" && flag.onFor === "off" && flag.default !== "off" ? "; the off switch holds it off" : "";
-  return `- ${flag.id} (${flag.label}): ${set}${held}; expires ${flag.expires}${flag.guarded ? "; only a person sets it" : ""}`;
+  return `- ${flag.id} (${flag.label}): ${set}${held}; expires ${flag.expires}${flag.guarded ? "; sensitive" : ""}`;
 };
 
 /** `{ flag, to, why, read, override }` as the control plane takes it, null for a plain read, or `{ error }`. */
@@ -52,7 +52,8 @@ export async function toolFeatureFlags(store, args) {
   }
   if (answer === null) return toolError("Feature flags are for Context's staff, on their own AI connection. A bot's run, a helper and Tex can't read or set them.");
   if (answer.status === "not_allowed") return toolError(NOT_ALLOWED);
-  if (answer.status === "guarded") return toolError(`Not set: this flag changes who can reach something, so only a person sets it, at ${FLAGS_ALLOW_AT}.`);
+  // Older control planes can still refuse sensitive flags during a rolling deploy.
+  if (answer.status === "guarded") return toolError(`Not set: this server requires the staff console for this flag. Open ${FLAGS_ALLOW_AT}.`);
   if (answer.status === "refused") return toolError(`Not set: ${answer.message}`);
   if (answer.status === "unchanged") return toolText(`Already so:\n${line(answer.flag)}`);
   if (answer.status === "set") {

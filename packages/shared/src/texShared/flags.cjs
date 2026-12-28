@@ -29,8 +29,8 @@
  * ## Guarded
  *
  * `guarded: true` marks a flag that changes who can reach something, where access rules are read, what money pays, or
- * something setting it back does not undo. Only a person sets one, in the console: a staff member's allowed AI
- * connection is refused it in both directions (`apps/convex/functions/lib/flagConnections.ts`). Mark a new flag of that kind when you add it.
+ * something setting it back does not undo. MCP labels these flags sensitive. A staff member's approved connection
+ * can set them under the same rules as any other flag. Mark a new flag of that kind when you add it.
  *
  * ## Ids
  *

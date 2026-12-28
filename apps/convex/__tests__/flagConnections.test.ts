@@ -10,7 +10,7 @@
  * 4. `resolveGrantByAccessTokenHandler` used instead of `resolveLiveGrant`: "a helper's pass".
  * 5. `grant.userId !== actor.userId` dropped from `markConnection`: "only its own person allows a connection".
  * 6. `pathProblem` always null: "more people need a read".
- * 7. The `guarded` refusal dropped: "a guarded flag".
+ * 7. The former `guarded` refusal restored: "a guarded flag".
  * 8. `filter(status active)` dropped from `allowedGrants` or `outsideGrantsOf`: "old disconnected connections".
  * 9. In `undoOf`, the newest-change check dropped, then the still-reads-it check dropped: "undo".
  * 10. `grant.status !== "active"` dropped from `markConnection`: "a disconnected connection cannot be allowed".
@@ -247,14 +247,29 @@ describe("what an allowed connection can do", () => {
     expect(await row(t, "app.default-on")).toBeNull();
   });
 
-  test("a guarded flag is a person's to set: refused in both directions, whatever is passed", async () => {
+  test("a guarded flag follows the same consent, rollout, audit and undo rules as any other flag", async () => {
     const { t, staff, space, console } = await world();
-    const { token } = await connect(t, space, staff, { mark: true });
-    const ask = { ...up, flag: "app.guarded", override: "Ada: we checked it" };
-    for (const to of ["people", "everyone", "default"]) expect(await call(t, token, { ...ask, to }), to).toEqual({ status: "guarded" });
-    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.guarded", mode: "everyone" });
-    expect(await call(t, token, { ...ask, to: "off" })).toEqual({ status: "guarded" });
-    expect((await row(t, "app.guarded"))!.mode).toBe("everyone");
+    const { token, grantId } = await connect(t, space, staff);
+    const flag = "app.guarded";
+    const ask = { ...up, flag };
+    const allow = (allow: boolean) => console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow });
+    expect(await call(t, token, ask)).toEqual({ status: "not_allowed" });
+    await allow(true);
+    expect(await call(t, token, { ...ask, read: "" })).toMatchObject({ status: "refused", message: expect.stringMatching(/needs read/) });
+    expect(await call(t, token, { ...ask, to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/Staff first/) });
+    expect(await row(t, flag)).toBeNull();
+    expect(await call(t, token, ask)).toMatchObject({ status: "set", flag: { id: flag, guarded: true, set: "people" } });
+    const [change] = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
+    expect(change).toMatchObject({ flagId: flag, connection: "Claude", why: ask.why, undo: "default" });
+    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: flag, mode: "default", undoes: change!.id });
+    expect(await row(t, flag)).toBeNull();
+
+    expect(await call(t, token, { ...ask, to: "everyone", override: "Ada: checked in preview" })).toMatchObject({ status: "set" });
+    expect(await call(t, token, { flag, to: "off", why: "rollback" })).toMatchObject({ status: "set", was: "everyone" });
+    expect(await call(t, token, { ...ask, to: "default" })).toMatchObject({ status: "set", was: "off" });
+    await allow(false);
+    expect(await call(t, token, ask)).toEqual({ status: "not_allowed" });
+    expect(await row(t, flag)).toBeNull();
   });
 
   test("the real flags that change who can reach something are guarded", async () => {
@@ -265,8 +280,8 @@ describe("what an allowed connection can do", () => {
     }
   });
 
-  test("a new flag says which it is: guarded, or looked at and safe for a connection to set", async () => {
-    // An unmarked flag is a connection's to set, so a new one is either `guarded: true` in flags.cjs or added here by
+  test("every new flag is checked for sensitive effects", async () => {
+    // A new flag is either `guarded: true` in flags.cjs or added here by
     // somebody who checked that it changes nobody's reach, no money and nothing setting it back leaves changed.
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const safe = [
