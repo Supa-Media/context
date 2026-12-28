@@ -347,7 +347,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const where = { workspaceId, bot: ask.bot };
   const name = card?.name ?? ask.bot;
   log({ op: ask.op, workspaceId, bot: ask.bot });
-  if (ask.op === "restart" && consoleDoor) return [{ error: "forbidden" }, 403];
+  if (ask.op === "restart" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
   if (isLoginsAsk(ask)) {
     const mcpOwner = !consoleDoor && ["owner", "admin"].includes(await operator(ask, store, session, card));
     if (!consoleDoor && !mcpOwner) return [{ error: "forbidden" }, 403];

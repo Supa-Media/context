@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { appStore } from "./botAppWorld.mjs";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { runLines } from "../src/botRunner/cardLines.js";
 import { BOT_COMPUTER_OP, botComputers } from "../src/botRunner/machineRun.js";
@@ -22,11 +23,8 @@ import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import botPresence from "../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
-import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { FACTS, fakeSocket, keyPair, protocol } from "./machineWorld.mjs";
-import { withServedTree } from "./servedTree.mjs";
 import { COMPUTER, ENV, MAIL_TEXT, MINUTE, NEW, SECRET, TOKEN, WS, running, world } from "./botOnMachineWorld.mjs";
 
 test("the card's word: computer is a place of its own, never Cloudflare, and names any computer or one id", () => {
@@ -519,17 +517,6 @@ test("a Cloudflare bot and a self-hosted bot are delivered exactly as before", a
 });
 
 /** The app route's store: a memory store holding the bot's card, read as its person. */
-async function appStore(cardText) {
-  const base = createMemoryStore();
-  await base.put("bots/nora/ledger/about.md", cardText);
-  const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] }, setAccess: async () => ({ ok: true, version: 2 }) });
-  store.actor = { workspaceId: WS, workspaceKind: "shared", role: "owner", name: "@nora", userId: "user_nora" };
-  const served = store.treeFacts;
-  store.treeFacts = async (request) => (request.ask === "jobs" ? { served: true, jobs: { areas: "areas" }, roots: ["areas"] } : served(request));
-  store.treeEntries = async () => (await base.list({})).objects;
-  return store;
-}
-
 test("an idle bot's status names the computer its card chose, and has no name for any or for one that is gone", async () => {
   const chosen = async (computer) => {
     const w = world({ cards: { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, computer } } } });
@@ -697,33 +684,4 @@ test("a table made before runs named their grant gains the column, once", () => 
   open();
   open();
   assert.equal(exec("SELECT name FROM pragma_table_info('ws_bot_computer') WHERE name = 'grant_hash'").toArray().length, 1);
-});
-
-test("MCP restart on a computer cancels the current run and queues a wake", async () => {
-  const { w, server } = await running();
-  const store = await appStore('---\nholder: Ledger\nkind: agent\nbelongs_to: "@nora"\nmail_name: ledger\nruns_on: computer\nharness: claude-code\n---\n');
-  Object.assign(store.actor, { clientId: "client", grantId: "grant" });
-  const session = { workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"], actorClientId: "client", actorUserId: "user_nora", grantId: "grant" };
-  store.objectReading = { home: "object", scope: "private", workspaceId: WS, names: [],
-    client: { mail: { bound: async () => ({ served: true, bots: [] }) } } };
-  const asked = [];
-  const computers = async (_env, _workspaceId, fields) => {
-    asked.push(fields.action);
-    return (await w.computers.serve(fields)).json();
-  };
-  const restart = () => runAct({ op: "restart", bot: "ledger" }, store, session, ENV, { computers });
-  assert.deepEqual(await restart(), [{ ok: true }, 200]);
-  assert.deepEqual(asked, ["stop", "wake"]);
-  assert.ok(server.sent.some(frame => frame.type === "cancel"));
-  assert.equal(w.row().kind, "wake");
-  store.objectReading.client.mail.bound = async () => ({ served: false });
-  assert.equal((await restart())[1], 409);
-  assert.deepEqual(asked, ["stop", "wake"]);
-});
-
-test("Tex computer threads never restart via the legacy queue", async () => {
-  const store = await appStore('---\nholder: Ledger\nkind: agent\nbelongs_to: "@nora"\nmail_name: ledger\nsystem: tex\nruns_on: computer\nharness: claude-code\n---\n');
-  const session = { workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"] };
-  const [body] = await runAct({ op: "restart", bot: "ledger" }, store, session, ENV, { computers: async () => assert.fail() });
-  assert.match(body.message, /work-act/);
 });
