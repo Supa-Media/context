@@ -383,3 +383,35 @@ test("during a turn, a raise counts for the bot, and a person's urgent run past 
   assert.equal(await round("cat_one"), true);
   assert.equal(await round("cat_one"), false, "the raised limit is met too");
 });
+
+test("Messages holds the stop event until accounting succeeds, including a split stop line", async () => {
+  let allow;
+  const gate = new Promise(resolve => { allow = resolve; });
+  const bytes = new TextEncoder();
+  let source;
+  const body = new ReadableStream({ start(controller) { source = controller; } });
+  const reports = [];
+  const reader = countedBody(body, async (_model, _usage, more) => { reports.push(more); await gate; }, { requireStop: true }).getReader();
+  source.enqueue(bytes.encode('data: {"usage":{"cost":0.4}}\n\ndata: {"type":"message_'));
+  await reader.read();
+  source.enqueue(bytes.encode('stop"}\n\n'));
+  let passed = false;
+  const last = reader.read().then(() => { passed = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(reports, [{ usd: 0.4 }]);
+  assert.equal(passed, false);
+  allow();
+  await last;
+  await reader.cancel();
+  assert.equal(reports.length, 1);
+});
+
+test("Messages reports incomplete usage on early cancellation, and never releases a failed stop", async () => {
+  const reports = [];
+  const reader = countedBody(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {"usage":{"cost":0.4}}\n\n')); } }), async (_model, _usage, more) => reports.push(more), { requireStop: true }).getReader();
+  await reader.read();
+  await reader.cancel();
+  assert.deepEqual(reports, [{ usd: 0.4, incomplete: true }]);
+  const stopped = new Response('data: {"type":"message_stop"}\n\n').body;
+  await assert.rejects(countedBody(stopped, async () => { throw new Error("unconfirmed"); }, { requireStop: true }).getReader().read(), /unconfirmed/);
+});
