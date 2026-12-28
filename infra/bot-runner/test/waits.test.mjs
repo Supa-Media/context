@@ -102,7 +102,8 @@ test("live: a finished production deploy that has the merge, or the deploy or ma
   assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "Require the full checks to be green on main", conclusion: "failure" }, { name: "Deploy", conclusion: "failure" }] }), "failed");
   // An unreadable jobs list or runs list is not a failed deploy: it stays unknown.
   assert.equal(await said({ deploys: [run("completed", "failure")], jobs: "fail" }), undefined, "jobs unread stays unknown");
-  assert.equal(await said({ extra: { "/repos/acme/app/actions/workflows/101/runs": "fail" } }), undefined, "runs unread stays unknown");
+  assert.equal(await said({ extra: { "/repos/acme/app/actions/workflows/101/runs": "fail" }, full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), undefined, "deploy runs unread stays unknown even when full checks are red");
+  assert.equal(await said({ work: "fail", full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), undefined, "workflow list unread stays unknown");
   assert.equal(await said({ pull: open([check("a", "FAILURE")]) }), "failed", "it can't merge");
   assert.equal(await said({ pull: open([check("a", "SUCCESS")]) }), undefined, "not merged yet");
 });
