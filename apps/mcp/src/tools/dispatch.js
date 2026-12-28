@@ -104,6 +104,7 @@ import { toolImageUploadLinks } from "../notes/imageUploads.js";
 import { toolRemember } from "./notes/remember.js";
 import { toolCommentNote } from "./notes/comment.js";
 import { toolMailNote } from "./notes/mail.js";
+import { runNoteQuery } from "../live/queryNotes.js";
 import { toolReadMail } from "./notes/mailRead.js";
 import { toolSearchMail } from "./notes/mailSearch.js";
 import { toolSiteAction } from "./notes/site.js";
@@ -252,6 +253,10 @@ async function runTool(name, args, store, scope, options = {}) {
     case "scope_info":
       return toolScopeInfo(store, scope, rules, overrides, args.path, args.workspaces === true);
     case "list_notes":
+      if (args.query !== undefined) {
+        const page = await runNoteQuery(store, scope, args.prefix, args.query, privacy);
+        return page.error ? toolError(page.error) : toolText(JSON.stringify(page));
+      }
       return toolListNotes(store, scope, rules, overrides, args.prefix);
     case "read_note":
       if (args.mail !== undefined) return toolReadMail(store, scope, rules, overrides, args);

@@ -127,3 +127,9 @@ in their object" cases of `apps/convex/__tests__/nodes/gatewayFacts.test.ts`,
 `apps/mobile/__tests__/useSharedWithMe.test.ts` and the "where the
 notes live in their object" cases of
 `apps/convex/__tests__/controlPlane/texTriage.test.ts`.
+
+### Querying front matter in a folder
+
+December 28, 2026. The SDK and MCP query the existing properties, with no explicit indexing step. The gateway asks for the visible folder level, checks each path against the session and sends only accepted paths and stable note IDs to the same workspace object. The object checks visibility and identity again, reads the selected keys in batches and repairs stale facts. It compares properties and sorts all matches before returning a page. A content or membership change that alters the ordered result invalidates the cursor. No new data store or migration is needed.
+
+This trades a bounded pass through the folder on each page for zero setup and no additional writes on a normal save. See the [SDK examples and limits](../../../packages/sdk/README.md#query-a-folder). A future secondary index can optimize a common query without changing how the caller writes it.

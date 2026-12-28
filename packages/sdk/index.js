@@ -31,3 +31,4 @@ export function defineAction({ id, description, path, action, fields, required =
 export { propertyEdit, patchProperties } from "./propertyEdit.js";
 export { isWritableProperty, whyNotWritable } from "./writable.js";
 export { noteProperties } from "./properties.js";
+export { queryNotes, createDataClient } from "./queryNotes.js";

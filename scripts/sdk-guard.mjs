@@ -12,19 +12,23 @@ import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
-const { propertyEdit } = sdk;
+import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
+import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
+import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
+const { propertyEdit, queryNotes } = sdk;
 
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
+  { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.
 const existingHandoff = "route:/machines/app/answer";
 const tools = baseToolDefinitions();
-const routes = [...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
+const routes = [FOLDER_NOTES_PATH, ...APP_ROUTES.keys(), ...MACHINE_APP_PATHS, ...FILE_OP_PATHS, ...TEX_PAGE_PATHS, ...TEX_COMPUTER_PATHS];
 const human = new Map();
 for (const capability of capabilities.CAPABILITIES) {
   for (const item of capability.cant) {
@@ -37,6 +41,7 @@ for (const capability of capabilities.CAPABILITIES) {
 
 export function inventory(definitions = tools) {
   const ids = routes.map(path => "route:" + path);
+  if (FETCH_ACTIONS.some(row => row.action === "list" && row.args.includes("query"))) ids.push("fetch.list");
   for (const [family, actions] of Object.entries(ACTIONS)) {
     for (const action of Object.keys(actions)) ids.push(family + "." + action);
   }
@@ -51,7 +56,7 @@ export function inventory(definitions = tools) {
       }
       for (const [key, child] of Object.entries(schema.properties ?? {})) {
         const name = prefix + "." + key;
-        if (prefix === "tool:write_note") ids.push(name);
+        if (prefix === "tool:write_note" || (prefix === "tool:list_notes" && key !== "prefix")) ids.push(name);
         if (key === "action" || key === "op") {
           for (const value of child.enum ?? []) ids.push(prefix + "." + value);
         }
@@ -97,10 +102,15 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     const family = agent.family + "." + agent.name;
     const tool = "tool:" + agent.tool;
     const operation = tool + "." + (action ?? field);
-    if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
+    if (agent.family === "fetch") {
+      const request = binding.mcp({ folder: "products", limit: 3 });
+      const routed = translateFetch(request.arguments);
+      if (request.name !== agent.family || routed.name !== agent.tool || routed.action !== agent.name ||
+          routed.arguments?.[field]?.limit !== 3) throw Error("missing MCP mapping for " + id);
+      if (typeof binding.call !== "function" || path !== FOLDER_NOTES_PATH) throw Error("missing implementation for " + id);
+    } else if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
       throw Error("missing MCP mapping for " + id);
-    }
-    if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
+    } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
       throw Error("missing implementation for " + id);
     }
     if (claimed.has(operation)) throw Error("duplicate binding: " + operation);

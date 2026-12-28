@@ -5,6 +5,8 @@
  * families in the order the list has always had; moved verbatim.
  */
 
+import { queryNotes } from "../../../../../packages/sdk/queryNotes.js";
+
 export function coreToolDefinitions() {
   return [
     {
@@ -167,6 +169,7 @@ export function coreToolDefinitions() {
       inputSchema: {
         type: "object",
         properties: {
+          query: queryNotes.schema,
           prefix: { type: "string", description: "Folder prefix to list under; omit for everything." },
         },
         additionalProperties: false,

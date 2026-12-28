@@ -2,6 +2,62 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
+## Query a folder
+
+Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.
+
+```ts
+import { createDataClient } from "@context/sdk"
+
+const products = createDataClient(send).table("products")
+const options = {
+  where: { price: { lt: 50 }, status: "active" },
+  sort: { price: "asc" },
+  select: ["price", "status"],
+  limit: 10,
+} as const
+const page = await products.query(options)
+if (page.nextCursor) {
+  const next = await products.query({ ...options, cursor: page.nextCursor })
+}
+```
+
+For MCP, call `fetch` with these arguments. The SDK can build the same call with `queryNotes.mcp({ folder: "products", ...options })`.
+
+```json
+{
+  "id": "products/",
+  "args": {
+    "query": {
+      "where": { "price": { "lt": 50 }, "status": "active" },
+      "sort": { "price": "asc" },
+      "select": ["price", "status"],
+      "limit": 10
+    }
+  }
+}
+```
+
+Both return a page with `kind: "noteQuery"`, `rows` and `nextCursor`. Each row contains the workspace `noteId`, current `path`, raw content `version` and `properties`. For an MCP edit, fetch the note in full and use its full etag. A query version alone cannot authorize a save. The older MCP interface takes `list_notes` with `prefix` and `query`. Omitting `query` on either transport preserves the original folder listing.
+
+### What counts as a row
+
+The folder path selects one level. `products/chair.md` and `products/desk/about.md` are rows. The folder's own `products/about.md` belongs to its parent. Deeper notes such as `products/desk/tasks.md` are outside this query. Each page checks access again. Encrypted notes have no searchable properties.
+
+### Values and ordering
+
+- Top-level properties follow `noteProperties`. Returned values are strings or string lists. No schema declaration or manual index is required.
+- Combine up to 12 fields with AND. A literal means `eq`. Operators are `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains` and `exists`. A range can use both `gte` and `lt`. Missing keys match only `exists: false`. Use `contains` for an exact list member or a substring. Text is case-sensitive.
+- Pass a JSON number for numeric comparisons. For example, `{ "price": { "lt": 50 } }` treats `"2"` as two and skips `"unknown"`. Numbers use JavaScript finite decimal precision. String comparisons are lexical, including ISO dates. Boolean equality compares the words `true` and `false`.
+- Sort by one property, ascending or descending. Decimal values sort numerically, then text sorts lexically, then lists and missing values come last. Ties and the default order use ascending note IDs.
+- Omit `select` for all properties or choose up to 32 keys. An empty array returns just the row metadata and empty properties.
+
+### Limits and changes
+
+A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the same query with `cursor` set to `nextCursor` until it is null. If the visible matches, paths, versions or query change, restart on `stale_cursor`. The cursor never grants access.
+
+Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query`. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB. No incomplete page is reported as complete.
+
 ## Edit a property
 
 ```ts
@@ -31,7 +87,7 @@ A property patch changes only the requested fields. The app sends composed Markd
 
 Selected changes advance the stored version and workspace metadata. They leave Markdown dates, blank project IDs, owners and position numbers alone. Ordinary whole-note saves keep their usual date and numbering rules.
 
-Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. This does not add a general filtering engine or inherited folder schemas.
+Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. Folder queries use these facts directly. Folder schemas remain optional design work.
 
 ## Add an operation
 

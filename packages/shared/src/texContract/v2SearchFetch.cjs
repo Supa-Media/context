@@ -351,7 +351,7 @@ function translateFetch(call, app = {}) {
 
   // A folder: named with a trailing slash, or without one. Empty is everything.
   const prefix = id.replace(/\/+$/, "");
-  return target(label, a, { name: "list_notes", action: "list", fixed: prefix === "" ? {} : { prefix } });
+  return target(label, a, { name: "list_notes", action: "list", copy: ["query"], fixed: prefix === "" ? {} : { prefix } });
 }
 
 module.exports = { translateSearch, translateFetch };

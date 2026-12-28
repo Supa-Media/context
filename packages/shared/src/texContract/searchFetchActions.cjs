@@ -92,9 +92,9 @@ const FETCH_ACTIONS = [
     name: "folder",
     action: "list",
     call: { id: "projects/" },
-    args: [],
+    args: ["query"],
     hot: true,
-    line: "a folder path ending in `/`: lists it",
+    line: "a folder path ending in `/` lists it. Pass `query: {where:{price:{lt:50}}, sort:{price:'asc'}, select:['price'], limit:10}` for a front matter page. Repeat with query.cursor set to nextCursor. Filters take eq, ne, lt, lte, gt, gte, contains or exists",
   },
   {
     name: "calendar:",

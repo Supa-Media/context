@@ -17,7 +17,7 @@
 //  6. A flag check put back in `handleNoteWrite` → "a save over a note…" fails (the session holds no flags).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
+import { checkNoteQuery } from "./checkNoteQuery.mjs";
 import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -127,7 +127,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ clientName = "Claude", notesHome = "object", flags = [], rows = [], notes = {} } = {}) {
+async function world({ clientName = "Claude", notesHome = "object", flags = [], rows = [], notes = {}, scopes = ["context:read", "context:write"] } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -141,8 +141,8 @@ async function world({ clientName = "Claude", notesHome = "object", flags = [], 
   await access.pin(USER);
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
   await access.connections.put([
-    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
-    { grantId: "gClaude", clientId: "claude", clientName, workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: "gClaude", clientId: "claude", clientName, workspaceId: PWID, scopes, tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
   await access.setHome(ACCESS_HOMES.OBJECT);
   await access.flags.put({ flags, at: 1 });
@@ -697,3 +697,4 @@ test("MCP refuses a cell that would also reformat the page body", { skip }, with
   assert.match(await rpc(propertyEdit.mcp(path, etag, [["status", "closed"]])), /outside the patch/);
   assert.equal(await stored(w, TODO_KEY), initial);
 }));
+test("front matter query pages agree through SDK and MCP, including prices, ties, child pages and visibility", { skip }, withBucket(() => checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY })));
