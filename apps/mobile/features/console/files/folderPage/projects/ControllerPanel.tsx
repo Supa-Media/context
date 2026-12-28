@@ -7,7 +7,7 @@ import { Loading } from "../../../../design/components/Loading";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { PressRow } from "../../../../design/components/PressRow";
-import { layout, space } from "../../../../design/tokens";
+import { areasType, layout, space } from "../../../../design/tokens";
 import { archiveFolderNow } from "../../jobIcons/jobFoldersNow";
 import { assigneeOf } from "../taskProps";
 import { isProjectId } from "./projectIds";
@@ -169,7 +169,7 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
         <Text variant="meta" style={st.strong}>
           {title}
         </Text>
-        {targets ? <Icon name={open ? "chevronDown" : "chevronRight"} size={14} /> : (
+        {targets ? <Icon name={open ? "chevronDown" : "chevronRight"} size={areasType.value} /> : (
           <Text variant="meta" style={st.link}>
             {open ? "Hide" : "Show"}
           </Text>

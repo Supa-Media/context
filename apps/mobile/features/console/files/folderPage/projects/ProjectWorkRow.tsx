@@ -279,7 +279,7 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
     blocked ? <StatusWords tone="blocked" variant="meta" numberOfLines={1}>{s.stage === "Unavailable" ? "Blocked" : s.stage}</StatusWords> :
       <Text numberOfLines={1} style={st.cell}>{s.stage === "Unavailable" ? status?.words ?? "—" : s.stage}</Text>,
     s.activity === "Working" ? activity : <Text numberOfLines={1} style={st.cell}>{s.activity === "Unknown" ? "—" : s.activity}</Text>,
-    s.timing?.over ? <StatusWords tone="blocked" variant="meta" numberOfLines={1}>Over 2×</StatusWords> :
+    s.timing?.over ? <StatusWords tone="blocked" variant="meta" numberOfLines={1} style={st.over}>Over 2×</StatusWords> :
       <Text style={st.cell}>{ratio == null ? "—" : ratio === 0 ? "0×" : ratio < 0.1 ? "<0.1×" : Number(ratio.toFixed(1)) + "×"}</Text>,
     assignment,
     <Text numberOfLines={1} style={st.cell}>{s.owner || "—"}</Text>,
@@ -319,6 +319,7 @@ const styles = (c: Colors) =>
     hover: { backgroundColor: c.rowSelected },
     cell: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text2, flexShrink: 1 },
     words: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
+    over: { alignSelf: "flex-end" },
     number: { alignItems: "flex-end", width: 106 },
     person: { flexDirection: "row", alignItems: "center", gap: space.x2, maxWidth: "100%" },
     phone: { gap: space.x2, paddingTop: space.x1 },
