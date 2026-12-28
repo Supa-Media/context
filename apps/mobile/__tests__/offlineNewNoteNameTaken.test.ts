@@ -51,7 +51,7 @@ const { openStore } =
   require("../features/offline/store") as typeof import("../features/offline/store");
 const { currentEpoch } =
   require("../features/offline/epoch") as typeof import("../features/offline/epoch");
-const { putOutbox, getOutbox } =
+const { putOutbox } =
   require("../features/offline/cache") as typeof import("../features/offline/cache");
 const { restoreFor } =
   require("../features/offline/restore") as typeof import("../features/offline/restore");
