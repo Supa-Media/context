@@ -19,6 +19,7 @@ import { pointerType, space, touchType } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { BotHelpers } from "../../files/folderPage/areas/BotHelpers";
 import { BotLimit, BotSpend } from "../../files/folderPage/areas/BotSpend";
+import { serverFlash } from "../../files/folderPage/areas/runSetup";
 import { BotRunRows } from "../../files/folderPage/areas/BotRunRows";
 import { baseName } from "../../files/paths";
 import type { BotView } from "../ports";
@@ -205,7 +206,7 @@ function Body({ name, sign, bot, file, onFile, onHelper }: { name: string | null
             // A key's last characters are for its own person, so nobody else gets the row.
             <Section head="More" testID="bot-panel-more-rows">
               <View style={styles.pad}>
-                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || onComputer ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace", "logins"]} names={{ runs_on: "Hosting" }} />}
+                {run === undefined ? null : <BotRunRows {...run.rows} only={["box", "helpers", "billing", ...(run.rows.readOnly === true || (onComputer && (!run.rows.mine || !serverFlash(run.rows.run))) ? [] : (["keys"] as const)), "runs_on", "computer", "environment", "workspace", "logins"]} names={{ runs_on: "Hosting" }} />}
                 {bot.more}
               </View>
             </Section>

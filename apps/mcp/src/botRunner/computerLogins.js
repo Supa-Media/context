@@ -10,6 +10,7 @@
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
 
+import { OPENROUTER_MODEL } from "../../../../infra/bot-runner/src/openRouter.js";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import { PLAN_MODEL_API_PATHS } from "../../../../packages/shared/src/texContract/planModel.cjs";
 import { etagHex } from "../../../../packages/shared/src/texContract/objectEtag.cjs";
@@ -38,6 +39,11 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   if (note === null) return { skip: "no card" };
   const props = { ...noteProperties(note.text) };
   const name = cardEnvironment(props);
+  // Bind the paid route to the exact card. A change in provider must not reuse
+  // an approval given for a local subscription.
+  const flash = ["deepseek-key", "openrouter-key"].includes(props.billing);
+  if (flash && (!name || props.harness !== "claude-code" || props.model !== (props.billing === "openrouter-key" ? OPENROUTER_MODEL : "deepseek-flash") || props.runs_on !== "computer")) return { skip: "bad environment" };
+  if (!flash && /^deepseek[/-]/i.test(props.model ?? "")) return { skip: "bad environment" };
   let environment = null;
   let words = null;
   let place = null;
@@ -54,12 +60,16 @@ export async function readForLogins(card, { store, session, env, readNote, callW
     if (environment === undefined) return { skip: "unread" };
     if (environment === null) return { skip: "no environment" };
   }
+  if (flash) {
+    if (!environment || environment.payer) return { skip: "bad environment" };
+    environment = { ...environment, flash: props.billing };
+  }
   const github = await githubFor(env, store.actor?.workspaceId, environment?.repos);
   // `parts` only say which of the two changed since a yes; picking another environment is a change of the card.
-  const [version, ofCard, ofEnvironment] = await Promise.all([["context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
+  const [version, ofCard, ofEnvironment] = await Promise.all([[flash ? "context-logins:flash:v1" : "context-logins:v2", card.path, name, note.text, words, github], [card.path, note.text], [name, words]].map((each) => sha256Hex(JSON.stringify(each))));
   // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
   // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
-  const wide = environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
+  const wide = flash || environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
   return { version, ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
@@ -83,6 +93,12 @@ export async function loginsFor(store, environment, env, { list = listMeta } = {
   // A plan before a key that costs money, as for Claude; the key is still there for the bot's other programs.
   const codex = signedIn("codex") && codexWayOut(env) !== null ? "sign-in" : key ? "key" : null;
   const github = await githubFor(env, store.actor.workspaceId, environment.repos);
+  if (environment.flash) {
+    const sites = saved.map(({ host }) => host).filter((host) => ![CLAUDE_HOST, CHATGPT_HOST, OPENAI_HOST, "openrouter.ai", "api.deepseek.com"].includes(host));
+    // The CLI speaks the Messages protocol to its local forwarder. Only
+    // the gateway makes the upstream request, exclusively to OpenRouter.
+    return { claude: "key", hosts: [...new Set([CLAUDE_HOST, ...(github ? GITHUB_HOSTS : []), ...sites])].slice(0, 40) };
+  }
   const hosts = [...new Set([...(github ? GITHUB_HOSTS : []), ...(claude ? [CLAUDE_HOST] : []), ...(codex === "sign-in" ? [CHATGPT_HOST] : []), ...(key ? [OPENAI_HOST] : []), ...saved.map(({ host }) => host).filter((host) => host !== CLAUDE_HOST && host !== OPENAI_HOST)])].slice(0, 40);
   return hosts.length === 0 ? null : { hosts, ...(claude ? { claude } : {}), ...(codex ? { codex } : {}) };
 }

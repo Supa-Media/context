@@ -70,6 +70,7 @@ const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().
  */
 export async function environmentNeedsSecrets(store, environment, { list = listMeta } = {}) {
   if (environment === null) return false;
+  if (environment.flash) return true;
   if (Array.isArray(environment.repos) && environment.repos.length > 0) return true;
   const entries = await list(store, store?.encryptionKey, store?.actor?.workspaceId);
   return entries.some(({ meta }) => meta?.runnerNetwork?.environment === environment.name || meta?.runnerEnvironment?.environment === environment.name);
@@ -267,6 +268,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   } catch {
     return refuse("vaultUnread");
   }
+  if (environment?.flash && !logins?.claude) return refuse("vaultUnread");
   const bot = { ownerId, name: ask.bot };
   const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, version, wide, environment: keyOf(environment), logins: logins !== null };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
@@ -311,7 +313,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { ...(environment?.flash ? { flash: environment.flash } : {}), owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
           ...(box !== null ? { box: { environment: box.environment, systemPrompt: computerSystemPrompt({ ...who, box: box.words }) } } : {}),
           settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },

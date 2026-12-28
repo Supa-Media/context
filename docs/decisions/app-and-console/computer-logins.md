@@ -158,3 +158,23 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs`, `loginCodex.test.mjs` or `loginGithub.test.mjs`; each check there was broken on purpose and seen to
 fail.
+
+### DeepSeek Flash through OpenRouter on a dedicated computer
+
+A computer can run the Messages CLI with a bot's own OpenRouter billing. The
+gateway fixes the upstream to OpenRouter, DeepSeek Flash and the same private
+provider order used in Cloudflare. The machine runs the tool with its normal
+local forwarder. It receives no provider credential. Only the gateway contacts
+the provider. The owner's shared subscription is never a fallback.
+
+Use a named environment, the Claude Code harness, OpenRouter billing and
+`deepseek/deepseek-v4.1-flash-1214`. A legacy Flash card must likewise use
+OpenRouter. The owner approves the exact card and environment in Logins.
+Changing the card, including its pause state, changes that approval. Starting
+a turn or helper requires a dedicated machine with forwarding. A missing
+billing setup or unsupported model cannot use the machine's subscription.
+
+Each paid answer keeps the existing run, project and duplicate-count guards.
+Record observed model confirmation separately from the requested model.
+Use OpenRouter's reported charge, otherwise mark the higher pinned rate as
+an estimate. A token-count request does not represent a model answer.
