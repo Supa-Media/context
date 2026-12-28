@@ -22,3 +22,8 @@ test("step time is elapsed, strictly above 2x, with no imputed starts or estimat
     expect(stepTime([{...row,...change}],now)).toMatchObject({ratio:null,over:false});
   expect(stepTime([row,{...row,step:"QA",estimate:5}],now)).toMatchObject({step:"QA",over:true,ratio:4});
 });
+test("reads Eastern time and stamps newly activated scoped steps",()=>{
+  expect(stepTime([{...row,at:"2026-12-28 12:00 PM ET"}],now)?.ratio).toBe(2);
+  const {parseLifecycle,startLifecycle}=require("../features/console/files/folderPage/projects/lifecycle");
+  expect(parseLifecycle(startLifecycle("id,step,estimate_min\na,Build,10"))[0].at).toMatch(/T.*Z$/);
+});

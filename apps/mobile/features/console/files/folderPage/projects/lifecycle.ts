@@ -430,6 +430,7 @@ export function unblockStep(text: string, stepId: string): string | null {
   const step = sheet.open(stepId);
   if (step === null || step.state !== "blocked") return null;
   sheet.set(stepId, "state", "active");
+  if (step.estimateMinutes) sheet.set(stepId, "at", new Date().toISOString());
   sheet.set(stepId, "note", "");
   return sheet.text();
 }
@@ -485,7 +486,11 @@ function sheetOf(text: string, columns: readonly string[]) {
       const at = head.indexOf("state");
       for (const open of currentSteps(steps())) {
         const row = rowOf(open.id);
-        if (row !== undefined && at >= 0 && open.state === "waiting") row[at] = "active";
+        if (row !== undefined && at >= 0 && open.state === "waiting") {
+          row[at] = "active";
+          const stamp = head.indexOf("at");
+          if (open.estimateMinutes && stamp >= 0) row[stamp] = new Date().toISOString();
+        }
       }
     },
     text: () => serialize(rows),

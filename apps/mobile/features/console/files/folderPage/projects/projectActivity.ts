@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { BotRunIO } from "../areas/useBotRunIO";
 import type { WorkItem } from "../areas/botWork";
 import type { FolderItem } from "../model";
+import { cardSlug } from "../areas/seat";
+import { dueMs } from "./lifecycle";
 import { assigneeOf } from "../taskProps";
 
 type Thread = Pick<WorkItem, "task" | "state" | "lastProgressAt" | "endedAt">;
@@ -9,7 +11,7 @@ type Snapshot = { at: number; threads: Thread[] };
 type Read = BotRunIO["work"];
 const POLL = 30000;
 const RECENT = 5 * 60000;
-const botOf = (item: FolderItem) => assigneeOf(item.properties)?.replace(/^@/, "").toLowerCase() || "";
+const botOf = (item: FolderItem) => (assigneeOf(item.properties) ? cardSlug(assigneeOf(item.properties)!) : "");
 const closed = (item: FolderItem) => /^(finished|done|closed|completed)$/i.test(item.status) || item.projectWork?.stage === "Finished";
 
 export function activityOf(item: FolderItem, snapshot: Snapshot | undefined, now: number) {
@@ -35,7 +37,13 @@ export function stepTime(clocks: readonly StepClock[] | undefined, now: number) 
   // Parallel checks are separate budgets. Surface the most overdue one.
   return clocks
     .map((clock) => {
-      const start = clock.active && /T\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(clock.at) ? Date.parse(clock.at) : NaN;
+      const start = !clock.active
+        ? NaN
+        : /^\d{4}-\d{2}-\d{2} (?:0?[1-9]|1[0-2]):[0-5]\d [AP]M ET$/i.test(clock.at)
+          ? (dueMs(clock.at) ?? NaN)
+          : /T\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(clock.at)
+            ? Date.parse(clock.at)
+            : NaN;
       const minutes = start <= now ? (now - start) / 60000 : null;
       const budget = Number.isFinite(clock.estimate) && clock.estimate > 0 ? clock.estimate : null;
       const ratio = minutes !== null && budget !== null ? minutes / budget : null;
@@ -63,15 +71,16 @@ export function useProjectActivity(items: readonly FolderItem[], read: Read) {
   useEffect(() => {
     if (!items.length) return;
     let live = true;
-    const running = new Set<string>();
+    let busy = false;
     const poll = () => {
       tick(Date.now());
-      if (!read || !key || (typeof document !== "undefined" && document.hidden)) return;
-      const queue = key.split("\n").filter((bot) => !running.has(bot));
+      if (busy || !read || !key || (typeof document !== "undefined" && document.hidden)) return;
+      busy = true;
+      const queue = key.split("\n");
       async function next() {
         while (live && queue.length) {
           const bot = queue.shift()!;
-          running.add(bot);
+
           const at = Date.now();
           try {
             const result = await read!(bot);
@@ -82,12 +91,12 @@ export function useProjectActivity(items: readonly FolderItem[], read: Read) {
             }
           } catch {
             /* Reports expire after two missed polls. */
-          } finally {
-            running.delete(bot);
           }
         }
       }
-      for (let i = 0; i < 3; i++) void next();
+      void Promise.all([next(), next(), next()]).finally(() => {
+        busy = false;
+      });
     };
     poll();
     const timer = setInterval(poll, POLL);
