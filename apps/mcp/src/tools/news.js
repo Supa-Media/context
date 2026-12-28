@@ -43,6 +43,11 @@ export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-28",
     text:
+      'New write action ask_lead: when no policy answers a question, write { action: "ask_lead", args: { op: "ask", project, question, kind } } gets it decided by your lead, or by a stand-in when the lead is paused or slow. kind is choice, access, irreversible or money, and a stand-in answers only a choice. Answers are rules in organization/decisions.csv: read them before you ask.',
+  },
+  {
+    date: "2026-12-28",
+    text:
       'New write action seat_check: a lifecycle.csv step of type "subagent approval" names a seat, and a fresh subagent checks it as that seat. write { action: "seat_check", args: { op: "start", project, step, version } } answers a brief to give a new subagent; its verdict sets the row to done or failed and is mailed to you in the project\'s mail. Saving such a row as done yourself is refused.',
   },
   {
@@ -843,7 +848,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "658fc8a2";
+export const TOOL_SHAPE = "dd175f20";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

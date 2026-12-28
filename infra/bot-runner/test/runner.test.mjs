@@ -296,6 +296,7 @@ test("one holder: a bot keeps its projects, and stale assignees do not block own
   assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner to take one gives it to you/);
   assert.match(ONE_HOLDER, /never passes it to another bot/);
   assert.match(ONE_HOLDER, /names a seat, not a bot\. Run write action seat_check/);
+  assert.match(ONE_HOLDER, /organization\/decisions\.csv first\. If neither answers it, run write action ask_lead/);
   assert.doesNotMatch(ONE_HOLDER, /pass it in the same turn|goes to a verifier/);
   assert.match(ONE_HOLDER, /A stale assignee never blocks a check, review or closeout you were asked to do/);
   assert.match(ONE_HOLDER, /or a lifecycle step that names you as owner/);

@@ -15,11 +15,7 @@
  * asked about. The mail is posted first and names its run, so a verdict that has to be sent again posts it once.
  */
 
-import comments from "../../../../../packages/shared/src/comments.cjs";
-import mail from "../../../../../packages/shared/src/mail.cjs";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
-import { activityBot } from "../../live/activityBot.js";
-import { effectiveVisibility } from "../../privacy/engine.js";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
 import { templateCandidates } from "../../projects/lifecycleOnCreate.js";
@@ -27,28 +23,23 @@ import { projectRootsOf } from "../../projects/projectIds.js";
 import { cellOf, columnNamed, FAILS_BEFORE_LEAD, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../../projects/seatSteps.js";
 import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
-import { makeMailNote } from "./mailNoteMade.js";
 import { toolReadNote } from "./read.js";
 import { readSheet } from "./sheetRows.js";
+import { hashOf, inWorkspace, isConflict, lineOf, mailTier, newTicket, oneLine, POSITIONS, postFromSeat, runnerOf, seatOf, senderOf, text, textOf, TRIES } from "./seatSubagent.js";
 import { toolWriteNote } from "./write.js";
-
-const { appendMail, mailName, parseMail } = mail;
 
 const OPS = { start: ["version"], open: ["ticket"], verdict: ["ticket", "result", "reasons"] };
 const ROUTING = ["context", "mailbox", "person_said"];
-const SEAT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const POSITIONS = "organization/positions";
 const MAX_REASONS = 3000;
 const MAX_VERSION = 500;
 const PULL_REQUEST = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
 const COMMIT = /(?:^|[\s@/])[0-9a-f]{7,40}(?=$|\s|[.,;)])/i;
 const LINK = /https:\/\/\S+/i;
 const NOTE = /^\S+\.(md|csv)$/i;
-const TRIES = 3;
 
-const text = (value) => (typeof value === "string" ? value.trim() : "");
-const oneLine = (value) => text(value).replace(/\s+/g, " ");
-const textOf = (result) => (result?.content ?? []).map((part) => part.text ?? "").join("\n");
+const saidIn = (line) => / subagent: (PASS|FAIL) on /.exec(line.text)?.[1].toLowerCase() ?? "fail";
+const runMark = (hash) => `(check ${hash.slice(0, 12)})`;
+
 /** The call's fields, checked: `{ fields }` or `{ error }`. */
 export function readSeatCheck(args) {
   if (args === null || typeof args !== "object" || Array.isArray(args)) return { error: "seat_check takes args { op, project, step }." };
@@ -85,33 +76,6 @@ async function noteOf(access, version) {
   return found ? { etag: found.etag } : { error: `not found: ${version}, the note to check` };
 }
 
-/** What the row keeps of an open check: its ticket hashed with the seat and version it is of, so neither can change under it. */
-async function hashOf(ticket, seat, version, etag) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode([ticket, seat, version, etag ?? ""].join("\n")));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-const newTicket = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-
-/** Whether a note at `path` is seen by more people than one at `than`: anything but the same, or its owners alone. */
-function wider([, , rules, overrides], path, than) {
-  const [tier, limit] = [path, than].map((each) => effectiveVisibility(each, rules, overrides));
-  return limit !== "team" && tier !== limit && tier !== "private";
-}
-
-/**
- * The seat's position: `{slug, title}`, or `{error}`. "devops-lead" → "DevOps Lead", its title in its own note; its
- * folder's name where that note is seen by fewer people than the project the title is written into.
- */
-async function seatOf(access, seat, project) {
-  const path = `${POSITIONS}/${seat}/about.md`;
-  const about = SEAT.test(seat) ? await toolReadNote(...access, path) : null;
-  if (about?.isError && !/not found/i.test(textOf(about))) return { error: `${path} could not be read: ${textOf(about)}` };
-  if (about === null || about.isError) return { error: `it names seat "${seat}", and there is no ${POSITIONS}/<seat>/about.md for it here. Put a position's folder name in its seat cell.` };
-  const title = wider(access, project, path) ? "" : oneLine(/^title:\s*(.+)$/m.exec(textOf(about))?.[1] ?? "").replace(/^["']|["']$/g, "");
-  return { slug: seat, title: title || seat.replace(/-/g, " ") };
-}
-
 /** The project's sheet and the seat's row the call names: `{path, folder, sheet, row, etag, seat}` or `{error}`. */
 async function stepOf(access, { project, step }) {
   const [store] = access;
@@ -143,23 +107,6 @@ function saveRow(access, { path, sheet, etag }, step, set, options, summary) {
   if (!changed.ok) return toolError(`nothing was written: ${changed.errors.slice(0, 3).join("; ")}`);
   return toolWriteNote(...access, { path, content: serializeSheet(changed.sheet), expected_etag: etag, summary }, { ...options, seatCheck: true });
 }
-
-const isConflict = (result) => result?.isError === true && /conflict|etag/i.test(textOf(result));
-
-/**
- * Who is starting this check: the bot this login is (a bot's helper is its bot), else its person. `{name, to}`, `to`
- * being null for a person, whose verdict goes to everyone in the project's mail and names them. Kept in the row, so the verdict goes to them whoever's login sends it.
- */
-async function runnerOf(store, path, mailbox) {
-  const helper = store?.actor?.helper;
-  if (helper) return { name: oneLine(helper.botName) || helper.bot, to: mailName(helper.bot) };
-  const bot = await activityBot(store, { path, mailbox });
-  const name = oneLine(bot?.name ?? store?.actor?.name) || "somebody";
-  return { name, to: bot === null ? null : mailName(bot.bot) };
-}
-
-/** The workspace, for a call another client is told to make: one that names none goes to that client's own. */
-const inWorkspace = (store) => (store?.actor?.workspaceSlug ? { context: `@${store.actor.workspaceSlug}` } : {});
 
 async function start(access, fields, options, now) {
   const found = await stepOf(access, fields);
@@ -250,60 +197,6 @@ async function open(access, fields) {
   );
 }
 
-/** Who may see the project's mail: `{visibility}` for one made now, or `{error}` where a verdict there would reach more people than the project does. */
-function mailTier(access, { folder, path }) {
-  const mailPath = projectMail.projectMailPath(folder);
-  const narrow = [path, `${folder}/about.md`].find((each) => wider(access, mailPath, each));
-  if (narrow === undefined) return {};
-  // One not made yet takes its folder's tier unless it is told otherwise. For owners only, it is made so.
-  if (effectiveVisibility(narrow, access[2], access[3]) === "private") return { visibility: "private", mustMake: true };
-  return { error: `${mailPath} would be seen by more people than ${narrow}, so the verdict can't be mailed there. Give it the same access, then try again.` };
-}
-
-/** The line a run's verdict was mailed as, or undefined. */
-const lineOf = (body, from, run) => parseMail(body).events.find((event) => event.from === from && String(event.text ?? "").includes(run));
-const saidIn = (line) => / subagent: (PASS|FAIL) on /.exec(line.text)?.[1].toLowerCase() ?? "fail";
-const senderOf = (seat) => mailName(`${seat.slug.slice(0, 15)}-subagent`);
-const runMark = (hash) => `(check ${hash.slice(0, 12)})`;
-
-/**
- * The verdict as one closed thread in the project's mail, from the seat's subagent to whoever ran it: it asks nothing, so
- * nobody owes an answer. `{said}` when it is there (with the result the note already had for this run), or `{error}`.
- */
-async function mailVerdict(access, found, { runner, line, run, result }, now) {
-  const { folder, seat } = found;
-  const path = projectMail.projectMailPath(folder);
-  const tier = mailTier(access, found);
-  if (tier.error) return { error: tier.error };
-  const made = await makeMailNote(...access, path, { visibility: tier.visibility });
-  if (made === "there" && tier.mustMake) return { error: `${path} is seen by more people than the project. Make it private, then try again` };
-  if (made !== "made" && made !== "there") return { error: made === "not_mail" ? `${folder} has no about.md` : made };
-  const from = senderOf(seat);
-  let failed = "the note kept changing";
-  for (let attempt = 0; attempt < TRIES; attempt += 1) {
-    const read = await toolReadNote(...access, path);
-    if (read?.isError) return { error: textOf(read) };
-    const { fields: { etag }, body } = parseRead(read) ?? { fields: {}, body: "" };
-    const there = lineOf(body, from, run);
-    if (there) return { said: saidIn(there) };
-    const at = now();
-    let next = body;
-    for (const entry of [
-      { at, to: runner.to ?? "everyone", text: line },
-      { at: new Date(Date.parse(at) + 1).toISOString(), to: "everyone", mailKind: "close", replyTo: at, text: "No answer needed." },
-    ]) {
-      const outcome = appendMail(next, { from, app: "Context", ...entry });
-      if (outcome.error) return { error: outcome.error };
-      next = comments.applyChanges(next, outcome.changes);
-    }
-    const saved = await toolWriteNote(...access, { path, content: next, ...(etag ? { expected_etag: etag } : {}), summary: `${seat.title} subagent: ${result}` }, { mailOwn: true });
-    if (!saved?.isError) return { said: result };
-    failed = textOf(saved);
-    if (!isConflict(saved)) break;
-  }
-  return { error: failed };
-}
-
 /** The same verdict sent again after it was recorded, its first answer lost: said so, not refused. Null when it was not. */
 async function alreadyRecorded(access, { hash, seat, folder, row }, { result, step }) {
   const state = row ? cellOf(row, "state").toLowerCase() : "";
@@ -321,9 +214,9 @@ async function verdict(access, fields, options, now) {
   const run = runMark(found.run.ticket);
   const word = fields.result.toUpperCase();
   const line = `[topic: ${seat.title} subagent: ${cellOf(row, "step").replace(/[[\]]/g, "")}] ${seat.title} subagent: ${word} on ${cellOf(row, "link")}. Run by ${runner.name}.\n${fields.reasons}\n${run}`;
-  const mailed = await mailVerdict(access, found, { runner, line, run, result: fields.result }, now);
+  const mailed = await postFromSeat(access, found, { to: runner.to, line, run, summary: `${seat.title} subagent: ${fields.result}` }, now);
   if (mailed.error) return toolError(`nothing was recorded: the verdict could not be mailed (${mailed.error}). Send the same verdict again.`);
-  if (mailed.said !== fields.result) return toolError(`this check already answered ${mailed.said}: send that verdict again to record it. A different answer needs a new check.`);
+  if (mailed.there && saidIn(mailed.there) !== fields.result) return toolError(`this check already answered ${saidIn(mailed.there)}: send that verdict again to record it. A different answer needs a new check.`);
   const fails = found.run.fails + (fields.result === "fail" ? 1 : 0);
   const set = { state: fields.result === "pass" ? "done" : "failed", by: `${seat.title} subagent, run by ${runner.name}`, at: now(), [RUN_COLUMN]: writeRun({ fails }) };
   for (let attempt = 0; attempt < TRIES; attempt += 1) {

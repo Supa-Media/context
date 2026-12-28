@@ -503,6 +503,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
 - [A project's checks are made by a seat's subagent](./app-and-console/seat-checks.md) (2026-12-27)
+- [A stuck bot's question is answered by its lead or a stand-in](./app-and-console/ask-lead.md) (2026-12-28)
 - [A project is always in one bot's inbox](./app-and-console/project-handoff.md) (2026-12-25)
 - [Every project is one row, copied from its notes](./app-and-console/one-projects-table.md) (2026-12-26)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)

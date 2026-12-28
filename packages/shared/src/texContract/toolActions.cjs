@@ -165,6 +165,14 @@ const ACTIONS = {
         return { path: `${known ? (folder.includes("/") ? folder : `projects/${folder}`) : "projects/project"}/lifecycle.csv`, seat_check: args };
       },
     },
+    ask_lead: {
+      tool: "write_note",
+      summary:
+        "Get a question no policy answers decided by your lead, or by a stand-in when the lead is paused or slow: args { op: ask, project, question, kind (choice, access, irreversible or money), seat? }; " +
+        "a stand-in calls { op: open, project, id, ticket }, and it or the lead calls { op: answer, project, id, answer, rule, reason }. Answers are kept as rules in organization/decisions.csv; a person overturns one in its overturned cell.",
+      // write_note's path is required; the handler finds the sheet from `project`.
+      take: (call) => ({ path: "organization/decisions.csv", ask_lead: call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {} }),
+    },
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
