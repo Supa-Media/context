@@ -86,30 +86,37 @@ const good = (conclusion) => ["success", "neutral", "skipped"].includes(conclusi
 // gate job: a run whose only failed job is that gate was refused, not a deploy that broke.
 const DEPLOY_WORD = /\b(deploy|deploys|release|publish|ship)\b/i;
 const PRODUCTION_WORD = /\b(prod|production)\b/i;
-const GATE_JOBS = new Map([["Deploy to Production", "What this deploy includes"]]);
+const GATE_JOBS = new Map([["Deploy to Production", ["Require the full checks to be green on main", "What this deploy includes"]]]);
 function prodDeploy(w) {
   const file = String(w?.path ?? "").split("/").pop().replace(/\.ya?ml$/i, "").replace(/[-_.]+/g, " ");
   const says = (words) => DEPLOY_WORD.test(words) && PRODUCTION_WORD.test(words);
   return says(String(w?.name ?? "")) || says(file);
 }
+/** true refused at gate, false a real failure, null when the jobs could not be read (never treat unknown as failed). */
 async function refusedAtGate(github, repo, run) {
-  const gate = GATE_JOBS.get(String(run.workflowName ?? run.name ?? ""));
-  if (gate === undefined || run.status !== "completed" || good(run.conclusion)) return false;
-  const jobs = await github(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`).catch(() => null);
+  const gates = GATE_JOBS.get(String(run.workflowName ?? run.name ?? ""));
+  if (gates === undefined || run.status !== "completed" || good(run.conclusion)) return false;
+  let jobs;
+  try { jobs = await github(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`); } catch { return null; }
   const failed = (jobs?.jobs ?? []).filter((job) => job?.conclusion != null && !good(String(job.conclusion)));
-  return failed.length === 1 && failed[0].name === gate;
+  return failed.length === 1 && gates.includes(failed[0].name);
 }
 
 /** Whether a merge is live: a finished production deploy has it, or the deploy or main's full checks that have it failed. */
 async function deployOf(repo, { merge, mergedAt }, workflowsOf, runsOf, github) {
   if (!merge || !Number.isFinite(mergedAt)) return null;
   const has = async (run) => run.head_sha === merge || ["ahead", "identical"].includes((await github(`/repos/${repo}/compare/${merge}...${run.head_sha}?per_page=1&page=2`)).status);
-  const workflows = await workflowsOf(repo).catch(() => []);
+  let workflows;
+  try { workflows = await workflowsOf(repo); } catch { return null; }
   const deployers = workflows.filter(prodDeploy);
   if (deployers.length === 0) return null;
   // The newest runs of every production deploy workflow, across renamed or additional ones, since the merge.
   const all = [];
-  for (const wf of deployers) for (const run of await runsOf(repo, wf.id, "").catch(() => [])) all.push({ ...run, workflowName: wf.name });
+  for (const wf of deployers) {
+    let runs;
+    try { runs = await runsOf(repo, wf.id, ""); } catch { return null; }
+    for (const run of runs) all.push({ ...run, workflowName: wf.name });
+  }
   all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   // A minute of slack for GitHub's clocks; `has` is what decides.
   const found = [];
@@ -118,13 +125,19 @@ async function deployOf(repo, { merge, mergedAt }, workflowsOf, runsOf, github) 
     if (await has(run)) found.push(run);
   }
   const effective = [];
-  for (const run of found) if (!(await refusedAtGate(github, repo, run))) effective.push(run);
+  for (const run of found) {
+    const refused = await refusedAtGate(github, repo, run);
+    if (refused === null) return null;
+    if (!refused) effective.push(run);
+  }
   if (effective.some((run) => run.status === "completed" && good(run.conclusion))) return "passed";
   if (effective.length) return effective[0].status === "completed" ? "failed" : null;
   // Main's full checks failing while the deploy is refused or absent still says the merge does not stand.
   const full = workflows.find((w) => w.name === "Full checks" || String(w.path ?? "").endsWith("/full-checks.yml"));
   if (full === undefined) return null;
-  for (const run of await runsOf(repo, full.id, "&branch=main").catch(() => [])) {
+  let fullRuns;
+  try { fullRuns = await runsOf(repo, full.id, "&branch=main"); } catch { return null; }
+  for (const run of fullRuns) {
     if (run.conclusion === "cancelled" || Date.parse(run.created_at) < mergedAt - 60_000 || !(await has(run))) continue;
     return run.status === "completed" && !good(run.conclusion) ? "failed" : null;
   }

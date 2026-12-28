@@ -33,6 +33,7 @@ function github(pulls = {}, rest = {}) {
       return json({ data: Object.fromEntries(asked.map(([, key, owner, name, n]) => [key, { pullRequest: pulls[`${owner}/${name}#${n}`] ?? null }])) });
     }
     const found = Object.entries(rest).find(([start]) => path.startsWith(start));
+    if (found && found[1] === "fail") return { ok: false, status: 500 };
     return found ? json(found[1]) : { ok: false, status: 404 };
   };
   return { calls, look: async (...waits) => Object.fromEntries(await lookAt(waits.map(([kind, which]) => waitOf(kind, which)), request)) };
@@ -97,8 +98,11 @@ test("live: a finished production deploy that has the merge, or the deploy or ma
   // A renamed production deploy workflow is found by the same name rule the GitHub connector uses.
   assert.equal(await said({ work: [{ id: 101, name: "Release to Production", path: ".github/workflows/release.yml" }], deploys: [run("completed", "success")] }), "passed");
   // A failed run that failed only at its deploy gate was refused, not a broken deploy.
-  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "What this deploy includes", conclusion: "failure" }] }), undefined, "refused at the gate is not a failed deploy");
-  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "What this deploy includes", conclusion: "failure" }, { name: "Deploy", conclusion: "failure" }] }), "failed");
+  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "Require the full checks to be green on main", conclusion: "failure" }] }), undefined, "refused at the gate is not a failed deploy");
+  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "Require the full checks to be green on main", conclusion: "failure" }, { name: "Deploy", conclusion: "failure" }] }), "failed");
+  // An unreadable jobs list or runs list is not a failed deploy: it stays unknown.
+  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: "fail" }), undefined, "jobs unread stays unknown");
+  assert.equal(await said({ extra: { "/repos/acme/app/actions/workflows/101/runs": "fail" } }), undefined, "runs unread stays unknown");
   assert.equal(await said({ pull: open([check("a", "FAILURE")]) }), "failed", "it can't merge");
   assert.equal(await said({ pull: open([check("a", "SUCCESS")]) }), undefined, "not merged yet");
 });
