@@ -62,6 +62,7 @@ test("the owner is started for it, though the project is in the backlog", async 
   const task = await taskFor({ status: "backlog", priority: "P1" }, "lead");
   assert.deepEqual([task.disposition, movable(task, T0), kindOf(task), planOf([task]).yours.count], ["actionable", true, "yours", 1]);
   assert.match(task.ask, /set assignee/);
+  assert.match(task.ask, /the one bot that will carry it from start to finish, not one for each step/, "one bot keeps it (Seyi, 2026-12-27)");
   assert.match(task.ask, /name yourself and say in ask what it waits on/);
   assert.doesNotMatch(task.ask, /look_again|YYYY/, "a backlog project is not snoozed to a date (Seyi, 2026-12-25)");
   const kept = await taskFor({ status: "backlog", assignee: "Lead", ask: "Waits on the new door" }, "lead");
@@ -120,4 +121,11 @@ test("the chain of owners and the chart are read once in five minutes, not once 
   first = "builder";
   assert.deepEqual([held("lead", T0 + CHAIN_MS), held("builder", T0 + CHAIN_MS)], [0, 2]);
   assert.deepEqual(reads, { ladder: 2, seats: 2 });
+});
+
+test("a project somebody else holds is theirs until it is finished or given back, never passed along step by step", async () => {
+  const props = { status: "in progress", owner: "lead", assignee: "builder" };
+  const [item] = ownedProjects({ projects: () => [{ path: "projects/p/about.md" }], propsAt: () => props, textOf: () => null, isBot: (name, bot) => fold(name) === bot, updatedAt: () => 0 }, "lead", () => true, T0);
+  const [task] = await workTasks("lead", { items: [], projects: [item] });
+  assert.deepEqual([item.blocker.doneWhen, task.blocker.doneWhen], ["the assignee finishes it or gives it back", "the assignee finishes it or gives it back"]);
 });

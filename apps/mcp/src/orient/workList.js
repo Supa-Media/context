@@ -5,6 +5,7 @@
 import { guidanceQuote } from "../projects/decisionGuidance.js";
 import { forPersonHow } from "./forPeople.js";
 import { shortWords } from "../workspaceStore/lifecycleAsks.js";
+import { HELD_UNTIL } from "../workspaceStore/ownedProjects.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
@@ -24,7 +25,7 @@ function blockerOf(item, due) {
   if (item.holds === false && typeof item.assignee === "string" && item.assignee !== "") {
     // The project's one holder is someone else (`ownedProjects.js` One holder): it waits on them.
     const owner = shortWords(item.assignee, 80) || null;
-    const fields = { owner, doneWhen: "the assignee passes it to you", due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
+    const fields = { owner, doneWhen: HELD_UNTIL, due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
     return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
   }
   if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&

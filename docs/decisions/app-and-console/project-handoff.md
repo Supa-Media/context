@@ -12,8 +12,8 @@ its next hourly look.
 - **Any other project with no assignee is in its lowest owner's inbox** (2026-12-26). Seyi: "if something doesnt have an
   assignee, we tell the owner to assign it based on the lifecycle steps, if it doesnt have an owner, it goes in the inbox
   of the area owner, if no area , to org owner". So the backlog and projects with no status are held too, by the first
-  bot of the project's ladder (`projectLadder.js`), asked to name whoever does its open lifecycle step (`ownedProjects.js`
-  `triageAsk`). Idle bots do not take projects themselves. One put off
+  bot of the project's ladder (`projectLadder.js`), asked to name the one bot that will carry it from start to finish, starting at its open lifecycle
+  step, never a bot for each step (`ownedProjects.js` `triageAsk`). Idle bots do not take projects themselves. One put off
   (paused, parked, on hold, deferred, an idea) is asked about by nobody. One that can't
   start yet is kept by its owner, whose `ask:` says what it waits on, with no date: Seyi, 2026-12-25, ruled out snoozing
   a backlog item. A `look_again:` already on a page still quiets it.
@@ -25,8 +25,8 @@ its next hourly look.
   such a wait was a handoff. The holder's block is refused (`projectHandoff.js` `refusedFor`), naming the bot by its name
   or the position it holds, and the holder has a fresh subagent stand in for that seat ([seat checks](./seat-checks.md)).
   The runner keeps the claim and shows those words. A wait on a date, a check, a pull request or somebody outside is
-  still a block, because nobody here could go on. A project still moves when its holder is offline or full: up the
-  ladder, or by its manager's choice, both below.
+  still a block, because nobody here could go on. A project still moves when its holder is offline or leaves it
+  twice: up the ladder, below.
 - **A bot written as a person is still a bot** (`botByHandle`). On 2026-12-26 a block on another bot was refused, and a
   minute later the same bot recorded it on "@" and that bot's name. A handle no person card here has is read as the bot's.
 - **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person
@@ -74,7 +74,10 @@ its next hourly look.
   it was left: a full list is no reason to hand it to the next owner. One put off, or with a later `look_again:`, stays.
 - **Two hours** came from `pnpm sim:handoffs`. If the next bot sits on 1 hand-off in 10 (assumed), a project takes 22.5
   hours with no limit, 11.6 with 2 hours and 10.8 with 1, and at 1 hour the manager gets twice as many too early.
-- **A project waiting on an overloaded bot is shown to its manager, with who is free** (`shareWork.js`; Seyi, 2026-12-25,
+- **Sharing out a busy bot's projects is off** (2026-12-27). Seyi chose that a bot holds 4 projects and keeps each until it
+  is finished, so a busy holder is no reason to move one. `CONTEXT_SHARE_WORK=on` brings back what the next three points
+  describe.
+- **With it on, a project waiting on an overloaded bot is shown to its manager, with who is free** (`shareWork.js`; Seyi, 2026-12-25,
   to "Build proactive mode by letting managers move work to free bots?": "Yes, managers move it"). Every 10 minutes the
   runner is asked how many helpers each bot has running. A bot with all of them busy is overloaded, and a project it could
   move that no thread is on waits. After 30 minutes, if a bot is free, the project is one more row in the list of the
@@ -90,7 +93,7 @@ its next hourly look.
   day, and when every bot above a stalled project is offline it stays where it is until one is back.
 
 On by default; `CONTEXT_PROJECT_HANDOFF=off` stops the refusal, the early look, the move up and the
-asking of a lowest owner, and the sharing too; `CONTEXT_SHARE_WORK=off` stops the sharing alone.
+asking of a lowest owner, and the sharing too, which is off unless `CONTEXT_SHARE_WORK=on`.
 `projectHandoff.test.mjs`, `projectLadder.test.mjs`, `projectLimits.test.mjs`,
 `projectTriage.test.mjs`, `assigneeInbox.test.mjs`, `personHolds.test.mjs` and `shareWork.test.mjs` in `apps/mcp/test/`, and
 `infra/bot-runner/test/workReconcile.test.mjs`, fail if any of it is reversed.
