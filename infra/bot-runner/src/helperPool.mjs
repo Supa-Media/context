@@ -334,13 +334,22 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const records = threadRecords();
   stepsFolder(dir);
   const worktreeBase = process.env.HELPER_WORKTREE_BASE;
+  const noteSweepFailure = (count) => {
+    if (!Number.isSafeInteger(count) || count <= 0) return;
+    stats.worktreeSweepFailed = Math.min((stats.worktreeSweepFailed ?? 0) + count, 9999);
+    save();
+  };
   const sweepWorktrees = async () => {
     if (typeof worktreeBase !== "string" || worktreeBase.trim() === "") return;
     try {
       const swept = await sweepStaleWorktrees({ base: worktreeBase });
       if (swept.removed > 0 || swept.quarantined > 0) console.log(JSON.stringify({ event: "worktrees_swept", ...swept }));
-      if (swept.failed > 0) console.log(JSON.stringify({ event: "worktree_sweep_failed", count: swept.failed }));
+      if (swept.failed > 0) {
+        noteSweepFailure(swept.failed);
+        console.log(JSON.stringify({ event: "worktree_sweep_failed", count: swept.failed }));
+      }
     } catch (error) {
+      noteSweepFailure(1);
       console.log(JSON.stringify({ event: "worktree_sweep_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
     }
   };

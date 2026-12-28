@@ -1,39 +1,65 @@
-// SUPA-501 PR1: the ownership walk does not chmod through a symlink swapped in after discovery.
+// SUPA-501 PR1: the ownership walk never chmods through a symlink or a swapped parent directory.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { groupWritableOwned } from "../src/worktrees.mjs";
 
 function sandbox(t) {
-  const base = mkdtempSync(join(tmpdir(), "helper-worktrees-"));
+  const base = mkdtempSync(join(tmpdir(), "worktrees-perm-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const work = join(base, "work");
-  mkdirSync(work);
-  return { base, work };
+  return { base };
 }
 
-test("the ownership walk does not chmod through a symlink swapped after discovery", async (t) => {
+function withSyncSwap(t, base, hookBody) {
+  const hook = join(base, "swap-hook.cjs");
+  writeFileSync(hook, hookBody);
+  const kept = {
+    NODE_OPTIONS: process.env.NODE_OPTIONS,
+    SWAP: process.env.SUPA_CHMOD_SWAP,
+    TARGET: process.env.SUPA_CHMOD_TARGET,
+  };
+  process.env.NODE_OPTIONS = `${kept.NODE_OPTIONS ?? ""} --require ${hook}`.trim();
+  process.env.SUPA_CHMOD_SWAP = "sub";
+  process.env.SUPA_CHMOD_TARGET = join(base, "outside");
+  t.after(() => {
+    for (const [key, value] of [["NODE_OPTIONS", kept.NODE_OPTIONS], ["SUPA_CHMOD_SWAP", kept.SWAP], ["SUPA_CHMOD_TARGET", kept.TARGET]]) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+}
+
+test("the ownership walk does not chmod through a parent symlink swapped after discovery", async (t) => {
   const { base } = sandbox(t);
-  const target = join(base, "config");
-  writeFileSync(target, "secret\n");
-  chmodSync(target, 0o600);
+  const target = join(base, "outside");
+  mkdirSync(target);
+  const secret = join(target, "file");
+  writeFileSync(secret, "secret\n");
+  chmodSync(secret, 0o600);
   const root = join(base, "tree");
-  const victim = join(root, "entry");
+  mkdirSync(join(root, "sub"), { recursive: true });
+  writeFileSync(join(root, "sub", "file"), "x\n");
+  withSyncSwap(t, base, `const fs = require("node:fs");\nconst swap = process.env.SUPA_CHMOD_SWAP;\nconst lstat = fs.lstatSync;\nlet done = false;\nfs.lstatSync = function (p, ...rest) {\n  const st = lstat.call(fs, p, ...rest);\n  if (!done && p === swap && st.isDirectory()) {\n    done = true;\n    fs.renameSync(p, p + ".real");\n    fs.symlinkSync(process.env.SUPA_CHMOD_TARGET, p, "dir");\n  }\n  return st;\n};\n`);
+  assert.equal(await groupWritableOwned(root), false, "a swapped parent fails the walk");
+  assert.equal(statSync(secret).mode & 0o077, 0, "the swapped parent target stays private");
+  assert.equal(statSync(join(root, "sub.real", "file")).mode & 0o020, 0, "the real directory's child was not chmodded");
+});
+
+test("the ownership walk does not chmod a file swapped for a symlink after discovery", async (t) => {
+  const { base } = sandbox(t);
+  const target = join(base, "outside");
+  mkdirSync(target);
+  const secret = join(target, "file");
+  writeFileSync(secret, "secret\n");
+  chmodSync(secret, 0o600);
+  const root = join(base, "tree");
   mkdirSync(root);
+  const victim = join(root, "sub");
   writeFileSync(victim, "x\n");
   chmodSync(victim, 0o644);
-  const realChmod = execFileSync("which", ["chmod"], { encoding: "utf8", env: { ...process.env } }).trim();
-  const bin = join(base, "bin");
-  const log = join(base, "chmod.log");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "chmod"), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nlast=""; for a in "$@"; do last="$a"; done\nif [ "$last" = ${JSON.stringify(victim)} ] && [ -e "$last" ] && [ ! -L "$last" ]; then mv "$last" "$last.real"; ln -s ${JSON.stringify(target)} "$last"; fi\nexec ${JSON.stringify(realChmod)} "$@"\n`, { mode: 0o755 });
-  const oldPath = process.env.PATH;
-  process.env.PATH = bin + ":" + oldPath;
-  t.after(() => { process.env.PATH = oldPath; });
-  assert.equal(await groupWritableOwned(root), true);
-  assert.equal(statSync(target).mode & 0o077, 0, "the symlink target stays private");
-  assert.match(readFileSync(log, "utf8"), /-h u\+rwX,g\+rwX/);
+  withSyncSwap(t, base, `const fs = require("node:fs");\nconst swap = process.env.SUPA_CHMOD_SWAP;\nconst open = fs.openSync;\nlet done = false;\nfs.openSync = function (p, ...rest) {\n  if (!done && p === swap) {\n    done = true;\n    fs.renameSync(p, p + ".real");\n    fs.symlinkSync(process.env.SUPA_CHMOD_TARGET + "/file", p);\n  }\n  return open.call(fs, p, ...rest);\n};\n`);
+  assert.equal(await groupWritableOwned(root), true, "a swapped file is skipped like any other symlink");
+  assert.equal(statSync(secret).mode & 0o077, 0, "the swapped file target stays private");
 });

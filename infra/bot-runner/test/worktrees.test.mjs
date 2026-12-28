@@ -562,7 +562,7 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   const lib = copyPool(work);
   const file = join(lib, "worktrees.mjs");
   const source = readFileSync(file, "utf8");
-  const needle = `  const cleanup = async () => {\n    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });`;
+  const needle = `  const cleanup = async () => {\n    if (quarantinedRoot !== null) return false;\n    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });`;
   assert.ok(source.includes(needle), "copyPool kept the cleanup function");
   writeFileSync(file, source.replace(needle, `  const cleanup = async () => {\n    const gone = false;`));
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);

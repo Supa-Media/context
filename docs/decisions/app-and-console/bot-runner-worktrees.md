@@ -11,7 +11,10 @@ root that cannot be removed fails the helper with reason `worktree` and detail `
 be renamed it is quarantined under `wt-x-<group>-<time>` (freeing the group path without hiding the failure), else it
 stays at the group path and blocks reuse with `worktree-stale`. Leftover roots from an earlier run are swept at run
 start and end (even while the switch is off): removable ones are deleted, undeletable group roots are quarantined, and
-a failed sweep is logged; a quarantined root is retried on each sweep until removed, and local helper branches merged into HEAD are deleted by the sweep while unmerged helper branches carrying commits stay. Git worktree commands on one repository are serialized in the pool process. Roots and files are
+a failed sweep is recorded in `helper-stats.json` (`worktreeSweepFailed`) and reported in the run diagnostic and
+transcript; at most four undeletable roots are kept under `wt-x-*` (a root past that stays at its group path and fails
+visibly), a quarantined root is retried on each sweep until removed, and local helper branches merged into HEAD are
+deleted by the sweep while unmerged helper branches carrying commits stay. Git worktree commands on one repository are serialized in the pool process. Roots and files are
 group-writable (`2775` and `g+rwX`); only git's `objects`, `refs`, `logs` subdirs and the helper's own admin dir are
 made group-writable, never hooks or config (`git` hooks could run as `bot`), and `agy` trusts only its worktree via
 `safe.directory`. `HELPER_WORKTREE` reaches Antigravity through the sudoers `env_keep` and `agy-headless.mjs`
