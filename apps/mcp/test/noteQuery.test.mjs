@@ -181,6 +181,7 @@ test("diagnosis handles a large authorized project without returning unselected 
   const {ask} = await setup([doc("title: Hello\nother: " + "a".repeat(33000))]);
   const {page} = await ask({diagnose:true,select:["title"]});
   assert.deepEqual(page.rows[0].properties,{title:"Hello"});
+  assert.deepEqual((await ask({select:["title"]})).page.rows[0].properties,{title:"Hello"});
   assert.equal((await ask({})).error,"incomplete_properties");
 });
 
@@ -267,4 +268,16 @@ test("a sheet warming during a query cannot advance the cursor past an unread pr
   assert.equal(next.rows[0].diagnosis.total,30);
   assert.equal(next.rows[1].diagnosis.state,"unavailable");
   assert.equal(seen.length,9);
+});
+
+test("folder overflow recovery respects visibility and never treats partial link facts as complete", async () => {
+  const {facts, objects} = await setup([doc("title: Large\nextra: " + "x".repeat(33000))]);
+  const path = candidate(0).path;
+  const listing = {paths:[path], folderListing:true};
+  assert.deepEqual(facts.props(listing, () => false).props, []);
+  assert.equal(JSON.parse(facts.props(listing, yes).props[0].props).properties.title, "Large");
+  assert.deepEqual(facts.props({paths:[path]}, yes).props, []);
+  const get = objects.get;
+  objects.get = (...args) => ({...get.apply(objects, args), etag:"different"});
+  assert.deepEqual(facts.props(listing, yes).props, []);
 });
