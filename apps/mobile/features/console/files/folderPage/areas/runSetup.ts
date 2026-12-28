@@ -82,6 +82,13 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
 }
 
+/** A server bot whose private model billing is handled by Context. */
+export function serverFlash(run: RunSettings): boolean {
+  return run.runsOn === "computer" && run.harness === "claude-code" &&
+    ((run.billing === "openrouter-key" && run.model === "deepseek/deepseek-v4.1-flash-1214") ||
+     (run.billing === "deepseek-key" && run.model === "deepseek-flash"));
+}
+
 /** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
 export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
   const named = cardEnvironment(props);

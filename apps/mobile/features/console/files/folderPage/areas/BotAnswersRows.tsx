@@ -20,6 +20,7 @@ import { EditFoot, Note, Ways } from "./RunParts";
 type RowId = "with" | "plan" | "place";
 
 export interface BotAnswersRowsProps {
+  flash?: boolean;
   bot: string;
   /** The card's front matter. */
   props: Record<string, unknown>;
@@ -31,7 +32,7 @@ export interface BotAnswersRowsProps {
   write: (changes: PropertyChanges) => Promise<string | null>;
 }
 
-export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAnswersRowsProps) {
+export function BotAnswersRows({ flash, bot, props, computers, readOnly, write }: BotAnswersRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const touch = densityFor(useWindowDimensions().width) === "compact";
   const answers = answersOf(props);
@@ -56,7 +57,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAn
   };
 
   const row = (id: RowId, label: string, value: string, chosen: string, editor: React.ReactNode, patch: () => AnswersPatch) => {
-    if (readOnly) {
+    if (readOnly || (flash && id !== "place")) {
       return (
         <View key={id} style={[styles.row, touch && styles.touch]} testID={`bot-answers-${id}`}>
           <RowText label style={styles.label}>{label}</RowText>
@@ -104,7 +105,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAn
       {row(
         "with",
         "Answers with",
-        answersWords(answers, !readOnly),
+        flash ? "DeepSeek Flash" : answersWords(answers, !readOnly),
         answers.with ?? "",
         <>
           <Ways label="Answers with" options={[{ id: "tex", label: TEX_MODELS }, { id: "own", label: OWN_PLAN }]} value={draft} onPick={setDraft} testID="bot-answers-with" />
@@ -113,7 +114,7 @@ export function BotAnswersRows({ bot, props, computers, readOnly, write }: BotAn
         () => ({ with: draft === "tex" ? "tex" : "own" }),
       )}
       {own
-        ? row("plan", "Plan", answers.plan === null ? "Not chosen" : PLAN_WORDS[answers.plan], answers.plan ?? "", <><Ways label="Plan" options={PLANS.map((each) => ({ id: each as string, label: PLAN_WORDS[each] }))} value={draft} onPick={setDraft} testID="bot-answers-plan" />{cloudNote(PLANS.find((each) => each === draft), answers.place)}</>, () => ({ plan: PLANS.find((each) => each === draft)! }))
+        ? row("plan", flash ? "Provider" : "Plan", flash ? "OpenRouter" : answers.plan === null ? "Not chosen" : PLAN_WORDS[answers.plan], answers.plan ?? "", <><Ways label="Plan" options={PLANS.map((each) => ({ id: each as string, label: PLAN_WORDS[each] }))} value={draft} onPick={setDraft} testID="bot-answers-plan" />{cloudNote(PLANS.find((each) => each === draft), answers.place)}</>, () => ({ plan: PLANS.find((each) => each === draft)! }))
         : null}
       {own
         ? row(
