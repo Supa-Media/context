@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../placeholderData";
+import { sendStamp } from "../../updates/sendStamp";
 import { SINCE, type MailNoteRow, type MailWaiting, type Seen } from "./model";
 import type { MailRead } from "./receipts";
 import type { MailHit } from "./MailThread";
@@ -160,13 +161,15 @@ export async function askMailGatewayFor(options: {
 }): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
+  // A send says which copy of the phone app made it. A header, so a gateway that does not know it ignores it.
+  const stamp = ["start", "reply", "answerAsk"].some((act) => act in options.body) ? sendStamp() : null;
   const send = async (token: string) => {
     const abort = typeof AbortController === "function" ? new AbortController() : null;
     const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? waitFor(options.body));
     try {
       const response = await doFetch(options.url, {
         method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(stamp === null ? {} : { "x-context-app": stamp }) },
         body: JSON.stringify(options.body),
         ...(abort === null ? {} : { signal: abort.signal }),
       });
