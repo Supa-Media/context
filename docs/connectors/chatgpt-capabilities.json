@@ -52,6 +52,7 @@
     "send_to_human",
     "prepare_image_upload",
     "open_project",
+    "seat_check",
     "remember",
     "submit_form",
     "update_submission",
@@ -224,6 +225,12 @@
       "capability": "write.open_project",
       "tools": [
         "open_project"
+      ]
+    },
+    {
+      "capability": "write.seat_check",
+      "tools": [
+        "seat_check"
       ]
     },
     {

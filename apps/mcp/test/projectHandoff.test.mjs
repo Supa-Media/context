@@ -75,12 +75,14 @@ function held({ on = true, props = { status: "in progress", builder: "Worker" },
   };
 }
 
-test("a held project can't be blocked on another bot, by its name or its position's: it stays to do, with who to pass it to", async () => {
+test("a held project can't be blocked on another bot, by its name or its position's: it stays to do, with a subagent for that seat instead", async () => {
   for (const waits of ["Checker", "checker (QA)", "QA lead", "pos-4"]) {
     const w = held();
     const { task, answer } = await w.block(waits);
     assert.equal(task.disposition, "actionable");
     assert.equal(answer, handOverLine("checker"), waits);
+    assert.match(answer, /^Keep it: .*stays yours.*seat_check/);
+    assert.doesNotMatch(answer, /assignee/, "the project never moves to that bot");
     assert.equal((await w.call()).tasks[0].disposition, "actionable", "nothing was recorded");
   }
 });
