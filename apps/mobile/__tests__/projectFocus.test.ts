@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 
 import { act } from "react";
 import { clearBots, setBots } from "../features/console/faces/botIdentity";
+import { setJobFoldersNow } from "../features/console/files/jobIcons/jobFoldersNow";
 import { areaTitles } from "../features/console/files/folderPage/areas/useAreaChoices";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
 import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
@@ -145,6 +146,81 @@ describe("the page", () => {
     window.localStorage.clear();
     setProjectsRedesign(null as unknown as boolean);
     projectsLook.redesign = false;
+  });
+
+  const controller = "project-controller-toggle";
+  const withController = (host: FolderPageHost) => {
+    const queries: string[] = [];
+    const source: FolderPageHost["source"] = {
+      ...host.source,
+      queryNotes: async ({ folder }) => {
+        queries.push(folder);
+        const rows: import("@context/sdk").NoteRow[] = [
+          { noteId: "autumn", path: folder + "/autumn-menu/about.md", properties: { id: "DEMO-1", title: "Seasonal choices", area: "kitchen", owner: "menu-bot", assignee: "menu-bot", status: "in progress" } },
+          { noteId: "kiosk", path: folder + "/kiosk.md", properties: { id: "DEMO-3", title: "Takeout counter", owner: "till-bot", assignee: "till-bot", status: "" } },
+          { noteId: "till", path: folder + "/new-till/about.md", properties: { id: "DEMO-2", title: "Register update", owner: "till-bot", assignee: "till-bot", status: "in progress" } },
+        ];
+        return { kind: "noteQuery", rows, nextCursor: null };
+      },
+    };
+    return { host: { ...host, source }, queries };
+  };
+
+  test.each([390, 1440])("project checks open from Leads and the selected project's own panel at %i", async (width) => {
+    windowOf(width);
+    const { host, queries } = withController(page());
+    await open(host);
+    expect(queries).toEqual([]);
+    await click(one(controller));
+    expect(queries).toEqual(["projects"]);
+    expect(document.body.textContent).toContain("Register update");
+    await click(at("projects-focus-place", "Kitchen lead"));
+    await click(one(controller));
+    expect(document.body.textContent).toContain("Seasonal choices");
+    expect(document.body.textContent).not.toContain("Register update");
+    await click(all("projects-focus-row")[0]);
+    expect(one("task-panel").textContent).toContain("Seasonal choices");
+    expect(one("task-panel").textContent).not.toContain("Register update");
+    expect(all(controller)).toHaveLength(width === 390 ? 1 : 2);
+  });
+
+  test("an unassigned lead never shows the whole workspace's checks", async () => {
+    await open(withController(page()).host);
+    await click(at("projects-focus-place", "No lead"));
+    expect(all(controller)).toHaveLength(0);
+  });
+
+  test("the ranked List offers project checks without an org chart, and the ordinary list still works without the SDK", async () => {
+    await open(withController(page(null)).host);
+    expect(all(controller)).toHaveLength(1);
+    unmountAll();
+    await open(page(null));
+    expect(all(controller)).toHaveLength(0);
+    expect(all("projects-ranked")).toHaveLength(1);
+  });
+
+  test("a single-note project without a status has its own checks in the plain note panel", async () => {
+    const files = [["projects/kiosk.md", "---\nid: DEMO-3\nowner: till-bot\nassignee: till-bot\n---\n# Kiosk\n"]] as const;
+    await mount(withController(page(LEADS_CHART, files)).host, store(files).listing("projects"));
+    await click(at("projects-focus-place", "CFO"));
+    await click(one("projects-focus-row"));
+    expect(one("task-panel").textContent).toContain("Takeout counter");
+    expect(one("task-panel").textContent).not.toContain("Register update");
+  });
+
+  test("a project folder opened directly checks the Projects root, even without a status", async () => {
+    const folder = "work/autumn-menu";
+    const files = [[folder + "/about.md", "---\nid: DEMO-1\n---\n# Menu\n"]] as const;
+    const { host, queries } = withController(page(null, files));
+    setJobFoldersNow({ inbox: "inbox", archive: "archive", projects: "work" });
+    try {
+      await mount(host, store(files).listing(folder));
+      expect(queries).toEqual(["work"]);
+      expect(document.body.textContent).toContain("Seasonal choices");
+      expect(document.body.textContent).not.toContain("Register update");
+    } finally {
+      setJobFoldersNow({ inbox: "inbox", archive: "archive", projects: "projects" });
+    }
   });
 
   // Sabotage: count the parked or finished ones among the active and Kitchen lead has 7 projects, CFO 3.

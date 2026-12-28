@@ -20,7 +20,8 @@ function conditions(value) {
 }
 
 export function checkedQuery(input) {
-  valid(object(input) && Object.keys(input).every(k => ["where", "sort", "limit", "cursor", "select"].includes(k)), "Invalid note query");
+  valid(object(input) && Object.keys(input).every(k => ["where", "sort", "limit", "cursor", "select", "diagnose"].includes(k)), "Invalid note query");
+  valid(input.diagnose === undefined || typeof input.diagnose === "boolean", "Expected a boolean diagnose flag");
   const { where = {}, sort = {}, limit = 25, cursor, select } = input;
   valid(object(where) && Object.keys(where).length <= 12 && Object.keys(where).every(field), "Expected at most 12 property filters");
   valid(object(sort) && Object.keys(sort).length <= 1 && Object.keys(sort).every(k => field(k) && ["asc", "desc"].includes(sort[k])), "Sort one property asc or desc");
@@ -29,7 +30,7 @@ export function checkedQuery(input) {
   valid(select === undefined || (Array.isArray(select) && select.length <= 32 && Array.from(select).every(field)), "Select up to 32 properties");
   return {
     where: Object.fromEntries(Object.keys(where).sort().map(key => [key, conditions(where[key])])),
-    sort, limit, ...(select === undefined ? {} : { select }), ...(cursor === undefined ? {} : { cursor }),
+    sort, limit, ...(input.diagnose ? { diagnose: true } : {}), ...(select === undefined ? {} : { select }), ...(cursor === undefined ? {} : { cursor }),
   };
 }
 
@@ -57,6 +58,7 @@ export const queryNotes = Object.freeze({
     type: "object",
     description: "Query one folder. Example: {where:{price:{lt:50}},sort:{price:'asc'},limit:10}. Pass nextCursor as cursor for more.",
     properties: {
+      diagnose: { type: "boolean", description: "Suggest next steps from visible project lifecycles." },
       where: { type: "object" }, sort: { type: "object" },
       limit: { type: "integer", minimum: 1, maximum: 100 },
       cursor: { type: "string" }, select: { type: "array", items: { type: "string" } },

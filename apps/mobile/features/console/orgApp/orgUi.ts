@@ -12,6 +12,7 @@ import { areaIn, chainOf, loads, metricIn, seatIn, topSeat, under, usualLoad, ty
 import type { OrgLiveSpending } from "../office/officeModel";
 import type { OrgReplay } from "../office/officeReplay";
 import type { OrgAddress } from "./orgAddress";
+import type { FolderListSource } from "../files/listBlock/model";
 import type { OrgProjects } from "./orgProjects";
 import { planProblem, publishPlan } from "./publishPlan";
 import { sameProjectLines } from "./chart/cardRows";
@@ -46,6 +47,8 @@ export interface OrgUiInput {
   readonly holders: readonly OrgHolder[];
   /** Whose open projects are whose (`orgProjects.ts`). */
   readonly projects: OrgProjects;
+  /** The signed-in workspace's query source, read only when the controller is opened. */
+  readonly projectSource?: FolderListSource;
   /** Asks for them again after a read that failed. */
   readonly readProjects?: () => void;
   readonly reading: (metric: OrgMetric) => Reading;

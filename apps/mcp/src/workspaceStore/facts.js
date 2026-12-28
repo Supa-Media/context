@@ -234,7 +234,15 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed }),
+    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sheets,
+      // A large links list or long property can exceed the shared cache.
+      // Only recover the exact authorized version. Never trust a partial cache.
+      uncached(note) {
+        const value = objects.get(note.key, {});
+        if (!value?.body || value.etag !== note.etag) return undefined;
+        return propsOf(new TextDecoder().decode(value.body));
+      },
+    }),
     /** Called inside the body transaction, never from the private Tex store. */
     projectBody(key, saved) {
       if (!key.startsWith("notes/") || !isWorkspaceObjectKey(key)) return;

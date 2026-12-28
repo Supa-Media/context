@@ -370,3 +370,15 @@ test("a sheet saved after the List was read is held at its new save, so the read
   assert.equal(now.etag, after.etag);
   assert.notEqual(after.text, before.text);
 });
+
+test("projection preserves invalid input as unavailable and retains only failure counts", () => {
+  for (const text of ['id,step,state,link\nb,Build,done,"PR\nq,QA,waiting,', "id,state,state\na,done,waiting", "id,state\na,done,blocked"]) {
+    assert.equal(drawnSheet(text), "");
+  }
+  assert.equal(drawnSheet("id,state,check_run\na,failed,private-marker · fails 3"), "id,state,check_failures\na,failed,3\n");
+});
+
+test("projection distinguishes empty lines from invalid rows with hidden content", () => {
+  assert.equal(drawnSheet("id,step,state,link,prompt\na,Test,done,https://example.org,\n,,,,missing"), "");
+  assert.equal(drawnSheet("id,step,state,check_run\n,,,\na,Test,waiting,"),"id,step,state,check_failures\na,Test,waiting,0\n");
+});

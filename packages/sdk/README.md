@@ -58,6 +58,18 @@ A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the
 
 Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
 
+### Read a Projects folder
+
+```ts
+import { queryNotes, queryProjects } from "@context/sdk"
+
+const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
+```
+
+The helper uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
+
+The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+
 ## Edit a property
 
 ```ts

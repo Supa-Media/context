@@ -1,3 +1,5 @@
+import type { ProjectDiagnosis } from "./diagnoseProject.js";
+
 type Agent = { family: "write" | "manage" | "send"; name: string; tool: string };
 type Spec<A extends string, I> = {
   id: string;
@@ -43,7 +45,9 @@ export type PropertyCondition = Scalar | {
   eq?: Scalar; ne?: Scalar; lt?: string | number; lte?: string | number;
   gt?: string | number; gte?: string | number; exists?: boolean; contains?: string;
 };
+export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
 export type NoteQuery = {
+  diagnose?: boolean;
   where?: Record<string, PropertyCondition>;
   sort?: Record<string, "asc" | "desc">;
   select?: readonly string[];
@@ -51,7 +55,12 @@ export type NoteQuery = {
   cursor?: string;
 };
 export type NoteQueryInput = NoteQuery & { folder: string };
-export type NoteRow = { noteId: string; path: string; properties: Record<string, string | string[]> };
+export type NoteRow = {
+  noteId: string;
+  path: string;
+  properties: Record<string, string | string[]>;
+  diagnosis?: ProjectDiagnosis;
+};
 export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null };
 type NoteRequest = { folder: string; query: NoteQuery };
 type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;
@@ -65,6 +74,7 @@ export const queryNotes: {
   mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
   call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
 };
+export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string): Promise<NoteRow[]>;
 export function createDataClient(send: NoteTransport): {
   table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
 };
