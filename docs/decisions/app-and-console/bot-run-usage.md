@@ -19,8 +19,10 @@ the kept days are left as they were.
   label never stops a run. It describes a slot, so replacing a slot's sign-in means changing its line. The app's own
   environment editor doesn't know the line yet and drops it on save; the log then falls back to the slot's name.
 - **It never decides anything.** Resting, failing over and the daily limit go by the slot (`signInSteps.js`), as before.
-- **What it can't count:** a run whose container is gone before its result is read has no tokens to log, and is not
-  charged either. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
+- **A run with no result, or part of one** (stopped, out of time, or its container gone) is logged, and charged to the
+  daily limit, at the tokens its answers were counted at as they passed ([project-cost](../observability/project-cost.md),
+  2026-12-27). Such a run used to be charged nothing, so a bot could go past its limit. A Codex or Antigravity run still
+  is: its answers aren't read. The dollars are the ledger's estimate, which prices every cache write at 1.25 times input.
 
 ## Codex counted once (2026-12-27)
 
@@ -53,7 +55,7 @@ read for the daily limit and thrown away. Seyi: "WHY ISNT IT LOGGED ON THE RENTE
 
 A model's answer that passes through `/machines/out` now logs a `login_out` line in `context-mcp` with `outcome:
 "counted"`: the bot, `kind` (a sign-in: `claude` is Claude Code, `codex` is Codex; an API key: `claude_key`, `openai_key`), the run, the model, and the same `fresh`,
-`cacheWrite`, `cacheRead` and `output` as `run_end` (`apps/mcp/src/http/planUsage.js` `tokenSplit`). One line an answer,
+`cacheWrite`, `cacheRead` and `output` as `run_end` (`packages/shared/src/answerUsage.cjs` `tokenSplit`). One line an answer,
 so any hour can be added up. The model's name is held to our list here too.
 
 - **OpenAI's input count includes what it read from cache.** The log takes it out. The daily limit's dollars still price

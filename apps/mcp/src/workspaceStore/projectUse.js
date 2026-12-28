@@ -1,5 +1,5 @@
 /**
- * What each project's bot runs used on the workspace's own computers, a day at a time (Seyi, 2026-12-27;
+ * What each project's bot runs used, on the workspace's own computers or in the cloud box, a day at a time (Seyi, 2026-12-27;
  * docs/decisions/observability/project-cost.md). Whoever starts a run says which projects it is for; the run's row
  * keeps them, and each model answer's tokens are added here as the gateway counts them (`botSpend.js`).
  *
