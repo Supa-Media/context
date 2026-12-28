@@ -145,7 +145,8 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     const found = saved === undefined ? objects.get(note.key, {}) : saved;
     // Read repairs run outside a save transaction. If interrupted, a move
     // back to the former path must not make half-replaced links look current.
-    if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '' WHERE key = ? AND etag != ''", note.key);
+    // Move candidates also use whole=0 to include unparsed sources.
+    if (saved === undefined) sql.exec("UPDATE ws_facts SET etag = '', whole = 0 WHERE key = ? AND (etag != '' OR whole != 0)", note.key);
     sql.exec("DELETE FROM ws_links WHERE key = ?", note.key);
     if (found === null || found.body === undefined) {
       sql.exec("DELETE FROM ws_facts WHERE key = ?", note.key);

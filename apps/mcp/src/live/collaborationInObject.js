@@ -58,13 +58,13 @@ export async function commitLiveUpdate(store, path, input) {
 }
 
 /**
- * The editor's whole-text replacement against the exact version it holds (`replaceText` without `onlyCurrent`: the
- * console keeps its exact-base merge). Only a call the object declined runs the engine here: one that failed on the way
+ * A cell edit needs its exact version (`onlyCurrent`). The ordinary editor and outbox still merge
+ * from a known base. Only a call the object declined runs the engine here. One that failed on the way
  * may have landed, and the editor's own retry is the one place that resends it.
  */
 export async function replaceLiveText(store, path, input) {
   if (typeof store?.replaceInObject === "function") {
-    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: false });
+    const answer = await store.replaceInObject(path, { expectedEtag: input.expectedEtag, text: input.text, onlyCurrent: input.onlyCurrent === true });
     if (answer?.served === true) {
       if (answer.error) throw refusal(answer.error);
       if (answer.result && typeof answer.result === "object") return answer.result;

@@ -325,18 +325,26 @@ describe("the read, the change and the write", () => {
       const { store, written } = io({ "x.md": note }, ["CONFLICT"]);
       let first = true;
       store.read = async () => {
-        if (first) { first = false; return note; }
-        return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "e2" };
+        if (first) { first = false; return { ...note, etag: "c2.doc.r1" }; }
+        return { text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
       };
       const error = await writeNoteProperty(store, "x.md", "status", "active");
       if (status === "planned") {
         expect(error).toBeNull();
-        expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "e2"]]);
+        expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "c2.doc.r2"]]);
       } else {
         expect(error).toMatch(/changed/);
         expect(written).toEqual([]);
       }
     }
+  });
+
+  test("a different document occupying the same path never receives the retry", async () => {
+    const { store, written } = io({}, ["CONFLICT"]);
+    const versions = ["c2.doc-1.r1", "c2.doc-2.r2"];
+    store.read = async () => ({ ...note, etag: versions.shift()! });
+    expect(await writeNoteProperty(store, "x.md", "status", "active")).toMatch(/changed/);
+    expect(written).toEqual([]);
   });
 
   test("an encrypted or read-only note is never written", async () => {

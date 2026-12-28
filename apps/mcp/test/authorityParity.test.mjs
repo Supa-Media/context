@@ -31,7 +31,7 @@ const chart = {
 const lifecycle = "projects/orbit/lifecycle.csv";
 const policy = "organization/policies/product/launch.md";
 
-function fixture(privateArea = false) {
+function fixture(privatePath = null) {
   const db = new DatabaseSync(":memory:");
   const sql = {
     exec(query, ...bindings) {
@@ -129,7 +129,7 @@ Other text.`,
           return { etag };
         },
       },
-      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: privateArea ? [{ path: "areas/product/about.md", visibility: "private" }] : [] } },
+      { rules: { etag: "acl", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }, ...authorityNoteFolders], notes: privatePath ? [{ path: privatePath, visibility: "private" }] : [] } },
     );
   }
   const owner = sessionFor("u", "context_console");
@@ -390,9 +390,10 @@ test("owner connectors publish and rule directly while bot grants cannot inherit
 });
 
 test("a limited owner and a member see only visible rules, area grants and seat holds", { skip: !DatabaseSync }, async () => {
-  const { consoleCall, mcpCall, hidePolicyFor, sessionFor, viewer, env } = fixture(true);
+  const { consoleCall, mcpCall, hidePolicyFor, sessionFor, viewer, env } = fixture("areas/product/about.md");
   const { organizationChart } = await import("../../../packages/sdk/index.js");
-  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const link = { from: "backup", to: "reviewer", areas: ["product"], actions: ["launch"], exclusions: [], expiresAt: null, source: policy };
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart: { ...chart, links: [link] } }));
   env.CONTEXT_ORG_CORE = "on";
   env.CONTEXT_ORG_CORE_HOLD = "not-visible";
   const limited = sessionFor("u", "connector", "owner", ["context:read", "context:write"]);
@@ -402,6 +403,7 @@ test("a limited owner and a member see only visible rules, area grants and seat 
     assert.deepEqual(view.chart.rules, []);
     assert.deepEqual(view.chart.authorizedHumans, {});
     assert.deepEqual(view.held, []);
+    assert.deepEqual(view.chart.links, []);
     if (reader === limited) {
       const publish = { action: "configure", expectedVersion: 1, chart: { ...chart, rules: [], authorizedHumans: {} } };
       assert.equal((await mcpCall(publish, reader)).isError, true);
@@ -410,4 +412,15 @@ test("a limited owner and a member see only visible rules, area grants and seat 
     }
   }
   assert.equal(mcpAnswer(await mcpCall({ action: "chart" })).chart.rules.length, 1);
+});
+
+test("a chart review names only visible participants", { skip: !DatabaseSync }, async () => {
+  const { consoleCall, mcpCall, sessionFor } = fixture("organization/positions/backup.md");
+  await consoleAnswer(await consoleCall({ action: "configure", expectedVersion: 0, chart }));
+  const opened = mcpAnswer(await mcpCall({ action: "open", ...gate }));
+  assert.ok(opened.eligible.includes("backup-bot"));
+  const limited = sessionFor("u", "connector", "owner", ["context:read", "context:write"]);
+  const view = mcpAnswer(await mcpCall({ action: "chart" }, limited));
+  assert.equal(view.chart.positions.some(p => p.id === "backup"), false);
+  assert.deepEqual(view.reviews[0].eligible, ["reviewer-bot"]);
 });

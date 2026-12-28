@@ -102,7 +102,7 @@ function addsToBody(args) {
 
 function checkShape(args) {
   if (args.properties !== undefined) {
-    if (Object.keys(args).some((key) => !["properties", "path", "expected_etag", "context"].includes(key))) {
+    if (Object.keys(args).some((key) => !["properties", "path", "expected_etag", "context", "mailbox"].includes(key))) {
       return "properties takes only a note path and its expected_etag. Leave out content and other edits.";
     }
     if (!isNotePath(args.path) || !args.expected_etag) return "properties needs a Markdown note and its expected_etag.";

@@ -49,3 +49,10 @@ test("a concurrent success cannot hide a failed SDK guard in the local check", a
   const status = await runGuards(["setup", "sdk", "other"], {}, async (_, task) => task === "sdk" ? 1 : 0);
   assert.equal(status, 1);
 });
+
+test("a client binding cannot claim a different SDK operation", () => {
+  const [chart, edit] = sdkBindings;
+  assert.throws(() => inspectSdk({ bindings: [{ ...chart, client: edit.client }, edit] }), /missing SDK client/);
+  const extra = { ...chart, action: "extra", id: "organization.extra" };
+  assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:project_authority.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
+});

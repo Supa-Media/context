@@ -30,7 +30,7 @@ import { isWritableProperty, whyNotWritable } from "./writable";
 export interface NoteReadWrite {
   read(path: string): Promise<{ text: string; etag: string; encrypted?: boolean; readOnly?: boolean }>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
-  write(path: string, text: string, expectedEtag: string | undefined): Promise<unknown>;
+  write(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true): Promise<unknown>;
 }
 
 const ATTEMPTS = 2;
@@ -75,7 +75,7 @@ export async function writeNoteProperties(
     }
     original = current;
     return propertyEdit.apply(text, changes);
-  }, options);
+  }, { ...options, onlyCurrent: true });
 }
 
 /**
@@ -88,8 +88,9 @@ export async function rewriteNote(
   io: NoteReadWrite,
   path: string,
   change: (text: string) => { text: string } | { error: string },
-  options: { create?: boolean } = {},
+  options: { create?: boolean; onlyCurrent?: true } = {},
 ): Promise<string | null> {
+  let previousVersion: string | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     let note: { text: string; etag: string | undefined; encrypted?: boolean; readOnly?: boolean };
     try {
@@ -100,12 +101,19 @@ export async function rewriteNote(
     }
     if (note.encrypted === true) return "That note is encrypted, so it can only be changed from inside it.";
     if (note.readOnly === true) return "You can read that note but not change it.";
+    // A new note can occupy this path after a move. Retry only with the
+    // same collaboration document, or an identical opaque version.
+    if (options.onlyCurrent && previousVersion && previousVersion !== note.etag) {
+      const document = /^c2\.[^.]+\./.exec(previousVersion)?.[0];
+      if (!document || !note.etag?.startsWith(document)) return "The note changed. Reopen it and try again.";
+    }
+    previousVersion = note.etag;
     const changed = change(note.text);
     if ("error" in changed) return `That can’t be saved: ${changed.error}.`;
     const text = changed.text;
     if (text === note.text) return null;
     try {
-      await io.write(path, text, note.etag);
+      await io.write(path, text, note.etag, options.onlyCurrent);
       return null;
     } catch (error) {
       const { code } = toFileError(error);

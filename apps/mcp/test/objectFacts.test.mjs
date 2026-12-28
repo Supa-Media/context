@@ -500,11 +500,15 @@ test("an interrupted relative-link repair stays stale even if the note moves bac
   await objects.put("notes/" + ID(1) + ".md", TEXTS[1]);
   const first = facts.neighborRows({ path });
   assert.ok(first.rows.links.length);
+  const move = () => facts.rows({ ask: "moveLinks", sources: [], names: ["brief"], shared: [], folders: [] }).links;
+  assert.deepEqual(move().pointing, [path]);
   const moved = "elsewhere/plan.md";
   rows.put([{ ...ROWS[0], path: moved, at: 20 }]);
   sql.exec("CREATE TRIGGER interrupt BEFORE INSERT ON ws_links BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
   assert.throws(() => facts.props({ paths: [moved] }, () => true), /interrupted/);
   sql.exec("DROP TRIGGER interrupt");
   rows.put([{ ...ROWS[0], at: 30 }]);
+  const pending = move();
+  assert.ok([...pending.pointing, ...pending.unparsed].includes(path));
   assert.deepEqual(facts.neighborRows({ path }), first);
 });

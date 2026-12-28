@@ -69,6 +69,9 @@ export async function chartView(ctx, chart, present, candidates = null) {
   // The position notes already carry only areas visible to this reader.
   // Even a grant's key can otherwise name an area the reader cannot see.
   const areas = new Set((data?.positions ?? []).flatMap(p => p.areas ?? []));
+  const seats = new Set((data?.positions ?? []).map(p => p.id));
+  const actors = new Set((data?.positions ?? []).map(p => p.actor).filter(Boolean));
+  const visiblePolicies = new Set();
   const authorizedHumans = Object.fromEntries(Object.entries(data?.authorizedHumans ?? {}).filter(([area]) => areas.has(area)));
   // Each rule's reads are its own: run them together (in the chart's order when shown), not one rule after another.
   // A project's lifecycle sheet is read once for the whole pass, however many rules and checks ask (`readDecisionSheet`).
@@ -80,7 +83,8 @@ export async function chartView(ctx, chart, present, candidates = null) {
       const { project, step, area, decision } = rule;
       if (!admin && !areas.has(area)) return { rules, reviews };
       await requireDecisionAccess({ store, session, project, sheets, markdownReads: ctx.markdownReads === true });
-      const { policyMarkdown, guidance } = await loadDecisionPolicy({ client, reader, ...rule });
+      const { policyMarkdown, guidance, path } = await loadDecisionPolicy({ client, reader, ...rule });
+      visiblePolicies.add(path);
       if (principal.observer) {
         rules.push({ project, step, area, decision });
         return { rules, reviews };
@@ -118,9 +122,23 @@ export async function chartView(ctx, chart, present, candidates = null) {
     return { rules, reviews };
   }));
   const rules = shown.flatMap((each) => each.rules);
-  const reviews = shown.flatMap((each) => each.reviews);
+  const reviews = shown.flatMap(each => each.reviews).map(review => admin ? review : {
+    ...review,
+    nextHuman: seats.has(review.nextHuman) ? review.nextHuman : null,
+    eligible: review.eligible.filter(actor => actors.has(actor)),
+    approved: review.approved.filter(actor => actors.has(actor)),
+    feedback: review.feedback.filter(ballot => seats.has(ballot.position)),
+  });
+  // A delegation can name other seats, areas and a source policy, even
+  // when its two endpoints are visible. Keep a partial grant out entirely.
+  const links = (data?.links ?? []).filter(link =>
+    Array.isArray(link.areas) && link.areas.every(area => areas.has(area)) &&
+    (!link.positions || (Array.isArray(link.positions) && link.positions.every(id => seats.has(id)))) &&
+    (!link.grantedBy || seats.has(link.grantedBy)) &&
+    (!link.grantor || actors.has(link.grantor)) &&
+    (!link.source || link.source === "chart" || visiblePolicies.has(link.source)));
   return {
-    chart: data ? (admin ? data : { ...data, rules, authorizedHumans }) : null,
+    chart: data ? (admin ? data : { ...data, rules, authorizedHumans, links }) : null,
     version: chart?.version ?? 0,
     myPositions,
     reviews,

@@ -92,6 +92,7 @@ export async function writeFile(
     path: string;
     text: string;
     expectedEtag?: string;
+    onlyCurrent?: boolean;
     clearance: Clearance;
     now: number;
     startsNoDocument?: boolean;
@@ -239,6 +240,7 @@ export async function writeFile(
           // The replacement loads the document itself and holds the base to the generation the etag names,
           // so reading it here first only to name that generation was a second whole load per save.
           collaborationResult = await replaceCollaborationText(store, path, {
+            onlyCurrent: options.onlyCurrent === true,
             expectedEtag: options.expectedEtag,
             text: options.text,
           });

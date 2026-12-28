@@ -56,7 +56,7 @@ export interface FolderListIO extends ServerListIO {
   /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
   aboutNotes?(folder: string): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
-  writeNote(path: string, text: string, expectedEtag: string | undefined): Promise<{ path: string }>;
+  writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true): Promise<{ path: string }>;
 }
 
 export interface FolderListInputs {
@@ -408,8 +408,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     let written = path;
     const answer = await run({
       read: (at) => io.readNote(at),
-      write: async (at, text, expectedEtag) => {
-        written = (await io.writeNote(at, text, expectedEtag)).path;
+      write: async (at, text, expectedEtag, onlyCurrent) => {
+        written = (await io.writeNote(at, text, expectedEtag, onlyCurrent)).path;
       },
     });
     if (answer === null) {

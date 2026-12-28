@@ -11,7 +11,8 @@ import { TEX_COMPUTER_PATHS } from "../apps/mcp/src/http/texComputer.js";
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
-import { organizationChart, propertyEdit } from "../packages/sdk/index.js";
+import * as sdk from "../packages/sdk/index.js";
+const { organizationChart, propertyEdit } = sdk;
 
 const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
@@ -109,9 +110,12 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
   for (const id of current) {
     if (!old.has(id) && !paired.has(id) && !(id === existingHandoff && human.has(id))) throw Error("unregistered SDK entry: " + id);
   }
-  for (const { id, client } of bindings) {
+  for (const operation of bindings) {
+    const { id, client } = operation;
     const [file, symbol, method] = client ?? [];
-    if (!file || !callsSdk(file, readFileSync(file, "utf8"), symbol, method)) throw Error("missing SDK client for " + id);
+    const exported = sdk[symbol];
+    if (!file || exported?.id !== id || exported.mcp !== operation.mcp ||
+        !["apply", "request", "call"].includes(method) || typeof exported[method] !== "function" || !callsSdk(file, readFileSync(file, "utf8"), symbol, method)) throw Error("missing SDK client for " + id);
   }
   return { sdk: [...ids], human: [...human].map(([key, why]) => key + " — " + why), legacy: [...old].sort() };
 }

@@ -55,6 +55,7 @@ test("MCP write.save takes the SDK patch with a live etag through the same grant
   assert.ok(version, first);
   const cmd = propertyEdit.mcp(path, version, [["status", "done"]]);
   assert.ok((await callToolForSession(cmd, store, reader)).isError);
+  cmd.arguments.args.mailbox = "test-mailbox";
   const changed = await callToolForSession(cmd, store, editor);
   assert.ok(!changed.isError, changed.content[0].text);
   assert.match((await read()).content[0].text, /status: done\n---\n# Keep me/);
@@ -88,4 +89,9 @@ test("SDK edits cannot change encryption, system identifiers or automatic dates"
   for (const key of [MARKER_KEY, KEY_MARKER_KEY, "Id", "pos", "modified", "created_at", "date_modified", "updated"]) {
     assert.ok(propertyEdit.apply("# Plaintext", [[key, "v1"]]).error, key);
   }
+});
+
+test("removing a property cannot treat a body separator as an opening fence", () => {
+  const body = "---  \nstatus: This paragraph is body text\n---\n# Keep me";
+  assert.ok(propertyEdit.apply(body, [["status", null]]).error);
 });

@@ -16,7 +16,7 @@ const draft = propertyEdit.apply(markdown, changes) // check for .error before s
 const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
 ```
 
-The two forms are alternatives. The console supplies its existing conditional save and conflict handling. MCP clients can submit the following to the existing `write` tool after reading the full note.
+The two forms are alternatives. The console requires the current version for existing cells on both the gateway and its fallback. It retries once if the same document changed elsewhere and the edited values still agree. Ordinary offline text edits keep their merge behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
 
 ```json
 {

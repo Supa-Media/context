@@ -435,3 +435,21 @@ test("the app's save is held by the delegate seat's guard: another person's seat
   const edited = await save(w, { path: "areas/people/bob.md", text: card.replace("# Bob", "# Bob B."), expectedEtag: first.body.etag });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
 }));
+
+test("a cell save refuses a concurrent edit instead of merging its text", { skip }, withBucket(async () => {
+  const path = "todo.md";
+  const w = await world();
+  const doc = status => "---\nstatus: " + status + "\n---\n# Keep me";
+  await w.object.store.objects.put(TODO_KEY, doc("planned"));
+  const first = await open(w, path);
+  const expectedEtag = first.body.etag;
+  assert.equal((await save(w, { path, text: doc("cancelled"), expectedEtag })).status, 200);
+  const stale = await save(w, { path, text: doc("active"), expectedEtag, onlyCurrent: true });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error, "conflict");
+  const current = await open(w, path);
+  assert.equal(current.body.text, doc("cancelled"));
+  const next = await save(w, { path, text: doc("active"), expectedEtag: current.body.etag, onlyCurrent: true });
+  assert.equal(next.status, 200);
+  assert.equal((await open(w, path)).body.text, doc("active"));
+}));

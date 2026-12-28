@@ -105,15 +105,16 @@ async function readBody(request) {
 
 /** The body, checked field by field; unknown keys are refused, so nothing rides along. */
 function parse(body) {
-  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag"].includes(key))) return null;
-  const { workspaceId, path, text, expectedEtag } = body;
+  if (Object.keys(body).some((key) => !["workspaceId", "path", "text", "expectedEtag", "onlyCurrent"].includes(key))) return null;
+  const { workspaceId, path, text, expectedEtag, onlyCurrent } = body;
+  if (onlyCurrent !== undefined && (onlyCurrent !== true || expectedEtag === undefined)) return null;
   if (typeof workspaceId !== "string" || workspaceId === "" || workspaceId.length > 128) return null;
   if (typeof path !== "string" || path.length > MAX_PATH || path.includes("\0")) return null;
   if (typeof text !== "string") return null;
   if (expectedEtag !== undefined && (typeof expectedEtag !== "string" || expectedEtag === "" || expectedEtag.length > MAX_ETAG)) return null;
   const normalized = normalizePath(path);
   if (!normalized) return null;
-  return { workspaceId, path: normalized, text, ...(expectedEtag === undefined ? {} : { expectedEtag }) };
+  return { workspaceId, path: normalized, text, onlyCurrent, ...(expectedEtag === undefined ? {} : { expectedEtag }) };
 }
 
 /** What `files.writeNote` answers (`writtenValidator`), so nothing past the app's call changes. */
@@ -192,7 +193,7 @@ export async function handleNoteWrite(request, store, session) {
   let result;
   try {
     // Merged from the version the app read, inside the note's object (`collaborationInObject.js`).
-    result = await replaceLiveText(store, path, { expectedEtag, text });
+    result = await replaceLiveText(store, path, { expectedEtag, text, onlyCurrent: asked.onlyCurrent === true });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
     if (CONFLICT_CODES.has(code)) return conflict("changed", stored.etag);

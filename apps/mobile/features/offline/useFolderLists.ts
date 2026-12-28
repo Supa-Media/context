@@ -85,7 +85,7 @@ export function useFolderLists(
       online: () => !offline.current,
       deviceFirst: deviceFirst(),
       io: {
-        readNote: (path) => readNote({ workspaceId: id, path }),
+        readNote: (path) => withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS),
         // A page's description and its front notes, the gateway first too; the control plane for what it hands back.
         peekNote: async (path) => {
           const url = noteReadUrl(MCP_ENDPOINT, null);
@@ -138,13 +138,14 @@ export function useFolderLists(
         },
         readNotes: async (paths) =>
           (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results,
-        writeNote: async (path, text, expectedEtag) => {
+        writeNote: async (path, text, expectedEtag, onlyCurrent) => {
           // No version is a create, which the server refuses over an existing note.
           const written = await writeNote({
             workspaceId: id,
             path,
             text,
             ...(expectedEtag === undefined ? {} : { expectedEtag }),
+            ...(expectedEtag && onlyCurrent ? { onlyCurrent } : {}),
           });
           // The file browser's listing is told, as every write outside it does.
           announceBucketWrite({ workspaceId, path: written.path });

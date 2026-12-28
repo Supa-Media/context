@@ -64,6 +64,10 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   const lines = source.split("\n");
   const line = written === null ? null : `${key}: ${written}`;
 
+  // The reader recognizes an opening fence only at the exact start.
+  if (simple && /^---\s*$/.test(lines[0]) && !/^---\r?\n/.test(source)) {
+    return { error: "the frontmatter opening fence is ambiguous. Edit it in the note" };
+  }
   let result;
   if (!/^---\s*$/.test(lines[0] ?? "") || lines.length < 2) {
     if (line === null) return { text };
