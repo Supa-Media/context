@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { orchestrationEnv, runCommand, runEnvOf } from "../src/scripts.js";
 import { harnesses } from "../src/harnesses.js";
@@ -13,6 +12,7 @@ import { openOf, unreached, wakeText } from "../src/coordinatorWake.mjs";
 import { parseOvers, parseRead, signalsFrom } from "../src/signals.js";
 import { applySteps, readSteps, stepsPrompt, waitFrom } from "../src/threadSteps.mjs";
 import { lookAt, waitOf } from "../src/waits.mjs";
+import { settledGroups } from "../src/threadWaits.mjs";
 import { box, linux, mail, scratch, until } from "./coordinatorBox.mjs";
 
 const HEAD = "a".repeat(40), MERGE = "b".repeat(40), LIVE = "c".repeat(40);
@@ -68,22 +68,37 @@ test("checks: over when all are done or one fails, by the newest run of each, an
   assert.deepEqual(calls, ["/graphql"], "all in one question");
 });
 
-test("live: a finished deploy that has the merge, or the deploy or main's full checks that have it failing", async () => {
-  const run = (status, conclusion, at = "2026-12-28T02:30:00Z", sha = LIVE, branch = `prod-deploy/${sha.slice(0, 7)}`) => ({ status, conclusion, created_at: at, head_sha: sha, head_branch: branch });
-  const said = async ({ deploys = [], full = [], compare = "ahead", pull = merged }) => (await github({ "acme/app#1": pull }, {
-    "/repos/acme/app/actions/workflows/deploy-production.yml": { workflow_runs: deploys }, "/repos/acme/app/actions/workflows/full-checks.yml": { workflow_runs: full }, "/repos/acme/app/compare/": { status: compare },
+const WORKFLOWS = { workflows: [
+  { id: 101, name: "Deploy to Production", path: ".github/workflows/deploy-production.yml" },
+  { id: 102, name: "Full checks", path: ".github/workflows/full-checks.yml" },
+] };
+
+test("live: a finished production deploy that has the merge, or the deploy or main's full checks that have it failing", async () => {
+  const run = (status, conclusion, at = "2026-12-28T02:30:00Z", sha = LIVE, id = 55) => ({ id, status, conclusion, created_at: at, head_sha: sha, workflowName: "Deploy to Production" });
+  const said = async ({ work = WORKFLOWS.workflows, deploys = [], full = [], compare = "ahead", pull = merged, jobs = [], extra = {} }) => (await github({ "acme/app#1": pull }, {
+    "/repos/acme/app/actions/workflows?": { workflows: work },
+    "/repos/acme/app/actions/workflows/101/runs": { workflow_runs: deploys },
+    "/repos/acme/app/actions/workflows/102/runs": { workflow_runs: full },
+    "/repos/acme/app/actions/runs/55/jobs": { jobs },
+    "/repos/acme/app/compare/": { status: compare },
+    ...extra,
   }).look(["live", "acme/app#1"]))["live acme/app#1"];
   assert.equal(await said({ deploys: [run("completed", "success")] }), "passed");
   assert.equal(await said({ deploys: [run("in_progress", null)] }), undefined);
   assert.equal(await said({ deploys: [run("completed", "failure")] }), "failed");
   assert.equal(await said({ deploys: [run("in_progress", null, "2026-12-28T02:40:00Z"), run("completed", "failure")] }), undefined, "a newer deploy is still going");
+  assert.equal(await said({ deploys: [run("in_progress", null, "2026-12-28T02:40:00Z", LIVE, 60), run("completed", "failure", "2026-12-28T02:35:00Z", LIVE, 59), run("completed", "failure", "2026-12-28T02:34:00Z", LIVE, 58), run("completed", "failure", "2026-12-28T02:33:00Z", LIVE, 57)] }), undefined, "four runs: the newest still going is not dropped for the oldest failures");
   assert.equal(await said({ deploys: [run("completed", "success")], compare: "diverged" }), undefined, "a deploy without the merge");
   assert.equal(await said({ deploys: [run("completed", "success", "2026-12-28T01:00:00Z")] }), undefined, "a deploy from before the merge");
   const oldDeploy = run("completed", "success", "2026-12-28T01:00:00Z");
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), "failed");
   assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "success")] }), undefined, "the deploy has not started yet");
-  assert.equal(await said({ full: [run("completed", "failure")] }), undefined, "a repository without prod-deploy runs stays not known");
-  assert.equal(await said({ deploys: [run("completed", "success", "2026-12-28T02:30:00Z", LIVE, "main")] }), undefined, "only prod-deploy branches ship");
+  assert.equal(await said({ work: [], full: [run("completed", "failure")] }), undefined, "a repository with no production deploy workflow stays not known");
+  // A renamed production deploy workflow is found by the same name rule the GitHub connector uses.
+  assert.equal(await said({ work: [{ id: 101, name: "Release to Production", path: ".github/workflows/release.yml" }], deploys: [run("completed", "success")] }), "passed");
+  // A failed run that failed only at its deploy gate was refused, not a broken deploy.
+  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "What this deploy includes", conclusion: "failure" }] }), undefined, "refused at the gate is not a failed deploy");
+  assert.equal(await said({ deploys: [run("completed", "failure")], jobs: [{ name: "What this deploy includes", conclusion: "failure" }, { name: "Deploy", conclusion: "failure" }] }), "failed");
   assert.equal(await said({ pull: open([check("a", "FAILURE")]) }), "failed", "it can't merge");
   assert.equal(await said({ pull: open([check("a", "SUCCESS")]) }), undefined, "not merged yet");
 });
@@ -94,9 +109,9 @@ test("run, and one look for one thing however many threads wait on it", async ()
   assert.deepEqual(await at("completed", "cancelled").look(["run", RUN]), { ["run " + RUN]: "failed" });
   assert.deepEqual(await at("queued", null).look(["run", RUN]), {});
   assert.deepEqual(await github().look(["run", RUN]), {}, "one GitHub can't show is still waited on");
-  const { calls, look } = github({ "acme/app#1": merged }, { "/repos/acme/app/actions/runs/77": { status: "completed", conclusion: "success" }, "/repos/acme/app/actions/workflows/": { workflow_runs: [] } });
+  const { calls, look } = github({ "acme/app#1": merged }, { "/repos/acme/app/actions/runs/77": { status: "completed", conclusion: "success" }, "/repos/acme/app/actions/workflows?": { workflows: [] } });
   await look(["run", RUN], ["run", RUN], ["checks", "acme/app#1"], ["live", "acme/app#1"], ["live", "acme/app#1"]);
-  assert.deepEqual(calls.map((path) => path.split("?")[0]).sort(), ["/graphql", "/repos/acme/app/actions/runs/77", "/repos/acme/app/actions/workflows/deploy-production.yml/runs"]);
+  assert.deepEqual(calls.map((path) => path.split("?")[0]).sort(), ["/graphql", "/repos/acme/app/actions/runs/77", "/repos/acme/app/actions/workflows"]);
 });
 
 test("the signal: once for each thread, from an ended thread's own wait, and its pull request is not asked about twice", () => {
@@ -114,6 +129,25 @@ test("the signal: once for each thread, from an ended thread's own wait, and its
   const told = signalsFrom({ threads, seen, overs, now });
   assert.deepEqual(told.signals.map(({ thread, signal }) => [thread, signal]), [["t-1", "wait_failed"], ["t-2", "wait_failed"]]);
   assert.deepEqual(signalsFrom({ threads, seen: told.seen, overs, now }).signals, []);
+});
+
+test("settling a missing wait never touches one recorded after the snapshot was read", () => {
+  const held = new Map([["1", 100], ["2", 200], ["3", 300]]);
+  // Snapshot read at 250: group 1 was already waiting and is gone (settle); group 2 ended at 200 before the read but
+  // is still in the snapshot; group 3 was recorded at 300, after the snapshot, so its live wait must be left alone.
+  assert.deepEqual(settledGroups(held, [{ id: "t-2" }], 250), ["1"]);
+});
+
+test("a thread ending to wait says so through its wait, never as a finished thread that wakes a model turn", () => {
+  const now = Date.parse("2026-12-28T02:30:00Z");
+  const wait = { kind: "checks", which: "acme/app#12" };
+  const said = signalsFrom({
+    threads: [{ id: "t-1", state: "review", ended: true, wait, pull: null, progressAt: 0 }],
+    seen: { threads: { "t-1": { s: "working" } } },
+    now,
+  });
+  assert.deepEqual(said.signals.map(({ signal }) => signal), [], "its end is the wait, not finished");
+  assert.equal(said.seen.threads["t-1"].e, 1);
 });
 
 test("thread-steps wait: refused for what isn't on the list or is over already, and kept with the checklist", async (t) => {
@@ -163,25 +197,25 @@ const waiting = (dir, group = 1) => {
   writeFileSync(join(dir, "thread-steps", group + ".json"), JSON.stringify({ steps: [], state: "working", wait: { kind: "checks", which: "acme/app#1" } }));
 };
 const signal = (dir, kind, thread = "t-1") => writeFileSync(join(dir, "inbox", `${Date.now()}-s.json`), JSON.stringify({ type: "signal", signal: kind, thread, at: new Date().toISOString(), unified: "1" }));
+const snapshotOf = (b) => JSON.parse(execFileSync(join(b.dir, "work"), ["snapshot"], { env: { PATH: process.env.PATH, HOME: b.home, COORDINATOR: "1" } }));
+const waitingRead = (b) => until(() => { try { return snapshotOf(b).threads[0]?.waits === "the checks on acme/app#1"; } catch { return false; } }, "the pool reads the checklist");
 
 test("a real run: the waiting thread wakes nobody and keeps the run going, then is reopened once in its own conversation", linux, async (t) => {
   const b = await box(t, [mail("a", "bot-x")], START);
   b.shell(runCommand(), { KEEP_BUSY: "0", THREAD_WAITS: "1" });
   await until(() => existsSync(join(b.base, "thread-input")), "the thread");
   waiting(b.dir);
-  await sleep(1100); // the pool reads the checklist on its own clock
+  await waitingRead(b);
   const before = b.wakes().length;
   writeFileSync(join(b.base, "thread-done"), "");
   await until(() => existsSync(join(b.dir, "helper-1.json")), "the thread's end");
-  await sleep(1200);
+  await until(() => { const s = snapshotOf(b); return s.threads[0]?.waits === "the checks on acme/app#1" && s.running === 0; }, "the thread holds no slot");
   assert.equal(b.wakes().length, before, "its end wakes nobody");
   assert.equal(existsSync(join(b.dir, "exit")), false, "and the run goes on");
-  const now = JSON.parse(execFileSync(join(b.dir, "work"), ["snapshot"], { env: { PATH: process.env.PATH, HOME: b.home, COORDINATOR: "1" } }));
-  assert.deepEqual([now.threads[0].waits, now.running], ["the checks on acme/app#1", 0], "it holds no slot");
   signal(b.dir, "wait_passed");
   await until(() => existsSync(join(b.dir, "exit")), "the run's end");
   const threads = b.log("threads").map((line) => JSON.parse(line));
-  assert.equal(threads.length, 2);
+  assert.equal(threads.length, 2, "only the start and the one wait_passed turn ran");
   assert.deepEqual([threads[1].session, threads[1].resumed], [threads[0].session, true]);
   assert.equal(b.wakes().filter(({ input }) => input.includes("has now passed")).length, 1);
 });
@@ -193,7 +227,7 @@ test("a real run: a wait that is never over is handed back, and a signal for one
   b.shell(runCommand(), { KEEP_BUSY: "0", THREAD_WAITS: "1" });
   await until(() => existsSync(join(b.base, "thread-input")), "the thread");
   waiting(b.dir);
-  await sleep(1100); // the pool reads the checklist on its own clock
+  await waitingRead(b);
   writeFileSync(join(b.base, "thread-done"), "");
   await until(() => existsSync(join(b.dir, "helper-1.json")), "the thread's end");
   signal(b.dir, "wait_passed", "t-9");

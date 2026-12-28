@@ -32,7 +32,7 @@ import { KNOWN_FILE, TOLD_DIR, replyWatch, toldAt, toldNames } from "./midTurnPe
 import { readPeople, savePeople } from "./peopleNote.mjs";
 import { forgetMoved, keepBusyOn, picksOf, saveStarts, startPicks, startsIn } from "./keepBusy.mjs";
 import { MAX_WAIT_MS } from "./waits.mjs";
-import { endWait, heldIn, overOf } from "./threadWaits.mjs";
+import { endWait, heldIn, overOf, settledGroups } from "./threadWaits.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -190,10 +190,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
     // One it settled or reopened without waiting for GitHub waits no more. A wait recorded after this snapshot was
     // read is not in the snapshot yet: leave it for the next look instead of settling a live one.
-    for (const [group, since] of held()) {
-      if (since > lookedAt) continue;
-      if (!now.threads.some((t) => t.id === "t-" + group)) endWait(dir, group, "settled");
-    }
+    for (const group of settledGroups(held(), now.threads, lookedAt)) endWait(dir, group, "settled");
     return now;
   };
   /** Starts what the coordinator left. True when a thread started; `roomAt` is when to try what the box refused again. */

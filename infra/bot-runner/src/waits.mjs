@@ -82,27 +82,53 @@ async function pullsOf(names, github) {
 }
 
 const good = (conclusion) => ["success", "neutral", "skipped"].includes(conclusion);
+// The same definition of a production deploy workflow `apps/mcp/src/data/connect/githubDeploys.js` uses, and its one
+// gate job: a run whose only failed job is that gate was refused, not a deploy that broke.
+const DEPLOY_WORD = /\b(deploy|deploys|release|publish|ship)\b/i;
+const PRODUCTION_WORD = /\b(prod|production)\b/i;
+const GATE_JOBS = new Map([["Deploy to Production", "What this deploy includes"]]);
+function prodDeploy(w) {
+  const file = String(w?.path ?? "").split("/").pop().replace(/\.ya?ml$/i, "").replace(/[-_.]+/g, " ");
+  const says = (words) => DEPLOY_WORD.test(words) && PRODUCTION_WORD.test(words);
+  return says(String(w?.name ?? "")) || says(file);
+}
+async function refusedAtGate(github, repo, run) {
+  const gate = GATE_JOBS.get(String(run.workflowName ?? run.name ?? ""));
+  if (gate === undefined || run.status !== "completed" || good(run.conclusion)) return false;
+  const jobs = await github(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`).catch(() => null);
+  const failed = (jobs?.jobs ?? []).filter((job) => job?.conclusion != null && !good(String(job.conclusion)));
+  return failed.length === 1 && failed[0].name === gate;
+}
 
 /** Whether a merge is live: a finished production deploy has it, or the deploy or main's full checks that have it failed. */
-async function deployOf(repo, { merge, mergedAt }, runsOf, github) {
+async function deployOf(repo, { merge, mergedAt }, workflowsOf, runsOf, github) {
   if (!merge || !Number.isFinite(mergedAt)) return null;
   const has = async (run) => run.head_sha === merge || ["ahead", "identical"].includes((await github(`/repos/${repo}/compare/${merge}...${run.head_sha}?per_page=1&page=2`)).status);
-  // The first few runs since the merge that have it, newest first.
-  const since = async (file) => {
-    const all = await runsOf(repo, file);
-    // Only a repository whose production deploys run on `prod-deploy/<sha>` can be read this way.
-    if (file === "deploy-production.yml" && !all.some((each) => String(each.head_branch ?? "").startsWith("prod-deploy/"))) return null;
-    const found = [];
-    // A minute of slack for GitHub's clocks; `has` is what decides.
-    for (const run of all.filter((each) => (file !== "deploy-production.yml" || String(each.head_branch ?? "").startsWith("prod-deploy/")) && each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000).slice(0, MAX_COMPARED)) if (await has(run)) found.push(run);
-    return found;
-  };
-  const deploys = await since("deploy-production.yml");
-  if (deploys === null) return null;
-  if (deploys.some((run) => run.status === "completed" && good(run.conclusion))) return "passed";
-  if (deploys.length) return deploys[0].status === "completed" ? "failed" : null;
-  const [full] = await since("full-checks.yml");
-  return full?.status === "completed" && !good(full.conclusion) ? "failed" : null;
+  const workflows = await workflowsOf(repo).catch(() => []);
+  const deployers = workflows.filter(prodDeploy);
+  if (deployers.length === 0) return null;
+  // The newest runs of every production deploy workflow, across renamed or additional ones, since the merge.
+  const all = [];
+  for (const wf of deployers) for (const run of await runsOf(repo, wf.id, "").catch(() => [])) all.push({ ...run, workflowName: wf.name });
+  all.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  // A minute of slack for GitHub's clocks; `has` is what decides.
+  const found = [];
+  for (const run of all.filter((each) => each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000)) {
+    if (found.length >= MAX_COMPARED) break;
+    if (await has(run)) found.push(run);
+  }
+  const effective = [];
+  for (const run of found) if (!(await refusedAtGate(github, repo, run))) effective.push(run);
+  if (effective.some((run) => run.status === "completed" && good(run.conclusion))) return "passed";
+  if (effective.length) return effective[0].status === "completed" ? "failed" : null;
+  // Main's full checks failing while the deploy is refused or absent still says the merge does not stand.
+  const full = workflows.find((w) => w.name === "Full checks" || String(w.path ?? "").endsWith("/full-checks.yml"));
+  if (full === undefined) return null;
+  for (const run of await runsOf(repo, full.id, "&branch=main").catch(() => [])) {
+    if (run.conclusion === "cancelled" || Date.parse(run.created_at) < mergedAt - 60_000 || !(await has(run))) continue;
+    return run.status === "completed" && !good(run.conclusion) ? "failed" : null;
+  }
+  return null;
 }
 
 const byRepo = (name) => name.split("#")[0];
@@ -123,15 +149,20 @@ export const WAITS = Object.freeze({
     async look(names, { pulls, github }) {
       const kept = new Map();
       // Newest first from GitHub. One list for a repository, however many merges wait on it.
-      const runsOf = (repo, file) => {
-        const key = repo + "/" + file;
-        if (!kept.has(key)) kept.set(key, github(`/repos/${repo}/actions/workflows/${file}/runs?per_page=20${file === "full-checks.yml" ? "&branch=main" : ""}`).then((said) => said.workflow_runs ?? []));
+      const workflowList = (repo) => {
+        const key = repo + "/workflows";
+        if (!kept.has(key)) kept.set(key, github(`/repos/${repo}/actions/workflows?per_page=100`).then((said) => said.workflows ?? []));
+        return kept.get(key);
+      };
+      const runsOf = (repo, id, extra = "") => {
+        const key = repo + "/runs/" + id + extra;
+        if (!kept.has(key)) kept.set(key, github(`/repos/${repo}/actions/workflows/${id}/runs?per_page=20${extra}`).then((said) => said.workflow_runs ?? []));
         return kept.get(key);
       };
       const over = new Map();
       for (const name of names) {
         const pull = pulls.get(name);
-        over.set(name, pull?.over === "passed" ? (pull.merge ? await deployOf(byRepo(name), pull, runsOf, github).catch(() => null) : null) : pull?.over === "failed" ? "failed" : null);
+        over.set(name, pull?.over === "passed" ? (pull.merge ? await deployOf(byRepo(name), pull, workflowList, runsOf, github).catch(() => null) : null) : pull?.over === "failed" ? "failed" : null);
       }
       return over;
     },

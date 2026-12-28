@@ -35,6 +35,11 @@ export function heldIn(dir) {
   return held;
 }
 
+/** Waits `held` (Map group→endedAt) to settle: absent from this snapshot, and already ended before it was read. */
+export function settledGroups(held, threads, readAt) {
+  return [...held].filter(([group, since]) => since <= readAt && !threads.some((t) => t.id === "t-" + group)).map(([group]) => group);
+}
+
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const waits = JSON.parse(process.env.LOOKS ?? "[]").map(({ kind, which }) => waitOf(kind, which)).filter(Boolean);
   console.log(JSON.stringify({ over: [...await lookAt(waits)] }));
