@@ -1,8 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useConvex, useQueries } from "convex/react";
+import type { FunctionArgs } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import { FEEDBACK_LIMITS } from "@context/shared";
 import { reportDevice } from "./device";
+import { currentAccount, homeOf } from "../offline/account";
 import type { FeedbackSource } from "./model";
 
 /**
@@ -19,6 +21,7 @@ import type { FeedbackSource } from "./model";
 
 export interface FeedbackReport {
   clientReportId: string;
+  writerId?: string;
   message: string;
   source: FeedbackSource;
   /** Cleaned route of the screen behind the report. */
@@ -39,12 +42,8 @@ export type SendResult =
   /** The server will never take this report as it is. */
   | { kind: "rejected" };
 
-type SubmitArgs = Omit<FeedbackReport, "screenshot"> & {
-  screenshot?: ArrayBuffer;
-  screenshotType?: string;
-  app: { platform: string; build?: string };
-  system?: { family: string; version?: string };
-};
+/** The server's own argument list, so a field it does not take fails the typecheck. */
+type SubmitArgs = FunctionArgs<typeof api.functions.feedback.submitFeedback>;
 
 export type FeedbackSubmitter = (args: SubmitArgs) => Promise<{ eventId: string }>;
 
@@ -127,6 +126,13 @@ export async function sendFeedbackReport(
 ): Promise<SendResult> {
   const send = submitter;
   if (send === null) return { kind: "failed" };
+  // A screen or queue can outlive the sign-in that wrote it. Never give its
+  // contents to the transport when that writer is unknown or is not the
+  // current account; a failed result keeps a queued report for its owner.
+  const account = currentAccount();
+  if (account === null || report.writerId === undefined || homeOf(report.writerId) !== account) {
+    return { kind: "failed" };
+  }
   // A picture over the server's cap would refuse the whole report; the words
   // matter more than the picture, so it goes without one.
   const screenshot =
@@ -135,6 +141,8 @@ export async function sendFeedbackReport(
       : undefined;
   const args: SubmitArgs = {
     clientReportId: report.clientReportId,
+    // The server refuses the report unless this is the account that is signed in.
+    authorAccountId: account,
     message: report.message,
     source: report.source,
     screen: report.screen,

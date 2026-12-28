@@ -13,6 +13,7 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
 import { cardOnTex } from "../botRunner/onTex.js";
+import { signsOf } from "./texSigns.js";
 
 const { cardMailName, cardName, cardOwner } = botFolders;
 const { BOT_HELPER_TTL_MS } = botRun;
@@ -49,6 +50,7 @@ export function texHelpers(store, { now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_tex_helpers WHERE at <= ?", at - BOT_HELPER_TTL_MS);
       sql.exec("INSERT INTO ws_tex_helpers (bot_id, helper, run, user_id, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (bot_id, helper) DO UPDATE SET run = excluded.run, user_id = excluded.user_id, at = excluded.at", found.id, helper, run, userId, at);
       sql.exec("DELETE FROM ws_tex_helpers WHERE bot_id = ? AND helper NOT IN (SELECT helper FROM ws_tex_helpers WHERE bot_id = ? ORDER BY at DESC, rowid DESC LIMIT ?)", found.id, found.id, MAX_HELPERS);
+      signsOf(store).helpers(bot);
       return { ok: true };
     },
 
@@ -57,6 +59,7 @@ export function texHelpers(store, { now = Date.now } = {}) {
       const found = onTex(bots()?.cardOfMail?.(bot));
       if (found === null) return { ok: false };
       sql.exec("DELETE FROM ws_tex_helpers WHERE bot_id = ? AND helper = ? AND user_id = ?", found.id, helper, userId);
+      signsOf(store).helpers(bot);
       return { ok: true };
     },
 
@@ -71,10 +74,18 @@ export function texHelpers(store, { now = Date.now } = {}) {
       return { found: true, bot, name: cardName(found.card) || bot, owner, path, userId: row.user_id };
     },
 
-    /** The one wake this row is good for is about to be answered: true for the first ask alone, and the row is gone. */
-    woken({ botId, helper, run }) {
+    /** Whether a helper this run started is still going, or its end has not brought the bot back yet. */
+    goingOf: (botId, run) => all(sql.exec("SELECT 1 AS held FROM ws_tex_helpers WHERE bot_id = ? AND run = ? AND at > ? LIMIT 1", botId, run, now() - BOT_HELPER_TTL_MS)).length > 0,
+
+    /**
+     * The one wake this row is good for is about to be answered: true for the first ask alone, and the row is gone.
+     * `next` is the grant the bot is woken on, for what Agent Mail shows of it (`texSigns.js`).
+     */
+    woken({ botId, helper, run, next }) {
       const held = all(sql.exec("SELECT 1 AS held FROM ws_tex_helpers WHERE bot_id = ? AND helper = ? AND run = ?", botId, helper, run)).length === 1;
       if (held) sql.exec("DELETE FROM ws_tex_helpers WHERE bot_id = ? AND helper = ?", botId, helper);
+      const card = held && word(next) !== null ? onTex((bots()?.cards?.() ?? []).find((each) => each.path === rows.byNoteId(botId)?.path)) : null;
+      if (card !== null) signsOf(store).woken(run, { bot_id: botId, bot: cardMailName(card.card) }, next);
       return { ok: held };
     },
   };
@@ -82,8 +93,11 @@ export function texHelpers(store, { now = Date.now } = {}) {
 
 const ACTS = new Set(["started", "settled", "find", "woken"]);
 
+/** The one of this object's store. */
+export const helpersOf = (store) => (store.texHelpers ??= texHelpers(store));
+
 /** `ws.bots.texhelper`, asked by the gateway alone (`botRunner/texBots.js`). */
 export function serveTexHelper(store, fields) {
   if (!ACTS.has(fields.act) || !store.sql) return { ok: false, found: false };
-  return (store.texHelpers ??= texHelpers(store))[fields.act](fields);
+  return helpersOf(store)[fields.act](fields);
 }

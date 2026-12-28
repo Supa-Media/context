@@ -18,6 +18,7 @@ import { CLOUDFLARE_CA } from "./egressPlan.js";
 const { repoOf, validVariableKey } = botEnvironment;
 
 import { codexFailure } from "./codexFailure.js";
+import { codexTokens } from "./codexUsage.mjs";
 import { streamUsage } from "./streamUsage.js";
 import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
@@ -235,6 +236,8 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's turn is told of a person who writes during it (`midTurnPeople.mjs`), on unless "0" or "off".
+    MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
@@ -420,9 +423,10 @@ export function pollCommand(progress = false) {
  * out-of-memory kills, and the largest single helper's resident memory, all in bytes (SUPA-241).
  */
 export function resultCommand(cgroup = "/sys/fs/cgroup") {
-  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+  // The Worker is bundled with keep_names, so a function sent by its source can call esbuild's `__name`, which the box lacks.
+  const read = `const __name=(target)=>target;const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
-    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=(${streamUsage.toString()})(o,events);const usageByModel={...(stats.usageByModel??{"":stats.usage})};const own=typeof o.model==="string"?o.model:"";const others=usageByModel[own]??{};usageByModel[own]=Object.fromEntries(["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"].map(k=>[k,(Number(usage[k])||0)+(Number(others[k])||0)]));for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
+    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.type==="turn.completed"?(${codexTokens.toString()})(o.usage):(${streamUsage.toString()})(o,events);const usageByModel={...(stats.usageByModel??{"":stats.usage})};const own=typeof o.model==="string"?o.model:"";const others=usageByModel[own]??{};usageByModel[own]=Object.fromEntries(["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"].map(k=>[k,(Number(usage[k])||0)+(Number(others[k])||0)]));for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),oomVictims:Array.isArray(stats.oomVictims)?stats.oomVictims:undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +

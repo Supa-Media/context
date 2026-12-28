@@ -309,14 +309,14 @@ export function pendingSteps(record: MeetingRecord): SyncStep[] {
     already happened. So a `notes` step on a complete session is a request that
     can only be refused or no-op'd, and one that never clears: `ackStep` would
     settle it against a refusal that is not coming, so `isSynced` would answer
-    false forever and `MeetingNoteScreen` would print "the rest of this meeting
+    false forever and `MeetingPage` would print "the rest of this meeting
     is still being sent from this device" under a note that is finished.
 
     This was unreachable until the note screen let somebody type after a meeting
     ended: `session.notes` stopped changing at `end()`, and the drain sends
     `notes` before `finalize` in the same pass. It is reachable now — a
     keystroke landing in the seconds between the two — and the honest answer is
-    that this text is on the device only. `MeetingNoteScreen` says exactly that
+    that this text is on the device only. `MeetingPage` says exactly that
     and points at the note, which is the one place it can still be added.
   */
   if (session.state !== "complete" && session.notes !== (acked.notes ?? "")) {
@@ -350,7 +350,7 @@ export function isSynced(record: MeetingRecord): boolean {
  * It is a narrow window by construction — the seconds between `end()` and the
  * finalize coming back — and it is exactly the window somebody is in when they
  * start adding what they meant to write down during the meeting. The note is
- * where those words go from here, which is what `MeetingNoteScreen` says.
+ * where those words go from here, which is what `MeetingPage` says.
  */
 export function notesOnlyOnDevice(record: MeetingRecord): boolean {
   return (
@@ -430,7 +430,7 @@ export const MAX_SYNC_ATTEMPTS = 6;
  * `end()` (`controller.ts`) and `recoverInterruptedRecordings` beside it both
  * keep a session like this out of the sync queue in the first place, by
  * folding straight to `empty` — which is also why `Landing` in
- * `MeetingNoteScreen` checks `session.state === "empty"` before it ever reads
+ * `MeetingPage` checks `session.state === "empty"` before it ever reads
  * `record.rejection`, so a session that took that path never reaches this
  * message at all. This check is the same backstop `convexGateway.finalize`
  * keeps for the same reason its own header gives: a bug in an earlier step

@@ -43,10 +43,11 @@ export async function commentsOrientSection(store) {
   }
 }
 
-const REASON = { mention: "mentioned you", owner: "started a thread on your note", following: "replied in a thread you are in", subscribed: "wrote on a note you follow" };
+const REASON = { answer: "answered what you asked", mention: "mentioned you", owner: "started a thread on your note", following: "replied in a thread you are in", subscribed: "wrote on a note you follow" };
 
 function itemLine(item, next) {
-  const state = [item.unread ? "unread" : "answered", ...(item.overdue ? ["OVERDUE"] : []), ...(item.textChanged ? ["text changed"] : []), ...(item.resolved ? ["resolved"] : [])].join(", ");
+  const waits = item.expects === "accept" ? ["yours to accept: resolve it, or reply to ask again"] : item.expects === "answer" ? ["waits for your answer"] : [];
+  const state = [item.unread ? "unread" : "answered", ...waits, ...(item.overdue ? ["OVERDUE"] : []), ...(item.textChanged ? ["text changed"] : []), ...(item.resolved ? ["resolved"] : [])].join(", ");
   const via = item.via ? ` for ${item.via}` : "";
   const who = item.position ? ` (to role:${item.position}, a position you work)` : item.bot ? ` (to ${item.bot})` : "";
   const quote = item.quote ? ` on ${quoted(item.quote)}` : "";

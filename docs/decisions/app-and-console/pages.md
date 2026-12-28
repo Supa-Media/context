@@ -30,6 +30,46 @@ forwarded the same way; when the answer is a plain note it goes to the app at
 that note's link rather than drawing it as a page (`convertedNoteLink` in
 `apps/mobile/page-viewer/viewerCore.ts`).
 
+**The pass** is `manage` action `convert_pages` (`apps/mcp/src/tools/convertPages.js`),
+an owner's, and a dry run unless told otherwise. For each page it copies the
+text byte for byte to `archive/pages/<same path>`, `team` only where the page
+is and `private` otherwise, so a copy is never wider than its page (one held
+back to a group is copied private); saves the note's text over the page; then
+moves it to its note name with the ordinary move, so the note keeps its id,
+history, comments and access. The rename is last, so a run that dies leaves a
+`.page.md` the next run finishes from the same copy, and a refused move puts
+the page's own words back. A name already used is never written over: the note
+is `<name>-2.md`. `undo: true` puts pages back from their copies and leaves a
+note somebody has edited since. A link rewritten because the note it names
+moved is not an edit (`apps/mcp/src/moves/followedLinks.js`): it still names
+the same note, by the forwarding ledger, and is spelled as a repair spells it.
+Links in the copies follow moves too, so undo takes a copy's first version from
+its history. An old `.page.md` link inside a note opens the page or the note it
+became, never its copy under the archive: the name index keys a copy by the
+page path it keeps (`pageCopyOriginal` in `packages/shared/src/links.ts` and
+`apps/mcp/src/links.js`), and before making a note on a path the server's list
+does not hold, the app reads that address so a forwarded old path opens the
+note it moved to (`useLinkedNote.ts`). `dry_run` is only ever a boolean: the text `"false"` is refused,
+where other actions read it as `false`. Left for a person: the archive, `templates/`,
+the website, Tex's own folder, sealed pages, and a page holding a project's
+`id:`. What later takes the
+note from somebody takes its original too (below). A real run needs `CONTEXT_PAGE_CONVERSION = "on"`: on in previews and
+staging, unset in production until the conversion's own gates have passed.
+
+**The original stays no wider than its note.** The pass ties each original to its
+note by id (`ws.write.pageCopy`, table `ws_page_copies` in
+`apps/mcp/src/workspaceStore/pageCopies.js`), and leaves a page as it is where
+that is refused. After every write and every push the workspace's object
+compares the two, in the same transaction: whoever lost the note, by its own
+access, its folder's, a move, the trash, an erase or a passphrase, loses the
+original. It never works the other way: a note opened again does not open its
+original, which its owner may open by hand. Where the object may not decide
+access at that moment, the original is marked, tried again at every later
+change, and named to the owner on the answer of the tool that made the change
+(`apps/mcp/src/notes/originalsTold.js`); anybody else is told there is one, not
+its name. Known limit: a change made through the control plane reaches the
+object with a later push, so its answer cannot say so, and the next change does.
+
 **What a simplification would cost.** A redirect map of our own repeats the
 ledger without its access judging. Deleting the original loses the only copy of
 a box or a look someone wanted back. Converting a block line by line without
@@ -37,6 +77,14 @@ the whole-block check drops words it did not understand.
 
 **Tests that fail if it is reversed.** `apps/mcp/test/pagesToNote.test.mjs`
 (words kept, look and boxes dropped, votes kept, unreadable blocks kept);
+`apps/mcp/test/convertPages.test.mjs` (the pass, against a real workspace
+object: private pages, name clashes, repeats, half-done runs, undo) and `convertPagesUndo.test.mjs` (undo after a deferred
+rename and its link repair, a person's edits, sealed pages, `dry_run` as text);
+`convertPagesPush.test.mjs` (one page, several, and a run cut short by its limit,
+with the control plane's updates arriving late);
+`pageCopiesFollow.test.mjs` and `convertPagesOriginals.test.mjs` (an original
+closed with its note, and what is said where it was not); and `oldPageLinks.test.mjs`
+(an old page name finds the page or the note, never the archive copy);
 `apps/mobile/__tests__/pageViewer.test.ts` ("convertedNoteLink").
 
 ### A page is a Markdown note named `<name>.page.md`, with blocks and sealed code boxes

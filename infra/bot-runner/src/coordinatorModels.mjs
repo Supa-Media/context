@@ -10,26 +10,31 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { codexTokens, sessionCounts, usedSince } from "./codexUsage.mjs";
+import { midTurnOn, midTurnSettings } from "./midTurnPeople.mjs";
 import { addUsage, changes, noUsage, turnOutcome } from "./coordinatorWake.mjs";
 
 const entries = (dir) => (existsSync(dir) ? readdirSync(dir) : []);
 
 /** The `claude -p` arguments of one turn: no built-in tool, only Context and the thread tools, everything else denied. */
-export function claudeArgs({ model, prompt, mcpConfig, session }) {
+export function claudeArgs({ model, prompt, mcpConfig, session, settings = null }) {
   return ["-p", ...(session.resume ? ["--resume", session.id] : ["--session-id", session.id]),
     "--model", model, "--append-system-prompt", prompt, "--output-format", "stream-json", "--verbose", "--max-turns", "30",
-    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "",
+    "--tools", "", "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "", ...(settings ? ["--settings", settings] : []),
     "--permission-mode", "dontAsk", "--allowedTools", "mcp__context", "mcp__threads"];
 }
 
 const claude = {
   program: "claude",
-  prepare({ dir, servers, prompt }) {
+  prepare({ dir, env, lib, servers, prompt }) {
     const mcpConfig = join(dir, "coordinator-mcp.json");
     writeFileSync(mcpConfig, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
-    return { mcpConfig, prompt };
+    // A person who writes mid-turn is told to the turn that is going (`midTurnPeople.mjs`).
+    const settings = lib && midTurnOn(env) ? join(dir, "coordinator-settings.json") : null;
+    if (settings) writeFileSync(settings, JSON.stringify(midTurnSettings(lib, dir)), { mode: 0o600 });
+    return { mcpConfig, prompt, settings };
   },
-  args: ({ mcpConfig, prompt }, { model, session }) => claudeArgs({ model, prompt, mcpConfig, session }),
+  args: ({ mcpConfig, prompt, settings }, { model, session }) => claudeArgs({ model, prompt, mcpConfig, session, settings }),
   env: () => ({ ENABLE_TOOL_SEARCH: "false" }),
   tool: (row) => (row?.type === "assistant" && Array.isArray(row.message?.content) ? row.message.content.findLast((c) => c?.type === "tool_use")?.name : undefined),
   outcome: (result) => turnOutcome(result),
@@ -78,23 +83,9 @@ function rolloutOf(sessions, id) {
   return walk(sessions, 0);
 }
 
-/** The session's tokens so far and its last request's, from its saved file: a turn's own events only have the total. */
+/** The counts in a session's file, or null when it can't be read: the turn's own event then says them. */
 function countsOf(file) {
-  let info = null;
-  try {
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      if (!line.includes('"token_count"')) continue;
-      try { info = JSON.parse(line).payload?.info ?? info; } catch { /* a line cut short */ }
-    }
-  } catch { /* no file */ }
-  return info;
-}
-
-/** Codex's counts as ours: its input count includes the cached part. */
-function usageOf(counts) {
-  const n = (key) => Math.max(0, Number(counts?.[key]) || 0);
-  const cached = n("cached_input_tokens"), written = n("cache_write_input_tokens");
-  return { input_tokens: Math.max(0, n("input_tokens") - cached - written), output_tokens: n("output_tokens"), cache_creation_input_tokens: written, cache_read_input_tokens: cached };
+  try { return sessionCounts(readFileSync(file, "utf8")); } catch { return null; }
 }
 
 const CODEX_LIMIT = /usage.limit|quota|rate.limit|too many requests|\b429\b/i;
@@ -115,10 +106,8 @@ export function codexOutcome({ stdout = "", code = null, cut = false }, counts, 
     if (row?.type === "turn.completed") done = row;
     if (row?.type === "turn.failed") error = String(row.error?.message ?? "failed");
   }
-  const total = usageOf(counts?.total_token_usage ?? done?.usage);
-  // A resumed session's total goes on from where it was; one that is smaller is a new count.
-  const same = before && Object.keys(total).every((key) => total[key] >= (Number(before[key]) || 0));
-  const usage = Object.fromEntries(Object.entries(total).map(([key, value]) => [key, value - (same ? Number(before[key]) || 0 : 0)]));
+  const total = codexTokens(counts?.total_token_usage ?? done?.usage);
+  const usage = usedSince(total, before);
   return {
     ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), error, sessionId, calls, changed,
     context: Math.max(0, Number(counts?.last_token_usage?.input_tokens) || 0), text: error || text, usage: addUsage(noUsage(), usage), total,

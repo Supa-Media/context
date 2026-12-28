@@ -4,6 +4,7 @@
  * `enforced: true`) or warn and log (until then). Every refusal is logged by reason and position ids, never a note's
  * words, as role mail's are (`mailRoleTo.js`).
  */
+import { FROM_CONTEXT } from "./humanLine.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import { factProps } from "../../tree/facts.js";
 import { MAIL_POLICY_PATHS, reachPolicy, reachRefusal, reachVerdict } from "../../mail/mailReach.js";
@@ -76,9 +77,15 @@ export async function reachCheck(store, { bot, to, events, root, escalation }) {
 export async function sendEscalationCopy(send, { copy, path, as }) {
   if (!copy?.copyTo) return null;
   const target = copy.target.replace(/^role:/, "");
+  // An ask that keeps bouncing is the manager's to settle (`fourMessages.js`): it is asked, not only told.
+  if (copy.stuck) {
+    const sent = await send({ [FROM_CONTEXT]: true, path: "inbox/mail/direct", mail: { text: `${copy.stuck.asked} questions back under one ask from ${target}, and it is still open: ${path}, thread ${copy.stuck.thread}. Can you settle it between us?`, to: `role:${copy.copyTo}`, kind: "ask", used: 0, topic: `Stuck ask ${copy.stuck.thread}`, position: copy.from, ...(as ? { as } : {}) } }).catch(() => null);
+    return sent === null || sent.isError ? `mail: this is question ${copy.stuck.asked} under one ask, and ${copy.copyTo} (your manager) could not be asked; ask them yourself` : `mail: this is question ${copy.stuck.asked} under one ask, so ${copy.copyTo} (your manager) was asked to settle it`;
+  }
   const text = `Copy: escalated to ${target} in ${path}, past you. Reason: ${copy.reason || "none given"}`;
   try {
     const sent = await send({
+      [FROM_CONTEXT]: true,
       path: "inbox/mail/direct",
       mail: { text, to: `role:${copy.copyTo}`, kind: "note", used: 0, topic: "Escalation copies", standing: true, position: copy.from, ...(as ? { as } : {}) },
     });

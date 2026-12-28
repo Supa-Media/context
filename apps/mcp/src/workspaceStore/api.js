@@ -151,6 +151,13 @@ export function workspaceClient(env, workspaceId, slug = null) {
   const stub = restartSafeStub(() => workspaceStub(env, workspaceId), env);
   if (stub === null) return null;
   const ask = async (op, fields = {}) => await (await callTexStore(stub, op, {}, new TextEncoder().encode(JSON.stringify({ ...fields, workspaceId, ...(op === "ws.open" && slug ? { runnerWorkspace: slug } : {}) })))).json();
+  let originalsDue = false;
+  /** A write op. One the object left to the control plane, or that left an original open, is noted. */
+  const written = async (op, fields) => {
+    const answer = await ask(op, fields);
+    if (answer?.ok === false || answer?.originals > 0) originalsDue = true;
+    return answer;
+  };
   return {
     bodies: new R2Store(texBucket(stub)),
     // A whole decision transition, including delivery intent, replaces exactly one version.
@@ -218,7 +225,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
-      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
+      add: async ({ bot, handles, microUsd, key, use, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...(use === undefined ? {} : { use }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -271,18 +278,23 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     apply: async ({ rows = [], removed = [], at = null, rules = {} }) => await ask("ws.apply", { rows, removed, at, rules }),
     // Write ops (`workspaceStore/writeOps.js`); `ask` names the workspace in every body.
+    /** Whether a write of this client's left the originals of converted pages to be asked after (`notes/originalsTold.js`). */
+    originalsDue: () => originalsDue,
     write: {
-      wrote: async (record) => await ask("ws.write.wrote", record),
-      access: async (change) => await ask("ws.write.access", change),
-      dropGrantee: async (body) => await ask("ws.write.dropGrantee", body),
-      narrowMoves: async (body) => await ask("ws.write.narrowMoves", body),
-      adopt: async (note) => await ask("ws.write.adopt", note),
-      noteVisibility: async (body) => await ask("ws.write.noteVisibility", body),
-      trash: async (body) => await ask("ws.write.trash", body),
-      restore: async (body) => await ask("ws.write.restore", body),
-      erase: async (body) => await ask("ws.write.erase", body),
-      move: async (body) => await ask("ws.write.move", body),
-      moveMany: async (body) => await ask("ws.write.moveMany", body),
+      wrote: async (record) => await written("ws.write.wrote", record),
+      access: async (change) => await written("ws.write.access", change),
+      // The originals of converted pages (`workspaceStore/pageCopies.js`): one tied to its note, and those still open.
+      pageCopy: async (body) => await written("ws.write.pageCopy", body),
+      originals: async (body = {}) => await ask("ws.write.originals", body),
+      dropGrantee: async (body) => await written("ws.write.dropGrantee", body),
+      narrowMoves: async (body) => await written("ws.write.narrowMoves", body),
+      adopt: async (note) => await written("ws.write.adopt", note),
+      noteVisibility: async (body) => await written("ws.write.noteVisibility", body),
+      trash: async (body) => await written("ws.write.trash", body),
+      restore: async (body) => await written("ws.write.restore", body),
+      erase: async (body) => await written("ws.write.erase", body),
+      move: async (body) => await written("ws.write.move", body),
+      moveMany: async (body) => await written("ws.write.moveMany", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {
@@ -294,6 +306,14 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Up to fifty of those reads, by path, in one call (`collabRead.js` `serveCollabReadMany`).
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
+    },
+    // A moved note's links, followed by the control plane's repair (`workspaceStore/moveLogCalls.js`).
+    links: {
+      waiting: async (fields = {}) => await ask("ws.links.waiting", fields),
+      live: async (fields) => await ask("ws.links.live", fields),
+      settle: async (fields) => await ask("ws.links.settle", fields),
+      save: async (fields) => await ask("ws.links.save", fields),
+      expire: async () => await ask("ws.links.expire"),
     },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
@@ -350,6 +370,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Who each name asked into a group is (`mailRows/who.js`).
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
+    // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },

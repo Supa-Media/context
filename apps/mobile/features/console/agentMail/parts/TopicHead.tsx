@@ -19,7 +19,9 @@ import { isComposing } from "../../../engine/composing";
 import type { DoneFind } from "../data/useDoneFind";
 import { Key } from "./Bits";
 import { LaterKey, type LaterKeyProps } from "./LaterKey";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
+import { spacePresses } from "./Picking";
 import { BOX } from "./TopicRow";
 
 export type TopicTab = "open" | "done";
@@ -38,7 +40,8 @@ export interface TopicHeadProps {
   room: boolean;
   onAll: () => void;
   onClear: () => void;
-  onDone: () => void;
+  /** Absent where none of them is the reader's to end. */
+  onDone?: () => void;
   /** Absent where nothing picked has been read, so there is nothing to mark. */
   onUnread?: () => void;
   /** Putting them off, where each is the reader's turn. */
@@ -67,7 +70,7 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
     if (Platform.OS === "web") document.querySelector<HTMLElement>('[data-testid="agent-mail-done-find"]')?.focus();
   };
   const box = !picks ? (room ? <View style={styles.room} /> : null) : (
-    <Pressable role="checkbox" aria-checked={picked > 0} accessibilityLabel={picked > 0 ? "Clear the selection" : "Select every open topic"} onPress={picked > 0 ? onClear : onAll} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} hitSlop={space.x1} style={styles.box} testID="agent-mail-topics-all">
+    <Pressable role="checkbox" aria-checked={picked > 0} accessibilityLabel={picked > 0 ? "Clear the selection" : "Select every open topic"} onPress={picked > 0 ? onClear : onAll} {...spacePresses(picked > 0 ? onClear : onAll)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} hitSlop={space.x1} style={styles.box} testID="agent-mail-topics-all">
       <CheckBox on={picked > 0} />
       <FocusRing visible={focused} radius={radii.sm} />
     </Pressable>
@@ -79,10 +82,10 @@ export function TopicHead({ tab, onTab, open, done, picked, picks, room, onAll, 
         {picked > 0 ? (
           <>
             <Text role="status" style={[styles.count, { fontSize: look.row }]}>{`${picked} selected`}</Text>
-            <Button kind="quiet" size="sm" label="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />
+            {onDone === undefined ? null : <Button kind="quiet" size="sm" label="Mark done" onPress={onDone} icon={({ color }) => <Icon name="check" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-done" />}
             {later === undefined ? null : <LaterKey {...later} subject={null} testID="agent-mail-topics-later" />}
             {onUnread === undefined ? null : <Button kind="quiet" size="sm" label="Mark as unread" onPress={onUnread} icon={({ color }) => <Icon name="mail" size={look.icon} color={color} />} style={styles.key} testID="agent-mail-topics-unread" />}
-            <TextLink label="Clear" onPress={onClear} testID="agent-mail-topics-clear" />
+            <TextLink label="Clear" onPress={() => (onClear(), keepFocus("agent-mail-topics-all", "agent-mail-topics-tab-open"))} testID="agent-mail-topics-clear" />
           </>
         ) : (
           <ViewSwitch<TopicTab>
@@ -127,7 +130,7 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     head: { flexDirection: "row", alignItems: "center", gap: space.x3, minHeight: 40, paddingHorizontal: space.x3 },
     headTouch: { minHeight: 48, paddingHorizontal: 0 },
-    box: { height: 32, justifyContent: "center" },
+    box: { height: 32, justifyContent: "center", outlineStyle: "none" } as never,
     room: { width: BOX },
     key: { alignSelf: "center" },
     count: { color: colors.text, fontWeight: "600", marginRight: space.x1 },

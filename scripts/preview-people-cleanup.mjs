@@ -27,7 +27,7 @@ import { convex, pause } from "./staging-text-signup-live.mjs";
 
 /** The one preview this may touch, and the exact commit it must still be on. Not inputs, on purpose. */
 export const PR = 1570;
-export const HEAD = "88d76e53015d32f390387d23d7c52bedec90ea11";
+export const HEAD = "fe992e1342d4022b7139a5fb62236cc6b1bbb786";
 export const BRANCH = "mr-beast/supa334-qa-preview";
 const PREVIEW = `pr${PR}`;
 

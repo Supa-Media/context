@@ -1,3 +1,4 @@
+import { MEETING_NOTE, meetingNote } from "./meetingPageFixture";
 import type { HomePin, HomeRecent } from "../console/home/homeModel";
 import { folder, listing, teamFile, type DemoContextTree } from "../console/placeholderData/treeHelpers";
 
@@ -30,7 +31,7 @@ Sam leads the beam work on the weekend of January 10. Everyone else paints. If t
 
 \`\`\`comments
 lin4 "rot in four of the nine cradle beams"
-- 2026-12-24T16:48:00Z @lin: Is the fifth beam safe for another year, or should we do it now while the crane is here?
+- 2026-12-24T16:48:00Z @lin: @ada Is the fifth beam safe for another year, or should we do it now while the crane is here?
 
 sam7 "about $400 of room"
 - 2026-12-23T16:48:00Z @sam: Keep $150 of this for fixings. We always forget them.
@@ -47,13 +48,19 @@ const PATHS = {
   rota: "areas/Boat rota.md",
   handbook: "areas/Crew handbook.md",
   winter: "areas/Winter storage checklist.md",
-  meeting: "meetings/Tuesday crew meeting.md",
+  meeting: MEETING_NOTE,
 } as const;
 
-const under = (path: string) => Object.values(PATHS).filter((each) => each.slice(0, each.lastIndexOf("/")) === path).map((each) => teamFile(each, { updatedAt: written(each) }));
+const ALL = Object.keys(PATHS).length;
 
-/** `open` is one of the names above, or nothing for the Notes list. */
-export function harborTree(open: string | null): DemoContextTree {
+/** The first `count` of the notes above, with plain ones after them when it asks for more. */
+const listed = (count: number): string[] =>
+  [...Object.values(PATHS), ...Array.from({ length: Math.max(0, count - ALL) }, (_, at) => `areas/Dock job ${at + 1}.md`)].slice(0, count);
+
+const under = (path: string, count: number) => listed(count).filter((each) => each.slice(0, each.lastIndexOf("/")) === path).map((each) => teamFile(each, { updatedAt: written(each) }));
+
+/** `open` is one of the names above, or nothing for the Notes list; `count` is how many notes there are. */
+export function harborTree(open: string | null, count = ALL): DemoContextTree {
   const title = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.\w+$/, "");
   return {
     listings: {
@@ -62,13 +69,13 @@ export function harborTree(open: string | null): DemoContextTree {
       resources: listing("resources", "team", []),
       archive: listing("archive", "team", []),
       projects: listing("projects", "team", [folder("projects/harbor-refit", "team"), folder("projects/open-day", "team")]),
-      "projects/harbor-refit": listing("projects/harbor-refit", "team", under("projects/harbor-refit")),
-      "projects/open-day": listing("projects/open-day", "team", under("projects/open-day")),
-      areas: listing("areas", "team", under("areas")),
-      meetings: listing("meetings", "team", under("meetings")),
+      "projects/harbor-refit": listing("projects/harbor-refit", "team", under("projects/harbor-refit", count)),
+      "projects/open-day": listing("projects/open-day", "team", under("projects/open-day", count)),
+      areas: listing("areas", "team", under("areas", count)),
+      meetings: listing("meetings", "team", under("meetings", count)),
     },
-    notes: Object.fromEntries(Object.values(PATHS).map((path) => [path, path === PATHS.refit ? REFIT : PLAIN(title(path))])),
-    defaultSelection: open === null ? "" : (PATHS[open as keyof typeof PATHS] ?? ""),
+    notes: Object.fromEntries(listed(count).map((path) => [path, path === PATHS.refit ? REFIT : path === MEETING_NOTE ? meetingNote() : PLAIN(title(path))])),
+    defaultSelection: open === null ? "" : open === "projects" ? open : (PATHS[open as keyof typeof PATHS] ?? ""),
     defaultExpanded: ["projects"],
     readOnlyReason: "",
   };
@@ -89,12 +96,13 @@ function written(path: string): number {
     [PATHS.winter]: at(3, 9, 0),
     [PATHS.budget]: at(3, 8, 0),
   };
-  return when[path]!;
+  return when[path] ?? at(5, 9, 0);
 }
 
 /** What the account keeps: the pins, and the notes this person wrote in, by when. */
-export function harborPlaces(): Record<string, unknown> {
-  const pins: HomePin[] = [PATHS.refit, PATHS.rota, PATHS.handbook].map((path) => ({ path, kind: "note" }));
-  const recentNotes = Object.values(PATHS).map((path): HomeRecent => ({ path, at: written(path), editedAt: written(path), kind: "edited" }));
+export function harborPlaces(count = ALL): Record<string, unknown> {
+  const all = listed(count);
+  const pins: HomePin[] = [PATHS.refit, PATHS.rota, PATHS.handbook].filter((path) => all.includes(path)).map((path) => ({ path, kind: "note" }));
+  const recentNotes = all.map((path): HomeRecent => ({ path, at: written(path), editedAt: written(path), kind: "edited" }));
   return { listPins: pins, mostOpened: [], recentNotes };
 }

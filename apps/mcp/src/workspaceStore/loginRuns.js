@@ -16,10 +16,10 @@
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
-import { keptForAll } from "./machineRoom.js";
-import { dedicatedTo } from "./machines.js";
+import { keptForAll, takesLogins } from "./machineRoom.js";
 import { verifyEd25519 } from "./machineSockets.js";
 import { noteSavers } from "./noteSavers.js";
+import { usedFor } from "./projectUse.js";
 
 const { machineOutSigningText } = protocol;
 
@@ -38,14 +38,15 @@ export const LOGIN_VERSION = /^[0-9a-f]{64}$/;
 const NONCE = /^[A-Za-z0-9_-]{22}$/;
 const METHOD = /^[A-Z]{3,7}$/;
 
-const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** A person's own by its name, another member's with whose it is (`botRunner/workspaceEnvironments.js` `keyOf`). */
+const ENVIRONMENT = /^([a-z0-9][a-z0-9._-]{0,63}\/)?[a-z0-9][a-z0-9-]{0,39}$/;
 /** What one approval names, and the card's note it is asked about: `readForLogins`'s `wide`. */
 const validWide = (wide) => wide !== null && typeof wide === "object" && ENVIRONMENT.test(wide.environment ?? "") && LOGIN_VERSION.test(wide.version ?? "") && typeof wide.note === "string" && wide.note !== "";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** The approvals and the used nonces, on the object's SQL. */
-export function loginApprovals(sql, now, savers = noteSavers(sql, now)) {
+/** The approvals and the used nonces, on the object's SQL. `isMember`: whether an account belongs to this workspace now; where nobody can say, none does. */
+export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember = () => false) {
   for (const statement of SCHEMA) sql.exec(statement);
   // Which of the two notes changed since, for the app to say. No rule reads them: `version` alone is what was approved.
   const columns = all(sql.exec("PRAGMA table_info(ws_login_approvals)")).map(({ name }) => name);
@@ -57,6 +58,7 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now)) {
   const anyAll = (ownerId) => all(sql.exec("SELECT 1 AS yes FROM ws_login_approvals_all WHERE owner = ? LIMIT 1", String(ownerId ?? ""))).length > 0;
   const approvals = {
     savers,
+    isMember,
     /**
      * Whether the owner's one approval for all their bots in that environment holds on `machine`: their own server, kept
      * for bots, where each run has its own box. Anywhere else each bot is approved by itself.
@@ -126,10 +128,12 @@ function standing(machines, { machineId, runId }) {
   const logins = run?.logins;
   if (!machine || !logins || run.machineId !== machine.id || run.state === "ended" || run.stoppedAt !== undefined) return null;
   if (!Number.isSafeInteger(run.deadline) || run.deadline <= machines.now()) return null;
-  if (!dedicatedTo(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
+  if (!takesLogins(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   // One started under the one approval goes on when its card changes, as one approved word for word does; a changed environment, or the yes taken back, ends it.
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
-  return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
+  // Another member's environment is theirs to lend only while they belong here.
+  if (logins.payer !== undefined && !machines.logins.isMember(logins.payer)) return null;
+  return { ...logins, deadline: run.deadline, use: usedFor(run), own: run.kind !== "helper" || run.turn !== undefined };
 }
 
 const refused = (code) => ({ ok: false, code });
@@ -164,7 +168,12 @@ async function use(machines, fields) {
 }
 
 /** `ws.machine.logins` `{act}`. Who may ask was checked by the gateway: the app's owner to approve, its own door to use. */
-export async function serveLogins(machines, fields) {
+export async function serveLogins(machines, fields, { userOf = () => null } = {}) {
+  if (fields.act === "whose") {
+    // The member whose environment a card names, or null: nobody here has that name, or not any more.
+    const userId = typeof fields.handle === "string" ? userOf(fields.handle) : null;
+    return { ok: true, userId: userId !== null && machines.logins.isMember(userId) ? userId : null };
+  }
   if (fields.act === "use") return await use(machines, fields);
   if (fields.act === "live") return await live(machines, fields);
   if (fields.act === "approved") return { ok: true, version: null, ...machines.logins.given(fields.ownerId, fields.bot), ...machines.logins.givenAll(fields.ownerId, fields.wide) };

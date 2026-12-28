@@ -23,6 +23,7 @@
  */
 
 import { addBlockerColumns, reopenSet } from "./askBlockers.js";
+import { hasTable } from "./hasTable.js";
 import { obligationLog } from "./obligationLog.js";
 import { TEX } from "./texInbox.js";
 
@@ -79,6 +80,15 @@ const RECEIPT_COLUMNS = [["reason", "TEXT"], ["rule", "TEXT"], ["rule_name", "TE
 /** `reopened_at`: when someone last opened a closed ask again (`asks/reopenAsks.js`), keeping the time it was first asked. */
 const CLAIM_COLUMNS = [["started_at", "INTEGER"], ["started_by", "TEXT"], ["worked_at", "INTEGER"], ["reopened_at", "INTEGER"]];
 
+/** The late asks of one asker (`asks/answerBy.js` `lateAnswers`): what is owed now, by who asked and when it was due. */
+const LATE_INDEX = "CREATE INDEX IF NOT EXISTS ws_obligations_asked ON ws_obligations (asked_by, due_at) WHERE receipt IS NULL AND source = 'mail' AND power IS NULL";
+
+/** Where an ask's sender is kept: with a position's mail, or with the bot's own queue. */
+const ASKERS = [
+  ["ws_position_mail", "position IS NOT NULL", "a.note_id = ws_obligations.note_id AND a.thread = ws_obligations.thread AND a.position = ws_obligations.position"],
+  ["ws_bot_asks", "position IS NULL", "a.bot = ws_obligations.owed_by AND a.note_key = ws_obligations.note_id AND a.thread_key = ws_obligations.thread"],
+];
+
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const name = (value) => typeof value === "string" && value.trim() !== "" && value.length <= 256;
 
@@ -100,6 +110,18 @@ export function obligations(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   const columns = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligations')")).map((c) => c.name);
   for (const [column, type] of CLAIM_COLUMNS) if (!columns.includes(column)) sql.exec(`ALTER TABLE ws_obligations ADD COLUMN ${column} ${type}`);
+  // `asked_by`: who sent the ask, beside `ws_position_mail` and `ws_bot_asks`, which say it for certain. Null
+  // where neither did when the column arrived: such a row is looked up there each time.
+  if (!columns.includes("asked_by")) {
+    sql.exec("ALTER TABLE ws_obligations ADD COLUMN asked_by TEXT");
+    // Once, for what is owed as the column arrives. It runs as the object starts, so it never stops one: a row left empty is looked up.
+    try {
+      for (const [table, only, at] of ASKERS) if (hasTable(sql, table)) sql.exec(`UPDATE ws_obligations SET asked_by = (SELECT sender FROM ${table} a WHERE ${at}) WHERE receipt IS NULL AND source = 'mail' AND ${only}`);
+    } catch (error) {
+      console.log(JSON.stringify({ event: "obligations_askers_unfilled", reason: String(error?.name ?? "Error") }));
+    }
+  }
+  sql.exec(LATE_INDEX);
   const kept = all(sql.exec("SELECT name FROM pragma_table_info('ws_obligation_receipts')")).map((c) => c.name);
   for (const [column, type] of RECEIPT_COLUMNS) if (!kept.includes(column)) sql.exec(`ALTER TABLE ws_obligation_receipts ADD COLUMN ${column} ${type}`);
   // A blocker its debtor recorded (`askBlockers.js`): a newer ask reopens it, as it does a cleared obligation.
@@ -123,7 +145,7 @@ export function obligations(sql) {
      *
      * @returns {string | null} its id, or null when the fields are not a valid obligation
      */
-    open({ source, noteId, thread, position = null, owedBy, handledBy = owedBy, power = null, via = "holder", at, due = null }) {
+    open({ source, noteId, thread, position = null, owedBy, handledBy = owedBy, power = null, via = "holder", at, due = null, askedBy = null }) {
       if (!SOURCES.includes(source) || !name(noteId) || !name(thread) || !name(owedBy) || !name(handledBy)) return null;
       if (!VIAS.includes(via) || via === "returned" || !Number.isSafeInteger(at) || (due !== null && !Number.isSafeInteger(due))) return null;
       // An assistant always acts under a power; a holder never does; a manager may (its assistant's `mail`).
@@ -134,12 +156,19 @@ export function obligations(sql) {
       if (held && (held.opened_at >= at || held.reopened_at >= at || (held.receipt !== null && held.cleared_at >= at))) return id;
       if (held?.receipt) sql.exec("DELETE FROM ws_obligation_receipts WHERE id = ?", held.receipt);
       sql.exec(
-        `INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, reopened_at = NULL, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL, ${reopenSet("ws_obligations", "opened_at")}`,
-        id, source, noteId, thread, position, owedBy, handledBy, power, via, at, due,
+        `INSERT INTO ws_obligations (id, source, note_id, thread, position, owed_by, handled_by, power, via, opened_at, due_at, asked_by, receipt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL) ON CONFLICT(id) DO UPDATE SET position = excluded.position, handled_by = excluded.handled_by, power = excluded.power, via = excluded.via, opened_at = excluded.opened_at, due_at = excluded.due_at, asked_by = COALESCE(excluded.asked_by, ws_obligations.asked_by), reopened_at = NULL, started_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_at ELSE NULL END, started_by = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.started_by ELSE NULL END, worked_at = CASE WHEN ws_obligations.receipt IS NULL THEN ws_obligations.worked_at ELSE NULL END, receipt = NULL, ${reopenSet("ws_obligations", "opened_at")}`,
+        id, source, noteId, thread, position, owedBy, handledBy, power, via, at, due, askedBy,
       );
       // A reopen is a new `opened` in the log; the earlier events stay (SUPA-255).
       log.opened({ id, kind: logKindOf(source, position), bot: handledBy, position, noteId, at });
       return id;
+    },
+
+    /** The newest line of a mail ask still owed is `by`'s: on the `position` it is to, or the bot that owes it. */
+    asked({ noteId, thread, position = null, owedBy = null }, by) {
+      if (!name(noteId) || !name(thread) || !name(by)) return;
+      if (position !== null) sql.exec("UPDATE ws_obligations SET asked_by = ? WHERE source = 'mail' AND note_id = ? AND thread = ? AND position = ? AND receipt IS NULL AND asked_by IS NOT ?", by, noteId, thread, position, by);
+      else sql.exec("UPDATE ws_obligations SET asked_by = ? WHERE id = ? AND position IS NULL AND receipt IS NULL AND asked_by IS NOT ?", by, obligationId("mail", noteId, thread, owedBy), by);
     },
 
     /**

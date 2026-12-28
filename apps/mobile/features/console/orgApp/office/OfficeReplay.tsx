@@ -16,7 +16,7 @@ const ONE_LINE = 760;
  * Under the floor: whether the office is live or a day played again, and for a day, which one, Play, and its hours.
  * `flying` is whether envelopes are drawn here: not on a phone, nor for somebody who asked for less motion.
  */
-export function OfficeReplay({ replay, phone, wide, flying }: { replay: Replay; phone: boolean; wide: number; flying: boolean }) {
+export function OfficeReplay({ replay, phone, foot, wide, flying }: { replay: Replay; phone: boolean; /** What floats over its foot. */ foot: number; wide: number; flying: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const { on, state } = replay;
   const narrow = phone || wide < ONE_LINE;
@@ -45,7 +45,7 @@ export function OfficeReplay({ replay, phone, wide, flying }: { replay: Replay; 
     </View>
   );
   return (
-    <View style={[styles.bar, phone && styles.phone]} testID="org-office-time">
+    <View style={[styles.bar, phone && styles.phone, foot > 0 && { paddingBottom: foot }]} testID="org-office-time">
       <View style={[styles.row, narrow && styles.wraps]}>
         <ViewSwitch
           options={[{ value: "live", label: "Live" }, { value: "replay", label: "Replay" }]}

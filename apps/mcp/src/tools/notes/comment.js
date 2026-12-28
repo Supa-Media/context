@@ -51,7 +51,7 @@ import { MORE, withLanded } from "./moreLines.js";
 import { boundBotsOf, botFor } from "../../mail/boundBot.js";
 import { botCards, speakersOf } from "./botCards.js";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
-import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refusedMention, withMentions } from "./commentPeople.js";
+import { answeredComment, delegateAuthor, followComments, FOLLOW_ACTIONS, refusedMention, refusedResolve, withMentions } from "./commentPeople.js";
 
 const { cardName, cardOwner, findBotCard, handleOf } = botFolders;
 const { addThread, appendEvent, applyChanges, deleteComment, parseComments, sanitizeAuthor } = comments;
@@ -304,6 +304,8 @@ export async function toolCommentNote(store, scope, rules, overrides, args) {
       if (typeof request.thread !== "string") return toolError("comment.thread is required; read the note with read_note, which lists each thread's id, and pass one");
       const thread = parseComments(text).threads.find((t) => t.id === request.thread);
       quote = thread?.quote ?? "";
+      const held = request.action === "resolve" ? await refusedResolve(store, path, thread, author) : null;
+      if (held !== null) return held;
       outcome = appendEvent(text, {
         thread: request.thread,
         kind: request.action === "reply" ? "comment" : request.action === "resolve" ? "resolved" : "reopened",

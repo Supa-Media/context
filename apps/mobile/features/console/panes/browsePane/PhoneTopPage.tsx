@@ -1,3 +1,7 @@
+import { useRouter } from "expo-router";
+import { MEETINGS_ROUTE, meetingHref } from "../../../meetings/route";
+import { UNTITLED_MEETING } from "../../../meetings/session";
+import { useMeetingsSnapshot } from "../../../meetings/useMeetings";
 import { useCallback, useMemo, type ReactNode } from "react";
 import type { ConsoleData, selectedContext } from "../../types";
 import type { FileBrowser } from "../../files/browser";
@@ -74,6 +78,10 @@ export function PhoneTopPage({
   const entryOf = useCallback((path: string) => findEntry(files.listings, path), [files.listings]);
   const { bulk } = useMemo(() => folderMenuFor(""), [folderMenuFor]);
   const inShell = usePhoneShell() !== null;
+  const router = useRouter();
+  const { live } = useMeetingsSnapshot();
+  // One picked back up is its own note, already on the list.
+  const recording = live === null || live.continues !== undefined ? null : { title: live.session.title === UNTITLED_MEETING ? "New meeting" : live.session.title, paused: live.session.state === "paused", onOpen: () => router.push(meetingHref(live.session.id)) };
   // The phone's tabs have their own Notes: names and times, by day.
   if (inShell && data.visitor === undefined) {
     return (
@@ -90,6 +98,10 @@ export function PhoneTopPage({
         onShownNotes={files.prefetchShown}
         entryOf={entryOf}
         bulk={bulk}
+        onMeetings={() => router.push(MEETINGS_ROUTE)}
+        // A shared workspace's own are some of them: that page lists the person's own as well.
+        countMeetings={current?.kind !== "shared"}
+        recording={recording}
       />
     );
   }

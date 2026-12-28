@@ -8,22 +8,25 @@
  *
  * WHO MAY SPEND ONE. The workspace object says whether this is a live run of this computer, started from the version
  * its person approved (`workspaceStore/loginRuns.js`), and the run's own grant must resolve to that person and that
- * bot. The vault opens only what that person saved. While an answer streams, the object is asked without a break and the
+ * bot. The vault opens only what that person saved, or the member whose environment the card names (`workspaceEnvironments.js`). While an answer streams, the object is asked without a break and the
  * answer cut within a second or two of the run's end, the computer's mark going or the person taking their yes back. A
  * cut says so: an event stream ends with an error event, and an answer of a known length comes up short of it.
  *
  * WHAT IS KEPT. Nothing that passes: no address, header, body or answer is written or logged. The log has ids, which
- * kind of login, how it ended and the website's status. The address comes in a header named so that Cloudflare's own
- * request logs leave it out.
+ * kind of login, how it ended and the website's status, and for a model's answer the model and how many tokens it took.
+ * The address comes in a header named so that Cloudflare's own request logs leave it out.
  */
 
-import { computerLoginsOn } from "../machines/ownComputers.js";
+import { countedBody, tokenSplit } from "../../../../packages/shared/src/answerUsage.cjs";
+import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
+import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
 import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { vaultFor } from "../botRunner/workspaceEnvironments.js";
 import { botSpentHere, countBotSpend, spendMicroUsd } from "../botRunner/spend.js";
 import { call } from "../machines/jobCalls.js";
 import { resolveSession, SessionRefusal, storeForSession } from "../session.js";
@@ -32,7 +35,11 @@ import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
-import { countedBody } from "./planUsage.js";
+
+const { environmentRef } = botEnvironment;
+const { modelOf } = botRunner;
+/** A model as the log names it: only one on our list, whatever an answer calls itself. */
+const listedModel = (name) => modelOf(name.replace(/-\d{4}(-?)\d{2}\1\d{2}$/, ""))?.id ?? "other";
 
 export const LOGIN_OUT_PATH = "/machines/out";
 const STATE = "x-context-out";
@@ -126,7 +133,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
     throw error;
   }
   const bot = botOfClient(session.actorClientId) ?? helperOfClient(session.actorClientId);
-  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot || !computerLoginsOn(session)) return null;
+  if (session.workspaceId !== workspaceId || session.actorUserId !== run.ownerId || bot !== run.bot) return null;
   const store = await openStore(session, env, controlPlane);
   store.actor = actorFor(session);
   return { session, store };
@@ -134,7 +141,9 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
 async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
-  const environment = run.environment;
+  // Another member's environment opens what that member saved for it, for the run the object just said may have it.
+  const { name: environment } = environmentRef(run.environment);
+  const vault = vaultFor(store, run.payer);
   const send = (base) => async (header, value) => {
     const all = new Headers(base);
     all.set("accept-encoding", "identity");
@@ -142,10 +151,10 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     return await fetcher(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) }) });
   };
   if (url.hostname === CLAUDE_HOST) {
-    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(store, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
+    const signIns = environmentSignInsOn(env) ? (await environmentSignInFacts(vault, environment, { now: now() })).find((each) => each.harness === "claude-code") : null;
     // Someone signed in with a plan is never moved to a key that costs money because the plan rests.
     if (signIns?.connected) {
-      const answer = await withClaudeSignIn(store, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
+      const answer = await withClaudeSignIn(vault, environment, { bot: run.bot, now, send: send(claudeHeaders(headers, { signIn: true })) });
       return answer === null ? null : { ...answer, kind: "claude" };
     }
   }
@@ -154,7 +163,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     const known = accountsAnswer(url);
     if (known !== null) return { response: known, secrets: [], kind: "codex" };
     if (out === null) return null;
-    const answer = await withCodexSignIn(store, environment, { env, bot: run.bot, own: run.own === true, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
+    const answer = await withCodexSignIn(vault, environment, { env, bot: run.bot, own: run.own === true, now, given: headers, bytes: body?.byteLength, fetcher: renew, signal, wait: codexWait, send: async (all) => await out(url.href, { method: request.method, headers: all, redirect: "manual", signal, ...(body === null ? {} : { body }) }) });
     return answer === null ? null : { ...answer, kind: "codex" };
   }
   if (GITHUB_HOSTS.includes(url.hostname)) {
@@ -166,16 +175,16 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
     if (response.status === 401) login.forget();
     return { response, secrets: [login.value], kind: "github" };
   }
-  const [secret] = await openNetworkSecrets(store, environment, { host: url.hostname });
+  const [secret] = await openNetworkSecrets(vault, environment, { host: url.hostname });
   if (secret === undefined) return null;
   const base = url.hostname === CLAUDE_HOST ? claudeHeaders(headers, { signIn: false }) : headers;
   return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
 }
 
-/** Whether the bot is over its card's limit for today; the count itself, once an answer says what it used. */
-const spendHere = (env, workspaceId, { owner, bot }) => ({
+/** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
+const spendHere = (env, workspaceId, { owner, bot, use }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key }),
+  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
 });
 
 /** `/machines/out`, any method. */
@@ -205,7 +214,7 @@ export async function handleLoginOut(request, env, deps = {}) {
       return refused(code);
     }
     const { run } = answered;
-    where = { ...where, runId: ask.runId, bot: run.bot };
+    where = { ...where, runId: ask.runId, bot: run.bot, part: run.use?.part, projects: run.use?.projects.length };
     const url = allowedAddress(ask.address, ask.method, run.hosts, run.repos);
     if (url === null) {
       log({ ...where, outcome: "not_allowed" });
@@ -347,6 +356,10 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     return new Response(null, { status: response.status, headers });
   }
   const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+    const tokens = tokenSplit(usage);
+    // An answer cut before its count was read is not one that used nothing.
+    const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
+    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
     if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });

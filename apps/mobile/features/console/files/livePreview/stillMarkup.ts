@@ -25,6 +25,7 @@
 
 const HTML = "http://www.w3.org/1999/xhtml";
 const SVG = "http://www.w3.org/2000/svg";
+const MATH = "http://www.w3.org/1998/Math/MathML";
 
 const words = (list: string): ReadonlySet<string> => new Set(list.trim().split(/\s+/));
 
@@ -49,10 +50,16 @@ const SVG_KEPT = words(`
   feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence
 `);
 
+/** The maths a browser lays out; `annotation` and `annotation-xml` are another copy of it, or another document. */
+const MATH_KEPT = words(`
+  math mrow mi mn mo ms mspace mtext mfrac msqrt mroot mstyle merror mpadded mphantom
+  msub msup msubsup munder mover munderover mmultiscripts mprescripts mtable mtr mtd semantics
+`);
+
 /** Dropped with what is in them, which is a script, a file or another document and never the page's own words. */
 const WITH_CONTENTS = words(`
   script template iframe frame frameset noframes object embed applet portal fencedframe noembed
-  link meta base title audio video track source param
+  link meta base title audio video track source param annotation annotation-xml
 `);
 
 /** Attributes that name one address, kept only where it is inside the page or carries its own bytes. */
@@ -72,6 +79,7 @@ function kept(element: Element): boolean {
   const name = localName(element);
   const space = own(Element.prototype, element, "namespaceURI");
   if (space === HTML) return HTML_KEPT.has(name) || name.includes("-");
+  if (space === MATH) return MATH_KEPT.has(name);
   // An animation may move a shape; one that names an address could put back what `strip` took off.
   return space === SVG && SVG_KEPT.has(name) && !ONE_ADDRESS.has((Element.prototype.getAttribute.call(element, "attributeName") ?? "").trim().toLowerCase());
 }
@@ -87,9 +95,14 @@ function clean(root: Element): void {
 }
 
 function strip(element: Element): void {
+  // A link to elsewhere points nowhere, not at nothing: without an address it is no longer drawn as a link.
+  const link = localName(element) === "a" && own(Element.prototype, element, "namespaceURI") === HTML;
   for (const { name, value } of [...own(Element.prototype, element, "attributes")]) {
     const plain = name.toLowerCase();
-    if (plain.startsWith("on") || ADDRESSES.has(plain) || (ONE_ADDRESS.has(plain) && !INSIDE.test(value))) Element.prototype.removeAttribute.call(element, name);
+    if (plain.startsWith("on") || ADDRESSES.has(plain) || (ONE_ADDRESS.has(plain) && !INSIDE.test(value))) {
+      if (link && plain === "href") Element.prototype.setAttribute.call(element, name, "#");
+      else Element.prototype.removeAttribute.call(element, name);
+    }
   }
 }
 

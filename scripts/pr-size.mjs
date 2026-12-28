@@ -3,9 +3,9 @@
  * Which lane a pull request is in: small, medium or large (Seyi, 2026-12-23: a one-week trial, Dec 24 to Dec 30, 2026;
  * docs/decisions/repository-and-review.md, "Small, medium and large lanes"; `@supa` SUPA-340).
  *
- *   Size: S            trips nothing on the risk list: no brief, no approval
- *   Size: M (7)        trips only item 7 (big) or 8 (no test): a half-page brief and one approval
- *   Size: L (2, 7)     trips any of items 1 to 6: the rules that already applied
+ *   Size: S            trips nothing on the risk list: no brief
+ *   Size: M (7)        trips only item 7 (big) or 8 (no test): a half-page brief and one approval of it
+ *   Size: L (2, 7)     trips any of items 1 to 6: the brief rules that already applied
  *
  * The lane is worked out from the files and lines the pull request changes, never from an opinion. The paths behind
  * items 2 to 6 are in `scripts/pr-size-paths.json`; item 1 is `isUiPath` in `pr-ui-guide.mjs`.
