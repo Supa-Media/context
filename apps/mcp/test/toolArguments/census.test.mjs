@@ -230,10 +230,13 @@ export async function runToolArgumentCensusChecks(check, harness) {
     SESSION.text,
     "export async function callToolForSession(params, store, session, options = {})"
   );
+  const routeCalls = SESSION.text.match(/routeToolCall\(/g) || [];
   check(
     "callToolForSession is the only way into routeToolCall",
-    (SESSION.text.match(/routeToolCall\(/g) || []).length === 2 &&
-      /measuredCall\(store, session, (params|call), \(routed\) => routeToolCall\(\1, store, session, routed, options\)\)/.test(wrapperBody)
+    routeCalls.length === 2 &&
+      (wrapperBody.match(/routeToolCall\(/g) || []).length === 1 &&
+      /const runRouted = \(routed\) => routeToolCall\(call, store, session, routed, options\);/.test(wrapperBody) &&
+      /options\.readOnlyInner \? await runRouted\(\{\}\) : await measuredCall\(store, session, call, runRouted\)/.test(wrapperBody)
   );
   /*
     Counted over every module that can reach the dispatcher — the one that

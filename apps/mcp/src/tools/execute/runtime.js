@@ -6,20 +6,11 @@
  */
 import { ExecuteSyntaxError, parse } from "./language.js";
 import {
-  ExecuteError, MAX_ARRAY, MAX_JSON_NODES, MAX_OBJECT_KEYS, MAX_STRING,
+  DEFAULT_LIMITS, ExecuteError, MAX_ARRAY, MAX_JSON_NODES, MAX_OBJECT_KEYS, MAX_STRING,
   checkArrayLength, checkJson, checkString, clampLimit, isPlainObject, isUserFunction, markUserFunction, numberOf, safeKey, textOf, typeName,
 } from "./values.js";
 
-export { ExecuteError } from "./values.js";
-
-export const DEFAULT_LIMITS = Object.freeze({
-  maxCodeBytes: 8192,
-  maxToolCalls: 32,
-  timeoutMs: 1000,
-  maxLoopSteps: 128,
-  maxSteps: 20000,
-  maxDepth: 24,
-});
+export { DEFAULT_LIMITS, ExecuteError } from "./values.js";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor", "caller", "callee", "arguments", "call", "apply", "bind", "then", "toString", "valueOf", "toLocaleString", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"]);
 const MAX_RESULT_CHARS = 1_000_000;

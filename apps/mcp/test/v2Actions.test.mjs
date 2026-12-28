@@ -642,36 +642,19 @@ describe("v2 calls through the worker", { concurrency: false }, () => {
   test("execute refuses stateful orient and mail arguments inside the script", async () => {
     const seed = await tool(TOKEN_MCP, "write", { path: "1-projects/exec-mail.md", content: "hello\n" });
     assert.equal(seed.isError, undefined, textOf(seed));
-    const mail = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.read_note({ path: "1-projects/exec-mail.md", mail: true });',
-    });
-    assert.equal(mail.isError, true);
-    assert.match(textOf(mail), /read-only calls: read_note with mail/);
-    const fetchMail = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.fetch({ id: "1-projects/exec-mail.md", args: { mail: true } });',
-    });
-    assert.equal(fetchMail.isError, true);
-    assert.match(textOf(fetchMail), /read-only calls: read_note with mail/);
-    const check = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.orient({ for: "Closer", check: true, wait: 5 });',
-    });
-    assert.equal(check.isError, true);
-    assert.match(textOf(check), /read-only calls: orient/);
-    const render = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.fetch({ id: "map:", args: { render: true } });',
-    });
-    assert.equal(render.isError, true);
-    assert.match(textOf(render), /read-only calls without stored read markers: render_page/);
-    const texts = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.search({ query: "hello", args: { texts: true } });',
-    });
-    assert.equal(texts.isError, true);
-    assert.match(textOf(texts), /read-only calls without stored read markers: search_texts/);
-    const readTexts = await tool(TOKEN_MCP, "execute", {
-      code: 'return await tools.fetch({ id: "texts:abc" });',
-    });
-    assert.equal(readTexts.isError, true);
-    assert.match(textOf(readTexts), /read-only calls without stored read markers: read_texts/);
+    const refusals = [
+      ['read_note({ path: "1-projects/exec-mail.md", mail: true })', /read-only calls: read_note with mail/],
+      ['fetch({ id: "1-projects/exec-mail.md", args: { mail: true } })', /read-only calls: read_note with mail/],
+      ['orient({ for: "Closer", check: true, wait: 5 })', /read-only calls: orient/],
+      ['fetch({ id: "map:", args: { render: true } })', /read-only calls without stored read markers: render_page/],
+      ['search({ query: "hello", args: { texts: true } })', /read-only calls without stored read markers: search_texts/],
+      ['fetch({ id: "texts:abc" })', /read-only calls without stored read markers: read_texts/],
+    ];
+    for (const [call, pattern] of refusals) {
+      const result = await tool(TOKEN_MCP, "execute", { code: `return await tools.${call};` });
+      assert.equal(result.isError, true, call);
+      assert.match(textOf(result), pattern);
+    }
   });
 
   test("with the execute flag off, tools/list omits execute and a call is refused", async () => {

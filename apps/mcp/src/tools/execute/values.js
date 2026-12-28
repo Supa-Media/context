@@ -10,6 +10,14 @@ export const MAX_STRING = 1_000_000;
 export const MAX_ARRAY = 100_000;
 export const MAX_JSON_NODES = 200_000;
 export const MAX_OBJECT_KEYS = 10_000;
+export const DEFAULT_LIMITS = Object.freeze({
+  maxCodeBytes: 8192,
+  maxToolCalls: 32,
+  timeoutMs: 1000,
+  maxLoopSteps: 128,
+  maxSteps: 20000,
+  maxDepth: 24,
+});
 // Interpreted functions are branded here, in a WeakSet no JSON value can copy (a plain `__userFunction: true`
 // field would let JSON.parse forge a callable with an unbounded parameter list).
 const userFunctions = new WeakSet();
