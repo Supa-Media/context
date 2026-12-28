@@ -148,3 +148,24 @@ test("a move cannot ask for a hidden move or name the caller", async () => {
   }
   assert.equal(calls.length, 0);
 });
+
+test("only an owner moves, trashes, restores or copies the bots daily total", async () => {
+  const editor = { ...session, role: "editor" };
+  const owner = { ...session, role: "owner" };
+  for (const [path, body] of [
+    ["/files/trash", { path: "bots/about.md" }],
+    ["/files/duplicate", { path: "bots/about.md" }],
+    ["/files/move", { from: "bots/about.md", to: "notes/x.md" }],
+    ["/files/move", { from: "notes/x.md", to: "bots//about.md" }],
+    ["/files/move", { from: "bots", to: "notes/bots" }],
+    ["/files/restore", { from: ".context/trash/x/bots/about.md", to: "bots/about.md" }],
+  ]) {
+    const { calls, store } = storeWith({ ok: true, to: "x", count: 1, at: 1 });
+    const refused = await handleFileOp(post(path, body), path, store, editor);
+    assert.equal(refused.status, 403, path + " " + JSON.stringify(body));
+    assert.equal((await refused.json()).code, "OWNER_ONLY");
+    assert.equal(calls.length, 0);
+    const allowed = await handleFileOp(post(path, body), path, storeWith({ ok: true, to: "x", count: 1, at: 1 }).store, owner);
+    assert.notEqual(allowed.status, 403, path);
+  }
+});

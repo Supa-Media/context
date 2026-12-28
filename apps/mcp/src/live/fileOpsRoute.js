@@ -17,6 +17,7 @@ import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { withoutOwnFolder } from "../privacy/engine.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
+import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
 
@@ -85,6 +86,10 @@ export async function handleFileOp(request, path, store, session) {
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(path, body);
   if (asked === null) return json({ error: "invalid_path" }, 400);
+  const targets = path === "/files/trash" || path === "/files/duplicate" ? [asked.path] : [asked.from, asked.to];
+  if (targets.some(touchesBotsTotal) && session.role !== "owner") {
+    return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
+  }
 
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) {

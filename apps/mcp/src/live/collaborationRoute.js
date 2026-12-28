@@ -35,6 +35,7 @@ import { stampAfterQuiet } from "../notes/dateStamp.js";
 import { closePlanningAfterAppSave } from "../projects/planningClose.js";
 import { callToolForSession } from "../tools/session.js";
 import { POSITION_READ_ONLY, positionMemoryEdit, signLiveEdit } from "../tools/notes/positionMemorySave.js";
+import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export async function handleCollaboration(request, store, session, origin) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -70,6 +71,9 @@ export async function handleCollaboration(request, store, session, origin) {
   const hasReplacement = Object.prototype.hasOwnProperty.call(body, "replacement");
   const isUpdate = hasDocumentId || hasUpdate || hasReplacement;
   const isReplacement = hasReplacement && !hasDocumentId && !hasUpdate;
+  if (isUpdate && touchesBotsTotal(path) && session.role !== "owner") {
+    return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
+  }
   if (hasReplacement && (!isReplacement || body.replacement === null ||
       typeof body.replacement !== "object" || Array.isArray(body.replacement) ||
       Object.keys(body.replacement).some((key) => !["expectedEtag", "text"].includes(key)) ||
