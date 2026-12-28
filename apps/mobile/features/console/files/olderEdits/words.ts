@@ -17,6 +17,8 @@ export const NOW_BOX = "In the note now";
 export const SENDING = "Sending…";
 export const COULDNT_SEND = "Couldn't send this. It's still waiting on this device.";
 export const COULDNT_DISCARD = "Couldn't discard this. It's still waiting on this device.";
+export const COULDNT_CHECK = "Couldn't check older edits";
+export const CHECK_DETAIL = "Some edits waiting on this device could not be checked. Try again.";
 export const TRY_AGAIN = "Try again";
 
 const nameOf = (path: string) => displayName(baseName(path));

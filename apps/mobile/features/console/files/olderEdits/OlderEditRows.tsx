@@ -5,11 +5,29 @@ import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
 import { radii } from "../../../design/tokens";
 import type { OlderEditsView } from "./useOlderEditsState";
-import { CANT_OPEN, folderOf, isFolder, titleOf } from "./words";
+import { CANT_OPEN, COULDNT_CHECK, TRY_AGAIN, folderOf, isFolder, titleOf } from "./words";
 
 export function OlderEditRows({ older, onOpened }: { older: OlderEditsView; onOpened: () => void }) {
   return (
     <>
+      {older.unchecked ? (
+        <PressRow
+          accessibilityLabel={`${COULDNT_CHECK}. ${TRY_AGAIN}`}
+          onPress={older.retry}
+          radius={radii.md}
+          style={styles.row}
+          testID="older-edit-retry"
+        >
+          <View style={styles.words}>
+            <Text variant="rowTitle" numberOfLines={1}>
+              {COULDNT_CHECK}
+            </Text>
+            <Text variant="rowSub" numberOfLines={1}>
+              {TRY_AGAIN}
+            </Text>
+          </View>
+        </PressRow>
+      ) : null}
       {older.rows.map((look) => (
         <PressRow
           key={look.edit.id}

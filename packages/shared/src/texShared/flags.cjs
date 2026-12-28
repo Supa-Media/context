@@ -277,8 +277,8 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
-  // Off for staff too, until SUPA-390 says to turn it on. docs/decisions/texting-assistant/vault.md
-  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01" },
+  // On by default and guarded, so it can be turned off if needed (SUPA-486).
+  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
   "app.feedback-refused-notice": {
     guarded: true,
     label: "Say when a waiting feedback report was refused",

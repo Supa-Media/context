@@ -29,7 +29,7 @@ import type { ConflictCheck } from "./types";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { stripComments } from "@context/shared/src/comments.cjs";
 import { connectionLine, queueLine, type SyncFacts } from "../../offline/copy";
-import { olderCount, olderDetail } from "./olderEdits/words";
+import { CHECK_DETAIL, COULDNT_CHECK, olderCount, olderDetail } from "./olderEdits/words";
 
 /**
  * What the save claim is made from.
@@ -483,7 +483,14 @@ export function syncSegments(sync: SyncFacts): StatusSegment[] {
     segments.push({ id: "queue", text: queue.text, tone: queue.tone, detail: queue.detail });
   }
   const older = sync.older ?? 0;
-  if (older > 0) segments.push({ id: "older", text: olderCount(older), tone: "warn", detail: olderDetail(older) });
+  if (older > 0 || sync.olderUnchecked === true) {
+    segments.push({
+      id: "older",
+      text: sync.olderUnchecked === true ? COULDNT_CHECK : olderCount(older),
+      tone: "warn",
+      detail: sync.olderUnchecked === true ? CHECK_DETAIL : olderDetail(older),
+    });
+  }
   return segments;
 }
 
@@ -638,8 +645,14 @@ export function syncSheetSections(
       });
     }
     const older = sync.older ?? 0;
-    if (older > 0) {
-      sections.push({ id: "older", tone: "warn", text: olderCount(older), detail: olderDetail(older), paths: [] });
+    if (older > 0 || sync.olderUnchecked === true) {
+      sections.push({
+        id: "older",
+        tone: "warn",
+        text: sync.olderUnchecked === true ? COULDNT_CHECK : olderCount(older),
+        detail: sync.olderUnchecked === true ? CHECK_DETAIL : olderDetail(older),
+        paths: [],
+      });
     }
   }
   const note = loudSave(save);

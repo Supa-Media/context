@@ -15,9 +15,11 @@ import { keyFor, scopedKeyFor } from "../features/offline/keys";
 import { listOlderEdits, liveWords, removeOlderEdit, type OlderEdit } from "../features/offline/olderEdits";
 import { emptyOutbox, enqueue, queueFolderRemoval, queueMove, queueRemoval, type Outbox } from "../features/offline/outbox";
 import { openStore } from "../features/offline/store";
-import { checkOlderEdits, discardOlderEdit, lookAt, sendOlderEdit, type CheckedEdit, type OlderEditsIO } from "../features/console/files/olderEdits/actions";
+import { checkOlderEdits, checkOlderEditsWithStatus, discardOlderEdit, lookAt, sendOlderEdit, type CheckedEdit, type OlderEditsIO } from "../features/console/files/olderEdits/actions";
 import { OlderEditPage } from "../features/console/files/olderEdits/OlderEditPage";
+import { OlderEditRows } from "../features/console/files/olderEdits/OlderEditRows";
 import { useOlderEditsState, type OlderEditsView } from "../features/console/files/olderEdits/useOlderEditsState";
+import { afterPushedPage } from "../features/design/components/PushedPage";
 import { compactSync, syncSegments, syncSheetSections } from "../features/console/files/status";
 import { noteSays } from "../features/console/layout/noteSays";
 import { ThemeProvider } from "../features/design/theme";
@@ -310,6 +312,13 @@ describe("file waiting edits by account, part 4", () => {
   test("file waiting edits by account 22", () => {
     expect(noteSays({ sync: facts(2), save: null, canEdit: true, readOnly: false, owner: null, wide: false })).toBeNull();
   });
+
+  test("file waiting edits by account 22b: an unchecked list is not shown as empty", () => {
+    const unchecked = { ...facts(0), olderUnchecked: true };
+    expect(syncSegments(unchecked).map((one) => one.text)).toEqual(["Couldn't check older edits"]);
+    expect(compactSync(unchecked, null)?.text).toBe("Couldn't check older edits");
+    expect(syncSheetSections(unchecked, { queued: [], conflicted: [] }, null).map((one) => one.id)).toEqual(["older"]);
+  });
 });
 
 describe("file waiting edits by account, part 5", () => {
@@ -321,7 +330,7 @@ describe("file waiting edits by account, part 5", () => {
   const at = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const press = async (id: string) => { act(() => at(id)!.click()); await tick(); };
 
-  async function mount(asks = io()) {
+  async function mount(asks = io(), timeoutMs?: number) {
     sent = [];
     lost = 0;
     const host = document.body.appendChild(document.createElement("div"));
@@ -329,12 +338,13 @@ describe("file waiting edits by account, part 5", () => {
     const onSent = (path: string | null) => void sent.push(path);
     const onLost = () => void (lost += 1);
     function Host() {
-      view = useOlderEditsState({ io: asks, online: true, onSent, onLost });
+      view = useOlderEditsState({ io: asks, online: true, onSent, onLost, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
       return createElement(ThemeProvider, null, createElement(OlderEditPage, { older: view, compact: false }));
     }
     act(() => root.render(createElement(Host)));
     await tick();
   }
+  const wait = async (ms: number) => { await act(async () => { await new Promise((done) => setTimeout(done, ms)); }); await tick(); };
   const open = async () => { act(() => view.openEdit(view.rows[0]!.edit.id)); await tick(); };
 
   afterEach(() => {
@@ -439,5 +449,124 @@ describe("file waiting edits by account, part 5", () => {
     expect(view.lost).toBe(true);
     expect(view.rows).toEqual([]);
     expect(await waiting()).toBe(1);
+  });
+
+  test("file waiting edits by account 29: a stalled send ends and frees the page", async () => {
+    await queue(write("Projects/plan.md", "Words", "v1"));
+    await mount(io({ sendWrite: () => new Promise<never>(() => {}) }), 150);
+    await open();
+    act(() => at("older-edit-send")!.click());
+    expect(view.busy).toBe("sending");
+    await wait(220);
+    expect(view.busy).toBeNull();
+    expect(view.failed).toBe("send");
+    expect(view.open).not.toBeNull();
+    expect(at("older-edit-says")!.textContent).toBe("Couldn't send this. It's still waiting on this device.");
+    expect(at("older-edit-send")!.textContent).toBe("Try again");
+    expect(at("older-edit-back")!.getAttribute("aria-disabled")).not.toBe("true");
+    expect(sent).toEqual([]);
+    expect(await waiting()).toBe(1);
+  });
+
+  test("file waiting edits by account 30: a stalled discard ends with a message", async () => {
+    await queue(write("Projects/plan.md", "Words", "v1"));
+    const base = io();
+    let stall = false;
+    const asks: OlderEditsIO = { ...base, readNote: (path) => (stall ? new Promise<never>(() => {}) : base.readNote(path)) };
+    await mount(asks, 150);
+    await open();
+    stall = true;
+    await press("older-edit-discard");
+    await press("older-edit-confirm");
+    expect(view.busy).toBe("discarding");
+    await wait(220);
+    expect(view.busy).toBeNull();
+    expect(view.failed).toBe("discard");
+    expect(at("older-edit-says")!.textContent).toBe("Couldn't discard this. It's still waiting on this device.");
+    expect(at("older-edit-send")!.textContent).toBe("Send as me");
+    expect(await waiting()).toBe(1);
+  });
+
+  test("file waiting edits by account 31: a failed check says unchecked instead of empty", async () => {
+    await queue(write("Projects/plan.md", "Words", "v1"));
+    const base = io();
+    await mount({ ...base, readNote: async () => { throw new TypeError("Network request failed"); } });
+    await wait(10);
+    expect(view.rows).toEqual([]);
+    expect(view.unchecked).toBe(true);
+    notes["Projects/plan.md"] = { text: "Now", etag: "v1" };
+  });
+
+  test("file waiting edits by account 32: the batch read covers every edit once", async () => {
+    await queue(write("Projects/a.md", "A", "v1", write("Projects/b.md", "B", "v1")));
+    notes["Projects/a.md"] = { text: "Now", etag: "v1" };
+    notes["Projects/b.md"] = { text: "Now", etag: "v1" };
+    const asked: string[][] = [];
+    const result = await checkOlderEditsWithStatus(io({
+      readNotes: async (paths) => {
+        asked.push([...paths]);
+        return paths.map((path) => ({ path, outcome: "read" as const, note: { path, ...notes[path]!, readOnly: false, encrypted: false } }));
+      },
+      readNote: async () => { throw new Error("should not read one at a time"); },
+    }));
+    expect(result.incomplete).toBe(false);
+    expect(result.rows).toHaveLength(2);
+    expect(asked).toHaveLength(1);
+    expect([...asked[0]!].sort()).toEqual(["Projects/a.md", "Projects/b.md"]);
+  });
+
+  test("file waiting edits by account 33: a failed cleanup is not reported as sent", async () => {
+    await queue(write("Projects/plan.md", "Words", "v1"));
+    const seen = await first();
+    const base = openStore();
+    const device = base.filed?.device ?? base;
+    const brokenDevice = {
+      ...device,
+      set: async () => { throw new Error("quota"); },
+      remove: async () => { throw new Error("quota"); },
+    };
+    const store = base.filed === undefined ? brokenDevice : { ...base, filed: { ...base.filed, device: brokenDevice } };
+    expect(await sendOlderEdit(io({ store }), seen)).toEqual({ kind: "failed" });
+    expect(await waiting()).toBe(1);
+  });
+});
+
+describe("older edit wrappers", () => {
+  test("afterPushedPage waits for the pushed page's own popstate and runs once", async () => {
+    const seen: string[] = [];
+    try {
+      window.history.replaceState({}, "");
+      afterPushedPage(() => seen.push("direct"));
+      expect(seen).toEqual(["direct"]);
+      window.history.replaceState({ phonePage: "pushed-page-1" }, "");
+      afterPushedPage(() => seen.push("deferred"));
+      afterPushedPage(() => seen.push("late-listener"));
+      expect(seen).toEqual(["direct"]);
+      window.dispatchEvent(new Event("popstate"));
+      await new Promise((done) => setTimeout(done, 5));
+      expect(seen).toEqual(["direct", "deferred", "late-listener"]);
+    } finally {
+      window.history.replaceState({}, "");
+    }
+  });
+
+  test("OlderEditRows draws a folder icon for a folder edit and a file icon for a note edit", async () => {
+    await queue(trashFolder("Projects"));
+    const folderRows = await checkOlderEdits(io());
+    const empty = { open: null, busy: null, failed: null, asking: null, lost: false, unchecked: false, openEdit: () => {}, close: () => {}, pressSend: () => {}, pressDiscard: () => {}, confirm: () => {}, cancel: () => {}, forgetLost: () => {}, retry: () => {} };
+    const host = document.body.appendChild(document.createElement("div"));
+    const drawn = createRoot(host);
+    act(() => drawn.render(createElement(ThemeProvider, null, createElement(OlderEditRows, { older: { ...empty, rows: folderRows } as OlderEditsView, onOpened: () => {} }))));
+    expect(host.querySelector('[data-testid="older-row-change:ft-Projects"] [data-icon="folder"]')).not.toBeNull();
+    act(() => drawn.unmount());
+    host.remove();
+    await queue(write("Projects/plan.md", "Words", "v1"));
+    const fileRows = await checkOlderEdits(io());
+    const host2 = document.body.appendChild(document.createElement("div"));
+    const drawn2 = createRoot(host2);
+    act(() => drawn2.render(createElement(ThemeProvider, null, createElement(OlderEditRows, { older: { ...empty, rows: fileRows } as OlderEditsView, onOpened: () => {} }))));
+    expect(host2.querySelector('[data-testid="older-row-text:Projects/plan.md:0"] [data-icon="file"]')).not.toBeNull();
+    act(() => drawn2.unmount());
+    host2.remove();
   });
 });
