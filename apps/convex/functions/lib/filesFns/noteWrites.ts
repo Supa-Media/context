@@ -27,6 +27,7 @@ export async function writeNoteHandler(
     path: string;
     text: string;
     expectedEtag?: string;
+    pressedAt?: number;
     onlyCurrent?: true;
     expectedNoteId?: string;
   },
@@ -56,6 +57,9 @@ export async function writeNoteHandler(
       expectedEtag: args.expectedEtag,
       ...(args.expectedNoteId !== undefined ? { expectedNoteId: args.expectedNoteId } : {}),
       ...(args.onlyCurrent ? { onlyCurrent: true as const } : {}),
+      // The path as sent, before a folder name is swapped for the workspace's own (`jobLens.ts`): the gateway's
+      // route derives a link's id from that too, so both send the same one.
+      ...(args.pressedAt === undefined ? {} : { pressedAt: args.pressedAt, sentPath: args.path }),
     },
   })) as Extract<OperationResult, { kind: "written" }>;
 
