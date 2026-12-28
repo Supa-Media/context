@@ -1,5 +1,5 @@
-import { parseCsvRecords } from "@context/shared/src/sheetCsv.cjs";
-import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "@context/shared/src/lifecycleCells.cjs";
+import { parseCsvRecords } from "../shared/src/sheetCsv.cjs";
+import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../shared/src/lifecycleCells.cjs";
 
 const clean = (value) =>
   String(value ?? "")
