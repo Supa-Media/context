@@ -67,8 +67,12 @@ export function placeAnswerEtags(result, workspace) {
     const header = cut === -1 ? part.text : part.text.slice(0, cut);
     const path = /^path: (.+)$/m.exec(header)?.[1]?.trim();
     const noteId = path ? ids.get(path) ?? null : null;
-    // `etag: X` lines, `(etag X)` and `current etag X`: the header only, so a note whose own text talks about etags is untouched.
-    const placed = header.replace(/(^etag: |^new_etag: |\(etag |current etag )([^\s),]+)/gm, (whole, lead, raw) => lead + placeEtag(raw, workspace, noteId));
+    // A note read has one version, on its first line. A literal filename
+    // can contain "(etag …)" or "current etag …" just like a save receipt.
+    const fields = path && header.startsWith("etag: ")
+      ? /^(etag: )([^\s),]+)/
+      : /(^etag: |^new_etag: |\(etag |current etag )([^\s),]+)/gm;
+    const placed = header.replace(fields, (whole, lead, raw) => lead + placeEtag(raw, workspace, noteId));
     return placed === header ? part : { ...part, text: placed + (cut === -1 ? "" : part.text.slice(cut)) };
   });
   return result;

@@ -768,9 +768,9 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Each sheet the call saves is handed to the workspace's object for form wakes, marked when Tex wrote it as its own
   // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
-  // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
-  // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
+  // Data sync, owner actions and note versions use the routed target, never the caller's original session.
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+    : params?.name === "read_note" || params?.name === "fetch" ? { ...options, readWorkspace: workspaceNameOf(target) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
     : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);

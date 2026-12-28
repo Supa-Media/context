@@ -51,7 +51,7 @@ import { toolVaultAddLink, toolVaultList, toolVaultShareLink, toolVaultViewLink 
 import { toolError, toolText } from "./results.js";
 import { ControlPlaneError } from "../controlPlane/client.js";
 import { failureText, logCallFailure } from "../mcp/publicError.js";
-import { bareEtagArguments } from "./etagPlace.js";
+import { bareEtagArguments, placeAnswerEtags } from "./etagPlace.js";
 import { takePartialEtags } from "./partialEtag.js";
 import { readWithNamedAlike } from "./notes/namedAlike.js";
 import { toolReadNotePart, wantsPart } from "./notes/readPart.js";
@@ -264,6 +264,9 @@ async function runTool(name, args, store, scope, options = {}) {
       // out over the tree's listing as `orient` is: the plain store lists nothing, and the brief came back empty.
       {
         let read = await toolReadNote(store, scope, rules, overrides, args.path, { before: args.before, job: args.job });
+        // Bind the version before links or other formatting copy only public
+        // fields and lose the read's non-enumerable opened.noteId.
+        if (!read.isError) placeAnswerEtags(read, options.readWorkspace);
         // A data source's about.md carries its sync status in the header (`data/sync/aboutStatus.js`).
         read = await withSyncLine(read, store);
         // A group chat's Tex is told the notes beside it named alike (`notes/namedAlike.js`).
@@ -347,7 +350,7 @@ async function runTool(name, args, store, scope, options = {}) {
     case "search":
       return toolOpenAiSearch(store, scope, rules, overrides, args.query, args.args?.prefix);
     case "fetch":
-      return toolOpenAiFetch(store, scope, rules, overrides, args.id);
+      return toolOpenAiFetch(store, scope, rules, overrides, args.id, options.readWorkspace);
     case "search_notes":
       // Exact lines, or note paths by pattern, in this one workspace (`grepNotes.js`).
       if (typeof args.grep === "string") return toolGrepNotes(store, scope, rules, overrides, args, { markPrivate: options.markPrivate === true });
