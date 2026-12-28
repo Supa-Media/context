@@ -78,5 +78,5 @@ function actionsFor(state: string | undefined): ComputersActions {
 export function ComputersPanelBody({ state, open }: { state?: string; open?: string }) {
   const shared = state === "shared" || state === "shared-empty";
   const actions = useMemo(() => actionsFor(state === "shared" ? "kept" : state === "shared-empty" ? "empty" : state), [state]);
-  return <ComputersList actions={actions} {...(shared ? { sharedName: "Harbor Studio" } : { onOpenSettings: () => {} })} pollMs={0} offerKept={state === "kept" || shared} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
+  return <ComputersList actions={actions} {...(shared ? { sharedName: "Harbor Studio" } : { onOpenSettings: () => {} })} pollMs={0} {...(open === undefined ? {} : { startAt: open === "add" ? { add: true } : { open } })} />;
 }

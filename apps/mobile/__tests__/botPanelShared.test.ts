@@ -93,6 +93,25 @@ describe("the panel from the Bots page", () => {
     expect(strip(one("bot-panel-hint", container).textContent)).toBe("Only @nora changes its setup.");
   });
 
+  test("someone else's bot says its day and what is wrong, with nothing to change", async () => {
+    const words = "It can't run: it has no model sign-in for its billing, so connect one under Billing in its panel.";
+    const { container } = await panel({ run: fakeIO(status("idle", 4, { ok: false, why: "no sign-in", words })), me: "@tess" });
+    expect(strip(one("bot-spend-amount", container).textContent)).toBe("$4");
+    expect(strip(one("bot-spend-limit", container).textContent)).toContain("$10");
+    expect(strip(one("bot-run-health-reason", container).textContent)).toBe("Needs @nora: No model sign-in");
+    for (const gone of ["bot-spend-raise", "bot-spend-limit-edit", "bot-run-health-fix", "bot-panel-wake", "bot-panel-pause", "bot-run-row-keys"]) expect(all(gone, container)).toHaveLength(0);
+  });
+
+  test("a day that couldn't be read is said, never $0 or turned off", async () => {
+    const answer = status("idle", 0);
+    if (!answer.on) throw new Error("on");
+    const { container } = await panel({ run: fakeIO({ ...answer, run: { ...answer.run, state: "off", unread: true } }), me: "@tess" });
+    expect(strip(one("bot-spend-unread", container).textContent)).toBe("Can’t read today’s spend right now");
+    expect(container.textContent).toContain("No answer from the runner");
+    expect(container.textContent).not.toMatch(/\$0 ?of|Turned off|Online/);
+    expect(strip(one("bot-spend-limit", container).textContent)).toContain("$10");
+  });
+
   test("on its own page the page's title is its name; in the office the panel says it, and closes", async () => {
     const own = await page(fakeIO(status("idle", 1)), { only: "bots/steve-jobs" });
     expect(all("bot-panel-close", own)).toHaveLength(0);

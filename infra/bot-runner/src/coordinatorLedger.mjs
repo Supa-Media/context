@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { keepBusyOn, threadOn } from "./keepBusy.mjs";
 import { messagesOf } from "./threadMessages.mjs";
-import { MAX_ROWS, giveMore, openMore } from "./threadMore.mjs";
+import { MAX_ROWS, SMALL_MINUTES, SMALL_ROWS, giveMore, isLoose, openMore } from "./threadMore.mjs";
 import { earlierThreads, readRecords, recordsOn } from "./threadRecords.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -190,6 +190,10 @@ export function snapshotOf(dir, state, { rows, people, limit, late, room = null,
     if (!job || t.disposition !== "actionable" || t.state === "accepted" || state.jobs[keyOf(t)]?.status === "claimed") continue;
     const thread = threads.find((each) => each.id === "t-" + job.group && !each.ended);
     if (thread) (thread.news ??= []).push(keyOf(t));
+  }
+  // A thread just started on small asks about no project has room for others like them (`coordinatorTools.mjs`).
+  if (canAdd()) for (const t of threads) {
+    if (!t.ended && t.size === "small" && t.keys.length < SMALL_ROWS && (t.minutes ?? 0) < SMALL_MINUTES && t.keys.every((claim) => isLoose(state.jobs[claim].route))) t.takes = SMALL_ROWS - t.keys.length;
   }
   const running = threads.filter((t) => !t.ended).length;
   // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.

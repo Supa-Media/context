@@ -47,7 +47,7 @@ function kindOf(event) {
 
 /** Every column of a message but its `seq`, which the writer gives it, and its id. */
 export const MESSAGE_FIELDS = Object.freeze(["thread", "note_id", "chat", "at", "sender", "recipient", "kind", "reply_to", "text", "app", "used", "mail_kind", "archived"]);
-export const THREAD_FIELDS = Object.freeze(["note_id", "chat", "topic", "opened_by", "state", "waiting_on", "since", "closes_at", "last_at", "last_from", "excerpt", "count", "closed_by", "reason", "archived"]);
+export const THREAD_FIELDS = Object.freeze(["note_id", "chat", "topic", "opened_by", "state", "waiting_on", "since", "closes_at", "last_at", "last_from", "excerpt", "count", "closed_by", "reason", "archived", "answer"]);
 
 const ms = (time) => (time === null || time === undefined ? null : Date.parse(time));
 
@@ -89,7 +89,7 @@ export function rowsOf({ events, ids }, { noteId, chat, archived = null }) {
       chat,
       at: ms(event.at),
       sender: event.from,
-      recipient: event.to ?? null,
+      recipient: event.asks ?? event.to ?? null,
       kind: kindOf(event),
       reply_to: event.replyTo === null ? null : `${noteId}:${ms(event.replyTo)}`,
       text: event.text,
@@ -122,6 +122,7 @@ export function rowsOf({ events, ids }, { noteId, chat, archived = null }) {
       closed_by: thread.closedBy,
       reason: thread.reason,
       archived,
+      answer: archived === null ? thread.answer : null,
     };
     if (archived === null || row.state === "closed") return row;
     // Archived mail is a record nobody is waited on in: a thread still open in the copy went on somewhere else.

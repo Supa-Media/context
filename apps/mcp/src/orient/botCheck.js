@@ -17,7 +17,7 @@
 
 import { withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
 import { toolError, toolText } from "../tools/results.js";
-import { boundBotsForCheck, boundBotsOf } from "../mail/boundBot.js";
+import { boundBotsOf } from "../mail/boundBot.js";
 import { CHECK_ANSWER_LINE, CLOSE_CALL } from "./botMailRules.js";
 import { easternLabel } from "../workspaceStore/askDue.js";
 import { threadsMovedLines } from "./mailThreads.js";
@@ -58,8 +58,7 @@ export const withHandovers = (result, lines) => withLine(result, lines.length > 
 
 /**
  * Marks the notices in `answer` told, once the reply that shows them is built (SUPA-380): a call that fails, or a
- * reply that never shows them, leaves them for the next check-in. With flag `mcp.handover-told-after` off they carry
- * no id, the read having marked them, and nothing is asked.
+ * reply that never shows them, leaves them for the next check-in.
  */
 async function markShown(store, bot, answer) {
   const ids = (Array.isArray(answer?.handovers) ? answer.handovers : []).map((notice) => notice?.id).filter(Number.isSafeInteger);
@@ -100,7 +99,7 @@ function baseItemLine(item, now, say) {
   // A position's ask carries its reference (SUPA-234): answering by it settles that ask, wherever its thread is.
   const thread = typeof item.ref === "string" && item.ref !== "" ? `, reply_to ${item.ref}` : typeof item.thread === "string" && item.thread !== "" ? `, reply_to ${item.thread}` : "";
   const legacy = item.legacy === true ? " (legacy)" : "";
-  const label = item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.group === true ? "message to your group (read it, answer if it is for you)" : item.ask === true ? "ask (answer or close it)" : "mail";
+  const label = item.position && item.expects === "accept" ? "answer to position " + item.position + "'s ask (accept it, or ask again)" : item.position ? "mail for position " + item.position : item.kind === "board" ? "board mention (FYI, nothing owed)" : item.group === true ? "message to your group (read it, answer if it is for you)" : item.expects === "accept" ? "answer to your ask (accept it, or ask again)" : item.ask === true ? "ask (answer or close it)" : "mail";
   return `- ${label}${sender}${at ? `, ${at}` : ""}${area}${state}${due}: ${item.note}${thread}${legacy}`;
 }
 
@@ -215,9 +214,11 @@ export function waitedWords(since, now = Date.now()) {
  */
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
-  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
+  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : each === "cant" ? "yours to give to somebody else" : "owner")).join(" and ");
   const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
-  const how = roles.includes("waiting")
+  const how = roles.includes("cant")
+    ? "its owner can't do it and says why in the row: set its owner to whoever should, or change what it asks, and its state back to active"
+    : roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
     ? "do the step, then set its state to done (by, at, link) in the sheet"
@@ -263,7 +264,7 @@ function commentLine(item, now, say) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
   const words = typeof item.text === "string" && item.text !== "" ? `: ${quoted(item.text)}` : "";
   // Only Context's own words are said again in the caller's names: the comment's are its writer's.
-  const answer = thread === null ? "" : say(`\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`);
+  const answer = thread === null ? "" : say(`\n  ${item.expects === "accept" ? "accept it with action: \"resolve\", or reply to ask again" : item.ask === false ? "nothing is owed; to say something" : "answer in the thread"}: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`);
   // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
   const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their executive assistant)` : "";
@@ -271,7 +272,8 @@ function commentLine(item, now, say) {
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
   const position = typeof item.position === "string" && item.position !== "" ? ` for role:${item.position} (a position you work)` : "";
-  return `- ${via ? "mentioned" : position ? "asked" : "tagged"} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  const what = item.expects === "accept" ? "answer to your ask" : item.ask === false ? "update" : via ? "mentioned" : position ? "asked" : "tagged";
+  return `- ${what} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */
@@ -321,18 +323,6 @@ export function withLine(result, line) {
   return { ...result, content: [...result.content.slice(0, last), { ...result.content[last], text: `${result.content[last].text}\n\n${line}` }] };
 }
 
-/**
- * A managed runner's decision reviews, asked beside its check-in rather than after it: `{bot, reviews}`, or null for any
- * other connection. They read the binding again for themselves (`projects/authorityAction.js` `identify`) and change
- * nothing, so nothing is trusted early: they are used only once the check-in says the connection is that same bot.
- */
-function earlyReviews(store) {
-  const bot = /^context_bot_runner_(.+)$/.exec(store.actor?.clientId ?? "")?.[1];
-  if (bot === undefined || typeof store.projectDecisionReviews !== "function") return null;
-  const reviews = Promise.resolve().then(() => store.projectDecisionReviews(bot)).catch(() => []);
-  return { bot, reviews };
-}
-
 export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(), boundOf = boundBotsOf, hold = {}) {
   const bot = String(rawBot ?? "").trim();
   if (!bot || bot.length > 80) return toolError('invalid: for must be the bot checking in, e.g. "Grok Bot"');
@@ -345,25 +335,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   // nothing is recorded: a person or another bot orienting for it must not make it look alive (Dev, 2026-11-27).
   const checkable = typeof store?.objectBots?.check === "function";
   // Each part of a check-in timed as `phase:check_<part>` (`mcp/phase.js`), so a production read names the slow one.
-  // With flag `mcp.orient-bound-held` the binding is the one kept a minute per grant (`boundBotsForCheck`), as fetch's is.
-  // With flag `mcp.orient-one-trip-check` the workspace object finds the binding itself, afresh, and answers in the same
-  // trip (`workspaceStore/serveBotCheckIn.js`). It only ever says yes: anything else is judged below as without the flag,
-  // on a binding read afresh, never the kept one, whether the object said no or its answer never came. Its `id` goes on
-  // the second try too, so one recorded and lost is answered again as it was (`workspaceStore/checkTries.js`). A held
-  // check-in keeps its own trips.
+  // The binding is read afresh each time, never the one fetch keeps a minute, so a removed one stops at the next check-in.
   const work = hold.work === true || hold.work === "true";
-  const inOneTrip = checkable && store.orientOneTripCheck === true && boundOf === boundBotsOf && options.waitMs === 0 && typeof store.objectBots.checkIn === "function";
-  const once = inOneTrip ? { id: crypto.randomUUID() } : {};
-  // With flag `mcp.orient-check-once` the object looks each thing up once, in either kind of check-in (`readOnce.js`).
-  const lookOnce = store.orientCheckOnce === true ? { once: true } : {};
-  // Handover notices are left untold until the reply shows them, unless `mcp.handover-told-after` is off.
-  const keep = store.orientToldOnRead === true ? {} : { keepNotices: true };
-  const early = inOneTrip && work ? earlyReviews(store) : null;
-  const oneTrip = inOneTrip
-    ? await phase(store, "check_one_trip", () => store.objectBots.checkIn(bot, { actor: store.actor, after: options.after, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(store.orientCardAnswerOff === true ? { cardAnswerOff: true } : {}), ...(work ? { work } : {}) }))
-    : null;
-  const boundFor = store.orientHeldBinding === true && boundOf === boundBotsOf && !inOneTrip ? boundBotsForCheck : boundOf;
-  const bound = typeof oneTrip?.bot === "string" ? oneTrip.bot : checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundFor)) : null;
+  // Handover notices are left untold until the reply shows them (SUPA-380).
+  const keep = { keepNotices: true };
+  const bound = checkable ? await phase(store, "check_bound", () => boundAs(store, bot, boundOf)) : null;
   if (bound?.exclusive) return toolError("This mailbox now checks in through its managed runner.");
   if (bound?.stale) return toolError(staleLine(bot, bound.stale));
   if (bound?.refused) return toolError(bound.refused);
@@ -375,12 +351,11 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
   }
   if (boundMail !== null) store.sweepProjectDecisions?.(boundMail);
   // Lifecycle sheets the object has not read yet are handed over first, so their steps are in this answer.
-  // The one trip answers only when there were none, and names them when there are.
-  if (!oneTrip?.answer) await phase(store, "check_sweep", () => sweepLifecycles(store, oneTrip?.stale ? { stale: oneTrip.stale } : {}));
-  let answer = oneTrip?.answer ?? null;
+  await phase(store, "check_sweep", () => sweepLifecycles(store));
+  let answer = null;
   try {
     // A first check-in, or one after a long gap, is answered in full at once and never held (`serveBotCheck.js`).
-    if (answer === null) answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...once, ...lookOnce, ...keep, ...(work ? { work } : {}) })) : null;
+    answer = checkable ? await phase(store, "check_inbox", () => store.objectBots.check(boundMail, { after: options.after, waitMs: options.waitMs, fullAfterMs: FULL_AFTER_MS, ...keep, ...(work ? { work } : {}) })) : null;
   } catch {
     answer = null;
   }
@@ -399,7 +374,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     let reviews = [];
     if (Array.isArray(answer?.items) && Number.isSafeInteger(answer.cursor)) {
       try {
-        reviews = await (early?.bot === boundMail ? early.reviews : store.projectDecisionReviews?.(boundMail)) ?? [];
+        reviews = await store.projectDecisionReviews?.(boundMail) ?? [];
       } catch {
         // Authority availability has no bearing on ordinary inbox work.
       }
@@ -495,7 +470,7 @@ export async function recordCheckInSince(store, rawBot, boundOf = boundBotsOf) {
   const boundMail = await boundAs(store, rawBot, boundOf);
   if (typeof boundMail !== "string") return typeof boundMail?.refused === "string" ? { ...none, refused: boundMail.refused } : none;
   try {
-    const answer = await store.objectBots.check(boundMail, store.orientToldOnRead === true ? {} : { keepNotices: true });
+    const answer = await store.objectBots.check(boundMail, { keepNotices: true });
     const previousAt = typeof answer?.previousAt === "number" && Number.isFinite(answer.previousAt) ? answer.previousAt : null;
     return { recorded: true, previousAt, handovers: handoverLines(answer), told: () => markShown(store, boundMail, answer) };
   } catch {

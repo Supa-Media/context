@@ -9,6 +9,7 @@ import { toolOrient } from "../src/orient/tool.js";
 import { explicitOrientation, explicitWords } from "../src/mcp/chatgpt/orientation.js";
 import { chatgptTools } from "../src/mcp/chatgpt/tools.js";
 import { ORG_MAIL_LINES } from "../src/orient/orgGuide.js";
+import { noCard } from "./cardRead.mjs";
 
 const tools = await chatgptTools({ scope: "team", scopes: ["context:read", "context:write"], contexts: [] });
 const SIX = /\b(fetch|write|manage) \{|\bmanage (area|asks|connect)|\bwrite action\b/;
@@ -32,9 +33,10 @@ const answer = (extra = {}) => ({
 /** The orient tool as a ChatGPT connection bound as Forge reaches it; `contract: null` is any other client. */
 async function check(contract = explicitOrientation(async () => tools), extra = {}) {
   const store = {
-    orientOneTripCheck: true,
     actor: { name: "@ada", grantId: "g1", clientId: "chatgpt" },
-    objectBots: { check: async () => null, checkIn: async () => ({ bot: "Forge", answer: answer(extra) }) },
+    objectBots: { check: async () => answer(extra) },
+    objectReading: { client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "forge", name: "Forge" }] }) } }, home: "object", scope: "team", names: [], workspaceId: "ws_chatgpt" },
+    treeFacts: noCard,
     treeEntries: async () => [],
     get: async () => null,
     ...(contract ? { explicitToolContract: contract } : {}),
@@ -44,7 +46,7 @@ async function check(contract = explicitOrientation(async () => tools), extra = 
   return result.content[0].text;
 }
 
-test("the lines a check-in ends with name read_note, and closing is done in the app", async () => {
+test("the lines a check-in ends with name read_note, and an ask is answered and accepted by send_note_mail", async () => {
   const said = await check();
   // A comment's words are its writer's, and stay as written.
   const own = said.replaceAll(JSON.stringify(WORDS), '"…"');
@@ -53,14 +55,14 @@ test("the lines a check-in ends with name read_note, and closing is done in the 
   assert.match(own, /Read one: read_note \{ path: "<path>", mail: true \}/);
   assert.match(own, /history first: read_note \{ path: "inbox\/mail\/direct\/pos-3--pos-2\.md", mail: true \}/);
   assert.match(own, /answer in the thread: reply_to_comment \{ path: "areas\/x\.md", thread: "k7f2", text \}/);
-  assert.match(own, /One you won't answer, close in the Context app\./);
-  assert.match(own, /Close your own threads when they are done in the Context app\./);
+  assert.match(own, /Answer each ask you owe in its thread: send_note_mail \{ path: "<note>", kind: "answer"/);
+  assert.match(own, /accept it with send_note_mail \{ path: "<note>", kind: "accept"/);
 });
 
 test("other clients keep their own calls", async () => {
   const said = await check(null);
   assert.match(said, /Read one: fetch \{ id: "<path>", args: \{ mail: true \} \}/);
-  assert.match(said, /close with write \{ action: "mail", path: "<note>", args: \{ close: true/);
+  assert.match(said, /accept it with write \{ action: "mail", path: "<note>", args: \{ kind: "accept"/);
 });
 
 // A first check-in, or one after a long gap, is the full holder answer with the asks under it.

@@ -166,6 +166,32 @@ export const siteType = {
 } as const;
 
 /**
+ * The homepage's scale (`features/landing/StoryPage.web`): a page read from
+ * across a desk, on a stage scaled to fit the screen. Its headings are sized
+ * with the stage, in `storyLayout.ts`.
+ */
+export const storyType = {
+  /** A name over somebody's cursor. */
+  cursorPhone: 11,
+  cursor: 13,
+  /** The footer, the map's labels on a phone. */
+  small: 15,
+  /** The nav, the line beside the sign-up. */
+  nav: 16,
+  /** A button, and the words under a heading on a phone. */
+  action: 17,
+  field: 18,
+  label: 19,
+  answerPhone: 20,
+  lede: 21,
+  brand: 22,
+  answer: 23,
+  /** The name the page closes on. */
+  wordPhone: 78,
+  word: 218,
+} as const;
+
+/**
  * The iPhone keyboard a cast draws while somebody types a comment on a phone
  * (`CastKeyboard`). Apple's sizes, not ours: the keyboard is the phone's, and
  * the cast scales them with the window it is drawn in.

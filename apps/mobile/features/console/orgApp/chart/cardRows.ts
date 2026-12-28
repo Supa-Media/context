@@ -1,11 +1,16 @@
 /** What a card shows under its title, line by line, and how tall that makes it. Pure, given how wide words are. */
 import type { OrgArea, OrgHolder, OrgMetric } from "../model";
+import type { OrgProject, OrgProjects } from "../orgProjects";
 import type { OrgShow } from "../orgUi";
 import { hasNumber, likelyNumber, numberWords, shortName, type Reading } from "../readingWords";
 import { FOOT, HEAD, INSET, LINE, RING, SUB } from "./sizes";
 
 export type CardRow =
   | { readonly kind: "wait"; readonly holder: OrgHolder }
+  /** How many projects the holder has. Always one line, whatever is known of them. */
+  | { readonly kind: "projects"; readonly holder: OrgHolder }
+  | { readonly kind: "project"; readonly project: OrgProject }
+  | { readonly kind: "more"; readonly count: number }
   /** Areas side by side. `short` is false where what the number is called has no room. */
   | { readonly kind: "areas"; readonly pills: readonly { readonly area: OrgArea; readonly short: boolean }[] }
   | { readonly kind: "metric"; readonly metric: OrgMetric };
@@ -25,7 +30,10 @@ const bareOf = (look: "rings" | "color") => (look === "rings" ? 5 + RING + 5 + 8
 function widthOf(area: OrgArea, number: readonly [string, string] | null, { look, nameOf, textWidth }: RowsInput): { bare: number; word: number } {
   const bare = bareOf(look) + textWidth(nameOf(area), 500);
   if (number === null) return { bare, word: 0 };
-  return { bare: bare + 5 + textWidth("·", 400) + 5 + textWidth(number[0], 600) + textWidth(number[1], 400), word: textWidth(` ${shortName(area.metrics[0]!)}`, 400) + 2 };
+  // Numbers are drawn with every digit the same width, which is a 4's in the app's font; a 1 measured as itself is
+  // too narrow, and the area's name was cut to make up for it.
+  const drawn = (text: string, weight: 400 | 600) => textWidth(text.replace(/\d/g, "4"), weight);
+  return { bare: bare + 5 + drawn("·", 400) + 5 + drawn(number[0], 600) + drawn(number[1], 400), word: drawn(` ${shortName(area.metrics[0]!)}`, 400) + 2 };
 }
 
 /**
@@ -64,6 +72,29 @@ export function areaRows(areas: readonly OrgArea[], width: number, input: RowsIn
     });
     return [{ kind: "areas", pills }, ...rest.map((metric): CardRow => ({ kind: "metric", metric }))];
   });
+}
+
+/** The most projects a card names. The rest are in the panel. */
+export const NAMED = 5;
+
+/** `first`: the first of the holder's positions, which their projects are named on once. */
+export function projectRows(holder: OrgHolder, first: boolean, show: OrgShow, projects: OrgProjects): CardRow[] {
+  if (!show.projects) return [];
+  const mine = show.titles && first && projects.kind === "ready" ? (projects.of.get(holder.id) ?? []) : [];
+  // One left over is named rather than counted: "1 more" would take the same line.
+  const named = mine.length > NAMED + 1 ? mine.slice(0, NAMED) : mine;
+  return [
+    { kind: "projects", holder },
+    ...named.map((project): CardRow => ({ kind: "project", project })),
+    ...(named.length < mine.length ? [{ kind: "more", count: mine.length - named.length } as const] : []),
+  ];
+}
+
+/** Whether every card has as many project lines under both, so drawing the newer moves nothing. */
+export function sameProjectLines(a: OrgProjects, b: OrgProjects): boolean {
+  if (a.kind !== "ready" || b.kind !== "ready") return a.kind !== "ready" && b.kind !== "ready";
+  const lines = (projects: typeof a, id: string) => Math.min(projects.of.get(id)?.length ?? 0, NAMED + 1);
+  return [...new Set([...a.of.keys(), ...b.of.keys()])].every((id) => lines(a, id) === lines(b, id));
 }
 
 export const rowTall = (row: CardRow): number => (row.kind === "areas" ? LINE : SUB);

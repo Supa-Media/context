@@ -1,5 +1,7 @@
 # Mail between agents on a note
 
+What a message is, who closes one and who is woken: [four messages](./note-mail-four-messages.md) (2026-12-27).
+
 Decided with the owner, 2026-10-15. Several agents working on one note need
 to tell each other things. No hosted MCP client wakes a model on a server
 event, so they cannot be pushed; but they call Context constantly, so every
@@ -196,6 +198,13 @@ in the mail asking for Seyi's raw thought, and nobody read it.
   has. A reply in mail never texts the person by itself (Dev, 2026-11-27: "AgentMail is for agents really, if an agent
   needs me, tex included it should use the text user flow"): when the mail needs them, the run texts them with
   `notify_me` (`send` action `notify`), as any of their agents would, under their own attention settings.
+
+**Whose words are the request (Sayo, 2026-12-25).** The ask is only the lines the mailbox's own person sent, never read
+from the name a line carries. When a line is sent (`write` action `mail`, which the Agent Mail page also uses), the
+control plane notes a digest of it from the sender's token (`ownerLines`, `mail/lineKey.js`): time, sender, app,
+recipient and words, and only a line that still reads as it was sent counts. Other new lines are thread, marked as
+background; the person can still ask Tex to act on one. A line typed into the note itself (the editor's mail box) is
+saved with the note rather than sent, so it is background too.
 
 **Simplifying it away costs:** a reply to Tex sits in the note until the person thinks to ask, which is the Pablo
 thread. Running it as the person's chat turn instead would text them for every line a bot sends. Tested by

@@ -16,12 +16,15 @@ import { flagOn } from "../flags.js";
  *   mailed once a day, by the bot, in its own mail. The run's `secrets` (header values for the runner's outbound
  *   intercept, such as the bots' GitHub App token, `github.js`) and its non-secret `gitIdentity` come with it; a
  *   secret is never in `env`.
+ *   A bot held to a computer that is away is started too, when its card has that backup (`cloudBackup.js`).
  *   `helper: true` asks for the box of a bot that runs on Tex, for the helpers Tex starts in it, and nothing else does.
  * - `POST /runner/end` `{workspaceId, bot, owner, grants?}` → `{ok}`: the run's grants expire now. `grants` are the
  *   `run.grant` of its start and of each refresh: the token's SHA-256, which names it and opens nothing. With
  *   no `grants`, all the bot's end.
  * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
  *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
+ * - `POST /runner/use` `{workspaceId, bot, owner, key, use}` → `{ok}`: what one model answer in a box used, counted on its
+ *   projects and never on the limit (`spend.js` `countBoxUse`).
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
@@ -39,6 +42,7 @@ import { flagOn } from "../flags.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
 import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
+import { readOffer } from "./openRouterCatalog.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
@@ -50,6 +54,7 @@ import { callToolForSession } from "../tools/session.js";
 import { alertShaped, sendAlert } from "./alert.js";
 import { keepState, MAX_STATE_BODY_BYTES, RUNNER_STATE_PATH } from "./state.js";
 import { runnerCard } from "./cards.js";
+import { backupNow } from "./cloudBackup.js";
 import { mayHaveReadOwnFolder, ownFolderOfRun } from "./ownFolder.js";
 import { noticeToManager, noticeToPerson } from "./notices.js";
 import { unifiedInbox } from "./unified.js";
@@ -59,21 +64,23 @@ import { openCredential } from "./credential.js";
 import { environmentOf, injectionOf } from "./environment.js";
 import { harnessOf } from "./harnesses.js";
 import { openNetworkSecrets } from "./networkSecrets.js";
+import { vaultFor } from "./workspaceEnvironments.js";
 import { ENVIRONMENT_HARNESSES, environmentSignInsOn, ownSignInPresent, restEnvironmentAccount, validAccount } from "./environmentSignIns.js";
 import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
-import { botSpentHere, countBotSpend } from "./spend.js";
+import { botSpentHere, countBotSpend, countBoxUse } from "./spend.js";
 import { boxPropsOf } from "./texBotCard.js";
 
-const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
+const { isOpenRouterId, money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
 export const RUNNER_SPEND_PATH = "/runner/spend";
+export const RUNNER_USE_PATH = "/runner/use";
 export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
 export const RUNNER_ALERT_PATH = "/runner/alert";
 
@@ -179,7 +186,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, countUse = countBoxUse, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -193,6 +200,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     log({ event: "helper_spend", workspaceId: body.workspaceId, bot: body.bot, counted });
     return json({ ok: counted });
   }
+  if (path === RUNNER_USE_PATH) {
+    return json({ ok: await countUse(env, body.workspaceId, { owner: where.owner, bot: body.bot, key: body.key, use: body.use }).then(() => true, () => false) });
+  }
   if (path === RUNNER_END_PATH) {
     const grants = namedGrants(body);
     if (grants === null) return json({ error: "invalid_request" }, 400);
@@ -200,9 +210,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     if (body.rateLimited === true && environmentSignInsOn(env) && validAccount(body.environmentAccount) && ENVIRONMENT_HARNESSES.includes(body.harness)) {
       const endOpened = await openForBot(body, owner, where, env, { controlPlane, openStore, resolve, findCard, attach, wait }).catch(() => null);
       if (endOpened && !endOpened.skipped) {
-        const picked = await environmentOf(endOpened.card, { store: endOpened.store, session: endOpened.session, readNote }).catch(() => ({ skip: "no environment" }));
+        const picked = await environmentOf(endOpened.card, { store: endOpened.store, session: endOpened.session, readNote, env, callWorkspace }).catch(() => ({ skip: "no environment" }));
         if (!picked.skip && picked.environment?.name) {
-          const outcome = await restEnvironmentAccount(endOpened.store, picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
+          const outcome = await restEnvironmentAccount(vaultFor(endOpened.store, picked.environment.payer), picked.environment.name, body.harness, body.environmentAccount).catch(() => ({ ok: false }));
           rested = outcome.ok === true;
         }
         // The grant opened for this look is not the run's: it ends by itself, so the run's list keeps its bound.
@@ -227,11 +237,14 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
   let onTex = { usd: 0, limitUsd: 0 };
-  if (body.helper === true) {
+  // A bot whose computer is away, answered here meanwhile (`cloudBackup.js`).
+  const backed = body.helper === true ? null : await standIn(env, { workspaceId: body.workspaceId, bot: body.bot, session, card });
+  if (backed === "unread") return end("workspace busy");
+  if (body.helper === true || backed !== null) {
     // A box for the helpers Tex starts (`infra/bot-runner/src/texHelpers.js`): only of a bot that runs on Tex.
-    if (!cardOnOurModels(card) || !helpersBoxOn(session)) return end("not on tex");
-    card = { ...card, props: boxPropsOf(card.props) };
-    // One day's limit for its helpers and what it spends on Tex. A count that can't be read is never nothing spent.
+    if (backed === null && (!cardOnOurModels(card) || !helpersBoxOn(session))) return end("not on tex");
+    card = backed ?? { ...card, props: boxPropsOf(card.props) };
+    // One day's limit for what runs in its box and what it spends on Tex. A count that can't be read is never nothing spent.
     const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
     if (counted === null) return end("workspace busy");
     onTex = counted;
@@ -272,7 +285,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   }
 
   // Resolve the authorized environment before choosing a harness credential.
-  const picked = await environmentOf(card, { store, session, readNote });
+  const picked = await environmentOf(card, { store, session, readNote, env, callWorkspace });
   if (picked.skip) return end(picked.skip, picked.why ? { why: picked.why } : {});
   const environment = picked.environment;
 
@@ -281,18 +294,33 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
   const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null,
+  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null, environmentStore: vaultFor(store, environment?.payer),
     openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
+  // Any model OpenRouter lists, read live: who may serve it and at what price, or no run (`openRouterCatalog.js`).
+  let offer = null;
+  if (settings.billing === "openrouter-key") {
+    if (body.openRouter !== true) return end("old runner");
+    // A card's line can be any words, so nothing but a model's name starts a run. One edited so mid-run stops no renewal.
+    if (!isOpenRouterId(settings.model) && body.step === undefined) return end("no model");
+    // A going run keeps the companies and price it started with (`infra/bot-runner/src/refresh.js`), so renewing its other
+    // keys never waits on OpenRouter: this one names nobody, and the runner doesn't use it.
+    offer = body.step !== undefined ? { id: settings.model, private: true, hosts: [], context: Infinity } : await openOffer(settings.model, fetcher).catch(() => undefined);
+    if (offer === undefined) {
+      log({ event: "openrouter_unread", workspaceId: body.workspaceId, bot: body.bot });
+      return end("models unread");
+    }
+    if (offer === null) return end("no model");
+  }
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   // A workspace still unreachable after the retries is busy, not a sign-in the person can fix.
   const unreached = bound.threw === true || String(bound.error ?? "").includes("could not be reached");
   if (bound.ok !== true) return end(unreached ? "workspace busy" : "not bound", { limitUsd });
 
-  const networkSecrets = environment === null ? [] : await openSecrets(store, environment.name).catch(() => []);
+  const networkSecrets = environment === null ? [] : await openSecrets(vaultFor(store, environment.payer), environment.name).catch(() => []);
   // The managed fleet gets only the selected repositories, independent of model.
   // Preserve the original installation policy outside the unified fleet.
   const unified = unifiedInbox(env, session.workspaceSlug);
@@ -303,13 +331,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
-  const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+  const injected = injectionOf({ credential: offer === null ? credential : { ...credential, offer }, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -318,6 +346,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       grant: mine.grants[0],
       model: settings.model,
       harness: settings.harness,
+      ...(offer === null ? {} : { price: offer.price ?? null }),
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),

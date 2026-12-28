@@ -40,23 +40,23 @@ head_sampling_rate = 1
 [observability.logs]
 invocation_logs = false
 
-# Once a day, the Gmail watch renewal (src/gmailPush/renew.js): it renews a watch two days before it runs out, and does
-# nothing while GMAIL_PUSH_TOPIC is unset (see [vars]). Recurring bot work is a routine note an area or a position keeps,
-# never a cron here (Dev, 2026-12-21).
-# Inherited by the staging and preview environments.
+# Once a day, the Gmail watch renewal (src/gmailPush/renew.js), idle while GMAIL_PUSH_TOPIC is unset. Recurring bot work
+# is a routine note, never a cron here (Dev, 2026-12-21). Inherited by the staging and preview environments.
 [triggers]
 crons = ["23 9 * * *"]
 
 [vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): each workspace object keeps a row per mail message and
-# thread, written with the note, and mail reads, the live update and the subject rule use them. Clear for rollback:
-# the rows are dropped and mail is read from the notes as before.
+# Agent Mail from rows (SUPA-292, src/workspaceStore/mailRows/): a row per message and thread, written with the note.
+# Clear for rollback: the rows are dropped and mail is read from the notes.
 CONTEXT_MAIL_ROWS = "on"
-# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js), for people whose `mobile.message-alerts` is on. Clear to stop them all.
+# Mail is an Ask, Answer, Accept or Update (SUPA-493, src/tools/notes/fourMessages.js). Clear to send lines as before.
+# The second: a bot writes out the creed before it mails a person (src/tools/notes/humanLine.js).
+CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
+# iPhone alerts (SUPA-376, workspaceStore/phoneSend.js). Clear to stop them all.
 CONTEXT_PHONE_ALERTS = "on"
-# Threads closed for a week leave their notes by themselves, a little at a time while an owner has Agent Mail open
-# (src/live/mailTidy.js). Clear to stop; `manage mail_archive` still moves them by hand.
+# Threads closed for a week leave their notes by themselves (src/live/mailTidy.js). Clear to stop.
 CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner): mail for a card with `runs_on: cloudflare` goes to the runner, and a run
 # may start. Each person still needs the `bots.runner` flag. Off (unset), every bot stays self-hosted.
@@ -66,7 +66,6 @@ CONTEXT_UNIFIED_INBOX = "on"
 # The workspaces the bots' GitHub App is for (docs/bot-github-app.md): the SHA-256 of each one's id, split on commas.
 # A self-hosted install with an App of its own puts its own here. Clear for none.
 BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
-
 # Gmail push (src/gmailPush/): Gmail's change notices reach POST /google/push/gmail through a Cloud Pub/Sub push
 # subscription, which signs each delivery as GMAIL_PUSH_SERVICE_ACCOUNT with audience PUBLIC_ORIGIN + the path.
 # GMAIL_PUSH_TOPIC (`projects/<project>/topics/<topic>`) and GMAIL_PUSH_SERVICE_ACCOUNT are names, not secrets, but
@@ -96,26 +95,22 @@ TEX_REVIEW = "on"
 # to your own before serving production traffic (SETUP.md, "Configure the Worker", says what a wrong or missing one does).
 PUBLIC_ORIGIN = "https://mcp.context.lc"
 
-# OpenAI verifies ownership of the MCP hostname by reading this public token
-# from `/.well-known/openai-apps-challenge`. It is issued for the current
-# Context Plugin draft and is public by design once the endpoint is deployed.
+# OpenAI verifies ownership of the MCP hostname by reading this public token from
+# `/.well-known/openai-apps-challenge`. Issued for the current Context Plugin draft, and public by design.
 OPENAI_APPS_CHALLENGE = "mvCPz_ecepW9QtwBVmDzCk3cxzqSXHmRE0TE52cJbcc"
 
 # Browser origins permitted to reach `/mcp` and `/inbox`, matched exactly; unset means non-browser clients only, and
 # PUBLIC_ORIGIN's own needs no listing (SETUP.md, "ALLOWED_ORIGINS"). `https://tex.lc` is listed deliberately: its
 # sign-up and the Lab call Context's sign-in and API from the browser. Remove it only once nothing served there does.
 ALLOWED_ORIGINS = "https://context.lc https://tex.lc"
-# The app, named in the OAuth metadata as `context_app_origin` so the CLI can
-# send the browser to the app's "connected" page after signing in. Optional:
-# unset, the CLI shows its own plain page.
+# The app, named in the OAuth metadata as `context_app_origin` so the CLI can send the browser to the app's
+# "connected" page after signing in. Optional: unset, the CLI shows its own plain page.
 APP_ORIGIN = "https://context.lc"
 # Self-hosting: put your own console origin here, not that one.
 
-# The one workspace that receives Context-wide usage rows (the Context usage
-# source, docs/decisions/data-and-metrics.md): a slug, without "@". Only an
-# owner of that workspace can turn the source on, and its sheets must stay owners
-# only. Unset means no workspace can (decided by the owner, 2026-11-25).
-# Self-hosting: name your own workspace, or leave it out.
+# The one workspace that receives Context-wide usage rows (docs/decisions/data-and-metrics.md): a slug, without "@".
+# Only its owner can turn the source on, and its sheets must stay owners only. Unset means no workspace can (decided by
+# the owner, 2026-11-25). Self-hosting: name your own workspace, or leave it out.
 USAGE_WORKSPACE = "supa"
 
 # Bug report routing (docs/decisions/app-and-console/bug-report-routing.md): after
@@ -144,6 +139,8 @@ CONTEXT_ORG_CORE = "on"
 # A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
 # for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves, from each object's log of moves (SUPA-378, src/workspaceStore/moveLog.js): "on", else off.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`): a position note saved without `pos:` gets the
 # next free pos-N, under CONTEXT_ORG_CORE. "on" or a list of workspace names; clear it to roll back (seats keep their numbers).
 CONTEXT_POSITION_NUMBERS = "on"
@@ -379,7 +376,7 @@ new_sqlite_classes = ["BotStore"]
 
 # Each workspace's search copy: note text plus the word, grep and meaning indexes, one SQLite-backed object per
 # workspace (src/searchStore.js, SUPA-461). It pulls WorkspaceStore's trigger outbox in shadow only while
-# `search.split-shadow` and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
+# CONTEXT_SEARCH_SPLIT_SHADOW and CONTEXT_SEARCH_OUTBOX are on, both off by default, and answers no search.
 [[durable_objects.bindings]]
 name = "SEARCH_STORE"
 class_name = "SearchStore"
@@ -630,6 +627,8 @@ CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
+CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Bots on Cloudflare (infra/bot-runner), as in production.
@@ -640,6 +639,7 @@ CONTEXT_UNIFIED_INBOX = "on"
 BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
+CONTEXT_PAGE_CONVERSION = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
 # `SIMULATOR`, never set in production.
 SIMULATOR = "on"
@@ -674,9 +674,10 @@ CONTEXT_DELEGATE_SEAT = "@seyi"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): assistant powers on Acts-for
 # links and pos-N position IDs. On everywhere at Dev2's word (2026-12-16 2:30 AM ET: "just push straight to prod").
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace
@@ -837,6 +838,8 @@ CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
+CONTEXT_FOUR_MESSAGES = "on"
+CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
 # Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
@@ -861,20 +864,21 @@ CONTEXT_LIFECYCLE_PINNED = "on"
 CONTEXT_BATCH_READS = "on"
 # Date keys on every note (`src/notes/addedDates.js`): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
+CONTEXT_PAGE_CONVERSION = "on"
 # Forms A3: rows landing in a form's answer sheet wake its handlers (`formRows.js`), as in production.
 CONTEXT_FORMS_WAKE = "on"
 # Forms cut B2: an agent may turn the website on for one form (`siteOn.js`), as in production.
 CONTEXT_FORMS_SITE_SWITCH = "on"
-# Bug report routing: each report goes to its area's holder's mailbox (`src/data/sync/bugRouting.js`), as in
-# production.
+# Bug report routing: each report goes to its area's holder's mailbox (`sync/bugRouting.js`), as in production.
 CONTEXT_BUG_ROUTING = "on"
 # One delegate seat per person (SUPA-194): on for everyone in previews, where the people are stand-ins.
 CONTEXT_DELEGATE_SEAT = "on"
 # Organization and authority core (SUPA-228 Step 0, `src/projects/orgCore.js`): on, as in production.
 CONTEXT_ORG_CORE = "on"
-# A position's `actor:` may be a link to its bot's card (SUPA-321, src/workspaceStore/actorLinks.js): "on", or anything else
-# for off, when a linked seat reads as vacant. Put the mail names back on the cards before turning it off.
+# A position's `actor:` may be a link to its bot's card (SUPA-321), as in production.
 CONTEXT_POSITION_ACTOR_LINKS = "on"
+# Links follow a note that moves (SUPA-378, `src/workspaceStore/moveLog.js`), as in production.
+CONTEXT_MOVE_LOG = "on"
 # Automatic position numbers (SUPA-281, `src/projects/positionNumbering.js`), as in production.
 CONTEXT_POSITION_NUMBERS = "on"
 # A comment may ask a position, @role:pos-3 (SUPA-236, `src/workspaceStore/commentRoles.js`): "on" or a list of workspace

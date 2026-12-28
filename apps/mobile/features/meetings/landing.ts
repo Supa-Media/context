@@ -7,7 +7,7 @@ import type { MeetingRecord } from "./record";
  *
  * ## Why this is a module and not two screens' worth of JSX
  *
- * `MeetingNoteScreen`'s `Landing` has known all of this since it was written —
+ * A meeting's page has known all of this since it was written —
  * that an `empty` session will never be sent however long anybody waits, that
  * a `failed` one is retried by a person pressing something, that a refusal is
  * said in words rather than as a status code. It knew it inside a `.tsx` that
@@ -67,6 +67,10 @@ export interface MeetingLanding {
   retry: "finalize" | "sync" | null;
 }
 
+/** Why there is nothing, said once: a reason that is a sentence of its own needs no sentence in front of it. */
+const emptyTitle = (reason: string | null | undefined): string =>
+  reason == null ? "Nothing was recorded and no notes were typed." : reason.startsWith("Nothing was") ? reason : `Nothing was captured: ${reason}`;
+
 /**
  * What to tell somebody about this meeting, or `null` when its note is in the
  * bucket and there is nothing to explain.
@@ -78,7 +82,7 @@ export function meetingLanding(record: MeetingRecord): MeetingLanding | null {
   if (session.state === "empty") {
     return {
       kind: "empty",
-      title: `Nothing was captured: ${session.emptyReason ?? "no transcript and no typed notes."}`,
+      title: emptyTitle(session.emptyReason),
       detail: null,
       retry: null,
     };
@@ -113,7 +117,7 @@ export function meetingLanding(record: MeetingRecord): MeetingLanding | null {
   if (session.state === "failed") {
     return {
       kind: "failed",
-      title: `Not filed: ${session.failureReason ?? "the finalize did not complete."}`,
+      title: `Not filed: ${session.failureReason ?? "it did not finish saving."}`,
       detail: null,
       retry: "finalize",
     };
@@ -163,8 +167,8 @@ const NOTHING_CAPTURED = "NOTHING_CAPTURED";
  * deliberately the gateway's sentence rather than a generic one: a refusal this
  * app has never seen before is exactly the one worth quoting.
  *
- * Moved here from `MeetingNoteScreen` unchanged, for the reason at the top of
- * this file — it is a sentence about a record, and the panel needs it too.
+ * Here rather than on the page, for the reason at the top of
+ * this file: it is a sentence about a record, and the panel needs it too.
  */
 export function rejectionNotice(rejection: { code: string; message: string }): string {
   if (rejection.code === ERRORS.forbidden) {
@@ -193,7 +197,7 @@ export function rejectionNotice(rejection: { code: string; message: string }): s
  * move it if you want it elsewhere. It names no folder, because the ack carries
  * no copy of what was sent — the note's own path is what answers "where".
  *
- * Moved here from `MeetingNoteScreen`, which re-exports it; it is a sentence
+ * Here rather than on the page: it is a sentence
  * about a record and both surfaces say it.
  */
 export const FOLDER_REJECTED_NOTICE =

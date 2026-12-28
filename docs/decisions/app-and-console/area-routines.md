@@ -377,3 +377,6 @@ from Context.
 
 Tests: `positionRoutines.test.mjs`. Undo position routines and a seat's
 routine goes nowhere. Hardcode a bot's name and it fails the handover test.
+
+A routine can also wait for the bots' server to go down or come back, in `routines/when-server-down/` and
+`routines/when-server-back/`: [server-boxes](./server-boxes.md), "Whether it is up is looked at every five minutes".

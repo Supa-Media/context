@@ -21,6 +21,8 @@ export const SAY = {
   readOnly: "You can read this mail but not write in it.",
   busy: "That didn't go through. Try again in a moment.",
   askGone: "That isn't waiting on you any more.",
+  notAsker: "Only whoever asked can close this.",
+  answered: "Your answer is with whoever asked. They accept it, or ask again.",
   pinsFull: "You've 100 chats pinned and in sections. Take one out first.",
   section: "A section's name is one line of up to 40 letters.",
   nobody: "Pick a position or a bot to write to.",
@@ -44,6 +46,9 @@ export function sayRefusal(text) {
   const first = String(text ?? "").split("\n")[0].trim();
   if (/already open as/.test(first)) return [SAY.sameSubject, 409];
   if (/not yours to|only the thread's opener/.test(first)) return [/opener/.test(first) ? "Only the person who started this thread can rename it." : "This thread isn't yours to change. You can rename mail you, or a position you hold, is in.", 403];
+  if (/^refused: only whoever asked accepts/.test(first)) return [SAY.notAsker, 403];
+  if (/^refused: your answer is with/.test(first)) return [SAY.answered, 409];
+  if (/^refused: nothing in this thread is waiting/.test(first)) return [SAY.askGone, 409];
   if (/^conflict/.test(first)) return [SAY.busy, 503];
   if (/^refused: a group named /.test(first)) return [SAY.sameName, 409];
   if (/is a pair, not a group/.test(first)) return [SAY.few, 400];

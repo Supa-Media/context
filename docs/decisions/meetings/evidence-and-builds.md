@@ -74,7 +74,7 @@ session, and the original retry framing — now carrying the refusal's own last
 reason rather than a bare count of attempts — for everything else. This is a
 backstop rather than the primary fix: `end()` and `recoverInterruptedRecordings`
 both keep a session with nothing captured out of the sync queue in the first
-place by folding it straight to `empty`, and `MeetingNoteScreen`'s `Landing`
+place by folding it straight to `empty`, and `MeetingOutcome`
 checks `session.state === "empty"` before it ever reads `record.rejection` — so
 a session that took either path never reaches this message. It exists for the
 same reason `convexGateway.finalize`'s own defensive `hasNothingCaptured` check
@@ -412,8 +412,8 @@ path once the note lands), and `recoverStaleFinalizes` never fails it on the
 clock. `parseRecord` puts a record an earlier build parked over the queued
 sentence back as held. Test: `meetingsController/heldByDesktop.test.ts`.
 
-It stands down while anything is recording. `RecordingBar` holds that exact slot
-and `zIndex` cannot arbitrate between two stacking contexts — and somebody
+It stands down while anything is recording. The recording bar held that
+exact slot when this was written (the recording pill is at the top now), and `zIndex` cannot arbitrate between two stacking contexts — and somebody
 recording *now* is the one person who must not be pulled away from it. A meeting
 that failed an hour ago will still have failed when they stop.
 

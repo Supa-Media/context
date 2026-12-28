@@ -96,7 +96,7 @@ export function gateway({ card = {}, flags = [], status = undefined, bound = { o
     wait: async () => {},
     openWorkspace: (_env, id) => (objects.has(id)
       ? { texHelper: (fields) => objects.get(id).call(TEX_HELPER_OP, fields), texGiven: (fields) => objects.get(id).call(TEX_GIVEN_OP, fields), texLimit: (fields) => objects.get(id).call(TEX_LIMIT_OP, fields) }
-      : { texLimit: async () => ({ ok: true, over: false }), texHelper: async () => ({ found: false }), texGiven: async ({ act, run, ...rest }) => (act === "given" ? kept.set(run, rest) : kept.delete(run), { ok: true }) }),
+      : { texLimit: async () => ({ ok: true, over: false }), texHelper: async () => ({ found: false }), texGiven: async ({ act, run, ...rest }) => (act === "given" ? kept.set(run, rest) : act === "dropped" ? kept.delete(run) : null, { ok: true }) }),
     timeoutMs: 50,
   };
   const env = { CONTEXT_BOT_RUNNER: "on", TEXTING: { botRun: async (call) => (seen.told.push(call), await tex(call)), runWired: async (ask) => (seen.wired.push(ask), await wired(ask)), ...(status === undefined ? {} : { botStatus: async (ask) => (seen.statuses.push(ask), await status(ask)) }) } };

@@ -31,7 +31,6 @@ import { BOTS_CHOICES, BOTS_QUESTION, KEPT_CHOICES, KEPT_QUESTION, NOT_FOR_BOTS_
 export function ComputerDetail({
   machine: m,
   busy,
-  offerKept = false,
   onSet,
   onAnswer,
   onAdd,
@@ -40,8 +39,6 @@ export function ComputerDetail({
 }: {
   machine: Machine;
   busy: boolean;
-  /** `bots.dedicated-computers` is on for the reader. A computer already kept is asked about either way, so it can be taken back. */
-  offerKept?: boolean;
   onSet: (values: MachineValues) => void;
   /** A waiting computer's yes or no. */
   onAnswer: (approve: boolean) => void;
@@ -135,7 +132,7 @@ export function ComputerDetail({
           </Text>
         </View>
       ) : null}
-      {mine && m.canBots && (m.bots === "mine" || (everyone && m.canKeepAll === true)) && (offerKept || kept) ? (
+      {mine && m.canBots && (m.bots === "mine" || (everyone && m.canKeepAll === true)) ? (
         <View style={styles.group}>
           <Text variant="eyebrow" nativeID={`computer-kept-${m.id}`}>
             {KEPT_QUESTION}

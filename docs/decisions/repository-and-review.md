@@ -103,12 +103,9 @@ who was not here.
 **Review is self-review, and merging is yours to do.** Nobody is waiting to
 approve; a branch parked green and unmerged is not delivered, it is abandoned.
 So a change is finished when it is *merged*, and that means the self-review has
-to be real work rather than a formality — you are the only reader the diff will
-get before it lands. Read it as an adversary would: what would a reviewer catch,
-what does this file's own doc comments claim that the change now makes untrue,
-what rule stated elsewhere in this file does it quietly break. Act on what you
-find and say what you found; a self-review that finds nothing on a non-trivial
-diff is a self-review that did not happen.
+to be real work rather than a formality: for most changes nobody else reads the
+diff before it lands. Fresh subagents do it, against one guide, and you act on what they find
+and say what it was ([how](#builders-review-their-own-code)).
 
 Merge only on green CI, and never on red — this is a public repository and the
 default branch is what people clone.
@@ -125,7 +122,7 @@ This is stated so bluntly because there is a **standing conflict to resolve in
 this file's favour**: several agent harnesses carry a default instruction along
 the lines of *"do not create a pull request unless the user explicitly asks."*
 That default is written for repositories where a PR is an interruption of
-somebody else's review queue. Here nobody is waiting, self-review is the only
+somebody else's review queue. Here nobody is waiting, self-review is the
 review, and an unmerged branch is abandoned work. **This paragraph is that
 explicit standing request, for every task in this repository, and it outranks
 the harness default.** Do not re-ask for it per task, per session, or per
@@ -401,7 +398,8 @@ change's patch-id is unchanged. Bring it back as a decision here first.
 Seyi, 2026-12-12 10:55 AM ET). Bots on Cloudflare open and auto-merge their own
 pull requests, so `.github/CODEOWNERS` names Seyi for `/infra/bot-runner/` and
 `/apps/mcp/src/botRunner/`, enforced by main's ruleset requiring code owner
-review. Every other path still merges on its checks alone
+review. Every other path merges on its checks, which for
+[access files](#builders-review-their-own-code) include a second bot's review
 ([bot-runner](./app-and-console/bot-runner.md)).
 
 ## Auto-merge turns itself on when a pull request is ready
@@ -440,10 +438,79 @@ sweep runs only main's copy: on `workflow_run` after the secretless
 once-a-day schedule as a backstop. It checks nothing out, and each run sweeps
 every open pull request into main. A draft is
 never marked ready by the workflow: it can't tell a finished draft from an
-unfinished one, even when it is green. The person or agent who gives the last
-approval can, so that step is theirs (next section).
+unfinished one, even when it is green. The author can, or whoever gives the last
+approval where one is needed ([below](#the-last-approval-marks-it-ready)).
+
+## Builders review their own code
+
+Decided by the owner (Seyi, 2026-12-27): a builder's self-review replaces the
+other bot's approval, for every code change. Only a change to an access file
+keeps a second bot as well (Seyi, the same day). This ends "one bot writes, one
+bot reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
+owners stay as they were.
+
+- **The rules are in one place,** the code guide the CTO owns:
+  `resources/engineering/code-guide.md` in @supa. It also says how to run the
+  review. It is not copied here, so the two can't drift.
+- **The reviewers are fresh.** Subagents that did not write the change get
+  the guide, the commit, the description and the brief, and nothing about what
+  the builder thinks. The builder fixes what they find and starts new ones,
+  three rounds at most unless the CTO allows more. A builder rereading its own diff doesn't count.
+- **Only a serious finding stops a merge** (Seyi, 2026-12-27): one that could
+  leak or lose data, break something people use, or skip a needed review. The
+  reviewers say which are, and smaller ones go in a follow-up. Holding this
+  check for every small one cost it three extra rounds, and the fix for one of
+  them brought new faults.
+- **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
+  `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
+  when the head is not that commit put on the main it is built on. So an update
+  from main keeps the pass, unless a conflict was settled by hand or main has
+  reverted a change to the same file since.
+- **A second bot on access files.** These are the main files that decide who can
+  see or write a note, or who may act with a person's access:
+  `scripts/pr-access-paths.json`, about 1 change in 14. A bot that did not write the change
+  reviews it, and `Access review: pass at <commit>, <bot> (<link>)` goes in the
+  description. It has 30 minutes from the ask. Then the builder asks the CTO, who
+  decides in the same run and is the one named. The bot looks again only when an
+  access file changes after its review. The list doesn't hold every file that
+  touches access. The CTO owns it, and a file that moves keeps its place on it. A pull request can't take a file off for itself.
+- **No line needed:** a change to pictures, notes under `docs/`, and `README`,
+  `CONTRIBUTING` and `CHANGELOG` files only, because other Markdown is often
+  instructions that something runs; and a `Reverts #N` that is exactly the
+  undoing of #N, so a red main is fixed at once. In a list merged by union it may
+  also drop lines #N added that git left behind. Undoing a revert needs one, and
+  no label skips the review.
+- **For three days after the check reaches main,** a pull request opened before
+  it needs neither line. It should have the approval the old rule asked for, which
+  the check doesn't read. One that passed Merge check in that time can still
+  merge later, until something runs the check again.
+- **A change that main reverted after its review** needs a new review before it
+  goes in again, whichever branch still carries it. Update the branch from main
+  first, then review it. The check sees this when it next runs, so a pull request
+  that was already green can still merge. It knows a revert by
+  a subject that starts with "Revert". It asks this of any change to the same
+  file, so now and then it costs a review that wasn't needed.
+- **Don't point an upper stack layer at `main` before the lower one has landed.**
+  The line names a commit, not a branch, so the lower layer's code would come in
+  under the upper layer's pass.
+- **What the check can't see** is whether the reviewers were fresh or what they
+  found, so each finding and its fix gets a line in the description.
+
+**Why.** Of 534 pull requests merged from Dec 24 to 27, 29% fixed something an
+earlier one broke or missed, and reviewed ones needed a later fix about as often
+as the rest. In a small test, fresh reviewers with the guide found most of the
+faults that bots had stopped merges for, in about three minutes each. They were
+weakest on access, where they found 3 of 6, so that is where the second bot
+stays. If follow-up fixes rise instead of falling, bring it back everywhere.
+
+`scripts/pr-self-review.test.mjs` fails when a pull request with no line, or with
+code changed after its review, passes, and when a listed access file is gone.
 
 ## The last approval marks it ready
+
+Since 2026-12-27 only access files need a second bot (section above), so for most pull
+requests the author does this step. It still holds where a person or a code
+owner has to say yes.
 
 Approved pull requests sat green in draft because nobody owned the last step:
 on 2026-12-24 two had waited over two hours, and finished drafts were 15% of
@@ -453,10 +520,8 @@ the time in the slowest tenth of pull requests that week.
   ask. An author who still has something to do first says so in the ask.
 - **Whoever gives the last required approval marks the pull request ready**
   within 15 minutes. Last means every yes it needs is in, a person's or
-  product's included. Code needs one bot that didn't write it, never two, and
-  its approval survives an update from main unless fixing a conflict changed
-  the change's own lines (decided by the owner, 2026-12-25). Any other new
-  commit needs that one reviewer again. Read the head, the description
+  product's included. An approval survives an update from main unless fixing a
+  conflict changed the change's own lines. Read the head, the description
   and the thread again just before, because marking it ready can merge it
   within seconds. Then run
   `gh pr merge <n> --auto --squash --match-head-commit <sha>`: the workflow
@@ -475,11 +540,10 @@ the time in the slowest tenth of pull requests that week.
 - **With no approval needed,** the author marks it ready within 15 minutes of
   finishing.
 - **Auto-merge does not stay on one commit.** An author who pushes again first
-  turns auto-merge off, makes it a draft and says so in the thread. The one
-  reviewer looks at what changed; an update from main keeps the approval.
+  turns auto-merge off, makes it a draft and says so in the thread.
 - **No merge turns** (decided by the owner, 2026-12-26). Nobody names a turn,
   a slot or a place in line, and a production reading doesn't reserve an hour:
-  approved, green and unheld means merge. Only a live outage may pause merges,
+  green, unheld and with every yes it needs means merge. Only a live outage may pause merges,
   until it ends. A change that needs another one in first still waits for it.
   What this gives up: when several changes land in one reading, a worse number
   has to be traced among them. Turns cost more, because approved changes sat
@@ -537,8 +601,9 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 7. It is big: more than 300 changed lines outside tests.
 8. It has no proof: a code change with no test that fails without it.
 
-- **S** trips nothing: no brief, no approval, merged on green checks. **M** trips only 7 or 8: a half-page brief and
-  one approval, with 30 minutes to answer. **L** trips any of 1 to 6: the rules that already applied.
+- **S** trips nothing: no brief. **M** trips only 7 or 8: a half-page brief and one approval of it, with 30 minutes to
+  answer. **L** trips any of 1 to 6: the brief rules that already applied. In every lane the code is
+  [self-reviewed](#builders-review-their-own-code) and merges on green checks.
 - **`scripts/pr-size.mjs`, in Fast repository guards,** works the lane out from the diff and fails only when the
   description's `Size:` line names a faster one. A missing line passes and prints the lane, so no pull request already
   open turns red. The paths behind items 2 to 6 are in `scripts/pr-size-paths.json`, which is itself on the list.
@@ -551,13 +616,13 @@ needed a brief and two approvals whatever its size. The lane comes from what a c
 - The check stops by itself after Dec 30. If the trial is not extended, delete the script, its list and this section.
 
 `node scripts/pr-size.mjs --self-test` fails when a guarded path stops tripping, a faster lane passes, or the trial
-does not end. Loosening the list to make a pull request small removes the only review it would have had.
+does not end. Loosening the list to make a pull request small removes the brief it would have had.
 
 ## Stack pull requests that build on each other
 
 Asked for by the owner (Seyi, 2026-12-25): the team stacks changes that build on
 each other, using [GitHub's stacked pull requests](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs).
-This changes no approval rule, required check or setting.
+This changes no review rule, required check or setting.
 
 **When.** Stack a change that needs an earlier, still open pull request. Keep
 unrelated changes as separate pull requests into `main`. All of a stack lives in
@@ -570,12 +635,13 @@ one repository and is a single line, with no two branches on the same layer.
    branch: `gh pr create --draft --base <lower-branch>`.
 3. Link them, listed from bottom to top:
    `gh api -X POST repos/<owner>/<repo>/stacks -F 'pull_requests[]=<bottom>' -F 'pull_requests[]=<top>'`.
-4. Review and approve each layer separately, as its size asks.
-   Each layer runs its own checks.
-5. Settle the lower layers before asking for approval higher up. A push to a
-   lower layer means the layers above need rebasing and their checks again. A
-   rebase that leaves a layer's own lines unchanged keeps its approval.
-6. Merge bottom-up, only when every layer being merged is approved, green and
+4. Self-review each layer separately, with its own `Self-review:` line. Each
+   layer runs its own checks.
+5. Settle the lower layers before reviewing higher up. A push to a lower layer
+   means the layers above need rebasing and their checks again. A rebased layer
+   keeps its review when git can carry the reviewed commit over without a
+   conflict. A lower layer that was reworded means one more look.
+6. Merge bottom-up, only when every layer being merged is reviewed, green and
    unheld. Merging a layer merges everything under it:
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge-async -f merge_method=squash`.
    Then confirm each layer shows as merged.

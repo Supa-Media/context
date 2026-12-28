@@ -76,7 +76,7 @@ export interface Deletion {
  * itself: the iOS web view draws no `window.confirm`, and a question beside
  * the comment says which comment it means.
  */
-export function message(author: string, at: string, text: string, deletion?: Deletion): HTMLElement {
+export function message(author: string, at: string, text: string, deletion?: Deletion, viewer: string | null = null): HTMLElement {
   const row = el("div", "cm-cmt-msg");
   const face = avatar(author);
   face.setAttribute("aria-hidden", "true");
@@ -85,7 +85,7 @@ export function message(author: string, at: string, text: string, deletion?: Del
   // A delegate's reply names who it stands in for, muted, never the uppercase agent tag: "Billy for Sayo".
   const signed = delegateLabel(author);
   const bot = botIdentityFor(signed.name);
-  who.append(el("b", undefined, authorShown(signed.name)));
+  who.append(el("b", undefined, author === viewer ? "You" : authorShown(signed.name)));
   if (signed.forWhom !== null) who.append(el("span", "cm-cmt-for", `for ${signed.forWhom}`));
   // A bot is its own name and picture; only an app's name (Claude, Cursor) is tagged as an agent.
   else if (!isPerson(author) && bot === undefined) who.append(el("span", "cm-cmt-tag", "agent"));

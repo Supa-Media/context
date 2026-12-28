@@ -71,7 +71,7 @@ export function OptionRows<T extends string>({ options, value, onPick, label, te
               {option.label}
             </RowText>
             {option.meta === undefined ? null : (
-              <Text variant="treeMeta" numberOfLines={1}>
+              <Text variant="treeMeta" numberOfLines={1} style={styles.optionMeta}>
                 {option.meta}
               </Text>
             )}
@@ -127,6 +127,8 @@ const makeStyles = (colors: Colors) =>
     optionHover: { backgroundColor: colors.chipFill },
     check: { width: 14, alignItems: "center" },
     optionWord: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.text },
+    // Where both don't fit, the grey words give way before the name does.
+    optionMeta: { flexShrink: 20, minWidth: 0 },
     foot: { flexDirection: "row", alignItems: "center", gap: space.x2 },
     grow: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
     track: { height: 3, borderRadius: radii.xs, backgroundColor: colors.line, overflow: "hidden" },

@@ -73,3 +73,17 @@ test("the phone app's page makes a big photo small enough to send", async ({ pag
   await page.evaluate(handOver("image/jpeg", Buffer.from("not a picture").toString("base64")));
   await expect.poll(() => said, { timeout: 20_000 }).toEqual([said[0], ""]);
 });
+
+/* Pressing a read chat drew its name bold, the sign for new mail (Seyi, 2026-12-25). It has the highlighter alone. */
+test("pressing a read chat highlights its name and never makes it bold", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/e2e-fixture?screen=agent-mail&at=busy");
+  const list = page.getByTestId("agent-mail-list");
+  const read = list.getByText("Buoy", { exact: true });
+  await expect(list.getByText("Night Owl", { exact: true })).toHaveCSS("font-weight", "600", { timeout: 15_000 });
+  await expect(read).toHaveCSS("font-weight", "400");
+  await read.click();
+  await expect(page.getByText("Your week", { exact: true })).toBeVisible();
+  await expect(read).toHaveCSS("font-weight", "400");
+  await page.screenshot({ path: "e2e/webkit/test-results/agent-mail-read-chat-open.png" });
+});

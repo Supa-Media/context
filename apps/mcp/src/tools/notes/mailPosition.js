@@ -24,6 +24,7 @@ import { boundBotsOf } from "../../mail/boundBot.js";
 import { askDueAt, easternLabel } from "../../workspaceStore/askDue.js";
 import { dueWithin } from "../../workspaceStore/asks/answerBy.js";
 import { toolReadNote } from "./read.js";
+import { AS_SEAT } from "./fourMessages.js";
 import { dropRead, keepRead } from "./readAhead.js";
 import { toolWriteNote } from "./write.js";
 
@@ -97,11 +98,12 @@ export async function preparePositionMail(store, scope, rules, overrides, args) 
       `mail: answered ${ref} in ${check.path} (thread ${check.thread}) as ${check.signer}; it settles that ask only. Receipt ${receipt}`;
     if (check.repeat) return { result: toolText(`${answered(check.receipt)} (already sent; nothing new was written)`) };
     const { topic: _topic, ...reply } = request;
-    const picking = request.kind === "ack";
+    const picking = request.kind === "ack" || request.kind === "update";
     return {
       args: {
         ...args,
         path: check.path,
+        [AS_SEAT]: check.position ?? acts.position,
         // In a conversation the answer goes to the asking position, which it wakes; in a legacy note it stays in its
         // thread as before, addressed to nobody new.
         mail: { ...reply, reply_to: check.thread, ...(check.fromPosition && request.to === undefined && !picking && /^inbox\/mail\/direct\//.test(check.path) ? { to: `role:${check.fromPosition}` } : {}), ...(sender.as ? { as: sender.as } : {}) },

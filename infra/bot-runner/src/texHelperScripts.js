@@ -132,10 +132,10 @@ export function outcomeOf(result, why = null) {
 }
 
 /** What a box's helpers have cost so far, each model at its own price; one we have no price for, at the box's. */
-export function costSoFar(model, usageByModel) {
+export function costSoFar(model, usageByModel, price = null) {
   const total = { usd: 0, tokensIn: 0, tokensOut: 0 };
   for (const [name, usage] of Object.entries(usageByModel).slice(0, 20)) {
-    const cost = usageCost(modelOf(name) ? name : model, usage);
+    const cost = usageCost(modelOf(name) ? name : model, usage, price);
     total.usd += cost.costUsd;
     total.tokensIn += cost.tokensIn;
     total.tokensOut += cost.tokensOut;

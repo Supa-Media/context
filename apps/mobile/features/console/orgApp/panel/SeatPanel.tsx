@@ -14,6 +14,7 @@ import { holderWords, useOrg } from "../orgUi";
 import { removedSaid, removingSays } from "./menuActs";
 import { Group, MetricRow, PanelRow, PanelTitle } from "./panelParts";
 import { HolderPicker, SeatPicker } from "./pickers";
+import { HolderProjects } from "./HolderProjects";
 import { WaitingOn } from "./WaitingOn";
 
 /** A position: who holds it, what waits on them, the numbers it answers for, and where it sits. */
@@ -52,6 +53,7 @@ export function SeatPanel({ seat }: { seat: OrgSeat }) {
         {holder === null && can ? <Button kind="quiet" size={size} label="Pick who holds it" hasPopup="menu" onPress={pick("holder")} testID="org-pick-holder" /> : null}
       </View>
       {holder === null || load === undefined ? null : <WaitingOn holder={holder} load={load} />}
+      {holder === null ? null : <HolderProjects holder={holder} />}
       <Group title="Metrics">
         {metrics.map(({ area, metric }) => <MetricRow key={metric.id} area={area} metric={metric} />)}
         {/* An area with no number yet is still theirs to run. */}

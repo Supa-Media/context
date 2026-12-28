@@ -157,7 +157,7 @@ function inFolder(path, prefix, subfolders, depth) {
 }
 
 /** Run `work` over `items` with at most `limit` in flight, answers in order. */
-async function inBatches(items, limit, work) {
+export async function inBatches(items, limit, work) {
   const answers = [];
   for (let at = 0; at < items.length; at += limit) answers.push(...(await Promise.all(items.slice(at, at + limit).map(work))));
   return answers;

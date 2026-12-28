@@ -32,7 +32,7 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
     "areas/ops/about.md": "---\nowner: Grok Bot\nposition: operations\n---\n# Ops",
     "organization/positions/chief.md": "---\nkind: human\nactor: user_fixture\n---\n# Chief",
     "organization/positions/operations.md": "---\nkind: bot\nactor: grok-bot\nreports_to: chief\n---\n# Operations",
-    "areas/bots/grok-bot/about.md": "---\nmail: grok-bot\n---\n# Grok Bot",
+    "areas/bots/grok-bot/about.md": "---\nkind: agent\nmail: grok-bot\n---\n# Grok Bot",
     "areas/ops/plan.md": "# Plan\n\nRun the local fixture.",
   };
   for (let i = 0; i < extraAreas; i++) {

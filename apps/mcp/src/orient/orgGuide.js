@@ -60,10 +60,10 @@ export const POWER_MEANINGS = Object.freeze({
 /** How a line in mail is sent, in the calls the tools take today. */
 export const ORG_MAIL_LINES = Object.freeze([
   'Position to position: write { action: "mail", path: "inbox/mail/direct", args: { to: "role:<pos-N or slug>", kind: "ask", text, topic } }, adding position: "<the pos-N you write as>" when you hold several. It lands in the one conversation between the two positions, inbox/mail/direct/pos-A--pos-B.md. Only kind "ask" is owed; anything else is an FYI.',
-  'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "ack": it shows you working on it and settles nothing.',
+  'Answer an ask by the reference your check-in shows: args: { reply_to: "r_…", text }. It goes into that ask\'s own thread wherever it is and settles that ask alone. "On it" or "PR opened: <link>" is the same with kind: "update": it shows you working on it and settles nothing.',
   'Mail about a project goes in its own mail.md (projects/<slug>/mail.md, nested project folders too): write { action: "mail", args: { to: "project:<id>", text, topic } }, with no path, writes there, addressed to the project\'s owner position (owner_position:, else owner:). A fresh line there that names nobody goes to the owner; name a reader, role:<pos-N> or everyone to send it elsewhere.',
   "Mail to a person's position (role:<id>) goes to the assistant the chart gives their mail power; with none, to the nearest manager's assistant. Mail to a vacant position goes to its manager.",
-  "Need a yes before something goes ahead (spending, a release, a message outside, a deletion)? Send the ask with approval: true. Closing one never counts as a yes: wait for the answer. A formal review is an approval already.",
+  "Need a yes before something goes ahead (spending, a release, a message outside, a deletion)? Send an ask to whoever can give it and wait: only that person's own answer is a yes. A formal review is an approval already.",
   "Mail a position, not a bot by name, when the work belongs to the job: whoever holds it next gets the thread.",
 ]);
 

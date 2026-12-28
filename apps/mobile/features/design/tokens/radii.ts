@@ -33,6 +33,9 @@ export const radii = {
   tile: 16,
   pill: 999,
 
+  /** The square after "Context" in the wordmark: a mark, not a box. */
+  brandDot: 2,
+
   /** What opens over the page, a menu or a dialog, and a card that opens something (Dev, 2026-12-24). */
   popup: 14,
 

@@ -1,10 +1,12 @@
-/** Mail as one of the phone's tabs: what waits on the reader, then their chats (the mocks approved on 2026-12-24). Tex is a tab of its own; only where it is not does it lead the chats. */
+/** Mail as one of the phone's tabs: what waits on the reader, then their chats (the mocks approved on 2026-12-24 and 2026-12-27). Tex leads the chats, and leads what waits when it needs a yes. */
 
 import { useMemo, type ReactNode } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Icon } from "../../../design/components/Icon";
 import { Loading } from "../../../design/components/Loading";
+import { Text } from "../../../design/components/Text";
 import { layout, space } from "../../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../../design/theme";
 import { barGapFor, barRoomFor } from "../../phoneShell/barRoom";
@@ -30,10 +32,14 @@ import { useListActs } from "./useListActs";
 const ASKS_SHOWN = 4;
 const FACE = 40;
 
-type Line = { key: string; draw: "head"; words: string } | { key: string; draw: "ask"; ask: AskRow } | { key: string; draw: "all" } | { key: string; draw: "tex" } | { key: string; draw: "chat"; row: ChatRow };
+type Line = { key: string; draw: "head"; words: string } | { key: string; draw: "ask"; ask: AskRow } | { key: string; draw: "all" } | { key: string; draw: "tex" } | { key: string; draw: "chat"; row: ChatRow } | { key: string; draw: "none" };
 
-/** The list, top to bottom. A chat already named by an ask over it is not said twice. */
-export function phoneMailLines({ asks, waiting, tex, pins, rows }: { asks: readonly AskRow[]; waiting: number; tex: boolean; pins: readonly ChatRow[]; rows: readonly ChatRow[] }): Line[] {
+/** Whether the chats and the asks are all in, so a list that draws nothing has nothing in it. Read again behind, it still counts: what is held stands until the answer. */
+export const mailRead = (list: Pick<Listed<ChatRow>, "rows" | "next" | "failed">, asks: readonly AskRow[] | null): boolean =>
+  asks !== null && list.rows !== null && list.next === null && !list.failed;
+
+/** The list, top to bottom. A chat already named by an ask over it is not said twice; with nothing to draw once it is all `read`, it says so, under Tex, who is always there to write to. */
+export function phoneMailLines({ asks, waiting, tex, pins, rows, read = false }: { asks: readonly AskRow[]; waiting: number; tex: TexTile | null; pins: readonly ChatRow[]; rows: readonly ChatRow[]; read?: boolean }): Line[] {
   const led = asks.slice(0, ASKS_SHOWN);
   const said = new Set(led.map((ask) => ask.chat));
   const latest = (a: ChatRow, b: ChatRow) => (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0);
@@ -41,15 +47,18 @@ export function phoneMailLines({ asks, waiting, tex, pins, rows }: { asks: reado
   // Somebody there is no mail with yet is found with the New key, not listed, unless the reader put them here.
   const chats = unpinned(rows, pins).sort(latest).filter((row) => row.last_at !== "" && unsaid(row));
   const { pinned, sections } = sectionsOf(pins.filter(unsaid));
+  const asksYou = tex?.waiting === true;
+  if (read && waiting === 0 && led.length === 0 && !asksYou && chats.length === 0 && pinned.length === 0 && sections.length === 0) return [...(tex === null ? [] : [{ key: "tex", draw: "tex" as const }]), { key: "none", draw: "none" }];
   const line = (row: ChatRow) => ({ key: `c:${row.chat}`, draw: "chat" as const, row });
   return [
-    ...(waiting === 0 ? [] : [{ key: "h:wait", draw: "head" as const, words: "Waiting on you" }]),
+    ...(waiting === 0 && !asksYou ? [] : [{ key: "h:wait", draw: "head" as const, words: "Waiting on you" }]),
+    ...(asksYou ? [{ key: "tex", draw: "tex" as const }] : []),
     ...led.map((ask) => ({ key: `a:${ask.ask}`, draw: "ask" as const, ask })),
     ...(waiting > led.length ? [{ key: "all", draw: "all" as const }] : []),
     ...(pinned.length === 0 ? [] : [{ key: "h:pinned", draw: "head" as const, words: "Pinned" }, ...pinned.map(line)]),
     ...sections.flatMap((each) => [{ key: `h:in:${each.name}`, draw: "head" as const, words: each.name }, ...each.rows.map(line)]),
     { key: "h:chats", draw: "head", words: "Chats" },
-    ...(tex ? [{ key: "tex", draw: "tex" as const }] : []),
+    ...(tex !== null && !asksYou ? [{ key: "tex", draw: "tex" as const }] : []),
     ...chats.map(line),
   ];
 }
@@ -106,7 +115,9 @@ export function PhoneMailList({
   const insets = useSafeAreaInsets();
   useBotCards();
   useBotStates();
-  const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex: tex !== null, pins, rows: list.rows ?? [] }), [asks, waiting, tex, pins, list.rows]);
+  const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
+  const read = fixesOn && mailRead(list, asks);
+  const lines = useMemo(() => phoneMailLines({ asks: asks ?? [], waiting, tex, pins, rows: list.rows ?? [], read }), [asks, waiting, tex, pins, list.rows, read]);
   const face = (parties: readonly MailParty[]) => <ChatFace parties={parties} size={FACE} ground={colors.ground} />;
 
   const { menuOf, foot } = useListActs({ pins, people, onPin, quiet, touch: true });
@@ -115,8 +126,9 @@ export function PhoneMailList({
 
   const draw = (line: Line) => {
     if (line.draw === "head") return <PhoneSection>{line.words}</PhoneSection>;
+    if (line.draw === "none") return <Text style={styles.none} testID="phone-mail-empty">No mail yet</Text>;
     if (line.draw === "all") return <PhoneRow mark={<View style={styles.mark}><Icon name="clock" size={20} color={colors.muted} /></View>} title={`See all ${waiting}`} end={<Icon name="chevronRight" size={16} color={colors.muted} />} onPress={onAsks} testID="phone-mail-asks" />;
-    if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
+    if (line.draw === "tex") return <PhoneRow mark={<TexFace size={FACE} />} title="Tex" sub={tex?.waiting ? "Tex needs your yes" : tex?.working ? "Working on it" : "Ask anything"} waits={tex?.waiting === true} strong={tex?.waiting === true} onPress={onTex} testID="phone-mail-tex" />;
     if (line.draw === "ask") {
       const from: MailParty = people[line.ask.from] ?? { id: line.ask.from, name: nameOf(line.ask.from, people), seat: "", kind: "person" };
       const { chat } = line.ask;
@@ -177,6 +189,8 @@ export function PhoneMailList({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.ground },
+    // As Notes says it has none.
+    none: { paddingHorizontal: space.x4, paddingTop: space.x4, color: colors.muted },
     ways: { paddingTop: space.x4 },
     foot: { position: "absolute", left: 0, right: 0 },
     said: { paddingHorizontal: space.x4, paddingVertical: space.x2, backgroundColor: colors.ground },
