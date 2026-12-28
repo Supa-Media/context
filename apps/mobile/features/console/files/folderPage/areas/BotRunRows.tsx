@@ -395,16 +395,16 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
       ) : null}
       {id === "keys" ? (
         <>
-          <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size="sm" value={secret} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
+          <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size="sm" error={problem ?? undefined} value={secret} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
       ) : null}
-      {problem === null || id === "batch" || id === "helpers" ? null : (
+      {problem === null || id === "keys" || id === "batch" || id === "helpers" ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>
       )}
-      <EditFoot touch={id === "helpers" && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
+      <EditFoot touch={(id === "keys" || id === "helpers") && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
     </>
   );
 }
