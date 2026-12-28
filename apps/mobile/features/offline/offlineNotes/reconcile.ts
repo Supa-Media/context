@@ -2,7 +2,6 @@ import {
   find,
   findOp,
   opsOf,
-  retargetCreate,
   settle,
   type Outbox,
   type PendingOp,
@@ -52,18 +51,16 @@ export function reconcile(
   /** For the one op reconciling can add — see the inverse move below. */
   make: { id: () => string; now: number } = { id: newOpId, now: Date.now() },
 ): Outbox {
-  // Names first, so everything below matches by the name the drain ended on.
-  const renamed = report.moved.reduce((outbox, { from, to }) => retargetCreate(outbox, from, to), live);
-  let result = renamed;
+  let result = live;
 
-  for (const entry of renamed.writes) {
+  for (const entry of live.writes) {
     const sent = report.sent.find((one) => one.path === entry.path);
 
     if (sent !== undefined) {
       if (entry.updatedAt <= sent.sentUpdatedAt) {
         result = settle(result, entry.path);
       } else {
-        result = patch(result, entry.path, { baseEtag: sent.etag, state: "pending", tried: undefined });
+        result = patch(result, entry.path, { baseEtag: sent.etag, state: "pending" });
       }
       continue;
     }
@@ -77,7 +74,6 @@ export function reconcile(
       conflict: after.conflict,
       rejection: after.rejection,
       lastError: after.lastError,
-      tried: after.tried,
     });
   }
 

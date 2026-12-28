@@ -19,7 +19,6 @@ import { toFileError } from "../browser";
 import type { ConflictCheck, FileError } from "../types";
 import { SAVE_TIMEOUT_MS, autosaves } from "../editor";
 import { isMarkdown, parentPath } from "../paths";
-import { isUntitled } from "../untitled";
 import { draftIsKept } from "./copy";
 import { isBlankNewNote } from "./unsentNotes";
 import { storeUnderFreeName } from "./keptNew";
@@ -266,20 +265,14 @@ export function useSaving(deps: SavingDeps) {
         of the rename — see `serverPathOf` — and the drain runs now.
       */
       const renamedHere = offline.serverPathOf(path) !== path;
-      // A new note still in the queue is created by the drain, which gives it
-      // the next name if this one is taken; a write from here would only be refused.
-      const queuedNew = expectedEtag === null && isUntitled(path) && offline.pendingCreate(path) !== undefined;
-      if (offline.reachability === "offline" || renamedHere || queuedNew) {
+      if (offline.reachability === "offline" || renamedHere) {
         trackEvent("note_save_result", { result: "queued" });
         offline.queueSave({ path, text, baseEtag: expectedEtag });
         offline.forgetDraft(path);
         dispatch({
           type: "saveQueued",
           message:
-            // Online, a new note is on its way at once: no line of its own.
-            queuedNew && offline.reachability !== "offline"
-              ? ""
-              : offline.reachability !== "offline"
+            offline.reachability !== "offline"
               ? "Waiting for the rename before it to reach your bucket."
               : offline.durable
                 ? "No connection, so this is written down on this device and will be sent when you are back."
@@ -418,7 +411,7 @@ export function useSaving(deps: SavingDeps) {
             bucket with the *stale* base etag it was parked on, which raises the
             same conflict again about a decision that has already been made.
           */
-          offlineRef.current.landedQueued(path, result.etag, expectedEtag === null);
+          offlineRef.current.landedQueued(path, result.etag);
           /*
             The editor describes the note that is **open**, and with autosave
             this write is routinely for one that is not: leaving a note flushes

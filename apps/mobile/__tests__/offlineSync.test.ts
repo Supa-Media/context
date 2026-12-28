@@ -155,7 +155,6 @@ describe("draining the queue", () => {
         conflictCheck: "conditional",
         sentUpdatedAt: 1_000,
         sentBaseEtag: "e1",
-        text: "text",
       },
     ]);
     expect(outbox.writes).toEqual([]);
@@ -200,7 +199,6 @@ describe("draining the queue", () => {
       sent: [],
       conflicted: [],
       rejected: [],
-      moved: [],
       ops: { done: [], conflicted: [], rejected: [] },
       stoppedEarly: false,
     });
@@ -446,7 +444,6 @@ describe("typing through a drain", () => {
     sent,
     conflicted: [],
     rejected: [],
-    moved: [],
     ops: { done: [], conflicted: [], rejected: [] },
     stoppedEarly: false,
   });
