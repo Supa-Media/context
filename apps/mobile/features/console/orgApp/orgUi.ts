@@ -9,6 +9,7 @@ import type { ToastSpec } from "../../design/components/Toast";
 import { setOrgDraft, useOrgDraft } from "./draft";
 import { applyEdit, applyEdits, problemWith, type OrgEdit } from "./edits";
 import { areaIn, chainOf, loads, metricIn, seatIn, topSeat, under, usualLoad, type OrgArea, type OrgHolder, type OrgLoad, type OrgMetric, type OrgModel, type OrgSeat } from "./model";
+import type { OrgLiveSpending } from "../office/officeModel";
 import type { OrgReplay } from "../office/officeReplay";
 import type { OrgAddress } from "./orgAddress";
 import type { OrgProjects } from "./orgProjects";
@@ -65,6 +66,12 @@ export interface OrgUiInput {
   readonly openMail?: () => void;
   /** Opens an area's own page in the notes. */
   readonly openNote?: (path: string) => void;
+  /** All the bots' spend today, from the live office read. */
+  readonly spending?: OrgLiveSpending | { readonly unread: true } | null;
+  /** Whether this reader may change the daily cap: owners only. */
+  readonly canChangeSpending?: boolean;
+  /** Saves the cap in `bots/about.md`; answers what went wrong, or null. */
+  readonly saveSpending?: (dollars: number | null) => Promise<string | null>;
 }
 
 export function useOrgUi(input: OrgUiInput) {

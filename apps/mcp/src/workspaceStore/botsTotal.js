@@ -29,12 +29,18 @@ export function addToTotal(sql, microUsd, now) {
   sql.exec("INSERT INTO ws_bots_total (day, micro_usd) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd", day, Math.ceil(microUsd));
 }
 
-/** `{totalUsd, paidUsd, leftUsd}` for today, or null when the workspace sets no total. */
-export function totalToday(store, now) {
+/** `{totalUsd, paidUsd}` for today: `totalUsd` is null when the workspace sets no total. */
+export function spendingToday(store, now) {
   const totalUsd = totalOf(store.areaRoutines?.bots?.dailyTotal?.());
-  if (totalUsd === null) return null;
   store.sql.exec(SCHEMA);
   const [row] = store.sql.exec("SELECT micro_usd FROM ws_bots_total WHERE day = ?", spendDay(now)).toArray();
   const paidUsd = (row?.micro_usd ?? 0) / 1e6;
+  return { totalUsd, paidUsd };
+}
+
+/** `{totalUsd, paidUsd, leftUsd}` for today, or null when the workspace sets no total. */
+export function totalToday(store, now) {
+  const { totalUsd, paidUsd } = spendingToday(store, now);
+  if (totalUsd === null) return null;
   return { totalUsd, paidUsd, leftUsd: Math.max(0, totalUsd - paidUsd) };
 }

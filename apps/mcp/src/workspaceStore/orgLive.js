@@ -36,6 +36,7 @@ import { orgChartAsWritten, seatsSeen } from "./orgChart.js";
 import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { asksBetween, noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
+import { spendingToday } from "./botsTotal.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
@@ -361,5 +362,11 @@ export function serveOrgLive(store, fields, judge) {
     if (!replayWindowOk(fields.from, fields.to, now)) return { served: true, error: "bad_window" };
     return { served: true, replay: orgReplay(store.sql, { ...deps, from: fields.from, to: fields.to }) };
   }
-  return { served: true, ...orgLive(store.sql, { ...deps, inbox: store.areaRoutines.inbox ?? null, now }) };
+  let spending;
+  try {
+    spending = spendingToday(store, now);
+  } catch {
+    spending = { unread: true };
+  }
+  return { served: true, spending, ...orgLive(store.sql, { ...deps, inbox: store.areaRoutines.inbox ?? null, now }) };
 }
