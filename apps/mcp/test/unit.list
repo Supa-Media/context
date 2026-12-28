@@ -661,6 +661,9 @@ test/bugRoutingMail.test.mjs
 test/bugRoutes.test.mjs
 test/mailJoinRelease.test.mjs
 test/mailArchive.test.mjs
+test/convertPages.test.mjs
+test/convertPagesUndo.test.mjs
+test/convertPagesPush.test.mjs
 test/mailIndexScan.test.mjs
 test/stagingGroup.test.mjs
 test/stagingLabGroup.test.mjs
@@ -918,3 +921,4 @@ test/namesOnce.test.mjs
 test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
+test/oldPageLinks.test.mjs
