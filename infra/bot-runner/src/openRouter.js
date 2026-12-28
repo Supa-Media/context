@@ -17,6 +17,11 @@ export const OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
  * - CoreWeave: DeepSeek's off-peak price. The backup.
  */
 export const OPENROUTER_PROVIDERS = Object.freeze(["pareto-inference/fp8", "coreweave/fp8"]);
+/**
+ * What they charge per million tokens, the dearer of the two for each, as OpenRouter listed it on Dec 27, 2026. DeepSeek's
+ * own peak rate, with cached text at a tenth of new, made a run of about a dollar count as $10.89 and used up the day's limit.
+ */
+export const OPENROUTER_PRICE = Object.freeze({ inPerM: 0.15, outPerM: 0.6, cachePerM: 0.003, cacheWritePerM: 0.15 });
 /** What a request keeps. The rest could name other models or companies, or buy something beside the answer. */
 const FIELDS = ["messages", "system", "max_tokens", "stream", "temperature", "top_p", "top_k", "stop_sequences", "metadata", "thinking", "tool_choice", "output_config", "context_management", "cache_control"];
 /** A tool the box runs itself. One with a type of its own (web search, another model's advice) runs at OpenRouter. */
