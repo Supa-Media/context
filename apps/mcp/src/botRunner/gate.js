@@ -297,8 +297,8 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   let offer = null;
   if (settings.billing === "openrouter-key") {
     if (body.openRouter !== true) return end("old runner");
-    // A card's line can be any words, so nothing but a model's name is passed on or logged.
-    if (!isOpenRouterId(settings.model)) return end("no model");
+    // A card's line can be any words, so nothing but a model's name starts a run. One edited so mid-run stops no renewal.
+    if (!isOpenRouterId(settings.model) && body.step === undefined) return end("no model");
     // A going run keeps the companies and price it started with (`infra/bot-runner/src/refresh.js`), so renewing its other
     // keys never waits on OpenRouter: this one names nobody, and the runner doesn't use it.
     offer = body.step !== undefined ? { id: settings.model, private: true, hosts: [], context: Infinity } : await openOffer(settings.model, fetcher).catch(() => undefined);
@@ -331,7 +331,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.

@@ -127,7 +127,8 @@ test("a Codex bot that ran on an OpenRouter key tests its old model there, held 
   const { call, store, session } = await manualWorld();
   session.scope = "team";
   store.encryptionKey = { current: "k1", keys: { k1: Buffer.alloc(32, 7).toString("base64") } };
-  await store.put("bots/nora/ledger/about.md", CARD.replace("runs_on: cloudflare", "runs_on: cloudflare\nharness: codex\nmodel: gpt-6-luna\nbilling: subscription\nclaude_model: z-ai/glm-5.4\nclaude_billing: openrouter-key"));
+  const cardOn = (model) => CARD.replace("runs_on: cloudflare", `runs_on: cloudflare\nharness: codex\nmodel: gpt-6-luna\nbilling: subscription\nclaude_model: ${model}\nclaude_billing: openrouter-key`);
+  await store.put("bots/nora/ledger/about.md", cardOn("z-ai/glm-5.4"));
   assert.equal((await saveCredential(store, { bot: "ledger", billing: "openrouter-key", secret: "sk-or-v1-" + "d".repeat(40) })).error, undefined);
   const access = `demo.${Buffer.from(JSON.stringify({ exp: Math.ceil(Date.now() / 1000) + 7200 })).toString("base64url")}.x`;
   assert.ok(await connect(store, "ledger", { access_token: access, refresh_token: "refresh-example-token", account_id: "example" }));
@@ -137,12 +138,20 @@ test("a Codex bot that ran on an OpenRouter key tests its old model there, held 
     "/providers": [{ name: "Acme", headquarters: "US", datacenters: null }],
     "/endpoints/zdr": [{ model_id: "z-ai/glm-5.4", provider_name: "Acme", tag: "acme", context_length: 200000, supported_parameters: ["tools"], safety_retention: false, pricing: price }],
   };
-  t.mock.method(globalThis, "fetch", async (url) => Response.json({ data: lists[new URL(url).pathname.replace("/api/v1", "")] }));
+  let up = false;
+  t.mock.method(globalThis, "fetch", async (url) => !up ? new Response("", { status: 503 }) : Response.json({ data: lists[new URL(url).pathname.replace("/api/v1", "")] }));
   const probes = [];
   store.env.BOT_RUNNER.fetch = async (url, { body }) => {
     if (url.endsWith("/probe")) probes.push(JSON.parse(body));
     return Response.json({ ok: true });
   };
+  // With nobody to hold the key to, nothing is tried.
+  assert.match(said(await call({ op: "test", bot: "ledger", harness: "claude-code", model: "z-ai/glm-5.4" })), /OpenRouter couldn’t be reached/);
+  up = true;
+  await store.put("bots/nora/ledger/about.md", cardOn("z-ai/gone"));
+  assert.match(said(await call({ op: "test", bot: "ledger", harness: "claude-code", model: "z-ai/gone" })), /doesn’t offer/);
+  assert.equal(probes.length, 0);
+  await store.put("bots/nora/ledger/about.md", cardOn("z-ai/glm-5.4"));
   const tried = await call({ op: "test", bot: "ledger", harness: "claude-code", model: "z-ai/glm-5.4" });
   assert.equal(tried.isError, undefined, said(tried));
   const tested = answer(tried);

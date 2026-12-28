@@ -584,6 +584,37 @@ test("Google callback waits for discovery and identifies submission failures wit
   }
 });
 
+test("an OpenRouter card searches the models in its Model row, says whose host may keep notes, and saves the pick", async () => {
+  const models = [
+    { id: "z-ai/glm-5.4", name: "GLM 5.4", maker: "Z.ai", private: true, inPerM: 1.4, outPerM: 4.4 },
+    { id: "moonshotai/kimi-k3.2-flash", name: "Kimi K3.2 Flash", maker: "MoonshotAI", private: false, inPerM: 0.4, outPerM: 1.9 },
+  ];
+  let answer: typeof models | null = null;
+  const { container, writes } = await panel({ props: { ...CARD, billing: "openrouter-key", model: "z-ai/glm-5.4" }, run: { ...fakeIO(status("idle", 0)), openRouterModels: async () => answer } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-model-failed", container).textContent).toContain("Models didn’t load.");
+  answer = models;
+  await press(one("bot-run-model-again", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GLM 5.4");
+  expect(one("bot-run-model-note", container).textContent).toContain("keeping nothing");
+  await type(one("bot-run-model-search", container), "kimmy");
+  await press(one("bot-run-model-none-clear", container));
+  await type(one("bot-run-model-search", container), "kimi");
+  expect(all("bot-run-model-z-ai/glm-5.4", container)).toHaveLength(0);
+  const kimi = one("bot-run-model-moonshotai/kimi-k3.2-flash", container);
+  expect(kimi.textContent).toContain("Host may keep notes");
+  await press(kimi);
+  expect(one("bot-run-model-note", container).textContent).toContain("may be outside the US");
+  await press(one("bot-run-model-save", container));
+  expect(JSON.stringify(writes)).toContain("moonshotai/kimi-k3.2-flash");
+});
+
+test("any card can choose OpenRouter as its billing", async () => {
+  const { container } = await panel({ run: fakeIO(status("idle", 0)) });
+  await press(one("bot-run-row-billing", container));
+  expect(one("bot-run-billing-openrouter-key", container).textContent).toContain("OpenRouter API key");
+});
+
 test("an OpenRouter card keeps its model through another edit", () => {
   const card = runSettings({ runs_on: "cloudflare", harness: "claude-code", billing: "openrouter-key", model: "z-ai/glm-5.4", daily_limit: "10" });
   expect(card.model).toBe("z-ai/glm-5.4");

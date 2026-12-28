@@ -515,7 +515,7 @@ test("a workspace still unreachable after three binds starts nothing and ends th
 const OFFER = { id: "z-ai/glm-5.4", private: true, hosts: ["acme/fp8"], context: 131072, price: { inPerM: 1, outPerM: 4, cachePerM: 0.1, cacheWritePerM: 1 } };
 const ROUTED = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, billing: "openrouter-key", model: "Z-ai/GLM-5.4" }, name: "Ledger", owner: "@nora", mine: true };
 
-test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async () => {
+test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async (t) => {
   const token = "sk-or-v1-" + "d".repeat(40);
   const ask = async (body, openOffer, key = { billing: "openrouter-key", token }) => {
     const { calls, deps } = harness({ card: ROUTED, key });
@@ -544,9 +544,14 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
   // A name OpenRouter can't have is refused as itself: never swapped for the default, passed on or logged.
   const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
-  for (const step of [undefined, "claude-code/own"]) {
-    const refused = await (await serveRunnerGate(start({ openRouter: true, step }), env, { ...deps, openOffer: async () => { throw new Error("asked"); } })).json();
-    assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
-  }
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const typed = { ...deps, openOffer: async () => { throw new Error("asked"); } };
+  const refused = await (await serveRunnerGate(start({ openRouter: true }), env, typed)).json();
+  assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
+  // Typed over mid-run, it doesn't end the run's other keys.
+  assert.ok((await (await serveRunnerGate(start({ openRouter: true, step: "claude-code/own" }), env, typed)).json()).run);
+  assert.ok(lines.some((line) => line.includes('"event":"start"')));
+  assert.equal(lines.join().includes(":tee"), false);
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });
