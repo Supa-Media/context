@@ -87,11 +87,11 @@ export async function earlierAttempts({ fetcher, token, repo, rows, have, rowOf,
 /**
  * A deploy workflow's gate job, by the workflow's name: the job that decides whether the run deploys at all. A failed
  * run whose only failed job is its gate was refused, not a deploy that broke, and its row says `refused` "yes" (Grok
- * Bot for Bug Basher, 2026-12-07: Tex's "Require the full checks to be green on main" fails on purpose while deploys are off or
+ * Bot for Bug Basher, 2026-12-07: Tex's "What this deploy includes" fails on purpose while deploys are off or
  * production is held, and read as failed deploys). Any other failure, a failed gate beside another failed job
  * included, stays failed. Kept to the one workflow and job named, so no other repository's failure is hidden.
  */
-export const GATE_JOBS = Object.freeze(new Map([["Deploy to Production", "Require the full checks to be green on main"]]));
+export const GATE_JOBS = Object.freeze(new Map([["Deploy to Production", "What this deploy includes"]]));
 /** The most failed deploy runs of one repository whose jobs a run reads. */
 export const MAX_JOB_READS = 20;
 /** A job conclusion that is not a failure: anything else (failure, timed out, cancelled, action required) is one. */

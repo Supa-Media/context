@@ -12,7 +12,6 @@ import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
 import { blockerOf } from "./blockers.mjs";
 import { addToThread, carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
-import { heldIn } from "./threadWaits.mjs";
 export { STEER_NOTICE, takeSteers };
 export { correctiveHint, inboxCode } from "./workHints.mjs";
 
@@ -573,8 +572,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");
-    const waits = new Set(heldIn(dir).keys());
-    const busy = new Set(held.map(([claim, job]) => job.group ?? claim).filter((group) => !waits.has(String(group)))).size;
+    const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
     // A coordinator claims a row only to settle it on the spot, which takes no thread's slot.
     if (!(coordinating() && action === "claim") && busy + groups.length > state.helperLimit) throw Error("Helper limit");
     if (action === "dispatch" && lightCounted()) {
@@ -584,7 +582,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       const cap = lightCap(status, state.helperLimit);
       if (running + groups.length > cap) throw Object.assign(Error("Light full"), { hint: lightFull(status, running, cap) });
     } else if (action === "dispatch") {
-      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route) && !waits.has(String(job.group))).map(([, job]) => job.group));
+      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route)).map(([, job]) => job.group));
       const adding = groups.filter((tasks) => tasks.some(isBuild)).length;
       if (building.size + adding > buildLimit()) throw Error("Build limit");
     }

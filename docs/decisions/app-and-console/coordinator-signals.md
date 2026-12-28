@@ -36,22 +36,8 @@ asking a model (`infra/bot-runner/src/signals.js`).
   refused or errored pull request, or one with more than 20 check suites and none of the first 20 red, is left out of that
   round. The question costs about 7 points for 30 pull requests; its cost and what is left are logged (`pulls_read`).
 
-- **A thread that only waits for GitHub ends, and is reopened** (SUPA-473; Seyi, Dec 27, 2026: "keep the runner, because
-  this can scale to checking other things"). That evening pauses over 90 seconds, most of them commands asking GitHub
-  whether checks were done, were about half of one bot's thread time, and one such thread was stopped as hung. Now the
-  thread runs `thread-steps 3 wait checks acme/app#12` and ends its turn. It holds no slot and its end wakes nobody; the
-  coordinator's loop keeps the run going without a model turn. The runner looks every 2 minutes and signals once:
-  `wait_passed` or `wait_failed`. The coordinator then reopens the thread with `resume_thread`.
-  - **The list is `WAITS`** (`infra/bot-runner/src/waits.mjs`): `checks` (a pull request's checks), `live` (merged, main's
-    full checks and the production deploy) and `run` (one GitHub Actions run). Another thing to wait on is one more entry.
-  - **Each thing is asked about once a round**, however many threads wait on it, and a pull request waited on is left out
-    of the question above. `waits_read` logs how many were asked about.
-  - **It never waits for good.** A wait already over is refused as it is made. After an hour the coordinator is woken
-    anyway. A run out of time leaves the thread's rows on the work list, and the next run starts at once.
-  - Off with `THREAD_WAITS`, or with the signals. Tex's own bots have no loop to end a wait, so theirs is always off.
-
 Known gap: pull requests are read only while the box is up. A pull request that merges or turns red after the run ended
-makes no signal.
+makes no signal until a gateway webhook does it.
 
 Off switches, both on the runner Worker (`infra/bot-runner/wrangler.jsonc`), on unless `0` or `off`:
 `COORDINATOR_SIGNALS` for the signals, `COORDINATOR` for coordinator runs as a whole (`coordinatorPlan.mjs`). Reversing

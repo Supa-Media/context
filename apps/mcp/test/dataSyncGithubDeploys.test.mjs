@@ -118,7 +118,7 @@ test("a failed workflow list fails the run and keeps no workflow runs", { skip }
 });
 
 const job = (name, conclusion) => ({ name, conclusion, status: "completed" });
-const GATE = "Require the full checks to be green on main";
+const GATE = "What this deploy includes";
 const REFUSED_JOBS = [job(GATE, "failure"), job("Deploy the agent Worker", "skipped"), job("Deploy the runner", "skipped")];
 const BROKEN_JOBS = [job(GATE, "success"), job("Deploy the agent Worker", "failure"), job("Deploy the runner", "skipped")];
 

@@ -244,8 +244,6 @@ export function runEnvOf(run, extra, worker) {
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
     // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".
     THREAD_MORE: restartRetryOf(worker?.THREAD_MORE),
-    // Whether a coordinator's thread may end to wait for GitHub (`waits.mjs`), on unless "0" or "off", or the signals are.
-    THREAD_WAITS: restartRetryOf(worker?.COORDINATOR_SIGNALS) === "0" ? "0" : restartRetryOf(worker?.THREAD_WAITS),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,

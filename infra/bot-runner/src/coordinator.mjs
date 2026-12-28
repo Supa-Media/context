@@ -13,8 +13,6 @@
  *   only after new mail or a turn that may have changed it.
  * - **A person who writes mid-turn** is told to that turn (`midTurnPeople.mjs`), and to the next one if still waiting.
  * - **No thread stays free while there is work for it**: what a turn leaves is started for it (`keepBusy.mjs`).
- * - **A thread that ended to wait for GitHub wakes nobody** (`waits.mjs`) and keeps the run going until that is over, an
- *   hour at most; a run that is out of time leaves it to the next one.
  * - Turns' output goes to stdout as it came, then one result line with the whole run's tokens (`scripts.js` `resultCommand`).
  */
 import { spawn } from "node:child_process";
@@ -31,8 +29,6 @@ import { startRelay } from "./coordinatorRelay.mjs";
 import { KNOWN_FILE, TOLD_DIR, replyWatch, toldAt, toldNames } from "./midTurnPeople.mjs";
 import { readPeople, savePeople } from "./peopleNote.mjs";
 import { forgetMoved, keepBusyOn, picksOf, saveStarts, startPicks, startsIn } from "./keepBusy.mjs";
-import { MAX_WAIT_MS } from "./waits.mjs";
-import { endWait, heldIn, overOf, settledGroups } from "./threadWaits.mjs";
 import { MAX_RECAPS, PERSON_TURN_MS, SESSION_LIMIT_TOKENS, TURN_MS, addUsage, againOf, leftOf, noUsage, unreached, wakeText } from "./coordinatorWake.mjs";
 
 /** The timings of one loop; tests shorten them. */
@@ -47,8 +43,6 @@ export const TIMES = Object.freeze({
   last: 120_000,
   // How soon work the box had no room for is tried again while threads run (`keepBusy.mjs`).
   room: 60_000,
-  // How long a thread may wait for GitHub before its coordinator is woken for it anyway (`waits.mjs`).
-  wait: MAX_WAIT_MS,
 });
 /** Turns one run may take before only a person's message wakes it again. */
 export const MAX_TURNS = 150;
@@ -117,7 +111,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
   const home = env.COORDINATOR_HOME || join(env.HOME, ".coordinator");
   mkdirSync(home, { recursive: true });
   const model = humanReplyModel(env);
-  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_MORE", "THREAD_RESUME", "THREAD_WAITS", "CLAUDE_CONFIG_DIR"]
+  const kept = Object.fromEntries(["PATH", "HOME", "INBOX_BOT", "INBOX_HELPER_LIMIT", "HELPER_MODELS", "HELPER_CLASSES", "HELPER_HARNESS", "HEAVY_LOCK", "HEAVY_LOCK_SCRIPT", "BOX_MEMORY_MIB", "MODEL", "PERSON_FIRST", "RELIABLE_ASKS", "NODE_EXTRA_CA_CERTS", "GH_TOKEN", "SSL_CERT_FILE", "COORDINATOR", "COORDINATOR_HOME", "KEEP_BUSY", "THREAD_MORE", "THREAD_RESUME", "CLAUDE_CONFIG_DIR"]
     .filter((name) => typeof env[name] === "string").map((name) => [name, env[name]]));
   const harness = Object.hasOwn(COORDINATOR_MODELS, env.HELPER_HARNESS ?? "") ? env.HELPER_HARNESS : "claude-code";
   const models = COORDINATOR_MODELS[harness];
@@ -176,21 +170,16 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const result = await program(join(dir, "work"), ["refresh"], { timeoutMs, ...(known ? { until: () => freshPerson(known), poll: times.poll } : {}) });
     return result.code === 0 && !result.cut;
   };
-  let now = null, fresh = false, lookedAt = 0;
+  let now = null, fresh = false;
   const look = async () => {
-    const readAt = Date.now();
     const result = await program(join(dir, "work"), ["snapshot"], { timeoutMs: 20_000 });
     fresh = false;
     // One read that fails must not end the loop while threads run: the last snapshot stands until the next one.
     try { now = JSON.parse(result.stdout); } catch (error) { if (now === null) throw error; return now; }
     fresh = true;
-    lookedAt = readAt;
     if (Array.isArray(now.steer)) steers.push(...now.steer);
     forgetMoved(startedAgo, [...now.work, ...(now.rest ?? [])]);
     groups = now.threads.filter((t) => !t.ended).map((t) => t.id.slice(2));
-    // One it settled or reopened without waiting for GitHub waits no more. A wait recorded after this snapshot was
-    // read is not in the snapshot yet: leave it for the next look instead of settling a live one.
-    for (const group of settledGroups(held(), now.threads, lookedAt)) endWait(dir, group, "settled");
     return now;
   };
   /** Starts what the coordinator left. True when a thread started; `roomAt` is when to try what the box refused again. */
@@ -210,16 +199,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     return true;
   };
   const running = () => groups.some((group) => !existsSync(join(dir, `helper-${group}.json`)));
-  /** Threads that ended to wait for GitHub, by group; one that has waited too long is let go of here. */
-  const held = () => {
-    const still = heldIn(dir);
-    for (const [group, since] of still) if (Date.now() - since >= times.wait) { endWait(dir, group, "long"); still.delete(group); }
-    return still;
-  };
-  const ended = () => {
-    const waits = held();
-    return names(dir, /^helper-\d+\.json$/).filter((name) => !ends.has(name) && !waits.has(name.slice(7, -5)));
-  };
+  const ended = () => names(dir, /^helper-\d+\.json$/).filter((name) => !ends.has(name));
   const collect = () => {
     const events = [...carried.values()];
     for (const folder of ["inbox", "signals"]) for (const name of names(join(dir, folder), /\.json$/)) {
@@ -230,14 +210,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         const id = [item.thread, item.signal, item.at].join("|");
         const group = String(item.thread ?? "").slice(2);
         // The end of a thread is seen here first, from its result file; the runner's word for it is old news.
-        if (seen.has(id) || (["finished", "failed", "exited"].includes(item.signal) && ends.has(`helper-${group}.json`)) || (item.signal === "finished" && held().has(group))) { shown.add(name); continue; }
+        if (seen.has(id) || (["finished", "failed", "exited"].includes(item.signal) && ends.has(`helper-${group}.json`))) { shown.add(name); continue; }
         seen.add(id);
-        // GitHub is done with what a thread waited on. One nobody waits for any more is old news.
-        if (item.signal?.startsWith("wait_") && Date.parse(item.at) >= startedAt) {
-          const how = item.signal.slice(5);
-          if (held().has(group)) endWait(dir, group, how);
-          else if (overOf(dir, group) !== how) { shown.add(name); rmSync(join(dir, folder, name), { force: true }); continue; }
-        }
         // Thread ids start again at t-1 in every run, so one the last run left behind is never read as this run's.
         if (Date.parse(item.at) < startedAt) item.lastRun = true;
         else if (item.signal === "budget" && !item.thread) atLimit = true;
@@ -283,8 +257,8 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
     const finished = ended();
     const person = events.some((e) => fromPerson(e.item));
     if (!again && !events.length && !finished.length) {
-      if (roomAt > 0 && (Date.now() >= roomAt || (!running() && !held().size))) await fill();
-      if (!running() && (!held().size || Date.now() >= deadline)) break;
+      if (roomAt > 0 && (Date.now() >= roomAt || !running())) await fill();
+      if (!running()) break;
       burstAt = 0;
       await sleep(times.poll);
       continue;
@@ -336,7 +310,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         carried.delete(e.name);
         if (e.item.type === "signal") rmSync(e.file, { force: true }); // what stays in the inbox is handed to the next run
       }
-      for (const t of before.threads) if (t.ended && !t.waits) ends.add(`helper-${t.id.slice(2)}.json`);
+      for (const t of before.threads) if (t.ended) ends.add(`helper-${t.id.slice(2)}.json`);
       for (const p of before.people) asked.set(p.key, (asked.get(p.key) ?? 0) + 1);
       for (const m of messages) told.add(m.id);
       steers = [];
