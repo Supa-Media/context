@@ -54,6 +54,9 @@ type SavingDeps =
 
 /** Refused saves of one drawing merged in a row before the person is asked. */
 const MAX_DRAWING_MERGES = 5;
+/** Delays for retrying a new note's first save after a transient failure. */
+export const FIRST_SAVE_RETRY_MS: readonly number[] = [1_000, 3_000, 8_000, 20_000];
+const RETRYABLE_FIRST_SAVE_CODES = new Set(["UNKNOWN", "STORAGE_FAILED"]);
 
 export function useSaving(deps: SavingDeps) {
   const {
@@ -70,6 +73,9 @@ export function useSaving(deps: SavingDeps) {
     rather than retried for ever. Cleared by any save that lands.
   */
   const drawingMerges = useRef(new Map<string, number>());
+  const firstSaveTries = useRef(new WeakMap<object, number>());
+  const savingIn = useRef(workspaceId);
+  savingIn.current = workspaceId;
   /*
     ONE WRITE PER NOTE AT A TIME.
 
@@ -429,11 +435,25 @@ export function useSaving(deps: SavingDeps) {
         .catch((error: unknown) => {
           if (saveRuns.current.get(path) !== mine) return;
           settle();
+          const held = owed.current.get(path)?.text;
           owed.current.delete(path);
           trackEvent("note_save_result", { result: "failed" });
           let failure = toFileError(error);
           const unsent = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
           if (unsent !== undefined && failure.code === "FILE_NOT_FOUND") failure = toFileError(unsent.refusal());
+          if (unsent !== undefined && RETRYABLE_FIRST_SAVE_CODES.has(failure.code)) {
+            const tried = firstSaveTries.current.get(unsent) ?? 0;
+            const delay = FIRST_SAVE_RETRY_MS[tried];
+            if (delay !== undefined) {
+              firstSaveTries.current.set(unsent, tried + 1);
+              setTimeout(() => {
+                if (savingIn.current !== workspaceId || saveRuns.current.get(path) !== mine) return;
+                if (unsentCreates.current.get(path) !== unsent) return;
+                const shown = editorRef.current;
+                performSaveRef.current(path, shown.path === path ? shown.draft : held ?? text, null, session);
+              }, delay);
+            }
+          }
           /*
             A new note's create refused because its untitled name is taken: a
             note made on another device since this one listed the folder.

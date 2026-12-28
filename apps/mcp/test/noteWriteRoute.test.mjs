@@ -435,3 +435,28 @@ test("the app's save is held by the delegate seat's guard: another person's seat
   const edited = await save(w, { path: "areas/people/bob.md", text: card.replace("# Bob", "# Bob B."), expectedEtag: first.body.etag });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
 }));
+
+test("a temporary workspace failure exposes its retry response to browsers", { skip }, withBucket(async () => {
+  const w = await world();
+  const get = w.ns.get.bind(w.ns);
+  w.ns.get = (...args) => {
+    const stub = get(...args);
+    return { ...stub, fetch: async (request) => {
+      const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+      const answer = await stub.fetch(request);
+      if (!/^ws\.(rows|tree|manifest)/.test(op)) return answer;
+      return Response.json({ ...(await answer.json()), behind: true });
+    } };
+  };
+  const response = await worker.fetch(
+    new Request(`https://gateway.test/@alice${NOTE_WRITE_PATH}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${w.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ workspaceId: PWID, path: "areas/untitled.md", text: "# T\\n\\nwords\\n" }),
+    }),
+    w.env,
+    createWorkerCtx(),
+  );
+  assert.deepEqual([response.status, (await response.json()).error], [503, "workspace_busy"]);
+  assert.equal(response.headers.get("access-control-allow-origin"), "*");
+}));
