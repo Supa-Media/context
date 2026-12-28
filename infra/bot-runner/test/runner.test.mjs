@@ -291,9 +291,12 @@ test("a person's message is answered by the bot itself, and a helper gets only t
   assert.match(classic, /3\. Answer each ask from a person yourself, in its thread, before anything else/);
 });
 
-test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
+test("one holder: a bot keeps its projects, and stale assignees do not block owned steps", async () => {
   const { ONE_HOLDER } = await import("../src/prompts.js");
-  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner is a handoff/);
+  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner to take one gives it to you/);
+  assert.match(ONE_HOLDER, /never passes it to another bot/);
+  assert.match(ONE_HOLDER, /names a seat, not a bot\. Run write action seat_check/);
+  assert.doesNotMatch(ONE_HOLDER, /pass it in the same turn|goes to a verifier/);
   assert.match(ONE_HOLDER, /A stale assignee never blocks a check, review or closeout you were asked to do/);
   assert.match(ONE_HOLDER, /or a lifecycle step that names you as owner/);
   assert.match(ONE_HOLDER, /Do not grab unasked work held by someone else/);

@@ -17,12 +17,15 @@ its next hourly look.
   (paused, parked, on hold, deferred, an idea) is asked about by nobody. One that can't
   start yet is kept by its owner, whose `ask:` says what it waits on, with no date: Seyi, 2026-12-25, ruled out snoozing
   a backlog item. A `look_again:` already on a page still quiets it.
-- **A bot holds at most 1.5 projects per helper** (Seyi, 2026-12-25: "lets limit to 1.5x helper count"). Whoever assigns
-  is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it changing wakes
-  nobody. It is shown, not enforced: a save past the limit lands, because a full bot is better than no holder.
-- **Waiting on another bot is a handoff, not a block** (`projectHandoff.js` `refusedFor`). The holder's block is refused,
-  with the bot to pass it to, found by its name or the position it holds. The runner keeps the claim and shows those
-  words. A wait on a date, a check or somebody outside is still a block, because nobody here could go on.
+- **A bot holds at most 4 projects** (Seyi, 2026-12-27: "lets do 4 projects each", in place of 1.5 for each helper).
+  Whoever assigns is shown each bot's room, most first (`projectRoom.js`), beside the row and not in its version, so it
+  changing wakes nobody. It is shown, not enforced: a save past the limit lands, because a full bot is better than no holder.
+- **A project never waits on another bot, and never moves to one** (Seyi, 2026-12-27: "most bots should be able to
+  complete their work even if other bots are paused right? thats the goal"). This replaces the rule of 2026-12-25 that
+  such a wait was a handoff. The holder's block is refused (`projectHandoff.js` `refusedFor`), naming the bot by its name
+  or the position it holds, and the holder has a fresh subagent stand in for that seat ([seat checks](./seat-checks.md)).
+  The runner keeps the claim and shows those words. A wait on a date, a check, a pull request or somebody outside is
+  still a block, because nobody here could go on.
 - **A bot written as a person is still a bot** (`botByHandle`). On 2026-12-26 a block on another bot was refused, and a
   minute later the same bot recorded it on "@" and that bot's name. A handle no person card here has is read as the bot's.
 - **Waiting on a person with a mailbox gives them the project** (2026-12-26; Seyi: "if its a person, why isnt the person

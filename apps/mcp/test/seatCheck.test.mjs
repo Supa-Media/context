@@ -1,0 +1,259 @@
+// A project's step checked by a fresh subagent for the seat it names (`src/tools/notes/seatCheck.js`,
+// `src/projects/seatSteps.js`; docs/decisions/app-and-console/seat-checks.md).
+//
+// Sabotage: each of these, tried, fails the test named after it.
+//  1. `seatStepProblem` not called in `write.js` → "an ordinary save can't mark".
+//  2. The ticket's hash not compared in `openCheck` → "a ticket works once".
+//  3. `mailVerdict` skipped → "a pass is recorded and mailed".
+//  4. The `check (…)` line not looked for before mailing → "a verdict sent again".
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import mail from "../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
+import { PrivacyOverrides } from "../src/privacy/engine.js";
+import { readRun, seatStepProblem, writeRun } from "../src/projects/seatSteps.js";
+import { parseSheet } from "../src/sheets/csv.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { readSeatCheck, toolSeatCheck } from "../src/tools/notes/seatCheck.js";
+import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
+import { toolWriteNote } from "../src/tools/notes/write.js";
+import { translateV2Params } from "../src/tools/v2/translate.js";
+import { unblockNote } from "../src/workspaceStore/lifecycleAsks.js";
+import { withServedTree } from "./servedTree.mjs";
+
+const HEAD = "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text,state:text,by:text,at:text,link:text";
+const SHEET = [
+  HEAD,
+  "code,Build it,blocking,,Wren,built,,active,Wren,,https://github.com/example-org/example-repo/pull/12",
+  "code-check,Code approved,subagent approval,cto,Wren,looks fine to me,,waiting,,,",
+  "qa,Tested,subagent approval,nobody-here,Wren,works,,waiting,,,",
+  "",
+].join("\n");
+const TEMPLATE = [
+  "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text",
+  "code-check,Code approved,subagent approval,cto,project builder,no serious finding,Read the code guide",
+  "",
+].join("\n");
+const FOLDERS = ["projects", "organization"].map((prefix) => ({ prefix, visibility: "team" }));
+const RULES = FOLDERS.map(({ prefix, visibility }) => ({ prefix, vis: visibility }));
+const VERSION = "https://github.com/example-org/example-repo/pull/12 at 1a2b3c4d";
+const SHEET_PATH = "projects/gate/lifecycle.csv";
+const MAIL_PATH = "projects/gate/mail.md";
+
+function world() {
+  const objects = new Map();
+  const failing = new Map();
+  let etag = 0;
+  const base = {
+    actor: { workspaceId: "ws_one", workspaceSlug: "supa", name: "@wren", role: "editor" },
+    capabilities: { conditionalWrite: true, conditionalCreate: true, conditionalDelete: true },
+    async get(key) {
+      const object = objects.get(key);
+      return object ? { etag: object.etag, text: async () => object.text, arrayBuffer: async () => new TextEncoder().encode(object.text).buffer } : null;
+    },
+    async put(key, value, options = {}) {
+      const current = objects.get(key);
+      if ((failing.get(key) ?? 0) > 0) {
+        failing.set(key, failing.get(key) - 1);
+        return null;
+      }
+      if (options.onlyIf?.absent && current) return null;
+      if (options.onlyIf?.etagMatches !== undefined && current?.etag !== options.onlyIf.etagMatches) return null;
+      const next = { etag: `e${(etag += 1)}`, text: typeof value === "string" ? value : new TextDecoder().decode(value) };
+      objects.set(key, next);
+      return { etag: next.etag };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+    async list({ prefix = "" } = {}) {
+      return { objects: [...objects.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key, size: objects.get(key).text.length, uploaded: new Date(0), etag: objects.get(key).etag })), truncated: false };
+    },
+  };
+  const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "rows-v1", accessVersion: 1, folders: FOLDERS, notes: [] }, setAccess: async () => ({ ok: true, version: 2 }) });
+  const put = (key, text) => objects.set(key, { etag: `e${(etag += 1)}`, text });
+  put("projects/lifecycle.csv", TEMPLATE);
+  put(SHEET_PATH, SHEET);
+  put("projects/gate/about.md", "---\ntitle: Gate\nstatus: in progress\n---\n# Gate\n");
+  put("organization/positions/cto/about.md", "---\ntitle: CTO\n---\n# CTO\n");
+  const overrides = new PrivacyOverrides();
+  const access = [store, "team", RULES, overrides];
+  let clock = Date.parse("2026-12-28T15:00:00.000Z");
+  const now = () => new Date((clock += 60_000)).toISOString();
+  return {
+    objects,
+    failing,
+    access,
+    check: async (args) => {
+      const result = await toolSeatCheck(...access, { seat_check: { project: "gate", step: "code-check", ...args } }, {}, now);
+      return { text: result.content.map((part) => part.text).join("\n"), isError: result.isError === true };
+    },
+    row: (id = "code-check") => parseSheet(objects.get(SHEET_PATH).text).rows.find((each) => each.id === id),
+    lines: () => mail.parseMail(objects.get(MAIL_PATH)?.text ?? "").events.filter((event) => event.kind === "mail"),
+  };
+}
+
+const ticketIn = (said) => /"ticket":"([0-9a-f]+)"/.exec(said.text)[1];
+const started = async (w) => {
+  const said = await w.check({ op: "start", version: VERSION });
+  assert.equal(said.isError, false, said.text);
+  return ticketIn(said);
+};
+
+test("start names the seat, not a bot, and keeps only the ticket's hash", async () => {
+  const w = world();
+  const said = await w.check({ op: "start", version: VERSION });
+  assert.match(said.text, /You are the CTO subagent for one check/);
+  assert.match(said.text, /"context":"@supa"/);
+  const row = w.row();
+  assert.deepEqual([row.state, row.link, row.by], ["active", VERSION, "CTO subagent, started by @wren"]);
+  assert.match(row.check_run, /^ticket [0-9a-f]{64} · for wren · fails 0$/);
+  assert.ok(!w.objects.get(SHEET_PATH).text.includes(ticketIn(said)), "the ticket itself is not in the sheet");
+});
+
+test("the subagent is asked the template's question, with the project's own words beside it", async () => {
+  const w = world();
+  const said = await w.check({ op: "open", ticket: await started(w) });
+  assert.equal(said.isError, false, said.text);
+  assert.match(said.text, /It passes only when: no serious finding/);
+  assert.match(said.text, /This project also asks: looks fine to me/);
+  assert.match(said.text, /How: Read the code guide/);
+  assert.ok(said.text.includes(`Check only this version: ${VERSION}`));
+  assert.match(said.text, /organization\/positions\/cto\/about\.md/);
+});
+
+test("a pass is recorded and mailed from the seat to whoever ran it, and nobody owes an answer", async () => {
+  const w = world();
+  const said = await w.check({ op: "verdict", ticket: await started(w), result: "pass", reasons: "Read every file; no serious finding." });
+  assert.equal(said.isError, false, said.text);
+  const row = w.row();
+  assert.deepEqual([row.state, row.by, row.link, row.check_run], ["done", "CTO subagent, run by @wren", VERSION, "fails 0"]);
+  const [line, close] = w.lines();
+  assert.deepEqual([line.from, line.to, line.app, close.mailKind], ["cto-subagent", "wren", "Context", "close"]);
+  assert.match(line.text, /CTO subagent: PASS on https:\S+ at 1a2b3c4d\. Run by @wren\./);
+  assert.match(line.text, /no serious finding/);
+  const [thread] = mailThreads.threadsOf(mail.parseMail(w.objects.get(MAIL_PATH).text).events);
+  assert.deepEqual([thread.state, thread.waitingOn], ["closed", null]);
+});
+
+test("the verdict goes to the bot that started the check, whoever's login sends it", async () => {
+  const w = world();
+  const [store] = w.access;
+  store.actor = { ...store.actor, helper: { bot: "kite", botName: "Kite", name: "Fern", mail: "fern-via-kite-1a2b" } };
+  const ticket = await started(w);
+  store.actor = { ...store.actor, helper: undefined, name: "@nora" };
+  await w.check({ op: "verdict", ticket, result: "pass", reasons: "ok" });
+  assert.equal(w.lines()[0].to, "kite");
+  assert.equal(w.row().by, "CTO subagent, run by Kite");
+});
+
+test("a fail is recorded, mailed and counted, and the next check starts from it", async () => {
+  const w = world();
+  for (const count of [1, 2, 3]) {
+    const said = await w.check({ op: "verdict", ticket: await started(w), result: "fail", reasons: `Finding ${count}` });
+    assert.equal(said.isError, false, said.text);
+    assert.deepEqual([w.row().state, w.row().check_run], ["failed", `fails ${count}`]);
+  }
+  assert.equal(w.lines().filter((line) => line.mailKind !== "close").length, 3, "every run is in the mail");
+  assert.match((await w.check({ op: "start", version: VERSION })).text, /failed 3 times.*the seat of the project's lead/);
+});
+
+test("a ticket works once, and a newer one replaces it", async () => {
+  const w = world();
+  const first = await started(w);
+  const second = await started(w);
+  for (const ticket of [first, "0".repeat(32)]) {
+    for (const args of [{ op: "open", ticket }, { op: "verdict", ticket, result: "pass", reasons: "ok" }]) assert.match((await w.check(args)).text, /this check is over/);
+  }
+  assert.equal(w.row().state, "active");
+  assert.equal(w.lines().length, 0);
+  assert.equal((await w.check({ op: "verdict", ticket: second, result: "pass", reasons: "ok" })).isError, false);
+  assert.match((await w.check({ op: "verdict", ticket: second, result: "fail", reasons: "no" })).text, /this check is over/);
+  assert.equal(w.row().state, "done");
+});
+
+test("a verdict sent again after its row could not be saved is mailed once, and can't change its answer", async () => {
+  const w = world();
+  const ticket = await started(w);
+  w.failing.set(SHEET_PATH, 50);
+  assert.equal((await w.check({ op: "verdict", ticket, result: "fail", reasons: "Leaks" })).isError, true);
+  w.failing.set(SHEET_PATH, 0);
+  assert.match((await w.check({ op: "verdict", ticket, result: "pass", reasons: "Fine now" })).text, /already answered fail/);
+  assert.equal((await w.check({ op: "verdict", ticket, result: "fail", reasons: "Leaks" })).isError, false);
+  assert.equal(w.row().state, "failed");
+  assert.equal(w.lines().filter((line) => line.mailKind !== "close").length, 1);
+});
+
+test("a verdict that can't be mailed records nothing", async () => {
+  const w = world();
+  const ticket = await started(w);
+  w.failing.set(MAIL_PATH, 50);
+  assert.match((await w.check({ op: "verdict", ticket, result: "pass", reasons: "ok" })).text, /nothing was recorded/);
+  assert.equal(w.row().state, "active");
+});
+
+test("an ordinary save can't mark a seat's step passed, but can skip it with the reason", async () => {
+  const w = world();
+  const rows = async (set, match = { id: "code-check" }) => {
+    const result = await toolWriteSheetRows(...w.access, { path: SHEET_PATH, rows: { update: { match, set } } });
+    return result.content.map((part) => part.text).join("\n");
+  };
+  assert.match(await rows({ state: "done", by: "Wren", link: VERSION }), /approved by a seat.*seat_check/);
+  assert.match(await rows({ state: "done", type: "blocking", by: "Wren", link: VERSION }), /approved by a seat/, "nor by changing its type in the same save");
+  const whole = await toolWriteNote(...w.access, { path: SHEET_PATH, content: w.objects.get(SHEET_PATH).text.replace("looks fine to me,,waiting,,,", `looks fine to me,,done,Wren,,${VERSION}`), expected_etag: w.objects.get(SHEET_PATH).etag });
+  assert.match(whole.content[0].text, /approved by a seat/);
+  assert.equal(w.row().state, "waiting");
+  assert.match(await rows({ state: "done", link: VERSION }, { id: "code" }), /updated 1/, "a step no seat approves is as it was");
+  assert.match(await rows({ state: "skipped", link: "Asked for directly" }), /updated 1/);
+});
+
+test("a passed step keeps the version it passed for", () => {
+  const sheet = (link, owner = "Wren") => `${HEAD}\ncode-check,Code approved,subagent approval,cto,${owner},ok,,done,CTO subagent,,${link}\n`;
+  assert.match(seatStepProblem(SHEET_PATH, sheet("projects/a.md"), sheet("projects/b.md")), /code-check is approved by a seat/);
+  assert.equal(seatStepProblem(SHEET_PATH, sheet("projects/a.md"), sheet("projects/a.md", "Kite")), null, "another cell still saves");
+  assert.equal(seatStepProblem("projects/gate/budget.csv", null, sheet("projects/a.md")), null);
+});
+
+test("a check that can't be made says why", async () => {
+  const w = world();
+  assert.match((await w.check({ op: "start", version: VERSION, step: "code" })).text, /not a seat's step/);
+  assert.match((await w.check({ op: "start", version: VERSION, step: "qa" })).text, /names seat "nobody-here"/);
+  assert.match((await w.check({ op: "start", version: VERSION, step: "ship" })).text, /no step ship.*code, code-check, qa/);
+  assert.match((await w.check({ op: "start", version: VERSION, project: "elsewhere" })).text, /not found/);
+  assert.match((await w.check({ op: "start", version: "trust me" })).text, /can't be active without a link/);
+  for (const [args, why] of [
+    [{ op: "judge", project: "gate", step: "x" }, /needs op/],
+    [{ op: "start", project: "gate", step: "x" }, /needs version/],
+    [{ op: "start", project: "gate", step: "x", version: VERSION.split(" ")[0] }, /without its commit/],
+    [{ op: "start", project: "../gate", step: "x", version: "a.md" }, /project is its folder/],
+    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "maybe", reasons: "r" }, /"pass" or "fail"/],
+    [{ op: "verdict", project: "gate", step: "x", ticket: "t", result: "pass" }, /needs reasons/],
+  ]) assert.match(readSeatCheck(args).error, why);
+});
+
+test("someone who can't open the project can't check it", async () => {
+  const w = world();
+  const [store, , , overrides] = w.access;
+  const result = await toolSeatCheck(store, "team", [{ prefix: "projects", vis: "private" }], overrides, { seat_check: { op: "start", project: "gate", step: "code-check", version: VERSION } });
+  assert.match(result.content[0].text, /^not found/);
+});
+
+test("the run cell reads back as written, and write's action carries it to write_note", () => {
+  const ticket = "a".repeat(64);
+  assert.deepEqual(readRun(writeRun({ ticket, to: "wren", fails: 2 })), { ticket, to: "wren", fails: 2 });
+  assert.deepEqual(readRun(""), { ticket: null, to: null, fails: 0 });
+  const args = { op: "start", project: "projects/gate", step: "code-check", version: VERSION };
+  const { params, error } = translateV2Params({ name: "write", arguments: { action: "seat_check", args } });
+  assert.equal(error, undefined);
+  assert.deepEqual([params.name, params.arguments.path, params.arguments.seat_check], ["write_note", SHEET_PATH, args]);
+});
+
+test("the owner of a seat's step is told to run its check, never to set it done", () => {
+  const step = { step: "code-check", stepName: "Code approved", owner: "Wren", doneWhen: "no serious finding", prompt: "Run write action seat_check." };
+  for (const state of ["active", "failed"]) {
+    const { action } = unblockNote({ ...step, state }, ["owner"]);
+    assert.match(action, /seat_check, op start, step code-check/);
+    assert.doesNotMatch(action, /to done|record the result/);
+  }
+});

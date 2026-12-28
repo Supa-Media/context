@@ -5,6 +5,8 @@
  * families in the order the list has always had; moved verbatim.
  */
 
+import { SEAT_CHECK } from "./seatCheck.js";
+
 export function noteWriteToolDefinitions() {
   return [
     {
@@ -356,6 +358,7 @@ export function noteWriteToolDefinitions() {
             required: ["slug", "title", "priority", "builder"],
             additionalProperties: false,
           },
+          seat_check: SEAT_CHECK,
           comment: {
             type: "object",
             description:

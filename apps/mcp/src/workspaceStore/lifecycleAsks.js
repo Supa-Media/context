@@ -53,6 +53,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
+import { runsSeatCheck, seatStepNote } from "../projects/seatSteps.js";
 import { propsOf } from "./commentReach.js";
 import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
@@ -174,15 +175,15 @@ export function shortWords(words, max = NOTE_WORDS) {
 }
 
 /**
- * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner
- * doing the step, or for an approver their approval; the one unblocking action comes from the step's `prompt` (what
- * to do) and its `done when` (what moving it takes), with the sheet edit that clears it.
+ * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner doing
+ * the step, or for an approver their approval; the action comes from its `prompt`, with the sheet edit that clears it.
  */
 export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, roles = [], via = []) {
   const ownerName = plainName(owner) || "its owner";
   const blocked = state === "blocked";
   const approver = !roles.includes("owner") && roles.includes("approve");
   const who = via.length > 0 ? via.join(" and ") : null;
+  if (roles.includes("owner") && runsSeatCheck(prompt)) return seatStepNote({ step, stepName: quotedStep(stepName), ownerName, state, doneWhen: shortWords(doneWhen) });
   if (state === "failed" && roles.includes("owner")) {
     return {
       waitsOn: `${ownerName} to fix ${quotedStep(stepName)}`,
