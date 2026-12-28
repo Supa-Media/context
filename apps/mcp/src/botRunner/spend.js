@@ -99,3 +99,33 @@ export async function countBoxUse(env, workspaceId, { owner, bot, key, use }) {
   if (typeof key !== "string" || key === "" || use === null || typeof use !== "object") throw new Error("not a use");
   await askHere(env, workspaceId, "add", { owner, bot, microUsd: 0, key, use });
 }
+
+/** One provider dispatch. The workspace keeps its identity even if the run ends before settlement. */
+export function flashSpendHere(env, workspaceId, { owner, bot, cardId, ownerId, version, grantHash }, { runId, nonce }) {
+  const send = async (act, amounts = {}) => {
+    const result = await askHere(env, workspaceId, "flash", { owner, bot, cardId, ownerId, version, grantHash, runId, nonce, act, ...amounts });
+    if (result.bot !== cardId) throw new Error("Wrong Flash charge");
+    return result;
+  };
+  return {
+    async begin() {
+      const result = await send("begin");
+      if (result.conflict) {
+        console.log(JSON.stringify({ event: "flash_dispatch_blocked", workspaceId, runId: result.conflict, status: result.status }));
+        throw Object.assign(new Error("Flash dispatch already recorded"), { code: "charge_unconfirmed" });
+      }
+      return result.accepted === true;
+    },
+    async settle(usd, tokens) {
+      if (!Number.isFinite(usd) || usd <= 0) throw new Error("No confirmed charge");
+      const result = await send("settle", { microUsd: Math.ceil(usd * 1e6), tokens });
+      if (result.status !== "settled") throw new Error("Unconfirmed Flash charge");
+      return result;
+    },
+    async ambiguous() {
+      console.log(JSON.stringify({ event: "flash_reconciliation_needed", workspaceId, runId }));
+      return await send("ambiguous");
+    },
+    cancel: () => send("cancel"),
+  };
+}

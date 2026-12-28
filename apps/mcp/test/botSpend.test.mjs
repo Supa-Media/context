@@ -12,6 +12,7 @@ import "./gatewayConnected.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { savepoints } from "./durableSqlite.mjs";
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
@@ -364,7 +365,7 @@ test("the control plane's door can't count or read a bot's spend", async () => {
     return (await handleWorkspaceStoreDoor(request, { ...w.env, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: WS, owners: [] }) } })).status;
   };
   assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
-  for (const op of ["ws.botspend.add", "ws.botspend.check", "ws.machine.projectDays"]) assert.equal(await through(op), 403, op);
+  for (const op of ["ws.botspend.add", "ws.botspend.check", "ws.botspend.flash", "ws.machine.projectDays"]) assert.equal(await through(op), 403, op);
 });
 
 test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {
@@ -479,4 +480,122 @@ test("Messages bounds lines and events, and cancels a stream after failed persis
   const stream = countedBody(src, async () => { throw new Error("unconfirmed"); }, { requireStop: true });
   await assert.rejects(stream.getReader().read(), /unconfirmed/);
   assert.ok(cancelled);
+});
+
+import { flashSpendHere } from "../src/botRunner/spend.js";
+import { CARD, loginWorld } from "./loginOutWorld.mjs";
+import { commentPings } from "../src/workspaceStore/commentPings.js";
+import { spendingToday } from "../src/workspaceStore/botsTotal.js";
+
+const split = { fresh: 12, output: 3, cacheRead: 0, cacheWrite: 0 };
+async function flashWorld() {
+  const w = await spendWorld({ limit: "5" });
+  w.store.transact = savepoints(w.sql);
+  const m = await loginWorld({ approved: false });
+  m.notes[CARD] = m.notes[CARD].replace("billing: subscription", "billing: deepseek-key\nmodel: deepseek-flash");
+  const read = m.gate.readNote;
+  m.gate.readNote = async (...args) => {
+    const result = await read(...args);
+    if (args[2] === CARD) result.opened.noteId = LEDGER;
+    return result;
+  };
+  m.gate.listVault = async () => [{ id: "example", meta: { createdBy: "user_nora", runner: { bot: "ledger", billing: "deepseek-key" } } }];
+  await m.approve();
+  const assigned = await m.start();
+  assert.ok(assigned);
+  assert.equal(assigned.logins.cardId, undefined);
+  const { runId } = assigned;
+  w.store.machines = m.machines;
+  w.store.commentPings = commentPings(w.sql);
+  w.store.commentPings.learn("@nora", "user_nora");
+  w.cards[0].props.billing = "deepseek-key";
+  await w.store.objects.put(`notes/${LEDGER}.md`, m.notes[CARD]);
+  const { run } = await m.callWorkspaceOf(await m.request(assigned));
+  assert.equal(run.cardId, LEDGER);
+  const op = (letter, override = {}) => flashSpendHere(w.env, WS, { ...run, ...override }, { runId, nonce: letter.repeat(22) });
+  return { ...w, op, m };
+}
+
+test("Flash holds the original card across lost acknowledgement, name reuse and withdrawal", async () => {
+  const w = await flashWorld();
+  const first = w.op("a");
+  const second = w.op("b");
+  const [admitted] = await Promise.all([first.begin(), assert.rejects(second.begin(), { code: "charge_unconfirmed" })]);
+  assert.equal(admitted, true);
+  await assert.rejects(first.begin(), { code: "charge_unconfirmed" });
+  const get = w.env.WORKSPACE_STORE.get;
+  w.env.WORKSPACE_STORE.get = () => ({ fetch: async (request) => {
+    await get().fetch(request);
+    throw new Error("acknowledgement lost");
+  } });
+  await assert.rejects(first.settle(0.125, split));
+  assert.equal(w.usd(), 0.125);
+  w.env.WORKSPACE_STORE.get = get;
+  w.cards[0].props.mail_name = "renamed";
+  w.cards[1].props = { mail_name: "ledger", belongs_to: "@nora" };
+  w.m.machines.logins.withdraw("user_nora", "ledger");
+  const result = await first.settle(0.125, split);
+  assert.equal(result.microUsd, 125000);
+  assert.deepEqual(await first.settle(0.125, split), result);
+  assert.equal(w.usd(), 0.125);
+  assert.equal(w.usd(MONEY), 0);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 0.125);
+  assert.equal(projectDays(w.sql).find((use) => use.project === "bot:" + LEDGER).answers, 1);
+  await assert.rejects(second.begin());
+});
+
+test("Flash rejects changed bindings, honors both caps, and holds unresolved charges for review", async () => {
+  const w = await flashWorld();
+  for (const wrong of [{ cardId: MONEY }, { ownerId: "other" }, { version: "0".repeat(64) }, { grantHash: "1".repeat(64) }]) await assert.rejects(w.op("a", wrong).begin());
+  w.store.areaRoutines.bots.dailyTotal = () => "0";
+  assert.equal(await w.op("b").begin(), false);
+  w.store.areaRoutines.bots.dailyTotal = () => "6";
+  assert.equal(await w.op("c").begin(), true);
+  await w.op("c").cancel();
+  const pending = w.op("d");
+  assert.equal(await pending.begin(), true);
+  await pending.ambiguous();
+  await assert.rejects(w.op("e").begin(), { code: "charge_unconfirmed" });
+  assert.equal(w.sql.exec("SELECT status FROM ws_flash_charges WHERE bot = ? AND nonce = ?", LEDGER, "d".repeat(22)).toArray()[0].status, "ambiguous");
+  await pending.settle(5, split);
+  assert.equal(await w.op("f").begin(), false);
+});
+
+test("a charge survives a failed project write without double posting", async () => {
+  const w = await flashWorld();
+  const op = w.op("x");
+  assert.equal(await op.begin(), true);
+  const exec = w.sql.exec;
+  w.sql.exec = (query, ...args) => {
+    if (query.startsWith("INSERT INTO ws_project_use")) throw new Error("storage full");
+    return exec(query, ...args);
+  };
+  await assert.rejects(op.settle(1, split));
+  w.sql.exec = exec;
+  assert.equal(w.usd(), 0);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 0);
+  await op.settle(1, split);
+  assert.equal(w.usd(), 1);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 1);
+});
+
+test("changing a paid card stops new dispatches before any limit is read", async () => {
+  const w = await flashWorld();
+  w.cards[0].props.mail_name = "other";
+  w.cards[1].props = { mail_name: "ledger", belongs_to: "@nora", billing: "deepseek-key" };
+  await assert.rejects(w.op("a").begin());
+  delete w.cards[0].props.mail_name;
+  w.cards[1].props = {};
+  await w.store.objects.put(`notes/${LEDGER}.md`, "Changed card");
+  await assert.rejects(w.op("b").begin());
+});
+
+test("a list cannot choose a subscription when the server card requests paid billing", async () => {
+  const m = await loginWorld({ approved: false });
+  const before = m.notes[CARD];
+  for (const value of ["billing: [subscription, openrouter-key]", "billing: [deepseek-key]", "billing: subscription\nmodel: [claude, deepseek-flash]", "model: deepseek-flash"]) {
+    m.notes[CARD] = before.replace("billing: subscription", value);
+    const [result] = await m.app({ op: "logins-status" });
+    assert.equal(result.error, "refused");
+  }
 });

@@ -39,7 +39,7 @@ function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
 }
 
 /** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, plus incomplete on interrupted Messages streams. The caller owns the write deadline. */
-function countedBody(body, done, { requireStop = false } = {}) {
+function countedBody(body, done, { requireStop = false, wholeJSON = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
@@ -83,6 +83,11 @@ function countedBody(body, done, { requireStop = false } = {}) {
   }
   const read = (text) => {
     if (requireStop) return messages(text);
+    if (wholeJSON) {
+      if (line.length + text.length > MAX_LINE) throw new Error("Oversize JSON answer");
+      line += text;
+      return;
+    }
     const lines = (line + text).split("\n");
     line = lines.pop();
     if (line.length > MAX_LINE) line = "";
@@ -98,7 +103,10 @@ function countedBody(body, done, { requireStop = false } = {}) {
         throw error;
       }
       if (part.done) {
-        try { read(requireStop ? decoder.decode() : decoder.decode() + "\n"); }
+        try {
+          read(requireStop || wholeJSON ? decoder.decode() : decoder.decode() + "\n");
+          if (wholeJSON) take(seen, line);
+        }
         catch (error) { await tell(); throw error; }
         await tell(true);
         return controller.close();
