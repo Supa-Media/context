@@ -1,5 +1,5 @@
 import type { QueuePass } from "../queuePasses";
-import { localPathOf, retargetCreate } from "../outbox";
+import { localPathOf } from "../outbox";
 import { newOpId, reconcile } from "./reconcile";
 import type { DrainInputs } from "./drain";
 
@@ -8,7 +8,6 @@ export type ApplyInputs = Pick<
   DrainInputs,
   | "commit"
   | "outboxRef"
-  | "onMoved"
   | "onWrittenRef"
   | "onOpDoneRef"
   | "setLastDrain"
@@ -25,7 +24,6 @@ export function applyPass(
   {
     commit,
     outboxRef,
-    onMoved,
     onWrittenRef,
     onOpDoneRef,
     setLastDrain,
@@ -44,12 +42,9 @@ export function applyPass(
   */
   // Keep aliases before completed moves leave the queue. The editor may
   // already show the destination while this write used the source name.
-  const live = report.moved.reduce((outbox, { from, to }) => retargetCreate(outbox, from, to), outboxRef.current);
   const shownPaths = new Map(report.sent.map((sent) => [
-    sent.path, localPathOf(live, sent.path),
+    sent.path, localPathOf(outboxRef.current, sent.path),
   ]));
-  // Before the commit, so nothing draws the old name with no note behind it.
-  for (const { from, to } of report.moved) onMoved(from, to);
   commit(
     reconcile(outboxRef.current, next, report, { id: newOpId, now: Date.now() }),
     true,
@@ -58,8 +53,7 @@ export function applyPass(
   // queued while this request was in flight before it marks a create
   // settled or upgrades it to a canonical collaboration generation.
   for (const sent of report.sent) {
-    const created = sent.sentBaseEtag === null;
-    onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path), created, text: sent.text });
+    onWrittenRef.current?.({ path: sent.path, etag: sent.etag, shownAt: shownPaths.get(sent.path) });
   }
   // Writes land before moves. Deliver their acknowledgements in that
   // order so a move can advance the version the write just established.
@@ -82,8 +76,7 @@ export function rememberLanded(
   { from, report }: QueuePass,
 ): void {
   for (const sent of report.sent) {
-    const sourcePath = report.moved.find((one) => one.to === sent.path)?.from ?? sent.path;
-    const entry = from.writes.find((write) => write.path === sourcePath);
+    const entry = from.writes.find((write) => write.path === sent.path);
     if (entry === undefined) continue;
     if (sent.sentBaseEtag === null) {
       /*
