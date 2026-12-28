@@ -449,18 +449,20 @@ keeps a second bot as well (Seyi, the same day). This ends "one bot writes, one
 bot reviews" (2026-12-25). Brief approvals, the design score, QA, holds and code
 owners stay as they were.
 
-- **The rules are in one place,** the code guide the CTO owns:
-  `resources/engineering/code-guide.md` in @supa. It also says how to run the
-  review. It is not copied here, so the two can't drift.
-- **The reviewers are fresh.** Subagents that did not write the change get
-  the guide, the commit, the description and the brief, and nothing about what
-  the builder thinks. The builder fixes what they find and starts new ones,
-  three rounds at most unless the CTO allows more. A builder rereading its own diff doesn't count.
-- **Only a serious finding stops a merge** (Seyi, 2026-12-27): one that could
-  leak or lose data, break something people use, or skip a needed review. The
-  reviewers say which are, and smaller ones go in a follow-up. Holding this
-  check for every small one cost it three extra rounds, and the fix for one of
-  them brought new faults.
+Seyi, Dec 28, 2026. Use the current review procedure in
+`resources/engineering/code-guide.md` in @supa. Apply it to open work too.
+Classify the whole change. Small, isolated, tested changes get one fresh
+reviewer for one pass. Normal changes get two sequential passes, first
+correctness, then integration and regression coverage. Sensitive changes
+(money, access, security, privacy, data loss or review controls) get three
+fresh reviewers in parallel, one round. Sensitivity overrides size.
+Count the lifecycle code reviewer as part of this work.
+Report only concrete defects introduced by the change, with a trigger,
+affected path and evidence. Only demonstrated serious findings block
+review. Recheck fixes and affected paths only. Reclassify new scope.
+Keep independent access approval, holds, design, QA and required checks.
+Record the tier, evidence and actual rounds on the reviewed commit.
+
 - **`Self-review: pass at <commit>, <n> rounds`** goes in the description.
   `scripts/pr-self-review.mjs`, in Fast repository guards, fails without it, or
   when the head is not that commit put on the main it is built on. So an update
