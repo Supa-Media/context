@@ -10,8 +10,8 @@
  *  - **Only a person's own AI app counts.** The token must be the connection's own (`resolveLiveGrant`): a helper's or
  *    a computer run's pass is refused though it acts for the same grant, and so is every client of Context's own: Tex,
  *    a bot's run, that run's helpers, the app.
- *  - **Only flags in the code's list**, and only their mode. Never who is on a list, never a group, and never a flag
- *    marked `guarded` there: one that changes who can reach something is a person's to set, in the console.
+ *  - **Only the mode of a registered flag.** The same consent covers sensitive flags. Tester lists and groups stay
+ *    in the console.
  *  - **Tex's flag path** (`tex_dev flags`): more people getting a flag needs a read, everyone needs a staff member to
  *    have had it two hours, `override` says who skipped that and why, and fewer people is free.
  *  - **Every change is in the staff trail** with the person, the connection and the reason, and the console undoes it.
@@ -132,7 +132,6 @@ export type FlagAnswer =
   | { status: "ok"; allowed: boolean; flags: Awaited<ReturnType<typeof flagView>>[] }
   | { status: "set" | "unchanged"; flag: Awaited<ReturnType<typeof flagView>>; was?: FlagSetting }
   | { status: "not_allowed" }
-  | { status: "guarded" }
   | { status: "refused"; message: string };
 
 /**
@@ -158,7 +157,6 @@ export async function flagsFromConnectionHandler(
   if (set === undefined) return { status: "ok", allowed, flags: await Promise.all(flagIds().map((id) => flagView(ctx, id))) };
   if (!allowed) return { status: "not_allowed" };
   if (!isFlagId(set.flagId)) return { status: "refused", message: "There is no such flag." };
-  if (FLAGS[set.flagId]?.guarded === true) return { status: "guarded" };
   const to = SETTINGS.find((setting) => setting === set.to);
   if (to === undefined) return { status: "refused", message: "A flag is set to off, testers, everyone or default." };
 

@@ -41,7 +41,7 @@ test("each refusal is an error in words, and a bad call never reaches the contro
   const notAllowed = await said({ status: "not_allowed" });
   assert.ok(notAllowed.includes(FLAGS_ALLOW_AT));
   assert.match(notAllowed, /Only the person can allow it/);
-  assert.match(await said({ status: "guarded" }), /only a person sets it, at https:/);
+  assert.match(await said({ status: "guarded" }), /Not set: .*console.*https:/);
   assert.match(await said({ status: "refused", message: "Staff first." }), /Not set: Staff first\./);
   const before = asked.length;
   assert.match(await said({ status: "set" }, { flag: "bots.on-tex", to: "everyone" }), /why is needed/);
@@ -60,6 +60,17 @@ test("a change says what it was and is, and a read says who each flag is on for"
   const one = textOf(await toolFeatureFlags(read, { flag: "bots.on-tex" }));
   assert.ok(!one.includes("mail.in-notes"));
   assert.equal((await toolFeatureFlags(read, { flag: "no.such" })).isError, true);
+});
+
+test("sensitive flags are labeled on read and after an approved change", async () => {
+  const flag = { ...FLAG, guarded: true };
+  const read = await toolFeatureFlags({ featureFlags: async () => ({ status: "ok", allowed: true, flags: [flag] }) }, {});
+  const done = await toolFeatureFlags({ featureFlags: async () => ({ status: "set", was: "off", flag: { ...flag, set: "people" } }) }, ASK);
+  for (const result of [read, done]) {
+    assert.notEqual(result.isError, true);
+    assert.match(textOf(result), /bots\.on-tex .*sensitive/);
+    assert.doesNotMatch(textOf(result), /only a person/);
+  }
 });
 
 test("the client forwards this connection's own token, and only a known answer passes", async () => {
