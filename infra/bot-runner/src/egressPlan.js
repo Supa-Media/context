@@ -17,6 +17,7 @@
  */
 
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import { isCounted, WORK_HEADER } from "./answerCount.js";
 import { OPENROUTER_HOST, openRouterChoice, openRouterRequest } from "./openRouter.js";
 
 const { NETWORKS, hostMatches, hostOf } = botEnvironment;
@@ -46,13 +47,14 @@ export function secretsOf(run) {
 
 /**
  * `{enableInternet, intercepts: [{kind: "inject" | "allow", protocol: "https" | "http", host, props}], dropped}`.
- * Secret props carry the value; they live only in the intercepts, in memory, never in storage.
+ * Secret props carry the value; they live only in the intercepts, in memory, never in storage. `count` says whose run the
+ * model's answers are counted on (`answerCount.js` `countOf`).
  */
-export function egressPlan(run) {
+export function egressPlan(run, count = null) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const network = NETWORKS.includes(environment?.network) ? environment.network : environment === null ? "full" : "allowlist";
   const secrets = secretsOf(run);
-  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret } }));
+  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret, ...(count !== null && isCounted(secret) ? { count } : {}) } }));
   if (network === "allowlist") {
     const listed = (Array.isArray(environment.hosts) ? environment.hosts : []).map(hostOf).filter((host) => host !== null);
     if (Array.isArray(environment.repos) && environment.repos.length > 0) listed.push("github.com");
@@ -96,6 +98,9 @@ export async function injectFetch(request, props, fetcher = fetch) {
   // Authorization secret injected for other calls. Keep this opt-out host-specific and strip its marker upstream.
   const publicGatewayProbe = ["context.lc", "mcp.context.lc"].includes(props.host) && headers.get("x-context-health-check") === "1";
   headers.delete("x-context-health-check");
+  headers.delete(WORK_HEADER);
+  // A counted answer is read as it passes, so it is asked for unpacked.
+  if (props.count) headers.set("accept-encoding", "identity");
   if (props.codexAccount) {
     if (!["NO_CONSTRAINT", "us", "us_cr"].includes(props.route)) return refuse();
     if (request.method === "GET" && url.pathname === "/backend-api/wham/accounts/check") {

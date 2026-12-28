@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { codexTokens, usedSince } from "./codexUsage.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
+import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
@@ -411,7 +411,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
             ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
             : "");
-          const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before);
+          const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before);
           const earlier = [];
           let result = await go(input + rules, record.env, record.before), given = [];
           // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).

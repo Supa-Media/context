@@ -17,6 +17,7 @@
  * The address comes in a header named so that Cloudflare's own request logs leave it out.
  */
 
+import { countedBody, tokenSplit } from "../../../../packages/shared/src/answerUsage.cjs";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { actorFor } from "../context/identity.js";
@@ -34,7 +35,6 @@ import { claudeHeaders, withClaudeSignIn } from "./claudeSignIn.js";
 import { accountsAnswer, CHATGPT_HOST, codexWayOut, withCodexSignIn } from "./codexSignIn.js";
 import { GITHUB_HOSTS, githubLogin, githubRequest } from "./githubOut.js";
 import { holds, spellingsOf, withoutLogins } from "./loginScan.js";
-import { countedBody, tokenSplit } from "./planUsage.js";
 
 const { environmentRef } = botEnvironment;
 const { modelOf } = botRunner;
