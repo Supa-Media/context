@@ -517,7 +517,8 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   const read = (file) => readFileSync(new URL("../" + file, import.meta.url), "utf8");
   assert.match(read("src/runner.js"), /helperWorktreesOn\(this\.env\.HELPER_WORKTREES\)/);
   assert.match(read("src/texHelpers.js"), /helperWorktreesOn\(worker\.HELPER_WORKTREES\)/);
-  assert.match(read("src/helperPool.mjs"), /placeClaudeSession\(record\.sessionId, space\.cwd \?\? process\.cwd\(\), process\.env\)/);
+  assert.match(read("src/helperPool.mjs"), /if \(space\.cwd && !placeClaudeSession\(record\.sessionId, space\.cwd, process\.env\)\)/);
+  assert.doesNotMatch(read("src/helperPool.mjs"), /placeClaudeSession\([^)]*process\.cwd\(\)/);
   assert.equal(outcomeOf({ status: "failed", reason: "worktree" }).retry, true);
 });
 
