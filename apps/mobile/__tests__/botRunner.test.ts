@@ -33,6 +33,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import { BotsPage } from "../features/console/files/folderPage/areas/BotsPage";
 import { runEdit, runOfCard, spendOf, type RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, runStatusOf, setupTimeout } from "../features/console/files/folderPage/areas/useBotRunIO";
+import { forgetOpenRouterModels } from "../features/console/files/folderPage/areas/OpenRouterPicker";
 import type { PropertyChanges } from "../features/console/files/folderPage/useFolderPage";
 import { CARD, fakeIO, notesWith, page, panel, render, status } from "./botRunner/fixtures";
 import { runSettings } from "@context/shared/src/botRunner.cjs";
@@ -206,7 +207,7 @@ describe("the panel", () => {
 
   test("paused at its limit, it says so; someone else's bot reads its spend without Raise or Setup rows", async () => {
     const { container } = await panel({ run: fakeIO(status("paused", 10)) });
-    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused");
+    expect(strip(one("bot-run-paused", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     expect(strip(one("bot-panel-health", container).textContent)).toBe("Paused at today’s limit, owner mailed");
     const theirs = await panel({ run: fakeIO(status("idle", 1)), me: "@tess" });
     expect(all("bot-spend", theirs.container)).toHaveLength(1);
@@ -462,11 +463,14 @@ describe("the Bots page list", () => {
     expect(one("areas-bot-Steve Jobs", container).getAttribute("aria-label")).toContain("Needs you, Mail waiting 40 min");
   });
 
-  test("a healthy bot, or someone else's, has no such line and asks the runner nothing", async () => {
+  test("a healthy bot has no such line; someone else's says whom it needs (Dev, 2026-12-27: everyone sees everything)", async () => {
     expect(all("areas-bot-needs-Steve Jobs", await page(fakeIO(status("idle", 0))))).toHaveLength(0);
-    const io = fakeIO(status("idle", 0, { ok: false, why: "failing", words: "x" }));
-    expect(all("areas-bot-needs-Steve Jobs", await page(io, { me: "@tess" }))).toHaveLength(0);
-    expect(io.calls).toEqual([]);
+    const theirs = await page(fakeIO(status("idle", 0, { ok: false, why: "failing", words: "Its last 3 runs failed." })), { me: "@tess" });
+    expect(strip(one("areas-bot-needs-Steve Jobs", theirs).textContent)).toBe("Needs @nora: Last 3 runs failed");
+    const answer = status("idle", 0);
+    if (!answer.on) throw new Error("on");
+    const unread = await page(fakeIO({ ...answer, run: { ...answer.run, state: "off", unread: true } }), { me: "@tess" });
+    expect(all("areas-bot-health-Steve Jobs", unread)).toHaveLength(0);
   });
 });
 
@@ -579,4 +583,49 @@ test("Google callback waits for discovery and identifies submission failures wit
     expect(result.error).toContain(hint);
     expect(result.error).not.toContain("secret-fixture");
   }
+});
+
+test("an OpenRouter card searches the models in its Model row, says whose host may keep notes, and saves the pick", async () => {
+  const models = [
+    { id: "z-ai/glm-5.4", name: "GLM 5.4", maker: "Z.ai", private: true, inPerM: 1.4, outPerM: 4.4 },
+    { id: "moonshotai/kimi-k3.2-flash", name: "Kimi K3.2 Flash", maker: "MoonshotAI", private: false, inPerM: 0.4, outPerM: 1.9 },
+  ];
+  forgetOpenRouterModels();
+  let answer: typeof models | null = null;
+  const { container, writes } = await panel({ props: { ...CARD, billing: "openrouter-key", model: "z-ai/glm-5.4" }, run: { ...fakeIO(status("idle", 0)), openRouterModels: async () => answer } });
+  await press(one("bot-run-row-model", container));
+  expect(one("bot-run-model-failed", container).textContent).toContain("Models didn’t load.");
+  answer = models;
+  await press(one("bot-run-model-again", container));
+  expect(one("bot-run-value-model", container).textContent).toBe("GLM 5.4");
+  expect(one("bot-run-model-note", container).textContent).toContain("keeping nothing");
+  await type(one("bot-run-model-search", container), "kimmy");
+  await press(one("bot-run-model-none-clear", container));
+  expect(document.activeElement).toBe(one("bot-run-model-search", container));
+  await type(one("bot-run-model-search", container), "kimi");
+  expect(all("bot-run-model-z-ai/glm-5.4", container)).toHaveLength(0);
+  const kimi = one("bot-run-model-moonshotai/kimi-k3.2-flash", container);
+  expect(kimi.textContent).toContain("Host may keep notes");
+  await press(kimi);
+  expect(one("bot-run-model-note", container).textContent).toContain("may be outside the US");
+  await press(one("bot-run-model-save", container));
+  expect(document.activeElement).toBe(one("bot-run-row-model", container));
+  expect(JSON.stringify(writes)).toContain("moonshotai/kimi-k3.2-flash");
+  // Another bot's row draws the last list at once, and keeps it when it can't be read again.
+  answer = null;
+  const again = await panel({ props: { ...CARD, billing: "openrouter-key", model: "z-ai/glm-5.4" }, run: { ...fakeIO(status("idle", 0)), openRouterModels: async () => answer } });
+  expect(one("bot-run-value-model", again.container).textContent).toBe("GLM 5.4");
+});
+
+test("any card can choose OpenRouter as its billing", async () => {
+  const { container } = await panel({ run: fakeIO(status("idle", 0)) });
+  await press(one("bot-run-row-billing", container));
+  expect(one("bot-run-billing-openrouter-key", container).textContent).toContain("OpenRouter API key");
+});
+
+test("an OpenRouter card keeps its model through another edit", () => {
+  const card = runSettings({ runs_on: "cloudflare", harness: "claude-code", billing: "openrouter-key", model: "z-ai/glm-5.4", daily_limit: "10" });
+  expect(card.model).toBe("z-ai/glm-5.4");
+  expect(runEdit(card, { dailyLimit: 20 })).toEqual({ changes: [["daily_limit", "20"]] });
+  expect(runEdit(card, { billing: "deepseek-key" })).toEqual({ changes: [["model", "deepseek-flash"], ["billing", "deepseek-key"]] });
 });

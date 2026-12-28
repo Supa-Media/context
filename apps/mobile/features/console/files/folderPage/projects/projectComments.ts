@@ -4,16 +4,11 @@
  * reopen is appended to its thread. Pure: no React, so the rules are checked in node
  * (`__tests__/projectComments.test.ts`).
  *
- * "Waiting on" is the handles a thread's newest tagged comment names, less any of them who has written since: a bot
- * replies signed with its shown name ("Lint Bot"), and it answers the tag `@lint-bot`, so an author and a tag are
- * compared by the same slug (`mailJoinName`).
+ * Who owes what in a thread, and who may resolve it, is read as the margin reads it (`comments/askState.ts`).
  */
 
-import { addThread, applyChanges, parseComments } from "@context/shared/src/comments.cjs";
-import { commentTags } from "@context/shared/src/commentTags.cjs";
-import { mailJoinName } from "@context/shared/src/mailJoinName.cjs";
+import { addThread, applyChanges, parseComments, type CommentThread } from "@context/shared/src/comments.cjs";
 import { withThreadEvent } from "../../../mailPage/commentThread";
-import { delegateLabel } from "../../comments/mentions";
 
 export interface ProjectComment {
   readonly at: string;
@@ -26,8 +21,8 @@ export interface ProjectThread {
   /** The comments only, in the order written. */
   readonly messages: readonly ProjectComment[];
   readonly status: "open" | "resolved";
-  /** The handles (as tags read them, `mailJoinName`) the newest tagged comment names and nobody has answered since. */
-  readonly waitingOn: readonly string[];
+  /** The thread as the note holds it, for what it waits on. */
+  readonly source: CommentThread;
 }
 
 export interface ProjectThreads {
@@ -41,21 +36,6 @@ const time = (at: string): number => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
-/** The names an author answers to, as a tag would spell them: the handle, or the name a bot signs with. */
-function keysOf(author: string): string[] {
-  return [...new Set([mailJoinName(author), mailJoinName(delegateLabel(author).name)])];
-}
-
-function waitingOn(messages: readonly ProjectComment[]): string[] {
-  for (let at = messages.length - 1; at >= 0; at -= 1) {
-    const tags = commentTags(messages[at]!.text);
-    if (tags.length === 0) continue;
-    const later = messages.slice(at + 1);
-    return tags.filter((tag) => !later.some((message) => keysOf(message.author).includes(tag)));
-  }
-  return [];
-}
-
 /** The note's threads, open ones newest first and resolved ones apart. A thread with no comment is left out. */
 export function projectThreads(text: string): ProjectThreads {
   const threads = parseComments(text).threads.flatMap((thread) => {
@@ -64,7 +44,7 @@ export function projectThreads(text: string): ProjectThreads {
       .map((event) => ({ at: event.at, author: event.author, text: event.text }));
     if (messages.length === 0) return [];
     const newest = Math.max(0, ...thread.events.map((event) => time(event.at)));
-    return [{ newest, thread: { id: thread.id, messages, status: thread.status, waitingOn: waitingOn(messages) } }];
+    return [{ newest, thread: { id: thread.id, messages, status: thread.status, source: thread } }];
   });
   const newestFirst = (a: { newest: number }, b: { newest: number }) => b.newest - a.newest;
   return {
@@ -145,9 +125,4 @@ export function mentionAt(text: string): { start: number; query: string } | null
 /** The box's text with the `@word` from `start` replaced by the picked handle and a space. */
 export function insertMention(text: string, start: number, handle: string): string {
   return `${text.slice(0, start)}@${handle} `;
-}
-
-/** The name a waiting tag reads as on the panel: the person's or bot's name from the list, else the tag itself. */
-export function waitingNames(tags: readonly string[], people: readonly { handle: string; name: string }[]): string[] {
-  return tags.map((tag) => people.find((each) => mailJoinName(each.handle) === tag)?.name ?? tag);
 }

@@ -13,12 +13,15 @@ import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
 import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
+import { endsOfAsk, endsOfThread, type Ends } from "../data/ends";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
 import { AskLine } from "./AskRow";
 import { Loading } from "../../../design/components/Loading";
 import { DidNotLoad, Head, listInset } from "./Bits";
 import { WhenBox } from "./LaterMenu";
+import { PICKED_KEYS } from "./AskFoot";
+import { keepFocus } from "./keepFocus";
 import { useMailLook } from "./look";
 import { MailRow } from "./MailRow";
 import { TopicHead } from "./TopicHead";
@@ -74,7 +77,7 @@ export function TopicRows({
   onExpect?: (thread: string) => void;
   onClosed: () => void;
   /** Marks these done. */
-  onDone: (threads: readonly string[]) => void;
+  onDone: (threads: readonly string[], how: Ends) => void;
   /** The topic the keyboard goes to, or `TABS`; null when it goes nowhere. */
   wanted: string | null;
   onArrived: () => void;
@@ -94,9 +97,18 @@ export function TopicRows({
   const two = shownSides(parties).length > 1;
   // One line a row needs a pointer's width; a phone, or a list beside a thread, keeps the two-line row.
   const lines = !look.compact && !narrow;
+  const endsOf = (thread: string) => {
+    const row = threads?.find((each) => each.thread === thread);
+    return row === undefined ? null : endsOfThread(row);
+  };
+  /** Each ended as the reader may. What they owe an answer in, or somebody else is waiting in, stays, and is said. */
   const done = (which: readonly string[]) => {
-    setProblem(null);
-    onDone(which);
+    const open = which.filter((each) => [null, "cant"].includes(endsOf(each)));
+    setProblem(open.length === 0 ? null : `${open.length === 1 ? "One stays" : `${open.length} stay`} open. An ask needs its answer first.`);
+    for (const how of ["accept", "take_back", "done"] as const) {
+      const these = which.filter((each) => endsOf(each) === how);
+      if (these.length > 0) onDone(these, how);
+    }
   };
   useEffect(() => {
     if (wanted === null) return;
@@ -123,7 +135,11 @@ export function TopicRows({
       <WhenBox lead={false} back={which.length === 1 ? (turns.get(which[0]!)?.back_at ?? null) : null} clock={clock} onPick={(until) => put(which, until)} onNotNow={() => setWhen(null)} />
     </View>
   );
-  const unread = async (which: readonly string[]) => setProblem(await onUnread(which));
+  const unread = async (which: readonly string[]) => {
+    // The key goes as the topic turns unread, and its row stays.
+    keepFocus(...which.map((each) => `agent-mail-topic-${each}`));
+    setProblem(await onUnread(which));
+  };
   const line = (row: ThreadRow) => {
     const turn = turns.get(row.thread);
     const back = row.state === "closed" ? null : (turn?.back_at ?? null);
@@ -141,7 +157,7 @@ export function TopicRows({
         thread={row.thread}
         subject={row.topic}
         // The arrow says it waits on the reader, so the line is free to say what was asked.
-        words={mine && row.excerpt !== "" ? questionOf(row.excerpt) : words}
+        words={mine && row.answer === undefined && row.excerpt !== "" ? questionOf(row.excerpt) : words}
         time={time}
         on={open === row.thread}
         fresh={fresh}
@@ -155,6 +171,7 @@ export function TopicRows({
         onIntent={() => onExpect?.(row.thread)}
         onPick={() => picks.pick(row.thread)}
         onDone={() => done([row.thread])}
+        ends={endsOfThread(row) === "cant" ? null : (endsOfThread(row) as Exclude<Ends, "cant"> | null)}
         onUnread={() => void unread([row.thread])}
         later={turn === undefined ? null : laterOf([row.thread], false)}
       />
@@ -186,7 +203,7 @@ export function TopicRows({
         room={lines}
         onAll={() => picks.all(pickable)}
         onClear={picks.clear}
-        onDone={() => done([...picks.picked])}
+        onDone={[...picks.picked].every((each) => [null, "cant"].includes(endsOf(each))) ? undefined : () => done([...picks.picked])}
         onUnread={threads.some((each) => picks.picked.has(each.thread) && !each.unread) ? () => void unread([...picks.picked]) : undefined}
         later={picks.picked.size > 0 && [...picks.picked].every((each) => turns.has(each)) ? laterOf([...picks.picked], true) : undefined}
         problem={problem}
@@ -275,8 +292,8 @@ export function AskRows({
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={at < FIRST_ROWS ? narrow : later} known={known} acts={acts} onAsk={press} onExpect={expect} />;
   };
   const all = (...parts: Section[]) => {
-    const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => each.settles !== false && !acts.picked.has(each.ask)));
-    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => parts.forEach(acts.pickAll)} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
+    const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => endsOfAsk(each, me) !== null && !acts.picked.has(each.ask)));
+    return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => (parts.forEach(acts.pickAll), keepFocus(...PICKED_KEYS))} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>

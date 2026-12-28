@@ -100,3 +100,61 @@ alone, and the runner. Only Linux can be a server.
 Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`, `src/boxes/filter.rs` or
 `src/forwarder/tests/boxes.rs`. The last one starts real boxes and tries every wall from inside; it runs on Linux in the
 full checks.
+
+How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
+running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
+have to send it.
+
+## One full plan never stops the server
+
+2026-12-26, 4:51 PM ET: one person's Claude plan reached 95%, the runner paused Claude until its reset three days later,
+and the server refused every bot, those on ChatGPT too. "Pause near my plan's limit" is for somebody's own computer, where
+the computer's login is that person's. A server has none: each run brings its environment's. So Context tells a server's
+runner not to pause and keeps no pause it names (`workspaceStore/machineRoom.js` `pausesWhole`); a login Claude refuses
+rests alone, and another saved for the same environment is tried (`http/claudeSignIn.js`). Reversing it fails
+`apps/mcp/test/machineSockets.test.mjs`.
+
+## Whether it is up is looked at every five minutes
+
+*Seyi, 2026-12-27:* "this can be done tonight, also it doesn't have to notify me, just update the metric and alert
+torvalds maybe, things only come to me if it's something only I can handle".
+
+Until now a bot worked out a day's uptime from the logs the next morning, and a stop nobody asked about was missed.
+
+- **The workspace object looks, by plain code** (`workspaceStore/serverWatch.js`), so no bot is woken to find nothing and
+  the watch does not stop with the server. Only a server kept for every bot is watched, never somebody's laptop.
+- **Up** means its runner spoke within three minutes and says it is ready. Being connected says nothing: a server that lost
+  its power keeps its socket for a while, and each release of Context cuts every connection for some seconds. A login that Claude or ChatGPT refuses is not seen here.
+- **Time nobody looked is not counted**, up or down. The day is New York's.
+- **A stop is told once, and once more when it is over**, each after two looks in a row that agree.
+- **Who is told is a note, not code.** A routine in `routines/when-server-down/` or `when-server-back/` waits for that
+  instead of a time (`packages/shared/src/areaRoutines.cjs`), and goes to whoever holds the seat. An event outside this
+  list is still a folder that "isn't a schedule".
+- **The metric's sheet** is filled every hour by a data source whose about.md says `source: server`
+  (`data/sync/runServer.js`). It writes `minutes` and `up`. `turns` and `answered` in the same rows are kept by whoever
+  runs the bots, and it never changes them. Any owner or editor may start it, in the app or with `data_sync`.
+
+It cannot see Context itself being down. Reversing any of this fails `apps/mcp/test/serverWatch.test.mjs`.
+
+## Cloudflare answers while the server is away
+
+*Seyi, 2026-12-27:* "backup wise I was thinking cloudflare", "i also don't want to run up a bill on cloudflare when not
+needed".
+
+A bot held to the server (`only_my_computers: on`) used to wait until the server was back. With `computer_backup: cloudflare`
+on its card, the bot runner's box answers for it meanwhile (`apps/mcp/src/botRunner/cloudBackup.js`).
+
+- **The same tool on the same plan.** The box starts the card's own coding tool with the environment's sign-in. Tex's own
+  models, which are paid by use, are never tried, because `only_my_computers` stays on. Turning that off is not this: it
+  sends the bot to Tex's models, and at a brief gap too.
+- **Away is five minutes of silence** from every computer the card allows. A runner speaks every minute and a reconnection
+  takes seconds, so neither opens a box. A server that is there but full, or signed out of a tool, is not away: its work
+  waits for it as before.
+- **Checked where the message is handed over and again as the box starts**, so a server that came back in between leaves
+  the box off, and one message is never answered twice. A run already going in the box finishes, and mail for that bot
+  waits until it has.
+- **Nothing stays on.** The box closes as its run ends, whatever `warm_minutes` says, and nothing is kept ready.
+- **It is the card's word, one bot at a time.** Any other value is no backup. The app has no switch for it yet.
+
+Not covered: a turn the server was in the middle of. Tex reports it lost, and it is given again only if it had changed
+nothing yet. Reversing any of this fails `apps/mcp/test/cloudBackup.test.mjs`.

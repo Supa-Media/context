@@ -258,6 +258,28 @@ test("a coordinator's turn and a light helper run on the card's small model, and
   assert.equal(await ranOn({ ...split, model_medium: SONNET, helper_models: "medium or more" }, { weight: "light" }), SONNET);
 });
 
+test("what answers a person runs on the model the card names for people, and nothing else does", async () => {
+  const [SONNET, HAIKU] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
+  const ranOn = async (lines, body, tool = {}) => {
+    const s = await setup({ facts: { ...NODE_FACTS, runSettings: true }, notes: { "bots/nora/ledger/about.md": onComputer({ harness: "claude-code", model: HAIKU, model_small: HAIKU, coordinator: "on", ...lines }) } });
+    const said = await s.ask("assign", body.kind === "turn" ? turnOf(body) : s.helper({ ...body, ...tool }), bot("ledger"));
+    assert.equal(said.ok, true, JSON.stringify(said));
+    return s.sent().at(-1).settings?.claudeModel;
+  };
+  const named = { model_people: SONNET };
+  for (const body of [{ kind: "turn" }, { weight: "light" }, {}]) {
+    assert.equal(await ranOn(named, { ...body, person: true }), SONNET, JSON.stringify(body));
+    assert.equal(await ranOn(named, body), HAIKU, JSON.stringify(body));
+    // Only the word `true` says so, and a body can't name the model itself.
+    assert.equal(await ranOn(named, { ...body, person: SONNET }), HAIKU);
+    assert.equal(await ranOn({}, { ...body, person: true, model_people: SONNET }), HAIKU);
+  }
+  // One this tool can't run, one too dear for any start, and a bot that coordinates nothing: as before.
+  for (const lines of [{ model_people: "gpt-6-luna" }, { model_people: "claude-fable-5-2" }, { ...named, coordinator: "off" }]) assert.equal(await ranOn(lines, { kind: "turn", person: true }), HAIKU, JSON.stringify(lines));
+  // The helpers' own setting does not move it.
+  assert.equal(await ranOn({ ...named, helper_models: "small" }, { person: true }), SONNET);
+});
+
 test("only a helper, and nothing in the body says whose", async () => {
   const s = await setup();
   // A helper's body called a turn is no turn (below): it lacks what a turn brings.

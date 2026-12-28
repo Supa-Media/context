@@ -81,7 +81,7 @@ export interface FolderPageHost {
   readonly comments?: ProjectCommentsHost;
   /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   readonly lifecycle?: ProjectLifecycleHost;
-  /** The workspace's org chart, for the Projects List's Lead menu (`projects/useLeadChart.ts`); absent, there is none. */
+  /** The workspace's org chart, for the Projects page's Leads and Areas (`projects/useLeadChart.ts`); absent, there is none. */
   readonly leadChart?: LeadChartRead;
 }
 

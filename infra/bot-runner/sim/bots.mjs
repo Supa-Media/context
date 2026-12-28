@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { luckOf } from "./clock.mjs";
+import { REQUEST_SECONDS, addUsage, noUsage } from "./tokens.mjs";
 
 /** Tokens one turn reports, and how they are weighed as one number: a cached token costs a tenth of a fresh one. */
 export const TURN = {
@@ -32,26 +33,37 @@ const isList = (answer) => Array.isArray(answer);
 const noteOf = (answer) => (isList(answer) ? answer.map((row) => row.note).filter((note) => typeof note === "string") : [String(answer?.note ?? answer)]).join(" ");
 
 /** The model's turns for one process: each takes time, counts tokens and can meet a slow or limited provider. */
-function session(world, host, kind, say, modelName, backup = false) {
+function session(world, host, kind, say, modelName, { backup = false, key = null, talks = kind, given = 1 } = {}) {
+  const engine = host.bot.engine ?? "claude-code";
+  const talk = world.meter.open({ engine, kind: talks, model: engine === "codex" ? "codex" : modelName, key });
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  /** What it used on nothing by itself, and the pieces of mail that share it at the end. */
+  const shared = noUsage(), about = [];
   let turns = 0;
   return {
     get turns() { return turns; },
+    /** Names what this conversation is about, for what it uses on no one piece of mail. */
+    concerns(threads) { about.push(...threads); },
     // The model every user gets is not on the bot's own plan, so that plan's limit does not stop it.
     limited: () => !backup && host.limitedUntil > world.clock.now,
     async turn(low, high, attempt = null) {
       let seconds = world.random.between(low, high);
+      const requests = talk.shape.requests * (kind === "helper" ? seconds / REQUEST_SECONDS : 1 + (talk.shape.more ?? 0) * (Math.max(1, given) - 1));
       // "Slow down": the program is turned away once or more and tries again, so every turn takes far longer.
       if (world.slowUntil > world.clock.now) seconds += world.random.between(20, 90);
       await world.clock.sleep(seconds * 1000);
       turns += 1;
       const spent = TURN[kind];
       for (const key of Object.keys(usage)) usage[key] += spent[key];
+      const used = world.meter.ask(talk, requests, world.clock.now);
+      if (attempt) world.ledger.place(talk.kind, used, [attempt.thread]);
+      else addUsage(shared, used);
       world.spend(kind, { tokens: weigh(spent), model: modelName, usage: spent, attempt, host });
       say({ type: "assistant", message: { id: `m${turns}`, usage: spent, content: [{ type: "tool_use", id: `t${turns}`, name: kind === "wake" ? "mcp__context__fetch" : "work", input: {} }] } });
       say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${turns}`, content: "done" }] } });
     },
     end(result, extra = {}) {
+      world.ledger.place(talk.kind, shared, about);
       say({ type: "result", subtype: "success", is_error: false, num_turns: turns, result, usage, ...extra });
     },
   };
@@ -199,11 +211,12 @@ export function stagehands(world) {
     const { host } = box;
     world.helperStarted(host);
     const began = clock.now;
-    const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL);
+    const own = /^--(?:resume|session-id) (\S+)$/.exec(child.scope.env.HELPER_SESSION ?? "")?.[1];
+    const model = session(world, host, "helper", (event) => child.say(event), child.scope.env.MODEL, { key: own ? `${host.name} ${own}` : null });
     const group = Number(/for group (\d+):/.exec(input)?.[1] ?? 0);
     // A thread that goes on with words alone is given no rows.
     const tasks = group === 0 ? [] : JSON.parse(input.slice(input.indexOf("\n[", input.indexOf(`for group ${group}:`)) + 1).split("\n")[0]);
-    const knows = world.conversationOf(host, /^--(?:resume|session-id) (\S+)$/.exec(child.scope.env.HELPER_SESSION ?? "")?.[1] ?? `${host.runs} ${group}`);
+    const knows = world.conversationOf(host, own ?? `${host.runs} ${group}`);
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
       return 1;
@@ -246,7 +259,9 @@ export function stagehands(world) {
           });
           thread.left = 0;
         } else {
-          await model.turn(HELPER_TURN_SECONDS * 0.7, HELPER_TURN_SECONDS * 1.3, attempt);
+          // A counted piece takes just its own time, so its requests are the ones that were counted.
+          const part = thread.requests === null ? 1 : Math.min(1, thread.left);
+          await model.turn(HELPER_TURN_SECONDS * part * (thread.requests === null ? 0.7 : 1), HELPER_TURN_SECONDS * part * (thread.requests === null ? 1.3 : 1), attempt);
           thread.left -= HELPER_TURN_SECONDS / 60;
         }
       }
@@ -299,7 +314,9 @@ export function stagehands(world) {
    * orchestrators are scored on the same decisions. `text` is all it was told; `onCut` takes what to do if it is stopped.
    */
   async function turn({ host, say, modelName, backup = false, onCut, text, people, waiting, ended, quiet, free, adds = false, callTool }) {
-    const model = session(world, host, "wake", say, modelName, backup);
+    // On an orchestrator every turn is a conversation of its own. The box's coordinator goes on in one, until a deploy
+    // takes its home. A person's message takes a step of its own below, so it is not counted among what was `given`.
+    const model = session(world, host, "wake", say, modelName, { backup, given: 1 + ended.length + waiting.length, ...(host.system ? { talks: "turn" } : { key: `${host.name} coordinator ${host.image}` }) });
     say({ type: "system", subtype: "init", session_id: crypto.randomUUID() });
     if (model.limited()) {
       model.end(LIMITED, { is_error: true });
@@ -333,6 +350,10 @@ export function stagehands(world) {
     for (const thread of quiet) await tool("stop_thread", { thread });
     const listed = ended.length ? await tool("check_work", {}) : null; // refused once a stopped run's folder is gone
     const reports = listed?.ok ? JSON.parse(listed.text).threads : [];
+    // A row that has gone from the list is known by the key it had on it.
+    const rowOf = (host.rows ??= new Map()), plain = (key) => key.split(":")[0];
+    for (const row of waiting) rowOf.set(plain(row.key), jobOf(row));
+    model.concerns([...waiting.map(jobOf), ...ended.flatMap(({ id }) => (reports.find((each) => each.id === id)?.keys ?? []).map((key) => rowOf.get(plain(key))))]);
     for (const { id, state } of ended) {
       const { keys = [] } = reports.find((each) => each.id === id) ?? {};
       if (state !== "failed") await tool("finish_thread", { thread: id, evidence: "checked the thread's report" });

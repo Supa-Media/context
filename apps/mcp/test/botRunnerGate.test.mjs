@@ -314,11 +314,14 @@ test("each billing's harness reads a placeholder under its credential's name, an
   assert.deepEqual(sub, { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "Authorization", value: `Bearer ${token}` } });
   const key = harnessInjection({ billing: "anthropic-key", token }, "m");
   assert.deepEqual(key, { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: "api.anthropic.com", header: "x-api-key", value: token } });
-  const deepseek = harnessInjection({ billing: "deepseek-key", token }, "deepseek-flash");
+  const deepseek = harnessInjection({ billing: "deepseek-key", token: `sk-${token}` }, "deepseek-flash");
   assert.equal(deepseek.env.ANTHROPIC_BASE_URL, "https://api.deepseek.com/anthropic");
   assert.equal(deepseek.env.ANTHROPIC_AUTH_TOKEN, INJECTED_PLACEHOLDER);
-  assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer ${token}` });
-  for (const each of [sub, key, deepseek]) assert.equal(JSON.stringify(each.env).includes(token), false);
+  assert.deepEqual(deepseek.secret, { host: "api.deepseek.com", header: "Authorization", value: `Bearer sk-${token}` });
+  const routed = harnessInjection({ billing: "deepseek-key", token: `sk-or-v1-${token}` }, "deepseek-flash");
+  assert.equal(routed.env.ANTHROPIC_BASE_URL, "https://openrouter.ai/api");
+  assert.deepEqual(routed.secret, { host: "openrouter.ai", header: "Authorization", value: `Bearer sk-or-v1-${token}`, openRouter: true });
+  for (const each of [sub, key, deepseek, routed]) assert.equal(JSON.stringify(each.env).includes(token), false);
   assert.equal(credentialShaped("short"), false);
   assert.equal(credentialShaped("has a space in it but long enough"), false);
   assert.equal(credentialShaped("sk-ant-oat01-" + "c".repeat(30)), true);
@@ -507,4 +510,51 @@ test("a workspace still unreachable after three binds starts nothing and ends th
     assert.equal(calls.bound.length, tries);
     assert.equal(calls.ended, 1);
   }
+});
+
+const OFFER = { id: "z-ai/glm-5.4", private: true, hosts: ["acme/fp8"], context: 131072, price: { inPerM: 1, outPerM: 4, cachePerM: 0.1, cacheWritePerM: 1 } };
+const ROUTED = { path: "bots/nora/ledger/about.md", props: { ...CLOUD, billing: "openrouter-key", model: "Z-ai/GLM-5.4" }, name: "Ledger", owner: "@nora", mine: true };
+
+test("a card paid with an OpenRouter key runs its own model, with who may serve it and its price, on one runner that holds it to them", async (t) => {
+  const token = "sk-or-v1-" + "d".repeat(40);
+  const ask = async (body, openOffer, key = { billing: "openrouter-key", token }) => {
+    const { calls, deps } = harness({ card: ROUTED, key });
+    return { calls, answer: await (await serveRunnerGate(start(body), env, { ...deps, openOffer })).json() };
+  };
+  const asked = [];
+  const { answer: { run } } = await ask({ openRouter: true }, async (id) => { asked.push(id); return OFFER; });
+  assert.deepEqual(asked, ["z-ai/glm-5.4"]);
+  assert.equal(run.model, "z-ai/glm-5.4");
+  assert.deepEqual(run.price, OFFER.price);
+  assert.deepEqual(run.modelClasses, { small: run.model, medium: run.model, large: run.model });
+  assert.deepEqual(run.secrets[0], { host: "openrouter.ai", header: "Authorization", value: `Bearer ${token}`, openRouter: { model: OFFER.id, hosts: OFFER.hosts, private: true } });
+  assert.equal(run.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, "131072");
+  assert.equal(JSON.stringify(run.env).includes(token), false);
+  // Nothing starts on a runner that can't hold the key to one model, a model nobody offers, a list that didn't load, or another key.
+  for (const [body, openOffer, skip, key] of [
+    [{}, async () => OFFER, "old runner"], [{ openRouter: true }, async () => null, "no model"],
+    [{ openRouter: true }, async () => { throw new Error("down"); }, "models unread"],
+    [{ openRouter: true }, async () => OFFER, "no key", { billing: "deepseek-key", token }],
+  ]) {
+    const { calls, answer } = await ask(body, openOffer, key);
+    assert.deepEqual([answer.skip, answer.run, calls.ended], [skip, undefined, 1]);
+  }
+  // Renewing a going run's keys asks OpenRouter nothing, so its trouble never ends a run's other keys.
+  const renewed = (await ask({ openRouter: true, step: "claude-code/own" }, async () => { throw new Error("asked"); })).answer.run;
+  assert.deepEqual([renewed.price, renewed.secrets[0].openRouter.hosts], [null, []]);
+  // A name OpenRouter can't have is refused as itself: never swapped for the default, passed on or logged.
+  const { deps } = harness({ card: { ...ROUTED, props: { ...ROUTED.props, model: "z-ai/glm-5.4:tee" } }, key: { billing: "openrouter-key", token } });
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const typed = { ...deps, openOffer: async () => { throw new Error("asked"); } };
+  const refused = await (await serveRunnerGate(start({ openRouter: true }), env, typed)).json();
+  assert.deepEqual([refused.skip, refused.run], ["no model", undefined]);
+  // Typed over mid-run, it doesn't end the run's other keys.
+  assert.ok((await (await serveRunnerGate(start({ openRouter: true, step: "claude-code/own" }), env, typed)).json()).run);
+  assert.ok(lines.some((line) => line.includes('"event":"start"')));
+  assert.equal(lines.join().includes(":tee"), false);
+  // The log says whether a run's hosts are private.
+  await ask({ openRouter: true }, async () => ({ ...OFFER, private: false }));
+  assert.equal(JSON.parse(lines.findLast((line) => line.includes('"event":"start"'))).privateHosts, false);
+  assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });

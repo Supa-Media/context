@@ -36,8 +36,7 @@ export function ShowOnChart() {
   return (
     <>
       <SideHead>Show on the chart</SideHead>
-      {/* A phone's chart is a list with everybody in it already. */}
-      {BOXES.filter((box) => !(compact && box.key === "unheld")).map(({ key, says, within }) => {
+      {BOXES.map(({ key, says, within }) => {
         const off = within !== undefined ? !show[within] : key === "unheld" && (!show.areas || show.projects);
         const on = off ? key === "unheld" : show[key];
         const why = !off ? null : within === "projects" ? "Turn on Projects first" : within === "areas" ? "Turn on Areas first" : show.projects ? "Everybody is shown while Projects is on" : "Everybody is shown while Areas is off";

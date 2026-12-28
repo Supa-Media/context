@@ -1,4 +1,10 @@
+test/moveLog.test.mjs
+test/moveLinksOrders1.test.mjs
+test/moveLinksOrders2.test.mjs
+test/moveLinksOrders3.test.mjs
+test/moveLinksOrders4.test.mjs
 test/blockLog.test.mjs
+test/browserGeneration.test.mjs
 test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
@@ -188,6 +194,7 @@ test/searchSharedWords.test.mjs
 test/searchSettings.test.mjs
 test/searchCodeLike.test.mjs
 test/tokens.test.mjs
+test/presence/mixedElection.test.mjs
 test/presence/movedNotice.test.mjs
 test/presence/roomNote.test.mjs
 test/searchKeyed/census.test.mjs
@@ -398,7 +405,6 @@ test/machineNoAnswer.test.mjs
 test/machineNodeRuns.test.mjs
 test/machineBotHelpers.test.mjs
 test/machineTexActions.test.mjs
-test/machineGroupAsk.test.mjs
 test/machineNoLending.test.mjs
 test/machineForJobs.test.mjs
 test/machineForTurn.test.mjs
@@ -697,11 +703,13 @@ test/bindingRefresh.test.mjs
 test/mailRedeliver.test.mjs
 test/mailArrived.test.mjs
 test/botRunnerGate.test.mjs
+test/openRouterCatalog.test.mjs
 test/botRunnerAlert.test.mjs
 test/botRunnerNotices.test.mjs
 test/botGithub.test.mjs
 test/botRunMcp.test.mjs
 test/mailOwnerWake.test.mjs
+test/botTeamRead.test.mjs
 test/botTranscript.test.mjs
 test/botEnvironment.test.mjs
 test/botEnvironmentAntigravity.test.mjs
@@ -753,6 +761,7 @@ test/projectTriage.test.mjs
 test/shareWork.test.mjs
 test/projectLadder.test.mjs
 test/projectLimits.test.mjs
+test/projectFinished.test.mjs
 test/positionCards.test.mjs
 test/authorityParity.test.mjs
 test/decisionDelegation.test.mjs
@@ -801,6 +810,7 @@ test/restartRetry.test.mjs
 test/openRestart.workerd.test.mjs
 test/seatOnboarding.test.mjs
 test/openProject.test.mjs
+test/seatCheck.test.mjs
 test/botSignInBound.test.mjs
 test/assigneeInbox.test.mjs
 test/assigneeRoutes.test.mjs
@@ -822,6 +832,8 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/fourMessages.test.mjs
+test/humanLine.test.mjs
 test/mailHand.test.mjs
 test/closeAsks.test.mjs
 test/mailRowsClosed.test.mjs
@@ -861,6 +873,7 @@ test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
+test/texSigns.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
 test/savesTogether.workerd.test.mjs
@@ -875,6 +888,7 @@ test/botMoveWork.test.mjs
 test/botRunOnTex.test.mjs
 test/hasTable.test.mjs
 test/texAwayComputer.test.mjs
+test/cloudBackup.test.mjs
 test/texBotBox.test.mjs
 test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
@@ -898,3 +912,9 @@ test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
 test/checkInChatgpt.test.mjs
 test/serverForAllTurns.test.mjs
+test/workspaceEnvironments.test.mjs
+test/askedOnce.test.mjs
+test/namesOnce.test.mjs
+test/projectUse.test.mjs
+test/serverWatch.test.mjs
+test/commentAsks.test.mjs

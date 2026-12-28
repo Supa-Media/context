@@ -2,9 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { pointerType, radii, space } from "../../design/tokens";
+import { CutText } from "../../design/components/CutText";
 import { useThemedStyles, type Colors } from "../../design/theme";
 
 /**
@@ -49,9 +49,9 @@ export function MeetingRow({
       <Text variant="rowSub" style={[styles.when, whenTone === "now" && styles.whenNow]} numberOfLines={1}>
         {when}
       </Text>
-      <Text variant="rowTitle" style={styles.title} numberOfLines={1}>
+      <CutText variant="rowTitle" style={styles.title}>
         {title}
-      </Text>
+      </CutText>
       {pinned || hovered ? end : null}
     </>
   );
@@ -79,6 +79,37 @@ export function MeetingRow({
 }
 
 /**
+ * One past meeting: its name, and when and how long under it, over a hairline
+ * (the approved mock, Dev, 2026-12-27, in place of the one-line row above,
+ * which still draws today's). The folder stays in the accessible name.
+ */
+export function PastRow({ title, line, onPress, accessibilityLabel, testID }: { title: string; line: string; onPress: (() => void) | null; accessibilityLabel: string; testID: string }) {
+  const styles = useThemedStyles(makeStyles);
+  const body = (
+    <>
+      <CutText variant="rowTitle" style={styles.pastTitle}>
+        {title}
+      </CutText>
+      <Text variant="rowSub" style={styles.pastLine} numberOfLines={1}>
+        {line}
+      </Text>
+    </>
+  );
+  if (onPress === null) {
+    return (
+      <View style={styles.past} testID={testID}>
+        {body}
+      </View>
+    );
+  }
+  return (
+    <Pressable onPress={onPress} role="link" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [styles.past, pressed && styles.pressed]} testID={testID}>
+      {body}
+    </Pressable>
+  );
+}
+
+/**
  * The row's Join: the shared outline Button, the same for every meeting. It was
  * a pill, filled in the pale purple for the meeting next up; the guide allows
  * one solid button per view and never that fill (the owner's mock, Dec 9 2026).
@@ -97,22 +128,6 @@ export function JoinPill({
   testID?: string;
 }) {
   return <Button kind="quiet" size="sm" label={label} onPress={onPress} accessibilityLabel={accessibilityLabel} testID={testID} />;
-}
-
-/** The open-note mark at the end of a past row, shown on hover. */
-export function OpenNoteButton({ onPress, accessibilityLabel, testID }: { onPress: () => void; accessibilityLabel: string; testID?: string }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <Pressable
-      onPress={onPress}
-      role="button"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.square, pressed && styles.pressed]}
-      testID={testID}
-    >
-      <Icon name="openTab" size={14} />
-    </Pressable>
-  );
 }
 
 /** A section's small heading, with room for one quiet control on its right. */
@@ -144,13 +159,9 @@ const makeStyles = (colors: Colors) =>
     // In ink, heavier: blue is only for where you are, never for status (the guide).
     whenNow: { color: colors.text, fontWeight: "600" },
     title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "400" },
-    square: {
-      width: 24,
-      height: 24,
-      borderRadius: radii.md,
-      alignItems: "center",
-      justifyContent: "center",
-    },
+    past: { marginHorizontal: space.x2, paddingVertical: space.x2, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+    pastTitle: { color: colors.text, fontWeight: "400" },
+    pastLine: { color: colors.muted, fontVariant: ["tabular-nums"] },
     pressed: { opacity: 0.7 },
     head: {
       flexDirection: "row",

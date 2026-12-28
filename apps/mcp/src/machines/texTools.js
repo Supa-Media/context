@@ -2,15 +2,14 @@
  * TEX REACHES A PERSON'S COMPUTERS OVER MCP (docs/decisions/texting-assistant/tex-service.md).
  *
  * Tex is becoming a client of Context like any other, so what it did with its computers by importing this folder
- * is three tools of the gateway's, never listed (`texContract/computerTool.cjs`):
+ * is two tools of the gateway's, never listed (`texContract/computerTool.cjs`):
  *
  *  - `tex_computers`: the model's tool (`texActions.js` `computerTools`), with the person's own words and the
  *    judge's answer laid by Tex under `_tex`. The judge is Tex's model: when a change needs it, the first call
  *    changes nothing and answers `{ judge }`, the question to put to it, and Tex asks again with its answer;
  *  - `tex_machines`: `list`, the computers this session may name (`forJobs.js` `machinesFor`), with what `delegate`
  *    answers while one takes code; `pick`, the one a job asked for (`pickMachine`); `words`, the turn's line about
- *    them (`forTurn.js` `computersLine`);
- *  - `tex_machine_thumb`: a computer owner's tapback on a group chat's ask (`groupAsk.js` `machineThumb`).
+ *    them (`forTurn.js` `computersLine`).
  *
  * WHO. Only Tex's own texting clients, by the session's client (`TEXTS_CLIENT_ID`, `TEXTS_GROUP_CLIENT_ID`), and a
  * Lab test chat's turn, whose gate lives only in-process (`labSandbox/policy.js`). Anyone else is told the tool
@@ -18,12 +17,10 @@
  * from the control plane and each computer's own owner, never from the arguments.
  */
 
-import { COMPUTER_TOOL, MACHINE_THUMB_TOOL, MACHINE_TOOL, NO_GROUP_LENDING_FLAG, TEX_FACTS, TEX_MACHINE_TOOLS } from "../../../../packages/shared/src/texContract/computerTool.cjs";
+import { COMPUTER_TOOL, MACHINE_TOOL, TEX_FACTS, TEX_MACHINE_TOOLS } from "../../../../packages/shared/src/texContract/computerTool.cjs";
 import { toolError } from "../../../../packages/shared/src/texContract/toolContract.cjs";
-import { flagOn } from "../flags.js";
 import { machinesFor, pickMachine } from "./forJobs.js";
 import { computersLine, delegatedToComputer } from "./forTurn.js";
-import { machineThumb, machineThumbLine } from "./groupAsk.js";
 import { computerTools } from "./texActions.js";
 import { TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } from "./reach.js";
 
@@ -38,8 +35,7 @@ export const MACHINE_DOOR = "texMachineDoor";
  */
 export function machineDoorFor(env, controlPlane) {
   return Object.freeze({
-    machinesFor: (session) => machinesFor(env, session, controlPlane),
-    machineThumb: (session, quoted, options) => (controlPlane ? machineThumb(env, session, quoted, controlPlane, options) : Promise.resolve(null)),
+    machinesFor: (session) => machinesFor(env, session),
     computerTools: (options) => computerTools({ ...options, env, controlPlane }),
   });
 }
@@ -66,17 +62,12 @@ export async function texMachineCall(name, args, store, session, sandbox = null)
 
   if (name === MACHINE_TOOL) {
     if (a.do === "words") return answer({ line: computersLine(machinesOf(a.machines), { planning: a.planning === true, own: a.own === true }) });
-    if (a.do === "pick") return answer(pickMachine(machinesOf(a.machines), a.ask && typeof a.ask === "object" ? a.ask : {}, { lending: !flagOn(session, NO_GROUP_LENDING_FLAG) }));
+    if (a.do === "pick") return answer(pickMachine(machinesOf(a.machines), a.ask && typeof a.ask === "object" ? a.ask : {}));
     if (a.do === "list") {
       const machines = door === null ? [] : await door.machinesFor(session).catch(() => []);
       return answer({ machines, delegated: delegatedToComputer(machines) });
     }
     return toolError("Pass do as list, pick or words, then try again.");
-  }
-
-  if (name === MACHINE_THUMB_TOOL) {
-    const answered = door === null ? null : await door.machineThumb(session, a.quoted ?? null, { guest: a.guest === true }).catch(() => null);
-    return answer(answered === null ? { answered: null } : { answered, line: machineThumbLine(answered) });
   }
 
   // `tex_computers`: Tex's facts come only from `_tex`, which Tex lays over whatever the model passed.

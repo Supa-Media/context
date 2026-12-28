@@ -3,12 +3,13 @@ import { useRouter } from "expo-router";
 import { showCarriedMeeting } from "./carried";
 import { meetings, type ContinueInput } from "./controller";
 import { meetingHref } from "./route";
+import { useMeetingPlace } from "./useMeetingPlace";
 
 /**
  * Pick a stopped meeting back up, and show the recording where meetings are
  * shown.
  *
- * One hook for every surface that offers Resume — the floating bar, the
+ * One hook for every surface that offers Resume — the panel, the
  * meeting's own page, the console's panel and the note — so a press lands in
  * the same place from all of them: the console's panel when the console is
  * carrying meetings (`showCarriedMeeting`), the meeting's own page otherwise.
@@ -24,6 +25,7 @@ import { meetingHref } from "./route";
  */
 export function useResumeMeeting(): (input: ContinueInput) => Promise<boolean> {
   const router = useRouter();
+  const place = useMeetingPlace();
   const busy = useRef(false);
   return useCallback(
     async (input: ContinueInput) => {
@@ -32,7 +34,10 @@ export function useResumeMeeting(): (input: ContinueInput) => Promise<boolean> {
       try {
         const id = await meetings.continueMeeting(input);
         if (id === null) return false;
-        if (!showCarriedMeeting()) router.push(meetingHref(id));
+        if (!showCarriedMeeting()) {
+          const { live } = meetings.getSnapshot();
+          router.push(live === null ? meetingHref(id) : place(live));
+        }
         return true;
       } catch {
         return false;
@@ -40,6 +45,6 @@ export function useResumeMeeting(): (input: ContinueInput) => Promise<boolean> {
         busy.current = false;
       }
     },
-    [router],
+    [router, place],
   );
 }

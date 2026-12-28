@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Animated, View } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { space } from "../../design/tokens";
-import { STEPS_BACK } from "../../design/typingDim";
 import { topBarLeadFor, type Density, type Regions } from "../frame";
 import { ColumnToolsOutlet, type ColumnToolsSlot } from "./columnTools";
 import type { FrameApi } from "./context";
@@ -123,7 +122,6 @@ export function frameTopBar({
             compact && styles.topTrailCompact,
             compact && syncSlot != null && styles.topTrailAfterSync,
           ]}
-          {...STEPS_BACK}
         >
           {onSearch && !compact ? <SearchTrigger onPress={onSearch} /> : null}
           {topTrailing}
@@ -177,7 +175,6 @@ export function frameTopBar({
             styles.columnHead,
             { width: explorerWidth, paddingLeft: lightsLeadPx || space.x3 },
           ]}
-          {...STEPS_BACK}
           testID="frame-column-head"
         >
           {navigation}
@@ -266,9 +263,7 @@ export function frameTopBar({
           {tabs == null ? (
             <View style={styles.topCardFill} />
           ) : (
-            <View style={styles.topTabs} {...STEPS_BACK}>
-              {tabs}
-            </View>
+            <View style={styles.topTabs}>{tabs}</View>
           )}
           {trailing}
         </CardTop>

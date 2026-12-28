@@ -87,8 +87,8 @@ export function useOrgUi(input: OrgUiInput) {
   const [menu, setMenu] = useState<{ subject: OrgSubject; anchor?: Anchor } | null>(null);
   const [asking, setAsking] = useState<{ what: "seat" | "area"; parent: string | null; seat?: string } | null>(null);
   const [toasts, setToasts] = useState<readonly ToastSpec[]>([]);
-  /** The page a phone shows: the list, or the chart or office picked from it. */
-  const [deep, setDeep] = useState(address.view !== "chart" || address.team !== null || address.seat !== null || address.area !== null);
+  /** On a phone, the list is a page of its own over the chart or the office. */
+  const [listing, setListing] = useState(false);
   /** The position the chart should bring into sight, and a count so asking twice does it twice. */
   const [sight, setSight] = useState<{ id: string; n: number } | null>(null);
   const made = useRef(0);
@@ -110,8 +110,9 @@ export function useOrgUi(input: OrgUiInput) {
   }, []);
   const undo = useCallback(() => {
     setToasts([]);
-    setEdits((was) => was.slice(0, -1));
-  }, [setEdits]);
+    // What is being published, or is half published, can only be finished or dropped.
+    setOrgDraft(workspaceId, (was) => (was.busy || was.stuck !== null || was.settling !== null ? {} : { edits: was.edits.slice(0, -1) }));
+  }, [workspaceId]);
   /** Makes one change, shown at once and kept back until Publish. False, with the reason said, where it can't be made. */
   const edit = useCallback(
     (change: OrgEdit, said?: string): boolean => {
@@ -137,8 +138,6 @@ export function useOrgUi(input: OrgUiInput) {
     detail !== null ? detail : address.seat !== null ? { kind: "seat", id: address.seat } : address.area !== null ? { kind: "area", id: address.area } : null;
   const there = (open: OrgOpen) => (open.kind === "seat" ? seatIn(model, open.id) : open.kind === "area" ? areaIn(model, open.id) : metricIn(model, open.id)) !== null;
   const open = shown !== null && there(shown) ? shown : null;
-  const homeOf = (next: OrgOpen): string | null =>
-    next.kind === "seat" ? next.id : next.kind === "area" ? (areaIn(model, next.id)?.seat ?? null) : (metricIn(model, next.id)?.area.seat ?? null);
   const put = (next: OrgOpen | null, widen = false) => {
     // A thing with no permanent id yet can't be in an address.
     const lasting = next !== null && !next.id.startsWith("new:") && (next.kind === "area" ? areaIn(base, next.id) !== null : next.kind === "seat" && seatIn(base, next.id) !== null);
@@ -149,7 +148,7 @@ export function useOrgUi(input: OrgUiInput) {
   /** Opens the panel. `inside`: pressed in the panel itself, so its Back returns to what was open. */
   const openPanel = (next: OrgOpen, inside = false) => {
     setTrail(inside && open !== null ? [...trail, open] : []);
-    const home = homeOf(next);
+    const home = homeOf({ model }, next);
     // Found by a search outside the team that is drawn: draw everyone, so it is on the chart too.
     put(next, home !== null && !inTeam.has(home));
     if (home !== null) reveal(home);
@@ -188,13 +187,13 @@ export function useOrgUi(input: OrgUiInput) {
     setView: (view: OrgAddress["view"]) => {
       setTrail([]);
       setDetail(null);
-      setDeep(true);
+      setListing(false);
       go({ ...address, view, seat: null, area: null }, "push");
     },
     setTeam: (id: string | null) => {
       setTrail([]);
       setDetail(null);
-      setDeep(true);
+      setListing(false);
       if (id !== null) setFolded((was) => new Set([...was].filter((each) => each !== id)));
       go({ ...address, team: id === top?.id ? null : id, seat: null, area: null }, "push");
     },
@@ -213,8 +212,8 @@ export function useOrgUi(input: OrgUiInput) {
     close,
     sight,
     reveal,
-    deep,
-    setDeep,
+    listing,
+    setListing,
     edits,
     setEdits,
     edit,
@@ -230,6 +229,7 @@ export function useOrgUi(input: OrgUiInput) {
     setNaming,
     toasts,
     say,
+    clearToasts: () => setToasts([]),
     dropToast: (id: string) => setToasts((was) => was.filter((toast) => toast.id !== id)),
   };
 }
@@ -245,6 +245,9 @@ export function useOrg(): OrgUi {
 
 /* ----------------------------- words shared ----------------------------- */
 
+/** The position something open is on; a metric or area nobody runs has none. */
+export const homeOf = ({ model }: Pick<OrgUi, "model">, open: OrgOpen): string | null =>
+  open.kind === "seat" ? open.id : open.kind === "area" ? (areaIn(model, open.id)?.seat ?? null) : (metricIn(model, open.id)?.area.seat ?? null);
 export const holderWords = (holder: OrgHolder | null): string => holder?.name ?? "Nobody yet";
 /** "Everyone", or whose team it is: "Product lead's team". */
 export const teamWords = (ui: Pick<OrgUi, "everyone" | "team">): string => (ui.everyone || ui.team === null ? "Everyone" : `${ui.team.title}’s team`);

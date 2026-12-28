@@ -39,6 +39,8 @@
  *    would have served, for the gateway to compare with the sheets as stored.
  *    `numbered` is when `projectIds` last found every project numbered, or null: the List's backfill waits on it only then.
  *    With `sheets: false` an answer from the index carries no lifecycle and none is looked for: the projects alone.
+ *    With `ids` too, that answer is only the projects holding one of those ids, exactly as written; an answer the old way
+ *    is still every project, and says `fallback`.
  *  - `{ask: "areaProjects", area}` → `{paths}`: the projects that serve one area, from the projects table.
  *  - `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held}`: which sheets `projectList` tells the reader of, at which save.
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
@@ -64,6 +66,8 @@ const NUMBERED_KEY = "numbered";
 const PATH_LENGTH = 4096;
 /** Lifecycle sheets one folder page asks about at most (`projectSheetsHeld`). */
 const SHEETS_ASKED = 2_000;
+/** Ids one `projectList` names at most. */
+const IDS_ASKED = 500;
 /** Lifecycles one shadow List open hands the gateway to check against the sheets as stored. */
 export const LIFECYCLE_CHECKS = 2;
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -231,10 +235,11 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   return {
     /**
      * The projects table's rows the reader may see, for code in this object (`projectRows.js`): `open` leaves the
-     * finished ones out, and `page` keeps only the pages under the projects folder whose path it takes. Null when the table cannot answer for certain, and the caller reads the notes instead.
+     * finished ones out, `page` keeps only the pages under the projects folder whose path it takes, and `mine` turns
+     * rows down before they are read. Null when the table cannot answer for certain, and the caller reads the notes instead.
      */
-    projectRows({ open = true, page = null, area = null, label } = {}, sees) {
-      return table === null ? null : table.rows({ open, page, area, own: isOwn(ownLabels(label)), sees });
+    projectRows({ open = true, page = null, area = null, mine = null, label } = {}, sees) {
+      return table === null ? null : table.rows({ open, page, area, mine, own: isOwn(ownLabels(label)), sees });
     },
 
     /**
@@ -326,13 +331,14 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       return { served: true, paths };
     },
 
-    projectList({ label, index: switched, sheets: wanted = true }, sees) {
+    projectList({ label, index: switched, sheets: wanted = true, ids = null }, sees) {
       const own = isOwn(ownLabels(label));
+      const only = wanted === false && Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, IDS_ASKED) : null;
       const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
       const mode = index === null ? "off" : projectIndexMode(switched);
       if (mode === "off") return { served: true, numbered: numbered(), projects: listed(idHolders()) };
       if (mode === "serve") {
-        const indexed = index.holders();
+        const indexed = index.holders(only);
         if (indexed !== null && wanted === false) return { served: true, numbered: numbered(), projects: listed(indexed), index: { answered: "index" } };
         if (indexed !== null) {
           const { projects, lifecycles } = withLifecycles(listed(indexed), sees);

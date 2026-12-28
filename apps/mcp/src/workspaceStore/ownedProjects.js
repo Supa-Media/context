@@ -13,8 +13,8 @@
  *     the lifecycle watch keeps it), each read in Eastern Time; overdue when it has passed.
  *   - **One holder.** A project's `assignee:` line names the one bot or person who holds it now (Dev2, 2026-12-17: "every
  *     project should have 1 person its currently assigned to"). The assignee sees it as theirs to act on, even when it
- *     neither owns nor builds it; an owner or builder who isn't the assignee sees it waiting on the assignee. Whoever
- *     finishes their part passes it on by rewriting that one line.
+ *     neither owns nor builds it; an owner or builder who isn't the assignee sees it waiting on the assignee, who keeps
+ *     it until it is finished (Seyi, 2026-12-27; `projectHandoff.js`).
  *   - **Never without a holder** (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the hook
  *     for moving it forward"). A project being worked on with no `assignee:` line is held by the first bot its
  *     `builder:` names, else the first its `owner:` names (`actingHolder`). One put off, or with no status, is not.
@@ -38,6 +38,8 @@ import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
 import { shortWords } from "./lifecycleAsks.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
+/** What a project somebody else holds waits for: its end, or its coming back from a person who answered or a manager. */
+export const HELD_UNTIL = "the assignee finishes it or gives it back";
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;
 
@@ -79,7 +81,7 @@ export function isPutOff(status) {
 /** What the lowest owner of a project with no holder is asked. `step` is its open lifecycle step, `{name, owner}`, or null. */
 export function triageAsk(step) {
   const next = step === null ? "its first lifecycle step" : `its open lifecycle step, ${shortWords(step.name, 60)}${step.owner ? ` (${shortWords(step.owner, 60)})` : ""}`;
-  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to whoever does ${next}, ask to what they do first, and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 1.5 projects per helper. If it can't start yet, keep status: backlog, name yourself and say in ask what it waits on, with no date.`;
+  return `Nobody holds this project, and you are its nearest owner. In its about.md set assignee to the one bot that will carry it from start to finish, not one for each step, ask to what it does first (${next}), and status to in progress. Name yourself if that is you. room lists who may take more: a bot holds at most 4 projects. If it can't start yet, keep status: backlog, name yourself and say in ask what it waits on, with no date.`;
 }
 
 /** Who holds a project with no `assignee:` line while it is being worked on: its first builder that is a bot, else its first such owner. */
@@ -121,6 +123,23 @@ function soonestStep(text, updated, open) {
 }
 
 /**
+ * What a project is to `bot`, or null when it neither owns, builds nor holds it: `{owns, builds, holder, raised, assignee, holds}`.
+ * Reads `status`, `assignee`, `owner`, `builder` and `area` alone, which every row of the projects table keeps, so a
+ * check-in asks it of a row before reading the rest (`projectRows.js` `mine`).
+ */
+export function partIn(props, { path, noteId }, bot, { isBot, isKnown = () => false, raisedFor = () => null, ladder = () => [] }) {
+  if (props === null || isFinished(props.status)) return null;
+  const owns = namesIn(props.owner).some((name) => isBot(name, bot));
+  const builds = namesIn(props.builder).some((name) => isBot(name, bot));
+  const holder = holderOf(props, path, { isKnown, ladder });
+  // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
+  const raised = holder === null ? null : raisedFor(noteId, holder.name);
+  const assignee = raised?.to ?? holder?.name ?? null;
+  const holds = assignee !== null && isBot(assignee, bot);
+  return owns || builds || holds ? { owns, builds, holder, raised, assignee, holds } : null;
+}
+
+/**
  * @param {{projects: () => Array<{path: string, noteId?: string, at?: number}>, propsAt: (path: string) => any,
  *   textOf: (noteId: string | undefined) => string | null, isBot: (name: string, bot: string) => boolean,
  *   isKnown?: (name: string) => boolean, raisedFor?: (noteId: string | undefined, holder: string) => {to: string, ask: string} | null,
@@ -140,15 +159,9 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
   for (const row of projects()) {
     if (!sees(row.path)) continue;
     const props = propsAt(row.path);
-    if (props === null || isFinished(props.status)) continue;
-    const owns = namesIn(props.owner).some((name) => isBot(name, bot));
-    const builds = namesIn(props.builder).some((name) => isBot(name, bot));
-    const holder = holderOf(props, row.path, { isKnown, ladder });
-    // One nobody moved is held by the next one up until its note is saved (`projectLimits.js`).
-    const raised = holder === null ? null : raisedFor(row.noteId, holder.name);
-    const assignee = raised?.to ?? holder?.name ?? null;
-    const holds = assignee !== null && isBot(assignee, bot);
-    if (!owns && !builds && !holds) continue;
+    const part = partIn(props, row, bot, { isBot, isKnown, raisedFor, ladder });
+    if (part === null) continue;
+    const { owns, builds, holder, raised, assignee, holds } = part;
     const role = owns && builds ? "owner and builder" : owns ? "owner" : builds ? "builder" : "assignee";
     const projectDue = parseDue(said(props.due), PROJECT_ZONE);
     let due = projectDue;
@@ -170,9 +183,9 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (holds && holder.triage) Object.assign(item, { unassigned: true, ask: triageAsk(openStep(row.path)), room: (room ??= roomFor()) });
     else if (holds && ask) item.ask = ask;
     if (assignee !== null && !holds) {
-      // Someone else holds it: it waits on them until they pass it back.
+      // Someone else holds it, and keeps it until it is finished.
       item.state = "blocked";
-      item.blocker = { owner: shortWords(assignee, 80), doneWhen: "the assignee passes it to you", due: projectDue };
+      item.blocker = { owner: shortWords(assignee, 80), doneWhen: HELD_UNTIL, due: projectDue };
     } else if (/^(blocked|failed)\b/i.test(status)) {
       item.blocker = {
         owner: shortWords(said(props.owner), 80),

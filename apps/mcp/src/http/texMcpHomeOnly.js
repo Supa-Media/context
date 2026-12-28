@@ -50,7 +50,7 @@ export const HOME_ONLY_REFUSED = Object.freeze([
 ]);
 
 /** A note tool's arguments such a chat never passes. */
-const WIDER = Object.freeze(["site", "mail", "mailbox", "share", "share_short", "visibility", "confirm_team_publish", "context", "source_context", "destination_context"]);
+const WIDER = Object.freeze(["site", "mail", "mailbox", "seat_check", "share", "share_short", "visibility", "confirm_team_publish", "context", "source_context", "destination_context"]);
 
 /**
  * The note tools whose paths are checked against what the chat holds to view only, and whose moves must stay inside it:

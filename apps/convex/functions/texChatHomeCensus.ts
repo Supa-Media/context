@@ -131,7 +131,7 @@ export const census = internalQuery({
       pinWhy: await pinWhy(ctx, pinned),
       chats: chats.length,
       homes: counts,
-      lending: await lending(ctx, chats),
+      lent: await lent(ctx, chats),
       owners: pinned === null ? [] : await ownersSee(ctx, pinned, chats),
       ...(keys === true ? { keys: held } : {}),
       ...(wanted !== null ? { matched } : {}),
@@ -140,23 +140,17 @@ export const census = internalQuery({
   },
 });
 
-/**
- * How many chats still borrow a computer, asked before lending ends for everyone (SUPA-367): `lent` have one lent by
- * somebody still in the chat, and in `works` a person of the chat can still use one, `tex.no-group-lending` and all.
- */
-async function lending(ctx: QueryCtx, chats: Doc<"textGroups">[]): Promise<{ lent: number; works: number }> {
-  const said = { lent: 0, works: 0 };
+/** How many chats still have a computer lent by somebody in them, from before lending ended (SUPA-367): asked before the table is emptied. */
+async function lent(ctx: QueryCtx, chats: Doc<"textGroups">[]): Promise<number> {
+  let said = 0;
   for (const chat of chats) {
     const row = await ctx.db.query("texMachineChats").withIndex("by_group", (q) => q.eq("groupKey", chat.groupKey)).first();
     if (row === null) continue;
-    let lent = false;
-    let works = false;
     for (const person of chat.homeUsers ?? []) {
-      lent ||= (await machinesLentTo(ctx, person, chat.groupKey, { started: true })).length > 0;
-      works ||= (await machinesLentTo(ctx, person, chat.groupKey)).length > 0;
+      if ((await machinesLentTo(ctx, person, chat.groupKey)).length === 0) continue;
+      said += 1;
+      break;
     }
-    if (lent) said.lent += 1;
-    if (works) said.works += 1;
   }
   return said;
 }

@@ -24,12 +24,16 @@ import { liveRowByPath } from "./rowsByPath.js";
 import { commentInbox } from "./commentInbox.js";
 import { isPerson, whoKey } from "./commentPings.js";
 import { isRole } from "./commentRoleKeys.js";
+import { askReader, awaits, botOfTag, owes } from "./commentOwed.js";
+import { fourMessagesHere } from "./mailRows/switch.js";
 import { handleSees, personSees } from "./commentReach.js";
 import commentTagsModule from "../../../../packages/shared/src/commentTags.cjs";
+import comments from "../../../../packages/shared/src/comments.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 
 const { cardMailName } = botFolders;
 const { MAX_TAGS } = commentTagsModule;
+const { parseComments } = comments;
 
 export const COMMENT_OPS = Object.freeze({ INBOX: "ws.comments.inbox", CHECK: "ws.comments.check", FOLLOW: "ws.comments.follow", ANSWER: "ws.comments.answer", MAKER: "ws.comments.maker" });
 const OPS = new Set(Object.values(COMMENT_OPS));
@@ -114,17 +118,33 @@ export function serveComments(store, op, fields, judge) {
       return { served: true, found: true, answered: mine ? pings.answer(bot, noteId, thread, fields.settledAt) : 0 };
     }
     let answered = 0;
-    for (const who of whos) answered += pings.answer(who, noteId, thread);
+    // Writing in a thread leaves what its holder still owes there, or has yet to accept (`commentOwed.js`).
+    const held = thread === null ? () => false : stillHeld(store, row, noteId, thread);
+    for (const who of whos) if (!held(who)) answered += pings.answer(who, noteId, thread);
     // A position's ask is answered in its own thread, so one closed for the whole note leaves it.
     if (thread !== null) {
       const at = Date.now();
       // A bot's connection carries its person's account too, and answers as the bot alone.
       const self = chartSelf(fields.reader);
-      for (const who of store.commentRoles?.answered(self.bot === null ? self : { bot: self.bot }, { noteId, thread, at, account: true }) ?? []) answered += pings.answer(who, noteId, thread, at);
+      const works = [...positionsOf(store, self).keys()];
+      for (const who of works.some(held) ? [] : (store.commentRoles?.answered(self.bot === null ? self : { bot: self.bot }, { noteId, thread, at, account: true }) ?? [])) answered += pings.answer(who, noteId, thread, at);
     }
     return { served: true, found: true, answered };
   }
   return { served: false };
+}
+
+/** `(who)` → whether something in this thread still waits on them, for themselves or for the person they hold it for. */
+function stillHeld(store, row, noteId, thread) {
+  if (!fourMessagesHere(store.sql)) return () => false;
+  const body = store.objects.get(row.storageKey ?? `notes/${noteId}.md`)?.body;
+  const found = body ? parseComments(new TextDecoder().decode(body)).threads.find((each) => each.id === thread) : undefined;
+  if (found === undefined) return () => false;
+  const state = askReader({ botOf: (tag) => botOfTag(store.areaRoutines?.bots, tag), roles: store.commentRoles ?? null })(found);
+  return (who) => {
+    const via = store.commentPings.itemsOf([who]).find((item) => item.noteId === noteId && item.thread === thread)?.via ?? null;
+    return owes(state, via === null ? [who] : [who, via]) || awaits(state, [who]);
+  };
 }
 
 const MAX_SUBSCRIPTIONS = 500;
@@ -171,7 +191,8 @@ function checkRole(store, name, path, judge) {
 
 /**
  * A bot's comment items, for its check-in (`ws.bots.check`): unanswered ones in notes the reader may open, shaped as
- * the check-in's items were (`kind: "comment"`, with the comment's words), plus `via` and `overdue` for a delegate,
+ * the check-in's items were (`kind: "comment"`, with the comment's words; `ask` false for another bot's update, which
+ * nobody owes anything for, and `expects: "accept"` for an answer to the bot's own ask), plus `via` and `overdue` for a delegate,
  * and `position` for one asked of a position it works; `owedBy` that position's person, when it reads it for them.
  */
 export function botCommentItems(store, bot, sees) {
@@ -180,5 +201,5 @@ export function botCommentItems(store, bot, sees) {
   if (isRole(whoKey(bot))) return [];
   const positions = positionsOf(store, self);
   const { items } = commentInbox(store, store.commentPings, [bot, ...positions.keys()], (row) => sees(row.path), { filter: "unread" });
-  return items.map((item) => ({ kind: "comment", note: item.path, area: null, from: item.from, at: item.at, ask: true, thread: item.thread, text: item.text, ...(item.via ? { via: item.via } : {}), ...(item.overdue ? { overdue: true } : {}), ...(item.position ? { position: item.position } : {}), ...(positions.get(`role:${item.position}`) ? { owedBy: positions.get(`role:${item.position}`) } : {}) }));
+  return items.map((item) => ({ kind: "comment", note: item.path, area: null, from: item.from, at: item.at, ask: item.expects !== null || isPerson(item.from ?? ""), ...(item.expects === "accept" ? { expects: "accept" } : {}), thread: item.thread, text: item.text, ...(item.via ? { via: item.via } : {}), ...(item.overdue ? { overdue: true } : {}), ...(item.position ? { position: item.position } : {}), ...(positions.get(`role:${item.position}`) ? { owedBy: positions.get(`role:${item.position}`) } : {}) }));
 }

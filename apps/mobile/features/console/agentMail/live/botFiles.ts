@@ -85,6 +85,7 @@ export function outsideFacts(bot: Bot, run: RunSettings, hooked: boolean): BotVi
 export function statusOf(run: RunNow | null, health: BotHealth | null, paused: boolean, place: RunPlace | null = null): BotView["status"] {
   if (paused) return { tone: "waiting", words: "Paused" };
   if (run !== null) {
+    if (run.unread === true) return { tone: "quiet", words: "No answer from the runner" };
     if (run.state === "paused") return { tone: "waiting", words: "Paused", more: "at its daily limit" };
     if (run.state === "off") return { tone: "waiting", words: "Turned off" };
     const wrong = healthLine(run.health);

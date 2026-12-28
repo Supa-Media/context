@@ -399,6 +399,21 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   }
 
   /**
+   * A moved note's links, followed from the object's move log (`workspaceStore/moveLogCalls.js`), for the control plane's
+   * repair: the client's own calls, but that what a save wrote is copied to the bucket as any other's is.
+   */
+  if (typeof client.links?.waiting === "function" && held.home === HOMES.OBJECT && typeof held.backfilledAt === "number") {
+    wrapped.linksInObject = {
+      ...client.links,
+      save: async (fields) => {
+        const answer = await client.links.save(fields);
+        await copyHandedBack(answer);
+        return answer;
+      },
+    };
+  }
+
+  /**
    * A live edit from the app's editor committed in the object in one call (`workspaceStore/collabReplace.js`
    * `serveCollabCommit`), handed back and copied to the bucket as a replacement is. `null` where the object does not
    * hold the note whole, and the caller commits through this store as before.

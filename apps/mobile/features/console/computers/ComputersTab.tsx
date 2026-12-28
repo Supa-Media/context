@@ -52,7 +52,6 @@ export function ComputersTab({ workspaceId, handle, endpoint, sharedName, open }
       endpoint,
       workspaceId,
       token,
-      selfHandle: handle,
       pairingCode: () => pairingCode.current,
       pairing: {
         find: (code) => pairingCalls.current.findPairing({ code }),

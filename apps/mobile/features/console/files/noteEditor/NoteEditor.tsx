@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useContext } from "react";
 import { Platform, ScrollView, View, useWindowDimensions } from "react-native";
 import { useFrame } from "../../../app/AppFrame";
 import { barAwayAfter } from "../../../app/appFrame/scrollAway";
@@ -29,6 +29,7 @@ import { useVoiceHost } from "../../../voice/VoiceHost";
 import { makeStyles } from "./styles";
 import { noteFoot } from "./statusLine";
 import { noteFlow } from "./flow";
+import { NoteRecording } from "../../../meetings/page/noteRecording";
 import { noteScroller } from "./scroller";
 import { noteVoiceButton } from "./voice";
 import { RecentRunsAside } from "../../routines/RecentRuns";
@@ -504,7 +505,9 @@ export function NoteEditor({
   // there at all — see `noteFoot`, which carries the whole rule.
   const { durability, canDiscard, explains, manualSave } = noteFoot({ state, presence, editable, compact, button, local, ownBucket });
 
+  const recordingHere = useContext(NoteRecording);
   const view: NoteView = {
+    recordingHere,
     commenter: commenter ?? null,
     commentModerator,
     onSignInToComment,

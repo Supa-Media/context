@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { Button } from "../../../design/components/Button";
 import { Text } from "../../../design/components/Text";
 import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
@@ -11,7 +12,7 @@ import { BackKey, CloseKey } from "./Bits";
 import { useMailLook } from "./look";
 import type { PageLink } from "./MailWords";
 
-export function PagePane({ page, Page, onBack, back = "the thread", onOpen, onFull, onClose }: { page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onOpen: (page: PageLink) => void; onFull: () => void; onClose: (() => void) | null }) {
+export function PagePane({ page, Page, accept = null, onBack, back = "the thread", onOpen, onFull, onClose }: { /** A finished project of the reader's to accept: who said so, and what accepts it. */ accept?: { words: string; onAccept: () => void } | null; page: PageLink; Page: PageBody; /** Null where nothing is under it. */ onBack: (() => void) | null; back?: string; onOpen: (page: PageLink) => void; onFull: () => void; onClose: (() => void) | null }) {
   const styles = useThemedStyles(makeStyles);
   const look = useMailLook();
   const [head, setHead] = useState<PageHead>({});
@@ -32,6 +33,12 @@ export function PagePane({ page, Page, onBack, back = "the thread", onOpen, onFu
       <View style={styles.body}>
         <Page key={`${page.workspace ?? ""}/${page.path}`} page={page} onHead={setHead} onOpen={onOpen} />
       </View>
+      {accept === null ? null : (
+        <View style={[styles.foot, look.compact && styles.footTouch]}>
+          <Text style={[styles.footWords, { fontSize: look.sub }]}>{accept.words}</Text>
+          <Button size={look.compact ? "lg" : "sm"} kind="primary" label="Accept" onPress={accept.onAccept} testID="agent-mail-page-accept" />
+        </View>
+      )}
     </View>
   );
 }
@@ -44,4 +51,7 @@ const makeStyles = (colors: Colors) =>
     title: { flex: 1, minWidth: 0, color: colors.text, fontWeight: "600" },
     hint: { color: colors.muted, paddingHorizontal: space.x6, paddingBottom: space.x2 },
     body: { flex: 1, minHeight: 0 },
+    foot: { flexDirection: "row", alignItems: "center", gap: space.x3, flexShrink: 0, paddingVertical: space.x3, paddingHorizontal: space.x6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+    footTouch: { paddingHorizontal: space.x4 },
+    footWords: { flex: 1, minWidth: 0, color: colors.text },
   });

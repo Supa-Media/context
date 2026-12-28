@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
-import { OrgChart } from "../features/console/orgApp/chart/OrgChart";
+import { ChartCanvas } from "../features/console/orgApp/chart/ChartCanvas.web";
 import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
 import type { OrgProjects } from "../features/console/orgApp/orgProjects";
@@ -24,6 +24,7 @@ jest.mock("../features/design/components/Reveal", () => ({
   ...(jest.requireActual("../features/design/components/Reveal") as object),
   useSharedReducedMotion: () => mockReduced,
 }));
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,7 +47,7 @@ function Chart({ canEdit, compact }: { canEdit: boolean; compact: boolean }) {
     model, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects, reading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit, compact, now: COMPANY_NOW,
   });
-  return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgChart));
+  return createElement(OrgUiContext.Provider, { value: ui }, createElement(ChartCanvas));
 }
 const draw = (canEdit = true, compact = false) => act(async () => root.render(createElement(Chart, { canEdit, compact })));
 const at = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -297,11 +298,16 @@ test("a reader is offered no menu and can carry nothing", async () => {
   expect(ui.menu).toEqual({ subject: { kind: "area", id: "areas/growth" }, anchor: { x: 5, y: 6 } });
 });
 
-test("on a phone it is a list of everybody, with no paper to push about", async () => {
+test("on a phone it is the same chart, with no small button under a thumb and no renaming on the card", async () => {
   await draw(true, true);
-  expect(host.querySelectorAll('[data-testid^="org-seat-"]')).toHaveLength(COMPANY.seats.length);
-  expect(at("org-chart")).toBeNull();
+  expect(at("org-world")).not.toBeNull();
   expect(at("org-loose")?.textContent).toContain("Support");
+  expect(at("org-key")?.textContent).toContain("On target");
+  expect(host.querySelector('[data-testid^="org-more-"]')).toBeNull();
+  act(() => at("org-seat-pos-3")!.click());
+  expect(ui.open).toEqual({ kind: "seat", id: "pos-3" });
+  point(at("org-seat-pos-3")!, "dblclick");
+  expect(ui.naming).toBeNull();
   act(() => at("org-fold-pos-3")!.click());
   expect(at("org-seat-pos-6")).toBeNull();
 });

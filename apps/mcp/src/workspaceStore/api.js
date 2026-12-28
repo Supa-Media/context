@@ -218,7 +218,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
-      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
+      add: async ({ bot, handles, microUsd, key, use, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...(use === undefined ? {} : { use }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -295,6 +295,14 @@ export function workspaceClient(env, workspaceId, slug = null) {
       readMany: async (fields) => await ask("ws.collab.readMany", fields),
       create: async (fields) => await ask("ws.create", fields),
     },
+    // A moved note's links, followed by the control plane's repair (`workspaceStore/moveLogCalls.js`).
+    links: {
+      waiting: async (fields = {}) => await ask("ws.links.waiting", fields),
+      live: async (fields) => await ask("ws.links.live", fields),
+      settle: async (fields) => await ask("ws.links.settle", fields),
+      save: async (fields) => await ask("ws.links.save", fields),
+      expire: async () => await ask("ws.links.expire"),
+    },
     // An area's routines and its bots' week (`workspaceStore/areaRoutines.js`), at a reader's clearance.
     botsState: async ({ scope, groups = [], audience = "member", userId = null, seatRun = false, scorecards = false, feedback = false }) => await ask("ws.bots.state", { scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(scorecards === true ? { scorecards: true } : {}), ...(feedback === true ? { feedback: true } : {}) }),
     // The live office (`workspaceStore/orgLive.js`): positions, obligations, bot status and recent mail, at a reader's
@@ -350,6 +358,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       // Who each name asked into a group is (`mailRows/who.js`).
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
+    // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },

@@ -11,15 +11,17 @@
  *   words), arming is refused before anything is read; status still answers. The app's route is unaffected.
  * - **The source is judged as this person reads it**: its about.md must be a note they can read. Anything they cannot
  *   read answers exactly as what is not there.
+ * - **The bots' server source** (`source: server`) is armed here too: it reads nothing but minutes of this workspace's own.
  * - **Usage and agent mail sources** are started on their page in the app (their arming has its own owner rules there).
  *
  * `session` is the routed caller's: the person's session in the workspace the call addressed (`tools/session.js`), never
  * the connection's own when the call named another workspace. The tool never takes a workspace from its arguments.
  */
 
-import { ARM_REFUSED, armUrlSource, mayArm, readSources, sourcesStatus } from "../data/sync/arm.js";
+import { ARM_REFUSED, armServerSource, armUrlSource, mayArm, readSources, sourcesStatus } from "../data/sync/arm.js";
 import { dataSyncStub } from "../data/sync/object.js";
 import { isMailAbout } from "../data/sync/runMail.js";
+import { isServerAbout } from "../data/sync/runServer.js";
 import { isUsageAbout } from "../data/sync/runUsage.js";
 import { normalizePath } from "../notes/paths.js";
 import { objectReader } from "../store/objectLookup.js";
@@ -34,7 +36,7 @@ const NO_WORKSPACE = "This call names no workspace to sync a source in.";
 const NOT_FROM_GROUP =
   "A source is started from a person's own chat with Tex, not a group chat: ask them to text Tex directly, or press Sync now on its page in the Context app.";
 const ONLY_URL =
-  "Only a Fetch from a URL source can be started from here; Context usage and agent mail sources are started on their page in the Context app.";
+  "Only a Fetch from a URL source or the bots' server can be started from here; Context usage and agent mail sources are started on their page in the Context app.";
 const UNTRUSTED_TURN =
   "This turn read something untrusted, so it can't start a source's sync. Press Sync now on the source's page in the Context app, or ask again in a new turn that hasn't.";
 
@@ -105,7 +107,7 @@ export async function toolDataSync(store, args = {}, session = null) {
     const text = row.body?.text;
     if (typeof text !== "string") return toolError(UNAVAILABLE);
     if (isUsageAbout(text) || isMailAbout(text)) return toolError(ONLY_URL);
-    const armed = await armUrlSource(stub, session, row, text);
+    const armed = isServerAbout(text) ? await armServerSource(stub, session, row) : await armUrlSource(stub, session, row, text);
     if (armed.status !== 200) return toolError(armed.body.message ?? UNAVAILABLE);
     const { about, last } = armed.body;
     const words = [`Started syncing ${about} hourly.`, lastRunWords(last)].filter((part) => part !== null).join(" ");

@@ -21,6 +21,7 @@ export function LiveMeters({
   live,
   inline = false,
   bare = false,
+  tone = "ok",
   testID,
 }: {
   live: boolean;
@@ -28,6 +29,8 @@ export function LiveMeters({
   inline?: boolean;
   /** One small meter and no labels, beside the side panel's clock: whichever of you and the call is louder. */
   bare?: boolean;
+  /** The bare meter's colour. */
+  tone?: "ok" | "accent";
   testID?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -44,7 +47,7 @@ export function LiveMeters({
     const loudest = hearingCall && callLevel !== null && (you === null || callLevel > you) ? callLevel : you;
     return (
       <View testID={testID}>
-        <Waveform tone={live ? "ok" : "muted"} live={live} level={loudest} testID={testID === undefined ? undefined : `${testID}-you`} />
+        <Waveform tone={live ? tone : "muted"} live={live} level={loudest} testID={testID === undefined ? undefined : `${testID}-you`} />
       </View>
     );
   }
