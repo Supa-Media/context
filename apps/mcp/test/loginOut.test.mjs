@@ -5,7 +5,6 @@
  * login, and a login or a private word in an answer or a log. The world (`loginOutWorld.mjs`) looks through the log of
  * every request here.
  */
-import { opOf } from "../src/texStore/move.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -52,34 +51,6 @@ test("a model's answer logs its tokens by bot, with what came from cache apart, 
   // More from cache than there was input: never a count below zero. And OpenAI writes a date with dashes.
   assert.deepEqual(await counted({ response: { model: "gpt-6-luna-2026-11-01", usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 12 }, output_tokens: 1 } } }), [["login_out", "ledger", "claude", "gpt-6-luna", 0, 0, 12, 1]]);
   assert.deepEqual(await counted({ hello: true }), [], "an answer that isn't a model's has no count");
-});
-
-test("a request is counted on the projects its run was started for", async () => {
-  const { w, assign } = await started();
-  const uses = [];
-  const deps = { spendOf: (_env, _workspace, run) => ({ over: async () => false, add: async () => void uses.push(run.use) }) };
-  const site = () => new Response(`data: ${JSON.stringify({ message: { model: "claude-test", usage: { input_tokens: 5, output_tokens: 2 } } })}\n\n`, { headers: { "content-type": "text/event-stream" } });
-  await w.out(assign, {}, { site, deps });
-  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
-  const out = await w.out(assign, {}, { site, deps });
-  assert.deepEqual(uses, [{ projects: [], part: "turn" }, { projects: ["SUPA-7"], part: "helper" }]);
-  // The log has how many, never which: not even its id.
-  assert.ok(out.lines.length > 0 && out.lines.every((line) => !line.includes("SUPA-7")));
-  assert.equal(JSON.parse(out.lines.at(-1)).projects, 1);
-});
-
-test("the gateway's own count carries the answer's tokens and the run's projects to the workspace", async () => {
-  const { w, assign } = await started();
-  w.machines.update(assign.runId, { kind: "helper", projects: ["SUPA-7"] });
-  const calls = [];
-  w.env.WORKSPACE_STORE = {
-    idFromName: (name) => name,
-    get: () => ({ fetch: async (request) => (calls.push({ op: opOf(request), body: JSON.parse(await request.text()) }), Response.json({ served: true, bot: "b1", usd: 0, limitUsd: 5, over: false })) }),
-  };
-  const said = { message: { model: "claude-test", usage: { input_tokens: 5, cache_read_input_tokens: 40, output_tokens: 2 } } };
-  await w.out(assign, {}, { site: () => new Response(`data: ${JSON.stringify(said)}\n\n`, { headers: { "content-type": "text/event-stream" } }), deps: { spendOf: undefined } });
-  const { body } = calls.find(({ op }) => op === "ws.botspend.add");
-  assert.deepEqual(body.use, { projects: ["SUPA-7"], part: "helper", fresh: 5, cacheWrite: 0, cacheRead: 40, output: 2 });
 });
 
 test("a model's answer cut before its count is said to be uncounted, never to have used nothing", async () => {

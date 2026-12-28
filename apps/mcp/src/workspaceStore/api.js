@@ -218,7 +218,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // What a bot that runs on Tex spent today, against its card's limit (`botSpend.js`).
     botSpend: {
       check: async ({ bot, handles, ...reader }) => await ask("ws.botspend.check", { bot, handles, ...reader }),
-      add: async ({ bot, handles, microUsd, key, use, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...(use === undefined ? {} : { use }), ...reader }),
+      add: async ({ bot, handles, microUsd, key, ...reader }) => await ask("ws.botspend.add", { bot, handles, microUsd, ...(key === undefined ? {} : { key }), ...reader }),
     },
     // Bug report routing (`data/sync/bugRouting.js`, `workspaceStore/bugRoutes.js`): the reports' plan, and the lines the gateway could not write.
     bugs: {
@@ -359,7 +359,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
     // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
-    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },

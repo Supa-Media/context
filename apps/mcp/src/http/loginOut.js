@@ -181,10 +181,10 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
   return { response: await send(base)(secret.header, secret.value), secrets: [secret.value], kind: url.hostname === CLAUDE_HOST ? "claude_key" : url.hostname === OPENAI_HOST ? "openai_key" : "website" };
 }
 
-/** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
-const spendHere = (env, workspaceId, { owner, bot, use }) => ({
+/** Whether the bot is over its card's limit for today; the count itself, once an answer says what it used. */
+const spendHere = (env, workspaceId, { owner, bot }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
+  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key }),
 });
 
 /** `/machines/out`, any method. */
@@ -214,7 +214,7 @@ export async function handleLoginOut(request, env, deps = {}) {
       return refused(code);
     }
     const { run } = answered;
-    where = { ...where, runId: ask.runId, bot: run.bot, part: run.use?.part, projects: run.use?.projects.length };
+    where = { ...where, runId: ask.runId, bot: run.bot };
     const url = allowedAddress(ask.address, ask.method, run.hosts, run.repos);
     if (url === null) {
       log({ ...where, outcome: "not_allowed" });

@@ -29,7 +29,6 @@ import { personRows } from "../src/workspaceStore/personRows.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
 import { texLimits } from "../src/workspaceStore/texLimits.js";
 import { sha256Hex } from "../src/controlPlane/client.js";
-import { projectDays } from "../src/workspaceStore/projectUse.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { card, logged, runOf, sessionOf, world as cardWorld, WS } from "./texBotWorld.mjs";
 import { durableSql } from "./texStoreFixture.mjs";
@@ -155,21 +154,6 @@ test("what a helper spent in the bot's box joins the same count, each report onc
   await assert.rejects(botSpentHere(w.env, WS, report));
 });
 
-test("one report counts on the bot and on its run's projects once, and only when the gateway itself says so", async () => {
-  const w = await spendWorld();
-  const use = { projects: ["SUPA-7"], part: "helper", fresh: 90, cacheWrite: 10, cacheRead: 500, output: 7 };
-  const report = { owner: "nora", bot: "ledger", usd: 2.5, key: "run-1:h-1", use };
-  const kept = () => projectDays(w.sql).map(({ day: _day, ...row }) => row);
-  await countBotSpend(w.env, WS, report);
-  await countBotSpend(w.env, WS, report);
-  assert.deepEqual(kept(), [{ project: "SUPA-7", part: "helper", runs: 0, answers: 1, fresh: 100, cached: 500, output: 7, usd: 2.5 }]);
-  // A malformed use is dropped, and the bot's own count stands.
-  assert.deepEqual(await countBotSpend(w.env, WS, { ...report, key: "run-1:h-2", use: { ...use, output: -1 } }), { usd: 5 });
-  const member = { scope: "private", groups: [], audience: "member", bot: "ledger", handles: ["@nora"] };
-  assert.equal((await w.client.botSpend.add({ ...member, microUsd: 1, use })).served, true);
-  assert.equal(kept()[0].answers, 1);
-});
-
 test("a workspace that keeps its own members still counts a helper's box, and shows a bot's chats to nobody unnamed", async () => {
   // Production, 2026-12-25: every helper's box was refused ("workspace busy"), because the count named no member.
   const w = await spendWorld({ limit: "5" });
@@ -261,7 +245,7 @@ test("the control plane's door can't count or read a bot's spend", async () => {
     return (await handleWorkspaceStoreDoor(request, { ...w.env, GATEWAY_SECRET: "s" }, { controlPlane: { openTexStoreTicket: async () => ({ workspaceId: WS, owners: [] }) } })).status;
   };
   assert.equal(await through("ws.home"), 200, "the same call, for an op the control plane may ask");
-  for (const op of ["ws.botspend.add", "ws.botspend.check", "ws.machine.projectDays"]) assert.equal(await through(op), 403, op);
+  for (const op of ["ws.botspend.add", "ws.botspend.check"]) assert.equal(await through(op), 403, op);
 });
 
 test("during a turn, a raise counts for the bot, and a person's urgent run past the limit goes on alone", async () => {
