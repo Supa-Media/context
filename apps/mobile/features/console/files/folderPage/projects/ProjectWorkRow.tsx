@@ -12,7 +12,7 @@ export function workSummary(item: FolderItem) {
   const size = /^(?:\d+\s*[x×]\s*)?(?:XS|S|M|L|XL|XXL)\b/i.exec(estimate)?.[0];
   const d = work?.diagnosis;
   const progress = d && d.percent !== null && d.remaining !== null && d.total
-    ? d.percent + "% verified · " + (d.total - d.remaining) + " of " + d.total + " estimated min"
+    ? (d.percent === 0 && d.total > d.remaining ? "<1" : d.percent) + "% verified · " + (d.total - d.remaining) + " of " + d.total + " estimated min"
     : "Progress unavailable";
   const effort = (size ? "Size " + size.toUpperCase() : "Size unset") + " · " + progress;
   const stage = work?.stage || (/^(done|finished|closed|completed)$/i.test(item.status) ? "Finished" : "Unavailable");
