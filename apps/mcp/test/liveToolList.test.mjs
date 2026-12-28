@@ -162,9 +162,9 @@ test("the full list stays compact", () => {
   // Raised to 23,000 the same day for `ask_lead` (a stuck bot's question, for its lead or a stand-in): it stands at 22,948.
   // Raised to 23,100 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
   // tool's line on top of main's 22,857.
-  // Raised to 23,250 on 2026-12-28 for `execute` (SUPA-501: read-only Code Mode, one line and its argument): the list
-  // stands at 23,176.
-  assert.ok(baseline < 23_250, `the list is ${baseline}`);
+  // Raised to 23,300 on 2026-12-28 for `execute` (SUPA-501: read-only Code Mode, one line and its argument) on top of
+  // main’s later tools: the list stands at 23,267.
+  assert.ok(baseline < 23_300, `the list is ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
