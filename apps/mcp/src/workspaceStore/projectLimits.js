@@ -55,7 +55,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 
 /** What the manager is asked, in place of the project's own `ask:`. */
 export function raisedAsk({ holder, why }, reason = null) {
-  if (why === "cant") return `${holder} can't do this${reason === null ? "" : `: "${reason}"`}. Set assignee to the bot that will carry it to the end and ask to what it does first, change what is asked, or drop the project, and take the cant line out.`;
+  if (why === "cant") return `${holder} can't do this${reason === null ? "" : `: "${reason}"`}. Set assignee to the bot that will carry it to the end and ask to its first step, or drop the project, and take the cant line out.`;
   if (why === "answered") return `${holder} settled what this waited on${reason === null ? "" : `: "${reason}"`}. Take it on: set assignee to yourself, or to the bot that will carry it to the end, and ask to the next step.`;
   const what = {
     offline: `${holder} holds this and has not checked in for over 2 hours.`,

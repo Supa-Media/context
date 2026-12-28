@@ -102,7 +102,7 @@ test("can't goes back to the bot that passed it, before anyone above them, with 
   w.save({ assignee: "worker" });
   w.save({ cant: "No access to the shop's books" });
   assert.equal(w.raised().to, "boss");
-  assert.match(w.raised().ask, /^worker can't do this: "No access to the shop's books"\. Set assignee and ask/);
+  assert.match(w.raised().ask, /^worker can't do this: "No access to the shop's books"\. Set assignee to the bot that will carry it to the end and ask/);
   assert.equal(w.soon.at(-1), "boss");
 });
 
