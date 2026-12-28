@@ -55,7 +55,6 @@ for (const [why, text, name] of [
   ["a git config env override", note("x: y", `## Variables\n${FENCE}\nGIT_CONFIG_COUNT=1\n${FENCE}`), "x"],
   ["a git exec path override", note("x: y", `## Variables\n${FENCE}\nGIT_EXEC_PATH=/tmp/x\n${FENCE}`), "x"],
   ["a git ssh command override", note("x: y", `## Variables\n${FENCE}\nGIT_SSH_COMMAND=/tmp/x\n${FENCE}`), "x"],
-  ["a git config env override", note("x: y", `## Variables\n${FENCE}\nGIT_CONFIG_COUNT=1\n${FENCE}`), "x"],
   ["a setup section with no block", note("x: y", "## Setup\nnpm ci\n"), "x"],
   ["a bad name", "", "Web Env"],
   ["a name that lands on a bot's own file", "", "about"],

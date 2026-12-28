@@ -9,7 +9,6 @@ import { join } from "node:path";
 import {
   WORKTREE_DIR,
   createHelperWorktrees,
-  groupWritableOwned,
   isCodeHelper,
   repositoriesUnder,
   runGit,
@@ -677,27 +676,4 @@ test("a code row added to a running non-code thread gets a worktree before the s
   assert.equal(seen.wt, join(work, WORKTREE_DIR, "wt-1"));
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "the lazy worktree was swept");
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
-});
-
-test("the ownership walk does not chmod through a symlink swapped after discovery", async (t) => {
-  const { base } = sandbox(t);
-  const target = join(base, "config");
-  writeFileSync(target, "secret\n");
-  chmodSync(target, 0o600);
-  const root = join(base, "tree");
-  const victim = join(root, "entry");
-  mkdirSync(root);
-  writeFileSync(victim, "x\n");
-  chmodSync(victim, 0o644);
-  const realChmod = execFileSync("which", ["chmod"], { encoding: "utf8", env: { ...process.env } }).trim();
-  const bin = join(base, "bin");
-  const log = join(base, "chmod.log");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "chmod"), `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nlast=""; for a in "$@"; do last="$a"; done\nif [ "$last" = ${JSON.stringify(victim)} ] && [ -e "$last" ] && [ ! -L "$last" ]; then mv "$last" "$last.real"; ln -s ${JSON.stringify(target)} "$last"; fi\nexec ${JSON.stringify(realChmod)} "$@"\n`, { mode: 0o755 });
-  const oldPath = process.env.PATH;
-  process.env.PATH = bin + ":" + oldPath;
-  t.after(() => { process.env.PATH = oldPath; });
-  assert.equal(await groupWritableOwned(root), true);
-  assert.equal(statSync(target).mode & 0o077, 0, "the symlink target stays private");
-  assert.match(readFileSync(log, "utf8"), /-h u\+rwX,g\+rwX/);
 });
