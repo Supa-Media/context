@@ -1,5 +1,5 @@
 /** The hand-drawn ring beside an area's name: a pencil circle, and a thicker stroke as far round as its number has come. */
-import { pathOf, seededRandom, seedOf } from "../../../design/components/sketch/sketchGeometry";
+import { pathOf, seededRandom, seedOf } from "./sketchGeometry";
 
 /** Every ring is drawn in a box of this size and scaled from there. */
 export const RING_BOX = 18;

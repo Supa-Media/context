@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { diagnoseProject, queryProjects, type NoteRow, type ProjectDiagnosis } from "@context/sdk";
+import { Icon } from "../../../../design/components/Icon";
 import { Loading } from "../../../../design/components/Loading";
 import { StatusWords } from "../../../../design/components/StatusWords";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
@@ -159,7 +160,7 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
         accessibilityLabel={title}
         ariaExpanded={open}
         testID="project-controller-toggle"
-        style={[st.touch, st.bar]}
+        style={[st.touch, st.bar, targets && st.disclosure]}
         onPress={() => {
           set(null);
           show(!open);
@@ -168,9 +169,11 @@ function Disclosure({ source, project, folder = "projects", holder, inherited, t
         <Text variant="meta" style={st.strong}>
           {title}
         </Text>
-        <Text variant="meta" style={st.link}>
-          {open ? "Hide" : "Show"}
-        </Text>
+        {targets ? <Icon name={open ? "chevronDown" : "chevronRight"} size={14} /> : (
+          <Text variant="meta" style={st.link}>
+            {open ? "Hide" : "Show"}
+          </Text>
+        )}
       </PressRow>
       {open && (
         <View style={st.content}>
@@ -269,6 +272,7 @@ const styles = (c: Colors) =>
   StyleSheet.create({
     shell: { minWidth: 0, alignSelf: "stretch", paddingVertical: space.x1 },
     content: { gap: space.x2, paddingBottom: space.x2 },
+    disclosure: { alignSelf: "flex-start", gap: space.x1 },
     bar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x2 },
     filters: { flexDirection: "row", flexWrap: "wrap", columnGap: space.x1 },
     touch: { minWidth: layout.minTouchTarget, minHeight: layout.minTouchTarget, justifyContent: "center" },

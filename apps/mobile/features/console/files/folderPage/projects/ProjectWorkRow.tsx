@@ -8,7 +8,7 @@ import { PressRow } from "../../../../design/components/PressRow";
 import { TableHead, columnBox, nextSort, TABLE_ROW, type Column, type Sorted } from "../../../../design/components/Table";
 import { Text } from "../../../../design/components/Text";
 import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { space, pointerType } from "../../../../design/tokens";
+import { areasType, radii, space, pointerType } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 import { assigneeOf } from "../taskProps";
@@ -31,6 +31,7 @@ const columns: readonly Column[] = [
     label: "Verified",
     sortKey: "progress",
     width: 74,
+    align: "right",
     hint: "Estimated minutes with evidence of completion divided by total estimated minutes",
   },
   { label: "Stage", hint: "Current lifecycle stage", sortKey: "stage", flex: 1.82 },
@@ -76,7 +77,7 @@ function summary({ item, name, position, status, activity = "Unknown", timing }:
   ]
     .filter(Boolean)
     .join(", ");
-  return { activity, timing, size, measured, percent, stage, assignee, owner, label };
+  return { path: item.path, activity, timing, size, measured, percent, stage, assignee, owner, label };
 }
 
 type Cell = ReturnType<typeof summary>;
@@ -174,7 +175,7 @@ function Verified({ cell }: { cell: Cell }) {
   const st = useThemedStyles(styles);
   if (!cell.measured || !cell.percent) return <Text style={st.cell}>—</Text>;
   const { part, total } = cell.measured;
-  return <ProgressRing testID="project-verified-ring" fraction={part / total} label={cell.percent}
+  return <ProgressRing seed={cell.path} testID="project-verified-ring" fraction={part / total} label={cell.percent}
     detail={`${part} of ${total} estimated minutes verified · ${total - part} min remaining`} />;
 }
 
@@ -202,7 +203,7 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
   const time = (
     <View style={st.number}>
       {s.timing?.over && (
-        <StatusWords tone="blocked" variant="meta">
+        <StatusWords tone="blocked" variant="meta" numberOfLines={1}>
           Over 2×
         </StatusWords>
       )}
@@ -275,10 +276,10 @@ function ProjectWorkRow({ row, s, wide }: { row: WorkRow; s: Cell; wide: boolean
     </PickedName>,
     <Text style={st.cell}>{s.size ?? "—"}</Text>,
     <Verified cell={s} />,
-    blocked ? <StatusWords tone="blocked" variant="meta">{s.stage === "Unavailable" ? "Blocked" : s.stage}</StatusWords> :
+    blocked ? <StatusWords tone="blocked" variant="meta" numberOfLines={1}>{s.stage === "Unavailable" ? "Blocked" : s.stage}</StatusWords> :
       <Text numberOfLines={1} style={st.cell}>{s.stage === "Unavailable" ? status?.words ?? "—" : s.stage}</Text>,
-    <Text numberOfLines={1} style={st.cell}>{s.activity === "Unknown" ? "—" : s.activity}</Text>,
-    s.timing?.over ? <StatusWords tone="blocked" variant="meta">Over 2×</StatusWords> :
+    s.activity === "Working" ? activity : <Text numberOfLines={1} style={st.cell}>{s.activity === "Unknown" ? "—" : s.activity}</Text>,
+    s.timing?.over ? <StatusWords tone="blocked" variant="meta" numberOfLines={1}>Over 2×</StatusWords> :
       <Text style={st.cell}>{ratio == null ? "—" : ratio === 0 ? "0×" : ratio < 0.1 ? "<0.1×" : Number(ratio.toFixed(1)) + "×"}</Text>,
     assignment,
     <Text numberOfLines={1} style={st.cell}>{s.owner || "—"}</Text>,
@@ -311,12 +312,11 @@ const styles = (c: Colors) =>
       alignItems: "center",
       gap: space.x4,
       minHeight: TABLE_ROW,
-      paddingVertical: space.x1,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: c.line,
+      paddingVertical: 0,
+      borderRadius: radii.control,
     },
-    title: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text },
-    hover: { backgroundColor: c.chipFill },
+    title: { minWidth: 0, maxWidth: "100%", fontSize: areasType.value, fontWeight: "600", color: c.text },
+    hover: { backgroundColor: c.rowSelected },
     cell: { minWidth: 0, maxWidth: "100%", fontSize: pointerType.ui, color: c.text2, flexShrink: 1 },
     words: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
     number: { alignItems: "flex-end", width: 106 },

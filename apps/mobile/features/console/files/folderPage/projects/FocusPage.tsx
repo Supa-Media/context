@@ -15,14 +15,14 @@ import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
-import { GroupHeading, ListGroup, ListRow, ROW_FACE } from "../../../../design/components/ListRow";
+import { ListGroup, ListRow, ROW_FACE } from "../../../../design/components/ListRow";
 import { SideScroll } from "../../../../design/components/SideScroll";
 import type { StatusTone } from "../../../../design/components/StatusWords";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
-import { Text } from "../../../../design/components/Text";
+import { GroupHead } from "../Board";
 import { TextLink } from "../../../../design/components/TextLink";
-import { pointerType, space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { space } from "../../../../design/tokens";
+import { useThemedStyles } from "../../../../design/theme";
 import { HolderFace } from "../../../orgApp/HolderFace";
 import { OwnerFace, type Face } from "../Glyphs";
 import type { FolderItem } from "../model";
@@ -60,7 +60,7 @@ export function FocusPage(props: FocusPageProps) {
     groups.length === 0 ? null : (
       <ProjectWorkTable wide={!compact} groups={groups.map(({ label, items }) => ({
         label,
-        heading: <Group label={label} count={items.length} />,
+        heading: <View style={styles.head}><GroupHead caps label={label} count={items.length} testID="projects-focus-group" /></View>,
         rows: items.map(item => ({ ...workRow(props, item, saysWho), ...report(item) })),
       }))} />
     );
@@ -106,21 +106,6 @@ export function FocusPage(props: FocusPageProps) {
 
 function Word({ label, count, on, onPress }: { label: string; count: number; on: boolean; onPress: () => void }) {
   return <SwipeChoice label={`${label} ${count}`} on={on} onPress={onPress} accessibilityLabel={`${label}, ${countWords(count)}`} testID="projects-focus-word" />;
-}
-
-/** A priority's head, its count beside it over its projects. */
-function Group({ label, count }: { label: string; count: number }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View testID="projects-focus-group">
-      <View style={styles.head}>
-        <GroupHeading>
-          {label}
-          <Text style={styles.count}>{`   ${count}`}</Text>
-        </GroupHeading>
-      </View>
-    </View>
-  );
 }
 
 type ProjectGroup = { label: string; items: readonly FolderItem[] };
@@ -176,14 +161,13 @@ function workRow({ focus, compact, openPath, onOpen, faceOf }: FocusPageProps, i
   };
 }
 
-const makeStyles = (colors: Colors) =>
+const makeStyles = () =>
   StyleSheet.create({
     page: { gap: space.x5 },
     // The words carry 6 of their own room for the highlighter; the first still starts on the title's line.
     scroll: { flexGrow: 0, marginLeft: -6 },
     words: { flexDirection: "row", alignItems: "center", gap: space.x4, paddingVertical: space.x1 },
     wordsTouch: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x1 },
-    head: { marginTop: space.x3, marginBottom: space.x1 },
-    count: { fontSize: pointerType.meta, fontWeight: "400", color: colors.muted },
+    head: { marginTop: space.x3 },
     foot: { flexDirection: "row", gap: space.x5 },
   });

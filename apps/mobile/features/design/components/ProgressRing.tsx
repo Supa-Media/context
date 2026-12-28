@@ -1,16 +1,16 @@
 import { useRef } from "react";
 import { StyleSheet, View } from "react-native";
-import { Circle, Svg } from "react-native-svg";
+import { Path, Svg } from "react-native-svg";
 import { useColors } from "../theme";
 import { pointerType } from "../tokens";
 import { useHoverTitle } from "../useHoverTitle";
 import { Text } from "./Text";
-
-const length = Math.PI * 38;
+import { RING_BOX, ringPath } from "./sketch/ringGeometry";
 
 /** A compact fraction with a visible label. The enclosing row supplies the accessible description. */
-export function ProgressRing({ fraction, label, detail, testID }: {
+export function ProgressRing({ fraction, label, detail, seed, testID }: {
   fraction: number;
+  seed: string;
   label: string;
   detail: string;
   testID?: string;
@@ -22,10 +22,9 @@ export function ProgressRing({ fraction, label, detail, testID }: {
   return (
     <View style={styles.ring} ref={ref} testID={testID}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Svg width={42} height={42} viewBox="0 0 42 42">
-          <Circle cx={21} cy={21} r={19} fill="none" stroke={colors.line} strokeWidth={2.5} />
-          {progress > 0 && <Circle cx={21} cy={21} r={19} fill="none" stroke={colors.accent} strokeWidth={2.5}
-            strokeDasharray={[length, length]} strokeDashoffset={length * (1 - progress)} transform="rotate(-90 21 21)" />}
+        <Svg width={38} height={38} viewBox={`0 0 ${RING_BOX} ${RING_BOX}`} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <Path d={ringPath(1.03, 7.7, seed)} stroke={colors.muted} strokeWidth={0.65} opacity={0.55} />
+          {progress > 0 && <Path d={ringPath(progress, 7.7, seed)} stroke={progress === 1 ? colors.ok : colors.statusWarn} strokeWidth={1.25} />}
         </Svg>
       </View>
       <Text style={[styles.value, { color: colors.text }]}>{label}</Text>
@@ -34,6 +33,6 @@ export function ProgressRing({ fraction, label, detail, testID }: {
 }
 
 const styles = StyleSheet.create({
-  ring: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
+  ring: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   value: { fontSize: pointerType.meta, fontVariant: ["tabular-nums"], fontWeight: "600" },
 });
