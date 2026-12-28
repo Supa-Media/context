@@ -10,12 +10,13 @@
  * - Parked and finished projects are counted apart, at the foot, and shown there when asked for.
  */
 
+import { ProjectWorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { EmptyState } from "../../../../design/components/EmptyState";
-import { GroupHeading, ListGroup, ListRow, RowFact, ROW_FACE } from "../../../../design/components/ListRow";
+import { GroupHeading, ListGroup, ListRow, ROW_FACE } from "../../../../design/components/ListRow";
 import { SideScroll } from "../../../../design/components/SideScroll";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
+import type { StatusTone } from "../../../../design/components/StatusWords";
 import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
@@ -30,10 +31,8 @@ import { byUrgencyGroups, urgentWords, type FocusPlace } from "./projectFocus";
 import type { ProjectFocus } from "./useProjectFocus";
 
 const ROW_WHO = 20;
-/** The assignee's column. */
-const WHO_WIDTH = 250;
 /** Narrower than this, a row says its assignee under its name: a phone, and a list beside an open panel. */
-const COLUMN_FROM = 640;
+const COLUMN_FROM = 690;
 
 const countWords = (count: number) => (count === 1 ? "1 project" : `${count} projects`);
 
@@ -169,53 +168,20 @@ function saidOf(item: FolderItem): { tone: StatusTone; words: string } | null {
 }
 
 function ProjectRow({ item, saysWho, columns, focus, compact, openPath, onOpen, faceOf }: FocusPageProps & { item: FolderItem; saysWho: boolean; columns: boolean }) {
-  const styles = useThemedStyles(makeStyles);
-  const said = saidOf(item);
   const assignee = assigneeOf(item.properties);
   const seat = assignee === undefined ? null : focus.seatOf(assignee);
-  const who = seat !== null ? focus.titleOf(seat) : assignee === undefined ? "Not assigned" : "No position";
-  const name = projectName(item);
-  const status = said === null ? null : (
-    <View style={said.tone === "blocked" ? styles.under : styles.status}>
-      <StatusWords tone={said.tone} variant="meta">
-        {said.words}
-      </StatusWords>
-    </View>
-  );
-  // Why it is blocked can be a sentence: it goes under the name, where there is room for one.
-  const under = said?.tone === "blocked" ? status : null;
-  const beside = under === null ? status : null;
-  const position = saysWho && !columns ? <RowFact>{who}</RowFact> : null;
-  const side =
-    saysWho && columns ? (
-      <View style={styles.side}>
-        {beside}
-        <View style={styles.who}>
-          {seat !== null ? <HolderFace holder={focus.holderOf(seat)} size={ROW_WHO} /> : <OwnerFace face={faceOf(assignee)} size={ROW_WHO} />}
-          <RowFact>{who}</RowFact>
-        </View>
-      </View>
-    ) : (
-      beside
-    );
+  const face = seat !== null ? <HolderFace holder={focus.holderOf(seat)} size={ROW_WHO} /> :
+    assignee ? <OwnerFace face={faceOf(assignee)} size={ROW_WHO} /> : null;
   return (
-    <ListRow
-      title={name}
-      label={[name, said?.words, saysWho ? who : undefined].filter((each) => each !== undefined).join(", ")}
-      {...(position === null && under === null
-        ? {}
-        : {
-            sub: (
-              <>
-                {position}
-                {under}
-              </>
-            ),
-          })}
-      {...(side === null ? {} : { side })}
+    <ProjectWorkRow
+      item={item}
+      name={projectName(item)}
+      face={face}
+      {...(saysWho && seat !== null ? { position: focus.titleOf(seat) } : {})}
+      columns={columns}
+      status={saidOf(item)}
       picked={!compact && openPath === item.path}
       onPress={() => onOpen(item)}
-      testID="projects-focus-row"
     />
   );
 }
@@ -229,9 +195,5 @@ const makeStyles = (colors: Colors) =>
     wordsTouch: { flexDirection: "row", alignItems: "center", gap: space.x3, paddingVertical: space.x1 },
     head: { borderBottomWidth: 1, borderBottomColor: colors.lineStrong, marginBottom: space.x1 },
     count: { fontSize: pointerType.meta, fontWeight: "400", color: colors.muted },
-    side: { flexDirection: "row", alignItems: "center", gap: space.x3 },
-    status: { alignSelf: "center" },
-    under: { alignSelf: "flex-start" },
-    who: { width: WHO_WIDTH, flexDirection: "row", alignItems: "center", gap: space.x2 },
     foot: { flexDirection: "row", gap: space.x5 },
   });
