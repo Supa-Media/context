@@ -86,7 +86,7 @@ const good = (conclusion) => ["success", "neutral", "skipped"].includes(conclusi
 // gate job: a run whose only failed job is that gate was refused, not a deploy that broke.
 const DEPLOY_WORD = /\b(deploy|deploys|release|publish|ship)\b/i;
 const PRODUCTION_WORD = /\b(prod|production)\b/i;
-const GATE_JOBS = new Map([["Deploy to Production", ["Require the full checks to be green on main", "What this deploy includes"]]]);
+const GATE_JOBS = new Map([["Deploy to Production", ["Require the full checks to be green on main"]]]);
 function prodDeploy(w) {
   const file = String(w?.path ?? "").split("/").pop().replace(/\.ya?ml$/i, "").replace(/[-_.]+/g, " ");
   const says = (words) => DEPLOY_WORD.test(words) && PRODUCTION_WORD.test(words);
