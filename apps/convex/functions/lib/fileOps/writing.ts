@@ -5,6 +5,7 @@
  * the rules every operation keeps.
  */
 
+import { propertyEdit } from "../../../../../packages/sdk/index.js";
 import { noteWriteTarget, replaceSelectedNote } from "../../../../../packages/sdk/identity.js";
 import { canReplaceEncryptedNote, isEncryptedNote } from "../noteEncryption";
 import { PRIVACY_KEY, canSee, foldPath, isPlumbing, visibilityOf } from "../privacy";
@@ -240,7 +241,9 @@ export async function writeFile(
     if (!quiet && collaborationEligible(path, existingText!) && options.expectedEtag !== undefined) {
       try {
         if (options.onlyCurrent) {
-          if (isEncryptedNote(options.text)) throw new FileOpError("CONFLICT", "Open the note to edit it.");
+          if (isEncryptedNote(options.text) || !propertyEdit.matchesCell(existingText!, options.text)) {
+            throw new FileOpError("CONFLICT", "Open the note to edit it.");
+          }
           collaborationResult = await replaceSelectedNote(store, path, { expectedEtag: options.expectedEtag, text: options.text });
         } else if (isEncryptedNote(options.text)) {
           const base = await readCollaborationDocument(store, path);

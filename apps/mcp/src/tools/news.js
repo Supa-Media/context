@@ -42,6 +42,10 @@ import { unlistedArgumentAdvice } from "./liveList.js";
 export const TOOL_NEWS = Object.freeze([
   {
     date: "2026-12-28",
+    text: 'To change existing Markdown properties, use write { action: "save", path, expected_etag, args: { properties: [{ key: "status", value: "done" }] } }. Use the complete etag from a fresh read and omit content. Set text, replace a list with a list, or clear text with null.',
+  },
+  {
+    date: "2026-12-28",
     text:
       'New write action ask_lead: when no policy answers a question, write { action: "ask_lead", args: { op: "ask", project, question, kind } } gets it decided by your lead, or by a stand-in when the lead is paused or slow. kind is choice, access, irreversible or money, and a stand-in answers only a choice. Answers are rules in organization/decisions.csv: read them before you ask.',
   },
@@ -855,7 +859,7 @@ export const TOOL_NEWS = Object.freeze([
  * The fingerprint of every advertised tool's name and argument names at the
  * time of the newest entry above. See `toolNews.test.mjs`.
  */
-export const TOOL_SHAPE = "8228a6a7";
+export const TOOL_SHAPE = "fb9b0760";
 
 /** How many entries orient shows before summing up the rest. */
 const NEWS_LIMIT = 8;

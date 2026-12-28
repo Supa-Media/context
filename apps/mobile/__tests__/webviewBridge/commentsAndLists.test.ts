@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeAll, describe, expect, jest, test } from "@jest/globals";
+import { noteProperties } from "@context/sdk";
 import { parseComments } from "@context/shared/src/comments.cjs";
 import { setActiveThread } from "../../features/console/files/comments/extension";
 import { writeNoteProperty } from "../../features/console/files/listBlock/writeProperty";
@@ -128,8 +129,11 @@ describe("folder lists in the iOS editor", () => {
       ({ top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
   });
 
-  test.each([["raw1", "row-a"], ["raw1", "row-b"], ["replacement", "row-a"]])("a native menu checks version %s and identity %s", async (rawEtag, noteId) => {
-    let text = "---\nstatus: active\n---\n# Project";
+  test.each([
+    ["raw1", "row-a", "id:"], ["raw1", "row-a", "id: []"], ["raw1", "row-a", "id: PROJECT-1"],
+    ["raw1", "row-b", "id:"], ["replacement", "row-a", "id:"],
+  ])("a native menu checks version %s and identity %s with %s", async (rawEtag, noteId, label) => {
+    let text = "---\n" + label + "\nstatus: active\n---\n# Project";
     const io = {
       read: async () => ({ text, etag: "c2.sample.1", noteId, rawEtag }),
       write: async (_path: string, next: string, expected?: string, onlyCurrent?: true) => {
@@ -140,7 +144,7 @@ describe("folder lists in the iOS editor", () => {
     };
     const sink = listSink(() => ({
       load: async () => ({ complete: true, notes: [
-        { path: "1-projects/a.md", properties: { status: "active" }, rawEtag: "raw1", noteId: "row-a", updatedAt: 5 },
+        { path: "1-projects/a.md", properties: noteProperties(text), rawEtag: "raw1", noteId: "row-a", updatedAt: 5 },
         { path: "1-projects/b.md", properties: { status: "done" }, rawEtag: "raw3", updatedAt: 3 },
       ] }),
       setProperty: (...args) => writeNoteProperty(io, ...args),
@@ -152,6 +156,7 @@ describe("folder lists in the iOS editor", () => {
     dom.querySelector<HTMLElement>('[title="Change status"]')!.click();
     [...dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][1].click();
     await settle();
+    expect(text).toContain("\n" + label + "\n");
     expect(text).toContain(rawEtag === "raw1" && noteId === "row-a" ? "status: done" : "status: active");
   });
 

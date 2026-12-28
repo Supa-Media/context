@@ -11,6 +11,7 @@
 
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
+import { noteProperties } from "@context/sdk";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { listHost, type ListHostContext, type ListNote } from "../features/console/files/listBlock/model";
@@ -570,4 +571,23 @@ test.each(["done", null])("a cached cell cannot change body text after a comment
   }, "x.md", "status", value, { displayedEtag: "same", noteId: "row-a" }, { status: "Keep this sentence" });
   expect(writes).toEqual([]);
   expect(error).toBeTruthy();
+});
+
+test.each(["id:", "id: []", "id: [one, two]", "id: PROJECT-1"])("a list edits an unchanged note with %s", async id => {
+  let text = "---\n" + id + "\nstatus: active\n---\n# Keep";
+  const io = {
+    read: async () => ({ text, noteId: "row", etag: "same" }),
+    write: async (_: string, next: string) => { text = next; },
+  };
+  const notes = [{ ...NOTES[0], properties: noteProperties(text), noteId: "row", rawEtag: "same" }, ...NOTES.slice(1)];
+  const view = mount(doc("from: p", "show: status"), { notes, source: (...args) => writeNoteProperty(io, ...args) });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(text).toBe("---\n" + id + "\nstatus: done\n---\n# Keep");
+  } finally {
+    view.destroy();
+  }
 });

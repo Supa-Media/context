@@ -98,7 +98,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -176,6 +176,7 @@ function withBucket(run) {
     globalThis.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       const url = new URL(request.url);
+      if (url.hostname === "control.invalid") throw new Error("no control plane in this fixture");
       if (!url.hostname.endsWith("example-fileops.test")) return await real(input, init);
       const key = url.pathname;
       if (request.method === "PUT") {
@@ -608,4 +609,82 @@ test("an MCP cell cannot change a body sentence after an ambiguous closing delim
     assert.match(refusal.content[0].text, /frontmatter/);
     assert.equal(await stored(w, TODO_KEY), text);
   }
+}));
+
+for (const client of ["app", "MCP"]) {
+  for (const [field, change = ["status", "closed"], path = "projects/demo/about.md"] of [
+    ["owner:\n  name: Alex\n  region: west"],
+    ["owner: []"],
+    ["owner: Alex", ["owner", null]],
+    ["id: ALICE-42"],
+    ["id:"],
+    ["id: []"],
+    ["id:\n  source: imported\n  number: 42", undefined, "todo.md"],
+    ["pos:\n  region: west", undefined, "organization/positions/lead/about.md"],
+    ...(client === "MCP" ? [["owner: [Alex, Sam]", ["owner", []]]] : []),
+  ]) {
+    test(client + " changes only the selected property beside " + field.split("\n")[0], { skip }, withBucket(async () => {
+      const { propertyEdit, noteProperties } = await import("../../../packages/sdk/index.js");
+      const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+      const { savepoints } = await import("./durableSqlite.mjs");
+      const w = await world({ rows: [{ ...ROWS[1], path, at: 15 }] });
+      Object.assign(w.env, { CONTEXT_NOTE_DATES: "on", CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on" });
+      const store = w.object.store;
+      const { sql } = store;
+      store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+      store.facts = workspaceFacts(sql, store.objects);
+      const initial = "---\nstatus: ready\n" + field + "\ndate modified: 2020-01-01\n---\n# Plan\n[[brief]]\n";
+      await store.objects.put(TODO_KEY, initial);
+      const expected = propertyEdit.apply(initial, [change]).text;
+      assert.ok(expected);
+      const ctx = createWorkerCtx();
+      const post = (route, body, token) => worker.fetch(new Request(`https://gateway.test/@${SLUG}${route}`, {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), w.env, ctx.ctx);
+      const operations = [];
+      const fetch = w.object.fetch;
+      w.object.fetch = request => {
+        const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+        if (op === "ws.collab.replace") operations.push(op);
+        return fetch(request);
+      };
+      if (client === "MCP") {
+        const rpc = async params => {
+          const response = await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+          return (await response.json()).result.content[0].text;
+        };
+        const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+        assert.match(await rpc(propertyEdit.mcp(path, placed, [change])), /^written:/);
+      } else {
+        const selected = (await open(w, path)).body;
+        const body = { workspaceId: PWID, path, expectedEtag: selected.etag, expectedNoteId: selected.noteId, onlyCurrent: true };
+        if (field === "id: ALICE-42") {
+          assert.equal((await post(NOTE_WRITE_PATH, { ...body, text: expected.replace(field, "id: ALICE-44") }, w.token)).status, 409);
+          assert.equal(await stored(w, TODO_KEY), initial);
+        }
+        assert.equal((await post(NOTE_WRITE_PATH, { ...body, text: expected }, w.token)).status, 200);
+      }
+      await ctx.settle();
+      assert.equal(await stored(w, TODO_KEY), expected);
+      assert.equal(operations.length, 1);
+      const facts = sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0];
+      assert.deepEqual(JSON.parse(facts.props).properties, { ...noteProperties(expected) });
+      assert.ok(sql.exec("SELECT target FROM ws_links WHERE key = ?", TODO_KEY).toArray().length);
+    }));
+  }
+}
+
+test("MCP refuses a cell that would also reformat the page body", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const { PAGE_SKILL_STAMP } = await import("../src/pageSkill.js");
+  const path = "areas/trip.page.md";
+  const initial = ["---", "status: ready", "skill: " + PAGE_SKILL_STAMP, "---", "# Plan", "", "```places Day", "need: 20 players", "- Escape Room | Team puzzle rooms", "```", ""].join("\n");
+  const w = await world({ rows: [{ ...ROWS[1], path, at: 15 }], notes: { [TODO_KEY]: initial } });
+  const rpc = async params => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result.content[0].text;
+  };
+  const etag = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+  assert.match(await rpc(propertyEdit.mcp(path, etag, [["status", "closed"]])), /outside the patch/);
+  assert.equal(await stored(w, TODO_KEY), initial);
 }));

@@ -1,3 +1,4 @@
+import { noteProperties } from "./properties.js";
 import { sameNote } from "./identity.js";
 import { setNoteProperty } from "./setProperty.js";
 import { isWritableProperty, whyNotWritable } from "./writable.js";
@@ -45,6 +46,17 @@ export const propertyEdit = Object.freeze({
     },
   },
   apply: patchProperties,
+  // A list sends composed Markdown. Replay one scalar edit to prove that
+  // the selected route cannot also rewrite managed fields or the body.
+  matchesCell(before, after) {
+    const from = noteProperties(before);
+    const to = noteProperties(after);
+    for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+      if (Array.isArray(from[key]) || Array.isArray(to[key]) || from[key] === to[key]) continue;
+      return patchProperties(before, [[key, to[key] ?? null]]).text === after;
+    }
+    return false;
+  },
   sameNote,
   mcp(path, expected_etag, changes) {
     const error = checkBatch(changes);

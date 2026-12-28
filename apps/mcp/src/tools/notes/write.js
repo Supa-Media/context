@@ -201,7 +201,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // What a date stamp reads (the note's dates from the object and, where it keeps no fresh zone, the owner's zone from
   // the control plane), asked now beside the find and read only at the stamp (`notes/dateStamp.js` `stampInputsAhead`).
   // Reads only, for a private connection as the name check above, and never where the object's create is left the checks.
-  const stampAsked = scope === "private" && !sheet && !leaving ? stampInputsAhead(store, path, content) : null;
+  const stamp = !sheet && !options.selectedPath; // A property patch must leave every other field intact.
+  const stampAsked = scope === "private" && stamp && !leaving ? stampInputsAhead(store, path, content) : null;
   // Whether it exists, from the tree; the note itself is opened only once
   // every check below has passed (`present.js`).
   const found = leaving ? { exists: false } : await phase(store, "write_find", () => noteBeingWritten(store, path, { editing: !creating }));
@@ -419,21 +420,19 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   }
   // Date properties the note asked for (`date created:`, `date modified:`) are filled in this same save, so the etag
   // handed back covers them and the change log gets one entry (`notes/dateStamp.js`).
-  if (!sheet && !(storedBody !== null && isEncryptedNote(storedBody))) {
+  if (stamp && !(storedBody !== null && isEncryptedNote(storedBody))) {
     content = await phase(store, "write_dates", () => datedForWrite(store, path, content, storedBody, Date.now(), stampAsked));
   }
   // A project's stable id: given on its note's first save, and kept through every rewrite (`projects/projectIds.js`).
   const beforeId = content;
-  if (!sheet) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
+  if (stamp) content = await phase(store, "write_project_id", () => projectIdForWrite(store, path, content, storedBody));
   // A position's permanent number, given when its note is saved without one (`projects/positionNumbering.js`, SUPA-281).
-  if (!sheet) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
+  if (stamp) content = await phase(store, "write_position_number", () => positionNumberForWrite(store, path, content, storedBody));
   // The save that gave a project its id fills a blank owner with the writer, and writes its lifecycle once stored
   // (`projects/lifecycleOnCreate.js`).
-  const newProject = sheet
-    ? null
-    : await phase(store, "write_project_fields", () =>
-        newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
-      );
+  const newProject = !stamp ? null : await phase(store, "write_project_fields", () =>
+    newProjectFields(store, path, { before: storedBody, asked: beforeId, content, as: options.as ?? args?.as ?? null, mailbox: args?.mailbox ?? null }),
+  );
   if (newProject?.newProject) content = newProject.content;
   // A link anyone can open is never minted over an encrypted note
   // (`docs/decisions/encryption.md`, "Sharing"). Refused here, before the
@@ -457,6 +456,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   const attached = await prepareAttachedImages(store, path, content, args.images, storedBody);
   if (attached.error) return toolError(attached.error);
   content = attached.content;
+  if (options.selectedPath && content !== args.content) return toolError("This save also requires changes outside the patch. Edit the note directly.");
   const clash = await botPictureClash(store, scope, rules, overrides, path, content, storedBody);
   if (clash) return toolError(clash.refusal);
   // Only the person may move their own delegate seat (`personSeat.js`, SUPA-194).

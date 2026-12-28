@@ -193,3 +193,16 @@ test("an editor closing delimiter cannot expose body text to a property patch", 
   const plain = "\uFEFF---\r\nstatus: planned\r\n---\r\n--- # horizontal rule\nstatus: Keep this sentence";
   assert.equal(propertyEdit.apply(plain, [["status", "done"]]).text, plain.replace("planned", "done"));
 });
+
+test("a composed list save replays exactly one permitted scalar change", () => {
+  const body = "---\nid: PROJ-12\npos: pos-5\nstatus: active\nowner: [Alex, Sam]\n---\n# Plan";
+  for (const patch of [["status", "done"], ["status", null], ["price", "12"]]) {
+    const { text } = propertyEdit.apply(body, [patch]);
+    assert.ok(propertyEdit.matchesCell(body, text));
+    for (const extra of [text.replace("pos-5", "pos-6"), text.replace("id: PROJ-12\n", ""), text + "!"]) {
+      assert.equal(propertyEdit.matchesCell(body, extra), false);
+    }
+  }
+  assert.equal(propertyEdit.matchesCell(body, body.replace("[Alex, Sam]", "[Alex]")), false);
+  assert.equal(propertyEdit.matchesCell(body, body.replace("pos-5", "pos-9")), false);
+});

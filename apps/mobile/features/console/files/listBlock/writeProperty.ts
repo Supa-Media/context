@@ -81,7 +81,7 @@ export async function writeNoteProperties(
   const [key, desired] = changes[0];
   return rewriteNote(io, path, (text) => {
     const current = noteProperties(text);
-    if (seen.id !== undefined && seen.id !== current.id) {
+    if (typeof seen.id === "string" && seen.id !== current.id) {
       return { error: "the note at this path changed. Reopen it and try again" };
     }
     if (Array.isArray(seen[key]) || Array.isArray(current[key])) {

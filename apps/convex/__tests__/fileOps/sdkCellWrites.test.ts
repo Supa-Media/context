@@ -101,6 +101,9 @@ test("the console sends a form note cell to the same workspace object and never 
     wrote: async () => {}, adopt: async () => ({ adopted: false }), removed: async () => {},
   }) as FileStore;
   const edit = { path, clearance, now: NOW, text: template.replace("planned", "done"), onlyCurrent: true, expectedNoteId: noteId, expectedEtag: etag };
+  const changed = await capture(() => writeFile(store, { ...edit, text: edit.text.replace("status:", "pos: pos-2\nstatus:") }));
+  expect(changed.code).toBe("CONFLICT");
+  expect(calls).toHaveLength(0);
   expect((await writeFile(store, edit)).etag).toBe("v2");
   expect(calls).toEqual([expect.objectContaining({ op: "ws.collab.replace", path, noteId, key, expectedEtag: etag, text: edit.text })]);
   moved = true;

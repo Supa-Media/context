@@ -25,6 +25,7 @@
  */
 
 import { announceCommittedToPresence, announceWriteToPresence, presenceActor } from "./presence.js";
+import { propertyEdit } from "../../../../packages/sdk/propertyEdit.js";
 import { noteWriteTarget, replaceSelectedNote } from "../../../../packages/sdk/identity.js";
 import { replaceLiveText } from "./collaborationInObject.js";
 import { MAX_COLLABORATION_NOTE_BYTES } from "./collaborationHttp.js";
@@ -160,6 +161,7 @@ export async function handleNoteWrite(request, store, session) {
   const memory = await positionMemoryEdit(store, path, text);
   if (memory?.refusal) return refusedPosition(memory.refusal);
   if (memory) text = memory.sign(text);
+  if (asked.onlyCurrent && text !== asked.text) return conflict("changed");
   // Markdown only: pictures, sheets and the old access file stay with the control plane's save.
   if (!path.endsWith(".md") || path.toLowerCase() === PRIVACY_KEY) return notServed(store, "not_markdown");
   // Tex's notes live in Tex's store, and a chat's home is sealed: both are the control plane's to route for now.
@@ -186,6 +188,7 @@ export async function handleNoteWrite(request, store, session) {
     const seatRefused = await seatChangeRefusal(store, path, text, null);
     if (seatRefused) return refusedSeat(seatRefused);
   }
+  if (stored === null && asked.onlyCurrent) return conflict("gone");
   if (stored === null) return await create(store, session, rules, overrides, { path, text, expectedEtag });
   if (isTexKey(stored.key)) return notServed(store, "tex");
   const storedText = await stored.text();
@@ -194,6 +197,7 @@ export async function handleNoteWrite(request, store, session) {
     return notServed(store, "not_collaborative");
   }
   if (expectedEtag === undefined) return conflict("exists", stored.etag);
+  if (asked.onlyCurrent && !propertyEdit.matchesCell(storedText, text)) return conflict("changed");
   const seatRefused = await seatChangeRefusal(store, path, text, storedText);
   if (seatRefused) return refusedSeat(seatRefused);
   // A memo: only its area's owner or delegate posts in it, or turns it on or off (`mail/memo.js`).
@@ -231,10 +235,14 @@ export async function handleNoteWrite(request, store, session) {
     await projectWrittenNoteAfterResponse(store, { path, content: result.text, version: result.etag, visibility });
   }
   await announceCommittedToPresence(store, path, result);
-  if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
-  // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
-  stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
-  stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  // A cell edits only the selected field. A later stamp could assign an ID,
+  // fill a deliberately cleared owner or even land after a move.
+  if (!asked.onlyCurrent) {
+    if (result.text !== storedText) stampAfterQuiet(store, path, result, storedText, Date.now());
+    // A project's stable id, given or put back as a merge behind the save (`projects/projectIds.js`).
+    stampProjectIdAfterSave(store, path, result, storedText, { scope: session.scope, rules, overrides, tier: effectiveVisibility(path, rules, overrides) });
+    stampPositionNumberAfterSave(store, path, result, storedText, { workspaceSlug: session.workspaceSlug });
+  }
   // Its planning step closes itself once its note has the facts and typing has paused (`projects/planningClose.js`).
   if (result.text !== storedText) closePlanningAfterAppSave(store, session, path, result.text, callToolForSession);
   return written(path, result.etag, result.text);

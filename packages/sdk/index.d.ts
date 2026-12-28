@@ -30,6 +30,7 @@ export const propertyEdit: {
   readonly field: "properties";
   readonly schema: object;
   apply: typeof patchProperties;
+  matchesCell(before: string, after: string): boolean;
   sameNote(expected: unknown, actual: unknown): boolean;
   mcp(path: string, etag: string, changes: PropertyChanges): {
     name: "write";

@@ -27,6 +27,10 @@ Both transports use the workspace Durable Object to check the ID, path and versi
 
 MCP can patch 1–32 top-level properties in one request. A list requires a full list replacement, including `[]` to empty one. Cell menus and board drops only change scalar values. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, three-dot front matter endings, encrypted notes and patches mixed with other edits are refused. Structured edits require storage with conditional writes. Existing whole-note writes still work on older providers.
 
+A property patch changes only the requested fields. The app sends composed Markdown. Both app transports verify it with `propertyEdit.matchesCell(before, after)`, replaying one permitted scalar edit and comparing the complete result. An MCP request uses the supplied patch. A required signature or repair that would change other text stops the save. Edit that note directly.
+
+Selected changes advance the stored version and workspace metadata. They leave Markdown dates, blank project IDs, owners and position numbers alone. Ordinary whole-note saves keep their usual date and numbering rules.
+
 Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. This does not add a general filtering engine or inherited folder schemas.
 
 ## Add an operation
