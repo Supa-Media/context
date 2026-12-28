@@ -41,7 +41,7 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.equal(uses('propertyEdit.apply()'), false);
   assert.equal(uses(imported + ' propertyEdit.apply(text, changes)'), true);
   const [edit, query] = sdkBindings;
-  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }, query] }), /missing SDK client/);
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }, query, ...sdkBindings.slice(2)] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
 });
 
@@ -54,7 +54,7 @@ test("a concurrent success cannot hide a failed SDK guard in the local check", a
 test("a client binding cannot claim a different SDK operation", () => {
   const [edit, query] = sdkBindings;
   const noCall = ["apps/mobile/features/console/files/listBlock/model.ts", ...edit.client.slice(1)];
-  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: noCall }, query] }), /missing SDK client/);
+  assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: noCall }, query, ...sdkBindings.slice(2)] }), /missing SDK client/);
   const extra = { ...edit, field: "extra", id: "notes.extra" };
   assert.throws(() => inspectSdk({ entries: [...inventory(), "tool:write_note.extra"], bindings: [...sdkBindings, extra] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, mcp: undefined }] }), /missing MCP/);
@@ -74,7 +74,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
@@ -94,4 +94,15 @@ test("the folder query requires the read binding, the route and the actual fetch
   const defs = structuredClone(baseToolDefinitions());
   delete defs.find(d => d.name === "list_notes").inputSchema.properties.query;
   assert.throws(() => inspectSdk({ entries: inventory(defs) }), /missing tool:list_notes.query/);
+});
+
+test("bot controls send the same bot and version through MCP and the console", () => {
+  for (const binding of sdkBindings.filter(entry => entry.id.startsWith("bots."))) {
+    const op = binding.id.slice(5);
+    const input = op === "logins-approve" ? { bot: "ledger", version: "a".repeat(64) } : { bot: "ledger" };
+    const body = binding.call(value => value, input);
+    assert.deepEqual(body, { op, ...input });
+    assert.deepEqual(binding.mcp(input), { name: "manage", arguments: { action: "area", args: { bot_run: body } } });
+    if (op === "logins-approve") assert.throws(() => binding.mcp({ bot: "ledger" }), TypeError);
+  }
 });

@@ -68,3 +68,15 @@ export const queryNotes: {
 export function createDataClient(send: NoteTransport): {
   table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
 };
+
+interface BotControl<Input> {
+  readonly id: string;
+  readonly path: "/app/bots/run";
+  request(input: Input): Record<string, string>;
+  call<T>(send: (body: Record<string, string>) => T, input: Input): T;
+  mcp(input: Input): { name: "manage"; arguments: { action: "area"; args: { bot_run: Record<string, string> } } };
+}
+export const botLoginsStatus: BotControl<{ bot: string }>;
+export const botLoginsApprove: BotControl<{ bot: string; version: string }>;
+export const botLoginsWithdraw: BotControl<{ bot: string }>;
+export const botRestart: BotControl<{ bot: string }>;

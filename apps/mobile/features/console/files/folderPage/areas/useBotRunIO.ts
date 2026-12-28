@@ -6,6 +6,7 @@
  * Injectable: the page takes any `BotRunIO`, so a fixture or a test hands in its own.
  */
 
+import { botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart } from "@context/sdk";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
@@ -209,7 +210,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
   const ok = (answer: { status: number; body: unknown } | null) => (answer?.status === 200 ? record(answer.body) : null);
   return {
     managed: async body => {
-      const answer = await call(body);
+      const answer = body.op === "restart" ? await botRestart.call(call, { bot: body.bot }) : await call(body);
       const data = ok(answer);
       if (body.harness === "antigravity" && body.op === "login-finish") {
         if (answer === null) return { error: "No response from Context. Check the sign-in status before trying again." };
@@ -280,7 +281,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
     },
     logins: async (bot) => {
-      const answer = await call({ op: "logins-status", bot });
+      const answer = await botLoginsStatus.call(call, { bot });
       const body = ok(answer);
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
@@ -288,11 +289,11 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
     },
     loginsApprove: async (bot, version) => {
-      const answer = await call({ op: "logins-approve", bot, version });
+      const answer = await botLoginsApprove.call(call, { bot, version });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't approved. Try again.");
     },
     loginsWithdraw: async (bot) => {
-      const answer = await call({ op: "logins-withdraw", bot });
+      const answer = await botLoginsWithdraw.call(call, { bot });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't taken back. Try again.");
     },
     secrets: async (bot, environment) => {
