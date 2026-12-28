@@ -7,7 +7,6 @@
 
 import { cardEnvironment } from "@context/shared/src/botEnvironment.cjs";
 import {
-  BILLINGS,
   BILLING_LABEL,
   CLOUD_HARNESSES,
   COMPUTER_HARNESSES,
