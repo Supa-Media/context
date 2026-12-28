@@ -264,6 +264,14 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.bots-by-owner": {
+    guarded: true,
+    label: "Browse bots by owner",
+    description: "Read one Bots folder at a time with the SDK. Keep off until the legacy bot cards have moved (SUPA-506).",
+    added: "2026-12-28",
+    expires: "2027-01-04",
+    defaultOn: false,
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",

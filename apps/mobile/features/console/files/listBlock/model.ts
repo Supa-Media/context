@@ -19,6 +19,7 @@
  */
 
 import { syntaxTree } from "@codemirror/language";
+import type { NotePage, NoteQueryInput } from "@context/sdk";
 import { Facet, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -150,6 +151,8 @@ export function selectRows(
  * The editor adds the note it has open and where a row goes.
  */
 export interface FolderListSource {
+  /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
+  queryNotes?(input: NoteQueryInput): Promise<NotePage>;
   /**
    * Names this source's workspace and clearance (`<scope>:<workspaceId>`), so a
    * folder page's reads can be kept for the tab across a reload

@@ -46,6 +46,9 @@ export interface FolderPageHost {
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
+  /** Supplied only from the signed-in membership, never an owner picker or a display name. */
+  readonly botOwnerHandle?: string | undefined;
+  readonly botsByOwner?: boolean | "pending";
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */
@@ -172,9 +175,11 @@ function settle(notes: readonly ListNote[], chosen: Chosen): void {
   }
 }
 
-export function useFolderNotes(host: FolderPageHost | undefined, folder: string): FolderNotes {
+export function useFolderNotes(host: FolderPageHost | undefined, folder: string, supplied?: readonly ListNote[]): FolderNotes {
   const source = host?.source;
   const scope = folder;
+  const skipRead = supplied !== undefined;
+  const provided = useMemo(() => supplied && { notes: supplied, complete: true }, [supplied]);
   /*
     Each read is filed under the folder it was for, and a folder with no read
     of its own yet draws what `pageCache` already holds for it: a page that
@@ -183,11 +188,11 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   */
   const [loadedFor, setLoaded] = useState<{ folder: string; source: FolderListSource | undefined; read: FolderRead } | null>(null);
   const [frontFor, setFront] = useState<{ folder: string; source: FolderListSource | undefined; notes: readonly ListNote[] } | null>(null);
-  const loaded =
+  const loaded: FolderRead | null = provided ?? (
     loadedFor !== null && loadedFor.folder === scope && loadedFor.source === source
       ? loadedFor.read
-      : (cachedFolder(source, scope) ?? null);
-  const front =
+      : (cachedFolder(source, scope) ?? null));
+  const front = skipRead ? null :
     frontFor !== null && frontFor.folder === scope && frontFor.source === source
       ? frontFor.notes
       : (cachedFront(source, scope) ?? null);
@@ -203,6 +208,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   useEffect(() => {
     alive.current = true;
     setProblem(null);
+    if (skipRead) {
+      setChosen(new Map());
+      return () => { alive.current = false; };
+    }
     if (source === undefined) return;
     let current = true;
     /*
@@ -281,7 +290,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       clearTimeout(timer);
       stop?.();
     };
-  }, [source, scope, round]);
+  }, [source, scope, round, skipRead]);
 
   // A project folder is drawn from its statuses, so its notes are fetched now
   // rather than whenever this device's background sync gets to them.

@@ -59,7 +59,7 @@ import {
   type SeatEdit,
 } from "./seat";
 import { mailNotesOf } from "./areaMail";
-import { BotsPage } from "./BotsPage";
+import { BotsPage, type BotsPageProps } from "./BotsPage";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { BotLookupsScope, botLookups, type BotLookups } from "./botHealth";
@@ -76,6 +76,7 @@ import { useQueryWhileSignedIn } from "../../../useQueryWhileSignedIn";
 export type AreasPageView = "list" | "chart" | "bots";
 
 export interface AreasViewProps {
+  directory?: BotsPageProps["directory"];
   folder: string;
   /** The Areas folder, by job. */
   root: string;
@@ -157,8 +158,10 @@ export function AreasView(props: AreasViewProps) {
   const [adding, setAdding] = useState<Seat | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Who a new conversation in an area's mail is from: the reader's own @handle, as the owner search knows them.
-  const [myHandle, setMyHandle] = useState<string | undefined>(undefined);
+  const directory = props.directory;
+  const [handleFound, setMyHandle] = useState<string | undefined>(undefined);
   useEffect(() => {
+    if (directory) return;
     let live = true;
     people("", [])
       .then((found) => live && setMyHandle(found.people.find((person) => person.isMe && person.value.startsWith("@"))?.value))
@@ -166,10 +169,11 @@ export function AreasView(props: AreasViewProps) {
     return () => {
       live = false;
     };
-  }, [people]);
+  }, [people, directory]);
+  const myHandle = directory ? directory.me : handleFound;
 
   // The `people/` cards sit beside the areas, so an area's own page reads them from the Areas folder.
-  const withCards = useAreaCards(host?.source, root, folder, notes);
+  const withCards = useAreaCards(directory ? undefined : host?.source, root, folder, notes);
   const cardFor = useCallback(
     (holder: string, kind: Card["kind"]) => cardOf(holder, kind, root, withCards),
     [root, withCards],
@@ -340,7 +344,7 @@ export function AreasView(props: AreasViewProps) {
   // The routines' runs, asked while an area is in the panel and again when a routine is added or moved.
   const routinePaths = useMemo(() => notes.filter((note) => note.path.includes("/routines/")).map((note) => note.path).join("\n"), [notes]);
   // Asked on the bots page too, where every bot's health reads its routines' answers (`botHealth.tsx`).
-  const { state: routineState, run: runRoutine } = useAreaRoutineState(peekNode !== undefined || view === "bots", routinePaths);
+  const { state: routineState, run: runRoutine } = useAreaRoutineState(peekNode !== undefined || (onBots && (!directory || directory.inspecting)), routinePaths);
   // The workspace's saved webhooks, which every member reads: whether each bot is reached, and how its last call went.
   const [hooks, setHooks] = useState<readonly HookRow[] | undefined>(undefined);
   const lookups = useMemo(() => (hooks === undefined ? undefined : botLookups(hooks, routineState, Date.now())), [hooks, routineState]);
@@ -410,7 +414,7 @@ export function AreasView(props: AreasViewProps) {
   const pickingTitle = picking === null ? "" : picking.folder === folder ? rootTitle : areaTitle(picking.name);
   return (
     <View testID="areas-view">
-      {host === undefined ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
+      {host === undefined || (directory && !directory.inspecting) ? null : <HookRows workspaceId={host.workspaceId} onRows={setHooks} />}
       {problem !== null ? (
         <Text variant="treeMeta" role="alert" testID="areas-problem">
           {problem}
@@ -418,6 +422,7 @@ export function AreasView(props: AreasViewProps) {
       ) : null}
       {botsView ? (
         <BotsPage
+          {...(directory ? { directory } : {})}
           root={root}
           {...(bot === undefined ? {} : { only: bot })}
           notes={withCards}
