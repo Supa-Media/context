@@ -639,7 +639,7 @@ CONTEXT_UNIFIED_INBOX = "on"
 BOT_GITHUB_WORKSPACES = "ea9996826991c83760a038e5e74280c6f200b48e379cdcf5c000c3a539f60b96"
 # Date keys on every note (src/notes/addedDates.js): every workspace, as in production.
 CONTEXT_NOTE_DATES = "on"
-CONTEXT_PAGE_CONVERSION = "on" # Pages become notes (SUPA-286); on in staging and previews, unset in production until its gates pass.
+CONTEXT_PAGE_CONVERSION = "on"
 # The texts simulator's chats, once their chat object runs here (`src/texChat.js`); as the texting Worker's staging
 # `SIMULATOR`, never set in production.
 SIMULATOR = "on"
