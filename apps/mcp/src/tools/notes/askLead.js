@@ -88,9 +88,10 @@ async function placeOf(access, project) {
 
 /** Loads a sheet for a migration, telling missing from present-but-unreadable: a hidden sheet is an error, never no rows. */
 async function loadForMove(access, path) {
+  // Judge access before asking for the body, and never say whether a sheet this login cannot see exists.
+  if (!canSee(path, access[1], access[2], access[3])) return { error: `${path} cannot be read here. Give it the project's access, then try again.` };
   const obj = await getWithLegacyFallback(access[0], path);
   if (obj === null) return { missing: true, sheet: parseSheet(HEADER), rows: [], etag: null };
-  if (!canSee(path, access[1], access[2], access[3])) return { error: `${path} is there but this login cannot read it. Give it the project's access, then try again.` };
   const sheet = parseSheet(await obj.text());
   if (sheet.tooLarge || sheet.errors.length) return { error: `${path} does not read back whole, so nothing about this project changed.` };
   return { sheet, rows: sheet.rows, etag: obj.etag };
@@ -100,7 +101,9 @@ async function loadForMove(access, path) {
 function mergeRow(target, source) {
   const merged = { ...target };
   for (const [name, value] of Object.entries(source)) {
-    if ((merged[name] ?? "") === "" && value !== undefined && value !== "") merged[name] = value;
+    // A filled source cell replaces an empty or different target cell: the row being moved is the newer copy when
+    // both sheets still hold one (a stop between copy and delete), so an overturn made on either side is kept.
+    if (value !== undefined && value !== "" && value !== merged[name]) merged[name] = value;
   }
   return merged;
 }

@@ -487,12 +487,18 @@ test("a visibility flip merges an overturned copy instead of dropping it, and a 
   await w.ask();
   assert.equal(w.rows(DECISIONS).length, 0);
   assert.equal(w.rows(OWN)[0].overturned, "Ship them separately.");
+  // Both copies filled differently: the row being moved (shared, flipped back to private) wins.
+  const conflictShared = { ...w.rows(OWN)[0], overturned: "Ship them together after all." };
+  w.put(OWN, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [{ ...w.rows(OWN)[0], overturned: "stale own" }] }));
+  w.put(DECISIONS, serializeSheet({ ...parseSheet(w.objects.get(OWN).text), rows: [conflictShared] }));
+  await w.ask();
+  assert.equal(w.rows(OWN)[0].overturned, "Ship them together after all.");
   // Now a team caller cannot read the still-private own sheet: the call says so instead of asking a fresh question.
   w.access[3].delete("projects/gate/about.md");
   w.access[1] = "team";
   const hidden = await w.ask({ question: "Another question?" });
   assert.equal(hidden.isError, true);
-  assert.match(hidden.text, /cannot read it/);
+  assert.match(hidden.text, /cannot be read here/);
 });
 
 test("the decisions guard covers custom project roots and case variants", () => {
