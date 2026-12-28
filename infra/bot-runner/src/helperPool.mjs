@@ -2,6 +2,7 @@
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
+import { createHelperWorktrees, sweepStaleWorktrees, worktreesEnabled } from "./worktrees.mjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -132,12 +133,13 @@ function stop(child) {
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
     detached: true,
     stdio: ["pipe", "pipe", "pipe"],
+    ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
     env: { ...process.env, ...extraEnv, MODEL: model },
   });
   child.thread = thread;
@@ -327,6 +329,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const board = threadBoard(dir);
   const records = threadRecords();
   stepsFolder(dir);
+  // A worktree root left by an earlier crash is cleared before this run starts any helper.
+  if (worktreesEnabled(process.env)) await sweepStaleWorktrees({ base: process.env.HELPER_WORKTREE_BASE }).catch(() => 0);
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
   const report = (group) => {
@@ -408,27 +412,36 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         if (record.next) openMore(dir, group);
         const job = noted.then(async (note) => {
           shown = note;
-          const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
-            ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-            : "");
-          const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before);
-          const earlier = [];
-          let result = await go(input + rules, record.env, record.before), given = [];
-          // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
-          while (record.next && (given = takeMore(dir, group)).length > 0 && result.status === "done" && !late()) {
-            openMore(dir, group);
-            earlier.push(result);
-            // One given before the thread had started is in its first assignment already.
-            given = given.map((each) => ({ ...each, tasks: each.tasks.filter((task) => !detail.claims.includes(task.claim)) }));
-            const added = given.flatMap((each) => each.tasks);
-            detail.parts = earlier.length + 1;
-            detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
-            const { env, fresh, before } = record.next(added);
-            result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : ""), env, before);
+          let space = { root: null, cwd: undefined, cleanup: async () => {} };
+          try {
+            space = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks, env: process.env });
+            if (space.error) return { status: "failed", reason: "worktree" };
+            const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
+              ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
+              : "") + (space.root
+              ? "\nYour worktree is " + JSON.stringify(space.root) + " (working directory " + JSON.stringify(space.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
+              : "");
+            const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
+            const earlier = [];
+            let result = await go(input + rules, record.env, record.before), given = [];
+            // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
+            while (record.next && (given = takeMore(dir, group)).length > 0 && result.status === "done" && !late()) {
+              openMore(dir, group);
+              earlier.push(result);
+              // One given before the thread had started is in its first assignment already.
+              given = given.map((each) => ({ ...each, tasks: each.tasks.filter((task) => !detail.claims.includes(task.claim)) }));
+              const added = given.flatMap((each) => each.tasks);
+              detail.parts = earlier.length + 1;
+              detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
+              const { env, fresh, before } = record.next(added);
+              result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : ""), env, before);
+            }
+            // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
+            const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
+            return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
+          } finally {
+            await space.cleanup().catch(() => {});
           }
-          // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
-          const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
-          return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
         })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
@@ -475,6 +488,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
+    if (worktreesEnabled(process.env)) await sweepStaleWorktrees({ base: process.env.HELPER_WORKTREE_BASE }).catch(() => 0);
     save();
     // The last notes' ends, retries included, but never long enough to hold up the run's own end.
     let timer;

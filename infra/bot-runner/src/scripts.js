@@ -240,6 +240,9 @@ export function runEnvOf(run, extra, worker) {
     MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
+    // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
+    HELPER_WORKTREES: restartRetryOf(worker?.HELPER_WORKTREES),
+    HELPER_WORKTREE_BASE: `${HOME}/work`,
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
     // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".

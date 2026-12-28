@@ -78,7 +78,7 @@ function helperCounts(value) {
     ...(allFailed ? {allFailed: true} : {}), ...(failures.length ? {failures} : {}), ...(details.length ? {details} : {}), ...(Array.isArray(value.toolFailures) ? {toolFailures: value.toolFailures.slice(0, 32).filter(x => x && typeof x === "object").map(x => ({name: x.name, path: x.path, errorMessage: x.errorMessage}))} : {})};
 }
 
-const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor"]);
+const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor", "worktree"]);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
@@ -94,6 +94,7 @@ const failureWords = {
   "error": "ended with an error",
   "empty-report": "finished without a report",
   "supervisor": "the supervisor lost track of it",
+  "worktree": "could not set up its worktree",
 };
 
 /**
