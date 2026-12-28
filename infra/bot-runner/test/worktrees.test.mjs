@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,7 @@ import {
   isCodeHelper,
   repositoriesUnder,
   runGit,
+  sweepStaleWorktrees,
   worktreeMaxMiB,
   worktreesEnabled,
 } from "../src/worktrees.mjs";
@@ -279,32 +280,6 @@ test("parallel code helpers create worktrees on one repository without racing", 
   }
 });
 
-test("a worktree that cannot be removed reports cleanup failure and blocks reuse visibly", async (t) => {
-  const { work } = sandbox(t);
-  repoAt(work, "context");
-  let failRemove = false;
-  const customFs = {
-    existsSync, mkdirSync, readdirSync, chmodSync, statSync,
-    rmSync: (path, options) => {
-      if (failRemove && path === join(work, WORKTREE_DIR, "wt-5")) throw new Error("busy");
-      return rmSync(path, options);
-    },
-  };
-  const space = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
-  assert.equal(space.error, undefined);
-  failRemove = true;
-  assert.equal(await space.cleanup(), false, "cleanup succeeds only when the root is gone");
-  assert.equal(existsSync(space.root), true, "the root stays on disk for inspection");
-  assert.equal(readdirSync(join(work, WORKTREE_DIR)).some((name) => name.startsWith("wt-x-5-")), false, "no quarantine rename");
-  const blocked = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
-  assert.equal(blocked.error, "worktree-stale", "a leftover root fails visibly instead of being overwritten");
-  failRemove = false;
-  assert.equal(await space.cleanup(), true);
-  const again = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
-  assert.equal(again.error, undefined, "the same group can be created once the root is gone");
-  await again.cleanup();
-});
-
 test("the helper pool waits for repos-ready, starts a code helper in its worktree with runner wording, and removes it after", async (t) => {
   const { work } = sandbox(t);
   const repo = repoAt(work, "context");
@@ -322,10 +297,13 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
   delete process.env.POOL_DEADLINE_MS;
   delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
   delete process.env.REPOS;
+  const stale = await createHelperWorktrees({ base: work, group: 99, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work } });
+  assert.equal(existsSync(stale.root), true);
   const lib = copyPool(work);
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
   let snapshots = 0;
   let earlyStart = false;
+  let putStale = false;
   const snapshot = () => {
     snapshots += 1;
     // The code helper must not start before the runner says repositories are ready (recorded, not thrown:
@@ -336,6 +314,10 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
     }
     if (existsSync(join(runDir, "helper-1.json"))) {
       assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "per-helper cleanup ran before its result");
+      if (!putStale) {
+        mkdirSync(join(work, WORKTREE_DIR, "wt-77"));
+        putStale = true;
+      }
       writeFileSync(join(runDir, "model-exit"), "0");
     }
     return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md" }]]]);
@@ -349,7 +331,9 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
   assert.match(seen.input, /Use the runner's worktree at \$HELPER_WORKTREE/);
   assert.match(JSON.parse(seen.agents).helper.prompt, /Use the runner's worktree at \$HELPER_WORKTREE/);
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "worktree removed when the helper ends");
-  assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1/);
+  assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-77")), false, "a stale root is swept when the pool ends");
+  assert.equal(existsSync(stale.root), false, "stale worktree swept when the pool starts");
+  assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1|wt-99/);
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
 });
 
@@ -578,7 +562,7 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   const lib = copyPool(work);
   const file = join(lib, "worktrees.mjs");
   const source = readFileSync(file, "utf8");
-  const needle = `  const cleanup = async () => {\n    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });`;
+  const needle = `  const cleanup = async () => {\n    if (quarantinedRoot !== null) return false;\n    const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });`;
   assert.ok(source.includes(needle), "copyPool kept the cleanup function");
   writeFileSync(file, source.replace(needle, `  const cleanup = async () => {\n    const gone = false;`));
   const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);

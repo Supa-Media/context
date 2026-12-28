@@ -205,6 +205,7 @@ function runDiagnostics(value = {}) {
   const memory = memoryOf(value?.memory);
   if (memory) result.memory = memory;
   if (value?.poolFailed === true) result.poolFailed = true;
+  if (Number.isSafeInteger(value?.worktreeSweepFailed) && value.worktreeSweepFailed > 0) result.worktreeSweepFailed = Math.min(value.worktreeSweepFailed, 9999);
   if (Number.isInteger(value?.modelExit) && value.modelExit >= 0 && value.modelExit <= 255) result.modelExit = value.modelExit;
   if (value?.inboxStage === "start" || value?.inboxStage === "end") {
     result.inboxStage = value.inboxStage;
@@ -235,6 +236,7 @@ function errorLines(run) {
   }
   if (d.helpersAllFailed) lines.push("Every helper failed (" + d.helpers.failed + " of " + d.helpers.started + "). Their work was not done and will be checked again.");
   if (d.poolFailed) lines.push("The helper supervisor stopped unexpectedly. Check partial work before retrying.");
+  if (d.worktreeSweepFailed) lines.push("Helper worktree cleanup failed " + d.worktreeSweepFailed + " time" + (d.worktreeSweepFailed === 1 ? "" : "s") + "; leftover roots stay under ~/work/.helper-worktrees until removed.");
   if (d.inboxStage || (run.exit === 75 && !d.poolFailed && d.modelExit === undefined)) {
     const phase = d.inboxStage === "start" ? "Initial inbox check" : d.inboxStage === "end" ? "Final inbox refresh" : "Inbox check";
     const reason = d.inboxCode?.startsWith("http-") ? "Context returned HTTP " + d.inboxCode.slice(5) + "."

@@ -2,7 +2,7 @@
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
-import { createHelperWorktrees, isCodeHelper, worktreesEnabled } from "./worktrees.mjs";
+import { createHelperWorktrees, isCodeHelper, sweepStaleWorktrees, worktreesEnabled } from "./worktrees.mjs";
 import helperWorktrees from "./helperWorktrees.cjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -333,6 +333,29 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const board = threadBoard(dir);
   const records = threadRecords();
   stepsFolder(dir);
+  const worktreeBase = process.env.HELPER_WORKTREE_BASE;
+  const noteSweepFailure = (count) => {
+    if (!Number.isSafeInteger(count) || count <= 0) return;
+    stats.worktreeSweepFailed = Math.min((stats.worktreeSweepFailed ?? 0) + count, 9999);
+    save();
+  };
+  const sweepWorktrees = async () => {
+    if (typeof worktreeBase !== "string" || worktreeBase.trim() === "") return;
+    try {
+      const swept = await sweepStaleWorktrees({ base: worktreeBase });
+      if (swept.removed > 0 || swept.quarantined > 0) console.log(JSON.stringify({ event: "worktrees_swept", ...swept }));
+      if (swept.failed > 0) {
+        noteSweepFailure(swept.failed);
+        console.log(JSON.stringify({ event: "worktree_sweep_failed", count: swept.failed }));
+      }
+    } catch (error) {
+      noteSweepFailure(1);
+      console.log(JSON.stringify({ event: "worktree_sweep_failed", name: String(error?.name ?? "Error").slice(0, 40) }));
+    }
+  };
+  // Leftover roots from an earlier crash are removed or quarantined before this run starts any helper and at its end,
+  // even while the switch is off.
+  await sweepWorktrees();
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
   const report = (group) => {
@@ -551,6 +574,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
+    await sweepWorktrees();
     save();
     // The last notes' ends, retries included, but never long enough to hold up the run's own end.
     let timer;

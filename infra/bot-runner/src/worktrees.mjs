@@ -17,7 +17,7 @@
  */
 import { execFile as execFileCallback } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import sharedWorktrees from "./helperWorktrees.cjs";
@@ -26,12 +26,14 @@ const execFile = promisify(execFileCallback);
 export const DEFAULT_MAX_MIB = sharedWorktrees.DEFAULT_MAX_MIB;
 export const MAX_WORKTREE_MIB = sharedWorktrees.MAX_WORKTREE_MIB;
 export const WORKTREE_DIR = ".helper-worktrees";
+/** At most this many undeletable roots are kept under `wt-x-*`; further failures stay at the group path and fail visibly. */
+export const MAX_QUARANTINED = 4;
 export const worktreeMaxMiB = sharedWorktrees.worktreeMaxMiB;
 export const worktreesEnabled = sharedWorktrees.worktreesEnabled;
 const GIT_TIMEOUT_MS = 30_000;
 const DU_TIMEOUT_MS = 15_000;
 const GIT_ENV_KEYS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
-const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, rmSync, chmodSync, statSync };
+const DEFAULT_FS = { existsSync, mkdirSync, readdirSync, renameSync, rmSync, chmodSync, statSync };
 
 /** Serialize worktree-mutating git commands per shared repository path in this pool process. */
 const repoLocks = new Map();
@@ -95,18 +97,77 @@ export async function directoryKiB(path, timeout = DU_TIMEOUT_MS) {
   }
 }
 
-const CHMOD_TREE_SH = 'status=0; for p do chmod -h u+rwX,g+rwX "$p" 2>/dev/null || { if [ -e "$p" ] || [ -L "$p" ]; then status=1; fi; }; done; exit $status';
+/*
+ * The owner walk runs in its own Node process because it locks itself to a directory with `chdir` and checks the
+ * opened inode before changing any mode. A path-based `chmod` (or `find -execdir`) can be raced by another member
+ * of the group swapping a parent directory for a symlink between listing and chmod; here the cwd is the verified
+ * inode, so `chmod(".")` and relative opens never resolve a swapped parent. Files are opened with O_NOFOLLOW and
+ * fchmod'd while checking dev/ino/uid; vanished entries are skipped and any other mismatch or failure exits 1.
+ */
+const CHMOD_TREE_JS = `
+const fs = require("node:fs");
+const target = process.argv[1];
+const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+const nofollow = fs.constants.O_NOFOLLOW || 0;
+const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+const fail = () => process.exit(1);
+const modeFor = (st, dir) => (st.mode & 0o7777) | 0o660 | (dir || (st.mode & 0o111) ? 0o110 : 0);
+function walk(st) {
+  if (st.uid === uid) {
+    try { fs.chmodSync(".", modeFor(st, true)); } catch { fail(); }
+  }
+  let names;
+  try { names = fs.readdirSync("."); } catch { fail(); }
+  for (const name of names) {
+    let entry;
+    try { entry = fs.lstatSync(name); }
+    catch (e) { if (e && e.code === "ENOENT") continue; fail(); }
+    if (entry.uid !== uid) continue;
+    if (entry.isDirectory()) {
+      try { process.chdir(name); }
+      catch (e) { if (e && e.code === "ENOENT") continue; fail(); }
+      let here;
+      try { here = fs.statSync("."); } catch { fail(); }
+      if (!here.isDirectory() || !same(here, entry) || here.uid !== uid) fail();
+      walk(here);
+      try { process.chdir(".."); } catch { fail(); }
+      let back;
+      try { back = fs.statSync("."); } catch { fail(); }
+      if (!back.isDirectory() || !same(back, st)) fail();
+    } else if (entry.isFile()) {
+      let fd;
+      try { fd = fs.openSync(name, fs.constants.O_RDONLY | nofollow); }
+      catch (e) {
+        if (e && (e.code === "ENOENT" || e.code === "ELOOP")) continue;
+        fail();
+      }
+      try {
+        const fst = fs.fstatSync(fd);
+        if (!fst.isFile()) continue;
+        if (!same(fst, entry) || fst.uid !== uid) fail();
+        fs.fchmodSync(fd, modeFor(fst, false));
+      } catch { fail(); } finally { try { fs.closeSync(fd); } catch {} }
+    }
+  }
+}
+let root;
+try { root = fs.lstatSync(target); } catch { fail(); }
+if (!root.isDirectory()) fail();
+try { process.chdir(target); } catch { fail(); }
+let cwd;
+try { cwd = fs.statSync("."); } catch { fail(); }
+if (!cwd.isDirectory() || !same(cwd, root)) fail();
+walk(cwd);
+`;
 
 /**
- * Make this user's directories and files under `path` group-writable. `find -P` never follows symlinks,
- * `chmod -h` changes a symlink itself rather than its target, entries that vanish in a concurrent git write
- * are skipped, and any other chmod failure fails the call.
+ * Make this user's directories and files under `path` group-writable without following symlinks. Each directory is
+ * verified by device and inode before its children are visited, so a swapped parent or final symlink is never
+ * chmodded; entries that vanish in a concurrent git write are skipped, and any other chmod failure fails the call.
  */
 async function chmodTree(path) {
-  const uid = typeof process.getuid === "function" ? String(process.getuid()) : null;
-  const args = ["-P", path, ...(uid === null ? [] : ["-user", uid]), "(", "-type", "d", "-o", "-type", "f", ")", "-exec", "sh", "-c", CHMOD_TREE_SH, "sh", "{}", "+"];
   try {
-    await execFile("find", args, { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+    await execFile(process.execPath, ["-e", CHMOD_TREE_JS, path], { timeout: DU_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
     return true;
   } catch {
     return false;
@@ -148,6 +209,73 @@ export async function removeWorktreeRoot({ root, repos, base, run = runGit, fs =
   return gone;
 }
 
+/** Whether another quarantined root may be kept aside (counts existing `wt-x-*` directories in the container). */
+function quarantineRoom({ container, fs = DEFAULT_FS }) {
+  try {
+    const count = (fs.readdirSync ?? readdirSync)(container, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && /^wt-x-\d+-\d+$/.test(entry.name)).length;
+    return count < MAX_QUARANTINED;
+  } catch {
+    return false;
+  }
+}
+
+/** Move an undeletable root out of the group path to `wt-x-<group>-<time>` so the group can be reused. */
+function quarantineRoot({ root, container, group, fs = DEFAULT_FS }) {
+  if (!quarantineRoom({ container, fs })) {
+    console.log(JSON.stringify({ event: "worktree_quarantine_full" }));
+    return false;
+  }
+  const target = join(container, `wt-x-${Number.isInteger(group) ? group : 0}-${Date.now()}`);
+  try {
+    (fs.renameSync ?? renameSync)(root, target);
+    console.log(JSON.stringify({ event: "worktree_quarantined" }));
+    return true;
+  } catch {
+    console.log(JSON.stringify({ event: "worktree_quarantine_failed" }));
+    return false;
+  }
+}
+
+/** Delete local helper branches already merged into HEAD (no new work) from an earlier run. Never forces a branch. Returns failures. */
+async function pruneHelperBranches({ repoPath, env = process.env, run = runGit }) {
+  return await withRepoLock(repoPath, async () => {
+    const merged = await run(["branch", "--merged", "HEAD", "--format=%(refname:short)"], { cwd: repoPath, env });
+    if (!merged.ok) return 1;
+    let failures = 0;
+    for (const branch of merged.stdout.split(/\r?\n/).map((line) => line.trim()).filter((name) => /^helper-wt-\d+-[0-9a-f]{8}$/.test(name))) {
+      const deleted = await run(["branch", "-d", branch], { cwd: repoPath, env });
+      if (!deleted.ok) failures += 1;
+    }
+    return failures;
+  });
+}
+
+/** Remove or quarantine leftover worktree roots from an earlier run (a crash or a kept workspace). */
+export async function sweepStaleWorktrees({ base, run = runGit, fs = DEFAULT_FS } = {}) {
+  if (typeof base !== "string" || base.trim() === "") return { removed: 0, quarantined: 0, failed: 0 };
+  const container = join(base, WORKTREE_DIR);
+  if (!(fs.existsSync ?? existsSync)(container)) return { removed: 0, quarantined: 0, failed: 0 };
+  const repos = repositoriesUnder(base, fs);
+  let removed = 0, quarantined = 0, failed = 0;
+  for (const entry of (fs.readdirSync ?? readdirSync)(container, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^(?:wt-\d+|wt-x-\d+-\d+)$/.test(entry.name)) continue;
+    const root = join(container, entry.name);
+    if (await removeWorktreeRoot({ root, repos, base, run, fs })) {
+      removed += 1;
+      continue;
+    }
+    if (/^wt-\d+$/.test(entry.name) && quarantineRoot({ root, container, group: Number(entry.name.slice(3)), fs })) {
+      quarantined += 1;
+      continue;
+    }
+    failed += 1;
+    console.log(JSON.stringify({ event: "worktree_sweep_failed" }));
+  }
+  for (const repo of repos) failed += await pruneHelperBranches({ repoPath: join(base, repo), env: process.env, run });
+  return { removed, quarantined, failed };
+}
+
 /**
  * Create a helper's worktrees. Returns `{ root, cwd, repos, cleanup }` or `{ error }`; disabled/non-code helpers get
  * `{ root: null, cwd: undefined, repos: [], cleanup: async () => {} }`.
@@ -168,10 +296,14 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const root = join(container, `wt-${group}`);
   const created = [];
   const branches = new Map();
+  let quarantinedRoot = null;
   const cleanup = async () => {
+    if (quarantinedRoot !== null) return false;
     const gone = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
     if (!gone) {
-      console.log(JSON.stringify({ event: "worktree_cleanup_failed" }));
+      const quarantined = quarantineRoot({ root, container, group, fs });
+      if (quarantined) quarantinedRoot = root;
+      console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(quarantined ? { quarantined: true } : {}) }));
       return false;
     }
     for (const [repo, { branch, baseCommit }] of branches) {
@@ -192,8 +324,8 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     fs.chmodSync?.(container, 0o755);
     if ((fs.existsSync ?? existsSync)(root)) {
       const removed = await removeWorktreeRoot({ root, repos, base: baseDir, run, fs });
-      if (!removed) return failed("worktree-stale");
-      console.log(JSON.stringify({ event: "worktree_stale_removed" }));
+      if (removed) console.log(JSON.stringify({ event: "worktree_stale_removed" }));
+      else if (!quarantineRoot({ root, container, group, fs })) return failed("worktree-stale");
     }
     fs.mkdirSync(root, { recursive: true, mode: 0o2775 });
     fs.chmodSync?.(root, 0o2775);
