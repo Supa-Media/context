@@ -75,6 +75,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.deepEqual(view.hosts, ["openrouter.ai"]);
   await w.approve();
   const assign = await w.start();
+  const unresolved = [];
   const send = w.out.bind(w);
   w.out = async (a, opts, { site, deps = {} }) => {
     const spent = [];
@@ -86,7 +87,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
         if (adapter) return adapter.add(...args);
         spent.push(args);
       },
-      ambiguous: async () => {},
+      ambiguous: async () => unresolved.push(nonce),
       cancel: async () => {},
     });
     return { ...await send(a, opts, { site, deps: { flashSpendOf, ...deps } }), spent };
@@ -126,8 +127,8 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(missing.code, "charge_unconfirmed");
   assert.ok(missing.lines.some(line => line.includes("uncounted")));
   const interrupted = await w.out(assign, { body }, { site: () => new Response("data: " + JSON.stringify({ message: reply }) + "\n\n", { headers: { "content-type": "text/event-stream" } }) });
-  assert.equal(interrupted.spent.length, 1);
-  assert.equal(interrupted.spent[0][4], reply.usage.cost);
+  assert.equal(interrupted.spent.length, 0);
+  assert.ok(interrupted.text.includes("Check OpenRouter usage"));
   const failed = await w.out(assign, { body }, { site, deps: { spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async () => { throw new Error("unavailable"); } }) } });
   assert.ok(!failed.text.includes("message_stop"));
   assert.ok(failed.lines.some(line => line.includes("spend_unwritten")));
@@ -148,9 +149,10 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const inputOnly = await w.out(assign, { body }, { site: () => new Response('data: {"usage":{"input_tokens":20}}\n\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } }) });
   assert.equal(inputOnly.spent.length, 0);
   assert.ok(!inputOnly.text.includes("message_stop"));
+  const beforeCut = unresolved.length;
   const cut = await w.out(assign, { body }, { site: () => new Response('data: {"usage":{"input_tokens":20,"output_tokens":4}}\n\n', { headers: { "content-type": "text/event-stream" } }) });
-  assert.equal(cut.spent.length, 1);
-  assert.ok(cut.spent[0][4] > 0);
+  assert.equal(cut.spent.length, 0);
+  assert.equal(unresolved.length, beforeCut + 1);
   assert.ok(cut.text.includes("Check OpenRouter usage"));
   const ids = [];
   const retry = await w.out(assign, { body }, { site, deps: { spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async (_name, _usage, id) => {

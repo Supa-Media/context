@@ -408,7 +408,9 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
     const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
     const charge = kind === "openrouter" && url.pathname === "/v1/messages" ? flashCost(tokens, more, name) : null;
     if (kind === "openrouter" && !charge) return; // A token-count response is not a model answer.
-    if (charge && !charge.billed && (!tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))) {
+    // Even a priced message_start can describe only a prefix. Keep the card
+    // blocked for reconciliation until a terminal receipt confirms the charge.
+    if (charge && (more.incomplete || (!charge.billed && (!tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))))) {
       log({ ...where, kind, outcome: "uncounted", modelCheck: charge.modelCheck });
       await operation.uncertain();
       throw new Error("OpenRouter usage unavailable");
@@ -426,10 +428,6 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
     } catch (error) {
       log({ ...where, kind, outcome: "spend_unwritten" });
       throw error;
-    }
-    if (more.incomplete) {
-      log({ ...where, kind, outcome: "cut" });
-      throw new Error("OpenRouter stream incomplete");
     }
     await operation.allowed();
   }, { requireStop: flashAnswer && events, wholeJSON: flashAnswer && !events });
