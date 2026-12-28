@@ -24,6 +24,7 @@ import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
 import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
+import { flashCost, machineFlash } from "./machineFlash.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { vaultFor } from "../botRunner/workspaceEnvironments.js";
@@ -142,6 +143,10 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 
 /** One request with its login: `{response, secrets, kind}`, null when none could be used, or `OVER` for a key at the bots' total. */
 async function sent({ spend, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+  if (run.flash && url.hostname === CLAUDE_HOST) {
+    if (!spend || await spend.totalSpent()) return OVER;
+    return machineFlash({ store, run, url, body, signal, fetcher });
+  }
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
   const { name: environment } = environmentRef(run.environment);
   const vault = vaultFor(store, run.payer);
@@ -185,10 +190,10 @@ async function sent({ spend, env, url, run, store, headers, body, request, signa
 }
 
 /** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
-const spendHere = (env, workspaceId, { owner, bot, use }) => ({
+export const spendHere = (env, workspaceId, { owner, bot, use }, record = countBotSpend) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
   totalSpent: async () => (await botsTotalHere(env, workspaceId, { owner, bot }))?.leftUsd <= 0,
-  add: async (model, usage, key, paid) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage), ...(paid ? { paid } : {}) } }),
+  add: async (model, usage, key, paid, reported) => await record(env, workspaceId, { owner, bot, usd: reported ?? spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage), ...(paid ? { paid } : {}) } }),
 });
 
 /** `/machines/out`, any method. */
@@ -359,27 +364,90 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   }
   headers.set(STATE, "used");
   log({ ...where, kind, outcome: "used", status: response.status });
+  const flashAnswer = kind === "openrouter" && response.ok && url.pathname === "/v1/messages";
   if (response.body === null) {
     watch.stop();
+    if (flashAnswer) {
+      log({ ...where, kind, outcome: "uncounted" });
+      return refused("unreachable");
+    }
     return new Response(null, { status: response.status, headers });
   }
-  const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+  const events = /^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "");
+  const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage, more) => {
     const tokens = tokenSplit(usage);
     // An answer cut before its count was read is not one that used nothing.
     const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
-    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
-    // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
-    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`, kind.endsWith("_key")).catch(() => log({ ...where, outcome: "spend_unwritten" }));
-  });
-  const events = /^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "");
+    const charge = kind === "openrouter" && url.pathname === "/v1/messages" ? flashCost(tokens, more, name) : null;
+    if (kind === "openrouter" && !charge) return; // A token-count response is not a model answer.
+    if (charge && !charge.billed && (more.incomplete || !tokens.output || !(tokens.fresh + tokens.cacheRead + tokens.cacheWrite))) {
+      log({ ...where, kind, outcome: "uncounted", modelCheck: charge.modelCheck });
+      throw new Error("OpenRouter usage unavailable");
+    }
+    if (charge) name = charge.modelCheck === "confirmed" ? "deepseek-flash" : "other";
+    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(charge ?? {}), ...(outcome === "counted" ? tokens : {}) });
+    if (name === null) return;
+    // The workspace deduplicates a lost acknowledgement by this exact report id.
+    const write = () => spend.add(name, usage, `${ask.runId}:${ask.nonce}`, kind.endsWith("_key") || !!charge, ...(charge ? [charge.usd] : []));
+    const add = async () => {
+      if (!charge) return write();
+      let timer;
+      try {
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Spend confirmation timed out")), times.giveUpMs);
+        });
+        await Promise.race([write(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    try {
+      await add();
+    } catch {
+      if (charge) {
+        try { await add(); } catch {
+          log({ ...where, kind, outcome: "spend_unwritten" });
+          throw new Error("OpenRouter spend unconfirmed");
+        }
+      } else log({ ...where, outcome: "spend_unwritten" });
+    }
+    if (charge && more.incomplete) {
+      log({ ...where, kind, outcome: "cut" });
+      throw new Error("OpenRouter stream incomplete");
+    }
+  }, { requireStop: flashAnswer && events });
+  let complete = false;
   const passed = withoutLogins(counted, spellings, {
     ...(events ? { last: CUT_EVENT } : {}),
     done: (how) => {
-      if (how === "whole") watch.stop();
+      complete = how === "whole";
+      if (complete) watch.stop();
       else watch.cut();
       if (how === "login" || how === "cut") log({ ...where, kind, outcome: how === "login" ? "login_in_answer" : "cut" });
     },
   });
+  // A fixed-length client can finish before reading EOF. Withhold JSON
+  // until both the scanner and the accounting callback have finished.
+  if (flashAnswer && !events) {
+    const reader = passed.getReader();
+    const chunks = [];
+    let bytes = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        bytes += part.value.byteLength;
+        if (bytes > 1024 * 1024) throw new Error("Oversize Flash response");
+        chunks.push(part.value);
+      }
+      if (!complete) return refused("unreachable");
+      return new Response(new Blob(chunks), { status: response.status, headers });
+    } catch {
+      watch.cut();
+      void reader.cancel().catch(() => {});
+      return refused("unreachable");
+    }
+  }
   // The length of an answer that came packed is not the length of what is passed on.
   const length = response.headers.has("content-encoding") ? "" : (response.headers.get("content-length") ?? "");
   const known = !events && /^[0-9]{1,15}$/.test(length) && typeof FixedLengthStream === "function";
