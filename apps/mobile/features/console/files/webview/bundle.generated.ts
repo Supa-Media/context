@@ -246,7 +246,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/drawings/src/scene.js": "224563103ef00ad0637d43178d19ea89d260642413e59df9c7115b1801bd7806",
   "packages/drawings/src/serialize.js": "c74e404824ad97aadfc6d4a7a5cfe63eb25ab63e567a10a2af2f93b0ac1e85f0",
   "packages/sdk/properties.js": "66269e56dc339e9ccffc05843ac41fc64fb727bb988e9b7de17fb77b17c2730e",
-  "packages/sdk/setProperty.js": "6a64824777959bbf3ea72690684f10d462381409ae67198a83aea437f7095be8",
+  "packages/sdk/setProperty.js": "eba0109ca4fbd3ff8c2a60b61f6643d805a40bd26c2b639f4e83ee7e60d6b216",
   "packages/sdk/writable.js": "2490bec0fd39ebc6bcc787b7ac4497ea98f5d1592a8e99013a29bcaeebab7c77",
   "packages/shared/src/archiveMirror.cjs": "31c8860106d51eb4144662d1d55903bff43678b6962d0712da77793968b283c7",
   "packages/shared/src/castNames.ts": "df3355be303e8cad8fb7423fcadbf5ed6f63b5ce410ea1e18d6ef11484a84ec9",

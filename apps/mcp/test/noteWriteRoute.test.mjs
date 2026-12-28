@@ -552,7 +552,9 @@ for (const by of ["app", "MCP"]) {
       return (await res.json()).result?.content?.[0]?.text;
     };
     const { propertyEdit } = await import("../../../packages/sdk/index.js");
-    const old = (await open(w, path)).body;
+    // A separate app read can start a collaboration generation and mask
+    // the raw identical-version race for the MCP-only client.
+    const old = by === "app" ? (await open(w, path)).body : {};
     const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
     const change = { path, text: template.replace("planned", "done"), expectedEtag: old.etag, onlyCurrent: true, expectedNoteId: old.noteId };
     const fetch = w.object.fetch;
@@ -586,4 +588,24 @@ test("a live row without an explicit storage key uses its note ID on read and sa
   const saved = await save(w, { path: row.path, text: next, expectedEtag: selected.etag, onlyCurrent: true, expectedNoteId: row.noteId });
   assert.equal(saved.status, 200);
   assert.equal(await stored(w, storageKey), next);
+}));
+
+test("an MCP cell cannot change a body sentence after an ambiguous closing delimiter", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const w = await world();
+  const path = "todo.md";
+  const text = "---\ntitle: Plan\n----\n\nstatus: Keep this sentence\n\n---\n# Next";
+  await w.object.store.objects.put(TODO_KEY, text);
+  const rpc = async (params) => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result;
+  };
+  const before = await rpc({ name: "read_note", arguments: { path } });
+  const etag = /etag: (\S+)/.exec(before.content[0].text)[1];
+  for (const value of ["done", null]) {
+    const refusal = await rpc(propertyEdit.mcp(path, etag, [["status", value]]));
+    assert.equal(refusal.isError, true);
+    assert.match(refusal.content[0].text, /frontmatter/);
+    assert.equal(await stored(w, TODO_KEY), text);
+  }
 }));

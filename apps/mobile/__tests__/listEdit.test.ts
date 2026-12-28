@@ -560,3 +560,14 @@ test("a successful selection never paints its value on a replacement at the same
     expect(edits(view)[0].textContent).toBe("active");
   } finally { view.destroy(); }
 });
+
+test.each(["done", null])("a cached cell cannot change body text after a commented delimiter (%s)", async value => {
+  const text = "---\ntitle: Plan\n--- # end\n\nstatus: Keep this sentence\n\n---\n# Next";
+  const writes: string[] = [];
+  const error = await writeNoteProperty({
+    read: async () => ({ text, noteId: "row-a", etag: "same" }),
+    write: async (_path, next) => { writes.push(next); },
+  }, "x.md", "status", value, { displayedEtag: "same", noteId: "row-a" }, { status: "Keep this sentence" });
+  expect(writes).toEqual([]);
+  expect(error).toBeTruthy();
+});

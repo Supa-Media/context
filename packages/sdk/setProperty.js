@@ -61,8 +61,14 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   const source = text.slice(bom.length);
   // The reader splits only LF and CRLF. A second key after a bare CR or
   // another line separator must never be mistaken for part of a scalar.
-  if (simple && /^---(?:\s|$)/.test(source)) {
-    const header = source.match(/^---[\s\S]*?\n---[ \t]*\r?(?:\n|$)/)?.[0] ?? source;
+  if (simple && source.startsWith("---")) {
+    // The editor stops at the first line starting with three dashes
+    // (stripFrontmatter). Never search past that line for another fence.
+    const end = source.indexOf("\n---", 3);
+    if (!/^---\r?\n/.test(source) || end < 0 || !/^---[ \t]*\r?(?:\n|$)/.test(source.slice(end + 1))) {
+      return { error: "the frontmatter fence is ambiguous. Edit it in the note" };
+    }
+    const header = source.slice(0, end + 1);
     if (/^\.\.\.(?:\s|$)/m.test(header)) {
       return { error: "edit this note directly. Its frontmatter ends with three dots" };
     }
@@ -75,10 +81,6 @@ export function setNoteProperty(text, key, value, { simple = false } = {}) {
   const lines = source.split("\n");
   const line = written === null ? null : `${key}: ${written}`;
 
-  // The reader recognizes an opening fence only at the exact start.
-  if (simple && /^---\s*$/.test(lines[0]) && !/^---\r?\n/.test(source)) {
-    return { error: "the frontmatter opening fence is ambiguous. Edit it in the note" };
-  }
   let result;
   if (!/^---\s*$/.test(lines[0] ?? "") || lines.length < 2) {
     if (line === null) return { text };

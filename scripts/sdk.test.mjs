@@ -176,3 +176,20 @@ test("a YAML end marker never lets a property patch reach body text", () => {
     for (const value of ["done", null]) assert.ok(propertyEdit.apply(text, [["status", value]]).error);
   }
 });
+
+test("an editor closing delimiter cannot expose body text to a property patch", () => {
+  for (const marker of ["--- # end", "----", "---end", "---\t# comment", "...", "... # end"]) {
+    for (const eol of ["\n", "\r\n"]) {
+      const note = ["---", "title: Plan", marker, "", "status: Keep this sentence", "", "---", "# Next"].join(eol);
+      for (const value of ["done", null]) assert.ok(propertyEdit.apply(note, [["status", value]]).error, marker);
+    }
+  }
+  for (const opening of ["--- # header", "----", "---  "]) {
+    const text = opening + "\nstatus: Keep this sentence\n---\n# Next";
+    for (const change of [["status", "done"], ["status", null], ["owner", "Joe"]]) {
+      assert.ok(propertyEdit.apply(text, [change]).error);
+    }
+  }
+  const plain = "\uFEFF---\r\nstatus: planned\r\n---\r\n--- # horizontal rule\nstatus: Keep this sentence";
+  assert.equal(propertyEdit.apply(plain, [["status", "done"]]).text, plain.replace("planned", "done"));
+});

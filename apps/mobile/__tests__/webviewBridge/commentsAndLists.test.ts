@@ -234,7 +234,7 @@ describe("the host's half", () => {
     await settle();
     const edit = { v: PROTOCOL_VERSION, type: "list-set", path: "1-projects/website.md", key: "owner", value: "Ada" } as const;
     const shown = { seen: "Nora", displayedEtag: "v3", noteId: "row-web" };
-    const incomplete = [{}, { seen: "Nora" }, { ...shown, seen: undefined }, { ...shown, noteId: "other" }, { ...shown, displayedEtag: "" }];
+    const incomplete = [{}, { seen: "Nora" }, { ...shown, seen: undefined }, { ...shown, noteId: "other" }, { ...shown, displayedEtag: "" }, { ...shown, displayedEtag: "other" }];
     for (const [i, fields] of incomplete.entries()) extras.receive({ ...edit, ...fields, token: String(i) }, reply);
     await settle();
     expect(set).not.toHaveBeenCalled();
