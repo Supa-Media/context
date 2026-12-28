@@ -99,6 +99,9 @@ test("the picker is given each model's name, price and whether it is private, an
   const [body, status] = await act(async () => [{ id: "maker/one", name: "One", maker: "Maker", private: false, hosts: ["acme"], price: { inPerM: 1, outPerM: 2, cachePerM: 0.1 }, context: 200000 }]);
   assert.equal(status, 200);
   assert.deepEqual(body, { on: true, models: [{ id: "maker/one", name: "One", maker: "Maker", private: false, price: { inPerM: 1, outPerM: 2 } }] });
+  const unpriced = catalogOf({ models: [model("maker/one"), model("maker/router", { pricing: { prompt: "-1", completion: "-1" } })], providers, privateOffers: [offer("acme")] });
+  assert.equal(unpriced.length, 2);
+  assert.deepEqual((await act(async () => unpriced))[0].models.map((each) => each.id), ["maker/one"], "one with no price is left out, and never stops the list");
   assert.equal((await act(async () => { throw new Error("down"); }))[1], 409);
   assert.equal((await act(async () => [], { scopes: [] }))[1], 403);
   assert.equal(askOfBody({ op: "openrouter-models", bot: "ledger", secret: "x" }), null);

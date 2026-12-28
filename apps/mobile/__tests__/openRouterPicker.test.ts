@@ -17,7 +17,7 @@ test("a model that doesn't say it is private is never read as private, and one w
   const models = openRouterModelsOf(ANSWER)!;
   expect(models.map((model) => [model.id, model.private])).toEqual([["moonshotai/kimi-k3", true], ["z-ai/glm-5.4", false]]);
   expect(models.map(openRouterPrice)).toEqual(["$3 / $15", "$0.045 / $4.40"]);
-  for (const body of [null, {}, { on: false }, { models: [] }, { models: "all" }]) expect(openRouterModelsOf(body)).toBeNull();
+  for (const body of [null, {}, { on: false }, { models: [] }, { models: "all" }, { models: [{ id: 1 }] }]) expect(openRouterModelsOf(body)).toBeNull();
 });
 
 test("a search matches every word in a name, maker or id, and the bot's own model leads until one is typed", () => {

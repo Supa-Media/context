@@ -212,11 +212,14 @@ async function readAct(ask, store, session, env, card, { consoleDoor, computers,
   return ask.op === "live" ? liveAct(env, where) : ok({ on: true, run: await runNow(env, where, card, openWorkspace), key: NO_KEY });
 }
 
-/** OpenRouter's models for a picker: which companies serve one is the run's to read, not a choice to make here. */
+/**
+ * OpenRouter's models for a picker: which companies serve one is the run's to read, not a choice to make here. One it
+ * lists no price for (a router, say) is left out: a daily limit couldn't count it, so it would never run.
+ */
 async function modelsAct(catalog) {
   const models = await catalog().catch(() => null);
   if (models === null) return refused("Models didn’t load. Try again.");
-  return ok({ on: true, models: models.map(({ id, name, maker, private: isPrivate, price }) => ({ id, name, maker, private: isPrivate, price: { inPerM: price.inPerM, outPerM: price.outPerM } })) });
+  return ok({ on: true, models: models.filter((each) => each.price !== null).map(({ id, name, maker, private: isPrivate, price }) => ({ id, name, maker, private: isPrivate, price: { inPerM: price.inPerM, outPerM: price.outPerM } })) });
 }
 
 async function liveAct(env, where) {

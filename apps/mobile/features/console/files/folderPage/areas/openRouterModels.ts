@@ -17,16 +17,17 @@ export interface OpenRouterModel {
 
 const record = (value: unknown): Record<string, unknown> | null => (value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null);
 
-/** The models in the gateway's answer, or null for one that isn't a list. */
+/** The models in the gateway's answer, or null for one that lists none it can read. */
 export function openRouterModelsOf(body: unknown): OpenRouterModel[] | null {
   const said = record(body)?.models;
-  if (!Array.isArray(said) || said.length === 0) return null;
-  return said.flatMap((each) => {
+  if (!Array.isArray(said)) return null;
+  const models = said.flatMap((each) => {
     const raw = record(each);
     const price = record(raw?.price);
     if (typeof raw?.id !== "string" || typeof price?.inPerM !== "number" || typeof price.outPerM !== "number") return [];
     return [{ id: raw.id, name: typeof raw.name === "string" && raw.name !== "" ? raw.name : raw.id, maker: typeof raw.maker === "string" ? raw.maker : "", private: raw.private === true, inPerM: price.inPerM, outPerM: price.outPerM }];
   });
+  return models.length === 0 ? null : models;
 }
 
 /** The models whose name, maker or id has every word typed, the bot's own first while nothing is typed. */

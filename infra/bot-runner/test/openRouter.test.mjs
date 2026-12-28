@@ -11,6 +11,7 @@ import { parseModelClasses, modelClassesOf } from "../../../packages/shared/src/
 import { capabilities } from "../src/harnesses.js";
 import { humanReplyModel } from "../src/humanReplyPlan.mjs";
 import { helperModel } from "../src/work.mjs";
+import { managedHelperNote } from "../src/managedHelperNote.mjs";
 import { helperCounts } from "../../../packages/shared/src/botRunErrors.cjs";
 import { askOf } from "../src/asks.js";
 import { OPENROUTER_MODEL } from "../src/openRouter.js";
@@ -150,6 +151,7 @@ test("a coordinator and its helpers take a model named with a slash", () => {
   assert.deepEqual(parseModelClasses(JSON.stringify(classes)), same);
   assert.equal(helperModel("small", JSON.stringify(same), "other"), picked.model);
   assert.equal(humanReplyModel({ MODEL: picked.model }), picked.model);
+  assert.match(managedHelperNote({ bot: "ledger", name: "helper", harness: "claude-code", model: picked.model, tasks: [], started: "2026-12-27T00:00:00.000Z", ends: "2026-12-27T01:00:00.000Z" }), new RegExp(`model: "?${picked.model}"?`));
   assert.deepEqual(helperCounts({ limit: 2, started: 1, running: 1, peak: 1, failed: 0, models: { [picked.model]: 1 } }).models, { [picked.model]: 1 });
 });
 
