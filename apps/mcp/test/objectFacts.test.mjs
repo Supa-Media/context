@@ -406,3 +406,25 @@ test("the door's jobs are unfiltered, for the control plane's job lens once its 
   assert.deepEqual(await (await withJobs({ rules: null })).factRows({ ask: "jobs" }), { served: true, jobs: JOBS_BASE, roots: ["Vault", "archive", "projects"] });
   for (const home of [HOMES.BUCKET, HOMES.DUAL]) assert.deepEqual(await (await withJobs({ home })).factRows({ ask: "jobs" }), { served: false });
 });
+
+// Sabotage: drop the UPDATE beside `counts_tasks` in facts.js and the meeting read before keeps answering without tasks.
+test("a meeting read before its to-dos were counted is read again, and only a meeting carries them", { skip }, async () => {
+  const sql = durableSql();
+  const kept = texObjects(sql);
+  const rows = workspaceRows(sql);
+  rows.put([ROWS[0], { id: "n5", noteId: ID(5), path: "projects/meetings/crew.md", kind: "file", at: 10 }]);
+  await kept.put(`notes/${ID(1)}.md`, TEXTS[1]);
+  await kept.put(`notes/${ID(5)}.md`, "---\ntype: meeting\n---\n# Crew\n\n- [ ] Book the yard\n- [x] Call Ife\n");
+  const tasks = () =>
+    Object.fromEntries(
+      workspaceFacts(sql, kept)
+        .props({ paths: ["projects/plan.md", "projects/meetings/crew.md"] }, () => true)
+        .props.map((entry) => [entry.path, JSON.parse(entry.props).tasks]),
+    );
+  const counted = { "projects/plan.md": undefined, "projects/meetings/crew.md": { open: 1, done: 1 } };
+  assert.deepEqual(tasks(), counted);
+  // As an object made before the count: no such column, and a meeting's facts without it at the etag it has now.
+  sql.exec("ALTER TABLE ws_facts DROP COLUMN counts_tasks");
+  sql.exec("UPDATE ws_facts SET props = json_remove(props, '$.tasks')");
+  assert.deepEqual(tasks(), counted);
+});

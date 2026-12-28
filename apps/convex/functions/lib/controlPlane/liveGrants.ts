@@ -76,7 +76,7 @@ export async function resolveLiveGrant(
  * its own lifetime: the turn that holds it finishes instead of being told
  * there is no model. Only Tex's texting clients' (1:1 and group chat), only
  * while that grant is live by every check below, and never once the person
- * paused sign-ins by phone.
+ * paused sign-ins by phone. A seat run's token, kept in the same table, is never one of these.
  */
 async function earlierTextsToken(ctx: QueryCtx, hashedAccessToken: string): Promise<LiveGrant | null> {
   const earlier = await ctx.db
@@ -84,6 +84,8 @@ async function earlierTextsToken(ctx: QueryCtx, hashedAccessToken: string): Prom
     .withIndex("by_access_token", (q) => q.eq("hashedAccessToken", hashedAccessToken))
     .first();
   if (earlier === null || earlier.expiresAt <= Date.now()) return null;
+  // A seat run's bounded token is never the texting grant's (`seatRunGrants.ts` `resolveSeatRunGrant`).
+  if (earlier.seatRun !== undefined) return null;
   const grant = await ctx.db.get(earlier.grantId);
   if (grant === null || (grant.clientId !== TEXTS_CLIENT_ID && grant.clientId !== TEXTS_GROUP_CLIENT_ID)) return null;
   if (await phoneSignInPaused(ctx, grant.userId)) return null;

@@ -24,6 +24,13 @@ export interface MailThread {
   auto: boolean;
   /** When an ask was first answered; null until then. */
   answeredAt: string | null;
+  /** Who sent the ask it waits on, or whose ask was answered; null for a note. */
+  askedBy: string | null;
+  /** What the Answer waiting to be accepted said, and who gave it. `waitingOn` is then whoever asked. */
+  answer: "done" | "cant" | null;
+  answeredBy: string | null;
+  /** How many more its opener asked have not answered yet, once one has. */
+  stillOwed: number;
   /** Closed at launch as old mail: an untitled ask from before threads, quiet a day. */
   archived?: boolean;
 }

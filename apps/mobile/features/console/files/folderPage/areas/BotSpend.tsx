@@ -38,6 +38,13 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
     setProblem(await onRaise());
     setBusy(false);
   };
+  if (spend.unread) {
+    return (
+      <View style={styles.spend} accessibilityLabel="Spend" testID="bot-spend">
+        <RowText style={styles.of} testID="bot-spend-unread">Can’t read today’s spend right now</RowText>
+      </View>
+    );
+  }
   return (
     <View style={styles.spend} accessibilityLabel="Spend" testID="bot-spend">
       <View style={styles.amountRow}>

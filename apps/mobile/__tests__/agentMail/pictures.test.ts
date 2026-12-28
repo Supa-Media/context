@@ -167,7 +167,12 @@ const fingers = async (...way: [number, number][][]) => {
   const down = Object.assign(new Event("pointerdown", { bubbles: true }), { pointerType: "touch" });
   await act(async () => void node.dispatchEvent(down));
   await send("touchstart", way[0]!);
-  for (const at of way.slice(1)) await send("touchmove", at);
+  for (const at of way.slice(1)) {
+    // A move in the same millisecond as the one before is passed over by PanResponder, and a fast machine makes one.
+    const last = Date.now();
+    while (Date.now() <= last) await new Promise((done) => setTimeout(done, 1));
+    await send("touchmove", at);
+  }
   await send("touchend", []);
   await settle();
 };

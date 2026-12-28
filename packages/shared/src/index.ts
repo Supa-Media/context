@@ -124,13 +124,15 @@ export {
   expressLink,
   indexByName,
   normalizeSegments,
+  pageCopyOriginal,
   parseLinks,
   relativePath,
   resolveLink,
-  rewriteLinks,
   styleOf,
 } from "./links";
-export type { Link, LinkStyle, RewriteOptions } from "./links";
+export type { Link, LinkStyle } from "./links";
+export { rewriteLinks } from "./linkRewrite";
+export type { RewriteOptions } from "./linkRewrite";
 
 /**
  * What a workspace shows in its mark: a photo from its own bucket, a single

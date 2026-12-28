@@ -50,15 +50,21 @@ import {
   type OutboxCounts,
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
+import { draftsWithWords, holdsWords, neverStoredDrafts, NameTaken } from "../keptNew";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
+import { keptTypingIn } from "../../console/collaboration/record";
+import { noteAnswered } from "../../console/collaboration/replacedNote";
 import type { DrainReport } from "../sync";
-import type { CacheScope } from "../keys";
+import { scopedKeyFor, type CacheScope } from "../keys";
 import type { Reachability } from "../copy";
 import { currentEpoch } from "../epoch";
 import { maySend } from "../filed";
 import { FILED_SCOPE, filedAncestor, filedRoot } from "../mirrorFiled";
 import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
+
+/** The workspace a waiting draft was typed in, which may not be the one open when it is written. */
+const draftHome = new WeakMap<Draft, string>();
 
 /** Everything the object below closes over, from the render that builds it. */
 export interface OfflineNotesInputs {
@@ -136,6 +142,12 @@ export function buildOfflineNotesApi({
     crash costs is `PERSIST_DEBOUNCE_MS` of typing.
   */
   const writeDraftDown = (draft: Draft): void => {
+    // One note waits at a time: another note's words are written now rather than replaced (SUPA-391).
+    const waiting = draftPending.current;
+    if (waiting !== null && waiting.path !== draft.path && typing()) {
+      void putDraft(store, draftHome.get(waiting) ?? workspace, waiting).catch(() => {});
+    }
+    draftHome.set(draft, workspace);
     draftPending.current = draft;
     if (draftTimer.current !== null) return;
     draftTimer.current = setTimeout(() => {
@@ -282,10 +294,39 @@ export function buildOfflineNotesApi({
         .catch(() => {});
     },
 
+    keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
+    draftPaths: async () => {
+      if (workspaceId === null || !maySend(store)) return [];
+      const drafts = await draftsWithWords(store, workspace);
+      const waiting = draftPending.current === null ? [] : [draftPending.current.path];
+      return [...drafts.map((draft) => draft.path), ...waiting, ...outboxRef.current.writes.map((write) => write.path)];
+    },
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
+    // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
+    // Shown to the account they are filed under alone: to nobody while none is known, or if another signs in during the read.
+    keptTyping: async (path) => {
+      if (copies === null || !maySend(store)) return null;
+      const held = await store.get(scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path)).catch(() => null);
+      return maySend(store) ? keptTypingIn(held) : null;
+    },
+    noteAnswered: async (path, note) =>
+      copies === null ? undefined : noteAnswered(store, scopedKeyFor("collaboration", copies.scope, copies.workspaceId, path), note),
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);
+    },
+    storeDraft: async (draft) => {
+      // Refused rather than skipped: the caller removes the other copy once this answers.
+      const cannot = "This device can't keep a draft right now.";
+      if (workspaceId === null) throw new Error(cannot);
+      // Looked at first: a name with other words is taken whether or not this device may write.
+      const there = await getDraft(store, workspace, draft.path);
+      const queued = find(outboxRef.current, draft.path);
+      if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
+        throw new NameTaken("Other words are kept under that name.");
+      }
+      if (!typing()) throw new Error(cannot);
+      await putDraft(store, workspace, draft);
     },
     forgetDraft: (path) => {
       if (workspaceId === null) return;

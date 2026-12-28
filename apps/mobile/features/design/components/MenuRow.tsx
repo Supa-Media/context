@@ -150,7 +150,8 @@ export function Row({
         <SketchBox look={checked === true ? "pick" : null} color={colors.pickWash} seed={`menu:${label}`} style={[styles.held, checked === true && styles.pickedReach]}>
           <Text
             variant={touch ? "treeTouch" : "tree"}
-            numberOfLines={1}
+            // A phone has no hover to read the rest of a cut line by, and its rows grow.
+            numberOfLines={touch ? 2 : 1}
             testID={`menu-label-${id}`}
             style={[styles.label, danger && styles.dangerLabel, checked === true && styles.pickedLabel]}
           >

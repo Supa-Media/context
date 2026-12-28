@@ -8,13 +8,15 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
+import { codexTokens, usedSince } from "./codexUsage.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit } from "./threads.mjs";
+import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
 import { STDERR_TAIL, stderrTail } from "./scrub.mjs";
 import { threadRecords } from "./threadRecords.mjs";
+import { joinResults, morePrompt, openMore, takeMore } from "./threadMore.mjs";
 import { noteVictims, oomWatch } from "./oomVictims.mjs";
 export { STDERR_TAIL, stderrTail };
 import { setTimeout as sleep } from "node:timers/promises";
@@ -130,7 +132,7 @@ function stop(child) {
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
@@ -145,7 +147,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
-    stats.started++;
+    // A thread that goes on is still one thread.
+    if (!detail.parts) stats.started++;
     stats.running++;
     stats.peak = Math.max(stats.peak, stats.running);
     save();
@@ -249,8 +252,9 @@ async function execute(command, input, children, usage, stats, save, model, deta
           report = event.result?.response ?? event.result;
         // The answer's own words: an empty one is no answer, whatever was said before it.
         answered = !isError && typeof report === "string" && report.trim().length > 0;
+        const used = event.type === "turn.completed" ? usedSince(codexTokens(event.usage), before) : event.usage;
         for (const field of Object.keys(usage)) {
-          const count = event.usage?.[field];
+          const count = used?.[field];
           if (!Number.isSafeInteger(count) || count <= 0) continue;
           usage[field] += count;
           // The same counts by the model that spent them, since each has its own price.
@@ -270,7 +274,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
       ...(child.running ? { running: { command: stderrTail(child.running.command, 120), process: stderrTail(child.running.process, 120), mib: child.running.mib } } : {}) });
     return outcome;
   } finally {
-    detail.minutes = Math.max(0, Math.round((Date.now() - began) / 60000));
+    thread.workedMs = (thread.workedMs ?? 0) + Date.now() - began;
+    detail.minutes = Math.max(0, Math.round(thread.workedMs / 60000));
     stop(child);
     children.delete(child);
     if (idleWatch) clearInterval(idleWatch);
@@ -400,9 +405,31 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         let shown = null;
         reports.set(group, (said) => { thread.report(said); shown?.update(said); });
         const noted = Promise.resolve(notes?.start({ group, model, tasks })).catch(() => null);
-        const job = noted.then((note) => { shown = note; return execute(command, input + stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
-          ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
-          : ""), children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ...messageEnv(dir, note, group), ...record.env }, idleMs, graceMs); })
+        if (record.next) openMore(dir, group);
+        const job = noted.then(async (note) => {
+          shown = note;
+          const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
+            ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
+            : "");
+          const go = (words, extra, before) => execute(command, words, children, usage, stats, save, model, detail, thread, { HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before);
+          const earlier = [];
+          let result = await go(input + rules, record.env, record.before), given = [];
+          // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
+          while (record.next && (given = takeMore(dir, group)).length > 0 && result.status === "done" && !late()) {
+            openMore(dir, group);
+            earlier.push(result);
+            // One given before the thread had started is in its first assignment already.
+            given = given.map((each) => ({ ...each, tasks: each.tasks.filter((task) => !detail.claims.includes(task.claim)) }));
+            const added = given.flatMap((each) => each.tasks);
+            detail.parts = earlier.length + 1;
+            detail.claims.push(...added.map((task) => stderrTail(task.claim, 120)));
+            const { env, fresh, before } = record.next(added);
+            result = await go((fresh ? helper + "\n" : "") + morePrompt(given, group, { fresh, report: result.report }) + (fresh ? rules : ""), env, before);
+          }
+          // Rows it was given and never reached go back on the list (`work.mjs` refuses to settle them with this result).
+          const left = given.flatMap((each) => each.tasks.map((task) => task.claim));
+          return { ...joinResults(earlier, result), ...(left.length ? { left } : {}) };
+        })
           .catch(() => ({ status: "failed", reason: "supervisor" }))
           .then(async (result) => {
             detail.status = result.status;

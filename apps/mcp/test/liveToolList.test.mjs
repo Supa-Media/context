@@ -153,7 +153,16 @@ test("the full list stays compact", () => {
   // Raised to 22,500 on 2026-12-25 for `feature_flags` (manage flags, asked for by Dev2): one more staff tool's line.
   // asks' `until` and mail_pins' `section`, `note` and `thread` (SUPA-290: Later, sections and Mark as unread, which a
   // person has in the app) are under the same bound: with them the list stands at 22,457.
-  assert.ok(baseline < 22_500, `the list is ${baseline}`);
+  // Raised to 22,600 on 2026-12-27 for list_meetings' `person`, `query`, `from` and `to` (SUPA-159: an app asked for the
+  // last meeting with somebody had to page through the newest 25): the list stands at 22,543.
+  // Raised to 22,800 on 2026-12-27 for `send_to_human` (SUPA-493, asked for by the owner): one tool's line, and `creed`, `why`
+  // and `draft` on mail: the list stands at 22,786.
+  // Raised to 22,900 on 2026-12-28 for `seat_check` (a project step checked by a fresh subagent for a seat): the list
+  // stands at 22,857.
+  // Raised to 23,000 the same day for `ask_lead` (a stuck bot's question, for its lead or a stand-in): it stands at 22,948.
+  // Raised to 23,100 the same day for `convert_pages` (SUPA-286: an owner turns the workspace's pages into notes): one
+  // tool's line on top of main's 22,857.
+  assert.ok(baseline < 23_100, `the list is ${baseline}`);
   // Raised to 520 on 2026-12-16 for position reviews (SUPA-236: project_authority request, revise, and vote on rv- ids
   // with topic, revision, require, holds, reserved, under and key): the addition stood at 511.
   // Raised to 620 on 2026-12-16 for `simulate` (project_authority simulate: the organization simulator on the workspace's
@@ -350,7 +359,8 @@ test("each app is told its own way to load today's tools", () => {
   assert.match(refreshStep("OpenAI Codex CLI"), /^In Codex/, "Codex before ChatGPT: both are OpenAI's");
   assert.match(refreshStep("claude-code"), /^In Claude Code/);
   assert.match(refreshStep("Claude"), /remove the Context connector and add it again/);
-  assert.match(refreshStep("Cursor"), /restart Cursor/);
+  for (const name of ["Cursor", "cursor-vscode", "Grok Build", "grok-build"]) assert.match(refreshStep(name), /In Grok Build \(formerly Cursor\), restart the app/, name);
+  assert.doesNotMatch(refreshStep("Grok Bot"), /Grok Build/);
   assert.match(refreshStep("Something else"), /Reconnect Context in your app/);
   assert.match(refreshStep(null), /Reconnect Context in your app/);
 });

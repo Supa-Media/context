@@ -5,6 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import type { BotRunIO } from "./useBotRunIO";
 import type { RunKey, RunStatus } from "./runSetup";
 
@@ -40,12 +41,30 @@ export function useBotRun(io: BotRunIO | undefined, bot: string, everyMs: number
   useEffect(() => {
     if (io === undefined) return;
     let live = true;
-    const read = () => void io.status(bot).then((next) => live && setStatus(next));
+    let reading = false;
+    let last = 0;
+    const read = () => {
+      reading = true;
+      last = Date.now();
+      void io.status(bot).then((next) => live && setStatus(next)).finally(() => {
+        reading = false;
+      });
+    };
+    // Not while nobody looks at the page, nor while the last one is still out or waiting its turn (`fewAtOnce.ts`).
+    const again = () => {
+      if (reading || AppState.currentState === "background" || AppState.currentState === "inactive") return;
+      read();
+    };
     read();
-    const timer = setInterval(read, everyMs);
+    const timer = setInterval(again, everyMs);
+    // Back on a page left for longer than that, what it shows is old: read it now.
+    const back = AppState.addEventListener("change", () => {
+      if (Date.now() - last >= everyMs) again();
+    });
     return () => {
       live = false;
       clearInterval(timer);
+      back.remove();
     };
   }, [io, bot, everyMs, asked]);
   const raise = useCallback(async () => {

@@ -4,7 +4,8 @@ export interface AreaRoutine {
   area: string;
   folder: string;
   name: string;
-  cadence: { unit: string; every: number } | null;
+  /** `unit: "event"` waits for `event` instead of a time. */
+  cadence: { unit: string; every: number; event?: string } | null;
 }
 export interface WorksIn {
   area: string;

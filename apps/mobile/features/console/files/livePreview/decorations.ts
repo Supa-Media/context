@@ -43,6 +43,7 @@ import { footnoteAt } from "./footnotes";
 import { frontmatterBlock, frontmatterHidden, frontmatterLine, frontmatterRange } from "./frontmatter";
 import { htmlPreviews } from "./htmlPreview";
 import { drawnMockEmbeds, mockDecorations } from "../mockFrame/decorate";
+import { stillBlocks, stillDecorations } from "../mockFrame/still";
 import { MermaidWidget, diagramHost, mermaidFences } from "./diagram";
 import { completedTasks, hangingIndents, listGlyphs, orderedMarks } from "./lists";
 import { fenceLines, ruleLines } from "./fences";
@@ -300,8 +301,11 @@ export function decorationsFor(state: EditorState): DecorationSet {
   const diagrams = mermaidFences(state, frontEnd);
   /* A `![[name.html]]` line, a live mock in its own file, where a host provides the sandbox. */
   const mockEmbeds = drawnMockEmbeds(state, frontEnd);
+  /* An `html-block` fence, an author's HTML with its scripts off, where a host names the separate address. */
+  const stills = stillBlocks(state, frontEnd);
   const insidePreview = (pos: number): boolean =>
     previews.some((preview) => pos >= preview.from && pos < preview.to) ||
+    stills.some((still) => pos >= still.from && pos < still.to) ||
     mockEmbeds.some((embed) => pos >= embed.from && pos < embed.to) ||
     diagrams.some((diagram) => pos >= diagram.from && pos < diagram.to) ||
     forms.some((form) => pos >= form.from && pos < form.to) ||
@@ -432,6 +436,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
     one, a still preview where none does (`mockFrame/decorate.ts`).
   */
   hides.push(...mockDecorations(state, previews, mockEmbeds));
+  hides.push(...stillDecorations(state, stills));
 
   const diagramFrame = state.facet(diagramHost);
   for (const diagram of diagrams) {

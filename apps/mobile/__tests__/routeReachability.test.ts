@@ -589,6 +589,8 @@ describe("every route is reachable, or says why not", () => {
       // Account-safety links mailed with a one-time token (Dev2, 2026-10-12).
       "/not-me",
       "/note/[...address]",
+      // An org address cut short names no workspace, and goes on to the console.
+      "/org",
       // The component sheet (SUPA-337): every kit component on fake data, opened by hand.
       "/preview/kit",
       "/render",

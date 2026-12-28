@@ -25,12 +25,16 @@
  * What it keeps: bot names, note ids and paths, senders, times and the kind of line. Never a message's words; a
  * close's `where` is a note path or a link the bot names, and its `reason` a short phrase it chose.
  */
+import { hasTable } from "./hasTable.js";
 
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_bot_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, event TEXT NOT NULL, note_key TEXT NOT NULL, note TEXT NOT NULL, mail_kind TEXT, sender TEXT, by TEXT, where_to TEXT, reason TEXT, at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS ws_bot_events_bot_at ON ws_bot_events (bot, at)",
-  // The office's recent mail and last-activity reads filter on the kind of line first (`orgLive.js`).
+  // The office's recent mail read filters on the kind of line first (`orgLive.js`).
   "CREATE INDEX IF NOT EXISTS ws_bot_events_event_at ON ws_bot_events (event, at)",
+  // Each bot's newest line of a kind (`lastActs`), which read every line ever kept: 41,000 rows a minute for each open
+  // Organization page (@supa, 2026-12-26).
+  "CREATE INDEX IF NOT EXISTS ws_bot_events_event_bot_at ON ws_bot_events (event, bot, at)",
   // The prune of old events and a bot's newest line (`ws.bots.check` `MAX(seq)`) each read every row without these
   // (@supa, 2026-12-16: ~41,000 rows a prune, ~5,500 a check).
   "CREATE INDEX IF NOT EXISTS ws_bot_events_at ON ws_bot_events (at)",
@@ -65,6 +69,22 @@ function addColumns(sql) {
   if (!has("ws_bot_days", "directed")) sql.exec("ALTER TABLE ws_bot_days ADD COLUMN directed INTEGER NOT NULL DEFAULT 0");
 }
 const COLUMN = { asked: "asked", read: "read", answered: "answered", closed: "closed" };
+
+/** A bot's own acts, which count as activity (`orgLive.js`); its check-ins do not. */
+export const OWN_ACTS = Object.freeze(["read", "answered", "closed"]);
+
+/** When each of `bots` last read, answered or closed something, at or before `until`: `Map<bot, ms>`, a bot with none absent. */
+export function lastActs(sql, bots, until = Number.MAX_SAFE_INTEGER) {
+  const last = new Map();
+  if (bots.length === 0 || !hasTable(sql, "ws_bot_events")) return last;
+  // One look at the end of the index for each bot and kind, never a walk of the history.
+  const rows = all(sql.exec(
+    `SELECT b.value AS bot, k.value AS event, (SELECT MAX(at) FROM ws_bot_events WHERE event = k.value AND bot = b.value AND at <= ?) AS at FROM json_each(?) b, json_each(?) k`,
+    until, JSON.stringify([...new Set(bots)]), JSON.stringify(OWN_ACTS),
+  ));
+  for (const row of rows) if (row.at !== null) last.set(row.bot, Math.max(last.get(row.bot) ?? 0, Number(row.at)));
+  return last;
+}
 
 /**
  * `{record, of, days}` over the object's SQL. `bot` is a mail name (`mailJoinName`); the inbox passes it already

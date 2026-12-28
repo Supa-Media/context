@@ -139,7 +139,7 @@ test("a run woken for a mail row and settling it as blocked is not offered it ag
     await runnerWork(dir, call, ["start"]);
     const [row] = await runnerWork(dir, call, ["list"]);
     await runnerWork(dir, call, ["claim", row.claim]);
-    assert.equal(await runnerWork(dir, call, ["blocked", row.claim, "Release lead", "The release is out", "2099-01-01", "asked in the thread"]), "blocked");
+    assert.equal(await runnerWork(dir, call, ["blocked", row.claim, "bot", "Release lead", "2099-01-01", "asked in the thread"]), "blocked");
     assert.deepEqual(await runnerWork(dir, call, ["refresh"]), []);
   } finally {
     if (woken === undefined) delete process.env.RUN_WOKEN;

@@ -80,7 +80,7 @@ function marginStyles(colors: CommentPalette): string {
 .cm-cmt-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; font-size: ${typeScale.meta}px; color: ${colors.text2}; }
 .cm-cmt-confirm-actions { display: flex; gap: 6px; margin-left: auto; }
 .cm-cmt-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 1px; }
-.cm-cmt-detached, .cm-cmt-problem { font-size: ${typeScale.meta}px; color: ${colors.muted}; }
+.cm-cmt-detached, .cm-cmt-waits, .cm-cmt-problem { font-size: ${typeScale.meta}px; color: ${colors.muted}; }
 .cm-cmt-problem { color: ${colors.critText}; }
 .cm-cmt-resolved { display: flex; gap: 8px; align-items: center; font-size: ${typeScale.meta}px; color: ${colors.okText}; }
 .cm-cmt-resolved .cm-cmt-link { margin-left: auto; }
@@ -147,19 +147,19 @@ function sheetStyles(colors: CommentPalette, font: string | undefined): string {
 .cm-cmt-sheet-list { display: flex; flex-direction: column; gap: 14px; }
 .cm-cmt-sheet .cm-cmt-msg { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
 .cm-cmt-sheet .cm-cmt-av { width: 28px; height: 28px; font-size: ${typeScale.meta}px; }
-.cm-cmt-sheet .cm-cmt-resolved, .cm-cmt-sheet .cm-cmt-detached, .cm-cmt-sheet .cm-cmt-problem { font-size: ${typeScale.ui}px; }
+.cm-cmt-sheet .cm-cmt-resolved, .cm-cmt-sheet .cm-cmt-detached, .cm-cmt-sheet .cm-cmt-waits, .cm-cmt-sheet .cm-cmt-problem { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet button {
   font: inherit; font-size: ${typeScale.lede}px; cursor: pointer;
-  min-height: 40px; padding: 8px 14px; border-radius: ${radii.card}px;
+  min-width: 44px; min-height: 44px; padding: 8px 14px; border-radius: ${radii.card}px;
   border: 1px solid transparent; background: transparent; color: ${colors.text2};
 }
 .cm-cmt-sheet button:focus-visible { outline: 2px solid ${colors.accent}; outline-offset: 1px; }
-.cm-cmt-sheet .cm-cmt-del { min-height: 32px; padding: 2px 6px; font-size: ${typeScale.ui}px; color: ${colors.muted}; }
+.cm-cmt-sheet .cm-cmt-del { margin: -10px 0; padding: 2px 6px; font-size: ${typeScale.ui}px; color: ${colors.muted}; }
 .cm-cmt-sheet .cm-cmt-confirm { font-size: ${typeScale.ui}px; }
 .cm-cmt-sheet .cm-cmt-resolve { border-color: ${colors.line}; }
 .cm-cmt-sheet .cm-cmt-primary { background: ${colors.primaryFill}; color: ${colors.primaryLabel}; font-weight: 600; }
-.cm-cmt-sheet .cm-cmt-danger { background: ${colors.critText}; color: ${colors.surface}; font-weight: 600; }
-.cm-cmt-sheet .cm-cmt-close { min-height: 36px; padding: 2px 10px; color: ${colors.accent}; }
+.cm-cmt-sheet .cm-cmt-danger { border-color: ${colors.lineStrong}; color: ${colors.critText}; font-weight: 600; }
+.cm-cmt-sheet .cm-cmt-close { padding: 2px 10px; color: ${colors.accent}; }
 .cm-cmt-close-icon { width: 20px; height: 20px; display: block; }
 .cm-cmt-sheet .cm-cmt-input, .cm-cmt-sheet .cm-cmt-signin {
   box-sizing: border-box; width: 100%;

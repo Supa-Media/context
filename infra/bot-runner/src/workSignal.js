@@ -13,6 +13,7 @@
  * read what the step is about.
  */
 
+import botDoing from "../../../packages/shared/src/botDoing.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { RUN_DIR } from "./container.js";
 import { HUMAN_ACTIVE, HUMAN_INBOX, REPLY_TIMEOUT_MS } from "./humanReplyPlan.mjs";
@@ -28,15 +29,10 @@ export const MAX_WORK = 20;
 const MAX_ROWS = 60;
 const MAX_STEP = 80;
 
-/**
- * What a coordinator is doing, by the tool its turn last called: these words and no others. The box is
- * untrusted and a call's own words could be about any note, so only a tool's name is taken, and only to look it up.
- */
+/** What a coordinator is doing, by the tool its turn last called: the shared words and no others (`botDoing.cjs`), by the names its box has. */
 const DOING = Object.freeze({
-  mcp__context__orient: "Reading notes", mcp__context__fetch: "Reading notes", mcp__context__search: "Searching notes", mcp__context__write: "Saving a note",
-  mcp__threads__start_thread: "Starting a helper", mcp__threads__resume_thread: "Starting a helper", mcp__threads__nudge_thread: "Checking on its helpers",
-  mcp__threads__check_work: "Checking on its helpers", mcp__threads__find_threads: "Checking on its helpers", mcp__threads__read_report: "Checking on its helpers",
-  mcp__threads__check_pull_request: "Checking a pull request", waiting: "Waiting on its helpers",
+  ...Object.fromEntries(Object.entries(botDoing.DOING).map(([call, words]) => [`mcp__${call.replace(" ", "__")}`, words])),
+  waiting: botDoing.WAITING,
 });
 
 const THREAD = /^t_[a-z0-9]{1,16}$/;

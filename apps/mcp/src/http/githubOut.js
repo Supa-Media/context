@@ -13,12 +13,12 @@
  */
 
 import { sha256Hex } from "../controlPlane.js";
-import { botGithubAppOf, botGithubFor, githubSecrets } from "../botRunner/github.js";
+import { botGithubFor, botGithubOn, githubSecrets } from "../botRunner/github.js";
 
 export const GITHUB_HOSTS = Object.freeze(["github.com", "api.github.com"]);
 
 /** Whether an environment's `repos` can be worked with from a computer in this workspace. */
-export const githubFor = async (env, workspaceId, repos) => Array.isArray(repos) && repos.length > 0 && botGithubAppOf(env) !== null && (await botGithubFor(env, workspaceId));
+export const githubFor = async (env, workspaceId, repos) => Array.isArray(repos) && repos.length > 0 && botGithubOn(env) && (await botGithubFor(env, workspaceId));
 
 const GIT = /^\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/;
 const SERVICE = /^\?service=git-(upload|receive)-pack$/;

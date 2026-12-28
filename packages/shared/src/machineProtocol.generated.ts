@@ -74,6 +74,8 @@ export type MachineFacts = {
   runChecks?: boolean;
   /** This runner keeps each run to the memory its assignment gives it (`memoryMb`) and works out its own room by memory. The gateway sends `memoryMb` only when this is true. */
   sizedRuns?: boolean;
+  /** The memory this runner keeps for each run, in MB, where that is less than the most a run may use (`memoryMb`). The gateway counts its room with the same number; without it, each run is counted as the most it may use. */
+  keepsMb?: number;
   /** This runner puts an assignment's `environment` in the run's own box and holds the run to its network rule. The gateway sends `environment` to no runner without it. */
   environments?: boolean;
 };

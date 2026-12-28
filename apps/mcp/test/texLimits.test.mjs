@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { serveTexBotMessage } from "../src/botRunner/texBots.js";
 import { addSpend, dayEnds } from "../src/workspaceStore/botSpend.js";
+import { addToTotal } from "../src/workspaceStore/botsTotal.js";
 import { texBatch } from "../src/workspaceStore/texBatch.js";
 import { MAX_EXTRA_RUNS, TEX_LIMIT_OP, botDayLimit, texLimits } from "../src/workspaceStore/texLimits.js";
 import { OTHER, PATH, WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
@@ -76,6 +77,24 @@ test("at its limit nothing starts: its person hears once, and what came goes aft
   o.spend(5);
   await o.say(line(4, { from: "@ada" }));
   assert.equal(o.mails.length, 2, "another day is told again");
+});
+
+test("at all the bots' total nothing starts, whatever the bot has left; a bot on a computer's sign-in goes on", async (t) => {
+  const o = await office(t);
+  o.store.areaRoutines.bots.dailyTotal = () => 30;
+  addToTotal(o.store.sql, 30e6, NOON);
+  await o.say(line(1, { from: "@ada" }));
+  assert.deepEqual([o.told.length, o.waiting(), o.due()], [0, 1, dayEnds(NOON)]);
+  assert.match(o.mails[0].text, /all the bots together reached their \$30 total/);
+  await o.say(said(2));
+  assert.equal(o.told.length, 1, "a person's own line still starts a run");
+  o.store.areaRoutines.bots.dailyTotal = () => { throw new Error("unread"); };
+  assert.deepEqual(await o.ask({ act: "today" }), { ok: false });
+
+  const lent = await office(t, { lines: { harness: "claude-code", runs_on: "computer", billing: "subscription" } });
+  lent.store.areaRoutines.bots.dailyTotal = () => 30;
+  addToTotal(lent.store.sql, 30e6, NOON);
+  assert.equal((await lent.ask({ act: "today" })).over, false);
 });
 
 test("a wait that ends past the limit is kept, not lost and not tried every minute", async (t) => {
@@ -246,28 +265,28 @@ test("the panel's status and Raise for today use this count with the flag on, an
   const { withPrivacyAuthority } = await import("../src/store/privacyAuthority.js");
   const { createMemoryStore } = await import("./gmailSync/fixtures.mjs");
   const { withServedTree } = await import("./servedTree.mjs");
-  const world = async (flags, name = "@nora") => {
+  const world = async (system = "tex", name = "@nora") => {
     const base = createMemoryStore();
-    await base.put(PATH, cardText({ daily_limit: '"$5"' }));
+    await base.put(PATH, cardText({ daily_limit: '"$5"', system }));
     const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "r", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] }, async setAccess() { return { ok: true, version: 2 }; } });
     store.actor = { workspaceId: WS, workspaceKind: "shared", role: "owner", name };
     const asked = [];
     const boxed = [];
     const env = { CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch: async (url) => (boxed.push(new URL(url).pathname), Response.json({ state: "idle", spentUsd: 0, raisedUsd: 0 })) } };
     const openWorkspace = (_env, id) => ({ texLimit: async (fields) => (asked.push({ id, ...fields }), fields.act === "raise" ? { ok: true, raisedUsd: 5 } : { ok: true, spentUsd: 5, limitUsd: 5, raisedUsd: 0, over: true }) });
-    const session = { workspaceId: WS, workspaceSlug: "crew", scopes: ["context:read", "context:write"], flags };
+    const session = { workspaceId: WS, workspaceSlug: "crew", scopes: ["context:read", "context:write"] };
     const act = async (op) => await runAct({ op, bot: "ledger" }, store, session, env, { openWorkspace });
     return { act, asked, boxed };
   };
-  const on = await world(["bots.on-tex"]);
+  const on = await world();
   assert.deepEqual([(await on.act("status"))[0].run.spentUsd, (await on.act("status"))[0].run.state], [5, "paused"]);
   assert.deepEqual((await on.act("raise"))[0], { ok: true, raisedUsd: 5 });
   assert.deepEqual([on.asked.at(-1).id, on.asked.at(-1).act, on.asked.at(-1).bot, on.boxed.includes("/raise")], [WS, "raise", "ledger", false]);
-  const off = await world([]);
-  await off.act("status");
-  await off.act("raise");
-  assert.deepEqual([off.asked.length, off.boxed.includes("/raise")], [0, true]);
-  const kim = await world(["bots.on-tex"], "@kim");
+  const runner = await world("runner");
+  await runner.act("status");
+  await runner.act("raise");
+  assert.deepEqual([runner.asked.length, runner.boxed.includes("/raise")], [0, true]);
+  const kim = await world("tex", "@kim");
   assert.equal((await kim.act("raise"))[0].ok, undefined, "ATTACK: somebody else's raise");
   assert.equal(kim.asked.length, 0);
 });

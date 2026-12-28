@@ -134,6 +134,18 @@ export interface EditorState {
    * whole draft since then would be sent again (2026-09-30).
    */
   collaborationEtag?: string;
+  /**
+   * The draft is a new note's words that are on this device only, put back from it (`fileBrowser/keptNew.ts`):
+   * nothing here has confirmed a first save. Typing doesn't save it and leaving is allowed; Save creates it.
+   */
+  onDevice?: true;
+  /** The draft is words this device's sync record holds (`collaboration/record.ts`), put back when the note opened. */
+  keptInSync?: true;
+  /**
+   * The draft is kept on this device and not on its way: sync is turning requests away (`refused`), or this person
+   * can no longer write the note (`revoked`). The save mark says so, never "Saving soon" or "Saved".
+   */
+  unsynced?: "refused" | "revoked";
   /** How the last successful save checked for conflicts. */
   conflictCheck?: ConflictCheck;
   /**
@@ -162,6 +174,9 @@ export interface EditorState {
  * lives or how it is stored. The offline hook builds one of these.
  */
 export interface RestoredDraft {
+  /** A never-stored note's words (`EditorState.onDevice`); `sending` while its first save is still out. */
+  onDevice?: true;
+  sending?: true;
   /** What was on screen here when a rename's reread was asked for. Typing since then is newer (`typedSince`). */
   typedHere?: true;
   text: string;
@@ -180,7 +195,12 @@ export interface RestoredDraft {
    * `undefined` for a restore that is not a conflict.
    */
   baseEtag?: string | null;
+  /** The text came from this device's sync record, which is what sends it. */
+  keptInSync?: true;
 }
+
+/** The line under "Not saved" for a new note that is only on this device (Urkel's words, SUPA-391). */
+export const KEPT_LINE = "These words are only on this device. Save to store them.";
 
 export const emptyEditor: EditorState = {
   status: "empty",
@@ -244,6 +264,7 @@ export type EditorAction =
       etag: string | null;
       status: "offline" | "storing" | "local" | "syncing" | "saved" | "error" | "unavailable" | "revoked";
     pending: number;
+    unsynced?: "refused" | "revoked";
     recovery?: { baseline: string; desired: string; baseEtag?: string | null };
     legacyAdopted?: { path: string; text: string; baseEtag: string };
     }
@@ -261,6 +282,11 @@ export type EditorAction =
   | { type: "saveTimedOut" }
   /** The person chose "use theirs" after a conflict. */
   | { type: "reloaded"; note: OpenNote }
+  /**
+   * The current version arrived behind a copy shown early. Words waiting to sync, or already synced from here,
+   * stay on screen and it goes underneath them; otherwise this is `reloaded`.
+   */
+  | { type: "arrived"; note: OpenNote }
   /** The bucket answered (or could not) for a copy shown early; the copy is now plainly a copy. */
   | { type: "checked"; path: string }
   /** The person chose "keep mine" — rebase the draft onto the current etag. */
@@ -369,11 +395,29 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       */
       return {
         ...opened,
-        status: action.restored.status,
+        status: action.restored.sending === true ? "saving" : action.restored.status,
+        ...(action.restored.onDevice === true ? { onDevice: true as const } : {}),
         draft: action.restored.text,
         message: action.restored.message ?? action.notice,
         conflictEtag: action.restored.conflictEtag,
         draftBase: action.restored.baseEtag,
+        ...(action.restored.keptInSync === true ? { keptInSync: true as const } : {}),
+      };
+    }
+
+    case "arrived": {
+      const fresh = editorReducer(state, { type: "reloaded", note: action.note });
+      if (state.path !== action.note.path) return state;
+      if (action.note.encrypted === true || (state.status !== "dirty" && state.status !== "saved")) return fresh;
+      return {
+        ...fresh,
+        status: state.status,
+        draft: state.draft,
+        ...(state.status === "saved" ? { baseline: state.baseline, etag: state.etag } : {}),
+        draftBase: state.draftBase,
+        collaborationEtag: state.collaborationEtag,
+        keptInSync: state.keptInSync,
+        unsynced: state.unsynced,
       };
     }
 
@@ -416,6 +460,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
 
     case "edited": {
       if (state.readOnly || state.path === null) return state;
+      // Words only on this device stay "Not saved" until somebody presses Save.
+      if (state.onDevice === true && state.status === "error") return { ...state, draft: action.text };
       // A conflict is not cleared by typing. The draft is still based on an
       // etag somebody else has moved past, and pretending otherwise would let
       // the next save silently overwrite them.
@@ -438,10 +484,17 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "collaboration":
       // The room is off while a conflict is open; an update already on its way
       // when the conflict began is not an answer to it (see `externalWrite`).
-      if (state.path === null || state.readOnly || state.status === "conflict") return state;
+      // A held copy is read-only to typing only: what the device keeps for the note still shows in it.
+      if (state.path === null || (state.readOnly && state.heldCopy !== true) || state.status === "conflict") return state;
       return {
         ...state,
         draft: action.text,
+        unsynced: action.unsynced,
+        // Words that have not reached the server are an edit, so a server read landing late never replaces them.
+        ...((action.pending > 0 || action.recovery !== undefined) && action.text !== state.baseline &&
+        (state.status === "clean" || state.status === "saved")
+          ? { status: "dirty" as const }
+          : {}),
         ...(action.etag?.startsWith("c2.") ? { collaborationEtag: action.etag } : {}),
         ...(action.status === "saved" && action.pending === 0
           ? {
@@ -450,6 +503,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
               status: "saved" as const,
               fromCache: undefined,
               message: undefined,
+              keptInSync: undefined,
             }
           : {}),
       };
@@ -458,6 +512,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         status: "queued",
+        onDevice: undefined,
         message: action.message,
         conflictEtag: undefined,
         draftBase: undefined,
@@ -514,6 +569,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return {
         ...state,
         status: behind ? "dirty" : "saved",
+        onDevice: undefined,
         baseline: written,
         etag: action.etag,
         conflictCheck: action.conflictCheck,
@@ -547,13 +603,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           message: action.error.message,
         };
       }
-      return { ...state, status: "error", message: action.error.message };
+      return { ...state, status: "error", message: state.onDevice === true ? KEPT_LINE : action.error.message };
 
     case "saveTimedOut":
       // Only a save that is still running times out. A response that landed
       // first wins, and a note that has since been closed or reopened must not
       // be dragged back into an error by a timer belonging to the old one.
       if (state.status !== "saving") return state;
+      if (state.onDevice === true) return { ...state, status: "error", message: KEPT_LINE };
       // `error` rather than a status of its own, because the two states want
       // exactly the same controls: Save re-enabled to try again, and Discard
       // rendered so the draft can be let go deliberately rather than lost to a

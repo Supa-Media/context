@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { STEPS_BACK } from "../../design/typingDim";
 import type { Regions } from "../frame";
 import { PanelToggle } from "./seams";
 import type { FrameStyles } from "./styles";
@@ -27,7 +26,7 @@ export function frameStatusRow({
 }) {
   return (
     regions.statusBar && status ? (
-      <View style={styles.status} {...STEPS_BACK}>
+      <View style={styles.status}>
         {/*
           The account button, while the tree that normally carries it at its
           foot is not a column — folded away, peeking, or absent on this

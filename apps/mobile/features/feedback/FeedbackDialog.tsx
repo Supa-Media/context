@@ -32,7 +32,16 @@ const SHEET_BELOW = 600;
 
 type Phase = { kind: "editing" } | { kind: "sending" } | SubmitOutcome;
 
-export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClose: () => void }) {
+export function FeedbackDialog({
+  report,
+  onClose,
+  startAt,
+}: {
+  report: OpenReport;
+  onClose: () => void;
+  /** Opens on a result, for the screen fixture (`features/e2e/DialogsFixture.tsx`). */
+  startAt?: { kind: "offline" | "limited" | "failed"; saveFailed?: boolean };
+}) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
   const sheet = width < SHEET_BELOW;
@@ -45,7 +54,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   const [includeActivity, setIncludeActivity] = useState(true);
   const [includeShot, setIncludeShot] = useState(true);
   const [shot, setShot] = useState<ShotState>({ kind: "taking" });
-  const [phase, setPhase] = useState<Phase>({ kind: "editing" });
+  const [phase, setPhase] = useState<Phase>(startAt ? { kind: startAt.kind } : { kind: "editing" });
+  const [saveFailed, setSaveFailed] = useState(startAt?.saveFailed === true);
 
   useEffect(() => {
     let live = true;
@@ -73,6 +83,7 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
     const picture = shot.kind === "ready" && includeShot ? (shot.showingText && shot.shown ? shot.shown : shot.masked) : null;
     return {
       clientReportId,
+      writerId: report.writerId,
       message: message.trim(),
       source: report.source,
       screen: report.screen,
@@ -84,6 +95,8 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
   };
 
   const send = () => {
+    // A failed "Send later" says nothing about how this try ends.
+    setSaveFailed(false);
     setPhase({ kind: "sending" });
     void submit(draft(), { online }).then(setPhase, () => setPhase({ kind: "failed" }));
   };
@@ -129,11 +142,13 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
             phase={phase}
             onDone={onClose}
             onRetry={send}
+            saveFailed={saveFailed}
             onLater={() => {
-              void enqueue(draft()).then(onClose);
+              setSaveFailed(false);
+              enqueue(draft()).then(onClose, () => setSaveFailed(true));
             }}
             onDelete={() => {
-              void discard(clientReportId).then(onClose);
+              void discard(clientReportId, report.writerId).then(onClose);
             }}
           />
         )}
@@ -144,12 +159,14 @@ export function FeedbackDialog({ report, onClose }: { report: OpenReport; onClos
 
 function Outcome({
   phase,
+  saveFailed,
   onDone,
   onRetry,
   onLater,
   onDelete,
 }: {
   phase: SubmitOutcome;
+  saveFailed: boolean;
   onDone: () => void;
   onRetry: () => void;
   onLater: () => void;
@@ -159,11 +176,18 @@ function Outcome({
   const copy = OUTCOME_COPY[phase.kind];
   return (
     <View style={styles.outcome} testID={`feedback-${phase.kind}`}>
-      <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
-        {phase.kind === "sent"
-          ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
-          : copy.body}
-      </Text>
+      {/* A failed save replaces the outcome's line: two would say different things about the report. */}
+      {saveFailed ? (
+        <Text variant="paneSub" style={styles.problem} testID="feedback-save-failed">
+          Couldn't save this report on this device. Try again, or send it later.
+        </Text>
+      ) : (
+        <Text variant="paneSub" style={phase.kind === "failed" || phase.kind === "rejected" ? styles.problem : null}>
+          {phase.kind === "sent"
+            ? `Report ${phase.code}. We read every one. If we need more, we'll email you.`
+            : copy.body}
+        </Text>
+      )}
       <DialogActions>
         {phase.kind === "failed" ? (
           <>
@@ -172,8 +196,8 @@ function Outcome({
           </>
         ) : phase.kind === "offline" ? (
           <>
-            <Button label="Delete report" variant="dialog" onPress={onDelete} testID="feedback-delete" />
-            <Button label="Keep and close" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
+            <Button label="Delete report" variant="dialogDanger" onPress={onDelete} testID="feedback-delete" />
+            <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-keep" />
           </>
         ) : (
           <Button label="Done" variant="dialogPrimary" onPress={onDone} testID="feedback-done" />
@@ -187,11 +211,11 @@ export const OUTCOME_COPY: Record<SubmitOutcome["kind"], { title: string; body: 
   sent: { title: "Thanks, we got it", body: "" },
   offline: {
     title: "You're offline",
-    body: "Your report is saved on this device and sends when you're back online.",
+    body: "Your report is saved on this device. It sends when you're back online and signed in to this account.",
   },
   limited: {
     title: "That's a lot of reports today",
-    body: "You can send 10 a day. This one is saved on this device and sends when there's room again.",
+    body: "You can send 10 a day. This one is saved on this device and sends from this account when there's room again.",
   },
   rejected: {
     title: "Couldn't send this report",

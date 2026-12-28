@@ -60,9 +60,9 @@ function page(extra: Record<string, unknown>) {
 }
 
 describe("the phone's Notes title", () => {
-  test("says Notes, with no Inbox count under it", () => {
+  test("says Home, with no Inbox count under it", () => {
     const ui = page({});
-    expect(ui.container.querySelector('[role="heading"]')?.textContent).toBe("Notes");
+    expect(ui.container.querySelector('[role="heading"]')?.textContent).toBe("Home");
     expect(ui.container.textContent).not.toContain("in the Inbox");
   });
 
@@ -82,7 +82,7 @@ describe("the phone's Notes title", () => {
     const early = page({ ready: false });
     expect(early.find("phone-inbox-empty")).toBeNull();
     expect(early.find("phone-inbox-loading")).not.toBeNull();
-    expect(early.container.querySelector('[role="heading"]')?.textContent).toBe("Notes");
+    expect(early.container.querySelector('[role="heading"]')?.textContent).toBe("Home");
   });
 
   test("has the downloaded count under it, which opens Downloads", () => {

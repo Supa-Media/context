@@ -5,15 +5,14 @@
 /**
  * AGENT MAIL SAYS THE SAME OF A BOT ON TEX'S SYSTEM AS THE BOTS PAGE (SUPA-367; one-bot-panel.md).
  *
- * Its panel has the bot's own "How it runs" rows with the flag on, and today's facts with it off. Sabotage: returning
- * the plain view from `useLiveBot` fails the first test; ignoring the flag fails the second. Fake names only.
+ * Its panel has the bot's own "How it runs" rows when its card says Tex, and the runner's facts when it doesn't. Sabotage: returning
+ * the plain view from `useLiveBot` fails the first test; ignoring the card's `system:` fails the second. Fake names only.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let mockFlags: string[] = [];
 jest.mock("convex/react", () => {
-  const client = { watchQuery: () => ({ localQueryResult: () => mockFlags, onUpdate: () => () => undefined }) };
+  const client = { watchQuery: () => ({ localQueryResult: () => [], onUpdate: () => () => undefined }) };
   return { useQuery: () => [], useAction: () => async () => null, useMutation: () => async () => null, useConvex: () => client, useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) };
 });
 jest.mock("../../features/agent/useConsoleGrant", () => ({
@@ -37,10 +36,9 @@ const PARTY = { id: "wren", name: "Wren", kind: "bot" } as unknown as MailParty;
 let unmount: (() => void) | null = null;
 afterEach(() => unmount?.());
 
-async function draw(flags: string[]) {
-  mockFlags = flags;
+async function draw(card = CARD) {
   const writes: unknown[] = [];
-  const source = { load: async (folder: string) => ({ notes: folder.startsWith("bots") ? [CARD] : [], complete: true }) as unknown as ListSource, setProperties: async (path: string, changes: unknown) => (writes.push([path, changes]), null) } as unknown as FolderListSource;
+  const source = { load: async (folder: string) => ({ notes: folder.startsWith("bots") ? [card] : [], complete: true }) as unknown as ListSource, setProperties: async (path: string, changes: unknown) => (writes.push([path, changes]), null) } as unknown as FolderListSource;
   const Panel = () => {
     const bot = useLiveBot({ party: PARTY, workspaceId: "w1", workspace: "acme", me: "@nora", source, canEdit: true, onOpen: () => undefined });
     return createElement(BotDetails, { face: null, name: "Wren", seat: "", sign: undefined, bot, file: null, onFile: () => undefined, links: [] });
@@ -57,16 +55,16 @@ async function draw(flags: string[]) {
   return { container, writes };
 }
 
-test("with the flag, its panel is the Bots page's: how it runs, and a change written to its card", async () => {
-  const { container, writes } = await draw(["bots.on-tex"]);
+test("its panel is the Bots page's: how it runs, and a change written to its card", async () => {
+  const { container, writes } = await draw();
   expect(strip(one("agent-mail-bot-status", container).textContent)).toBe("StatusAnswers on any of your computers");
   expect(all("bot-answers", container)).toHaveLength(1);
   await press(one("bot-answers-only-switch", container));
   expect(writes).toEqual([["bots/nora/wren/about.md", [["only_my_computers", "on"]]]]);
 });
 
-test("without it, nothing new is drawn", async () => {
-  const { container } = await draw([]);
+test("one still on the bot runner has nothing new drawn", async () => {
+  const { container } = await draw({ ...CARD, properties: { ...CARD.properties, system: "runner" } });
   expect(strip(container.textContent)).toContain("Settings");
   expect(all("bot-answers", container)).toHaveLength(0);
   expect(strip(container.textContent)).not.toContain("Work");

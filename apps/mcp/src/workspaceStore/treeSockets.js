@@ -36,7 +36,7 @@ import { ACCESS_HOMES } from "./access.js";
 import { judgedReader } from "./members.js";
 import { folderPathOf, listFolderFromRows } from "./listing.js";
 import { treeRows } from "./treeRows.js";
-import { clearanceKey, HEAD_GATHER_MS, headFor, movedNarrower } from "./treeHead.js";
+import { clearanceKey, HEAD_GATHER_MS, headFiles, headFor, movedNarrower } from "./treeHead.js";
 
 export const TREE_READER_HEADER = "x-tree-reader";
 const SCOPES = new Set(["private", "team"]);
@@ -195,12 +195,15 @@ export function treeSockets(state, sql, store, deps = {}) {
 
   /**
    * Send each socket in `ids` its head when it moved since the last one it was sent. Readers who see the same share
-   * one digest, so a pass costs one walk of the rows per clearance, not per socket.
+   * one digest, and every clearance is judged over one read of the rows, so a pass costs one walk however many
+   * people have the app open.
    */
   const sendHeads = async (sockets) => {
     const held = store.rows.rules("member");
     const salt = markSalt();
     const byClearance = new Map();
+    let read = null;
+    const files = () => (read ??= headFiles(sql));
     for (const { ws, id, reader } of sockets) {
       const clearance = clearanceOf(reader);
       if (clearance === null) {
@@ -209,7 +212,7 @@ export function treeSockets(state, sql, store, deps = {}) {
         continue;
       }
       const key = clearanceKey(clearance);
-      if (!byClearance.has(key)) byClearance.set(key, await headFor(sql, held, clearance, salt));
+      if (!byClearance.has(key)) byClearance.set(key, await headFor(files, held, clearance, salt));
       const token = byClearance.get(key);
       if (token === null) continue;
       const row = all(sql.exec("SELECT sent FROM ws_tree_head WHERE socket = ?", id))[0];

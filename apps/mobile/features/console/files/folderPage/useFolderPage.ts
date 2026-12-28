@@ -34,6 +34,7 @@ import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } fr
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
+import type { LeadChartRead } from "./projects/useLeadChart";
 import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
 
 /** What a folder page is handed to read and change properties with. */
@@ -43,7 +44,7 @@ export interface FolderPageHost {
   readonly seat?: SeatIO;
   /** The bot runner's IO (`areas/useBotRunIO.ts`); the panel draws Run and Spend only when the gateway says the runner is on. */
   readonly botRun?: BotRunIO;
-  /** One kind of bot on the bots page (`bots.on-tex`, SUPA-367); absent, the page is today's. */
+  /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
@@ -80,6 +81,8 @@ export interface FolderPageHost {
   readonly comments?: ProjectCommentsHost;
   /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   readonly lifecycle?: ProjectLifecycleHost;
+  /** The workspace's org chart, for the Projects page's Leads and Areas (`projects/useLeadChart.ts`); absent, there is none. */
+  readonly leadChart?: LeadChartRead;
 }
 
 export interface FolderNotes {

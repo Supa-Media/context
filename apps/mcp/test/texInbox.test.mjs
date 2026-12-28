@@ -277,6 +277,16 @@ test("an approval they have not opened in an hour wakes their Tex, once, and the
   assert.equal(watch.wake(), ms(20, 21) + RAISE_AFTER_MS, "asked again, it waits again");
 });
 
+test("their list says what each ask says, and one Tex has does not", async () => {
+  const w = office();
+  await w.send(OWN, ask(2, "Deposit", { to: "role:pos-4", text: `[approval] The booking ends tonight at 8 PM. Pay it? ${"x".repeat(700)}` }));
+  await w.send(TEXS, ask(3, "Booth", { text: "Which booth?" }));
+  const [booth, deposit] = ["Booth", "Deposit"].map((topic) => w.texList().find((each) => each.topic === topic));
+  assert.match(deposit.facts.asked, /^The booking ends tonight at 8 PM\. Pay it\? x+…$/);
+  assert.equal(deposit.facts.asked.length, 600);
+  assert.deepEqual([booth.with_tex, "asked" in booth.facts], [true, false]);
+});
+
 test("an approval another person asks for is raised like a bot's, and one they write themselves is not", async () => {
   const w = office();
   const watch = unopenedApprovals(w.space.sql);

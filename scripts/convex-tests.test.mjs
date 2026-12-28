@@ -57,7 +57,9 @@ test('the Convex package runs its tests through the selector, and CI hands it th
   const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
   assert.match(ci, /convex-test-map: "apps\/convex\/\.test-map"/);
   const config = readFileSync(new URL('../apps/convex/vitest.config.ts', import.meta.url), 'utf8');
-  assert.match(config, /setupFiles: process\.env\.CONVEX_TEST_MAP_RECORD \? \["\.\/testImpact\.setup\.ts"\] : \[\]/);
+  assert.match(config, /RECORDING = Boolean\(process\.env\.CONVEX_TEST_MAP_RECORD\)/);
+  assert.match(config, /setupFiles: \[.*\(RECORDING \? \["\.\/testImpact\.setup\.ts"\] : \[\]\)\]/);
+  assert.match(config, /isolate: RECORDING/, 'a recorded run loads each file by itself, or a test is charged with another file\'s loads');
 });
 
 // Shard balancing. Synthetic files and timings, so the properties hold for any

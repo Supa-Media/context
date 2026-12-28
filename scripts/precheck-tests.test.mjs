@@ -21,7 +21,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONVEX_TYPECHECK, needsConvexTypecheck } from "./precheck-convex.mjs";
-import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, changedFiles, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
+import { BUNDLE_TESTS, CONVEX_STRUCTURE_TESTS, bundleSources, bundleTests, QUICK_CAPS, changedFiles, convexNaming, convexStructureTests, gatewayGraph, listsFolders, mobileTestArgs, mobileTestFiles, rankAndCap, reachesGatewaySuite, scanTests, scansApp, selectGateway } from "./precheck-tests.mjs";
+import { ownErrors } from "./quick-check.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO, "scripts/precheck-tests.mjs");
@@ -69,6 +70,9 @@ function fixture() {
     mkdirSync(join(root, "apps/mcp/test"), { recursive: true });
     copyFileSync(join(REPO, "apps/mcp/test", file), join(root, "apps/mcp/test", file));
   }
+  // run.mjs loads it for its number of test workers.
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  copyFileSync(join(REPO, "scripts/test-workers.cjs"), join(root, "scripts/test-workers.cjs"));
   write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\n");
   write(root, "apps/mcp/test/reached.test.mjs", REACHED_TEST);
   write(root, "apps/mcp/test/other.test.mjs", OTHER_TEST);
@@ -108,7 +112,7 @@ test("a change that breaks the test it reaches fails, and only that test runs", 
     assert.match(output, /reached\.test\.mjs/);
     assert.doesNotMatch(output, /other\.test\.mjs/);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# fail 1/);
+    assert.match(output, /(?:# |ℹ )fail 1\b/);
   }));
 
 test("a compatible change to a reached source passes, and runs one gateway file", () =>
@@ -118,8 +122,8 @@ test("a compatible change to a reached source passes, and runs one gateway file"
     const output = result.stdout + result.stderr;
     assert.equal(result.status, 0, output);
     assert.match(output, /precheck tests: gateway — 1 of 2 test files reached, running 1/);
-    assert.match(output, /# pass 1\b/);
-    assert.doesNotMatch(output, /# pass 2\b/);
+    assert.match(output, /(?:# |ℹ )pass 1\b/);
+    assert.doesNotMatch(output, /(?:# |ℹ )pass 2\b/);
     assert.match(output, /precheck tests: gateway passed/);
     assert.match(output, /precheck tests: mobile — skipped/);
     assert.match(output, /precheck tests: convex — skipped/);
@@ -146,7 +150,7 @@ test("a new gateway test left off unit.list fails and is named, and passes once 
     assert.notEqual(unlisted.status, 0, output);
     assert.match(output, /every node:test file is listed in test\/unit\.list/);
     assert.match(output, /test\/fresh\.test\.mjs/);
-    assert.match(output, /# fail 1\b/);
+    assert.match(output, /(?:# |ℹ )fail 1\b/);
 
     write(root, "apps/mcp/test/unit.list", `${readFileSync(join(root, "apps/mcp/test/unit.list"), "utf8")}test/fresh.test.mjs\n`);
     const listed = precheck(root, base);
@@ -167,6 +171,15 @@ test("a change under apps/mcp/test runs the source guards whatever the cap, and 
   assert.ok(reached.length > 1, "the source change reaches other tests");
   assert.deepEqual(rankAndCap(reached, changed, 1).run, [GATEWAY_GUARD]);
   assert.ok(!pick(["apps/mcp/src/tools/notes/setArea.js"]).some(({ file }) => file === GATEWAY_GUARD));
+});
+
+test("a change to anything the workspace object is built from counts the rows its requests read, whatever the cap", () => {
+  const rows = "apps/mcp/test/requestRows.workerd.test.mjs";
+  const graph = gatewayGraph(REPO);
+  const ran = (changed) => rankAndCap(selectGateway({ root: REPO, changed, graph }).tests, changed, 1).run;
+  // The files behind the 2026-12-25 overload, and one the object reaches only through others.
+  for (const file of ["projectLadder.js", "accessRows.js", "treeHead.js"]) assert.deepEqual(ran([`apps/mcp/src/workspaceStore/${file}`]), [rows]);
+  assert.ok(!selectGateway({ root: REPO, changed: ["apps/mcp/src/live/projectListRoute.js"], graph }).tests.some(({ file }) => file === rows));
 });
 
 test("a docs-only change skips every suite and runs nothing", () =>
@@ -409,7 +422,64 @@ test("pnpm check runs the Convex typecheck main runs, from main's saved result",
   const ci = read(".github/workflows/ci.yml");
   const mergeCheck = read(".github/workflows/merge-check.yml");
   assert.ok(ci.includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "ci.yml runs another command");
+  assert.ok(read(".github/workflows/deploy-convex.yml").includes(`run: pnpm ${CONVEX_TYPECHECK.join(" ")}\n`), "the deploy runs another command");
   assert.match(read("scripts/precheck.mjs"), /runShell\("convex", "node scripts\/precheck-convex\.mjs", env\)/);
   const key = /key: (convex-typecheck-.*)/.exec(ci)?.[1];
   assert.ok(key && mergeCheck.includes(`key: ${key}`), "merge-check.yml restores another key than ci.yml saves");
+});
+
+/** What the quick check runs, stopped `ms` from now. */
+const quick = (root, base, ms) => precheck(root, base, "--quick-until", String(Date.now() + ms));
+
+test("the quick check still fails on a broken test it reaches", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/src/value.js", "export const value = 2;\n");
+    const result = quick(root, base, 60_000);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /reached: value is 1/);
+  }));
+
+test("the quick check stops a test that outlasts the time limit, and says GitHub runs it", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/test/reached.test.mjs", `${REACHED_TEST}test("slow", () => new Promise((resolve) => setTimeout(resolve, 60_000)));\n`);
+    const started = Date.now();
+    const result = quick(root, base, 4_000);
+    assert.ok(Date.now() - started < 20_000, "it waited for the slow test");
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /stopped at the time limit .* GitHub runs the rest/);
+  }));
+
+test("a failure printed before the time limit still fails the quick check", () =>
+  withFixture((root, base) => {
+    write(root, "apps/mcp/src/value.js", "export const value = 2;\n");
+    write(root, "apps/mcp/test/slow.test.mjs", `import { test } from "node:test";\ntest("slow", () => new Promise((resolve) => setTimeout(resolve, 60_000)));\n`);
+    write(root, "apps/mcp/test/unit.list", "test/reached.test.mjs\ntest/other.test.mjs\ntest/slow.test.mjs\n");
+    write(root, "apps/mcp/test/reached.test.mjs", `${REACHED_TEST}\n`);
+    const result = quick(root, base, 6_000);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+  }));
+
+test("the quick check runs the gateway test that caught a lost escalation in context#2102", () => {
+  const changed = ["apps/mcp/src/orient/botMailRules.js", "apps/mcp/src/workspaceStore/botMail.js", "packages/shared/src/texShared/mailThreads.cjs"];
+  const { run } = rankAndCap(selectGateway({ root: REPO, changed }).tests, changed, QUICK_CAPS.gateway);
+  assert.ok(run.includes("apps/mcp/test/askThreadOwed.test.mjs"));
+});
+
+test("the quick check picks the Convex tests that name a changed module", () => {
+  const picked = convexNaming(REPO, ["apps/convex/functions/lib/consentScopes.ts"]);
+  assert.ok(picked.length > 0 && picked.length < 100, `${picked.length} picked`);
+  assert.ok(picked.includes(CONVEX_STRUCTURE_TESTS[0]));
+  for (const file of picked) assert.ok(existsSync(join(REPO, file)), file);
+});
+
+test("the native compiler's errors in our files count, and a package's do not", () => {
+  const ours = "features/a.ts(1,2): error TS2322: no";
+  assert.deepEqual(ownErrors(`${ours}\n../../node_modules/x/src/b.ts(1,2): error TS2345: no\n  detail\n`), [ours]);
+});
+
+test("no second TypeScript at the root, where it takes over the tsc that the production deploy runs", () => {
+  // context#2327 installed version 7 there under another name; `.bin/tsc` became version 7 and the next deploy failed.
+  const { dependencies, devDependencies } = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
+  const compilers = Object.entries({ ...dependencies, ...devDependencies }).filter(([name, spec]) => name === "typescript" || /^npm:typescript@/.test(spec));
+  assert.deepEqual(compilers.map(([name]) => name), ["typescript"]);
 });

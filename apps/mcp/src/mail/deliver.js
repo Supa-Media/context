@@ -58,7 +58,7 @@ async function wakeTex(env, mail, boxes, line) {
   const box = boxes.find((each) => each?.texChat === true && each.name === "tex" && each.own !== true && typeof each.mailboxId === "string");
   if (!box) return [];
   try {
-    const owner = await mail.askTex(line.path, box.mailboxId);
+    const owner = await mail.askTex(line.path, box.mailboxId, line.key);
     if (typeof owner !== "string") return [];
     const stub = texStoreStub(env, { person: owner });
     if (stub === null) return [];
@@ -121,8 +121,8 @@ async function toMachine(env, workspaceId, box, line) {
 
 /**
  * @param {{ TEXTING?: { mailDeliver?: (call: object) => Promise<{ taken?: boolean }> }, WORKSPACE_STORE?: object }} env
- * @param {{ jobMailboxes: (path: string) => Promise<Array<{ mailboxId: string, name: string, jobId?: string, machineId?: string, machineWorkspaceId?: string, texChat?: true, chat?: true, own?: boolean }>>, askTex?: (path: string, mailboxId: string) => Promise<string | null>, askChat?: (path: string, mailboxId: string) => Promise<boolean> }} mail
- * @param {{ path: string, at: string, from: string, app: string | null, to: string, mailKind: "note" | "ask" | "interrupt", text: string }} line
+ * @param {{ jobMailboxes: (path: string) => Promise<Array<{ mailboxId: string, name: string, jobId?: string, machineId?: string, machineWorkspaceId?: string, texChat?: true, chat?: true, own?: boolean }>>, askTex?: (path: string, mailboxId: string, key?: string) => Promise<string | null>, askChat?: (path: string, mailboxId: string) => Promise<boolean> }} mail
+ * @param {{ path: string, at: string, from: string, app: string | null, to: string, mailKind: "note" | "ask" | "interrupt", text: string, key?: string }} line
  * @returns {Promise<string[]>} the names of the jobs and machines that took the line
  */
 export async function deliverMail(env, mail, line) {

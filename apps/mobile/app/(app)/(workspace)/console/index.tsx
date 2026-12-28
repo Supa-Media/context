@@ -4,7 +4,9 @@ import { useConsoleData } from "../../../../features/console/ConsoleDataContext"
 import { landingStep } from "../../../../features/console/lastPlace";
 import { withSettingsAsk } from "../../../../features/console/changeUsernameLink";
 import { useLastPlace } from "../../../../features/console/useLastPlace";
+import { withMeetingAsk } from "../../../../features/meetings/route";
 import { MapPane } from "../../../../features/console/panes/MapPane";
+import { BusyPart, STARTING } from "../../../../features/observability/timing/busy";
 
 /**
  * `/console` — where signing in puts you, which is your notes.
@@ -59,11 +61,11 @@ export default function ConsoleLanding() {
   */
   const step = landingStep(data.contexts, useLastPlace(), !data.loading);
   // `?tex=1` (tex.lc's sign-in) rides the redirect, so the workspace opens on Tex (`aside/texAsk.ts`).
-  const asked = useLocalSearchParams<{ tex?: string | string[]; settings?: string | string[]; change?: string | string[] }>();
+  const asked = useLocalSearchParams<{ tex?: string | string[]; settings?: string | string[]; meeting?: string | string[]; change?: string | string[] }>();
   const texAsked = texFromQuery(asked.tex);
   // `?settings=` (and `change=username`, the link Tex texts) ride the redirect too, so `/console?settings=profile`
   // opens Settings over the person's own workspace without their handle in the link (`changeUsernameLink.ts`).
-  if (step.action === "wait") return null;
-  if (step.action === "redirect") return <Redirect href={withSettingsAsk(texAsked ? withTexAsk(step.href) : step.href, asked.settings, asked.change)} />;
+  if (step.action === "wait") return <BusyPart id={STARTING} />;
+  if (step.action === "redirect") return <Redirect href={withMeetingAsk(withSettingsAsk(texAsked ? withTexAsk(step.href) : step.href, asked.settings, asked.change), asked.meeting)} />;
   return <MapPane data={data} />;
 }
