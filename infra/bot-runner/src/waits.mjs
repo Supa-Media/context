@@ -89,12 +89,16 @@ async function deployOf(repo, { merge, mergedAt }, runsOf, github) {
   const has = async (run) => run.head_sha === merge || ["ahead", "identical"].includes((await github(`/repos/${repo}/compare/${merge}...${run.head_sha}?per_page=1&page=2`)).status);
   // The first few runs since the merge that have it, newest first.
   const since = async (file) => {
+    const all = await runsOf(repo, file);
+    // Only a repository whose production deploys run on `prod-deploy/<sha>` can be read this way.
+    if (file === "deploy-production.yml" && !all.some((each) => String(each.head_branch ?? "").startsWith("prod-deploy/"))) return null;
     const found = [];
     // A minute of slack for GitHub's clocks; `has` is what decides.
-    for (const run of (await runsOf(repo, file)).filter((each) => each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000).slice(-MAX_COMPARED)) if (await has(run)) found.push(run);
+    for (const run of all.filter((each) => (file !== "deploy-production.yml" || String(each.head_branch ?? "").startsWith("prod-deploy/")) && each.conclusion !== "cancelled" && Date.parse(each.created_at) >= mergedAt - 60_000).slice(-MAX_COMPARED)) if (await has(run)) found.push(run);
     return found;
   };
   const deploys = await since("deploy-production.yml");
+  if (deploys === null) return null;
   if (deploys.some((run) => run.status === "completed" && good(run.conclusion))) return "passed";
   if (deploys.length) return deploys[0].status === "completed" ? "failed" : null;
   const [full] = await since("full-checks.yml");
@@ -121,7 +125,7 @@ export const WAITS = Object.freeze({
       // Newest first from GitHub. One list for a repository, however many merges wait on it.
       const runsOf = (repo, file) => {
         const key = repo + "/" + file;
-        if (!kept.has(key)) kept.set(key, github(`/repos/${repo}/actions/workflows/${file}/runs?per_page=20${file === "full-checks.yml" ? "&branch=main" : ""}`).then((said) => said.workflow_runs ?? []).catch(() => []));
+        if (!kept.has(key)) kept.set(key, github(`/repos/${repo}/actions/workflows/${file}/runs?per_page=20${file === "full-checks.yml" ? "&branch=main" : ""}`).then((said) => said.workflow_runs ?? []));
         return kept.get(key);
       };
       const over = new Map();
@@ -149,7 +153,7 @@ export const WAITS = Object.freeze({
 
 /** `{ kind, which }` with `which` in its one spelling, or null for anything that isn't on the list. */
 export function waitOf(kind, which) {
-  const name = typeof which === "string" && Object.hasOwn(WAITS, kind ?? "") ? WAITS[kind].name(which.trim()) : null;
+  const name = typeof kind === "string" && typeof which === "string" && Object.hasOwn(WAITS, kind) ? WAITS[kind].name(which.trim()) : null;
   return name === null ? null : { kind, which: name };
 }
 export const waitKey = ({ kind, which }) => kind + " " + which;

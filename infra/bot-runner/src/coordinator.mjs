@@ -333,7 +333,7 @@ export async function coordinate({ dir = "/tmp/botrun", env = process.env, times
         carried.delete(e.name);
         if (e.item.type === "signal") rmSync(e.file, { force: true }); // what stays in the inbox is handed to the next run
       }
-      for (const t of before.threads) if (t.ended) ends.add(`helper-${t.id.slice(2)}.json`);
+      for (const t of before.threads) if (t.ended && !t.waits) ends.add(`helper-${t.id.slice(2)}.json`);
       for (const p of before.people) asked.set(p.key, (asked.get(p.key) ?? 0) + 1);
       for (const m of messages) told.add(m.id);
       steers = [];

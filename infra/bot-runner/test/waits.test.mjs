@@ -69,7 +69,7 @@ test("checks: over when all are done or one fails, by the newest run of each, an
 });
 
 test("live: a finished deploy that has the merge, or the deploy or main's full checks that have it failing", async () => {
-  const run = (status, conclusion, at = "2026-12-28T02:30:00Z", sha = LIVE) => ({ status, conclusion, created_at: at, head_sha: sha });
+  const run = (status, conclusion, at = "2026-12-28T02:30:00Z", sha = LIVE, branch = `prod-deploy/${sha.slice(0, 7)}`) => ({ status, conclusion, created_at: at, head_sha: sha, head_branch: branch });
   const said = async ({ deploys = [], full = [], compare = "ahead", pull = merged }) => (await github({ "acme/app#1": pull }, {
     "/repos/acme/app/actions/workflows/deploy-production.yml": { workflow_runs: deploys }, "/repos/acme/app/actions/workflows/full-checks.yml": { workflow_runs: full }, "/repos/acme/app/compare/": { status: compare },
   }).look(["live", "acme/app#1"]))["live acme/app#1"];
@@ -79,8 +79,11 @@ test("live: a finished deploy that has the merge, or the deploy or main's full c
   assert.equal(await said({ deploys: [run("in_progress", null, "2026-12-28T02:40:00Z"), run("completed", "failure")] }), undefined, "a newer deploy is still going");
   assert.equal(await said({ deploys: [run("completed", "success")], compare: "diverged" }), undefined, "a deploy without the merge");
   assert.equal(await said({ deploys: [run("completed", "success", "2026-12-28T01:00:00Z")] }), undefined, "a deploy from before the merge");
-  assert.equal(await said({ full: [run("completed", "failure")] }), "failed");
-  assert.equal(await said({ full: [run("completed", "success")] }), undefined, "the deploy has not started yet");
+  const oldDeploy = run("completed", "success", "2026-12-28T01:00:00Z");
+  assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "failure", "2026-12-28T02:40:00Z")] }), "failed");
+  assert.equal(await said({ deploys: [oldDeploy], full: [run("completed", "success")] }), undefined, "the deploy has not started yet");
+  assert.equal(await said({ full: [run("completed", "failure")] }), undefined, "a repository without prod-deploy runs stays not known");
+  assert.equal(await said({ deploys: [run("completed", "success", "2026-12-28T02:30:00Z", LIVE, "main")] }), undefined, "only prod-deploy branches ship");
   assert.equal(await said({ pull: open([check("a", "FAILURE")]) }), "failed", "it can't merge");
   assert.equal(await said({ pull: open([check("a", "SUCCESS")]) }), undefined, "not merged yet");
 });
@@ -93,7 +96,7 @@ test("run, and one look for one thing however many threads wait on it", async ()
   assert.deepEqual(await github().look(["run", RUN]), {}, "one GitHub can't show is still waited on");
   const { calls, look } = github({ "acme/app#1": merged }, { "/repos/acme/app/actions/runs/77": { status: "completed", conclusion: "success" }, "/repos/acme/app/actions/workflows/": { workflow_runs: [] } });
   await look(["run", RUN], ["run", RUN], ["checks", "acme/app#1"], ["live", "acme/app#1"], ["live", "acme/app#1"]);
-  assert.deepEqual(calls.map((path) => path.split("?")[0]).sort(), ["/graphql", "/repos/acme/app/actions/runs/77", "/repos/acme/app/actions/workflows/deploy-production.yml/runs", "/repos/acme/app/actions/workflows/full-checks.yml/runs"]);
+  assert.deepEqual(calls.map((path) => path.split("?")[0]).sort(), ["/graphql", "/repos/acme/app/actions/runs/77", "/repos/acme/app/actions/workflows/deploy-production.yml/runs"]);
 });
 
 test("the signal: once for each thread, from an ended thread's own wait, and its pull request is not asked about twice", () => {
