@@ -23,7 +23,7 @@ export interface WorkRow {
   onPress: () => void;
 }
 const columns: readonly Column[] = [
-  { label: "Project", sortKey: "name", flex: 2.1 },
+  { label: "Project", sortKey: "name", flex: 1.72 },
   { label: "Size", sortKey: "size", width: 52, hint: "Declared project size" },
   {
     label: "Verified",
@@ -32,7 +32,7 @@ const columns: readonly Column[] = [
     align: "right",
     hint: "Estimated minutes with evidence of completion divided by total estimated minutes",
   },
-  { label: "Lifecycle stage", sortKey: "stage", flex: 1.6 },
+  { label: "Stage", hint: "Current lifecycle stage", sortKey: "stage", flex: 1.82 },
   {
     label: "Activity",
     sortKey: "activity",
@@ -46,7 +46,7 @@ const columns: readonly Column[] = [
     align: "right",
     hint: "Elapsed since marked active, including waits, versus scoped minutes. Parallel steps show the highest ratio.",
   },
-  { label: "Assignee", sortKey: "assignee", flex: 1.55 },
+  { label: "Assignee", sortKey: "assignee", flex: 1.8 },
   { label: "Owner", sortKey: "owner", flex: 1.1 },
 ];
 

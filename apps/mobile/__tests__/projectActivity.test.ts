@@ -27,3 +27,7 @@ test("reads Eastern time and stamps newly activated scoped steps",()=>{
   const {parseLifecycle,startLifecycle}=require("../features/console/files/folderPage/projects/lifecycle");
   expect(parseLifecycle(startLifecycle("id,step,estimate_min\na,Build,10"))[0].at).toMatch(/T.*Z$/);
 });
+test("Eastern daylight transition and rounding never hide the overrun",()=>{
+  const spring = {...row,at:"2026-03-08 3:30 AM ET"};
+  expect(stepTime([spring],Date.parse("2026-03-08T07:50:01Z"))?.label).toBe(">20m / 10m");
+});

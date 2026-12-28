@@ -3,7 +3,7 @@ import type { BotRunIO } from "../areas/useBotRunIO";
 import type { WorkItem } from "../areas/botWork";
 import type { FolderItem } from "../model";
 import { cardSlug } from "../areas/seat";
-import { dueMs } from "./lifecycle";
+import { lifecycleAt } from "./lifecycle";
 import { assigneeOf } from "../taskProps";
 
 type Thread = Pick<WorkItem, "task" | "state" | "lastProgressAt" | "endedAt">;
@@ -31,6 +31,17 @@ export function activityOf(item: FolderItem, snapshot: Snapshot | undefined, now
   return open.some((t) => !t.task || (item.kind === "folder" && t.task.startsWith(prefix + "/"))) ? "Unknown" : "Idle";
 }
 
+// Check both Eastern offsets against the calendar. No guessing at a repeated hour.
+function easternStart(value: string) {
+  const wall = value.toUpperCase().replace(/ 0(\d):/, " $1:").replace(/\s+/g, " ");
+  const [date, time, half] = wall.split(" ");
+  const [hour, minute] = time!.split(":").map(Number);
+  const utc = Date.parse(date + "T00:00:00Z") + ((hour! % 12 + (half === "PM" ? 12 : 0)) * 60 + minute!) * 60000;
+  if (!Number.isFinite(utc)) return NaN;
+  const hits = [utc + 4*3600000, utc + 5*3600000].filter(at => lifecycleAt(new Date(at)).replace(/\s+/g," ") === wall);
+  return hits.length === 1 ? hits[0]! : NaN;
+}
+
 export type StepClock = { step: string; estimate: number; at: string; active: boolean };
 export function stepTime(clocks: readonly StepClock[] | undefined, now: number) {
   if (!clocks?.length) return null;
@@ -40,14 +51,14 @@ export function stepTime(clocks: readonly StepClock[] | undefined, now: number) 
       const start = !clock.active
         ? NaN
         : /^\d{4}-\d{2}-\d{2} (?:0?[1-9]|1[0-2]):[0-5]\d [AP]M ET$/i.test(clock.at)
-          ? (dueMs(clock.at) ?? NaN)
+          ? easternStart(clock.at)
           : /T\d\d:\d\d.*(?:Z|[+-]\d\d:\d\d)$/.test(clock.at)
             ? Date.parse(clock.at)
             : NaN;
       const minutes = start <= now ? (now - start) / 60000 : null;
       const budget = Number.isFinite(clock.estimate) && clock.estimate > 0 ? clock.estimate : null;
       const ratio = minutes !== null && budget !== null ? minutes / budget : null;
-      const used = minutes === null ? (clock.active ? "Unknown" : "—") : minutes < 1 ? "<1m" : Math.floor(minutes) + "m";
+      const used = minutes === null ? (clock.active ? "Unknown" : "—") : minutes < 1 ? "<1m" : (ratio !== null && ratio > 2 && Math.floor(minutes) <= 2 * budget! ? ">" : "") + Math.floor(minutes) + "m";
       const label = used + " / " + (budget === null ? "Unset" : budget + "m");
       return { label, ratio, over: ratio !== null && ratio > 2, step: clocks.length > 1 ? clock.step : "" };
     })

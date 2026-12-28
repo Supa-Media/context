@@ -344,7 +344,7 @@ describe("the page", () => {
     expect(row.textContent).toContain("25%");
     expect(row.textContent).toContain("10 / 40 min");
     if (width === 1440) {
-      expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedLifecycle stageActivityStep timeAssigneeOwner");
+      expect(one("project-work-head").textContent).toContain("ProjectSizeVerifiedStageActivityStep timeAssigneeOwner");
       expect(one("project-cell-size").textContent).toBe("S");
       expect(one("project-cell-name").textContent).not.toContain("25%");
       expect(one("project-cell-assignee").textContent).toContain("menu-bot");
