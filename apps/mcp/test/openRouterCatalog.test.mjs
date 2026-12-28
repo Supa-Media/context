@@ -91,7 +91,7 @@ test("the list is kept ten minutes, and an old one stands in for a read that fai
   await assert.rejects(read(serving({ status: 500 })), "a day-old list is too old");
 });
 
-test("the picker is given each model's name, price and whether it is private, and a refusal when the list can't be read", async () => {
+test("the picker is given each model's name, price and whether it is private, and a logged refusal when the list can't be read", async (t) => {
   const env = { CONTEXT_BOT_RUNNER: "on", BOT_RUNNER: { fetch() {} } };
   const session = { scopes: [SCOPE_READ] };
   const ask = askOfBody({ op: "openrouter-models", bot: "ledger" });
@@ -102,7 +102,10 @@ test("the picker is given each model's name, price and whether it is private, an
   const unpriced = catalogOf({ models: [model("maker/one"), model("maker/router", { pricing: { prompt: "-1", completion: "-1" } })], providers, privateOffers: [offer("acme")] });
   assert.equal(unpriced.length, 2);
   assert.deepEqual((await act(async () => unpriced))[0].models.map((each) => each.id), ["maker/one"], "one with no price is left out, and never stops the list");
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
   assert.equal((await act(async () => { throw new Error("down"); }))[1], 409);
+  assert.ok(lines.some((line) => line.includes("openrouter_unread")));
   assert.equal((await act(async () => [], { scopes: [] }))[1], 403);
   assert.equal(askOfBody({ op: "openrouter-models", bot: "ledger", secret: "x" }), null);
 });

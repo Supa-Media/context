@@ -218,6 +218,7 @@ async function readAct(ask, store, session, env, card, { consoleDoor, computers,
  */
 async function modelsAct(catalog) {
   const models = await catalog().catch(() => null);
+  if (models === null) console.log(JSON.stringify({ event: "openrouter_unread", op: "openrouter-models" }));
   if (models === null) return refused("Models didn’t load. Try again.");
   return ok({ on: true, models: models.filter((each) => each.price !== null).map(({ id, name, maker, private: isPrivate, price }) => ({ id, name, maker, private: isPrivate, price: { inPerM: price.inPerM, outPerM: price.outPerM } })) });
 }
