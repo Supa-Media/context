@@ -75,7 +75,7 @@ export async function writeNoteProperties(
         text = changed.text;
       }
       return { text };
-    }, options);
+    }, options.noteId ? { ...options, onlyCurrent: true } : options);
   }
   if (options.create || changes.length !== 1 || Array.isArray(changes[0][1])) return "Edit one existing cell at a time.";
   const [key, desired] = changes[0];

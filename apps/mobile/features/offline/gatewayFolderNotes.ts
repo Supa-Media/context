@@ -86,6 +86,7 @@ export function folderNotesAnswer(body: unknown): FolderNotesPage | null {
 
 /** A POST to the gateway with the console grant: refused once, re-minted once, never a loop. `null` for no answer. */
 export async function postWithGrant(options: {
+  retainDenial?: boolean;
   url: string;
   token: (refresh: false | { rejected: string }) => Promise<string>;
   body: string;
@@ -126,9 +127,9 @@ export async function postWithGrant(options: {
     try {
       token = await options.token({ rejected: token });
     } catch {
-      return null;
+      return options.retainDenial ? answer : null;
     }
-    answer = await send(token);
+    answer = await send(token) ?? (options.retainDenial ? answer : null);
   }
   return answer;
 }
@@ -335,7 +336,8 @@ export function queryNotesThroughGateway(
   return queryNotes.call(async (path, body) => {
     const url = new URL(path, options.mcpEndpoint);
     if (!["http:", "https:"].includes(url.protocol)) throw new Error("Invalid gateway endpoint");
-    const result = await postWithGrant({ ...options, url: url.href, body: JSON.stringify(body) });
+    const result = await postWithGrant({ ...options, retainDenial: true, url: url.href, body: JSON.stringify(body) });
+    if (result?.status === 401 || result?.status === 403) throw new Error("folder_query_refused");
     if (result?.status !== 200) throw new Error((result?.body as { error?: string })?.error ?? "note_query_unavailable");
     return result.body;
   }, input);

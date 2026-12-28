@@ -64,7 +64,10 @@ Each page compares one folder's visible properties again. SQLite uses its existi
 import { queryNotes, queryProjects } from "@context/sdk"
 
 const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
+const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
 ```
+
+Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
 
 The helper uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 

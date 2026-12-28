@@ -9,6 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { withAlternateFronts } from "../features/console/files/folderPage/projects/projectIds";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +18,7 @@ import { clearBots, setBots } from "../features/console/faces/botIdentity";
 import { setJobFoldersNow } from "../features/console/files/jobIcons/jobFoldersNow";
 import { areaTitles } from "../features/console/files/folderPage/areas/useAreaChoices";
 import { folderItems, type FolderItem } from "../features/console/files/folderPage/model";
-import { forgetPageCache } from "../features/console/files/folderPage/pageCache";
+import { cachedFolder, forgetPageCache, rememberFolder, readFolder } from "../features/console/files/folderPage/pageCache";
 import { areaPlaces, byUrgencyGroups, leadPlaces, placesAt, sentenceTitle, urgentWords, type FocusPlace } from "../features/console/files/folderPage/projects/projectFocus";
 import { chartIndex, leadOf, type LeadChart } from "../features/console/files/folderPage/projects/projectLeads";
 import { projectName } from "../features/console/files/folderPage/projects/projectFilters";
@@ -153,9 +154,10 @@ describe("the page", () => {
     const queries: string[] = [];
     const source: FolderPageHost["source"] = {
       ...host.source,
-      queryNotes: async ({ folder }) => {
-        queries.push(folder);
+      queryNotes: async ({ folder, diagnose }) => {
+        if (diagnose) queries.push(folder);
         const rows: import("@context/sdk").NoteRow[] = [
+          { noteId: "terrace", path: folder + "/terrace-permit/about.md", properties: { id: "DEMO-4", owner:"@grace", status:"to do" } },
           { noteId: "autumn", path: folder + "/autumn-menu/about.md", properties: { id: "DEMO-1", title: "Seasonal choices", area: "kitchen", owner: "menu-bot", assignee: "menu-bot", status: "in progress" } },
           { noteId: "kiosk", path: folder + "/kiosk.md", properties: { id: "DEMO-3", title: "Takeout counter", owner: "till-bot", assignee: "till-bot", status: "" } },
           { noteId: "till", path: folder + "/new-till/about.md", properties: { id: "DEMO-2", title: "Register update", owner: "till-bot", assignee: "till-bot", status: "in progress" } },
@@ -165,6 +167,51 @@ describe("the page", () => {
     };
     return { host: { ...host, source }, queries };
   };
+
+  test("Leads uses all SDK pages when the legacy Projects listing cannot load", async () => {
+    const host = page();
+    const load = jest.fn(async (folder: string) => {
+      if (folder === "projects") throw Error("legacy listing unavailable");
+      return {notes:[],complete:true};
+    });
+    const pages: string[] = [];
+    await mount({...host, source:{...host.source, load, queryNotes: async input => {
+      pages.push(input.cursor ?? "start");
+      const slug = input.cursor ? "new-till" : "autumn-menu";
+      const assignee = input.cursor ? "till-bot" : "menu-bot";
+      return {kind:"noteQuery", rows:[{noteId:slug,path:"projects/"+slug+"/about.md",
+        properties:{title:slug,assignee,owner:assignee,id:input.cursor?"DEMO-2":"DEMO-1",status:"in progress"}}],
+        nextCursor:input.cursor?null:"1."+"a".repeat(64)};
+    }}}, {...held.listing("projects"),entries:[]});
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+    expect(pages).toEqual(["start","1."+"a".repeat(64)]);
+    expect(load.mock.calls.some(([folder])=>folder==="projects")).toBe(false);
+    expect(at("projects-focus-place","Kitchen lead")).toBeDefined();
+    expect(at("projects-focus-place","CFO")).toBeDefined();
+  });
+
+  test("a one-level directory preserves IDs, never fills a child cache and never widens a denial", async () => {
+    const load = jest.fn(async () => ({notes:[],complete:true}));
+    let denied = false;
+    const source: FolderPageHost["source"] = {load, queryNotes: async input => {
+      if (denied) throw new Error("folder_query_refused");
+      expect(input.diagnose).toBeUndefined();
+      expect(input.select).toContain("estimate");
+      return {kind:"noteQuery",rows:[{noteId:"alpha",path:"projects/alpha/about.md",properties:{id:"DEMO-1"}}],nextCursor:null};
+    }};
+    expect((await readFolder(source,"projects")).notes[0]?.noteId).toBe("alpha");
+    expect(cachedFolder(source,"projects/alpha")).toBeUndefined();
+    rememberFolder(source, "", {notes:[{path:"projects/alpha/about.md",properties:{id:"DEMO-1"}}],complete:true});
+    denied = true;
+    await expect(readFolder(source,"projects",true)).rejects.toThrow("folder_query_refused");
+    expect(cachedFolder(source,"projects")).toBeUndefined();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  test("an explicitly offline Projects page can still use the device copy", async () => {
+    const source = {...page().source,queryNotes:async()=>{throw new Error("offline");}};
+    expect((await readFolder(source,"projects")).notes.length).toBeGreaterThan(0);
+  });
 
   test.each([390, 1440])("project checks open from Leads and the selected project's own panel at %i", async (width) => {
     windowOf(width);
@@ -397,4 +444,26 @@ describe("the page", () => {
     expect(all("projects-ranked")).toHaveLength(1);
     expect(all("projects-focus")).toHaveLength(0);
   });
+});
+
+test("Projects keeps custom status definitions when the SDK also lists the root README", async () => {
+  const path = "projects/README.md";
+  const source: FolderPageHost["source"] = {
+    load: async () => null,
+    loadFront: async folders => {
+      expect(folders).toEqual(["projects", ""]);
+      return [{path, properties:{doing:["Shipping"]}}];
+    },
+    queryNotes: async () => ({kind:"noteQuery", rows:[{path,noteId:"root",properties:{}}], nextCursor:null}),
+  };
+  expect((await readFolder(source, "projects")).notes).toEqual([{path,noteId:"root",properties:{doing:["Shipping"]}}]);
+  forgetPageCache();
+});
+
+test("an indexed child README fills only folders lacking an SDK about note", () => {
+  const note = (path: string) => ({path:"projects/"+path,properties:{id:"DEMO-1"}});
+  const primary = note("shop/about.md");
+  const alternate = note("cafe/README.md");
+  expect(withAlternateFronts("projects", [primary], [alternate, note("shop/index.md"), note("nested/deep/README.md")]))
+    .toEqual([primary, alternate]);
 });

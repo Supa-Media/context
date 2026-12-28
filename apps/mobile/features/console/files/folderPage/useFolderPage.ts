@@ -28,7 +28,7 @@ import type { BotsOnTex } from "./areas/TexFirst";
 import type { BotRunIO } from "./areas/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
-import { isProjectsFolder } from "./model";
+import { isProjectsFolder, rowsAreProjects } from "./model";
 import { isServerRefusal } from "../browser";
 import { cachedFolder, cachedFront, readFolder, readFronts, type FolderRead } from "./pageCache";
 import type { TaskHost } from "./tasks/taskHost";
@@ -96,6 +96,7 @@ export interface FolderNotes {
    * until it lands. The title and description come from it alone, so they
    * need not wait for every note the page's List and Board are drawn from.
    */
+  readonly directoryOnly?: boolean;
   readonly front: readonly ListNote[] | null;
   /** False while this device may still be missing some notes. */
   readonly complete: boolean;
@@ -219,7 +220,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       (owner, 2026-10-11): it waited on every note of the folder's parent,
       bodies and all, when it is one note read by name.
     */
-    if (scope !== "" && source.loadFront !== undefined) {
+    if (scope !== "" && source.loadFront !== undefined && !(rowsAreProjects(scope) && source.queryNotes)) {
       void readFronts(source, [scope])
         .then(() => {
           const notes = cachedFront(source, scope);
@@ -238,6 +239,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
     */
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
+    let request = 0;
     let shown: FolderRead | undefined = cachedFolder(source, scope);
     // A complete list already drawn stays drawn; only a page with no complete list says it couldn't load.
     const giveUp = () => {
@@ -251,9 +253,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
     };
     const read = (fresh: boolean) => {
       clearTimeout(timer);
+      const mine = ++request;
       void readFolder(source, scope, fresh)
         .then((result) => {
-          if (!current) return;
+          if (!current || mine !== request) return;
           if (!holdsAny(result, scope)) return again();
           if (!holdsFolder(result, scope)) {
             // Part of the folder: kept out when a complete list is drawn, and asked again until the rest lands.
@@ -269,8 +272,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
           setLoaded({ folder: scope, source, read: result });
         })
         .catch((error: unknown) => {
-          if (!current) return;
-          if (isServerRefusal(error)) {
+          if (!current || mine !== request) return;
+          if (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused")) {
             shown = undefined;
             setLoaded({ folder: scope, source, read: { notes: [], complete: false } });
             return giveUp();
@@ -295,7 +298,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
   // A project folder is drawn from its statuses, so its notes are fetched now
   // rather than whenever this device's background sync gets to them.
   useEffect(() => {
-    if (isProjectsFolder(folder)) source?.freshen?.(folder);
+    if (isProjectsFolder(folder) && !(rowsAreProjects(folder) && source?.queryNotes)) source?.freshen?.(folder);
   }, [source, folder]);
 
   useEffect(() => {
@@ -318,7 +321,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
         return next;
       });
       setPending((count) => count + 1);
-      const options = creates ? { create: true } : undefined;
+      const displayed = !creates && loaded?.directoryOnly ? loaded.notes.find(note => note.path === target && note.noteId) : undefined;
+      const options = creates ? { create: true } : displayed ? { noteId: displayed.noteId } : undefined;
       const write =
         changes.length === 1 && !Array.isArray(changes[0][1])
           ? setProperty(target, changes[0][0], changes[0][1] as string | null, options)
@@ -337,7 +341,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
       }
       return answer;
     },
-    [setProperty, setProperties],
+    [setProperty, setProperties, loaded],
   );
   const choose = useCallback(
     (target: string, key: string, value: string | null, creates: boolean) => chooseMany(target, [[key, value]], creates),
@@ -365,6 +369,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
   const retry = useCallback(() => setRound((count) => count + 1), []);
   return {
     notes,
+    directoryOnly: loaded?.directoryOnly,
     front,
     complete,
     settled,
