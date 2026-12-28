@@ -17,6 +17,7 @@
  */
 
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import { OPENROUTER_HOST, openRouterRequest } from "./openRouter.js";
 
 const { NETWORKS, hostMatches, hostOf } = botEnvironment;
 
@@ -35,7 +36,7 @@ export function secretsOf(run) {
     if (typeof secret.header !== "string" || !HEADER.test(secret.header) || FORBIDDEN_HEADERS.has(secret.header.toLowerCase())) continue;
     const host = hostOf(secret.host);
     if (host === null || host.startsWith("*.") || kept.some((each) => each.host === host)) continue;
-    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}) });
+    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}), ...(secret.openRouter === true && host === OPENROUTER_HOST ? { openRouter: true } : {}) });
   }
   return kept;
 }
@@ -106,6 +107,11 @@ export async function injectFetch(request, props, fetcher = fetch) {
     headers.set("ChatGPT-Account-Id", props.codexAccount);
   }
   if (!publicGatewayProbe) headers.set(props.header, props.value);
+  // The bot's own model key alone: an environment's secret for the same host goes out as the box sent it.
+  if (props.openRouter === true) {
+    const asked = await openRouterRequest(request, url, headers);
+    return asked instanceof Response ? asked : fetcher(asked);
+  }
   return fetcher(new Request(request, { headers, redirect: "manual" }));
 }
 

@@ -105,8 +105,14 @@ export async function openCredential(store, bot) {
 }
 
 /** Where each billing's harness sends its credential, and how (verified against Claude Code 2.1, `bot-runner.md`). */
-const MODEL_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", deepseek: "api.deepseek.com" });
+const MODEL_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", deepseek: "api.deepseek.com", openrouter: "openrouter.ai" });
 const DEEPSEEK_BASE_URL = `https://${MODEL_HOSTS.deepseek}/anthropic`;
+/**
+ * A DeepSeek card may be paid with an OpenRouter key instead, told by how its keys start. The runner's intercept names
+ * the model and the companies that may serve it (`infra/bot-runner/src/openRouter.js`).
+ */
+const OPENROUTER_BASE_URL = `https://${MODEL_HOSTS.openrouter}/api`;
+const OPENROUTER_KEY = /^sk-or-/;
 /** What the container holds where a credential would be: enough for the harness to start, worth nothing outside. */
 export const INJECTED_PLACEHOLDER = "placeholder-injected";
 
@@ -115,7 +121,7 @@ export const INJECTED_PLACEHOLDER = "placeholder-injected";
  * the harness reads a placeholder under its credential's own name, so it starts and sends the header, and the
  * intercept for the model's host replaces that header with the real one. Claude Code sends a Claude sign-in token as
  * `Authorization: Bearer` (adding its own `anthropic-beta: oauth-…`), an API key as `x-api-key`, and
- * `ANTHROPIC_AUTH_TOKEN` (DeepSeek's Anthropic-compatible endpoint) as `Authorization: Bearer`; it reaches no other
+ * `ANTHROPIC_AUTH_TOKEN` (DeepSeek's or OpenRouter's Anthropic-compatible endpoint) as `Authorization: Bearer`; it reaches no other
  * host with them.
  */
 export function harnessInjection({ billing, token, codexAccount, route }, model) {
@@ -124,9 +130,10 @@ export function harnessInjection({ billing, token, codexAccount, route }, model)
     return { env: { CLAUDE_CODE_OAUTH_TOKEN: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "Authorization", value: `Bearer ${token}` } };
   }
   if (billing === "deepseek-key") {
+    const openRouter = OPENROUTER_KEY.test(token);
     return {
-      env: { ANTHROPIC_BASE_URL: DEEPSEEK_BASE_URL, ANTHROPIC_AUTH_TOKEN: INJECTED_PLACEHOLDER, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model },
-      secret: { host: MODEL_HOSTS.deepseek, header: "Authorization", value: `Bearer ${token}` },
+      env: { ANTHROPIC_BASE_URL: openRouter ? OPENROUTER_BASE_URL : DEEPSEEK_BASE_URL, ANTHROPIC_AUTH_TOKEN: INJECTED_PLACEHOLDER, ANTHROPIC_MODEL: model, ANTHROPIC_SMALL_FAST_MODEL: model },
+      secret: { host: openRouter ? MODEL_HOSTS.openrouter : MODEL_HOSTS.deepseek, header: "Authorization", value: `Bearer ${token}`, ...(openRouter ? { openRouter: true } : {}) },
     };
   }
   return { env: { ANTHROPIC_API_KEY: INJECTED_PLACEHOLDER }, secret: { host: MODEL_HOSTS.anthropic, header: "x-api-key", value: token } };

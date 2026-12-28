@@ -84,7 +84,7 @@ export function askOf(path, text) {
   }
   if (path === "/probe") {
     if (!["codex","claude-code"].includes(body.harness) || typeof body.model !== "string" || !/^[a-z0-9.-]{1,64}$/.test(body.model)) return null;
-    if (!body.env || typeof body.env !== "object" || !["chatgpt.com","api.anthropic.com","api.deepseek.com"].includes(body.secret?.host)) return null;
+    if (!body.env || typeof body.env !== "object" || !["chatgpt.com","api.anthropic.com","api.deepseek.com","openrouter.ai"].includes(body.secret?.host)) return null;
     if ((body.harness === "codex") !== Boolean(body.secret.codexAccount)) return null;
     return body;
   }
