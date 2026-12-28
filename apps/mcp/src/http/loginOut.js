@@ -24,6 +24,7 @@ import { actorFor } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { allowedAddress, CLAUDE_HOST, OPENAI_HOST } from "../botRunner/computerLogins.js";
 import { environmentSignInFacts, environmentSignInsOn } from "../botRunner/environmentSignIns.js";
+import { flashCost, machineFlash } from "./machineFlash.js";
 import { openNetworkSecrets } from "../botRunner/networkSecrets.js";
 import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
 import { vaultFor } from "../botRunner/workspaceEnvironments.js";
@@ -140,7 +141,8 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 }
 
 /** One request with its login: `{response, secrets, kind}`, or null when none could be used. */
-async function sent({ env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+async function sent({ credential, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
+  if (run.flash && url.hostname === CLAUDE_HOST) return machineFlash({ store, run, url, body, signal, fetcher, credential });
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
   const { name: environment } = environmentRef(run.environment);
   const vault = vaultFor(store, run.payer);
@@ -184,7 +186,7 @@ async function sent({ env, url, run, store, headers, body, request, signal, fetc
 /** Whether the bot is over its card's limit for today; the count itself, and its projects', once an answer says what it used. */
 const spendHere = (env, workspaceId, { owner, bot, use }) => ({
   over: async () => (await botSpentHere(env, workspaceId, { owner, bot })).over === true,
-  add: async (model, usage, key) => await countBotSpend(env, workspaceId, { owner, bot, usd: spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
+  add: async (model, usage, key, reported) => await countBotSpend(env, workspaceId, { owner, bot, usd: reported ?? spendMicroUsd(model, usage) / 1e6, key, use: { ...use, ...tokenSplit(usage) } }),
 });
 
 /** `/machines/out`, any method. */
@@ -229,7 +231,7 @@ export async function handleLoginOut(request, env, deps = {}) {
     const model = [CLAUDE_HOST, OPENAI_HOST, CHATGPT_HOST].includes(url.hostname);
     const spend = model ? spendOf(env, workspaceId, run) : null;
     if (spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
-    return await passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
+    return await passOn({ credential: deps.flashCredential, request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
     log({ ...where, outcome: "failed" });
@@ -315,7 +317,7 @@ async function bodyOf(request, url) {
   return bytes.byteLength > MAX_HELD_BYTES ? false : bytes;
 }
 
-async function passOn({ request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
+async function passOn({ credential, request, env, ask, url, run, person, spend, where, callWorkspace, fetcher, codexOut, codexWait, now, times }) {
   const body = await bodyOf(request, url);
   if (body === false) return refused("not_allowed");
   const watch = watching({ env, where, run, callWorkspace, now, ...times, request });
@@ -323,7 +325,7 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
   try {
-    answer = await sent({ env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
+    answer = await sent({ credential, env, url, run, store: person.store, headers: toolHeaders(request), body, request, signal: watch.signal, now, codexWait, fetcher: noted(fetcher), renew: fetcher, out: noted(codexOut) });
   } catch {
     watch.stop();
     log({ ...where, outcome: reached ? "unreachable" : "vault_unread" });
@@ -355,13 +357,16 @@ async function passOn({ request, env, ask, url, run, person, spend, where, callW
     watch.stop();
     return new Response(null, { status: response.status, headers });
   }
-  const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage) => {
+  const counted = spend === null || !response.ok ? response.body : countedBody(response.body, async (name, usage, more) => {
     const tokens = tokenSplit(usage);
     // An answer cut before its count was read is not one that used nothing.
     const outcome = Object.values(tokens).some((n) => n > 0) ? "counted" : "uncounted";
-    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(outcome === "counted" ? tokens : {}) });
+    const charge = kind === "openrouter" && url.pathname === "/v1/messages" ? flashCost(tokens, more, name) : null;
+    if (kind === "openrouter" && !charge) return; // A token-count response is not a model answer.
+    if (charge) name = charge.modelCheck === "confirmed" ? "deepseek-flash" : "other";
+    if (name !== null) log({ ...where, kind, outcome, model: listedModel(name), ...(charge ?? {}), ...(outcome === "counted" ? tokens : {}) });
     // The answer is on its way by the time its cost is known, so a count that can't be written is said in the log.
-    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`).catch(() => log({ ...where, outcome: "spend_unwritten" }));
+    if (name !== null) await spend.add(name, usage, `${ask.runId}:${ask.nonce}`, ...(charge ? [charge.usd] : [])).catch(() => log({ ...where, outcome: "spend_unwritten" }));
   });
   const events = /^text\/event-stream\b/i.test(response.headers.get("content-type") ?? "");
   const passed = withoutLogins(counted, spellings, {

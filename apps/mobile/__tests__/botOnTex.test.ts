@@ -333,3 +333,15 @@ describe("Work is the work list", () => {
     expect(sent).toEqual([{ op: "work-act", bot: "b", id: "t-2", do: "answer", text: "Software" }]);
   });
 });
+
+test("a server Flash bot exposes its private OpenRouter setup only to its owner", async () => {
+  const props = { ...TEX_CARD, only_my_computers: "on", billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
+  const { container } = await panel({ run: texIO().io, props });
+  await press(one("bot-run-row-keys", container));
+  expect(one("bot-answers-plan", container).textContent).toContain("OpenRouter");
+  expect(one("bot-run-key-field", container).getAttribute("type")).toBe("password");
+  const other = await panel({ run: texIO().io, props, me: "@someone" });
+  expect(all("bot-run-row-keys", other.container)).toHaveLength(0);
+  const plan = await panel({ run: texIO().io, props: TEX_CARD });
+  expect(all("bot-run-row-keys", plan.container)).toHaveLength(0);
+});

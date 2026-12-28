@@ -16,6 +16,7 @@ import type { BotView } from "../../../agentMail/ports";
 import type { PropertyChanges } from "../useFolderPage";
 import { BotAnswersRows } from "./BotAnswersRows";
 import { BotLimit, BotSpend } from "./BotSpend";
+import { serverFlash } from "./runSetup";
 import { BotRunRows, type BotRunRowsProps } from "./BotRunRows";
 import { BotWorkList } from "./BotWorkList";
 import { answeringNow, answersOf, onComputer, waitsNow, type OwnComputer } from "./botAnswers";
@@ -56,10 +57,11 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows, 
   const answers = answersOf(tex.props);
   // At its limit it answers nobody until midnight, whatever its card says.
   const now = !view.paused && today?.state === "paused" ? { tone: "waiting" as const, words: "Paused at today’s limit" } : texBotStatus(tex, view.paused);
+  const flash = rows !== null && serverFlash(rows.run);
   const cloudMayAnswer = answers.with === "own" && !answers.onlyMine;
   // Only Tex's models are paid for by the day; a person's own plan is theirs, with nothing here to limit.
-  const limited = answers.with === "tex" && today !== null && onRaise !== undefined;
-  const run = runOfCard({ ...tex.props, billing: "anthropic-key" }, tex.bot.card.bot);
+  const limited = (flash || answers.with === "tex") && today !== null && onRaise !== undefined;
+  const run = flash ? rows.run : runOfCard({ ...tex.props, billing: "anthropic-key" }, tex.bot.card.bot);
   return {
     ...rest,
     status: { tone: now.tone, words: now.words },
@@ -70,10 +72,11 @@ export function texBotView(tex: TexBot, view: BotView, { editable, write, rows, 
       <>
         <Section head="How it runs">
           <View style={styles.pad}>
-            <BotAnswersRows key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
+            <BotAnswersRows flash={flash} key={tex.bot.slug} bot={tex.bot.name} props={tex.props} computers={tex.computers} readOnly={!editable} write={write} />
             {/* The gateway keeps a run order only for a card on Cloudflare, so any other has no backups to warn about. */}
             {rows !== null && cloudMayAnswer ? <BotRunRows {...rows} run={{ ...rows.run, runsOn: "cloudflare" }} {...(rows.run.runsOn === "cloudflare" ? {} : { runOrder: false })} only={["environment"]} /> : null}
             {rows !== null && onComputer(answers) ? <BotRunRows {...rows} only={cloudMayAnswer ? ["logins"] : ["environment", "logins"]} /> : null}
+            {rows && flash && tex.bot.mine && editable && !rows.readOnly ? <BotRunRows {...rows} only={["keys"]} names={{ keys: "OpenRouter key" }} /> : null}
           </View>
         </Section>
         {!limited ? null : (

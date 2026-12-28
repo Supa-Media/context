@@ -68,7 +68,7 @@ async function environmentRunner({ store, session, env, bot, card, picked, setti
 async function loginsAsked(card, { store, session, env, needs, readNote, listVault, callWorkspace }) {
   const read = await readForLogins(card, { store, session, env, readNote, callWorkspace });
   if (read.skip) throw new Error("card unread");
-  const logins = needs ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
+  const logins = needs || read.environment?.flash ? await loginsFor(store, read.environment, env, { list: listVault }) : null;
   return { version: read.version, wide: read.wide, environment: keyOf(read.environment), logins: logins !== null, loginTools: ["claude", "codex"].filter((tool) => logins?.[tool] !== undefined) };
 }
 
