@@ -51,8 +51,9 @@ holds under the folder, and held back from the bucket half (`trashErasures.objec
 to have happened: the object answered the folder's last page, or a later pass finds the folder gone from the mirror
 (`trashObject.settle`). SUPA-508 keeps the mirror's candidate keys separate from the keys the object actually
 erased. A lost response and a restore can look alike until the mirror catches up. Keep unmatched keys pending
-separately from confirmed erasures. Once the folder has gone, recover a candidate only when the workspace no
-longer has a row for its storage key. A restore missed while copying was paused still has a row at the old path after copying resumes. An older
+separately from confirmed erasures. An interrupted operation must wait for the folder and its contents to disappear.
+Once the object has confirmed its last page, a stale folder cannot block a missing receipt. After copying resumes,
+recover each candidate only when the workspace no longer has a row for its storage key. A restore missed while copying was paused still has a row at the old path after copying resumes. An older
 pending record mixes the two kinds of key, so treat its keys as candidates. A narrowing that answers `503 MIRROR_PENDING` carries its answer beside the code
 (`serveWrites.js`), so an erase whose mirror is late still hands over its files. Tests:
 `apps/mcp/test/treeErase.test.mjs` (what an erase may name, pages, the answer beside `MIRROR_PENDING`),
