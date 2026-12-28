@@ -175,6 +175,10 @@ export async function handleCollaboration(request, store, session, origin) {
     }
   }
   if (!visible || !present) return json({ error: "not_found" }, 404);
+  // Re-check after a document id or moved head has resolved the path: a decoy path must not reach the cap note.
+  if (isUpdate && touchesBotsTotal(effectivePath) && session.role !== "owner") {
+    return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
+  }
 
   // Check the stored bytes before the engine initializes a document. Encrypted
   // and drawing notes stay outside this plaintext collaboration capability.
