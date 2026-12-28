@@ -53,7 +53,7 @@ export async function box(t, tasks, turnSource, { people = null } = {}) {
   const url = `http://127.0.0.1:${server.address().port}/mcp`;
   const local = (text) => text.replaceAll("/tmp/botrun", dir).replaceAll("/home/bot", home).replaceAll("/usr/local/lib/", lib + "/")
     .replace("burst: 3_000, gap: 15_000", "burst: 50, gap: 100").replace("poll: 500", "poll: 50");
-  for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs") || name.endsWith(".sh"))) writeFileSync(join(lib, file), local(readFileSync(join(src, file), "utf8")));
+  for (const file of readdirSync(src).filter((name) => name.endsWith(".mjs") || name.endsWith(".sh") || name === "helperWorktrees.cjs")) writeFileSync(join(lib, file), local(readFileSync(join(src, file), "utf8")));
   writeFileSync(join(lib, "context-work.mjs"), local(readFileSync(join(src, "work.mjs"), "utf8")));
   writeFileSync(join(bin, "claude"), local(`#!/usr/bin/env node
 const fs = require("node:fs"), { execFileSync } = require("node:child_process"), { spawn } = require("node:child_process");
@@ -65,7 +65,7 @@ const usage = { input_tokens: 10, output_tokens: 1 };
 (async () => {
   if (!args.includes("--tools")) {
     const [resumed, session] = [args.includes("--resume"), args[args.indexOf(args.includes("--resume") ? "--resume" : "--session-id") + 1]];
-    const file = process.env.HOME + "/.claude/projects/-home-bot-work/" + session + ".jsonl";
+    const file = process.env.HOME + "/.claude/projects/" + process.cwd().replace(/[^A-Za-z0-9]/g, "-") + "/" + session + ".jsonl";
     if (resumed && !fs.existsSync(file)) throw Error("No conversation found with session ID " + session);
     fs.mkdirSync(require("node:path").dirname(file), { recursive: true });
     fs.appendFileSync(file, JSON.stringify({ type: "user", message: { role: "user", content: input } }) + "\\n");

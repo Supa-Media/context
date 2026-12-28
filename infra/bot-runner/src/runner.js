@@ -34,7 +34,7 @@ import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
   itemsOf, leftoverCommand, loginScreenCommand, mcpConfigOf, parseExit, parseResult, pollCommand,
-  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
+  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand, helperWorktreesOn,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
 import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
@@ -459,7 +459,7 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      ...orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)),
+      ...orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), helperWorktreesOn(this.env.HELPER_WORKTREES)),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
@@ -491,7 +491,7 @@ export class BotRunner extends DurableObject {
       // A box without the loop (one kept from an older image) runs the old main session instead of ending at once.
       if (run.coordinator && !(await hasLoop(container))) {
         run.coordinator = false;
-        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)));
+        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), helperWorktreesOn(this.env.HELPER_WORKTREES)));
         // Neither this box nor the copy it came from is used again: the next run starts from the current image.
         for (const key of ["workspace", "boxImage"]) await this.storage.delete(key);
         log({ event: "coordinator_missing" });

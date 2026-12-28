@@ -199,7 +199,9 @@ export function stagehands(world) {
   function conversation(box, env, input) {
     const [, how, session] = /^--(resume|session-id) (\S+)$/.exec(env.HELPER_SESSION ?? "") ?? [];
     if (!session) return true;
-    const file = join(box.host.home, ".claude/projects/-home-bot-work", `${session}.jsonl`);
+    // A helper without a worktree inherits this process's cwd; Claude Code encodes that cwd into its project folder.
+    const project = String(process.cwd()).replace(/[^A-Za-z0-9]/g, "-");
+    const file = join(box.host.home, ".claude/projects", project, `${session}.jsonl`);
     if (how === "resume" && !existsSync(file)) return false;
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${JSON.stringify({ type: "user", message: { role: "user", content: input } })}\n`);
