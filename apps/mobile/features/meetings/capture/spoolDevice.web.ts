@@ -8,7 +8,11 @@ import { encodeBase64 } from "./wav";
 /** The index lives in the key, so launch never has to load a whole recording. */
 function keyFor(chunk: Omit<SpooledChunk, "key" | "chunkId">): string {
   const { account, meetingId, index, offsetMs, durationMs, mimeType } = chunk;
-  return JSON.stringify({ account, meetingId, index, offsetMs, durationMs, mimeType });
+  return JSON.stringify({
+    account, meetingId, index, offsetMs, durationMs, mimeType,
+    ...(chunk.browserFirst ? { browserFirst: true } : {}),
+    ...(chunk.localOnly ? { localOnly: true } : {}),
+  });
 }
 
 function parse(key: IDBValidKey): SpooledChunk | null {
@@ -81,9 +85,9 @@ export function createDeviceSpool(factory: IDBFactory | null = browserStorage())
   }
 
   // Walk the database itself even when consent is withdrawn before restore.
-  async function clear(account: string, meetingId?: string, into?: string): Promise<void> {
+  async function clear(account: string, meetingId?: string, into?: string, cloudOnly = false): Promise<void> {
     const matches = (row: SpooledChunk) =>
-      row.account === account && (meetingId === undefined || row.meetingId === meetingId);
+      (!cloudOnly || !row.localOnly) && row.account === account && (meetingId === undefined || row.meetingId === meetingId);
     for (const row of held.values()) {
       if (!matches(row)) continue;
       if (into !== undefined) {
@@ -159,8 +163,8 @@ export function createDeviceSpool(factory: IDBFactory | null = browserStorage())
       if (account) await clear(account, meetingId);
     },
     moveAccount: (from, into) => clear(from, undefined, into),
-    async forgetAll(account) {
-      if (account !== null) await clear(account);
+    async forgetAll(account, cloudOnly = false) {
+      if (account !== null) await clear(account, undefined, undefined, cloudOnly);
       return { left: 0 };
     },
   };

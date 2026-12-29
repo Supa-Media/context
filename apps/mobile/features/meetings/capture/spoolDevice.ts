@@ -215,8 +215,14 @@ export function createDeviceSpool() {
       spoolChanged();
     },
 
-    forgetAll(account) {
+    forgetAll(account, cloudOnly = false) {
       if (account === null) return { left: 0 };
+      if (cloudOnly) {
+        const eligible = (row: SpooledChunk) => row.account === account && !row.localOnly;
+        for (const row of list().filter(eligible)) quietly(() => new File(row.key).delete());
+        spoolChanged();
+        return { left: list().filter(eligible).length };
+      }
       quietly(() => {
         const top = root();
         if (!top.exists) return;

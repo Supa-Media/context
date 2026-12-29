@@ -498,6 +498,7 @@ export class FinalizeRecoveryMixin {
       do {
         this.audioAgain = false;
         const report = await drainSpooledAudio({
+          markCloud: (id) => this.markCloud(id),
           owns: (meetingId) => {
             const projection = this.projections.get(meetingId);
             return projection !== undefined && acceptsTranscript(projection.session.state);
@@ -560,6 +561,19 @@ export class FinalizeRecoveryMixin {
     const next = spooledAudioCounts();
     if (sameCounts(this.snapshot.audio, next)) return;
     this.set({ ...this.snapshot, audio: next });
+  }
+
+  /** A fallback upload requires the meeting to stop claiming device-only processing first. */
+  async markCloud(this: MeetingsControllerShape, meetingId: string): Promise<void> {
+    const record = this.find(meetingId);
+    const projection = this.projections.get(meetingId);
+    if (!record || !projection) throw Error("Meeting no longer open");
+    if (record.session.transcription !== "cloud") {
+      const session = { ...record.session, transcription: "cloud" as const };
+      this.projections.set(meetingId, { ...projection, session });
+      this.put({ ...record, session }, { immediate: true });
+    }
+    await this.persistNow(meetingId);
   }
 
   /** Write a record down now and wait for it: a spooled chunk's words, before it is let go. */

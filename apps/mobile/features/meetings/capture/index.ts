@@ -224,6 +224,7 @@ export interface CaptureOptions {
   visitor?: boolean;
   /** Wait for a live chunk's words to be stored before deleting its audio. */
   persistTranscript?(): Promise<void>;
+  markCloud?(): Promise<void>;
   /**
    * The meeting this capture belongs to.
    *

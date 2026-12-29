@@ -335,6 +335,7 @@ export class LifecycleMixin {
         sessionId: id,
         visitor: config.visitor,
         persistTranscript: () => this.persistNow(id),
+        markCloud: () => this.markCloud(id),
         /*
           Absent means "whatever this build can take", which is the machine's
           own audio wherever the recorder offers it. There was a setting to

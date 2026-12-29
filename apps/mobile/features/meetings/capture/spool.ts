@@ -174,9 +174,9 @@ export function memorySpool(
       for (const [key, chunk] of held) if (chunk.account === from) held.set(key, { ...chunk, account: into });
       spoolChanged();
     },
-    forgetAll(account: string | null): { left: number } {
+    forgetAll(account: string | null, cloudOnly = false): { left: number } {
       for (const [key, chunk] of held) {
-        if (account === null || chunk.account !== account) continue;
+        if (account === null || chunk.account !== account || (cloudOnly && chunk.localOnly)) continue;
         held.delete(key);
         bodies.delete(key);
       }

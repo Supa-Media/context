@@ -59,3 +59,29 @@ test("blocked site storage keeps audio available in the current tab only", async
   await spool.confirm(chunk);
   expect(spool.list()).toEqual([]);
 });
+
+test("browser replay keeps device-only processing across a reload", async () => {
+  const db = new IDBFactory();
+  const first = createDeviceSpool(db);
+  const kept = first.keep({ ...place, browserFirst: true, localOnly: true }, source, currentTypingEpoch())!;
+  await first.written!(kept);
+  const restored = createDeviceSpool(db);
+  await restored.restore!();
+  expect(restored.list()).toMatchObject([{ localOnly: true, browserFirst: true }]);
+});
+
+test("cloud refusal before restore keeps local-only audio, sign-out still erases it", async () => {
+  const db = new IDBFactory();
+  const first = createDeviceSpool(db);
+  for (const index of [0, 1]) {
+    const row = first.keep({ ...place, index, browserFirst: true, localOnly: index === 0 }, source, currentTypingEpoch())!;
+    await first.written!(row);
+  }
+  const restarted = createDeviceSpool(db);
+  await restarted.forgetAll(currentAccount(), true);
+  await restarted.restore!();
+  expect(restarted.list()).toMatchObject([{ index: 0, localOnly: true }]);
+  await restarted.forgetAll(currentAccount());
+  await restarted.restore!();
+  expect(restarted.list()).toEqual([]);
+});

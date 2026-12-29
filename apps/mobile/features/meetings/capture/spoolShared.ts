@@ -10,6 +10,7 @@
 /** A chunk on the device, waiting for its words. */
 export interface SpooledChunk {
   localOnly?: boolean;
+  browserFirst?: boolean;
   meetingId: string;
   /** Zero-based chunk number within the meeting. */
   index: number;
@@ -30,6 +31,7 @@ export type SpoolSource =
 
 export interface ChunkPlacement {
   localOnly?: boolean;
+  browserFirst?: boolean;
   meetingId: string;
   index: number;
   offsetMs: number;
@@ -59,7 +61,7 @@ export interface AudioSpool {
   /** One account was closed into another: its recordings are the second's now. */
   moveAccount(from: string, into: string): void | Promise<void>;
   /** Sign-out. Answers how many chunks were still there afterwards. */
-  forgetAll(account: string | null): { left: number } | Promise<{ left: number }>;
+  forgetAll(account: string | null, cloudOnly?: boolean): { left: number } | Promise<{ left: number }>;
 }
 
 /* ----------------------------- change events ----------------------------- */

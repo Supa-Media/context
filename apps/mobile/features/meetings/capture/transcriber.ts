@@ -1,3 +1,7 @@
+import { recognizeBrowserChunk } from "./audioWeb/browserSpeech";
+import { captureOffline } from "./connectivity";
+import { currentTypingEpoch } from "../../offline/epoch";
+import { currentAccount } from "../../offline/account";
 import { speechHost } from "./appleSpeech";
 import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
@@ -400,5 +404,29 @@ function intoSegment(segment: TranscriptSegment): TranscriptSegment {
     speaker: null,
     channel,
     confidence: typeof segment.confidence === "number" ? segment.confidence : null,
+  };
+}
+
+// Pin the choice at Record. Recovery must never turn a local-only recording
+// into an upload, even if another session enabled cloud transcription later.
+export function browserTranscriber(localOnly: boolean, markCloud?: () => Promise<void>): ChunkTranscriber {
+  return {
+    transcribesAt: "device",
+    async transcribe(input) {
+      const account = currentAccount();
+      const epoch = currentTypingEpoch();
+      try {
+        return await recognizeBrowserChunk(input);
+      } catch (error) {
+        const allowed = () => !localOnly && !captureOffline() &&
+          (typeof navigator === "undefined" || navigator.onLine !== false) &&
+          cloudTranscriptionAllowed() && epoch === currentTypingEpoch() && currentAccount() === account;
+        if (!allowed() || !markCloud || !resolveTranscriber()) throw error;
+        await markCloud();
+        const cloud = resolveTranscriber();
+        if (!allowed() || cloud?.transcribesAt !== "cloud") throw error;
+        return cloud.transcribe(input);
+      }
+    },
   };
 }

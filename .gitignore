@@ -112,3 +112,4 @@ wrangler.preview.bootstrap.jsonc
 .preview-build/
 .preview-branch/
 .lab-grant.json
+apps/mobile/public/assets/speech-v1/

@@ -70,6 +70,7 @@ export interface MeetingsControllerShape {
   requestAudioDrain(): void;
   retryAudioAfter(ms: number): void;
   refreshAudio(): void;
+  markCloud(meetingId: string): Promise<void>;
   persistNow(meetingId: string): Promise<void>;
   apply(meetingId: string, event: MeetingEvent): void;
   listenToRecorder(meetingId: string): void;

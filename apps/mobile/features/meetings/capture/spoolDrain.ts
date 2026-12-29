@@ -4,7 +4,7 @@ import { currentAccount } from "../../offline/account";
 import type { TranscriptSegment } from "../protocol";
 import { captureOffline } from "./connectivity";
 import { audioSpool, claimChunk, isClaimed, releaseChunk, type AudioSpool, type SpooledChunk } from "./spool";
-import { resolveTranscriber } from "./transcriber";
+import { browserTranscriber, resolveTranscriber } from "./transcriber";
 
 /**
  * SENDING WHAT THE SPOOL IS HOLDING, LATER, THROUGH THE SAME DOOR.
@@ -87,6 +87,7 @@ export interface SpoolDrainDeps {
   deliver(meetingId: string, segments: TranscriptSegment[]): Promise<void>;
   /** Whether the session this drain started under still owns the device. */
   mine(): boolean;
+  markCloud?(meetingId: string): Promise<void>;
 }
 
 export interface SpoolDrainReport {
@@ -132,22 +133,20 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
   const report: SpoolDrainReport = { sent: 0, stoppedEarly: false, retryAfterMs: null };
   const spool = audioSpool();
   if (spool === null) return report;
-  const transcriber = resolveTranscriber();
-  if (transcriber === null) {
-    report.stoppedEarly = mineIn(spool).length > 0;
-    return report;
-  }
-
   for (const chunk of mineIn(spool)) {
     if (!deps.mine()) {
       report.stoppedEarly = true;
       break;
     }
-    if (chunk.localOnly && transcriber.transcribesAt !== "device") continue;
-    if (captureOffline() && transcriber.transcribesAt !== "device") {
+    const transcriber = chunk.browserFirst
+      ? browserTranscriber(chunk.localOnly === true, deps.markCloud ? () => deps.markCloud!(chunk.meetingId) : undefined)
+      : resolveTranscriber();
+    if (!transcriber || (captureOffline() && transcriber.transcribesAt !== "device")) {
       report.stoppedEarly = true;
-      break;
+      // Cloud backlog must not block an offline local recording.
+      continue;
     }
+    if (chunk.localOnly && transcriber.transcribesAt !== "device") continue;
     if (isSetAside(chunk) || isClaimed(chunk) || !deps.owns(chunk.meetingId)) continue;
     if (!claimChunk(chunk)) continue;
     try {
@@ -219,12 +218,12 @@ function retryAfterOf(error: unknown): number | null {
  * it has ended the session, so a recorder or a drain still running finds its
  * epoch stale and writes nothing back.
  */
-export async function forgetSpooledAudio(): Promise<{ left: number }> {
+export async function forgetSpooledAudio(scope: "all" | "cloud" = "all"): Promise<{ left: number }> {
   refusals.clear();
   const spool = audioSpool();
   if (spool === null) return { left: 0 };
   try {
-    return await spool.forgetAll(currentAccount());
+    return await spool.forgetAll(currentAccount(), scope === "cloud");
   } catch {
     // The count could not be taken. Say something is left: it is the floor.
     return { left: 1 };

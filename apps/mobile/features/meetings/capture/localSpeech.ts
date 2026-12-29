@@ -1,3 +1,4 @@
+import { browserSpeechSupported } from "./audioWeb/browserSpeech";
 import { speechHost } from "./appleSpeech";
 import { segmentIdFor } from "./segments";
 import type { ChunkTranscriber } from "./transcriber";
@@ -32,5 +33,5 @@ export function deviceSpeech(host: SpeechHost): ChunkTranscriber {
 }
 
 export function canRecognizeOffline(): boolean {
-  return speechHost() !== null;
+  return speechHost() !== null || browserSpeechSupported();
 }
