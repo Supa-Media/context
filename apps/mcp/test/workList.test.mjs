@@ -410,29 +410,3 @@ test("visible project priorities refresh lifecycle work without replacing claims
   const blocked = await page({}, [{ task: before.id, version: before.version, owner: "person", due: Date.now() + 1e5 }]);
   assert.equal(find(blocked, "a/lifecycle").disposition, "waiting");
 });
-
-test("step and project interaction hints reach helpers without invalidating existing step claims", async () => {
-  const tasks = async (expects) => parse(await read({
-    items: [{ kind: "doc", note: "projects/a/lifecycle.csv", thread: "lifecycle:qa", lifecycle: { step: "qa", roles: ["owner"] }, expects }],
-    projects: [{ path: "projects/a/about.md", ask: "Which venue should we use?", holds: true }],
-    cursor: 1, previousAt: null,
-  })).tasks;
-  const original = (await tasks()).find(t => t.step);
-  const revised = await tasks("approval");
-  const step = revised.find(t => t.step);
-  assert.equal(step.id, original.id);
-  assert.equal(step.version, original.version);
-  assert.equal(step.expects, "approval");
-  assert.equal(revised.find(t => t.kind === "project").expects, "decision");
-});
-
-test("the project's explicit requested response overrides inference only for its assignee", async () => {
-  const props = { status: "active", owner: "Planner", assignee: "Worker", ask: "Check the venue", expects: "decision" };
-  const task = async name => {
-    const projects = ownedProjects({ projects: () => [{ path: "projects/a/about.md" }], propsAt: () => props,
-      textOf: () => null, isBot: bot => bot === name, updatedAt: () => 0 }, name.toLowerCase(), () => true);
-    return parse(await read({ cursor: 2, items: [], projects })).tasks[0];
-  };
-  assert.equal((await task("Worker")).expects, "decision");
-  assert.equal((await task("Planner")).expects, undefined);
-});

@@ -150,8 +150,6 @@ export interface ThreadPage extends Paged {
 }
 
 export interface AskRow extends ChatSides {
-  /** Older saved pages have only the source fields. */
-  interaction?: import("@context/sdk").Interaction;
   ask: string;
   /** The mail thread it was asked in; null for one asked on a page, which `note` then names. */
   thread: string | null;

@@ -4,7 +4,6 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
-import { interactionOf } from "@context/sdk";
 import { newGroupOf } from "../data/groups";
 import { readBotSign } from "@context/shared/src/botSign.cjs";
 import { learnBot } from "../data/botState";
@@ -263,7 +262,6 @@ export class Wire {
         thread,
         chat,
         note,
-        ...(raw(each.interaction) ? { interaction: interactionOf(each) } : {}),
         comment: by === null ? commentFromQuery(key ?? undefined) : null,
         by,
         ...(Object.hasOwn(each, "looked") ? { looked: lookedOf(each.looked) } : {}),

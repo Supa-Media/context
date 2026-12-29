@@ -193,17 +193,17 @@ test("Not now on several puts the keyboard back on the key that opened the box",
   expect(document.activeElement).toBe(find(rowOf("Open the gate")));
 });
 
-test("an answer cut short says itself in full where the pointer rests, and one that fits doesn't", async () => {
+test("a subject cut short says itself in full where the pointer rests, and one that fits doesn't", async () => {
   await show(1400, answered());
   await press("agent-mail-asks");
   const rest = async (wide: number) => {
-    const drawn = [...find(rowOf("Is the crane"))!.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent!.startsWith("Marlow answered: The crane is booked"))!;
+    const drawn = [...find(rowOf("Is the crane"))!.querySelectorAll("*")].find((each) => each.children.length === 0 && each.textContent!.startsWith("Is the crane"))!;
     Object.defineProperty(drawn, "scrollWidth", { configurable: true, value: wide });
     Object.defineProperty(drawn, "clientWidth", { configurable: true, value: 100 });
     await act(async () => void drawn.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
     return drawn.closest("[title]")?.getAttribute("title") ?? null;
   };
-  expect(await rest(180)).toMatch(/^Marlow answered: The crane is booked/);
+  expect(await rest(180)).toBe("Is the crane booked for Thursday?");
   expect(await rest(100)).toBeNull();
 });
 

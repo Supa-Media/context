@@ -86,11 +86,8 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
     if (!body) return;
     const at = now();
     const name = assigneeLine(new TextDecoder().decode(body));
-    const named = name === null || isBot(name) ? null : name;
-    const person = named && personOf(named);
-    const handle = named === null ? null : (person ?? named.split(/\s+/)[0].toLowerCase()).replace(/^@/, "");
-    // Only a resolved person can receive a direct ask. Unknown names reach nobody.
-    const bot = handle === null ? null : delegateOf(handle) ?? (person ? "tex" : null);
+    const handle = name === null || isBot(name) ? null : (personOf(name) ?? name.split(/\s+/)[0].toLowerCase()).replace(/^@/, "");
+    const bot = handle === null ? null : delegateOf(handle);
     const kept = all(sql.exec("SELECT assignee, bot FROM ws_assignee_routes WHERE note_id = ?", noteId))[0] ?? null;
     const where = { noteId, note: row.path };
     const current = bot === null ? "" : `${handle}\u0000${bot}`;
@@ -103,7 +100,7 @@ export function assigneeRoutesWatch(sql, { rows, objects, inbox, isBot, delegate
     sql.exec("INSERT INTO ws_assignee_routes (note_id, assignee, bot, at) VALUES (?, ?, ?, ?) ON CONFLICT(note_id) DO UPDATE SET assignee = excluded.assignee, bot = excluded.bot, at = excluded.at", noteId, handle ?? "", bot ?? "", at);
     const quiet = kept === null && created !== true;
     if (bot === null || quiet || !enabled()) return;
-    // Direct recipients and people assisted by Tex have no dedicated bot queue.
+    // Tex has no queue: the project is an ask on the person themself, for their Tex to go through (`principals.js`).
     if (bot === "tex") return void owed.open({ source: "comment", noteId, thread: THREAD, owedBy: `@${handle}`, at });
     const due = at + ROLE_MAIL_DUE_MS;
     if (orgCore()) owed.open({ source: "comment", noteId, thread: THREAD, position: null, owedBy: `@${handle}`, handledBy: bot, power: POWER, via: "assistant", at, due });

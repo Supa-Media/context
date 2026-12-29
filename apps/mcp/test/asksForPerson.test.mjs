@@ -237,7 +237,7 @@ test("a list of several pages looks the open asks up once, and is the same list"
   assert.equal(paged.length, 130);
   let walks = 0;
   const { exec } = w.space.sql;
-  w.space.sql.exec = (query, ...binds) => ((walks += /INDEXED BY ws_obligations_asks\b/.test(query) ? 1 : 0), exec(query, ...binds));
+  w.space.sql.exec = (query, ...binds) => ((walks += query.includes("INDEXED BY ws_obligations_asks WHERE") ? 1 : 0), exec(query, ...binds));
   const listed = asksOf(w.store, "helper", { account: "acct-ada", handle: "@ada" }, SEES, now);
   assert.deepEqual(listed.map((each) => each.ask), paged.map((each) => each.ask));
   assert.equal(walks, 1);
@@ -313,25 +313,4 @@ test("Tex in the position under theirs is their assistant whatever bot the card 
   seated("helper");
   assert.equal(listOf(w).assistant, "helper");
   assert.deepEqual(w.topics(), ["Stall colours", "Tent"], "handed back, the bot has them again");
-});
-
-test("a human step remains in their inbox without dispatching their delegate twice", async () => {
-  const w = await office();
-  const { keepOwnSteps, STEP_REQUESTS } = await import("../src/workspaceStore/ownSteps.js");
-  const noteId = "0199a000-0000-7000-8000-000000000002";
-  const path = "projects/fair/lifecycle.csv";
-  await w.space.make(noteId, path, "id,step\nv,Venue");
-  w.store.sql.exec(STEP_REQUESTS);
-  const at = w.space.clock.now;
-  const step = { id: "v", step: "Venue", type: "decision", assignee: "@ada", instructions: "Which venue should we use?" };
-  keepOwnSteps(w.store.sql, { noteId, steps: [{ step, person: "@ada", role: "owner" }], at });
-  const human = () => serveMailRowAsk(w.store, { ask: "asks", userId: "acct-ada", handles: ["@ada"] }, SEES, { now: at }).you.find(q => q.note === path);
-  assert.equal(human().interaction.expects, "decision");
-  assert.equal(w.shown()[0].asks.length, 3);
-  const thread = "lifecycle:v";
-  w.store.areaRoutines.inbox.add({ bot: "helper", noteId, note: path, kind: "doc", from: "planner", at, ask: true, addressed: "one", thread, threadKey: thread });
-  assert.deepEqual(w.topics(), ["Stall colours", "Tent"]);
-  assert.equal(human().interaction.key, thread);
-  keepOwnSteps(w.store.sql, { noteId, steps: [], at: at + 1 });
-  assert.equal(human(), undefined);
 });

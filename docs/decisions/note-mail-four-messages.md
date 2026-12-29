@@ -115,9 +115,3 @@ answers already given still wait for whoever asked.
 - **Letting anyone who can edit the note close an ask** does the same by another door. It reverses the rule of 2026-12-22
   in [note-mail-rows](./note-mail-rows.md) for asks that are open. The same file, "nobody else ends it".
 - **Waking a group on a line that names nobody** is what made every bot answer, or none.
-
-### Shared inbox projection
-
-Mail, comment and project receipts keep their existing identities. The SDK projects each open receipt as an interaction. Lifecycle work carries the step's expected action. A direct human assignment stays with that person. A finished project awaits acceptance separately. Explicitly withdrawn requests remain inspectable until the original assignment is cleared.
-
-Formal approvals take precedence over explicit expectations, which take precedence over inferred wording. For eligible personal requests the gateway may refine the SDK label using a bounded model call. Only labels and scoped digests are cached in worker memory. Missing or slow inference leaves the SDK default intact. Changing a label cannot authorize an action, finish work, or change routing. Replies use the original transport and protected decisions stay at their source.
