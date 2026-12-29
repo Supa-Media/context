@@ -56,9 +56,6 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
     repos: null,
     pays: "computer",
     memoryMb: machine.facts?.memoryMb ?? null,
-    // From the runner's last status: null until one reports them (an older runner never does).
-    load: machine.status?.load ?? null,
-    freeDiskMb: machine.status?.freeDiskMb ?? null,
     resumes: true,
     online,
     room: heldByMemoryAlone(machine) ? null : Math.max(0, machine.limits.slots - kept - live.length),

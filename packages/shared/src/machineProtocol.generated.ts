@@ -440,10 +440,6 @@ export type Status = {
   freeMemoryMb: number;
   pausedUntil?: Timestamp;
   tools?: ToolFact[];
-  /** The one-minute load average. Optional: a runner that cannot read it sends none. */
-  load?: number;
-  /** Free space on the root filesystem, in MiB. Optional. */
-  freeDiskMb?: number;
 };
 
 /** Where a sign-in the owner started from the app has got to: `link` carries the tool's sign-in page, `done` and `failed` end it. A fresh status follows an ending. */

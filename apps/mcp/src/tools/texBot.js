@@ -121,7 +121,7 @@ async function runners({ store, session }, bot, { env = null } = {}, deps) {
   if (found.card === undefined) return no(found.why);
   try {
     const listed = await botRunners({ store: await asPerson(store, session, bot), session, env, bot, card: found.card }, deps);
-    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, freeMb, closed, load, freeDiskMb }) => ({ id, online, room, freeMb, closed, load: load ?? null, freeDiskMb: freeDiskMb ?? null })) });
+    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, freeMb, closed }) => ({ id, online, room, freeMb, closed })) });
     return ok({ runners: listed });
   } catch {
     log("tex_bot_runners", { workspaceId: session.workspaceId, bot, why: "unread" });

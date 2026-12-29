@@ -100,7 +100,7 @@ test("a computer says what its runner reported: tools signed in, memory, room, a
   const found = byId(await s.runners());
   assert.deepEqual(found["computer:mac_a"], {
     id: "computer:mac_a", place: "computer", computer: "mac_a", name: "mac_a", engines: ["claude-code"], machine: true, internet: "full", repos: null,
-    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null, load: null, freeDiskMb: null,
+    pays: "computer", memoryMb: 32_768, resumes: true, online: true, room: 3, freeMb: null, closed: null,
   });
   assert.deepEqual([found["computer:mac_b"].online, found["computer:mac_b"].closed], [false, null]);
   assert.deepEqual(Object.keys(found), ["computer:mac_a", "computer:mac_b", "environment"]);
