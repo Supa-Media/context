@@ -143,11 +143,8 @@ export function createNoteSplicer(options: {
           const filed = filedSegments(note.transcript ?? "", session);
           const exact = note.frontmatter["duration-ms"];
           if (exact === String(session.recordedMs) && facts.endedAt === session.endedAt) return null;
-          // Even at a minute boundary the old clock rounded seconds first.
-          const lower = Math.max(0, Math.min(facts.recordedMs, parseDuration(duration) - 500));
-          if (session.recordedMs <= lower) return null;
           const uncertain = session.transcript.slice(filed).some(row =>
-            row.startMs >= lower && row.startMs < cutoff);
+            row.startMs < cutoff);
           if (uncertain) {
             // A missing phrase might be a redaction or an unsaved addition.
             // Park the local copy before advancing either clock.

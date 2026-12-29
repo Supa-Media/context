@@ -147,7 +147,7 @@ describe("a finalize that meets its own shorter note", () => {
 
   test("an earlier notes-only file can receive speech without treating user headings as clocks", async () => {
     const { gateway, store } = writer();
-    const session = { ...whole(), notes: "intro\n## Transcript\n**[50:00] Speaker** — example" };
+    const session = { ...whole(), transcript: whole().transcript.slice(1), notes: "intro\n## Transcript\n**[50:00] Speaker** — example" };
     const first = await gateway.finalize(null, { ...session, endedAt: "2026-12-01T01:14:00.000Z", recordedMs: 30_000, transcript: [] });
     await gateway.finalize(null, session);
     const note = store.notes.get(first.notePath!)!.text;
@@ -280,4 +280,15 @@ test("typing after a lost final response cannot be acknowledged by matching cloc
   await expect(gateway.finalize(null, longer)).rejects.toThrow(/different copy/);
   await expect(gateway.heal!(null, { ...longer, state: "complete", notePath: path })).rejects.toThrow(/different copy/);
   expect(store.notes.get(path)!.text).not.toContain("new decision");
+});
+
+test("a delayed phrase before an early stop cannot be silently dropped", async () => {
+  const { gateway, store } = writer();
+  const early = { ...whole(), recordedMs: 114000, transcript: whole().transcript.slice(0, 1),
+    endedAt: new Date(Date.parse(STARTED) + 114000).toISOString() };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  const before = store.notes.get(path)!.text;
+  const transcript = [...early.transcript, segment("late", 50000, "new phrase"), whole().transcript[2]!];
+  await expect(gateway.finalize(null, { ...whole(), transcript })).rejects.toThrow(/different copy/);
+  expect(store.notes.get(path)!.text).toBe(before);
 });
