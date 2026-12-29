@@ -1,13 +1,16 @@
 /** A server runs the CLI. Only the gateway selects, pays and contacts the model. */
+import { environmentPays } from "../botRunner/environmentOpenRouter.js";
+import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { credentialShaped } from "../botRunner/credential.js";
 import { checkedSecret } from "../vault/entries.js";
 import { OPENROUTER_MODEL, OPENROUTER_HOST, OPENROUTER_PRICE, openRouterRequest } from "../../../../infra/bot-runner/src/openRouter.js";
 
-export async function machineFlash({ store, run, url, body, signal, fetcher }) {
+export async function machineFlash({ store, run, env, url, body, signal, fetcher }) {
   const { workspaceId, userId } = store.actor;
   if (!userId || !["openrouter-key", "deepseek-key"].includes(run.flash)) return null;
   const secret = await checkedSecret(store, store.encryptionKey, workspaceId, run.flashEntry,
-    (meta) => meta?.createdBy === userId && meta.runner?.bot === run.bot && meta.runner.billing === run.flash);
+    (meta) => (meta?.createdBy === userId && meta.runner?.bot === run.bot && meta.runner.billing === run.flash)
+      || (run.flash === "openrouter-key" && !run.payer && environmentSignInsOn(env) && environmentPays(meta, userId, run.environment)));
   const token = secret?.runner?.token;
   if (!credentialShaped(token) || !/^sk-or-/.test(token)) return null;
   const target = new URL(`https://${OPENROUTER_HOST}/api${url.pathname}`);

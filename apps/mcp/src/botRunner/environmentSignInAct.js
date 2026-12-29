@@ -24,6 +24,7 @@
  */
 
 import { readNoteForGateway } from "../tools/dispatch.js";
+import { disconnectEnvironmentOpenRouter, environmentOpenRouterFacts, shareEnvironmentOpenRouter } from "./environmentOpenRouter.js";
 import { environmentOf } from "./environment.js";
 import {
   ENVIRONMENT_HARNESSES,
@@ -39,9 +40,10 @@ import {
 } from "./environmentSignIns.js";
 import { callRunner } from "./runnerClient.js";
 
-export const ENVIRONMENT_SIGN_IN_OPS = Object.freeze(["environment-status", "environment-login-start", "environment-login-finish", "environment-disconnect"]);
+export const ENVIRONMENT_SIGN_IN_OPS = Object.freeze(["environment-status", "environment-login-start", "environment-login-finish", "environment-disconnect", "environment-openrouter-share"]);
 const FIELDS = {
   "environment-status": ["environment"],
+  "environment-openrouter-share": ["environment", "recipient", "allow"],
   "environment-login-start": ["environment", "harness", "account"],
   "environment-login-finish": ["environment", "harness", "account", "loginId", "code"],
   "environment-disconnect": ["environment", "harness", "account"],
@@ -65,6 +67,9 @@ export function validEnvironmentSignInAsk(ask) {
   if (!keys || Object.keys(ask).some((key) => !["op", "bot", ...keys].includes(key))) return false;
   if (typeof ask.environment !== "string" || !ENVIRONMENT.test(ask.environment)) return false;
   if (ask.op === "environment-status") return true;
+  if (ask.op === "environment-openrouter-share") return typeof ask.allow === "boolean" && typeof ask.recipient === "string"
+    && /^@?[a-z0-9][a-z0-9._-]{0,63}$/i.test(ask.recipient) && !ask.recipient.includes("..");
+  if (ask.harness === "openrouter") return ask.op === "environment-disconnect" && ask.account === undefined;
   if (!ENVIRONMENT_HARNESSES.includes(ask.harness)) return false;
   if (ask.account !== undefined && !validAccount(ask.account)) return false;
   if (ask.op !== "environment-login-finish") return true;
@@ -86,7 +91,7 @@ const refused = (message) => [{ error: "refused", message }, 409];
  * One operation, after `runAct` checked the session's scopes and who may take it: `card` is the caller's own bot,
  * `store.actor` the caller. `readNote` is injectable for the tests.
  */
-export async function environmentSignInAct(ask, store, session, env, card, { readNote = readNoteForGateway } = {}) {
+export async function environmentSignInAct(ask, store, session, env, card, { readNote = readNoteForGateway, callWorkspace } = {}) {
   if (!environmentSignInsOn(env)) return refused("Environment sign-ins are off in this deployment.");
   if (card === null || card?.mine !== true) return refused("Choose one of your own bots, then its environment.");
   const userId = store?.actor?.userId;
@@ -98,8 +103,13 @@ export async function environmentSignInAct(ask, store, session, env, card, { rea
   const environment = found.environment.name;
   log({ op: ask.op, workspaceId, bot: ask.bot, harness: ask.harness ?? null, account: ask.account ?? null });
 
-  if (ask.op === "environment-status") return ok({ environment, signIns: await environmentSignInFacts(store, environment) });
+  if (ask.op === "environment-status") return ok({ environment, openRouter: await environmentOpenRouterFacts(store, environment), signIns: await environmentSignInFacts(store, environment) });
+  if (ask.op === "environment-openrouter-share") {
+    const done = await shareEnvironmentOpenRouter(store, env, environment, ask.recipient, ask.allow, callWorkspace);
+    return done.error ? refused(done.error) : ok(done);
+  }
   if (ask.op === "environment-disconnect") {
+    if (ask.harness === "openrouter") return ok(await disconnectEnvironmentOpenRouter(store, environment));
     const done = await disconnectEnvironmentSignIn(store, environment, ask.harness, { account: ask.account }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
     return done.error ? refused(done.error) : ok(done);
   }

@@ -79,14 +79,24 @@ export function createDataClient(send: NoteTransport): {
   table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
 };
 
-interface BotControl<Input> {
+interface BotControl<Input, AgentInput = Input, Body = Record<string, string>> {
   readonly id: string;
   readonly path: "/app/bots/run";
-  request(input: Input): Record<string, string>;
-  call<T>(send: (body: Record<string, string>) => T, input: Input): T;
-  mcp(input: Input): { name: "manage"; arguments: { action: "area"; args: { bot_run: Record<string, string> } } };
+  request(input: Input): Body;
+  call<T>(send: (body: Body) => T, input: Input): T;
+  mcp(input: AgentInput): { name: "manage"; arguments: { action: "area"; args: { bot_run: Body } } };
 }
 export const botLoginsStatus: BotControl<{ bot: string }>;
-export const botLoginsApprove: BotControl<{ bot: string; version: string }>;
-export const botLoginsWithdraw: BotControl<{ bot: string }>;
+type WithdrawInput = { bot: string; all?: true };
+type ApproveInput = WithdrawInput & { version: string };
+export const botLoginsApprove: BotControl<ApproveInput, ApproveInput, ApproveInput & { op: "logins-approve" }>;
+export const botLoginsWithdraw: BotControl<WithdrawInput, WithdrawInput, WithdrawInput & { op: "logins-withdraw" }>;
 export const botRestart: BotControl<{ bot: string }>;
+type ModelAccount = { bot: string; environment: string };
+type ModelKeyTarget = { bot: string; environment?: string };
+export const botKey: BotControl<ModelKeyTarget & { billing: string; secret: string }, ModelKeyTarget>;
+export const botEnvironmentStatus: BotControl<ModelAccount>;
+export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: string; account?: string }>;
+
+type SharingInput = ModelAccount & { recipient: string; allow: boolean };
+export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;

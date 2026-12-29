@@ -24,7 +24,7 @@ const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
-  ...["botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.

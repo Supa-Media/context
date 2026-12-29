@@ -29,8 +29,11 @@ the same day, and bots on the shared server have worked this way since. It was b
   again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. Through MCP,
   an unbound owner or their explicitly delegated admin can use `bot_run` with `logins-status`, review the card
   and environment, then send that exact `version` to `logins-approve`. An assistant cannot approve or wake itself.
-  MCP grants access for that card alone. Use `logins-withdraw` for individual access. Shared approvals stay in
-  the app. Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
+  MCP defaults to one card. On the owner's own connection, `logins-status` returns `all: true` when shared approval
+  is available. Pass `all: true` with the exact version to `logins-approve` for the same coverage as the app.
+  A delegated administrator still acts on one card. Use `logins-withdraw` for individual access. When status shows
+  `backAll: true`, the owner's explicit `logins-withdraw` with `all: true` withdraws all their approvals in that workspace.
+  Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
   `status` for the result. Tex threads use `work-act` instead. A server that boxes each run is asked again as
   the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
@@ -59,7 +62,7 @@ the same day, and bots on the shared server have worked this way since. It was b
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
   two. Taking it back stops new runs there and ends the logins of one going now;
-  only the person can, in the app, and it works with the card gone
+  the app can also do this with the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
   environment waits. A server kept for every bot is the exception: each run there is in its own box.

@@ -508,3 +508,91 @@ test("the operations refuse another person's bot, an environment not in the bots
   }
   assert.deepEqual(askOfBody({ op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" }), { op: "environment-login-start", bot: "ledger", environment: "web", harness: "codex" });
 });
+
+import { saveEnvironmentOpenRouter, environmentKeyFacts } from "../src/botRunner/environmentOpenRouter.js";
+
+test("OpenRouter in an environment stays scoped, follows selection, and disconnects without touching the bot", async () => {
+  const store = vaultStore();
+  const session = { scope: "private" };
+  const secret = ["sk", "or", "synthetic-fixture-only"].join("-");
+  const ask = { op: "key", bot: "ledger", environment: "web", secret, billing: "openrouter-key" };
+  const save = (overrides = {}, card = CARD) => saveEnvironmentOpenRouter(store, session, {}, card, { ...ask, ...overrides }, { readNote: readNote() });
+  const act = (op, extra = {}) => environmentSignInAct({ bot: "ledger", environment: "web", op, ...extra }, store, session, {}, CARD, { readNote: readNote() });
+  assert.ok((await save({ environment: "missing" })).error);
+  assert.ok((await save({ secret: ENV_CLAUDE })).error);
+  assert.ok((await save({}, { ...CARD, mine: false })).error);
+  assert.deepEqual(await save(), { ok: true });
+  const [facts] = await act("environment-status");
+  assert.deepEqual(facts.openRouter, { saved: true, recipients: [] });
+  assert.equal(JSON.stringify(facts).includes(secret), false);
+  const props = { ...CLAUDE_CARD, billing: ask.billing, model: "deepseek/deepseek-v4.1-flash-1214" };
+  const run = (vault = store, change = {}, env = {}, body = {}) => startRun(vault, {
+    props: { ...props, ...change }, env, body: { openRouter: true, ...body },
+    deps: { botsTotal: async () => null, openOffer: async (id) => ({ id, private: true, hosts: ["example"] }) },
+  });
+  const status = () => environmentKeyFacts(store, session, {}, { ...CARD, props }, { saved: false }, { readNote: readNote() });
+  assert.equal((await status()).source, "environment");
+  assert.ok(!(await run(as(store, "user_ade"))).answer.run);
+  assert.ok(!(await run(store, { environment: "api" })).answer.run);
+  assert.ok(!(await run(store, {}, { CONTEXT_BOT_ENVIRONMENT_SIGN_INS: "off" })).answer.run);
+  assert.ok(!(await run(store, {}, {}, { step: "claude-code/account-1" })).answer.run);
+  await saveCredential(store, { bot: "ledger", billing: "subscription", secret: OWN_CLAUDE });
+  const { answer, logs } = await run();
+  assert.equal(answer.run?.step, "claude-code/openrouter", answer.skip);
+  assert.equal(answer.run.environmentAccount, undefined, "OpenRouter is not a Claude subscription account");
+  const ranked = await run(store, { fallbacks: ["codex"] });
+  assert.equal(ranked.answer.run.more, false, "the previous Claude sign-in cannot take a paid run");
+  assert.equal(answer.run.secrets.find((item) => item.host === "openrouter.ai").value, "Bearer " + secret);
+  assert.equal(JSON.stringify(logs).includes(secret), false);
+  assert.equal((await run(store, {}, {}, { step: answer.run.step })).answer.run?.step, answer.run.step);
+  await saveCredential(store, { bot: "ledger", billing: ask.billing, secret: secret + "own" });
+  assert.equal((await run(store, { fallbacks: [] })).answer.run?.step, "claude-code/own");
+  const disconnect = { harness: "openrouter" };
+  assert.ok(validEnvironmentSignInAsk({ op: "environment-disconnect", bot: "ledger", environment: "web", ...disconnect }));
+  assert.equal((await act("environment-disconnect", disconnect))[0].removed, true);
+  assert.equal((await status()).saved, false);
+  assert.equal((await run()).answer.run?.step, "claude-code/own");
+});
+
+test("sharing one cloud OpenRouter key names one current workspace member and stops on revocation or replacement", async () => {
+  const store = vaultStore();
+  const member = as(store, "user_ade");
+  const env = {};
+  const secret = ["sk", "or", "synthetic-fixture-only"].join("-");
+  const save = () => saveEnvironmentOpenRouter(store, {}, env, CARD, { environment: "web", billing: "openrouter-key", secret }, { readNote: readNote() });
+  let current = "user_ade";
+  const who = async (_env, workspace, op, fields) => {
+    assert.equal(workspace, WS);
+    assert.equal(op, "ws.machine.logins");
+    assert.equal(fields.act, "whose");
+    return { ok: true, userId: fields.handle === "ade" ? current : fields.handle === "nora" ? NORA : null };
+  };
+  const ask = { op: "environment-openrouter-share", bot: "ledger", environment: "web", recipient: "ade", allow: true };
+  const share = (override = {}) => environmentSignInAct({ ...ask, ...override }, store, {}, env, CARD, { readNote: readNote(), callWorkspace: who });
+  const props = { ...CLAUDE_CARD, billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214", environment: "nora/web" };
+  const run = async (user = member, notes, deps = {}) => (await startRun(user, {
+    props, notes, body: { openRouter: true, owner: "@ade" }, deps: {
+      findCard: async () => ({ path: "bots/ade/ledger/about.md", props, name: "Ledger", owner: "@ade", mine: true }),
+      callWorkspace: who, botsTotal: async () => null, openOffer: async (id) => ({ id, private: true, hosts: [] }), ...deps },
+  })).answer.run;
+  assert.ok(validEnvironmentSignInAsk(ask));
+  for (const bad of [{ recipient: "../ade" }, { allow: "yes" }, { allow: undefined }, { account: "x" }])
+    assert.equal(validEnvironmentSignInAsk({ ...ask, ...bad }), false);
+  assert.ok((await save()).ok);
+  assert.equal((await share({ recipient: "unknown" }))[1], 409);
+  assert.ok(!await run());
+  assert.equal((await share())[1], 200);
+  assert.equal((await run())?.step, "claude-code/openrouter");
+  assert.ok(!await run(as(store, "other")));
+  assert.ok(!await run(member, {}));
+  assert.ok(!await run(member, undefined, { callWorkspace: async () => ({ ok: true, userId: null }) }));
+  current = "other";
+  assert.ok(!await run(as(store, "other")));
+  assert.equal((await share({ allow: false }))[1], 200);
+  assert.ok(!await run());
+  current = "user_ade";
+  assert.equal((await share())[1], 200);
+  assert.ok(await run());
+  assert.ok((await save()).ok);
+  assert.ok(!await run());
+});

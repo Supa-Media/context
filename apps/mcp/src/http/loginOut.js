@@ -151,7 +151,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 async function sent({ spend, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   if (run.flash && url.hostname === CLAUDE_HOST) {
     if (!spend) return OVER;
-    return machineFlash({ store, run, url, body, signal, fetcher });
+    return machineFlash({ store, run, env, url, body, signal, fetcher });
   }
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
   const { name: environment } = environmentRef(run.environment);

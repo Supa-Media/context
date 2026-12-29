@@ -18,6 +18,7 @@
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
+import { openEnvironmentOpenRouter } from "./environmentOpenRouter.js";
 import { healthyEnvironmentAccounts, validAccount } from "./environmentSignIns.js";
 import { harnessOf } from "./harnesses.js";
 
@@ -65,19 +66,25 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
   const chain = steps.flatMap((each) => places.map((place) => ({ each, place })))
     .filter(({ place }) => pinned === null || (place === OWN) === (pinned.account === null));
   /** Whether `each` may use its environment's accounts: its card shares them, or the bot has no sign-in of its own. */
-  const mayShare = async (each) => environment !== null && Boolean(harnessOf(each.harness).environmentCredential) && (shares || pinned !== null || (await hasOwn(each)) === false);
+  const mayShare = async (each) => each.billing === "openrouter-key"
+    ? environment !== null && (environmentStore === store || card.props.runs_on === "cloudflare") && (!pinned || pinned.account === "openrouter")
+    : environment !== null && Boolean(harnessOf(each.harness).environmentCredential) && (shares || pinned !== null || (await hasOwn(each)) === false);
 
   /** Whether a later step could still take the run; one that can't be read counts as no. */
   const canTake = async ({ each, place }, rests) => {
     if (!usable(each)) return false;
     if (place === OWN) return !rests.own(each.harness) && (await hasOwn(each));
-    if (!(await mayShare(each))) return false;
+    if (each.billing === "openrouter-key" || !(await mayShare(each))) return false;
     return (await healthyEnvironmentAccounts(environmentStore, environment, each.harness, { model: each.model, excludeAccounts: rests.accounts(each.harness) }).catch(() => 0)) > 0;
   };
 
   const open = async ({ each, place }, rests) => {
     const tried = harnessOf(each.harness);
     if (place === OWN) return tried.credential({ openKey, openGoogle, openChatGPT, store, bot: body.bot, card, settings: each, env, fetcher });
+    if (each.billing === "openrouter-key") {
+      if (!pinned && rests.accounts(each.harness).includes("openrouter")) return null;
+      return openEnvironmentOpenRouter(store, environment, body.bot, environmentStore.actor.userId).catch(() => null);
+    }
     const accounts = pinned === null ? { excludeAccounts: rests.accounts(each.harness) } : { account: pinned.account };
     return Promise.resolve()
       .then(() => tried.environmentCredential({ openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, store: environmentStore, environment, bot: body.bot, settings: each, env, fetcher, accounts }))
@@ -112,8 +119,14 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
       }
       authLog("ok", place === OWN ? "credential_opened" : "environment_credential_opened");
       let more = place === ENVIRONMENT && opened.hasOtherHealthy === true;
-      for (const later of pinned === null ? chain.slice(index + 1) : []) more ||= await canTake(later, rests);
-      return { settings: each, adapter: tried, credential: opened, signIn: place, step: `${each.harness}/${place === OWN ? OWN : opened.account}`, more: pinned === null && more };
+      for (const later of pinned === null ? chain.slice(index + 1) : []) {
+        // A matching per-bot key and the environment's paid key are mutually exclusive.
+        if (each.billing === "openrouter-key" && later.each === each) continue;
+        more ||= await canTake(later, rests);
+      }
+      // A paid key needs a renewal step but is never rested as a Claude account.
+      const slot = place === OWN ? OWN : each.billing === "openrouter-key" ? "openrouter" : opened.account;
+      return { settings: each, adapter: tried, credential: opened, signIn: place, step: `${each.harness}/${slot}`, more: pinned === null && more };
     }
     return { refused: refused ?? { reason: "no key", extra: { limitUsd } } };
   };

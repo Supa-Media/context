@@ -58,8 +58,8 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
   const objects = { machines: m.machines, machineSockets: m.sockets, commentPings: pings };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
   m.gate.callWorkspace = callWorkspace;
-  const app = (ask, { person = true, mcpOwner = false, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
-    person, mcpOwner,
+  const app = (ask, { person = true, mcpOwner = false, mcpPerson = false, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
+    person, mcpOwner, mcpPerson,
     readNote: m.gate.readNote,
     list: m.gate.listVault,
     callWorkspace,

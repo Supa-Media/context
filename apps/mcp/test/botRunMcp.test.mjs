@@ -895,3 +895,19 @@ test("MCP restart checks permission before stopping, then wakes only after succe
   assert.equal((await broken.call(restart)).isError, true);
   assert.equal(broken.calls.some(c => c.path === "/deliver"), false);
 });
+
+test("environment model key handoff opens OpenRouter directly and never accepts credentials", async () => {
+  const { call } = await world();
+  const ask = { op: "key", bot: "ledger", environment: "bot-dev" };
+  const handoff = answer(await call(ask));
+  assert.equal(handoff.link, "https://app.example.com/note/@team/bots?environment=bot-dev&provider=openrouter");
+  assert.match(handoff.next, /OpenRouter/);
+  for (const changed of [{ secret: "fixture" }, { environment: "../web" }, { bot: "money" }]) {
+    assert.equal((await call({ ...ask, ...changed })).isError, true);
+  }
+  const { askOfBody } = await import("../src/botRunner/appRoute.js");
+  const save = { ...ask, billing: "openrouter-key", secret: "fixture" };
+  assert.deepEqual(askOfBody(save), save);
+  assert.equal(askOfBody({ ...save, billing: "anthropic-key" }), null);
+  assert.equal(askOfBody({ ...save, environment: "../web" }), null);
+});
