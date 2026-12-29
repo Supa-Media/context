@@ -611,6 +611,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             if (pending.length) result.left = [...new Set([...(result.left ?? []), ...pending])];
           }
           if (trial && result.status !== "done") trial.block("helper-failed");
+          if (trial && result.left?.length) trial.block("helper-unfinished");
           if (typeof space.cleanup === "function") {
             let cleaned = false;
             let error = null;
