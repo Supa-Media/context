@@ -69,13 +69,14 @@ const PERSON = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /**
  * The bot tells the `manager` its card reports to, a bot or a person. Null when it was written, else why not. A card may
  * name its manager by the name people use (`Mr Beast`), while seats and mail know a bot by its mail name
- * (`growth-lead`), so the manager's own card is read first.
+ * (`growth-lead`), so the manager's own card is read first. The name is looked up as the bot's person says it: of two
+ * bots that share a name, theirs, and never another person's for signing with that name.
  */
 export async function noticeToManager(to, card, bot, manager, words) {
   let theirs = null;
   let unread = null;
   try {
-    theirs = await botCardOf(listed(to.store), manager, { byMail: true });
+    theirs = await botCardOf(listed(to.store), manager);
   } catch (error) {
     unread = `manager not looked up: ${String(error?.message ?? "threw").slice(0, 200)}`;
   }

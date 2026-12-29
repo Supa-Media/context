@@ -21,7 +21,7 @@ const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
 const CLOUD = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", daily_limit: "10" };
 const OWN = "bots/nora/ledger/mail/nora.md";
-const cardNote = (holder, handle, mailName = handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nmail_name: ${mailName}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
+const cardNote = (holder, handle, mailName = handle, owner = "nora") => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nmail_name: ${mailName}\nbelongs_to: "@${owner}"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, parent = null) => ({ id, kind: "bot", actor, aliases: [], parent, areas: [], path: `organization/positions/${id}.md` });
 
 function sqlite() {
@@ -133,6 +133,22 @@ test("a manager named as people call it is found by its card, and asked by its m
   const nobody = await world({ reportsTo: "../../Some One" });
   assert.match((await nobody.pause()).logged, /pause_mail_failed.*no bot of that name has a card here/, "never a path of its own making");
   assert.equal((await nobody.lines(OWN)).length, 1, "and the person is still told");
+});
+
+test("of two people's bots that share a name, the paused bot's person's own is told", async () => {
+  const twins = async (options) => {
+    const made = await world({ reportsTo: "Big Wren", ...options });
+    // Omar's came first, so it signs with the plain name.
+    await made.base.put("bots/omar/big-wren/about.md", cardNote("Big Wren", "big-wren", "big-wren", "omar"));
+    return made;
+  };
+  const seated = await twins({ seats: [seat("pos-2", "big-wren"), seat("pos-3", "scout"), seat("pos-7", "ledger", "pos-3")] });
+  assert.match((await seated.pause()).logged, /"event":"pause_mail",/);
+  assert.equal((await seated.lines("inbox/mail/direct/pos-3--pos-7.md"))[0]?.to, "role:pos-3");
+  assert.equal((await seated.lines("inbox/mail/direct/pos-2--pos-7.md")).length, 0, "Omar's bot hears nothing");
+  const seatless = await twins();
+  assert.match((await seatless.pause()).logged, /"event":"pause_mail",/);
+  assert.equal((await seatless.lines("inbox/mail/direct/bot-ledger--bot-scout.md"))[0]?.to, "scout");
 });
 
 test("an alert reaches the person, and a second one while its thread is open joins that thread", async () => {
