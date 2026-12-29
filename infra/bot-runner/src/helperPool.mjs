@@ -401,7 +401,14 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
       if (trial) { stats.trialPulse = Date.now(); stats.trialId = marker; }
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
-    } catch { trial?.block("stats-write"); /* Never interrupt an active helper. */ }
+    } catch {
+      if (!trial) return;
+      trial.block("stats-write");
+      try { publish(join(dir, "helper-stats.json"), stats); }
+      catch {
+        try { writeFileSync(join(dir, "trial-write-failed"), "", {flag:"wx"}); } catch { /* best effort */ }
+      }
+    }
   };
   save();
   // Wait for the first successful Worker observation before allocating any isolated checkout.
@@ -512,7 +519,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             : "";
           let observation;
           const setupFailure = (made) => {
-            trial?.block(made.cleanupFailure?.check ?? made.error);
+            trial?.block(made.setupFailure ?? made.error);
             if (made.cleanupFailure) detail.worktreeCleanup = "failed";
             return { status: "failed", reason: "worktree", detail: made.error,
               ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };

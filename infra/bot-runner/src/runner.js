@@ -657,17 +657,9 @@ export class BotRunner extends DurableObject {
       outTypes: Array.isArray(result.outTypes) ? result.outTypes.filter((t) => typeof t === "string" && /^[a-z_./]{0,61}$/.test(t)).slice(0, 8) : null });
     const prepared = prepareErrorOf(preparation);
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
-    if (run.trialUntil) {
-      const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
-      const lastError = stopped || exit === null ? "stopped" : errorOf(exit, result) ?? prepared ?? run.note ?? null;
-      // Preserve early failures for the session. Success still waits for final shutdown.
-      await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result }, Date.now(), true);
-      const observed = await trialSnapshot(this.storage).catch(() => null);
-      if (observed?.id === run.countId && observed.reason) diagnostics.trialReason = observed.reason;
-    }
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
-    await this.transcript(await this.read("who"), run, exit, diagnostics);
+    const sendSession = await this.transcript(await this.read("who"), run, exit, diagnostics);
     // Before the box is swept or destroyed, whatever became of the run.
     await saveThreads(this, run, log, { all: true });
     const adapter = harnessOf(run.harness);
@@ -694,7 +686,12 @@ export class BotRunner extends DurableObject {
     const blind = neverReached(run, result);
     if (blind) await this.storage.put("coordinatorRestUntil", Date.now() + COORDINATOR_REST_MS);
     const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
-    if (run.trialUntil) await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
+    if (run.trialUntil) {
+      await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
+      const observed = await trialSnapshot(this.storage).catch(() => null);
+      if (observed?.id === run.countId && observed.reason) diagnostics.trialReason = observed.reason;
+      await sendSession?.();
+    }
     await this.endRun(await this.read("who"), { run, kept, result });
     const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: stopped || blind });
     await this.#handoff(async () => {
@@ -784,21 +781,26 @@ export class BotRunner extends DurableObject {
     } catch {
       events = [];
     }
-    const answer = await this.gateway("/runner/transcript", {
-      workspaceId: who.workspaceId,
-      bot: who.bot,
-      owner: who.owner,
-      botName: who.botName,
-      harness: run.harness ?? "claude-code",
-      model: run.model,
-      startedAt: run.startedAt,
-      endedAt: Date.now(),
-      exit, diagnostics,
-      asks: Array.isArray(run.asks) ? run.asks : [],
-      events,
-    });
-    // How much the reader answered: an answer with no events read means it was cut short or unreadable.
-    log({ event: "transcript", saved: answer?.ok === true, events: events.length, bytes });
+    // Capture the events before cleanup. Only the monitored run waits for a final verdict.
+    const send = async () => {
+      const answer = await this.gateway("/runner/transcript", {
+        workspaceId: who.workspaceId,
+        bot: who.bot,
+        owner: who.owner,
+        botName: who.botName,
+        harness: run.harness ?? "claude-code",
+        model: run.model,
+        startedAt: run.startedAt,
+        endedAt: Date.now(),
+        exit, diagnostics,
+        asks: Array.isArray(run.asks) ? run.asks : [],
+        events,
+      });
+      // How much the reader answered: an answer with no events read means it was cut short or unreadable.
+      log({ event: "transcript", saved: answer?.ok === true, events: events.length, bytes });
+    };
+    if (run.trialUntil) return send;
+    await send();
   }
 
   /** Fresh credentials for a run past REFRESH_MS (`refresh.js`): asked for as a start is, swapped only on hosts it has. */

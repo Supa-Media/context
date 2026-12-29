@@ -374,3 +374,37 @@ test("the saved session retains only a known stop reason", async()=>{
   assert.doesNotMatch(note("private/path"),/private|Worktree check stopped/);
   assert.doesNotMatch(note("private-name"),/private|Worktree check stopped/);
 });
+
+test("a transient failed write cannot replace the first failing check",async()=>{
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1},writes=0;
+  const storage={get:async()=>state,put:async(k,v)=>{if(++writes===1)throw Error("private");state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:true};
+  await recordTrial(storage,box,{countId:id},"helpers "+JSON.stringify({trial,trialId:id,trialPulse:50,trialReason:"tool-failed"}),false,50);
+  assert.equal(state.reason,"tool-failed");
+});
+
+test("an unavailable store still logs a bounded revocation",async t=>{
+  const {revokeTrial}=await import("../src/checkoutTrial.js");
+  const messages=[];
+  t.mock.method(console,"log",line=>messages.push(line));
+  await revokeTrial({get:async()=>{throw Error("private")}},null,{countId:crypto.randomUUID()},"launch-failed");
+  assert.match(messages.join(""),/launch-failed/);
+  assert.doesNotMatch(messages.join(""),/private/);
+});
+
+test("a failed final publish is observable even with no stats",async t=>{
+  const {pollCommand}=await import("../src/scripts.js");
+  const dir=mkdtempSync(join(tmpdir(),"failed-publish-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  writeFileSync(join(dir,"trial-write-failed"),"private");
+  const poll=execFileSync("bash",["-c",pollCommand(true)[2].replaceAll("/tmp/botrun",dir)],{encoding:"utf8"});
+  assert.equal(poll.trim(),"trial-write-failed");
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  await recordTrial(storage,box,{countId:id},poll,true,50);
+  assert.equal(state.reason,"stats-write");
+});

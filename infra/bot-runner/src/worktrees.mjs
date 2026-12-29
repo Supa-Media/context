@@ -380,7 +380,7 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   cleanup.failure = null;
   const fail = async (detail) => {
     if (await cleanup()) return failed(detail);
-    return { ...failed("worktree-cleanup"), cleanupFailure: cleanup.failure };
+    return { ...failed("worktree-cleanup"), setupFailure: detail, cleanupFailure: cleanup.failure };
   };
   try {
     fs.chmodSync?.(root, 0o2775);

@@ -62,6 +62,7 @@ test("failed add leaves unknown partial content intact and rolls back the first 
     }
     return runGit(args, opts);
   });
+  assert.equal(result.setupFailure, "worktree-setup");
   assert.equal(result.error, "worktree-cleanup");
   assert.deepEqual(result.cleanupFailure, { check: "root-not-empty" });
   assert.equal(readFileSync(draft, "utf8"), "partial");

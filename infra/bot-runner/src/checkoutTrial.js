@@ -49,7 +49,7 @@ function firstStop(state, reason) {
   return code;
 }
 export async function revokeTrial(storage, container, run, reason = "revoked") {
-  await Promise.allSettled([
+  const [saved] = await Promise.allSettled([
     (async () => {
       const state = await storage.get("checkoutTrial");
       const code = firstStop(state, reason);
@@ -57,6 +57,8 @@ export async function revokeTrial(storage, container, run, reason = "revoked") {
     })(),
     container && revokeMarker(container, run),
   ]);
+  if (saved.status === "rejected")
+    console.log(JSON.stringify({event:"checkout_trial_storage_failed", reason:reasonOf(reason)}));
 }
 
 export async function recordTrial(storage, container, run, poll, ended, now = Date.now()) {
@@ -83,7 +85,8 @@ async function updateTrial(storage, container, run, poll, ended, now) {
       closed = sample.trialClosed === true;
       if (Number.isSafeInteger(sample.trialPulse)) pulse = sample.trialPulse;
     }
-    if (!line && !old.proof && !ended && now < old.until) return;
+    if (poll.split("\n").includes("trial-write-failed") && !proof?.blocked) issue = "stats-write";
+    else if (!line && !old.proof && !ended && now < old.until) return;
   } catch { issue = "sample-malformed"; }
   if (old.closed) {
     if (!closed || !proof || pulse !== old.pulse || !sameProof(proof, old.proof) || now >= old.until)
@@ -105,7 +108,11 @@ async function updateTrial(storage, container, run, poll, ended, now) {
   const blocked = old.blocked || !!reason;
   const state = {...old, closed, pulse, observedAt: now, proof: regressed ? old.proof : proof ?? old.proof ?? null, blocked: !!blocked, exitSeen: ended};
   if (blocked) state.reason = firstStop(old, reason);
-  await storage.put("checkoutTrial", state);
+  try { await storage.put("checkoutTrial", state); }
+  catch {
+    console.log(JSON.stringify({event:"checkout_trial_storage_failed"}));
+    return revokeTrial(storage, container, run, state.reason ?? "storage-failed");
+  }
   if (closed || ended || blocked) return revokeMarker(container, run);
   // Never recreate a marker lost after admission or modify an existing file on first use.
   const cmd = ["node", "-e", `
@@ -144,7 +151,7 @@ function sameProof(a,b) {
 
 // The poll observes process exit before the runner reads the model's result. Only this
 // final cross-check can publish success. A missing result or an unobserved overlap fails closed.
-export async function finishTrial(storage, container, run, terminal, now = Date.now(), preview = false) {
+export async function finishTrial(storage, container, run, terminal, now = Date.now()) {
   try {
     const state = await storage.get("checkoutTrial");
     const proof = publicTrial(state?.proof);
@@ -167,6 +174,6 @@ export async function finishTrial(storage, container, run, terminal, now = Date.
       final?.success !== true || !sameProof(proof, publicTrial(final.proof)) ? "terminal-proof" :
       final.id !== state.id ? "terminal-identity" : final.pulse !== state.pulse ? "terminal-pulse" : null;
     if (reason) return revokeTrial(storage, container, run, reason);
-    if (!preview) await storage.put("checkoutTrial", {...state, finished:true});
+    await storage.put("checkoutTrial", {...state, finished:true});
   } catch { await revokeTrial(storage, container, run, "storage-failed"); }
 }
