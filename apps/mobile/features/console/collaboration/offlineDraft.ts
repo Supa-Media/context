@@ -57,10 +57,17 @@ export interface Recovery {
  * a replacement with the note read-only, about five seconds after every
  * rename typed straight through (Dev2, 2026-10-27). `undefined` without a
  * shared version to send it against: that one still waits for the read.
+ *
+ * `currentEtag` is the shared version the editor holds now, if any. A new note made
+ * offline was created against the create answer's raw etag, and its canonical reread
+ * arrives as a `c2.` version while typing carries on (`queueCanonicalized`): the
+ * draft still replaces against the raw base it was typed on, and the document id
+ * comes from the shared version.
  */
-export function draftFromLegacy(legacy: { baseline: string; desired: string; baseEtag?: string | null } | undefined): Recovery | undefined {
+export function draftFromLegacy(legacy: { baseline: string; desired: string; baseEtag?: string | null } | undefined, currentEtag?: string | null): Recovery | undefined {
   const baseEtag = legacy?.baseEtag;
-  if (legacy === undefined || typeof baseEtag !== "string" || documentIdOf(baseEtag) === null) return undefined;
+  if (legacy === undefined || typeof baseEtag !== "string") return undefined;
+  if (documentIdOf(baseEtag) === null && documentIdOf(currentEtag ?? null) === null) return undefined;
   return { baseline: legacy.baseline, desired: legacy.desired, baseEtag, offline: true, adopt: { text: legacy.desired, baseEtag } };
 }
 

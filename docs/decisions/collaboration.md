@@ -428,8 +428,10 @@ back.
 - A discarded draft, a settled conflict and another note still replace the
   text.
 
-Tests: `newNoteTypedAsItSyncs.test.ts`, `lateWords.test.ts`,
-`durableLateWords.test.ts` and, in `liveEditorMount/`,
+- **A new note made offline stays editable as it joins live sync.** Its queued create answers with the bucket's raw version, and the canonical reread answers with the shared `c2.` version. When the text changed in between (a server or peer edit), the draft keeps the raw base it was typed on as its ancestor and takes only the document id from the shared version, rather than going read-only until the controller's first read answers (`draftFromLegacy` in `offlineDraft.ts`, `durable.ts`). `offlineNewNoteReconnect.test.ts` fails if the editor turns read-only or drops words through that handover.
+
+Tests: `newNoteTypedAsItSyncs.test.ts`, `offlineNewNoteReconnect.test.ts`,
+`lateWords.test.ts`, `durableLateWords.test.ts` and, in `liveEditorMount/`,
 `storedTextBehind.test.ts` and `liveSyncBehind.test.ts`.
 
 ## A new note whose name is taken moves on, offline as online (SUPA-457)

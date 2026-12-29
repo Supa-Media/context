@@ -73,7 +73,7 @@ class Room {
       this.onopen?.();
       setTimeout(() => {
         if (this.readyState === 3) return;
-        if (!durable) beforeWelcome();
+        beforeWelcome();
         this.onmessage?.({ data: JSON.stringify({ t: "welcome", v: durable ? 2 : 1, you: "m1", members: [{ id: "m1", name: "Test", color: "#336699", w: true, a: null, h: null }], heartbeatMs: 20_000, reconnectAfterMs: 600_000, ...(durable ? {} : { seed: true }) }) });
         joins.push({ durable, path: browser.editor.path! });
       }, joinMs() / 2);
@@ -289,7 +289,7 @@ describe.each([["its name is taken", true], ["its name is free", false]])("a new
     beforeWelcome = () => press(" three four");
     for (let n = 0; n < 60 && joins.length === 0; n += 1) await pass(100);
     beforeWelcome = () => {};
-    expect(joins[0]).toEqual({ durable: false, path: isTaken ? FIRST.replace(".md", "-2.md") : FIRST });
+    expect(joins[0]).toEqual({ durable: true, path: isTaken ? FIRST.replace(".md", "-2.md") : FIRST });
     await pass(1_000);
     press(" five");
     await pass(5_000);
@@ -298,16 +298,21 @@ describe.each([["its name is taken", true], ["its name is free", false]])("a new
     expect(await stored()).toBe(shown());
   }, 30_000);
 
-  test("keeps the words typed just as its second save lands and live sync takes over", async () => {
+  test("keeps the words typed just as the typed save lands and live sync takes over", async () => {
     taken = isTaken;
     await openNew();
     press("one two");
-    for (let n = 0; n < 60 && joins.length === 0; n += 1) await pass(100);
-    await pass(500);
-    press(" more");
     let landed = false;
-    onSaveAnswer = () => { landed = true; };
-    for (let n = 0; n < 600 && !landed; n += 1) {
+    let typed = false;
+    onSaveAnswer = () => {
+      landed = true;
+      // Typed just as the save that gives the note its shared version answers.
+      if (!typed) {
+        typed = true;
+        press(" three four");
+      }
+    };
+    for (let n = 0; n < 900 && !landed; n += 1) {
       await jest.advanceTimersByTimeAsync(10);
       if (!landed) await drawn();
     }
@@ -315,12 +320,11 @@ describe.each([["its name is taken", true], ["its name is free", false]])("a new
     onSaveAnswer = () => {};
     // Live sync has started, and the page has not been drawn with it.
     await drawn();
-    press(" three four");
     await pass(2_000);
     press(" five");
     await pass(5_000);
     expect(joins.some((one) => one.durable)).toBe(true);
-    expect(shown()).toMatch(/one two more three four five$/);
+    expect(shown()).toMatch(/one two three four five$/);
     expect(await stored()).toBe(shown());
   }, 30_000);
 });

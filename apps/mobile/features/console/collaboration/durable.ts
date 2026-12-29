@@ -1,9 +1,9 @@
 import * as Y from "yjs";
-import { scopedKeyFor, type CacheScope } from "../../offline/keys";
+import { scopedKeyFor } from "../../offline/keys";
 import { openStore } from "../../offline/store";
 import { createSharedDoc, fromBase64, toBase64, type SharedDoc } from "../presence/sharedDoc";
 import { applyTextDiff, applyTextEdits } from "./textEdits";
-import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver, type Recovery } from "./offlineDraft";
+import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshotOf, keptOver, typedOver } from "./offlineDraft";
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
@@ -15,105 +15,8 @@ import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 export { textEdits } from "./textEdits";
 export { keepsEveryWord } from "./offlineDraft";
 
-export type DurableStatus =
-  | "loading"
-  | "offline"
-  | "storing"
-  | "local"
-  | "syncing"
-  | "saved"
-  | "error"
-  | "unavailable"
-  | "revoked";
-
-/**
- * Why words kept on this device are not on their way: sync is turning requests
- * away (`refused`) and they go once it is back, or this person can no longer
- * write the note (`revoked`) and they do not go.
- */
-export type Unsynced = "refused" | "revoked";
-
-export interface DurableCollaboration {
-  mode: "durable";
-  ready: boolean;
-  status: DurableStatus;
-  pending: number;
-  etag: string | null;
-  documentId: string | null;
-  text: string;
-  revision: string;
-  recovery?: Recovery;
-  legacyAdopted?: { path: string; text: string; baseEtag: string };
-  /**
-   * Not ready, and taking typing anyway: an offline draft over the version on
-   * screen (`offlineDraft.ts`). The editor is editable as plain text, and binds
-   * to the shared document once `ready`.
-   */
-  drafting?: boolean;
-  /** Apply a local Yjs update received from a native guest replica. */
-  onUpdate: (documentId: string, update: string) => boolean;
-  onChange: (text: string) => void;
-  onVersionedChange: (text: string, baseSnapshot: string) => string | void;
-  repair: () => void;
-  message?: string;
-  unsynced?: Unsynced;
-  shared: SharedDoc | null;
-  subscribeLiveUpdates?: (listener: (frame: LiveUpdate) => void) => () => void;
-  receiveLiveUpdate?: (documentId: string, update: string) => boolean;
-}
-
-export interface LiveUpdate { documentId: string; update: string }
-
-export interface CollaborationResponse {
-  documentId: string;
-  update: string;
-  text: string;
-  etag: string;
-  applied?: boolean;
-  pendingDependencies?: boolean;
-}
-
-export interface CollaborationTransport {
-  /**
-   * A bearer for the gateway. `rejected` names a token the gateway just
-   * refused, so the shared cache replaces it once rather than on every call.
-   */
-  mint: (rejected?: string) => Promise<string>;
-  request: (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }) => Promise<CollaborationResponse>;
-}
-
-export interface DurableControllerOptions {
-  workspaceId: string;
-  path: string;
-  scope: CacheScope;
-  initialText: string;
-  /**
-   * What the editor is showing now, and the version it is: a draft typed
-   * before the first read is merged against it. Asked when typing starts, not
-   * when the note opens, since a cached copy can be replaced by the bucket's
-   * newer one in between, and a draft based on the older version would undo
-   * whatever changed since.
-   */
-  base?: () => { text: string; etag: string | null };
-  /** How long the first read may take before typing is taken as a draft; `DRAFT_WAIT_MS`. */
-  draftWaitMs?: number;
-  legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null };
-  transport: CollaborationTransport;
-  onText: (text: string) => void;
-  onState: (state: { status: DurableStatus; pending: number; etag: string | null; documentId: string | null; ready: boolean; drafting: boolean; text: string; unsynced?: Unsynced; recovery?: Recovery; legacyAdopted?: { path: string; text: string; baseEtag: string } }) => void;
-  online?: () => boolean;
-  store?: ReturnType<typeof openStore>;
-  now?: () => number;
-  canWrite?: () => boolean;
-  /**
-   * The note at this path is a different document from the one this device
-   * holds, and the record has been replaced; build a fresh controller. See
-   * `adoptGeneration`.
-   */
-  onRestart?: () => void;
-  /** Sending a closed note's unsent typing, not an editor's; see `closedNotes.ts`. */
-  background?: true;
-}
+import type { CollaborationResponse, CollaborationTransport, DurableCollaboration, DurableControllerOptions, DurableStatus, LiveUpdate, Unsynced } from "./durableContract";
+export type { CollaborationResponse, CollaborationTransport, DurableCollaboration, DurableControllerOptions, DurableStatus, LiveUpdate, Unsynced } from "./durableContract";
 
 const RETRIES = [500, 1500, 5000];
 
@@ -176,9 +79,10 @@ export class DurableCollaborationController {
     Object.assign(this.doc, { notePath: () => this.target, placeOf: this.unseen.placeOf, heldFor: this.unseen.heldFor });
     // Typing the editor already holds, or is about to, on a note just shared under it:
     // taken as a draft from the start (`draftFromLegacy`), never held for a read.
-    const legacy = draftFromLegacy(options.legacyDraft);
+    const sharedEtag = options.base?.().etag ?? null;
+    const legacy = draftFromLegacy(options.legacyDraft, sharedEtag);
     if (legacy !== undefined) {
-      this.record = { ...this.record, documentId: documentIdOf(legacy.baseEtag), recovery: legacy };
+      this.record = { ...this.record, documentId: documentIdOf(legacy.baseEtag) ?? documentIdOf(sharedEtag), recovery: legacy };
       this.unseen.shows(legacy.desired);
     }
     if (legacy !== undefined || (options.draftWaitMs === 0 && this.mayDraft())) this.draftable = true;
@@ -495,7 +399,7 @@ export class DurableCollaborationController {
     const kept = this.record.recovery;
     if (kept !== undefined && kept.offline !== true) return false;
     if ((kept === undefined && this.options.legacyDraft !== undefined) || this.options.canWrite?.() === false) return false;
-    const documentId = documentIdOf(kept?.baseEtag ?? this.options.base?.().etag);
+    const documentId = documentIdOf(kept?.baseEtag ?? this.options.base?.().etag) ?? this.record.documentId;
     return documentId !== null && (this.record.documentId === null || this.record.documentId === documentId);
   }
 
@@ -536,8 +440,11 @@ export class DurableCollaborationController {
     if (kept === undefined) this.unseen.shows(text);
     else text = this.unseen.over(kept.desired, base?.text, text);
     const baseEtag = kept?.baseEtag ?? base?.etag ?? null;
-    if (documentIdOf(baseEtag) === null) return;
-    this.record.documentId ??= documentIdOf(baseEtag);
+    // A draft over a raw base (a note made offline, reread as shared) still keeps the
+    // document id its shared version names; the replacement goes against the raw base.
+    const documentId = documentIdOf(baseEtag) ?? (kept === undefined ? null : this.record.documentId);
+    if (documentId === null) return;
+    this.record.documentId ??= documentId;
     this.record.recovery = kept === undefined ? { baseline: base!.text, desired: text, baseEtag, offline: true } : { ...kept, desired: text };
     const persisted = this.persist();
     this.emit("storing");

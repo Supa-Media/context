@@ -550,7 +550,6 @@ export function LiveEditor({
     const current = view.current;
     if (current === null) return;
     if (value === latestValue.current) return;
-
     /*
       **The guard the comment above promised, which was missing.**
 
