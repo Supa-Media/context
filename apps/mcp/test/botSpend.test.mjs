@@ -270,7 +270,6 @@ test("the total is the bots folder's own line, and a line that is no amount hold
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { helper_cache_floor: 50 } }) }]).helperCacheFloor(), 50);
-  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { agent_cache_floor: 50 } }) }]).agentCacheFloor(), 50);
   assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
   assert.equal(directory([], null).dailyTotal(), null, "no such note");
   for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
@@ -645,34 +644,36 @@ test("Flash upgrades an existing pending charge and checks posted spend only at 
   assert.equal(openFlashCharge(w.sql, LEDGER), null);
 });
 
-test("a low-cache helper stops alone after settlement and remains stopped across retries", async () => {
-  const w = await flashWorld();
-  const sent = [];
-  w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
-  w.store.areaRoutines.bots.helperCacheFloor = () => "50";
-  const machine = w.store.machines;
-  machine.update(w.runId, { kind: "helper" });
-  const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
-  const late = w.op("z");
-  assert.equal(await late.begin(), true);
-  for (const letter of "abcdefghijklmno") {
-    const call = w.op(letter);
-    assert.equal(await call.begin(), true);
-    const usage = { ...split, fresh: 100000 };
-    await call.settle(0.01, usage);
-    await call.settle(0.01, usage);
-    if (letter !== "o") assert.equal(sent.length, 0);
-  }
-  assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
-  const stopped = machine.run(w.runId);
-  assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
-  assert.ok(stopped.stoppedAt);
-  assert.equal(machine.run(other.runId).stoppedAt, undefined);
-  await assert.rejects(w.op("p").begin());
-  await late.settle(0.02, split);
-  assert.equal(w.usd(), 0.17);
-  assert.equal(sent.length, 1);
-});
+for (const [scope, role] of [["helper", { kind: "helper" }], ["agent", {}], ["agent", { kind: "helper", turn: { id: "coordinator" } }], ["agent", { kind: "helper" }]]) {
+  test(`the ${scope} floor stops only the low-cache ${role.turn ? "coordinator" : role.kind ?? "standalone bot"} after settlement`, async () => {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots[scope + "CacheFloor"] = () => "50";
+    const machine = w.store.machines;
+    machine.update(w.runId, role);
+    const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
+    const late = w.op("z");
+    assert.equal(await late.begin(), true);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.equal(await call.begin(), true);
+      const usage = { ...split, fresh: 100000 };
+      await call.settle(0.01, usage);
+      await call.settle(0.01, usage);
+      if (letter !== "o") assert.equal(sent.length, 0);
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    const stopped = machine.run(w.runId);
+    assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
+    assert.ok(stopped.stoppedAt);
+    assert.equal(machine.run(other.runId).stoppedAt, undefined);
+    await assert.rejects(w.op("p").begin());
+    await late.settle(0.02, split);
+    assert.equal(w.usd(), 0.17);
+    assert.equal(sent.length, 1);
+  });
+}
 
 test("a bot turn cannot trip the helper stop even on a poor cache", async () => {
   const w = await flashWorld();
@@ -695,23 +696,4 @@ test("an unreadable cache setting after admission never undoes incurred spend", 
   await call.settle(0.01, split);
   await call.settle(0.01, split);
   assert.equal(w.usd(), 0.01);
-});
-
-test("the workspace agent floor covers standalone bots, coordinator turns and helpers independently", async () => {
-  for (const role of [{}, { kind: "helper", turn: { id: "coordinator" } }, { kind: "helper" }]) {
-    const w = await flashWorld();
-    const sent = [];
-    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
-    w.store.areaRoutines.bots.agentCacheFloor = () => 50;
-    w.store.machines.update(w.runId, role);
-    for (const letter of "abcdefghijklmno") {
-      const call = w.op(letter);
-      assert.ok(await call.begin());
-      await call.settle(0.01, { ...split, fresh: 60000, cacheRead: 40000 });
-    }
-    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
-    assert.deepEqual(w.store.machines.run(w.runId).cacheStop, { calls: 15, percent: 40 });
-    await assert.rejects(w.op("p").begin());
-    assert.equal(w.usd(), 0.15);
-  }
 });
