@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseJsonc } from "../packages/sandbox/src/config.mjs";
 import {
@@ -31,6 +31,11 @@ import { cloudflareApi, deleteRunnerPreview } from "./lib/previewRunnerTeardown.
 
 const WORKSPACE = process.env.GITHUB_WORKSPACE || new URL("..", import.meta.url).pathname;
 const R = (path) => join(WORKSPACE, path);
+
+/** Resolve a CLI path against the workspace root so it does not depend on the command's cwd (for example pnpm --dir). */
+export function resolveWorkspacePath(value, workspace = WORKSPACE) {
+  return isAbsolute(value) ? value : join(workspace, value);
+}
 
 function argMap(argv) {
   const out = {};
@@ -115,8 +120,8 @@ function wrangler(args, { input, env = process.env } = {}) {
 function build(args) {
   const pr = validPr(args.pr);
   const out = args.out;
-  const template = args.template ?? R("infra/bot-runner/wrangler.jsonc");
-  const source = args.source ?? "infra/bot-runner/src/index.js";
+  const template = resolveWorkspacePath(args.template ?? "infra/bot-runner/wrangler.jsonc");
+  const source = resolveWorkspacePath(args.source ?? "infra/bot-runner/src/index.js");
   const temp = mkdtempSync(join(tmpdir(), "preview-runner-build-"));
   try {
     const configPath = join(temp, "runner.wrangler.json");
