@@ -520,7 +520,7 @@ export class BotRunner extends DurableObject {
       if (trialUntil) {
         let ready = false;
         try {
-          const check = await within(container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
+          const check = await within(container.exec(["grep", "-q", "pendingOutside", "/usr/local/lib/helperPool.mjs"],
             {user: BOT_USER, stdout:"ignore", stderr:"ignore"}).then(p => p.exitCode), 5000, "trial monitor");
           ready = check === 0;
         } catch { /* A mismatched image does not implicate the model provider. */ }
