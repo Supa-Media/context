@@ -1,8 +1,16 @@
 import { expect, jest, test } from "@jest/globals";
 import { IDBFactory, IDBObjectStore } from "fake-indexeddb";
 import { currentTypingEpoch } from "../features/offline/epoch";
-import { currentAccount, setCurrentAccount } from "../features/offline/account";
-import { createDeviceSpool } from "../features/meetings/capture/spoolDevice.web";
+import { currentAccount, setCurrentAccount, homeOf, OtherAccountError } from "../features/offline/account";
+import { createBrowserSpool } from "@context/recordings/browserSpool";
+import { isMeetingId } from "../features/meetings/protocol";
+
+function createDeviceSpool(factory: IDBFactory | null) {
+  return createBrowserSpool({
+    currentAccount, currentTypingEpoch, homeOf, isMeetingId, OtherAccountError,
+    database: "context.lc.meetings.pending",
+  }, factory);
+}
 
 const meetingId = `mtg_${"a".repeat(20)}`;
 const place = { meetingId, index: 4, offsetMs: 80000, durationMs: 20000 };
