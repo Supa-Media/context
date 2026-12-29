@@ -4,8 +4,9 @@ import { Button } from "../../../../design/components/Button";
 import { TextField } from "../../../../design/components/Input";
 import { Text } from "../../../../design/components/Text";
 import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
+import { layout, space } from "../../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../../design/theme";
+import { titleOf } from "./environments";
 import type { BotRunIO } from "./useBotRunIO";
 
 type Account = { account: string; connected: boolean; resting: boolean; restingUntil: number | null };
@@ -19,8 +20,9 @@ const cooldownEnd = (at: number | null) => new Date(at ?? 0).toLocaleString(unde
 const openSignIn = (url: string) => void Linking.openURL(url).catch(() => undefined);
 
 /** The environment's isolated model sign-ins. Provider credentials stay inside the gateway vault. */
-export function EnvironmentAccounts({ io, bot, environment, addOpenRouter = false }: { addOpenRouter?: boolean; io: BotRunIO; bot: string | null; environment: string | null }) {
+export function EnvironmentAccounts({ io, bot, environment, addOpenRouter = false, compact = false }: { compact?: boolean; addOpenRouter?: boolean; io: BotRunIO; bot: string | null; environment: string | null }) {
   const styles = useThemedStyles(makeStyles);
+  const size = compact ? "lg" : "md";
   const [signIns, setSignIns] = useState<SignIn[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -116,40 +118,40 @@ export function EnvironmentAccounts({ io, bot, environment, addOpenRouter = fals
       {!environment ? <Text variant="treeMeta">Create this environment before adding a key.</Text>
         : !managed || !bot ? <Text variant="treeMeta">Open this environment with one of your bots to add a key.</Text>
         : <>
-          <Text variant="treeMeta">Your DeepSeek bots here use this key unless they have their own.</Text>
+          <Text variant="treeMeta">Your bots in {titleOf(environment)} use this OpenRouter key unless they have their own.</Text>
           {keyForm === "edit" ? <>
-            {saved && recipients.length ? <Text variant="treeMeta">Replacing the key removes shared access.</Text> : null}
+            {saved && recipients.length ? <Text variant="treeMeta">Replacing this key removes access for {recipients.map(handle => `@${handle}`).join(", ")}.</Text> : null}
             <TextField label={saved ? "New OpenRouter key" : "OpenRouter key"} value={value} secureTextEntry autoFocus
               autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no"
               editable={!busy} onChangeText={setValue} onSubmitEditing={() => void updateKey()}
               testID="env-openrouter-value" />
             <View style={styles.row}>
-              <Button label={busy === "openrouter" ? "Saving…" : saved ? "Replace key" : "Save key"} kind="primary" size="md" disabled={!!busy} onPress={() => void updateKey()} testID="env-openrouter-save" />
-              <TextLink label="Cancel" disabled={!!busy} onPress={() => edit(null)} testID="env-openrouter-cancel" />
+              <Button label={busy === "openrouter" ? "Saving…" : saved ? "Replace key" : "Save key"} kind="primary" size={size} disabled={!!busy} onPress={() => void updateKey()} testID="env-openrouter-save" />
+              <TextLink tone="quiet" label="Cancel" disabled={!!busy} onPress={() => edit(null)} testID="env-openrouter-cancel" />
             </View>
           </> : keyForm === "remove" ? <>
             <Text variant="treeMeta">Remove this key? Bots using it will need another key.</Text>
             <View style={styles.row}>
-              <Button label={busy === "openrouter" ? "Removing…" : "Remove key"} kind="quiet" tone="danger" size="md" disabled={!!busy} onPress={() => void updateKey()} testID="env-openrouter-confirm" />
-              <TextLink label="Cancel" disabled={!!busy} onPress={() => edit(null)} />
+              <Button label={busy === "openrouter" ? "Removing…" : "Remove key"} kind="quiet" tone="danger" size={size} disabled={!!busy} onPress={() => void updateKey()} testID="env-openrouter-confirm" />
+              <TextLink tone="quiet" label="Cancel" disabled={!!busy} onPress={() => edit(null)} />
             </View>
           </> : keyForm === "share" ? <>
-            <Text variant="treeMeta">Their cloud bots can spend on your OpenRouter account using this environment. They can’t see your key.</Text>
+            <Text variant="treeMeta">Members you allow can charge cloud runs to your OpenRouter account. They can’t see your key.</Text>
             {recipients.map(handle => <View key={handle} style={styles.row}>
               <Text variant="treeMeta" style={styles.grow}>@{handle}</Text>
-              <Button label="Revoke" kind="quiet" size="md" disabled={!!busy} onPress={() => void share(handle, false)} testID={`env-openrouter-revoke-${handle}`} />
+              <Button label="Revoke" kind="quiet" size={size} disabled={!!busy} onPress={() => void share(handle, false)} testID={`env-openrouter-revoke-${handle}`} />
             </View>)}
             <TextField label="Workspace member" placeholder="@username" autoCapitalize="none" autoCorrect={false} autoFocus
               value={recipient} editable={!busy} onChangeText={setRecipient} testID="env-openrouter-recipient" />
             <View style={styles.row}>
-              <Button label={busy === "share" ? "Updating…" : "Allow use"} kind="primary" size="md" disabled={!!busy} onPress={() => void share(recipient, true)} testID="env-openrouter-allow" />
-              <TextLink label="Done" disabled={!!busy} onPress={() => edit(null)} />
+              <Button label={busy === "share" ? "Updating…" : "Allow use"} kind="primary" size={size} disabled={!!busy} onPress={() => void share(recipient, true)} testID="env-openrouter-allow" />
+              <TextLink tone="quiet" label="Done" testID="env-openrouter-done" disabled={!!busy} onPress={() => edit(null)} />
             </View>
           </> : saved !== null ? <View style={styles.row}>
-            <Button label={saved ? "Replace key" : "Add key"} kind="quiet" size="md" disabled={!!busy} onPress={() => edit("edit")} testID="env-openrouter-add" />
-            {saved ? <Button label="Remove" kind="quiet" size="md" disabled={!!busy} onPress={() => edit("remove")} testID="env-openrouter-remove" /> : null}
+            <Button label={saved ? "Replace key" : "Add key"} kind="quiet" size={size} disabled={!!busy} onPress={() => edit("edit")} testID="env-openrouter-add" />
+            {saved ? <Button label="Remove" kind="quiet" size={size} disabled={!!busy} onPress={() => edit("remove")} testID="env-openrouter-remove" /> : null}
           </View> : null}
-          {saved && !keyForm && io.shareOpenRouter ? <TextLink label={recipients.length ? `Manage sharing (${recipients.length})` : "Manage sharing"} disabled={!!busy} onPress={() => edit("share")} testID="env-openrouter-share" /> : null}
+          {saved && !keyForm && io.shareOpenRouter ? <TextLink style={styles.shareLink} label={recipients.length ? `Manage sharing (${recipients.length})` : "Manage sharing"} disabled={!!busy} onPress={() => edit("share")} testID="env-openrouter-share" /> : null}
           {keyError ? <Text variant="treeMeta" role="alert" style={styles.problem}>{keyError}</Text> : null}
         </>}
     </View>
@@ -178,4 +180,4 @@ export function EnvironmentAccounts({ io, bot, environment, addOpenRouter = fals
   </View>;
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ box: { gap: space.x3 }, group: { gap: space.x2 }, row: { flexDirection: "row", alignItems: "center", gap: space.x2 }, grow: { flex: 1 }, reopen: { alignSelf: "flex-start", paddingVertical: space.x2 }, problem: { color: colors.critText } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ box: { gap: space.x3 }, group: { gap: space.x2 }, shareLink: { alignSelf: "flex-start", paddingVertical: space.x3, minHeight: layout.minTouchTarget }, row: { flexDirection: "row", alignItems: "center", gap: space.x2 }, grow: { flex: 1 }, reopen: { alignSelf: "flex-start", paddingVertical: space.x2 }, problem: { color: colors.critText } });

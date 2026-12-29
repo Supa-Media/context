@@ -309,6 +309,7 @@ describe("OpenRouter in a bot environment", () => {
     const input = one("env-openrouter-value") as HTMLInputElement;
     expect(document.activeElement).toBe(input);
     expect(input.type).toBe("password");
+    expect(one("env-openrouter").textContent).toContain("Your bots in Web app use this OpenRouter key");
     await type(input, "  test-only  ");
     await press(one("env-openrouter-save"));
     expect(calls).toEqual([{ op: "key", bot: "steve-jobs", billing: "openrouter-key", environment: "web-app", secret: "test-only" }]);
@@ -361,6 +362,11 @@ test("sharing a saved OpenRouter key requires an explicit person and supports re
   await press(one("env-openrouter-allow"));
   const ask = { bot: "steve-jobs", environment: "web-app", op: "environment-openrouter-share", recipient: "nora" };
   expect(updates).toEqual([{ ...ask, allow: true }]);
+  await press(one("env-openrouter-done"));
+  await press(one("env-openrouter-add"));
+  expect(one("env-openrouter").textContent).toContain("Replacing this key removes access for @nora.");
+  await press(one("env-openrouter-cancel"));
+  await press(one("env-openrouter-share"));
   await press(one("env-openrouter-revoke-nora"));
   expect(updates[1]).toEqual({ ...ask, allow: false });
 });

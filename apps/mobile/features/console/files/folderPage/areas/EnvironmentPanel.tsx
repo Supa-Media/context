@@ -145,7 +145,7 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
 
       <View style={styles.block}>
         <Text variant="eyebrow">Model accounts</Text>
-        {run === undefined ? <Text variant="treeMeta" style={styles.muted}>Account sign-ins are unavailable here.</Text> : <EnvironmentAccounts key={accountBot} io={run} bot={accountBot} environment={name} addOpenRouter={addOpenRouter} />}
+        {run === undefined ? <Text variant="treeMeta" style={styles.muted}>Account sign-ins are unavailable here.</Text> : <EnvironmentAccounts compact={compact} key={accountBot} io={run} bot={accountBot} environment={name} addOpenRouter={addOpenRouter} />}
       </View>
 
       <View style={styles.block}>
