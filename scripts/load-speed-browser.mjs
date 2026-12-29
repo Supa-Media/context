@@ -21,8 +21,21 @@ export async function measurePage(browser, { url, selector, device, storageState
   try {
     const page = await context.newPage();
     await page.addInitScript(({ selector, arrivalSelectors }) => {
-      const sample = { firstContentMs: null, lastMovementMs: null, changes: [], arrivals: {} };
+      const sample = { firstContentMs: null, lastMovementMs: null, changes: [], arrivals: {}, lastLayoutShiftMs: null };
       window.__loadSpeed = sample;
+      try {
+        if (typeof PerformanceObserver === 'function') {
+          const observer = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (entry.hadRecentInput || entry.value < 0.001) continue;
+              sample.lastLayoutShiftMs = Math.max(sample.lastLayoutShiftMs ?? 0, entry.startTime);
+            }
+          });
+          observer.observe({ type: 'layout-shift', buffered: true });
+        }
+      } catch {
+        // Layout shifts are best-effort diagnostics; a browser without the observer still measures arrivals.
+      }
       let previous;
       function tick() {
         // One clock reading per frame, so elements visible together report the same arrival time.
@@ -66,7 +79,8 @@ export async function measurePage(browser, { url, selector, device, storageState
     if (missing.length) throw new Error(`Arrival markers did not appear: ${missing.join(', ')}`);
     if (arrivalSelectors.length) {
       const times = arrivalSelectors.map(value => result.arrivals[value]);
-      result.arrivalGapMs = Math.max(...times) - Math.min(...times);
+      const last = Math.max(...times, result.lastLayoutShiftMs ?? 0);
+      result.arrivalGapMs = Math.max(0, last - result.firstContentMs);
     }
     return result;
   } finally { await context.close(); }

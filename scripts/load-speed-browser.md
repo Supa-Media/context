@@ -34,9 +34,10 @@ movement field to an arrival gap without that attribution.
 
 Choose arrival selectors after inspecting the actual layout-moving content in the
 healthy preview. Each configured selector must become visible in every run or
-the measurement fails. `arrivalGapMs` is the interval between the first and
-last configured elements becoming visible; it represents the brief's arrival
-gap only if the list captures the actual layout-moving arrivals.
+the measurement fails. `arrivalGapMs` is the time from first content to the last of the configured
+elements becoming visible or the last layout shift of at least 0.001, matching
+the baseline's arrival-gap definition. Layout shifts are observed in the page;
+an element that moves after it is visible still counts.
 
 
 ## The pre-ship gate

@@ -61,3 +61,21 @@ test('visible arrival markers measure a delayed element and fail closed when abs
     await new Promise(resolve => server.close(resolve));
   }
 });
+test('a late layout shift moves visible content and is counted in the arrival gap', async () => {
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(`<!doctype html><main id="first">Synthetic content</main><div id="footer">Footer</div>
+      <script>setTimeout(() => { const spacer = document.createElement('div'); spacer.style.height = '160px'; document.body.insertBefore(spacer, document.querySelector('#footer')); }, 300)</script>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await launchBrowser(playwright);
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    const result = await measurePage(browser, { url, selector: '#first', arrivalSelectors: ['#first', '#footer'], device: 'desktop', observationMs: 900 });
+    assert.ok(result.lastLayoutShiftMs > result.firstContentMs + 100, JSON.stringify(result));
+    assert.ok(result.arrivalGapMs > 100, JSON.stringify(result));
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
