@@ -101,3 +101,52 @@ fn unkept_local_words_report_a_failed_outbox_write() {
         .unwrap()
         .contains(&Heard::Notice(notices::CHUNK_FAILED)));
 }
+
+#[test]
+fn a_failed_decoder_does_not_starve_the_rest_of_the_recording() {
+    let world = World::new();
+    *world.gateway.0.lock().unwrap() = false;
+    let root = tempfile::tempdir().unwrap();
+    let spool = Spool::new(root.path(), true, Arc::new(|| Some([1; 32])));
+    let id = format!("rec_{}", "d".repeat(32));
+    let about = About {
+        local: true,
+        page: true,
+        ..Default::default()
+    };
+    let mic = piece(&id, Channel::Mic);
+    let room = piece(&id, Channel::System);
+    spool.keep(&mic, b"stuck", &about).unwrap();
+    spool.keep(&room, b"clear", &about).unwrap();
+    let courier = Courier::new(
+        world.whisper.clone(),
+        world.gateway.clone(),
+        world.outbox.clone(),
+        spool,
+        Patience::default(),
+        Arc::new(|_, _| {}),
+    );
+    let next = || {
+        courier.process_queue(&id, "next", "", |bytes| {
+            (bytes == b"clear").then(|| "room".to_owned())
+        })
+    };
+    assert!(next().is_err());
+    assert_eq!(next().unwrap()["text"], "room");
+    assert_eq!(next().unwrap()["text"], "room");
+    courier
+        .recording_queue(&id, "confirm", &id_of(&room))
+        .unwrap();
+    assert!(next().is_err());
+    assert_eq!(courier.shared.spool.waiting(&id), vec![mic.clone()]);
+    assert_eq!(
+        courier
+            .process_queue(&id, "next", "", |_| Some("recovered".into()))
+            .unwrap()["text"],
+        "recovered"
+    );
+    courier
+        .recording_queue(&id, "confirm", &id_of(&mic))
+        .unwrap();
+    assert_eq!(next().unwrap(), Value::Null);
+}
