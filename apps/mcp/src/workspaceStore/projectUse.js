@@ -48,9 +48,14 @@ function countInput(sql, now, tokens) {
 }
 
 export function cacheHours(sql) {
-  sql.exec(HOURS);
-  // full-scan-ok: at most 35 days of hourly totals, read by the hourly server sync.
-  return sql.exec("SELECT hour, fresh, cached FROM ws_project_use_hours ORDER BY hour").toArray();
+  try {
+    sql.exec(HOURS);
+    // full-scan-ok: at most 35 days of hourly totals, read by the hourly server sync.
+    return sql.exec("SELECT hour, fresh, cached FROM ws_project_use_hours ORDER BY hour").toArray();
+  } catch {
+    // The sync can still publish daily project counts and report the hourly sheet as unavailable.
+    return null;
+  }
 }
 
 const once = (values) => [...new Set(values)].slice(0, MAX_PROJECTS);

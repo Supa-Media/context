@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addRun, addUse, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/projectUse.js";
+import { addRun, addUse, cacheHours, isUse, projectDays, projectsOf, UNNUMBERED, usedFor } from "../src/workspaceStore/projectUse.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { setup, turnOf } from "./machineBotHelpersWorld.mjs";
 
@@ -113,5 +113,6 @@ test("an unavailable hourly counter leaves the daily record intact", () => {
     return sql.exec(query, ...values);
   } };
   addUse(broken, { projects: [], part: "helper", ...tokens }, 100, NOW);
-  assert.equal(projectDays(sql)[0].cached, 600);
+  assert.equal(cacheHours(broken), null);
+  assert.equal(projectDays(broken)[0].cached, 600);
 });
