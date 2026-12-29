@@ -83,13 +83,26 @@ async function channelsOf(t: ReturnType<typeof setupTest>, userId: Id<"users">) 
 }
 
 describe("a sign-up's channel", () => {
-  test("the page's first touch names it, and only the channel is kept", async () => {
+  test("the page's first touch names it, and the cleaned touch is kept beside the channel", async () => {
     const t = setupTest();
     const userId = await createUser(t, "first@example.invalid");
-    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { referrer: "https://www.google.com", path: "/" } });
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { referrer: "https://www.google.com", path: "/" }, site: "context" });
     const rows = await channelsOf(t, userId);
     expect(rows.map((row) => row.channel)).toEqual(["search"]);
-    expect(Object.keys(rows[0]).sort()).toEqual(["_creationTime", "_id", "at", "channel", "userId"]);
+    expect(rows[0].site).toBe("context");
+    expect(rows[0].touch).toEqual({ referrer: "https://www.google.com", path: "/" });
+    expect(Object.keys(rows[0]).sort()).toEqual(["_creationTime", "_id", "at", "channel", "site", "touch", "userId"]);
+  });
+
+  test("the export carries the sign-up site and first web touch beside the channel", async () => {
+    const t = setupTest();
+    const since = Date.now() - 1000;
+    const userId = await createUser(t, "site@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { referrer: "https://www.google.com", source: "google", medium: "organic", path: "/a" }, site: "tex" });
+    const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since });
+    const row = exported.signups.find((r) => r.userId === userId);
+    expect(row?.site).toBe("tex");
+    expect(row?.touch).toEqual({ referrer: "https://www.google.com", source: "google", medium: "organic", path: "/a" });
   });
 
   test("a channel is written once: a later touch never changes it", async () => {
@@ -179,6 +192,32 @@ describe("a sign-up's ref token", () => {
     const texter = await t.run((ctx) => ctx.db.insert("users", { phone: "+15555550188", phoneVerificationTime: Date.now(), createdAt: Date.now() }));
     await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
     expect((await channelsOf(t, texter)).map((r) => r.ref)).toEqual(["x-contextdotlc"]);
+  });
+
+  test("a waitlist web touch and site survive an account made by texting Tex", async () => {
+    const t = setupTest();
+    await t.run((ctx) => ctx.db.insert("waitlist", { phone: "+14155551234", status: "admitted", joinedAt: Date.now(), source: "login", site: "tex", touch: { source: "newsletter", path: "/" } }));
+    const texter = await t.run((ctx) => ctx.db.insert("users", { phone: "+14155551234", phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
+    const rows = await channelsOf(t, texter);
+    expect(rows.map((r) => [r.channel, r.site, r.touch])).toEqual([["other", "tex", { source: "newsletter", path: "/" }]]);
+  });
+
+  test("an admitted phone's web touch and site from phone sign-in survive texting Tex to create the account", async () => {
+    const t = setupTest();
+    const since = Date.now() - 1000;
+    const phone = "+14155551235";
+    await t.run((ctx) => ctx.db.insert("waitlist", { phone, status: "admitted", joinedAt: Date.now(), source: "login" }));
+    await t.mutation(internal.functions.phoneSignIn.reserveSend, { phone, touch: { referrer: "https://www.google.com", path: "/" }, site: "tex" });
+    expect(await t.run((ctx) => ctx.db.query("phoneSignupOrigins").withIndex("by_phone", (q) => q.eq("phone", phone)).first())).toMatchObject({ site: "tex", touch: { referrer: "https://www.google.com", path: "/" } });
+    const texter = await t.run((ctx) => ctx.db.insert("users", { phone, phoneVerificationTime: Date.now(), createdAt: Date.now() }));
+    await t.mutation(internal.functions.signupChannels.atCreation, { userId: texter, via: "tex" });
+    const rows = await channelsOf(t, texter);
+    expect(rows.map((r) => [r.channel, r.site, r.touch])).toEqual([["search", "tex", { referrer: "https://www.google.com", path: "/" }]]);
+    expect(await t.run((ctx) => ctx.db.query("phoneSignupOrigins").collect())).toEqual([]);
+    const exported: UsageExport = await t.query(internal.functions.usagePeople.exportRows, { since });
+    const row = exported.signups.find((r) => r.userId === texter);
+    expect([row?.channel, row?.site, row?.touch]).toEqual(["search", "tex", { referrer: "https://www.google.com", path: "/" }]);
   });
 
   test("a channel written at creation is given the page's token once, and the channel is not changed", async () => {

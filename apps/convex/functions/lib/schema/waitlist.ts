@@ -1,6 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
-import { adCampaignValidator, firstTouchValidator } from "../waitlistCampaign";
+import { adCampaignValidator, firstTouchValidator, signupSiteValidator } from "../waitlistCampaign";
 
 /**
  * Who asked to be let in, and who has been.
@@ -71,6 +71,8 @@ export const waitlistTables = {
      * (`signupChannels.ts`).
      */
     touch: v.optional(firstTouchValidator),
+    /** Which site the join was made on (`context` for context.lc, `tex` for tex.lc), when known. */
+    site: v.optional(signupSiteValidator),
     admittedAt: v.optional(v.number()),
     admittedBy: v.optional(v.id("users")),
     /**

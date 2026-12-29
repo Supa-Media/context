@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { firstTouchFromLocation, firstTouchOf, type FirstTouch } from "@context/shared";
+import { firstTouchFromLocation, firstTouchOf, signupSiteOf, type FirstTouch, type SignupSite } from "@context/shared";
 
 /**
  * The first touch this browser saw before anybody signed in (Dev2,
@@ -52,6 +52,16 @@ export function captureFirstTouch(href: string, referrer: string): void {
     storage()?.setItem(KEY, JSON.stringify(remembered));
   } catch {
     // Private mode or blocked storage: this visit's memory still has it.
+  }
+}
+
+/** The site this page is on (`tex` on tex.lc, `context` on context.lc); undefined in the native apps. */
+export function signupSite(): SignupSite | undefined {
+  if (Platform.OS !== "web" || typeof window === "undefined") return undefined;
+  try {
+    return signupSiteOf(window.location.hostname);
+  } catch {
+    return undefined;
   }
 }
 

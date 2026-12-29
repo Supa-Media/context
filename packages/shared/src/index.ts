@@ -74,7 +74,10 @@ export {
   landingSegmentOf,
   referrerOriginOf,
   SIGNUP_CHANNELS,
+  SIGNUP_SITES,
+  isSignupSite,
   signupChannelOf,
+  signupSiteOf,
   isTextedSource,
   refTokenOf,
   TEXTED_SOURCES,
@@ -82,6 +85,7 @@ export {
   REF_TOKEN,
   type FirstTouch,
   type SignupChannel,
+  type SignupSite,
   type InvitedAs,
   type SignupFacts,
 } from "./signupChannel";

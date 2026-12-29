@@ -136,8 +136,15 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "ai_day1", type: "number" },
       { name: "ai_minutes", type: "number" },
       { name: "staff", type: "number" },
+      // Which site the account signed up or signed in from (`tex` or `context`), and the first web
+      // touch beside the channel (referrer origin, utm source and medium, landing path), SUPA-523.
+      { name: "site", type: "text" },
+      { name: "referrer", type: "text" },
+      { name: "utm_source", type: "text" },
+      { name: "utm_medium", type: "text" },
+      { name: "path", type: "text" },
     ],
-    added: ["ref", "ai_day1", "ai_minutes", "staff"],
+    added: ["ref", "ai_day1", "ai_minutes", "staff", "site", "referrer", "utm_source", "utm_medium", "path"],
   },
   replies: {
     file: "tex-replies.csv",
@@ -273,6 +280,22 @@ export const USAGE_SHEETS = Object.freeze({
  * holds the two lists equal). Anything else an export carries is not written.
  */
 export const SIGNUP_CHANNELS = new Set(["ai", "search", "social", "invite", "invitation", "referral", "guest_pass", "direct", "other", "tex", "agent"]);
+/** The sites a sign-up can name, as `SIGNUP_SITES` in `packages/shared/src/signupChannel.ts` says them. */
+export const SIGNUP_SITES = new Set(["context", "tex"]);
+
+/** A stored first-touch field: short plain text, no control characters; a referrer must be an http(s) origin. */
+function touchField(raw, { origin = false } = {}) {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return "";
+  if (origin) {
+    try {
+      const url = new URL(raw);
+      if ((url.protocol !== "https:" && url.protocol !== "http:") || url.origin !== raw) return "";
+    } catch {
+      return "";
+    }
+  }
+  return raw;
+}
 /** The ways a bug report comes in, as the control plane's receipts say them. */
 const BUG_CHANNELS = new Set(["app", "tex", "tex-group", "agent"]);
 /** The app's platforms and vital kinds (`apps/convex/functions/appVitals.ts`). */
@@ -448,7 +471,14 @@ export async function usageRows(exported, { key, held, now, staff = new Set() })
     const channel = real !== "" ? real : typeof old?.channel === "string" ? old.channel : "";
     // The ref token the same way: the export's when it is a token, else what the sheet holds, never cleared.
     const ref = typeof made.ref === "string" && REF_TOKEN.test(made.ref) ? made.ref : typeof old?.ref === "string" && REF_TOKEN.test(old.ref) ? old.ref : "";
-    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref, ...firstDayCells(firstDays.get(person), old, now), staff: staff.has(person) ? "1" : "0" });
+    // The sign-up site and the first web touch beside the channel: the export's when valid, else what the sheet holds.
+    const site = typeof made.site === "string" && SIGNUP_SITES.has(made.site) ? made.site : typeof old?.site === "string" && SIGNUP_SITES.has(old.site) ? old.site : "";
+    const touch = made.touch !== null && typeof made.touch === "object" && !Array.isArray(made.touch) ? made.touch : {};
+    const referrer = touchField(touch.referrer, { origin: true }) || touchField(old?.referrer, { origin: true });
+    const utmSource = touchField(touch.source) || touchField(old?.utm_source);
+    const utmMedium = touchField(touch.medium) || touchField(old?.utm_medium);
+    const path = touchField(touch.path) || touchField(old?.path);
+    signups.push({ person, day, channel, day1_active: activeThen || flag(old?.day1_active) === "1" ? "1" : "0", ref, site, referrer, utm_source: utmSource, utm_medium: utmMedium, path, ...firstDayCells(firstDays.get(person), old, now), staff: staff.has(person) ? "1" : "0" });
   }
   // Every other sign-up the sheet holds keeps its row. Only somebody on today's staff list is marked: an account that is
   // gone is on no list, so a mark already there stays and a blank one stays blank, never a guessed 0 (SUPA-347).

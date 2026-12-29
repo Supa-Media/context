@@ -1,6 +1,7 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { SIGNUP_CHANNELS } from "@context/shared";
+import { firstTouchValidator, signupSiteValidator } from "../waitlistCampaign";
 
 /**
  * The one channel each account signed up through (Dev2, 2026-11-28): `ai`,
@@ -36,7 +37,30 @@ export const signupChannelTables = {
      * made before this shipped; nothing is backfilled.
      */
     ref: v.optional(v.string()),
+    /**
+     * Which site the account signed up or signed in from: `context` for context.lc, `tex` for tex.lc.
+     * Kept beside the channel for `@supa` `data/usage/sign-ups.csv`.
+     */
+    site: v.optional(signupSiteValidator),
+    /**
+     * The cleaned first web touch the channel was read from (referrer origin, utm source and medium,
+     * ref and landing path), kept beside the channel so a sign-up by texting Tex does not lose a web
+     * visit. Absent when no web touch was seen.
+     */
+    touch: v.optional(firstTouchValidator),
   })
     .index("by_user", ["userId"])
     .index("by_at", ["at"]),
+
+  /**
+   * A phone's first web touch, kept from `phoneSignIn.start` until its new account is made
+   * (`signupChannels.ts`). One row per phone; first touch wins; read and deleted when the
+   * account is created. Never an account id or a message.
+   */
+  phoneSignupOrigins: defineTable({
+    phone: v.string(),
+    site: v.optional(signupSiteValidator),
+    touch: v.optional(firstTouchValidator),
+    at: v.number(),
+  }).index("by_phone", ["phone"]),
 };

@@ -28,7 +28,7 @@
  */
 
 import { v } from "convex/values";
-import { normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type TextedSource } from "@context/shared";
+import { normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type SignupSite, type TextedSource } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -36,7 +36,7 @@ import { query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { getAuthUserId } from "./lib/signedIn";
 import { hasLiveInvite } from "./lib/referrals";
-import { firstTouchValidator } from "./lib/waitlistCampaign";
+import { firstTouchValidator, signupSiteValidator } from "./lib/waitlistCampaign";
 
 export const textedSourceValidator = v.union(...TEXTED_SOURCES.map((source) => v.literal(source)));
 
@@ -75,16 +75,38 @@ async function wasInvited(ctx: MutationCtx, user: { email?: string; phone?: stri
   return email.length > 0 && (await hasLiveInvite(ctx.db, email, now)) ? "referral" : null;
 }
 
-/** The first touch the waitlist row this account came from kept, if one did. */
-async function waitlistTouch(ctx: MutationCtx, user: { email?: string; phone?: string }): Promise<FirstTouch | undefined> {
+/** The first touch and site the waitlist row this account came from kept, if one did. */
+async function waitlistOrigin(ctx: MutationCtx, user: { email?: string; phone?: string }): Promise<{ touch?: FirstTouch; site?: SignupSite }> {
   const email = typeof user.email === "string" ? normalizeEmail(user.email) : "";
-  const row =
+  let row =
     email.length > 0
       ? await ctx.db.query("waitlist").withIndex("by_email", (q) => q.eq("email", email)).unique()
-      : typeof user.phone === "string" && user.phone.length > 0
-        ? await ctx.db.query("waitlist").withIndex("by_phone", (q) => q.eq("phone", user.phone)).first()
-        : null;
-  return row?.touch ?? undefined;
+      : null;
+  if (row === null && typeof user.phone === "string" && user.phone.length > 0) {
+    row = await ctx.db.query("waitlist").withIndex("by_phone", (q) => q.eq("phone", user.phone)).first();
+  }
+  return {
+    ...(row?.touch === undefined ? {} : { touch: row.touch as FirstTouch }),
+    ...(row?.site === undefined ? {} : { site: row.site as SignupSite }),
+  };
+}
+
+/** The pending web touch from `phoneSignIn.start` for an admitted phone, if one is waiting. */
+async function phoneOrigin(
+  ctx: MutationCtx,
+  user: { phone?: string },
+): Promise<{ touch?: FirstTouch; site?: SignupSite; rowId?: Id<"phoneSignupOrigins"> }> {
+  if (typeof user.phone !== "string" || user.phone.length === 0) return {};
+  const row = await ctx.db
+    .query("phoneSignupOrigins")
+    .withIndex("by_phone", (q) => q.eq("phone", user.phone!))
+    .first();
+  if (row === null) return {};
+  return {
+    ...(row.touch === undefined ? {} : { touch: row.touch as FirstTouch }),
+    ...(row.site === undefined ? {} : { site: row.site as SignupSite }),
+    rowId: row._id,
+  };
 }
 
 /**
@@ -95,20 +117,29 @@ async function waitlistTouch(ctx: MutationCtx, user: { email?: string; phone?: s
 export async function recordSignupChannel(
   ctx: MutationCtx,
   userId: Id<"users">,
-  { touch, via, source, invited, invitedAs }: { touch?: FirstTouch; via?: SignupFacts["via"]; source?: TextedSource; invited?: boolean; invitedAs?: InvitedAs } = {},
+  { touch, site, via, source, invited, invitedAs }: { touch?: FirstTouch; site?: SignupSite; via?: SignupFacts["via"]; source?: TextedSource; invited?: boolean; invitedAs?: InvitedAs } = {},
 ): Promise<void> {
   const held = await ctx.db
     .query("signupChannels")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .first();
-  if (held !== null && held.ref !== undefined) return;
   const user = await ctx.db.get(userId);
   if (user === null) return;
-  const first = (await waitlistTouch(ctx, user)) ?? touch;
+  const waitlist = await waitlistOrigin(ctx, user);
+  const pending = await phoneOrigin(ctx, user);
+  const first = waitlist.touch ?? pending.touch ?? touch;
+  const chosenSite = waitlist.site ?? pending.site ?? site;
+  const storedTouch = first !== undefined && Object.keys(first).length > 0 ? first : undefined;
   const ref = refTokenOf(first?.ref) ?? source;
+  if (pending.rowId !== undefined) await ctx.db.delete(pending.rowId);
+  if (held !== null && held.ref !== undefined && held.touch !== undefined && held.site !== undefined) return;
   if (held !== null) {
-    // The channel is written once; only a token it was written without is added, once.
-    if (ref !== undefined) await ctx.db.patch(held._id, { ref });
+    // The channel is written once; a token, touch or site it was written without is added, once.
+    const patch: { ref?: string; touch?: FirstTouch; site?: SignupSite } = {};
+    if (held.ref === undefined && ref !== undefined) patch.ref = ref;
+    if (held.touch === undefined && storedTouch !== undefined) patch.touch = storedTouch;
+    if (held.site === undefined && chosenSite !== undefined) patch.site = chosenSite;
+    if (Object.keys(patch).length > 0) await ctx.db.patch(held._id, patch);
     return;
   }
   const now = Date.now();
@@ -123,7 +154,14 @@ export async function recordSignupChannel(
   };
   const channel = signupChannelOf(first, facts);
   if (channel === null) return;
-  await ctx.db.insert("signupChannels", { userId, channel, at: now, ...(ref === undefined ? {} : { ref }) });
+  await ctx.db.insert("signupChannels", {
+    userId,
+    channel,
+    at: now,
+    ...(ref === undefined ? {} : { ref }),
+    ...(chosenSite === undefined ? {} : { site: chosenSite }),
+    ...(storedTouch === undefined ? {} : { touch: storedTouch }),
+  });
 }
 
 /**
@@ -132,14 +170,14 @@ export async function recordSignupChannel(
  * no-op, so an old account can never be given one.
  */
 export const fromApp = mutation({
-  args: { touch: firstTouchValidator },
+  args: { touch: firstTouchValidator, site: v.optional(signupSiteValidator) },
   returns: v.null(),
-  handler: async (ctx, { touch }) => {
+  handler: async (ctx, { touch, site }) => {
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) return null;
     const user = await ctx.db.get(userId);
     if (user === null || Date.now() - user._creationTime > FROM_APP_WINDOW_MS) return null;
-    await recordSignupChannel(ctx, userId, { touch });
+    await recordSignupChannel(ctx, userId, { touch, ...(site === undefined ? {} : { site }) });
     return null;
   },
 });
