@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openCache, cacheStep, guarded } from "../src/boxCache.js";
 import { counting, countOf, workOf } from "../src/answerCount.js";
-import { WORK_TOKEN, freshWorkToken, workHeader } from "../src/threads.mjs";
+import { CACHE_RELAUNCH_CAP, CACHE_RELAUNCH_MARGIN_MS, RECAP_MAX_CHARS, WORK_TOKEN, cacheStopRecap, freshWorkToken, helperDeadline, mayRelaunch, workHeader } from "../src/threads.mjs";
 import { outcomeOf } from "../src/texHelperScripts.js";
 import { readRecords, threadRecords } from "../src/threadRecords.mjs";
 
@@ -222,12 +222,12 @@ test("accounting counts the fresh attempt's answers once under its own valid run
 });
 
 test("the saved-work recap stays bounded, uses only the helper's own report and checklist, and trims whole lines", async (t) => {
-  const { pool } = await poolOf(t);
+  await poolOf(t);
   const reportLines = Array.from({ length: 200 }, (_, i) => `report line ${i} ` + "x".repeat(80));
   const steps = [{ text: "Read the brief", state: "done" }, { text: "Write the fix", state: "doing" }, { text: "Test it", state: "todo" }];
   const result = { status: "failed", reason: "cache-stop", report: [NOTICE, "Saved my edit in foo.txt", "box_cache_stop: Low prompt cache use. This agent stopped after 18 calls (0% cached in the last ten). Resume saved work in a smaller context.", ...reportLines].join("\n") };
-  const recap = pool.cacheStopRecap({ result, steps });
-  assert.ok(recap.length <= pool.RECAP_MAX_CHARS);
+  const recap = cacheStopRecap({ result, steps });
+  assert.ok(recap.length <= RECAP_MAX_CHARS);
   assert.match(recap, /after 18 calls \(0% cached in the last ten\)/);
   assert.match(recap, /continuing the same work in a fresh, smaller context/);
   assert.match(recap, /- \[done\] Read the brief/);
@@ -241,25 +241,25 @@ test("the saved-work recap stays bounded, uses only the helper's own report and 
   assert.ok(!recap.includes(NOTICE), "the old fixed notice line is not duplicated");
   assert.ok(!recap.includes("box_cache_stop:"));
   const secret = "ghp_" + "a1B2".repeat(9);
-  const scrubbed = pool.cacheStopRecap({ result: { report: `Saved ${secret}\n${"line ".repeat(3000)}` }, steps: [{ text: `Use ${secret}`, state: "doing" }] });
+  const scrubbed = cacheStopRecap({ result: { report: `Saved ${secret}\n${"line ".repeat(3000)}` }, steps: [{ text: `Use ${secret}`, state: "doing" }] });
   assert.ok(!scrubbed.includes(secret) && scrubbed.includes("[redacted]"));
-  assert.equal(pool.cacheStopRecap({ result, steps, max: 10 }), "", "too small a cap leaves the original brief alone");
+  assert.equal(cacheStopRecap({ result, steps, max: 10 }), "", "too small a cap leaves the original brief alone");
 });
 
 test("relaunch stays under the cap and above the deadline margin, never extending the deadline", async (t) => {
-  const { pool } = await poolOf(t);
+  await poolOf(t);
   const now = 1_000_000_000;
-  const env = { POOL_DEADLINE_MS: String(now + pool.CACHE_RELAUNCH_MARGIN_MS + 1) };
-  assert.equal(pool.CACHE_RELAUNCH_CAP, 2);
-  assert.equal(pool.CACHE_RELAUNCH_MARGIN_MS, 180_000);
-  assert.equal(pool.mayRelaunch({ tasks: [{}], relaunches: 0, now, env }), true);
-  assert.equal(pool.mayRelaunch({ tasks: [{}], relaunches: 0, now, env: { POOL_DEADLINE_MS: String(now + pool.CACHE_RELAUNCH_MARGIN_MS) } }), false, "exactly the margin is not enough");
-  assert.equal(pool.mayRelaunch({ tasks: [{}], relaunches: 0, now, env: {} }), false, "unknown deadline never relaunches");
-  assert.equal(pool.mayRelaunch({ tasks: [{ deadline: now + 5000 }], relaunches: 0, now, env }), false, "the task deadline can be sooner than the pool's");
-  assert.equal(pool.mayRelaunch({ tasks: [{ deadline: now + pool.CACHE_RELAUNCH_MARGIN_MS + 10 }], relaunches: 0, now, env: { POOL_DEADLINE_MS: String(now + 99_999_999) } }), true);
-  assert.equal(pool.mayRelaunch({ tasks: [{}], relaunches: pool.CACHE_RELAUNCH_CAP, now, env }), false, "cap reached");
-  assert.equal(pool.helperDeadline([{ deadline: now + 3000 }], { POOL_DEADLINE_MS: String(now + 9000) }), now + 3000);
-  assert.equal(pool.helperDeadline([], {}), null);
+  const env = { POOL_DEADLINE_MS: String(now + CACHE_RELAUNCH_MARGIN_MS + 1) };
+  assert.equal(CACHE_RELAUNCH_CAP, 2);
+  assert.equal(CACHE_RELAUNCH_MARGIN_MS, 180_000);
+  assert.equal(mayRelaunch({ tasks: [{}], relaunches: 0, now, env }), true);
+  assert.equal(mayRelaunch({ tasks: [{}], relaunches: 0, now, env: { POOL_DEADLINE_MS: String(now + CACHE_RELAUNCH_MARGIN_MS) } }), false, "exactly the margin is not enough");
+  assert.equal(mayRelaunch({ tasks: [{}], relaunches: 0, now, env: {} }), false, "unknown deadline never relaunches");
+  assert.equal(mayRelaunch({ tasks: [{ deadline: now + 5000 }], relaunches: 0, now, env }), false, "the task deadline can be sooner than the pool's");
+  assert.equal(mayRelaunch({ tasks: [{ deadline: now + CACHE_RELAUNCH_MARGIN_MS + 10 }], relaunches: 0, now, env: { POOL_DEADLINE_MS: String(now + 99_999_999) } }), true);
+  assert.equal(mayRelaunch({ tasks: [{}], relaunches: CACHE_RELAUNCH_CAP, now, env }), false, "cap reached");
+  assert.equal(helperDeadline([{ deadline: now + 3000 }], { POOL_DEADLINE_MS: String(now + 9000) }), now + 3000);
+  assert.equal(helperDeadline([], {}), null);
 });
 
 test("a cache-stopped helper relaunches once in a fresh session with a bounded recap and the same thread id", { skip: process.platform !== "linux", timeout: 30000 }, async (t) => {

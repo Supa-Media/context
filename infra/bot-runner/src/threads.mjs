@@ -16,6 +16,7 @@
 // the thread's processes use real CPU, so a long silent build is not quiet.
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { stderrTail, withoutSecrets } from "./scrub.mjs";
 
 const NOTE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/;
 const PULL = /https:\/\/github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})\/pull\/(\d{1,9})\b/;
@@ -76,6 +77,76 @@ export function freshWorkToken(taken) {
     if (!taken.has(token)) { taken.add(token); return token; }
   }
   throw Error("No helper work token left");
+}
+
+/** How many fresh-session relaunches a cache-stopped helper gets before today's failure stands. */
+export const CACHE_RELAUNCH_CAP = 2;
+/** How much run time must remain before a cache-stopped helper is relaunched: 3 minutes. */
+export const CACHE_RELAUNCH_MARGIN_MS = 180_000;
+/** The most a saved-work recap may add to a fresh helper's prompt, in characters. */
+export const RECAP_MAX_CHARS = 8000;
+const CACHE_STOP_NOTICE = "Low prompt cache use stopped this helper. Resume saved work in a smaller context. Do not repeat the prompt or mail another bot to recover.";
+const CACHE_STOP_DETAIL = /box_cache_stop:[^\n]*?after (\d+) calls \((\d+)% cached in the last ten\)/i;
+const CHECK_BEFORE_REPEATING = "Check the working folder, repository and your notes for changes already made before repeating work; do not repeat finished steps.";
+
+/** The run deadline for a helper in ms: the pool's or the task's own (Tex passes helper.deadline), whichever is sooner. */
+export function helperDeadline(tasks, env = process.env) {
+  const values = [];
+  const pool = Number(env.POOL_DEADLINE_MS);
+  if (Number.isSafeInteger(pool) && pool > 0) values.push(pool);
+  const task = Number(Array.isArray(tasks) ? tasks[0]?.deadline : undefined);
+  if (Number.isSafeInteger(task) && task > 0) values.push(task);
+  return values.length ? Math.min(...values) : null;
+}
+
+/** Whether a cache-stopped helper has room for another fresh attempt: under the cap and above the deadline margin. */
+export function mayRelaunch({ tasks, relaunches, now = Date.now(), env = process.env }) {
+  if (relaunches >= CACHE_RELAUNCH_CAP) return false;
+  const deadline = helperDeadline(tasks, env);
+  return deadline !== null && deadline - now > CACHE_RELAUNCH_MARGIN_MS;
+}
+
+/**
+ * A bounded recap for a fresh session after a cache stop: only this helper's own last report and checklist, plus the
+ * fixed stop line and a direction to check what is already done. Whole lines are kept or dropped, never cut mid-line.
+ */
+export function cacheStopRecap({ result, steps = [], max = RECAP_MAX_CHARS } = {}) {
+  const report = withoutSecrets(typeof result?.report === "string" ? result.report : "");
+  const stderr = withoutSecrets(typeof result?.stderr === "string" ? result.stderr : "");
+  const detail = CACHE_STOP_DETAIL.exec(report) ?? CACHE_STOP_DETAIL.exec(stderr);
+  const stop = detail
+    ? `Low prompt cache use stopped this helper after ${detail[1]} calls (${detail[2]}% cached in the last ten). You are continuing the same work in a fresh, smaller context.`
+    : "Low prompt cache use stopped this helper. You are continuing the same work in a fresh, smaller context.";
+  const checklist = (Array.isArray(steps) ? steps : []).slice(0, 12).map((step) => {
+    const word = stderrTail(step?.text, 80);
+    if (!word) return null;
+    return `- [${["todo", "doing", "done"].includes(step?.state) ? step.state : "todo"}] ${word}`;
+  }).filter(Boolean);
+  const lines = report.split(/\r?\n/).filter((line) => line.trim() && line.trim() !== CACHE_STOP_NOTICE && !/^box_cache_stop:/.test(line.trim()));
+  const prefix = [stop, ...(checklist.length ? ["What you already did:", ...checklist] : [])];
+  const suffix = [CHECK_BEFORE_REPEATING];
+  const join = (all) => all.join("\n");
+  if (join([...prefix, ...suffix]).length > max) return "";
+  let kept = lines;
+  while (kept.length && join([...prefix, "Key lines from your last report:", ...kept, ...suffix]).length > max) kept = kept.slice(0, -1);
+  return join([...prefix, ...(kept.length ? ["Key lines from your last report:", ...kept] : []), ...suffix]);
+}
+
+/**
+ * After the box cache guard stops a helper, start the same conversation work fresh, at most twice, with a bounded
+ * recap of its own last report and checklist; never resume the old session or end the thread early.
+ */
+export async function relaunchCacheStopped({ first, base, group, tasks, go, stopped, recapOf, onAttempt, attempt }) {
+  let ran = first, relaunches = 0;
+  while (ran.status === "failed" && ran.reason === "cache-stop" && mayRelaunch({ tasks, relaunches }) && !stopped()) {
+    const recap = cacheStopRecap({ result: ran, steps: recapOf() });
+    relaunches += 1;
+    onAttempt(relaunches);
+    console.log(JSON.stringify({ event: "helper_cache_relaunch", group, attempt: relaunches, recapChars: recap.length }));
+    const next = attempt();
+    ran = await go(base + (recap ? "\n\n" + recap : ""), next.env, next.before, next.token);
+  }
+  return ran;
 }
 
 /** The pull request a command opened, "owner/repo#12", from the command and what it printed; null for any other command. */
