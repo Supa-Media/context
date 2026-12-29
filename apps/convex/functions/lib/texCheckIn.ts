@@ -46,6 +46,7 @@ export const SIGNAL_RETRY_MS = 60 * 1000;
 const SIGNAL_TIMEOUT_MS = 8_000;
 
 export type TexSignal =
+  | { signal: "gmailConnected"; userId: string; at: number }
   | { signal: "mail"; userId: string; timeZone: string }
   | { signal: "attention"; userId: string; urgency: AttentionUrgency; timeZone: string }
   | { signal: "dream"; userId: string; timeZone: string }
@@ -62,7 +63,11 @@ export async function postTexSignal(
   signal: TexSignal,
   { env = process.env, fetcher = fetch }: { env?: Environment; fetcher?: typeof fetch } = {},
 ): Promise<Record<string, unknown> | null> {
-  const origin = texAgentOrigin(env);
+  // Only test-phone Tex uses staging Context. Regular staging Tex uses production Context.
+  const configured = texAgentOrigin(env);
+  const origin = signal.signal === "gmailConnected" && env.APP_ENV === "staging"
+    ? configured?.replace(/^https:\/\/context-agent-staging(?=\.[a-z0-9-]+\.workers\.dev$)/, "https://context-agent-fresh") ?? null
+    : configured;
   const secret = env.AGENT_WORKER_SECRET?.trim();
   if (origin === null || !secret) return null;
   try {

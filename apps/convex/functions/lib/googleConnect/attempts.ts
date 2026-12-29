@@ -13,7 +13,7 @@ import { ATTEMPT_TTL_MS } from "./config";
 import { mayHoldGoogleConnection } from "../reviewerAccount";
 import { recordOnboarding } from "../../texOnboarding";
 
-export const requirePersonalOwnerArgs = { workspaceId: v.id("workspaces"), userId: v.id("users") };
+export const requirePersonalOwnerArgs = { linkedOnly: v.optional(v.boolean()), workspaceId: v.id("workspaces"), userId: v.id("users") };
 
 export const requirePersonalOwnerReturns = v.boolean();
 
@@ -37,7 +37,10 @@ export async function requirePersonalOwnerHandler(
       q.eq("workspaceId", args.workspaceId).eq("userId", args.userId),
     )
     .unique();
-  return membership?.role === "owner";
+  if (membership?.role !== "owner") return false;
+  if (!args.linkedOnly) return true;
+  const link = await ctx.db.query("phoneLinks").withIndex("by_user", q => q.eq("userId", args.userId)).first();
+  return link !== null;
 }
 
 export const parkAttemptArgs = {

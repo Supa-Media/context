@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internalQuery, query, type QueryCtx } from "../_generated/server";
 import { mutation } from "./lib/rowWatch/mutations";
+import { signalTex } from "./lib/texCheckIn";
 import { texNumberFor } from "./lib/previewTexLine";
 import { ATTEMPT_TTL_MS } from "./lib/googleConnect/config";
 import { currentPhoneOf } from "./lib/emailProof";
@@ -101,6 +102,7 @@ export const gmailStep = mutation({
       .take(10);
     const now = Date.now();
     for (const link of links) await ctx.db.patch(link._id, step === "done" ? { gmailDoneAt: now } : { gmailAddingAt: now });
+    if (step === "done" && links.length) await signalTex(ctx, { signal: "gmailConnected", userId, at: now });
     return null;
   },
 });
