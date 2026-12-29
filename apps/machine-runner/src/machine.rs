@@ -208,8 +208,6 @@ impl Machine {
             free_memory_mb: free,
             paused_until,
             tools: Some(tools),
-            load: crate::facts::load_average(),
-            free_disk_mb: crate::facts::free_disk_mb(),
         }
     }
 

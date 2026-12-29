@@ -170,43 +170,6 @@ pub fn memory() -> Memory {
     Memory::default()
 }
 
-/// The one-minute load average, from /proc/loadavg on Linux; None where it can't be read.
-pub fn load_average() -> Option<f64> {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(text) = std::fs::read_to_string("/proc/loadavg") {
-            return parse_loadavg(&text);
-        }
-    }
-    None
-}
-
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn parse_loadavg(text: &str) -> Option<f64> {
-    text.split_whitespace()
-        .next()?
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite() && *v >= 0.0)
-}
-
-/// Free space on the root filesystem in MiB, as a person may use it (not what is reserved for root); None where unreadable.
-#[cfg(unix)]
-pub fn free_disk_mb() -> Option<u64> {
-    let path = std::ffi::CString::new("/").ok()?;
-    // SAFETY: statvfs fills the struct it is given and reads only the NUL-terminated path.
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(path.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    Some((s.f_bavail as u64).saturating_mul(s.f_frsize as u64) / (1024 * 1024))
-}
-
-#[cfg(not(unix))]
-pub fn free_disk_mb() -> Option<u64> {
-    None
-}
-
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn parse_meminfo(text: &str) -> Memory {
     let field = |name: &str| {
@@ -398,14 +361,6 @@ mod tests {
         );
         assert_eq!(m.total_mb, 7812);
         assert_eq!(m.available_mb, 4000);
-    }
-
-    #[test]
-    fn loadavg() {
-        assert_eq!(parse_loadavg("0.42 0.30 0.25 1/233 9912\n"), Some(0.42));
-        assert_eq!(parse_loadavg(""), None);
-        assert_eq!(parse_loadavg("nan 0 0"), None);
-        assert_eq!(parse_loadavg("-1.0 0 0"), None);
     }
 
     #[test]
