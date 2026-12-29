@@ -571,7 +571,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               if (stoppedAgain !== null) return stoppedAgain;
               let base = inputOf(helperFor()) + rules;
               const relaunch = (first) => relaunchCacheStopped({ first, base, group, tasks, go,
-                stopped: () => cancelled() || stopping() || late(), recapOf: () => readSteps(dir, group).steps,
+                stopped: () => cancelled() || late() || Boolean(trial && space.root && !trial.allowed()),
+                recapOf: () => readSteps(dir, group).steps,
                 onAttempt: (attempt) => { detail.cacheRelaunches = attempt; },
                 attempt: () => { const started = record.fresh(); return { ...started, token: freshWorkToken(usedTokens) }; } });
               let ran = await relaunch(await go(base, record.env, record.before)), given = [];

@@ -4,6 +4,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -75,6 +77,7 @@ fs.appendFileSync(path.join(base, "attempts.jsonl"), JSON.stringify({
   published: fs.existsSync(path.join(dir, "helper-1.json")),
   thread: row ? { id: row.id, state: row.state, endedAt: row.endedAt, reason: row.reason ?? null } : null,
 }) + "\n");
+if (shared.exitOnAttempt === n) fs.writeFileSync(path.join(dir, "model-exit"), "0");
 if (mode === "hang") {
   console.log(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "working" }] } }));
   setInterval(() => {}, 1000);
@@ -85,7 +88,7 @@ if (mode === "hang") {
 }
 `;
 
-async function setupRun(t, { modes, shared = {}, tasks = [{ id: "1", version: "v", kind: "doc", note: "projects/card-0/about.md", disposition: "actionable" }], env = {}, before = null }) {
+async function setupRun(t, { modes, shared = {}, tasks = [{ id: "1", version: "v", kind: "doc", note: "projects/card-0/about.md", disposition: "actionable" }], env = {}, before = null, trial = false }) {
   const made = await poolOf(t);
   const home = join(made.base, "home");
   mkdirSync(join(home, "work"), { recursive: true });
@@ -93,6 +96,17 @@ async function setupRun(t, { modes, shared = {}, tasks = [{ id: "1", version: "v
   writeFileSync(claude, FIXTURE, { mode: 0o755 });
   writeFileSync(join(made.base, "modes.json"), JSON.stringify(modes));
   writeFileSync(join(made.base, "shared.json"), JSON.stringify(shared));
+  const trialEnv = {};
+  if (trial) {
+    const repo = join(made.base, "repo");
+    execFileSync("git", ["init", "-q", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "first", "--allow-empty"]);
+    const id = randomUUID();
+    writeFileSync(join(made.dir, "prepare"), "ok");
+    writeFileSync(join(made.dir, "repos-ready"), "");
+    writeFileSync(join(made.dir, "trial-" + id), "");
+    Object.assign(trialEnv, { CHECKOUT_TRIAL: id, CHECKOUT_UNTIL: String(Date.now() + 60_000), HELPER_WORKTREE_BASE: made.base, HELPER_WORKTREES: "1", REPOS: "" });
+  }
   const patch = {
     TEST_BASE: made.base, TEST_DIR: made.dir, HOME: home, PATH: process.env.PATH,
     AGENTS: JSON.stringify({ helper: { prompt: "fixture helper" } }),
@@ -101,7 +115,7 @@ async function setupRun(t, { modes, shared = {}, tasks = [{ id: "1", version: "v
     BOX_MEMORY_MIB: "12288", MODEL: "fixture",
     HELPER_MODELS: JSON.stringify({ small: "fixture-small", medium: "fixture-medium", large: "fixture-large" }),
     POOL_DEADLINE_MS: String(Date.now() + 3_600_000),
-    ...env,
+    ...trialEnv, ...env,
   };
   const prior = {};
   for (const [key, value] of Object.entries(patch)) {
@@ -357,6 +371,28 @@ test("no relaunch starts below the deadline margin, and a deadline kill is not c
   assert.equal(killed.result().reason, "killed-deadline");
   assert.equal(killed.result().killed, "deadline");
   assert.notEqual(killed.result().reason, "cache-stop");
+});
+
+test("a cache-stopped helper still relaunches after the coordinator ends its turn early", { skip: process.platform !== "linux", timeout: 30000 }, async (t) => {
+  const run = await setupRun(t, { modes: ["stop", "done"], shared: { exitOnAttempt: 1 } });
+  assert.equal(run.attempts.length, 2, "model-exit does not suppress the relaunch of an active helper");
+  assert.notEqual(run.attempts[1].session, run.attempts[0].session);
+  assert.equal(run.result().status, "done");
+  assert.equal(run.threads()[0].state, "done");
+});
+
+test("a blocked checkout trial skips relaunch without consuming an attempt or session", { skip: process.platform !== "linux", timeout: 30000 }, async (t) => {
+  const tasks = [{ id: "1", version: "v", kind: "task", note: "projects/card-0/about.md", disposition: "actionable" }];
+  const run = await setupRun(t, { modes: ["stop", "done"], tasks, trial: true });
+  assert.equal(run.attempts.length, 1);
+  const terminal = run.result();
+  assert.equal(terminal.status, "failed");
+  assert.equal(terminal.reason, "cache-stop");
+  assert.equal(terminal.report.split("\n")[0], NOTICE);
+  const kept = run.records().threads;
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].session, run.attempts[0].session, "the record keeps the session that ran");
+  assert.equal(run.stats().trial.blocked, true);
 });
 
 test("the Tex box task carries its helper deadline and the final cache-stop mapping is unchanged", async (t) => {
