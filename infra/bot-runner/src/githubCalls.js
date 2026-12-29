@@ -48,10 +48,12 @@ function runIdOf(url) {
   return url.pathname.match(/\/actions\/runs\/(\d+)/)?.[1] ?? null;
 }
 
-async function rememberResponse(state, url, response) {
+async function rememberResponse(state, url, response, cacheEpoch = state.cacheEpoch ?? 0) {
   if (response.status !== 200) return;
   let body;
   try { body = await response.clone().json(); } catch { return; }
+  // A write may land while the body is still being read; do not relearn pre-write identities afterwards.
+  if ((state.cacheEpoch ?? 0) !== cacheEpoch) return;
   const workflows = body.workflows ?? (body.workflow ? [body.workflow] : []);
   for (const workflow of workflows) {
     if (workflow?.id != null && /deploy/i.test(`${workflow.name ?? ""} ${workflow.path ?? ""}`)) state.deployWorkflows.add(String(workflow.id));
@@ -179,12 +181,13 @@ export async function githubFetch(request, props, fetcher = fetch) {
 
   const cacheEpoch = state.cacheEpoch ?? 0;
   const response = await upstream(request);
-  const stale = (state.cacheEpoch ?? 0) !== cacheEpoch;
   const rate = parseRate(response);
   if (resource) console.log(JSON.stringify({ event: "github_read_remaining", resource, remaining: rate?.remaining ?? null }));
-  if (resource === "actions" && !stale) await rememberResponse(state, url, response);
-  if (resource) updateCounter(state, `${resource}:${url.origin}`, rate);
-  if (ttl > 0 && response.status === 200 && !stale) {
+  // Re-check the epoch after every await: a write clears state and bumps the epoch while a body or RPC is in flight.
+  const current = () => (state.cacheEpoch ?? 0) === cacheEpoch;
+  if (resource === "actions" && current()) await rememberResponse(state, url, response, cacheEpoch);
+  if (resource && current()) updateCounter(state, `${resource}:${url.origin}`, rate);
+  if (ttl > 0 && response.status === 200 && current()) {
     state.cache.set(cacheKey, { response: response.clone(), expires: now() + ttl });
   }
   return response;

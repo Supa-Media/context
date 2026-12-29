@@ -532,6 +532,43 @@ test("a failed github.com write invalidation is logged and does not block the wr
   assert.ok(logs.some((message) => JSON.parse(message).event === "github_invalidate_failed"));
 });
 
+test("an actions GET whose body parses across a write does not cache or relearn after the write", async () => {
+  let calls = 0;
+  let release;
+  let started;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const reading = new Promise((resolve) => { started = resolve; });
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async (request) => {
+    calls += 1;
+    if (request.method === "POST") return new Response("written");
+    if (calls > 1) return Response.json({ workflow_runs: [{ id: 10, head_branch: "feature" }] });
+    const stream = new ReadableStream({
+      async pull(controller) {
+        started();
+        await gate;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ workflow_runs: [{ id: 9, head_branch: "main", head_sha: "abc" }] })));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "application/json", "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) } });
+  };
+  const get = () => new Request("https://api.github.com/repos/acme/app/actions/runs");
+  const slow = githubFetch(get(), props, fetcher);
+  await reading;
+  const write = await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs", { method: "POST" }), props, fetcher);
+  assert.equal(write.status, 200);
+  release();
+  assert.equal((await slow).status, 200);
+  assert.equal(props.state.runs.has("9"), false, "a pre-write response is not learned after the write");
+  assert.equal(props.state.commits.size, 0);
+  assert.equal(props.state.cache.size, 0, "a pre-write response is not cached after the write");
+  assert.equal(props.state.counters.get("actions:https://api.github.com"), null, "a pre-write response does not overwrite the write's counter");
+  const next = await (await githubFetch(get(), props, fetcher)).json();
+  assert.equal(next.workflow_runs[0].id, 10, "the next GET reaches upstream after the write");
+  assert.equal(calls, 3);
+});
+
 test("the runner's write invalidation keeps the read budget and drops cached answers and learned identities", () => {
   const { runner } = world({ run: run() });
   const state = createGithubState();
