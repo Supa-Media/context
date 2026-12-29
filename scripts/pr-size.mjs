@@ -142,6 +142,13 @@ function selfTest() {
       of(`apps/mcp/src/mcp/chatgpt/${name}.js`, test).join() === "2",
     ]),
     ["ChatGPT's wording alone is an S", laneOf(of("apps/mcp/src/mcp/chatgpt/names.js", test)) === "S"],
+    ...[
+      "apps/mobile/features/console/collaboration/durable.ts", "apps/mobile/features/console/collaboration/transport.ts",
+      "apps/mobile/features/console/presence/sharedDoc.ts", "apps/mcp/src/live/noteWriteRoute.js",
+      "apps/mcp/src/live/collaborationHttp.js", "apps/mcp/src/live/collaborationInObject.js", "apps/mcp/src/live/collaborationRoute.js",
+      "apps/mcp/src/tools/notes/replaceInObject.js", "apps/mcp/src/workspaceStore/collabRead.js",
+      "apps/mcp/src/workspaceStore/collabReplace.js", "apps/mcp/src/workspaceStore/linkSave.js",
+    ].map((path) => [`${path}, part of saving or merging shared text, trips 3`, of(path, test).join() === "3"]),
     ["a schema trips 3", of("apps/convex/schema.ts", test).includes(3)],
     ["a new table trips 3", trippedItems([{ path: helper, lines: 2, text: "+  sql.exec(`CREATE TABLE x (id)`)" }, { path: test, lines: 1 }]).join() === "3"],
     ["a dependency trips 4", of("pnpm-lock.yaml").includes(4)],
