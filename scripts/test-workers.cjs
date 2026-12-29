@@ -27,10 +27,11 @@ function boxedTestWorkers() {
 /**
  * Stops a whole suite from starting in a box: it takes minutes of a server that every bot shares, and GitHub runs every
  * suite before a deploy (decided by Dev2, 2026-12-26). `args` are the runner's own; a test file or a filter in them is
- * enough. `FULL_TESTS=1` in front runs the suite anyway.
+ * enough. `FULL_TESTS=1`, or a reason in `BOT_FULL_RUN`, runs the suite anyway.
  */
 function refuseWholeSuite(args, example) {
-  if (boxedTestWorkers() === undefined || process.env.FULL_TESTS === "1") return;
+  // A bot that gave a reason for a full run (BOT_FULL_RUN, SUPA-403) may run it here, as on its own machine.
+  if (boxedTestWorkers() === undefined || process.env.FULL_TESTS === "1" || (process.env.BOT_FULL_RUN ?? "").trim() !== "") return;
   // A bare number is a flag's value (`--maxWorkers 2`), not a file.
   if (args.some((arg) => (!arg.startsWith("-") && !/^\d+%?$/.test(arg)) || /^(-t|-o|--(testPathPatterns?|listTests|findRelatedTests|onlyChanged|changed|testNamePattern|showConfig|version|help))\b/.test(arg))) return;
   throw new Error(

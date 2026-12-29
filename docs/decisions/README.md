@@ -909,6 +909,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Per push, a real browser tests only the note editor](./testing/ci-pipelines.md)
 - [Mac jobs are decided on Linux](./testing/ci-pipelines.md)
 - [The fast checks run locally before a push](./testing/ci-pipelines.md)
+- [Bot machines leave full runs to GitHub](./testing/ci-pipelines.md)
 - [Required checks run on the merge queue's trial commit](./testing/ci-pipelines.md)
 - [The server runs a one-minute check](./testing/ci-pipelines.md)
 - [Test files share what they load](./testing/ci-pipelines.md)

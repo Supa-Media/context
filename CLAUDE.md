@@ -409,7 +409,10 @@ checked is not a guard.**
   (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
   `pnpm install` and stays within a couple of minutes. In a bot's box on the shared server it is a check of a minute
   at most, and whole suites don't start there; GitHub runs the rest
-  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)).
+  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)). On a bot's own machine,
+  where the operator sets BOT_LEAVE_FULL_RUNS=1, it runs fewer reached tests, and whole suites and app exports are refused:
+  name the test files you need and leave full runs to GitHub
+  ([bot machines](./docs/decisions/testing/ci-pipelines.md#bot-machines-leave-full-runs-to-github)).
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
      or missed; CI requires it and it counts the follow-up fix rate
