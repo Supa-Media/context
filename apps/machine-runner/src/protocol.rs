@@ -831,7 +831,8 @@ pub enum NotReady {
     Paused,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// Not Eq: `load` is a float.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Status {
     pub ready: bool,
@@ -843,6 +844,12 @@ pub struct Status {
     pub paused_until: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<ToolFact>>,
+    /// The one-minute load average. Optional: a system without one sends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load: Option<f64>,
+    /// Free space on the root filesystem, in MiB. Optional, as `load` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_disk_mb: Option<u64>,
 }
 
 /// Every frame a runner sends.
