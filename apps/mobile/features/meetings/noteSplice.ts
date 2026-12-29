@@ -5,7 +5,7 @@
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
 import { missingMeetingPart } from "@context/meetings/missingPart";
-import type { MeetingPart } from "@context/meetings/note";
+import { parseMeetingNote, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
@@ -110,6 +110,7 @@ export function createNoteSplicer(options: {
       workspaceId,
       path,
       (text) => {
+        if (parseMeetingNote(text).frontmatter.type !== "meeting") return null;
         const part = missingMeetingPart(text, session, { status: how.status });
         if (part !== null && how.status === "complete") {
           console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
@@ -127,6 +128,25 @@ export function createNoteSplicer(options: {
         if (was === undefined || was === session.title) return text;
         return text.replace(`\n# ${was}\n`, `\n# ${session.title}\n`);
       },
+      (text) => {
+        // A slow first response can arrive after a later chunk has already
+        // been saved. A clock alone cannot prove the earlier words are there.
+        // Only rebuild an unchanged machine transcript. Preserve every edit
+        // outside it and use the append-only path for edited transcripts.
+        const ids = how.checkpoint?.segmentIds;
+        if (!ids?.length) return text;
+        const prior = new Set(ids);
+        const old = session.transcript.filter((segment) => prior.has(segment.id));
+        if (old.length !== ids.length || old.length === session.transcript.length) return text;
+        const parsed = parseMeetingNote(text);
+        if (parsed.frontmatter["meeting-id"] !== session.id || parsed.frontmatter.status === "complete") return text;
+        const previous = splitTranscript(renderMeetingNote({ ...session, transcript: old })).transcript;
+        if (!previous || parsed.transcript !== previous) return text;
+        // Feed the splicer an empty transcript so the whole ordered batch is
+        // rendered once, including a repeated phrase at a different time.
+        return splitTranscript(text).head + "\n## Transcript\n";
+      },
+      session.id,
     );
   }
 
@@ -156,16 +176,17 @@ export function createNoteSplicer(options: {
     };
     const path = previous?.path ?? notePathFor(session, to);
     const title = previous?.title ?? session.title;
+    const segmentIds = session.transcript.map((segment) => segment.id);
     if (previous === null) {
       try {
         await options.writeNote({ workspaceId, path, text: renderMeetingNote(live, { now: now() }) });
-        return { path, title };
+        return { path, title, segmentIds };
       } catch (error) {
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    await completeInto(workspaceId, path, live, { status: live.state, checkpoint: { path, title } });
-    return { path, title };
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title } });
+    return landed === null ? null : { path: landed, title, segmentIds };
   }
 
   /**
@@ -179,6 +200,8 @@ export function createNoteSplicer(options: {
     partFor: (text: string) => MeetingPart | null,
     spliceOptions: { seam?: boolean; status?: string } = {},
     before: (text: string) => string = (text) => text,
+    prepare: (text: string) => string = (text) => text,
+    sessionId?: string,
   ): Promise<string | null> {
     const readNote = options.readNote!;
     for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
@@ -190,11 +213,16 @@ export function createNoteSplicer(options: {
         throw asGatewayError(error);
       }
       if (current.encrypted === true || current.readOnly === true) return null;
-      const part = partFor(current.text);
-      if (part === null) return null;
+      const base = prepare(current.text);
+      const part = partFor(base);
+      if (part === null) {
+        // Only an unchanged copy of this meeting can acknowledge a retry.
+        const facts = spliceOptions.seam === false ? parseMeetingNote(current.text).frontmatter : null;
+        return sessionId && facts?.type === "meeting" && facts["meeting-id"] === sessionId ? current.path : null;
+      }
       if (continuesMeetingNote(current.text, part)) return current.path;
 
-      const text = continueMeetingNote(before(current.text), part, { now: now(), ...spliceOptions });
+      const text = continueMeetingNote(before(base), part, { now: now(), ...spliceOptions });
       try {
         const landed = await options.writeNote({
           workspaceId,

@@ -3,7 +3,7 @@
 // NON-NEGOTIABLE, and the reason this is its own module with its own tests:
 // tenancy is bucket-level, never prefix-level. There is no `tenants/<id>/`,
 // no `workspaces/<slug>/`, no username anywhere in a key. One workspace is one
-// bucket; the note lives at `0-inbox/meetings/...`, full stop. The same bucket
+// bucket; the note lives at `meetings/...`, full stop. The same bucket
 // is synced to Obsidian, so a key that carried a tenant id would be visible
 // nonsense in somebody's vault and a migration for every existing workspace.
 //
@@ -25,10 +25,9 @@
  * meetings under `2-areas/team/` should keep doing that
  * ([meetings](../../../docs/decisions/meetings.md), *A meeting lands at an
  * ordinary path*). A client may name a folder per meeting; this is what a
- * client that names none gets, byte for byte. Under the Inbox's plain name
- * (owner, 2026-10-21), which reaches the folder doing the Inbox's job.
+ * client that names none gets, byte for byte. The meetings folder sits beside Inbox.
  */
-export const MEETINGS_FOLDER = "inbox/meetings";
+export const MEETINGS_FOLDER = "meetings";
 
 /**
  * The longest folder a client may name.
@@ -348,7 +347,7 @@ export function normalizeMeetingFolder(folder) {
 
 /**
  * `<folder>/YYYY-MM-DD-<slug>-<shortId>.md`, defaulting to
- * `0-inbox/meetings/…`.
+ * `meetings/…`.
  *
  * The date comes from `startedAt` in UTC — never from the reader's clock or
  * locale, so the same session resolves to the same key on every device that
@@ -472,8 +471,11 @@ export function isMeetingNotePath(path, options = {}) {
   // 2026-10-21 rename skipped, `0-inbox`: a meeting under either is in the folder asked about.
   const prefix = `${inboxSpelledPlain(folder)}/`;
   const key = inboxSpelledPlain(path.slice(root.length));
-  if (!key.startsWith(prefix)) return false;
-  return MEETING_FILE.test(key.slice(prefix.length));
+  if (key.startsWith(prefix)) return MEETING_FILE.test(key.slice(prefix.length));
+  // Discovery stays compatible with both Inbox spellings. An explicit folder
+  // is also used to verify a write receipt and must match the requested location.
+  const legacy = "inbox/meetings/";
+  return options.folder == null && key.startsWith(legacy) && MEETING_FILE.test(key.slice(legacy.length));
 }
 
 /** `path` with a first segment that spells the Inbox (`0-inbox`, `Inbox`) written `inbox`. */

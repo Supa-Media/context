@@ -153,9 +153,10 @@ export async function dropFolderNumbersIn(
   workspaceId: Id<"workspaces">,
   move: (from: string, to: string) => Promise<OperationResult>,
   dryRun: boolean,
+  migration?: "meetings",
 ): Promise<FolderNumbersCounts> {
   const plan = (): Promise<FolderNumbersPlan> =>
-    ctx.runQuery(internal.functions.folderNumbers.plan, { workspaceId }) as Promise<FolderNumbersPlan>;
+    ctx.runQuery(internal.functions.folderNumbers.plan, { workspaceId, ...(migration ? { migration } : {}) }) as Promise<FolderNumbersPlan>;
   const first = await plan();
   const counts: FolderNumbersCounts = {
     renamed: 0,
@@ -179,7 +180,7 @@ export async function dropFolderNumbersIn(
       const refusedWith = result as { error?: string; message?: string };
       const code = refusedWith.error ?? "NOT_QUEUED";
       // The code alone does not say which refusal it was (CONFLICT is busy, unkeyed or changed alike).
-      const key = refusedWith.message === undefined ? code : `${code}: ${errorWords(refusedWith.message)}`;
+      const key = migration || refusedWith.message === undefined ? code : `${code}: ${errorWords(refusedWith.message)}`;
       counts.refused[key] = (counts.refused[key] ?? 0) + 1;
     }
     current = await plan();

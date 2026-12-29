@@ -251,6 +251,11 @@ export function desktopRecorder(
         throw new Error(messageOf(error, DESKTOP_MESSAGES.lost));
       }
 
+      if (!started.mic && !started.systemAudio) {
+        detach?.();
+        await bridge.stopCapture().catch(() => {});
+        throw new Error(started.notice ?? DESKTOP_MESSAGES.noAudio);
+      }
       state = nextRecorderState(state, "start");
 
       /*

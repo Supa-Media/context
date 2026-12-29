@@ -46,6 +46,9 @@ export function decideJobChange(
   path: string | null,
   isFolder: (path: string) => boolean,
 ): JobChange | JobRefusal {
+  if (job === "meetings") {
+    return { code: "PATH_INVALID", message: "Choose the folder for meeting notes in Meetings settings." };
+  }
   if (job === "website") {
     return { code: "PATH_INVALID", message: "Your site is published from its own folder, so the job stays with it. Rename or move that folder instead: its pages go with it." };
   }

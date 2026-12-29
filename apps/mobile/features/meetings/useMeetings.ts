@@ -7,7 +7,8 @@ import { useReachability } from "../offline/reachability";
 import { openStore } from "../offline/store";
 import { createRecorderFor, setCaptureOffline, setTranscriptionClient } from "./capture";
 import { useWriteNote } from "../console/files/useWriteNote";
-import { createConvexGateway, readNoteThrough, writeNoteWith } from "./convexGateway";
+import { useReadNote } from "../console/files/useReadNote";
+import { createConvexGateway, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
 import { meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
@@ -269,9 +270,9 @@ export function useMeetingsSetup(
   const reachability = useReachability();
   const snapshot = useMeetingsSnapshot();
 
-  const convex = useConvex();
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
+  const readNote = useReadNote();
 
   /*
     The list, where the gateway can read it at call time. A ref rather than a
@@ -317,11 +318,11 @@ export function useMeetingsSetup(
       meetingsWriterFor(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
-          readNote: readNoteThrough(convex as never),
+          readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, convex, writeNote, resolveWorkspaceId],
+    [options.gateway, readNote, writeNote, resolveWorkspaceId],
   );
 
   /*

@@ -125,14 +125,14 @@ export function runPathChecks(check) {
 
   check(
     "a meeting note lands in the meetings folder, with no folders under it",
-    meetingNotePath(session()) === "inbox/meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
+    meetingNotePath(session()) === "meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
   );
   check(
     "no date folders: the key is the folder and a filename, nothing between",
     // The reversal this file is the record of. A `YYYY/MM` tree gave two
     // directory levels per meeting, most of them holding one note, in front of
     // a filename that already starts with the same date.
-    meetingNotePath(session()).slice("inbox/meetings/".length).includes("/") === false
+    meetingNotePath(session()).slice("meetings/".length).includes("/") === false
   );
   check("the folder constant is the one in the path", meetingNotePath(session()).startsWith(`${MEETINGS_FOLDER}/`));
   check(
@@ -167,7 +167,7 @@ export function runPathChecks(check) {
   );
   check(
     "...including across a year boundary",
-    meetingNotePath(session({ startedAt: "2025-12-31T23:59:59.000Z" })) === "inbox/meetings/2025-12-31-weekly-sync-8h9jkmnp.md"
+    meetingNotePath(session({ startedAt: "2025-12-31T23:59:59.000Z" })) === "meetings/2025-12-31-weekly-sync-8h9jkmnp.md"
   );
   check(
     "months are zero-padded",
@@ -179,7 +179,7 @@ export function runPathChecks(check) {
   );
   check(
     "an unslugifiable title still produces a usable key",
-    meetingNotePath(session({ title: "\u{1F389}" })) === "inbox/meetings/2026-03-04-meeting-8h9jkmnp.md"
+    meetingNotePath(session({ title: "\u{1F389}" })) === "meetings/2026-03-04-meeting-8h9jkmnp.md"
   );
   check(
     "an unparseable startedAt is refused rather than filed under NaN",
@@ -218,7 +218,7 @@ export function runPathChecks(check) {
   check("...and no `workspaces/` segment", !key.split("/").includes("workspaces"));
   check(
     "the whole key is exactly the documented shape, so a prefix cannot be slipped in",
-    key === "inbox/meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
+    key === "meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
   );
   check(
     "extra session fields change nothing at all",
@@ -236,7 +236,7 @@ export function runPathChecks(check) {
   check("no root means no prefix", normalizeRoot(undefined) === "" && normalizeRoot("") === "");
   check("a root is normalized to one trailing slash", normalizeRoot("/vault/") === "vault/");
   check("...collapsing repeats", normalizeRoot("//vault//notes//") === "vault/notes/");
-  check("a root prefixes the whole key", meetingNotePath(session(), { root: "vault" }) === "vault/inbox/meetings/2026-03-04-weekly-sync-8h9jkmnp.md");
+  check("a root prefixes the whole key", meetingNotePath(session(), { root: "vault" }) === "vault/meetings/2026-03-04-weekly-sync-8h9jkmnp.md");
   check("...and only at the front", meetingNotePath(session(), { root: "vault" }).indexOf("vault/") === 0);
   check("a root that traverses is refused", attempt(() => normalizeRoot("../../etc")).threw);
   check("...including in the middle", attempt(() => normalizeRoot("vault/../../etc")).threw);
@@ -256,7 +256,7 @@ export function runPathChecks(check) {
   check(
     "no folder at all is exactly what it was before",
     meetingNotePath(session(), {}) === meetingNotePath(session()) &&
-      meetingNotePath(session(), { folder: undefined }) === "inbox/meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
+      meetingNotePath(session(), { folder: undefined }) === "meetings/2026-03-04-weekly-sync-8h9jkmnp.md"
   );
   check(
     "a chosen folder is the folder the note lands in, dumped straight into it",
@@ -429,6 +429,8 @@ export function runPathChecks(check) {
   check("...with a root too", isMeetingNotePath(meetingNotePath(session(), { root: "vault" }), { root: "vault" }));
   check("...but not under the wrong root", !isMeetingNotePath(meetingNotePath(session(), { root: "vault" }), { root: "other" }));
   check("an ordinary note is not a meeting note", !isMeetingNotePath("1-projects/portable/overview.md"));
+  check("a named top-level folder does not claim a note still under the Inbox",
+    !isMeetingNotePath("inbox/meetings/2026-03-04-weekly-sync-8h9jkmnp.md", { folder: "meetings" }));
   check("a file loose in the meetings folder is not one either", !isMeetingNotePath("inbox/meetings/notes.md"));
   check("a non-string is not one, and does not throw", !isMeetingNotePath(null));
 

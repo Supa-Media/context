@@ -582,3 +582,34 @@ test("a move sets its flush alarm before waiting for durable writes, so one flus
   assert.equal(answer.ok, true, JSON.stringify(answer));
   assert.deepEqual(order, ["alarm set", "settle"]);
 });
+
+test("only an owner can lift Meetings, with a dry run and an idempotent retry", async () => {
+  const { store, mirror } = await ready();
+  store.rows.put([
+    { id: "calls", path: "inbox/meetings", kind: "folder", role: "meetings", at: 1 },
+    { id: "sync", noteId: "0190aaaa-0000-7000-8000-000000000019", path: "inbox/meetings/sync.md", kind: "file", storageKey: "notes/sync.md", etag: "e-sync", at: 1 },
+  ]);
+  const move = { from: "inbox/meetings", to: "meetings", meetingsMigration: "apply" };
+  const ask = async (fields) => (await callMove(store, { ...OWNER, ...move, ...fields })).json();
+  assert.equal((await ask({ ...TEAM })).ok, false);
+  assert.equal((await ask({ to: "elsewhere" })).ok, false);
+  assert.equal((await ask({ meetingsMigration: "preview" })).code, "WOULD_MOVE");
+  assert.equal(mirror.count(), 0);
+  assert.equal((await ask({})).ok, true);
+  assert.equal(pathOf(store, "calls"), "meetings");
+  assert.equal(pathOf(store, "sync"), "meetings/sync.md");
+  assert.equal((await ask({})).ok, false);
+  assert.equal(mirror.count(), 1);
+});
+
+test("a root Meetings folder already in use is never merged", async () => {
+  const { store, mirror } = await ready();
+  store.rows.put([
+    { id: "calls", path: "inbox/meetings", kind: "folder", role: "meetings", at: 1 },
+    { id: "other", path: "Meetings", kind: "folder", at: 1 },
+  ]);
+  const answer = await callMove(store, { ...OWNER, from: "inbox/meetings", to: "meetings", meetingsMigration: "apply" });
+  assert.equal((await answer.json()).ok, false);
+  assert.equal(pathOf(store, "calls"), "inbox/meetings");
+  assert.equal(mirror.count(), 0);
+});

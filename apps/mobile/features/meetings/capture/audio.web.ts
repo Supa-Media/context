@@ -70,14 +70,11 @@ import { CAPTURE_MESSAGES, WEB_MIME_CANDIDATES } from "./audioWeb/messages";
  * recorder and starts a new one. The gap between the two is a few milliseconds
  * of a person still talking, which is a real cost and the smaller one.
  *
- * ## There is no file to delete
+ * ## Pending audio survives disconnection
  *
- * The phone writes each chunk to disk and deletes it before the request goes
- * out. Here the chunk is a `Blob` in a local that goes out of scope when the
- * send returns; nothing is ever written to storage the browser keeps, so the
- * "delete the transient recording" rule is satisfied by there being nothing to
- * delete rather than by a call. No IndexedDB, no `showSaveFilePicker`, no
- * object URL that outlives the request.
+ * A complete chunk goes to the account's local queue before transmission.
+ * See spoolDevice.web.ts for the browser's IndexedDB storage and in-tab fallback.
+ * Only the transcript remains after the controller acknowledges a save.
  *
  * ## The send is not in the rotation's critical section
  *

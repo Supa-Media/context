@@ -67,6 +67,7 @@ export function createLifecycle(
       // No yes to cloud transcription: the microphone is not even asked for.
       if (blockedByConsent()) throw new Error(NO_TRANSCRIPTION_CONSENT);
       rec.owner = meetingId;
+      rec.persistTranscript = options?.persistTranscript;
       rec.epoch = currentTypingEpoch();
       rec.account = currentAccount();
       if (!(await ensurePermission())) throw new Error(MIC_DENIED);

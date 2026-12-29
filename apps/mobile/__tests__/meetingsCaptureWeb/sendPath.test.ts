@@ -3,6 +3,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { currentAccount, setCurrentAccount } from "../../features/offline/account";
+import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
+import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
 import { CAPTURE_MESSAGES } from "../../features/meetings/capture/audio.web";
 import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
 import {
@@ -27,10 +30,73 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setCaptureOffline(false);
+  setAudioSpool(undefined);
   teardownWebBrowser();
 });
 
 describe("the send is off the device's critical path", () => {
+  test("the signed-out Home demo transcribes in the tab without filing visitor audio", async () => {
+    const prior = currentAccount();
+    setCurrentAccount(null);
+    const spool = memorySpool();
+    setAudioSpool(spool);
+    try {
+      const { recorder, transcriber } = harness();
+      await recorder.start({ visitor: true, sessionId: TEST_MEETING_ID, systemAudio: false });
+      await advance(SEGMENT_MS);
+      expect(transcriber.chunks).toHaveLength(1);
+      expect(spool.list()).toHaveLength(0);
+      await recorder.stop();
+    } finally {
+      setAudioSpool(undefined);
+      setCurrentAccount(prior);
+    }
+  });
+
+  test("offline chunks keep their own clocks and ids for replay", async () => {
+    const spool = memorySpool();
+    setAudioSpool(spool);
+    const { recorder, transcriber, errors } = harness();
+    setCaptureOffline(true);
+    await recorder.start();
+    await advance(SEGMENT_MS * 2 + 500);
+    await recorder.stop();
+    expect(transcriber.chunks).toHaveLength(0);
+    expect(errors).toEqual([]);
+    expect(spool.list().map(({ chunkId, offsetMs, durationMs }) => [chunkId, offsetMs, durationMs])).toEqual([
+      [chunkIdFor(TEST_MEETING_ID, 0), 0, SEGMENT_MS],
+      [chunkIdFor(TEST_MEETING_ID, 1), SEGMENT_MS, SEGMENT_MS],
+      [chunkIdFor(TEST_MEETING_ID, 2), SEGMENT_MS * 2, 500],
+    ]);
+  });
+
+  test("a failed live send keeps its audio and later successes confirm only their own pieces", async () => {
+    const spool = memorySpool();
+    setAudioSpool(spool);
+    const { recorder, transcriber } = harness();
+    recorder.onSegment(() => {});
+    transcriber.refuse("disconnected");
+    await recorder.start();
+    await advance(SEGMENT_MS * 2);
+    await recorder.stop();
+    expect(spool.list().map((chunk) => chunk.index)).toEqual([0]);
+    expect(await spool.read(spool.list()[0]!)).toBe(transcriber.chunks[0]?.audioBase64);
+  });
+
+  test("the network limit never drops queued chunks and Stop releases the microphone immediately", async () => {
+    const spool = memorySpool();
+    setAudioSpool(spool);
+    const { recorder, transcriber, errors } = harness({ hang: true });
+    await recorder.start();
+    await advance(SEGMENT_MS * 5);
+    expect(spool.list()).toHaveLength(5);
+    expect(transcriber.chunks.length).toBeLessThanOrEqual(MAX_INFLIGHT_CHUNKS);
+    expect(errors.every((error) => !error.message.includes("dropped"))).toBe(true);
+    await recorder.stop();
+    expect(recorder.state).toBe("stopped");
+  });
+
   test("rotation reopens the recorder without waiting for the answer", async () => {
     const { recorder, transcriber } = harness({ hang: true });
     await recorder.start();

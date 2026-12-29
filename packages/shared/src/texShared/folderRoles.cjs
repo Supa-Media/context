@@ -156,7 +156,7 @@ const JOB_LABEL = Object.freeze({ ...ROLE_LABEL, website: "Website", meetings: "
 /** Where each job is drawn among its siblings when no `order` is set, in steps of ten. */
 /** Data draws between Areas and Resources, as the data sources boards draw it: the areas read their metrics from it. */
 /** Bots draws right after Areas, whose work they hold. */
-const JOB_RANK = Object.freeze({ ...ROLE_RANK, website: 7, meetings: 7, tex: OWN_FOLDER_RANK, data: 2.5, bots: 2.2 });
+const JOB_RANK = Object.freeze({ ...ROLE_RANK, website: 7, meetings: 0.5, tex: OWN_FOLDER_RANK, data: 2.5, bots: 2.2 });
 
 function isRowRole(value) {
   return typeof value === "string" && ROW_ROLES.includes(value);
@@ -167,6 +167,7 @@ function isRowRole(value) {
  * `website`, `tex`, `data` and `bots` for those folders' own names.
  */
 function jobOfName(name) {
+  if (name === "meetings") return "meetings";
   if (name === WEBSITE_FOLDER) return "website";
   if (name === TEX_FOLDER) return "tex";
   if (name === DATA_FOLDER) return "data";
@@ -385,6 +386,7 @@ function folderJobs(rows) {
   for (const role of Object.keys(byName)) {
     if (jobs[role] === null && byName[role] !== null) jobs[role] = byName[role];
   }
+  if (jobs.meetings === null && unclaimedRoots.includes("meetings")) jobs.meetings = "meetings";
   if (jobs.website === null && unclaimedRoots.includes(WEBSITE_FOLDER)) jobs.website = WEBSITE_FOLDER;
   if (jobs.tex === null && unclaimedRoots.includes(TEX_FOLDER)) jobs.tex = TEX_FOLDER;
   if (jobs.data === null && unclaimedRoots.includes(DATA_FOLDER)) jobs.data = DATA_FOLDER;

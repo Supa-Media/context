@@ -101,6 +101,8 @@ export interface MeetingRecord {
   version: 1;
   workspaceId: string;
   session: MeetingSession;
+  /** Never submit a typed note to a disconnected native outbox. */
+  typedOnly?: true;
   acked: MeetingAck;
   /**
    * Where this meeting is going, or `null` when nobody was asked.
@@ -596,6 +598,7 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
       is what it was.
     */
     destination: parseDestination(record.destination),
+    ...(record.typedOnly === true ? { typedOnly: true as const } : {}),
     // Narrowed rather than carried, so a device that has been edited cannot
     // put anything but the flag itself back on a record.
     ...(record.folderRejected === true ? { folderRejected: true as const } : {}),

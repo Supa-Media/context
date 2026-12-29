@@ -18,7 +18,7 @@ import type { MeetingsControllerShape } from "./shape";
 import { gatewayFor } from "./account";
 import { withDeadline } from "./deadline";
 import { currentTypingEpoch } from "../../offline/epoch";
-import { onSpooledAudioChange, spooledAudioCounts, type MeetingRecorder } from "../capture";
+import { onSpooledAudioChange, restoreSpooledAudio, spooledAudioCounts, type MeetingRecorder } from "../capture";
 import { newMeetingId } from "../ids";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
@@ -80,9 +80,57 @@ export class LifecycleMixin {
     });
 
     const held = this.held;
-    const { records, unreadable } = await loadMeetings(input.store, input.workspaceId);
+    const [{ records, unreadable }, elsewhere] = await Promise.all([
+      loadMeetings(input.store, input.workspaceId),
+      recordingElsewhere(),
+    ]);
     if (held !== this.held) return;
-    for (const record of records) {
+    // Use the same leases for recovery and the audio scan. A second query
+    // could see a released lease after skipping that meeting's pending audio.
+    let unavailable = false;
+    if (!input.visitor) {
+      try {
+        await restoreSpooledAudio(elsewhere);
+      } catch {
+        unavailable = true;
+        console.warn("meeting_audio_index_unavailable");
+      }
+    }
+    if (held !== this.held) return;
+    // An unavailable audio index is not evidence that a recording was empty.
+    // Hold only records that might still need their audio, leaving New available.
+    const pending = unavailable ? records.filter((r) => isLive(r.session.state) || r.session.state === "finalizing") : [];
+    const ready = pending.length ? records.filter((r) => !pending.includes(r)) : records;
+    if (pending.length) {
+      const epoch = this.epoch;
+      const current = () => held === this.held && this.config?.workspaceId === input.workspaceId && epoch === currentTypingEpoch();
+      const retry = async () => {
+        if (!current()) return;
+        try {
+          const leased = await recordingElsewhere();
+          await restoreSpooledAudio(leased);
+          if (!current()) return;
+          const others = new Set(leased);
+          for (const record of this.snapshot.records) others.add(record.session.id);
+          // Another tab may have finished since the original read.
+          const fresh = await loadMeetings(input.store, input.workspaceId);
+          if (!current()) return;
+          const ids = new Set(pending.map((r) => r.session.id));
+          const recovered = fresh.records.filter((r) => ids.has(r.session.id) && !others.has(r.session.id));
+          for (const record of recovered) {
+            this.projections.set(record.session.id, { session: record.session, runningSince: record.runningSince });
+          }
+          this.set({ ...this.snapshot, audio: spooledAudioCounts(), records: [...this.snapshot.records, ...recovered] });
+          this.recoverInterruptedRecordings(undefined, others);
+          this.requestAudioDrain();
+          this.requestSync();
+        } catch {
+          if (current()) setTimeout(() => void retry(), 15_000);
+        }
+      };
+      setTimeout(() => void retry(), 5_000);
+    }
+    for (const record of ready) {
       this.projections.set(record.session.id, {
         session: record.session,
         runningSince: record.runningSince,
@@ -98,8 +146,8 @@ export class LifecycleMixin {
         waiting offline since yesterday is failed on the first launch back.
       */
       audio: spooledAudioCounts(),
-      records,
-      live: records.find((record) => isLive(record.session.state)) ?? null,
+      records: ready,
+      live: ready.find((record) => isLive(record.session.state)) ?? null,
       unreadable,
       durable: input.store.durable,
       durabilityReason: input.store.durable ? null : NOT_DURABLE_REASON,
@@ -118,7 +166,6 @@ export class LifecycleMixin {
       be recording the meeting this controller just read back. See
       `recordingLease.ts`.
     */
-    const elsewhere = await recordingElsewhere();
     this.recoverInterruptedRecordings(undefined, elsewhere);
     // A previous process cannot own a recorder after launch; clear any stale
     // system surface left visible by an unclean termination.
@@ -225,7 +272,7 @@ export class LifecycleMixin {
         fails still shipped it, and a note that said `none` because nothing came
         back would be wrong in the only direction that matters.
       */
-      transcription: transcriptionFor(config.recorder.capability.transcribesAt),
+      transcription: transcriptionFor(input.typedOnly ? "nowhere" : config.recorder.capability.transcribesAt),
       version: PROTOCOL_VERSION,
     });
     this.projections.set(id, projection);
@@ -241,6 +288,7 @@ export class LifecycleMixin {
         later, by which time the sheet that asked is gone.
       */
       destination: input.destination ?? null,
+      ...(input.typedOnly ? { typedOnly: true as const } : {}),
       ...(input.continues === undefined ? {} : { continues: input.continues }),
       acked: emptyAck(),
       runningSince: null,
@@ -255,10 +303,13 @@ export class LifecycleMixin {
     this.set({
       ...this.snapshot,
       captureError: null,
+      typedOnly: input.typedOnly === true || !config.recorder.capability.audio,
       backgroundCaptureWarning: null,
       callAudioWarning: null,
       callAudioNote: null,
     });
+
+    if (input.typedOnly) return id;
 
     // Install failure reporting before opening the recorder: an audio backend
     // may synchronously downgrade background capture during `start()`.
@@ -282,6 +333,8 @@ export class LifecycleMixin {
       */
       await config.recorder.start({
         sessionId: id,
+        visitor: config.visitor,
+        persistTranscript: () => this.persistNow(id),
         /*
           Absent means "whatever this build can take", which is the machine's
           own audio wherever the recorder offers it. There was a setting to
@@ -312,6 +365,7 @@ export class LifecycleMixin {
       */
       this.set({
         ...this.snapshot,
+        typedOnly: true,
         captureError: errorWords(error, "The recorder would not start."),
       });
     }
@@ -536,7 +590,7 @@ export class LifecycleMixin {
     activityMeetingId: string | null,
   ): Promise<void> {
     const endedAt = this.nowIso(); // The press, not when the last audio was back.
-    await config.recorder.stop().catch(() => {
+    if (!this.snapshot.live?.typedOnly) await config.recorder.stop().catch(() => {
       // A recorder that will not stop is not a reason to refuse to end a
       // meeting. It is reported through `onError`, which is already wired.
     });
@@ -655,7 +709,7 @@ export class LifecycleMixin {
         this.activityControlTokens.delete(meetingId);
         this.activity.end(meetingId);
       }
-      this.set({ ...this.snapshot, captureError: error.message });
+      this.set({ ...this.snapshot, captureError: error.message, ...(!error.recoverable ? { typedOnly: true } : {}) });
     }));
   }
 

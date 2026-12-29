@@ -17,6 +17,8 @@ watch's five verbs. The decisions below are the arguments behind it. Changing
 one of them means changing that file, which means changing every client at once
 — which is the point of having it.
 
+### [Meetings sits beside Inbox](./meetings/top-level-folder.md)
+
 ### One file per meeting, and `read_meeting` is what that costs
 
 Moved to [One file per meeting, and `read_meeting` is what that costs](./meetings/capture-and-recording.md#one-file-per-meeting-and-read_meeting-is-what-that-costs).

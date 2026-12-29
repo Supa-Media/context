@@ -25,7 +25,7 @@
  * guess: chunk *n* begins at the sum of the durations before it, and a full
  * rotation contributes exactly this.
  *
- * Twenty seconds is a compromise with two named sides. Longer chunks transcribe
+ * Ten seconds is a compromise with two named sides. Longer chunks transcribe
  * better — the model sees more context, and fewer words are cut in half at a
  * boundary — and cost fewer requests. Shorter chunks put words on the screen
  * sooner and lose less when one fails. (A failed chunk used to be gone for
@@ -33,7 +33,7 @@
  * the phone keeps it and retries; `docs/decisions/meetings.md`, *Audio nobody
  * has transcribed yet is kept on the device*.)
  */
-export const SEGMENT_MS = 20_000;
+export const SEGMENT_MS = 10_000;
 
 /**
  * How many chunks may be on their way to a transcriber at once.

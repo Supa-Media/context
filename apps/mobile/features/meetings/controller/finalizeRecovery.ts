@@ -238,7 +238,7 @@ export class FinalizeRecoveryMixin {
       besides signing out, that may remove kept audio — and leaving it would be
       minutes of a meeting on the phone that nothing would ever send or show.
     */
-    forgetMeetingAudio(meetingId);
+    await forgetMeetingAudio(meetingId);
     await forgetMeeting(config.store, config.workspaceId, meetingId);
     const records = this.snapshot.records.filter((record) => record.session.id !== meetingId);
     this.set({ ...this.snapshot, records, live: records.find((r) => isLive(r.session.state)) ?? null });
@@ -508,8 +508,14 @@ export class FinalizeRecoveryMixin {
           },
           mine: () => this.config === config && epoch === currentTypingEpoch() && maySend(config.store),
         }).catch(() => null);
-        if (report?.retryAfterMs != null) this.retryAudioAfter(report.retryAfterMs);
-        if (report === null || report.stoppedEarly) break;
+        if (report === null || report.stoppedEarly) {
+          // A transient fault can happen on a perfectly connected machine. No
+          // foreground or network change is guaranteed to wake that last chunk.
+          if (this.config === config && !this.snapshot.offline) {
+            this.retryAudioAfter(report?.retryAfterMs ?? 15_000);
+          }
+          break;
+        }
       } while (this.audioAgain && this.config === config);
     })();
     this.audioDraining = run;
@@ -518,7 +524,10 @@ export class FinalizeRecoveryMixin {
     } finally {
       this.audioDraining = null;
     }
-    if (this.config !== config) return;
+    if (this.config !== config) {
+      this.requestAudioDrain();
+      return;
+    }
     this.refreshAudio();
     /*
       A meeting whose last chunk just landed is no longer held, and its note
@@ -533,7 +542,7 @@ export class FinalizeRecoveryMixin {
   }
 
   requestAudioDrain(this: MeetingsControllerShape): void {
-    if (this.config === null || this.snapshot.offline) return;
+    if (this.config === null || this.snapshot.offline || this.audioRetryTimer !== null) return;
     void this.drainAudio();
   }
 
@@ -556,8 +565,8 @@ export class FinalizeRecoveryMixin {
   /** Write a record down now and wait for it: a spooled chunk's words, before it is let go. */
   async persistNow(this: MeetingsControllerShape, meetingId: string): Promise<void> {
     const record = this.find(meetingId);
-    if (record === undefined) return;
+    if (!record || !acceptsTranscript(record.session.state)) throw new Error("Meeting unavailable");
     this.cancelPersist(meetingId);
-    await this.persist(record);
+    if (!(await this.persist(record))) throw new Error("Transcript save failed");
   }
 }

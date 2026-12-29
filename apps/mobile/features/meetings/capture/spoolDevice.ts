@@ -103,7 +103,7 @@ function tidy(meetingId: string): void {
   });
 }
 
-export function createDeviceSpool(): AudioSpool {
+export function createDeviceSpool() {
   function list(): SpooledChunk[] {
     const found: SpooledChunk[] = [];
     try {
@@ -233,7 +233,7 @@ export function createDeviceSpool(): AudioSpool {
       */
       return { left: list().filter((chunk) => chunk.account === account).length };
     },
-  };
+  } satisfies AudioSpool;
 }
 
 export const deviceSpool: AudioSpool | null = createDeviceSpool();

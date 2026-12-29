@@ -149,7 +149,7 @@ export async function canonicalJobPath(db: DatabaseReader, workspaceId: Id<"work
   return jobPath(await folderJobsOf(db, workspaceId), path);
 }
 
-/** Where this workspace's meetings land: its setting, or the default under the Inbox wherever that is. */
+/** Where this workspace's meetings land: its setting, or the top-level Meetings folder. */
 async function meetingsPath(db: DatabaseReader, workspaceId: Id<"workspaces">, jobs: FolderJobs): Promise<string> {
   const workspace = await db.get(workspaceId);
   const setting = workspace?.meetingsFolder;

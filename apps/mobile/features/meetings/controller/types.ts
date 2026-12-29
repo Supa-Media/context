@@ -96,6 +96,8 @@ export interface MeetingsSnapshot {
    * lands in somebody's bucket.
    */
   captureError: string | null;
+  /** No recorder opened for this session. */
+  typedOnly?: boolean;
   /** A sticky warning that this session records only while the app stays open. */
   backgroundCaptureWarning: string | null;
   /**
@@ -143,6 +145,7 @@ export interface MeetingsSnapshot {
 }
 
 export interface ConfigureInput {
+  visitor?: boolean;
   workspaceId: string;
   store: KeyValueStore;
   gateway: MeetingsGateway;
@@ -178,6 +181,7 @@ export interface ConfigureInput {
 }
 
 export interface StartInput {
+  typedOnly?: boolean;
   title: string;
   source?: MeetingSource;
   attendees?: Attendee[];

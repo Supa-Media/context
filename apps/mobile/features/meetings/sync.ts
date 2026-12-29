@@ -10,7 +10,7 @@ import {
   type SyncStep,
 } from "./record";
 import type { MeetingEvent } from "./protocol";
-import { checkpointDue, type MeetingCheckpoint } from "./checkpoint";
+import type { MeetingCheckpoint } from "./checkpoint";
 
 /**
  * Emptying the device into the gateway.
@@ -99,7 +99,8 @@ export async function drainMeetings(
       continue;
     }
 
-    const { record: after, outcome } = await sendOne(record, deps);
+    const writer = record.typedOnly ? deps.gateway.typedWriter : undefined;
+    const { record: after, outcome } = await sendOne(record, writer ? { ...deps, gateway: writer } : deps);
     out.push(after);
 
     if (outcome === "synced") {
@@ -134,6 +135,9 @@ async function sendOne(
   for (const step of pendingSteps(record)) {
     try {
       const { events, folderRejected, checkpoint } = await run(current, step, deps);
+      // On the direct writer putSegments is local. Never acknowledge a failed
+      // note write, even if no more speech arrives to trigger another batch.
+      if (checkpoint === null) return { record: { ...current }, outcome: "held" };
       current = ackStep(current, step, deps.now());
       if (checkpoint) current = { ...current, checkpoint };
       /*
@@ -194,7 +198,7 @@ async function run(
   record: MeetingRecord,
   step: SyncStep,
   deps: DrainDeps,
-): Promise<{ events: MeetingEvent[]; folderRejected?: boolean; checkpoint?: MeetingCheckpoint }> {
+): Promise<{ events: MeetingEvent[]; folderRejected?: boolean; checkpoint?: MeetingCheckpoint | null }> {
   const id = record.session.id;
   const to = record.destination;
   if (step.kind === "session") {
@@ -248,30 +252,18 @@ async function run(
   return { events: [{ type: "written", notePath: ack.notePath }], folderRejected };
 }
 
-/**
- * Save a meeting that is still recording into its note, at most once a
- * minute, so a tab closed, a phone dropped or a finalize gone wrong costs a
- * minute of somebody's meeting and never all of it.
- *
- * A resumed part is left to its finalize, which splices it in with its seam.
- * A failure is logged and dropped: the words are still on the device, the
- * next checkpoint or the finalize writes them, and a failed save must never
- * park the recording it was protecting.
- */
-async function saveAsYouGo(record: MeetingRecord, deps: DrainDeps): Promise<MeetingCheckpoint | undefined> {
+/** The controller already coalesces new words. Keep failed batches pending
+ * without counting an outage as a permanent rejection of the meeting. */
+async function saveAsYouGo(record: MeetingRecord, deps: DrainDeps): Promise<MeetingCheckpoint | null | undefined> {
   const { session } = record;
   if (deps.gateway.checkpoint === undefined || record.continues !== undefined) return undefined;
   if (session.state !== "recording" && session.state !== "paused") return undefined;
-  const at = deps.now();
-  if (!checkpointDue(record.checkpoint, at)) return undefined;
   try {
     const saved = await deps.gateway.checkpoint(record.destination, session, record.checkpoint ?? null);
-    return saved === null ? undefined : { path: saved.path, title: saved.title, at };
-  } catch (error) {
-    console.warn(
-      `meeting_checkpoint_failed meeting=${session.id} reason=${error instanceof Error ? error.message : "unknown"}`,
-    );
-    return undefined;
+    return saved === null ? null : { ...saved, at: deps.now() };
+  } catch {
+    console.warn(`meeting_checkpoint_failed meeting=${session.id}`);
+    return null;
   }
 }
 

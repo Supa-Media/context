@@ -153,7 +153,7 @@ export const workspaceTables = {
     /**
      * Where a meeting recorded into this context lands by default.
      *
-     * Absent is `MEETINGS_FOLDER` — `0-inbox/meetings` — which is what every
+     * Absent is `MEETINGS_FOLDER` — `meetings` — which is what every
      * context had before this field existed and what a context that has never
      * set one still has. Stored rather than derived because it is the one
      * capture destination a person could not change: mail, calendars and Chat

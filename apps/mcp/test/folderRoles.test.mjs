@@ -252,3 +252,10 @@ test("listing order: a row's order first, then its job, then own folders, archiv
   // Files stay after folders, by name.
   assert.deepEqual(sorted("", [{ kind: "file", name: "a.md" }, f("Recipes")]), ["Recipes", "a.md"]);
 });
+
+test("Meetings sits beside Inbox and follows its existing folder until migration", () => {
+  assert.deepEqual(["projects", "meetings", "inbox"].sort(compareTopLevelFolders), ["inbox", "meetings", "projects"]);
+  assert.equal(folderJobs([row("meetings")]).jobs.meetings, "meetings");
+  const legacy = folderJobs([row("inbox"), row("inbox/meetings", "meetings")]);
+  assert.equal(jobPath(legacy, "meetings/visit.md"), "inbox/meetings/visit.md");
+});

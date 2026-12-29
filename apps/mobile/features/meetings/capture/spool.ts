@@ -62,8 +62,7 @@ export {
  * ## Why an interface and a seam
  *
  * The device implementation (`spoolDevice.ts`) is `expo-file-system` and exists
- * only in a native bundle; a browser gets `null` (`spoolDevice.web.ts`), and a
- * browser meeting is not spooled — `audio.web.ts` says so on the glass. The
+ * only in a native bundle. Browsers use IndexedDB (`spoolDevice.web.ts`). The
  * seam below is the same arrangement as `setTranscriber`: tests install a spool
  * by this file's own path, and `meetingsCaptureWiring.test.ts` keeps it off the
  * barrel.

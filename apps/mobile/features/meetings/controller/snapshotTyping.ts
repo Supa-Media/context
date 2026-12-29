@@ -147,6 +147,7 @@ export class SnapshotTypingMixin {
       // gateway said about it — the `written` event that arrives from a
       // finalize would otherwise erase the flag that came back with it.
       destination: existing?.destination ?? null,
+      ...(existing?.typedOnly ? { typedOnly: true as const } : {}),
       ...(existing?.folderRejected === true ? { folderRejected: true as const } : {}),
       // Carried for `folderRejected`'s reason, and one of its own: the `end`
       // that closes an interrupted recording is itself an event through here,

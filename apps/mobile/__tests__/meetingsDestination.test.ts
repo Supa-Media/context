@@ -95,13 +95,8 @@ describe("what a press of New meeting records into, with nobody asked", () => {
     });
   });
 
-  test("the inbox is the meetings drawer inside it, not the inbox itself", () => {
-    /*
-      `inbox` is where unfiled things arrive; what arrives there is sorted by
-      what it is. A meeting filed loose in the inbox lands beside forwarded
-      mail, which is the regression this constant pins.
-    */
-    expect(INBOX_FOLDER).toBe("inbox/meetings");
+  test("a new meeting gets a top-level folder alongside Inbox", () => {
+    expect(INBOX_FOLDER).toBe("meetings");
   });
 
   test("standing in a shared workspace does not put the meeting in it", () => {

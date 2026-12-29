@@ -144,7 +144,16 @@ export function cloudTranscriber(client: ActionRunner): ChunkTranscriber {
         it. The control plane refuses it too; this keeps it on the device.
       */
       if (!cloudTranscriptionAllowed()) throw new TranscriptionConsentMissing();
-      const answer = await client.action(TRANSCRIBE_CHUNK, input);
+      // The action can wait forever on a broken socket. Let the spool
+      // retry under the original id and ignore a late response.
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const answer = await Promise.race([
+        client.action(TRANSCRIBE_CHUNK, input),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("Transcription timed out")), 45_000);
+        }),
+      ]).finally(() => clearTimeout(timeout));
+      if (!Array.isArray(answer?.segments)) throw new Error("Missing transcription response");
       return {
         segments: (answer?.segments ?? []).map(intoSegment),
         refusedSegments: readRefused(answer?.refusedSegments),

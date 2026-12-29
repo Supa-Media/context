@@ -153,6 +153,8 @@ export class MeetingHeldByDevice extends MeetingGatewayError {
 export type MeetingAddress = MeetingDestination | null;
 
 export interface MeetingsGateway {
+  /** A user who explicitly chose Type notes has no connected machine. */
+  typedWriter?: MeetingsGateway;
   /** Upsert the session's metadata. Idempotent on the session id. */
   putSession(to: MeetingAddress, session: MeetingSession): Promise<IngestAck>;
   /** Append transcript segments. Idempotent on each segment id. */

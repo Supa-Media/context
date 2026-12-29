@@ -100,3 +100,14 @@ export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: stri
 
 type SharingInput = ModelAccount & { recipient: string; allow: boolean };
 export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;
+
+export type DirectoryRow = {
+  noteId?: string; path: string; properties: Record<string, string | string[]>;
+  heading: string | null; tasks?: { open: number; done: number };
+};
+export function readNoteDirectory(
+  readPage: (request: { folder: ""; subfolders: true; cursor?: string }) => Promise<{
+    available: boolean; notes: { path: string; props: string; noteId?: string }[]; missing: string[]; cursor: string | null;
+  }>,
+  include?: (path: string, properties: DirectoryRow["properties"]) => boolean,
+): Promise<{ rows: DirectoryRow[]; complete: boolean }>;

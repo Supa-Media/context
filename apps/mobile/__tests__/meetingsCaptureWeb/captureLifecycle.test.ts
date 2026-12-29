@@ -126,6 +126,7 @@ describe("the audio is transient, structurally", () => {
 
     expect(Object.keys(recorder).sort()).toEqual([
       "capability",
+      "drain",
       "onError",
       "onSegment",
       "pause",

@@ -11,7 +11,7 @@
  * connection, never as absent.
  */
 
-import { JOB_LABEL, MAIN_ROLES, compareTopLevelFolders, folderRole } from "../../../../packages/shared/src/folderRoles.cjs";
+import { JOB_LABEL, MAIN_ROLES, compareTopLevelFolders, jobOfName } from "../../../../packages/shared/src/folderRoles.cjs";
 import { DATA_PARTS, GROUP_LABEL, INBOX_PARTS, INBOX_PART_LABEL, JOB_GROUP, TEX_PARTS } from "../../../../packages/shared/src/folderJobInfo.cjs";
 
 /** The order jobs are listed in: the main ones, the extras, the website and meetings, Archive last. */
@@ -35,7 +35,7 @@ const LABEL = JOB_LABEL;
 
 /** One line per job: what lands there and what Context does with it. */
 const JOB_LINE = Object.freeze({
-  inbox: "unfiled captures; email, texts, meetings and saved AI sessions land here until someone files them.",
+  inbox: "unfiled captures; email, texts and saved AI sessions land here until someone files them.",
   projects: "active work with a finish line, one folder per project; task statuses and boards live here. A finished project stays here, listed as done on the Projects page; never move one to Archive when it finishes. Only once more than 30 finished projects are here do the oldest finished ones move to Archive, which takes them off the Projects page.",
   areas:
     "ongoing responsibilities with no finish line, such as health, money or a team someone runs." +
@@ -82,7 +82,7 @@ function jobPaths(survey) {
   if (survey.jobs) return survey.jobs;
   const paths = {};
   for (const folder of [...survey.folders].sort((a, b) => compareTopLevelFolders(folderName(a), folderName(b)))) {
-    const role = folderRole(folderName(folder));
+    const role = jobOfName(folderName(folder));
     if (role !== null && paths[role] === undefined) paths[role] = folderName(folder);
   }
   return paths;
@@ -101,8 +101,6 @@ export function systemFoldersSection(survey) {
   if (!found.length && !missing.length) return "";
   const lines = ["System folders (find each by the path here, wherever it is nested, never by its usual name):"];
   for (const job of found) {
-    // Meetings in the Inbox's own `meetings` folder are said on the Inbox's line.
-    if (job === "meetings" && typeof paths.inbox === "string" && paths.meetings === `${paths.inbox}/meetings`) continue;
     const own = job === "inbox" ? INBOX_OWN : job === "tex" ? TEX_OWN : job === "data" ? DATA_OWN : "";
     lines.push(`- ${LABEL[job]} \`${paths[job]}/\` — ${importance(job)}: ${JOB_LINE[job]}${own}`);
   }

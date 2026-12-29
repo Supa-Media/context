@@ -305,3 +305,38 @@ describe("the run leaves a workspace whose notes live in its object alone", () =
     expect(await liveAt(f, "1-projects")).toBe(true);
   });
 });
+
+describe("moving the default Meetings folder to the top level", () => {
+  async function seeded() {
+    const f = await keyedFixture();
+    await f.t.run(async (ctx) => ctx.db.patch(f.ws, { kind: "personal" }));
+    await folder(f, "Capture", undefined, "inbox");
+    await folder(f, "Capture/meetings", "Capture", "meetings");
+    await unkeyedFile(f, "Capture/meetings/sync.md", "Capture/meetings");
+    return f;
+  }
+
+  test("moves once through the guarded rename and keeps names, rows and bytes", async () => {
+    const f = await seeded();
+    const before = await rowOf(f, "Capture/meetings/sync.md");
+    const migrate = (dryRun: boolean) => dropFolderNumbersIn(f.ctx, f.ws, moveFor(f), dryRun, "meetings");
+    expect(await migrate(true)).toMatchObject({ wouldRename: 1, renamed: 0 });
+    expect(await liveAt(f, "Capture/meetings")).toBe(true);
+    expect(await migrate(false)).toMatchObject({ renamed: 1, refused: {} });
+    expect(await liveAt(f, "Capture/meetings")).toBe(false);
+    expect(await liveAt(f, "1-projects")).toBe(true);
+    expect(await roleAt(f, "meetings")).toBe("meetings");
+    expect(await rowOf(f, "meetings/sync.md")).toMatchObject({ _id: before._id, storageKey: "Capture/meetings/sync.md" });
+    expect(await migrate(false)).toMatchObject({ renamed: 0, wouldRename: 0 });
+  });
+
+  test("never combines folders or overrides an explicit destination", async () => {
+    const f = await seeded();
+    await folder(f, "Meetings");
+    const migrate = () => dropFolderNumbersIn(f.ctx, f.ws, moveFor(f), false, "meetings");
+    expect(await migrate()).toMatchObject({ twins: 1, renamed: 0 });
+    await f.t.run(async (ctx) => ctx.db.patch(f.ws, { meetingsFolder: "calls" }));
+    expect(await migrate()).toMatchObject({ twins: 0, renamed: 0 });
+    expect(await liveAt(f, "Capture/meetings")).toBe(true);
+  });
+});

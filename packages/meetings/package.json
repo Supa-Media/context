@@ -18,6 +18,7 @@
     "./recovery": "./src/recovery.js",
     "./summary": "./src/summary.js",
     "./scheduled": "./src/scheduled.js",
+    "./directory": "./src/directory.js",
     "./filter": "./src/filter.js",
     "./tasks": "./src/tasks.js"
   },

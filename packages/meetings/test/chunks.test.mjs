@@ -22,7 +22,7 @@ import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor, segmentIdFor } from "../sr
 import { FOREIGN_SESSIONS_NAMED, foreignSegmentSessions, segmentSessionId } from "../src/protocol.js";
 
 export function runChunkChecks(check) {
-  check("a chunk is twenty seconds", SEGMENT_MS === 20_000);
+  check("a chunk is ten seconds", SEGMENT_MS === 10_000);
   check("at most three sends are outstanding", MAX_INFLIGHT_CHUNKS === 3);
 
   // -- ids are pure ---------------------------------------------------------

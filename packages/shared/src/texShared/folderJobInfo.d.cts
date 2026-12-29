@@ -3,8 +3,8 @@
 import type { FolderJobs, RowRole } from "./folderRoles.cjs";
 
 export type JobGroup = "needed" | "made" | "optional";
-export type ShownJob = Exclude<RowRole, "meetings">;
-export type InboxPart = "calendar" | "contacts" | "email" | "forms" | "google-chat" | "imessage" | "meetings" | "memories" | "sessions";
+export type ShownJob = RowRole;
+export type InboxPart = "calendar" | "contacts" | "email" | "forms" | "google-chat" | "imessage" | "memories" | "sessions";
 
 export interface FolderJobGuess {
   job: ShownJob;

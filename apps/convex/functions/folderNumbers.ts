@@ -10,6 +10,8 @@
  * again renames nothing that was already renamed.
  */
 
+import { migrateMeetingsInObject, planMeetings } from "./lib/nodes/meetingsMigration";
+import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -21,14 +23,18 @@ import type { OperationResult } from "./lib/filesFns/operationTypes";
 import { rowsAfter } from "./lib/nodes/paths";
 import type { NotesHome } from "./workspaceObjectsRows";
 
+// Opt-in only. A Meetings run never performs an unrelated folder rename.
+const migrationMode = v.optional(v.literal("meetings"));
 const DEFAULT_PAGE = 25;
 /** Rows under a folder read per pin page: well inside one mutation's reads. */
 const PIN_SCAN = 500;
 
 export const plan = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), migration: migrationMode },
   returns: folderNumbersPlanValidator,
-  handler: async (ctx, { workspaceId }) => await planFolderNumbers(ctx.db, workspaceId),
+  handler: async (ctx, { workspaceId, migration }) => migration === "meetings"
+    ? await planMeetings(ctx.db, workspaceId)
+    : await planFolderNumbers(ctx.db, workspaceId),
 });
 
 /**
@@ -58,11 +64,14 @@ export const unpinRows = internalMutation({
 });
 
 export const workspacePage = internalQuery({
-  args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) },
+  args: { cursor: v.optional(v.string()), limit: v.optional(v.number()), migration: migrationMode },
   returns: v.object({ workspaceIds: v.array(v.id("workspaces")), cursor: v.string(), done: v.boolean() }),
-  handler: async (ctx, { cursor, limit }) => {
+  handler: async (ctx, { cursor, limit, migration }) => {
     const page = await ctx.db.query("workspaces").paginate({ cursor: cursor ?? null, numItems: limit ?? DEFAULT_PAGE });
-    return { workspaceIds: page.page.map((row) => row._id), cursor: page.continueCursor, done: page.isDone };
+    const selected = migration === "meetings"
+      ? page.page.filter((row) => row.kind === "personal" && row.meetingsFolder === undefined)
+      : page.page;
+    return { workspaceIds: selected.map((row) => row._id), cursor: page.continueCursor, done: page.isDone };
   },
 });
 
@@ -80,12 +89,12 @@ const countsValidator = v.object({
 });
 
 export const run = internalAction({
-  args: { dryRun: v.boolean(), cursor: v.optional(v.string()), limit: v.optional(v.number()) },
+  args: { dryRun: v.boolean(), cursor: v.optional(v.string()), limit: v.optional(v.number()), migration: migrationMode },
   returns: countsValidator,
-  handler: async (ctx, { dryRun, cursor, limit }) => {
+  handler: async (ctx, { dryRun, cursor, limit, migration }) => {
     const page: { workspaceIds: Id<"workspaces">[]; cursor: string; done: boolean } = await ctx.runQuery(
       internal.functions.folderNumbers.workspacePage,
-      { ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) },
+      { ...(migration ? { migration } : {}), ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) },
     );
     const totals = {
       workspaces: 0,
@@ -100,7 +109,7 @@ export const run = internalAction({
       // A workspace whose notes live in its object is left before anything is pinned: the object writes its tree
       // (`docs/decisions/storage-and-credentials/background-tree-writers.md`), and a rename there is its own transaction.
       const home: NotesHome = await ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId });
-      if (home === "object") {
+      if (home === "object" && migration !== "meetings") {
         totals.workspaces += 1;
         totals.left.object = (totals.left.object ?? 0) + 1;
         continue;
@@ -114,7 +123,9 @@ export const run = internalAction({
         })) as OperationResult;
       let counts: FolderNumbersCounts;
       try {
-        counts = await dropFolderNumbersIn(ctx, workspaceId, move, dryRun);
+        counts = home === "object"
+          ? await migrateMeetingsInObject(consoleWorkspaceClient(ctx, workspaceId, { caller: "meetingsMigration" }), dryRun)
+          : await dropFolderNumbersIn(ctx, workspaceId, move, dryRun, migration);
       } catch {
         totals.workspaces += 1;
         totals.refused.FAILED = (totals.refused.FAILED ?? 0) + 1;

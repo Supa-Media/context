@@ -225,6 +225,7 @@ function texIcon(path) {
 /** The default emoji for the folder (or built-in note) at `path`, or `null` for one with none. */
 function defaultFolderIcon(path) {
   if (typeof path !== "string") return null;
+  if (path === "meetings") return DEFAULT_INBOX_FOLDER_ICONS.meetings;
   if (path === WEBSITE_FOLDER) return WEBSITE_ICON;
   const tex = texIcon(path);
   if (tex !== null) return tex;

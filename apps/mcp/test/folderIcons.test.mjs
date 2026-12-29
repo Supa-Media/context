@@ -129,6 +129,7 @@ test("the folders the product files into inside the inbox draw a Context part, i
   assert.equal(drawn("0-inbox/forms"), "📝");
   assert.equal(drawn("0-inbox/google-chat"), "💬");
   assert.equal(drawn("0-inbox/imessage"), "📲");
+  assert.equal(drawn("meetings"), drawn("0-inbox/meetings"));
   assert.equal(drawn("0-inbox/meetings"), "🎙️");
   assert.equal(drawn("inbox/memories"), "💭");
   // Only one level under the inbox, only by exact name, only under the inbox.

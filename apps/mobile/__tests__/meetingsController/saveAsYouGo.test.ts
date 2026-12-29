@@ -12,8 +12,7 @@ import { harness, memoryStore, settle, type FakeGateway } from "./fixtures";
  *
  * On 2026-11-30 thirty-seven minutes of a meeting lived only in one browser
  * tab's storage, and came back only because somebody copied them out by hand.
- * Two guards make that a minute at most: the note is written while the
- * meeting records and added to about once a minute, and a finished meeting
+ * The note is written as each batch arrives, and a finished meeting
  * this device holds is checked against its note the next time the app opens.
  *
  * ## Sabotage record
@@ -75,10 +74,12 @@ describe("a meeting saved as it records", () => {
     expect(first.transcript).toContain("what are some things we want to test");
     expect(first.frontmatter.status).toBe("recording");
 
-    // Within the minute: nothing more is written.
+    // Every batch is saved before End, even within the first minute.
     tab.recorder.emit(fakeSegment("seg-2", 20_000, "we need to run a pass"));
     tab.clock.advance(20_000);
     await settle();
+    await tab.controller.sync();
+    expect(onlyNote(notes).transcript).toContain("we need to run a pass");
     const before = notes.writes();
     await tab.controller.sync();
     expect(notes.writes()).toBe(before);
@@ -92,6 +93,62 @@ describe("a meeting saved as it records", () => {
     expect(grown.transcript).toContain("we need to run a pass");
     expect(grown.transcript).toContain("ship it on Monday");
     expect(grown.path).toBe(first.path);
+  });
+
+  test("a failed live save retries without another word or an End", async () => {
+    const notes = bucket();
+    let offline = true;
+    const tab = await harness({ gateway: writerOver({ ...notes, writeNote: async (args) => {
+      if (offline) throw new Error("offline");
+      return notes.writeNote(args);
+    } }) });
+    await tab.controller.start({ title: "Interview" });
+    tab.recorder.emit(fakeSegment("first", 0, "only phrase"));
+    await settle();
+    await tab.controller.sync();
+    expect(notes.notes.size).toBe(0);
+    offline = false;
+    await tab.controller.sync();
+    expect(onlyNote(notes).transcript).toContain("only phrase");
+  });
+
+  test("late chunks and repeated phrases survive without replacing someone’s notes", async () => {
+    const notes = bucket();
+    const tab = await harness({ gateway: writerOver(notes) });
+    await tab.controller.start({ title: "Review" });
+    tab.recorder.emit(fakeSegment("second", 20_000, "yes indeed"));
+    await settle();
+    await tab.controller.sync();
+    const note = onlyNote(notes);
+    notes.notes.get(note.path)!.text = note.text.replace("## My notes", "## My notes\n\nA manual edit");
+    tab.recorder.emit(fakeSegment("first", 0, "earlier"));
+    tab.recorder.emit(fakeSegment("third", 40_000, "yes indeed"));
+    await settle();
+    await tab.controller.sync();
+    const result = onlyNote(notes);
+    expect(result.notes).toContain("A manual edit");
+    expect(result.transcript).toMatch(/earlier[\s\S]*yes indeed[\s\S]*yes indeed/);
+    await tab.controller.end();
+    await tab.controller.sync();
+    expect(onlyNote(notes).transcript).toBe(result.transcript);
+  });
+
+  test("a different note at the checkpoint path never acknowledges the recording", async () => {
+    const notes = bucket();
+    const tab = await harness({ gateway: writerOver(notes) });
+    await tab.controller.start({ title: "Review" });
+    tab.recorder.emit(fakeSegment("first", 0, "first words"));
+    await settle();
+    await tab.controller.sync();
+    const path = onlyNote(notes).path;
+    notes.notes.set(path, { text: "# A different note", version: 2 });
+    tab.recorder.emit(fakeSegment("second", 12_000, "later words"));
+    await settle();
+    await tab.controller.sync();
+    expect(tab.controller.getSnapshot().live?.acked.segmentIds).not.toContain("second");
+    await tab.controller.end();
+    expect(tab.controller.getSnapshot().records[0]?.session.notePath).toBeNull();
+    expect(notes.notes.get(path)?.text).toBe("# A different note");
   });
 
   test("ending it completes the same note, with no seam, and adds what was typed", async () => {

@@ -31,7 +31,7 @@ const ANSWER_PATIENCE: Duration = Duration::from_secs(4);
 
 const TRANSCRIBE: Words = Words {
     title: "Transcribe meetings through your gateway?",
-    detail: "Each twenty seconds of audio is sent to your own gateway, transcribed, and thrown away. It is never written to your workspace and never kept. Until you turn this on, meetings are typed: nothing opens your microphone.",
+    detail: "Audio is sent for transcription every ten seconds. Pending audio stays on this computer until transcribed, then it is deleted. Until you turn this on, meetings are typed: nothing opens your microphone.",
 };
 
 struct Handover {

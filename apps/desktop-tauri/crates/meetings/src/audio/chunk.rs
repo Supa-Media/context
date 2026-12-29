@@ -189,7 +189,7 @@ mod tests {
         }
         chunker.flush(&mut out);
         let times: Vec<_> = out.iter().map(|f| (f.at_ms, f.duration_ms)).collect();
-        assert_eq!(times, [(0, 20_000), (20_000, 20_000), (40_000, 5_000)]);
+        assert_eq!(times, [(0, 10_000), (10_000, 10_000), (20_000, 10_000), (30_000, 10_000), (40_000, 5_000)]);
         for frame in &out {
             assert_eq!(&frame.data[..4], b"RIFF");
             assert_eq!(&frame.data[8..12], b"WAVE");
@@ -210,7 +210,7 @@ mod tests {
         chunker.catch_up(65_000, &mut out);
         chunker.push(&[0.5; 16_000], &mut out);
         chunker.flush(&mut out);
-        // 20-40 and 40-60 held nothing, so nobody pays to transcribe them.
+        // 10-60 held nothing, so nobody pays to transcribe them.
         assert_eq!(out.iter().map(|f| f.at_ms).collect::<Vec<_>>(), [0, 60_000]);
         assert_eq!(out[1].duration_ms, 6_000);
     }

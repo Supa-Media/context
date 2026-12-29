@@ -307,7 +307,7 @@ async function clearEverything(): Promise<ForgetResult> {
     recorder or a drain still running writes nothing back behind it, and what it
     answers is a re-count, not a hope.
   */
-  const audio = forgetSpooledAudio();
+  const audio = await forgetSpooledAudio();
   try {
     // Through the mail store, which also holds what the device had no room for.
     const store = everyCopy(openMailStore());

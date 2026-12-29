@@ -26,6 +26,7 @@ export interface RecorderInternals {
   rotationTimer: ReturnType<typeof setInterval> | null;
   resumeTimer: ReturnType<typeof setTimeout> | null;
   levelTimer: ReturnType<typeof setInterval> | null;
+  persistTranscript?: () => Promise<void>;
   sessionKey: string;
   owner: string;
   epoch: number;

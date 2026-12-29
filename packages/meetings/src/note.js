@@ -92,6 +92,7 @@ export const FRONTMATTER_KEYS = Object.freeze([
   "started",
   "ended",
   "duration",
+  "duration-ms",
   "source",
   "transcription",
   "device",
@@ -529,6 +530,7 @@ export function renderMeetingNote(session, options = {}) {
     started: yamlScalar(session.startedAt),
     ended: yamlScalar(session.endedAt ?? ""),
     duration: yamlScalar(formatDuration(session.recordedMs ?? 0)),
+    "duration-ms": yamlScalar(String(session.recordedMs ?? 0)),
     source: yamlScalar(session.source?.kind ?? "unknown"),
     // Beside `source` on purpose: `source` is where the audio came from,
     // `transcription` is what turned it into text, and `device` is what was in
@@ -786,6 +788,7 @@ export function continueMeetingNote(markdown, part, options = {}) {
     setFrontmatter(out, frontmatterEnd, "updated", options.now ?? new Date().toISOString());
     if (session.endedAt) setFrontmatter(out, frontmatterEnd, "ended", session.endedAt);
     if (typeof options.status === "string") setFrontmatter(out, frontmatterEnd, "status", options.status);
+    setFrontmatter(out, frontmatterEnd, "duration-ms", String(offsetMs + (session.recordedMs ?? 0)));
     setFrontmatter(out, frontmatterEnd, "duration", formatDuration(offsetMs + (session.recordedMs ?? 0)));
   }
 

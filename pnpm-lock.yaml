@@ -489,6 +489,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: ^5.2.0
         version: 5.2.0(eslint@8.57.1)
+      fake-indexeddb:
+        specifier: 6.0.1
+        version: 6.0.1
       jest:
         specifier: ^29.7.0
         version: 29.7.0(@types/node@22.20.1)

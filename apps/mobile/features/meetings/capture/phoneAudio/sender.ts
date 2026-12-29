@@ -206,7 +206,8 @@ export function createSender(
       return;
     }
     for (const segment of segments) emit(segment);
-    spool.confirm(chunk);
+    if (segments.length > 0) await rec.persistTranscript?.();
+    await spool.confirm(chunk);
   }
 
   return { canSendNow, keep, dispatch, drainSends };

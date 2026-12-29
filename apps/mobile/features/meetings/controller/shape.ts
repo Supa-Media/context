@@ -78,7 +78,7 @@ export interface MeetingsControllerShape {
   schedulePersist(record: MeetingRecord): void;
   flush(meetingId: string): void;
   cancelPersist(meetingId: string): void;
-  persist(record: MeetingRecord): Promise<void>;
+  persist(record: MeetingRecord): Promise<boolean>;
   find(meetingId: string): MeetingRecord | undefined;
   nowIso(): string;
   require(): ConfigureInput;

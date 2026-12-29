@@ -1,3 +1,4 @@
+import { MEETINGS_FOLDER as INBOX_FOLDER } from "@context/meetings/paths";
 import { ownPersonalContext } from "../console/identity";
 import { safeNotePath } from "../console/nav";
 
@@ -20,7 +21,7 @@ import { safeNotePath } from "../console/nav";
  * convenience. Somebody reading a note in a shared workspace who presses record
  * is, on any "current context" default, dropping a transcript of a conversation
  * they have not read yet into a folder their colleagues are watching. So the
- * first offer is always `@their-handle / 0-inbox/meetings`, it is always the
+ * first offer is always `@their-handle / meetings`, it is always the
  * fallback, and the current page is the *second* offer with the audience named
  * on it.
  *
@@ -60,13 +61,8 @@ import { safeNotePath } from "../console/nav";
  * allowed to be one only because a test holds the two together.**
  * `meetingsDestination.test.ts` imports the real `normalizeMeetingFolder` and
  * asserts, over every shape either side cares about, that a folder this module
- * offers without a refusal is a folder that function accepts. The phone cannot
- * *bundle* that package — Metro is configured with `@context/shared` as its
- * only shared package (`metro.config.js`) — but the suite can import it, so
- * the drift `paths.js` warns about ("two implementations of 'does this string
- * escape its bucket' is how one of them ends up weaker") is caught in CI rather
- * than left to a comment. Being *stricter* here is safe and is not asserted
- * against: it costs a row, where being laxer costs the destination.
+ * offers without a refusal is a folder that function accepts. The app uses the
+ * package's default directly and may reject more paths than the gateway.
  *
  * ## It is a pure module, and that is `console/capabilities.ts`'s reason
  *
@@ -78,36 +74,15 @@ import { safeNotePath } from "../console/nav";
  *
  * ## Nothing here touches storage
  *
- * Asking the question creates no folder. `0-inbox` that does not exist yet is
+ * Asking the question creates no folder. `meetings` that does not exist yet is
  * made by the write that puts the note in it — a folder created by a question
  * somebody cancelled is litter in a bucket the customer owns, and this product
  * does not leave any. There is nothing to undo because there was never anything
  * to do: a destination is two strings until a note is written.
  */
 
-/**
- * `0-inbox/meetings` — the inbox, and the drawer in it that holds meetings.
- *
- * ## It used to be the inbox itself, and that was the defect
- *
- * The inbox folder was where forwarded mail landed, and this was derived
- * from it on the reasoning that a meeting is the same kind of thing: captured,
- * unfiled, moved later by a person. True about the *inbox*, wrong about the
- * folder, because of a rule one layer down that this file already documents:
- * **a chosen folder replaces the whole default.** So offering `0-inbox` did not
- * mean "the default, unchanged" — it meant "not `0-inbox/meetings`", and a
- * meeting recorded on the default row landed loose in the inbox beside the
- * mail. Nobody chose that and the sheet never said it.
- *
- * The fix is to name the folder rather than derive a wrong one: `0-inbox` is
- * where unfiled things arrive, and what arrives there is sorted by *what it
- * is* — `0-inbox/meetings`, `0-inbox/sessions`, mail next. One decision, one
- * spelling, and it is `MEETINGS_FOLDER`'s spelling: the constant is restated
- * here rather than imported for the reason the whole module gives about
- * `normalizeMeetingFolder`, and `meetingsDestination.test.ts` — which does
- * import the real package — is what holds the two together.
- */
-export const INBOX_FOLDER = "inbox/meetings";
+/** Keep the existing destination name for saved recordings and older clients. */
+export { INBOX_FOLDER };
 
 /**
  * Who can read a meeting written where this one is going.
@@ -133,7 +108,7 @@ export const ONLY_YOU = "Only you";
  * for no gain.
  */
 export const UNFILEABLE_FOLDER =
-  "Your context will not file a meeting into this folder. Choose another one, or use your inbox.";
+  "Your context will not file a meeting into this folder. Choose another one, or use Meetings.";
 
 export type MeetingDestination =
   | { kind: "personalInbox"; contextSlug: string; folder: string }
@@ -257,12 +232,11 @@ function inboxFolderOf(own: DestinationContext): string {
  * line on each, and a person choosing. The question was asked on every meeting
  * anybody has ever recorded, and the owner's reading of it is that it confused
  * people rather than protecting them — *"no need to ask people it will just
- * confuse them"*. So the destination is a rule now: **the person's own inbox**,
- * which is `0-inbox/meetings` unless they have named another folder for their
- * own context (`inboxFolderOf`). Filing afterwards is what an inbox is for, and
- * a meeting nobody has filed yet is exactly what lands in one.
+ * confuse them"*. So the destination is a rule now: **the person's own workspace**,
+ * in `meetings` unless they have named another folder for their
+ * own context (`inboxFolderOf`).
  *
- * ## It is the *own* inbox, and that half is not a convenience
+ * ## Why the personal workspace matters
  *
  * This module's header argues it and `resolveDestinations` implements it for
  * the sheet: somebody reading a note in a shared workspace who presses record

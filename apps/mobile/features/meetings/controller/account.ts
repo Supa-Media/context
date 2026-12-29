@@ -12,6 +12,7 @@ import type { MeetingsControllerShape } from "./shape";
 export function gatewayFor(gateway: MeetingsGateway, store: KeyValueStore): MeetingsGateway {
   return new Proxy(gateway, {
     get(target, name) {
+      if (name === "typedWriter" && target.typedWriter) return gatewayFor(target.typedWriter, store);
       const value: unknown = Reflect.get(target, name, target);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) =>
@@ -32,7 +33,7 @@ export class AccountMixin {
       }
     }
     if (live !== null) {
-      void Promise.resolve(config.recorder.stop()).catch(() => {});
+      if (!live.typedOnly) void Promise.resolve(config.recorder.stop()).catch(() => {});
       releaseRecordingLease(live.session.id);
     }
     this.reset();

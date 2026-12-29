@@ -19,6 +19,10 @@ on:
           - staging
           - production
         default: staging
+      meetings:
+        description: "Only move personal Meetings folders out of Inbox. Leave numbered folder names unchanged."
+        type: boolean
+        default: false
       dry_run:
         description: "Count only; rename nothing."
         type: boolean
@@ -53,7 +57,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Nudge stopped moves
-        if: ${{ inputs.nudge }}
+        if: ${{ inputs.nudge && !inputs.meetings }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -76,7 +80,7 @@ jobs:
           done
 
       - name: Diagnose
-        if: ${{ inputs.diagnose }}
+        if: ${{ inputs.diagnose && !inputs.meetings }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
         run: |
@@ -95,9 +99,10 @@ jobs:
           done
 
       - name: Rename
-        if: ${{ !inputs.diagnose && !inputs.nudge }}
+        if: ${{ inputs.meetings || (!inputs.diagnose && !inputs.nudge) }}
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          MEETINGS: ${{ inputs.meetings }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -109,6 +114,9 @@ jobs:
               args=$(jq -cn --argjson dry "$DRY_RUN" '{dryRun: $dry}')
             else
               args=$(jq -cn --argjson dry "$DRY_RUN" --arg cursor "$cursor" '{dryRun: $dry, cursor: $cursor}')
+            fi
+            if [ "$MEETINGS" = "true" ]; then
+              args=$(echo "$args" | jq -c '.migration = "meetings"')
             fi
             answer=$(npx convex run functions/folderNumbers:run "$args" 2>/dev/null)
             echo "page $page: $(echo "$answer" | jq -c 'del(.cursor)')"

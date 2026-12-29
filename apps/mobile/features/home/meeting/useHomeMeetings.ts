@@ -64,6 +64,7 @@ export function useHomeMeetings(put: (path: string, text: string) => boolean): v
       await meetings.configure({
         workspaceId: HOME_MEETINGS_WORKSPACE,
         store: memoryStore(),
+        visitor: true,
         gateway,
         recorder,
         device: { platform: "web", appVersion: undefined },

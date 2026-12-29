@@ -207,7 +207,7 @@ export async function runMeetingRouteAndCapabilityChecks(check, harness) {
   );
   check(
     "with exactly one note written for that meeting",
-    keysIn(s3.bucketFor("meet-shared"), "inbox/meetings/").length === 1
+    keysIn(s3.bucketFor("meet-shared"), "meetings/").length === 1
   );
 
 }

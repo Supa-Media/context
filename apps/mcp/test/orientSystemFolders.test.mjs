@@ -17,7 +17,7 @@ test("a nested folder is named at the path the tree gives, not its default name"
     jobs: jobs({ inbox: "Capture", projects: "Work/Projects", areas: "Work/Areas", resources: "Library", archive: "4-archive", meetings: "Capture/calls" }),
   });
   assert.match(text, /^- Projects `Work\/Projects\/` — needed: active work/m);
-  assert.match(text, /^- Inbox `Capture\/` — needed: .*Its own folders Calendar, Contacts, Email, Forms, Google Chat, iMessage, Meetings, Memories, Sessions stay where they are/m);
+  assert.match(text, /^- Inbox `Capture\/` — needed: .*Its own folders Calendar, Contacts, Email, Forms, Google Chat, iMessage, Memories, Sessions stay where they are/m);
   assert.match(text, /^- Meetings `Capture\/calls\/` — made when used: /m);
   assert.doesNotMatch(text, /1-projects/);
   assert.doesNotMatch(text, /not found/);
@@ -43,21 +43,22 @@ test("a required folder this connection cannot find is said as not found, never 
 
 test("without the tree's answer, top-level folder names decide", () => {
   const text = systemFoldersSection({
-    folders: [{ prefix: "0-inbox/" }, { prefix: "1-projects/" }, { prefix: "2-areas/" }, { prefix: "3-resources/" }, { prefix: "9-archive/" }, { prefix: "notes/" }],
+    folders: [{ prefix: "0-inbox/" }, { prefix: "meetings/" }, { prefix: "1-projects/" }, { prefix: "2-areas/" }, { prefix: "3-resources/" }, { prefix: "9-archive/" }, { prefix: "notes/" }],
   });
+  assert.match(text, /^- Meetings `meetings\/`/m);
   assert.match(text, /^- Projects `1-projects\/` — needed/m);
   assert.match(text, /^- Archive `9-archive\/` — needed/m);
   assert.doesNotMatch(text, /notes\//);
   assert.doesNotMatch(text, /not found/);
 });
 
-test("Tex's folder is listed wherever it is nested, and meetings in the Inbox's own folder fold into the Inbox line", () => {
+test("Tex's folder is listed wherever it is nested, and legacy Meetings folders keep their own line", () => {
   const text = systemFoldersSection({
     folders: [],
     jobs: jobs({ inbox: "Capture", projects: "1-projects", areas: "Life", resources: "Library", archive: "Old", tex: "Life/Assistant", meetings: "Capture/meetings" }),
   });
   assert.match(text, /^- Tex `Life\/Assistant\/` — made when used: .*routines.*tex\/\.\.\. lands here/m);
-  assert.doesNotMatch(text, /^- Meetings/m);
+  assert.match(text, /^- Meetings `Capture\/meetings\/`/m);
 });
 
 test("Tex's line names its own folders, which stay where they are (owner, 2026-10-21; chats, groups, handbacks 2026-10-26; pictures 2026-11-02; templates 2026-11-10)", () => {

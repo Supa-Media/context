@@ -169,14 +169,14 @@ export function runContinuationChecks(check) {
     parsed.frontmatter["meeting-id"] === FIXTURE_ID
   );
   check(
-    "every frontmatter line but updated, ended and duration is exactly as it was",
+    "every frontmatter line but updated, ended and the two duration fields is exactly as it was",
     (() => {
       const lines = (text) => text.split("\n").slice(1, text.split("\n").indexOf("---", 1));
       const a = lines(edited);
       const b = lines(continued);
       return (
         a.length === b.length &&
-        a.every((line, i) => /^(updated|ended|duration):/.test(line) || line === b[i])
+        a.every((line, i) => /^(updated|ended|duration|duration-ms):/.test(line) || line === b[i])
       );
     })()
   );

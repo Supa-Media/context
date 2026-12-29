@@ -12,7 +12,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 
 /// How long one chunk of audio is. Shared by every recorder, because a segment's
 /// start time is the sum of the chunk lengths before it.
-pub const SEGMENT_MS: u64 = 20_000;
+pub const SEGMENT_MS: u64 = 10_000;
 /// How many chunks may be on their way to the transcriber at once.
 pub const MAX_INFLIGHT_CHUNKS: usize = 3;
 /// How often the outbox drains on its own.

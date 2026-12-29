@@ -339,7 +339,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     plain.unmount();
   });
 
-  test("the transcript is folded, and says only that there is one", async () => {
+  test("the folded transcript shows how far transcription has reached", async () => {
     // Words arriving beside somebody typing are a second thing moving on a
     // page whose promise is that nothing does. One press shows them.
     const { recorder } = await configure();
@@ -356,7 +356,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     });
 
     expect(mounted.container.textContent).not.toContain("a sentence somebody said out loud");
-    expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptSo far");
+    expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptThrough 0:02");
     press(mounted.container, "meeting-transcript-toggle");
     expect(field(mounted.container, "meeting-transcript").textContent).toContain("a sentence somebody said out loud");
     mounted.unmount();

@@ -171,12 +171,12 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     act(() => meetings.setOffline(false));
   });
 
-  test("the live screen says the recording is saved on this phone, and how much is waiting", async () => {
+  test("the live screen says the recording is saved on this device, and how much is waiting", async () => {
     const { id } = await offlineWithAudio(3);
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     const chip = field(mounted.container, "meeting-audio-kept");
     expect(chip.textContent).toBe(
-      "Offline — recording is saved on this phone and will be transcribed when you're back online · 3 pieces waiting",
+      "Offline — recording is saved on this device and will be transcribed when you're back online · 3 pieces waiting",
     );
     mounted.unmount();
   });
@@ -185,7 +185,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     await offlineWithAudio(2);
     mockPathname = "/somewhere-else";
     const mounted = mount(createElement(FloatingRecordingPill));
-    expect(field(mounted.container, "recording-pill").getAttribute("aria-label")).toContain("recording is saved on this phone");
+    expect(field(mounted.container, "recording-pill").getAttribute("aria-label")).toContain("recording is saved on this device");
     mounted.unmount();
     mockPathname = "/";
   });
@@ -197,7 +197,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     });
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(field(mounted.container, "meeting-summary").textContent).toContain(
-      "2 pieces of this recording are saved on this phone and will be transcribed when you're back online",
+      "2 pieces of this recording are saved on this device and will be transcribed when you're back online",
     );
     // The record was not finalized while the audio waits.
     const record = meetings.getSnapshot().records.find((r) => r.session.id === id)!;

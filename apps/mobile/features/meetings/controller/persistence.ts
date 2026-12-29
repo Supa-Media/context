@@ -56,11 +56,13 @@ export class PersistenceMixin {
     this.persistTimers.delete(meetingId);
   }
 
-  async persist(this: MeetingsControllerShape, record: MeetingRecord): Promise<void> {
+  async persist(this: MeetingsControllerShape, record: MeetingRecord): Promise<boolean> {
     const config = this.config;
-    if (config === null) return;
+    if (config === null) return false;
     const outcome = await saveMeeting(config.store, record, this.epoch);
-    if (outcome.persisted) return;
+    // Session-only stores still write in memory. They must keep syncing
+    // through the gateway even on devices that disable site storage.
+    if (outcome.persisted || !config.store.durable) return true;
     /*
       Idempotent on purpose. This runs on every write — which is every keystroke
       — and `set` notifies every subscriber, so a version that reassigned the
@@ -68,7 +70,8 @@ export class PersistenceMixin {
       exactly the devices least able to afford it.
     */
     const reason = outcome.reason ?? this.snapshot.durabilityReason;
-    if (!this.snapshot.durable && this.snapshot.durabilityReason === reason) return;
+    if (!this.snapshot.durable && this.snapshot.durabilityReason === reason) return false;
     this.set({ ...this.snapshot, durable: false, durabilityReason: reason });
+    return false;
   }
 }

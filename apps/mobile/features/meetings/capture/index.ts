@@ -223,6 +223,10 @@ export interface MeetingRecorder {
  * through the controller and four recorders that do not read it.
  */
 export interface CaptureOptions {
+  /** The signed-out Home demo uses only the current tab. */
+  visitor?: boolean;
+  /** Wait for a live chunk's words to be stored before deleting its audio. */
+  persistTranscript?(): Promise<void>;
   /**
    * The meeting this capture belongs to.
    *
@@ -378,6 +382,7 @@ export { setCaptureOffline } from "./connectivity";
 export { onSpoolChange as onSpooledAudioChange } from "./spoolShared";
 export {
   drainSpooledAudio,
+  restoreSpooledAudio,
   forgetMeetingAudio,
   forgetSpooledAudio,
   moveSpooledAudio,

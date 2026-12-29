@@ -155,7 +155,22 @@ function moveTo(ctx, body, to, judge, ops, trash) {
   };
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
-  if (deferred(ctx, ops, { from: body.from, to, trash, rows: checked.rows })) return answerOnly("DEFER");
+  if (body.meetingsMigration !== undefined) {
+    // A single built-in move, requested by the internal migration. Recheck
+    // the current jobs in this transaction, even after a successful preview.
+    const jobs = ops.jobs();
+    const [root, ...children] = checked.rows;
+    if (body.scope !== "private" || trash || body.archive !== undefined || to !== "meetings" ||
+        !jobs.inbox || body.from !== `${jobs.inbox}/meetings` || root.kind !== "folder" ||
+        (root.role !== "meetings" && root.role !== null) ||
+        (jobs.meetings !== null && jobs.meetings !== body.from) ||
+        children.some((row) => row.role !== null && row.role !== "none") ||
+        archiveTwin(ctx.sql, body.from)) return answerOnly("DEFER");
+    if (twinsByCase(ctx.sql, to)) return answerOnly("TAKEN");
+    if (body.meetingsMigration === "preview") return answerOnly("WOULD_MOVE");
+    if (body.meetingsMigration !== "apply") return answerOnly("INVALID");
+    asked.meetingsPath = body.from;
+  } else if (deferred(ctx, ops, { from: body.from, to, trash, rows: checked.rows })) return answerOnly("DEFER");
 
   // The narrowing is written before the rows move (it reads the row at `from`), and goes to the mirror first.
   let narrowing = null;

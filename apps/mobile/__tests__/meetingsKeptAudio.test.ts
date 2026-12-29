@@ -1,5 +1,8 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { IDBFactory } from "fake-indexeddb";
+import { createDeviceSpool } from "../features/meetings/capture/spoolDevice.web";
+import { currentTypingEpoch } from "../features/offline/epoch";
 import { memoryStore, type KeyValueStore } from "../features/offline/memory";
 import { MeetingsController } from "../features/meetings/controller";
 import { fakeGateway, type FakeGateway } from "../features/meetings/fakeGateway";
@@ -70,6 +73,7 @@ interface Harness {
 }
 
 let spool: ReturnType<typeof memorySpool>;
+const controllers = new Set<MeetingsController>();
 
 async function harness(
   options: {
@@ -83,6 +87,7 @@ async function harness(
   let current = options.startAt ?? START;
   const clock = { now: () => current, advance: (ms: number) => void (current += ms) };
   const controller = new MeetingsController();
+  controllers.add(controller);
   if (options.offline === true) offline(controller, true);
   const gateway = fakeGateway();
   const recorder = options.recorder ?? fakeRecorder();
@@ -143,6 +148,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const controller of controllers) controller.reset();
+  controllers.clear();
   setAudioSpool(null);
   setTranscriber(null);
   setTranscriptionConsent(null);
@@ -150,6 +157,97 @@ afterEach(() => {
 });
 
 describe("the note waits for its audio", () => {
+  test("reloading an audio-only browser meeting restores its queue before empty detection", async () => {
+    const database = new IDBFactory();
+    const store = { ...memoryStore(), durable: true };
+    const browser = createDeviceSpool(database);
+    setAudioSpool(browser);
+    const first = await harness({ store, offline: true });
+    const id = await first.controller.start({ title: "Browser" });
+    const chunk = browser.keep(
+      { meetingId: id, index: 0, offsetMs: 0, durationMs: 20_000 },
+      { kind: "bytes", bytes: Uint8Array.of(1, 2, 3), mimeType: "audio/webm" },
+      currentTypingEpoch(),
+    )!;
+    expect(await browser.written!(chunk)).toBe(true);
+    first.controller.reset();
+    const restored = createDeviceSpool(database);
+    setAudioSpool(restored);
+    const second = await harness({ store, offline: true });
+    expect(second.controller.getSnapshot().audio[id]?.waiting).toBe(1);
+    expect(second.controller.find(id)?.session.state).toBe("finalizing");
+    offline(second.controller, false);
+    await second.controller.drainAudio();
+    await second.controller.sync();
+    expect(second.sent.map((part) => part.audioBase64)).toEqual(["AQID"]);
+    expect(second.controller.find(id)?.session.transcript).toHaveLength(2);
+    expect(second.controller.find(id)?.session.state).toBe("complete");
+    expect(restored.list()).toEqual([]);
+    second.controller.reset();
+  });
+
+  test("a temporary index failure cannot mark an audio-only meeting empty", async () => {
+    const store = { ...memoryStore(), durable: true };
+    const first = await harness({ store, offline: true });
+    const id = await first.controller.start({ title: "Restart" });
+    keep(id, 1);
+    await settle();
+    first.controller.reset();
+    let available = false;
+    setAudioSpool({ ...spool, restore: async () => {
+      if (!available) throw new Error("Temporary storage failure");
+    } });
+    jest.useFakeTimers();
+    try {
+      const second = await harness({ store, offline: true });
+      expect(second.controller.find(id)).toBeUndefined();
+      available = true;
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(second.controller.find(id)?.session.state).toBe("finalizing");
+      expect(second.controller.getSnapshot().audio[id]?.waiting).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a transient failure retries without a second connectivity change", async () => {
+    const { controller } = await harness({ offline: true });
+    const id = await controller.start({ title: "Transient" });
+    const transcriber = fakeTranscriber();
+    transcriber.refuse("network interruption");
+    setTranscriber(transcriber);
+    keep(id, 1);
+    await settle();
+    jest.useFakeTimers();
+    try {
+      offline(controller, false);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(spool.list()).toHaveLength(1);
+      await jest.advanceTimersByTimeAsync(15_000);
+      expect(transcriber.chunks).toHaveLength(2);
+      expect(spool.list()).toHaveLength(0);
+    } finally {
+      controller.reset();
+      jest.useRealTimers();
+    }
+  });
+
+  test("a failed local write leaves audio available for another attempt", async () => {
+    const store = { ...memoryStore(), durable: true };
+    const { controller } = await harness({ store, offline: true });
+    const id = await controller.start({ title: "Write refused" });
+    keep(id, 1);
+    const write = store.set;
+    store.set = async () => { throw new Error("no room"); };
+    offline(controller, false);
+    await settle();
+    expect(spool.list()).toHaveLength(1);
+    store.set = write;
+    await controller.drainAudio();
+    expect(spool.list()).toHaveLength(0);
+    controller.reset();
+  });
+
   test("a meeting is not written while its audio is still on the phone", async () => {
     const { controller, gateway, sent } = await harness();
     offline(controller, true);
@@ -419,7 +517,7 @@ describe("what the screens say", () => {
   test("offline, the recording says it is saved on the phone, verbatim", () => {
     expect(liveAudioLine(undefined, true)).toBe(OFFLINE_RECORDING);
     expect(OFFLINE_RECORDING).toBe(
-      "Offline — recording is saved on this phone and will be transcribed when you're back online",
+      "Offline — recording is saved on this device and will be transcribed when you're back online",
     );
     expect(liveAudioLine({ kept: 4, waiting: 4 }, true)).toBe(`${OFFLINE_RECORDING} · 4 pieces waiting`);
   });
@@ -433,23 +531,23 @@ describe("what the screens say", () => {
 
   test("the bar's two words carry the whole sentence as their label", () => {
     const badge = barAudioBadge({ kept: 3, waiting: 3 }, true)!;
-    expect(badge.short).toBe("On phone · 3");
+    expect(badge.short).toBe("On device · 3");
     expect(badge.label).toContain(OFFLINE_RECORDING);
   });
 
   test("an ended meeting says its note is waiting, and for what", () => {
     expect(endedAudioLine({ kept: 2, waiting: 2 }, true, "finalizing")).toMatch(
-      /^Offline — 2 pieces of this recording are saved on this phone.*The note is written once they are in\.$/,
+      /^Offline — 2 pieces of this recording are saved on this device.*The note is written once they are in\.$/,
     );
     expect(endedAudioLine({ kept: 1, waiting: 1 }, false, "finalizing")).toMatch(/still being transcribed/);
   });
 
   test("audio set aside, or left behind a finished note, is said to be on the phone and not in the note", () => {
     expect(endedAudioLine({ kept: 3, waiting: 1 }, false, "finalizing")).toMatch(
-      /2 pieces of this recording could not be transcribed and are kept on this phone/,
+      /2 pieces of this recording could not be transcribed and are kept on this device/,
     );
     expect(endedAudioLine({ kept: 1, waiting: 1 }, false, "complete")).toMatch(
-      /could not be transcribed and is kept on this phone/,
+      /could not be transcribed and is kept on this device/,
     );
     expect(transcriptIncompleteLine({ kept: 2, waiting: 2 })).toMatch(/^Incomplete — 2 pieces/);
   });

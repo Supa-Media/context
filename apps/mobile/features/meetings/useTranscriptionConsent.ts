@@ -67,7 +67,7 @@ export function useTranscriptionConsentSync(signedIn = true): void {
       void clearWithdrawal(account);
       // A definite no: whatever audio is still on this device waiting to be
       // transcribed is never sent, including after a relaunch.
-      forgetSpooledAudio();
+      void forgetSpooledAudio();
       return;
     }
     // A yes counts only once this device has checked it holds no Turn off for

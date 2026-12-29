@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -67,6 +68,12 @@ import {
  *     → `an "off" left over from the old switch still records both sides`
  *     fails.
  */
+
+jest.mock("convex/react", () => ({
+  ...jest.requireActual<typeof import("convex/react")>("convex/react"),
+  useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }),
+  useAction: () => async () => { throw new Error("No pending machine request"); },
+}));
 
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }),
@@ -491,5 +498,55 @@ describe("the call's audio is always taken, with no setting and no question", ()
       is the app inventing one on somebody's behalf.
     */
     expect(recorder.startedWith?.systemAudio).toBe(false);
+  });
+});
+
+describe("desktop recording preflight", () => {
+  test("connecting does not start audio until Record is pressed", async () => {
+    const { recorder } = await configure();
+    const shell = fakeDesktopBridge({ capabilities: { mic: true } });
+    (globalThis as Record<string, unknown>).desktop = shell.bridge;
+    const mounted = mount(createElement(Harness, { contexts: [OWN] }));
+    try {
+      press("new-meeting");
+      await settle();
+      press("meeting-connect");
+      expect(shell.calls).toContain("connection.connect");
+      act(() => shell.emitConnection({ state: "connected", gateway: null, encrypted: true, connecting: false, error: null }));
+      expect(recorder.calls).not.toContain("start");
+      press("meeting-connected-record");
+      await settle();
+      expect(recorder.calls.filter((verb) => verb === "start")).toHaveLength(1);
+      await act(async () => { await meetings.end(); });
+    } finally {
+      mounted.unmount();
+      delete (globalThis as Record<string, unknown>).desktop;
+    }
+  });
+
+  test("a disconnected recorder cannot claim to record or silently start after choosing Type notes", async () => {
+    const { recorder } = await configure();
+    const shell = fakeDesktopBridge({ capabilities: { mic: true } });
+    (globalThis as Record<string, unknown>).desktop = shell.bridge;
+    const mounted = mount(createElement(Harness, { contexts: [OWN] }));
+    try {
+      press("new-meeting");
+      await settle();
+      expect(shown("meeting-connect")).toBe(true);
+      expect(meetings.getSnapshot().live).toBeNull();
+      expect(shell.calls).not.toContain("connection.connect");
+      press("meeting-type-only");
+      await settle();
+      const live = meetings.getSnapshot().live!;
+      expect(live.typedOnly).toBe(true);
+      expect(live.session.transcription).toBeNull();
+      act(() => meetings.setNotes(live.session.id, "typed by hand"));
+      await act(async () => { await meetings.end(); });
+      expect(recorder.calls).not.toContain("start");
+      expect(recorder.calls).not.toContain("stop");
+    } finally {
+      mounted.unmount();
+      delete (globalThis as Record<string, unknown>).desktop;
+    }
   });
 });

@@ -37,6 +37,9 @@ export interface ChunkPlacement {
 }
 
 export interface AudioSpool {
+  /** Browser storage has asynchronous commits and a key-only startup scan. */
+  restore?(elsewhere?: ReadonlySet<string>): Promise<void>;
+  written?(chunk: SpooledChunk): Promise<boolean>;
   /**
    * Keep a chunk. `null` when it could not be kept — the disk refused, the
    * meeting id is not one, or the session this recording belongs to ended
@@ -48,13 +51,13 @@ export interface AudioSpool {
   /** The chunk's audio, base64 — for the one request that carries it. */
   read(chunk: SpooledChunk): Promise<string>;
   /** The transcriber answered and the words reached the meeting: let it go. */
-  confirm(chunk: SpooledChunk): void;
+  confirm(chunk: SpooledChunk): void | Promise<void>;
   /** The person discarded the meeting. */
-  forgetMeeting(meetingId: string): void;
+  forgetMeeting(meetingId: string): void | Promise<void>;
   /** One account was closed into another: its recordings are the second's now. */
-  moveAccount(from: string, into: string): void;
+  moveAccount(from: string, into: string): void | Promise<void>;
   /** Sign-out. Answers how many chunks were still there afterwards. */
-  forgetAll(account: string | null): { left: number };
+  forgetAll(account: string | null): { left: number } | Promise<{ left: number }>;
 }
 
 /* ----------------------------- change events ----------------------------- */

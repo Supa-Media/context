@@ -20,16 +20,14 @@
  *    one subfolder each, and its own `metrics/` (`DATA_PARTS`).
  *  - **optional**: Clients, Teams, Products, added when useful and removable.
  *
- * Meetings is a job on rows (its folder follows the meetings setting) but is
- * shown as one of the Inbox's own folders, not a line of its own: the owner,
- * 2026-10-18, "fold under inbox". Routines live in Tex's folder
+ * Meetings has its own line and its own destination setting. Routines live in Tex's folder
  * (`tex/routines/`), so they are part of Tex's line.
  */
 
 const { BOTS_FOLDER, DATA_FOLDER, DEFAULT_FOLDER, JOB_LABEL, MAIN_ROLES, EXTRA_ROLES, NO_JOB, ROW_ROLES, TEX_FOLDER, WEBSITE_FOLDER } = require("./folderRoles.cjs");
 
 /** The jobs shown as lines, in the order they are drawn. */
-const SHOWN_JOBS = Object.freeze([...MAIN_ROLES, "tex", "website", "data", "bots", ...EXTRA_ROLES]);
+const SHOWN_JOBS = Object.freeze([...MAIN_ROLES, "meetings", "tex", "website", "data", "bots", ...EXTRA_ROLES]);
 
 const JOB_GROUP = Object.freeze({
   inbox: "needed",
@@ -51,7 +49,7 @@ const GROUP_LABEL = Object.freeze({ needed: "Needed", made: "Made when used", op
 
 /** One line per job: what Context does with that folder. */
 const JOB_LINE = Object.freeze({
-  inbox: "Email, meetings and quick captures land here until they're filed.",
+  inbox: "Email and quick captures land here until they're filed.",
   projects: "Work with a finish line, one folder each. Status, owner and due date show here.",
   areas: "Ongoing responsibilities with no finish line.",
   resources: "Reference worth finding again.",
@@ -60,7 +58,7 @@ const JOB_LINE = Object.freeze({
   website: "Pages here are published to your site.",
   data: "Data sources and metrics: synced sheets and the formulas worked out from them.",
   bots: "One folder per bot: its card, its mail and where it works.",
-  meetings: "Recordings and transcripts are saved here.",
+  meetings: "Meeting notes and transcripts are saved here.",
   clients: "One folder per client: who they are and what was promised.",
   teams: "One folder per team: what it owns and how it runs.",
   products: "One folder per product: what it is and who it's for.",
@@ -79,7 +77,6 @@ const INBOX_PARTS = Object.freeze([
   "forms",
   "google-chat",
   "imessage",
-  "meetings",
   "memories",
   "sessions",
 ]);
@@ -91,14 +88,13 @@ const INBOX_PART_LABEL = Object.freeze({
   forms: "Forms",
   "google-chat": "Google Chat",
   imessage: "iMessage",
-  meetings: "Meetings",
   memories: "Memories",
   sessions: "Sessions",
 });
 
 /** A job a person or an agent may give to a folder they name. Website's stays with the folder its site is published from. */
 function canGiveJob(job) {
-  return SHOWN_JOBS.includes(job) && job !== "website";
+  return SHOWN_JOBS.includes(job) && job !== "website" && job !== "meetings";
 }
 
 /** A job that may be taken away, leaving no folder doing it. */
@@ -264,6 +260,7 @@ function compareRank(a, b) {
 
 /** The name a job's folder gets when Context makes it at the top. */
 function defaultFolderName(job) {
+  if (job === "meetings") return "meetings";
   if (job === "website") return WEBSITE_FOLDER;
   if (job === "tex") return TEX_FOLDER;
   if (job === "data") return DATA_FOLDER;

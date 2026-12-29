@@ -123,6 +123,11 @@ export function spooledAudioCounts(): Record<string, SpooledAudioCounts> {
   return counts;
 }
 
+/** Load browser metadata before deciding whether interrupted meetings are empty. */
+export async function restoreSpooledAudio(elsewhere: ReadonlySet<string>): Promise<void> {
+  await audioSpool()?.restore?.(elsewhere);
+}
+
 export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrainReport> {
   const report: SpoolDrainReport = { sent: 0, stoppedEarly: false, retryAfterMs: null };
   const spool = audioSpool();
@@ -167,7 +172,7 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
         break;
       }
       await deps.deliver(chunk.meetingId, segments);
-      spool.confirm(chunk);
+      await spool.confirm(chunk);
       refusals.delete(chunk.key);
       report.sent += 1;
     } catch (error) {
@@ -194,6 +199,7 @@ function codeOf(error: unknown): string | null {
   if (!(error instanceof ConvexError)) return null;
   const data = error.data as unknown;
   if (typeof data !== "object" || data === null) return null;
+  if ("retryable" in data && data.retryable === true) return null;
   const code = (data as { code?: unknown }).code;
   return typeof code === "string" ? code : null;
 }
@@ -211,12 +217,12 @@ function retryAfterOf(error: unknown): number | null {
  * it has ended the session, so a recorder or a drain still running finds its
  * epoch stale and writes nothing back.
  */
-export function forgetSpooledAudio(): { left: number } {
+export async function forgetSpooledAudio(): Promise<{ left: number }> {
   refusals.clear();
   const spool = audioSpool();
   if (spool === null) return { left: 0 };
   try {
-    return spool.forgetAll(currentAccount());
+    return await spool.forgetAll(currentAccount());
   } catch {
     // The count could not be taken. Say something is left: it is the floor.
     return { left: 1 };
@@ -224,15 +230,15 @@ export function forgetSpooledAudio(): { left: number } {
 }
 
 /** The person discarded a meeting: its audio goes with it. */
-export function forgetMeetingAudio(meetingId: string): void {
+export async function forgetMeetingAudio(meetingId: string): Promise<void> {
   try {
-    audioSpool()?.forgetMeeting(meetingId);
+    await audioSpool()?.forgetMeeting(meetingId);
   } catch {
     // Left on the device, and still counted; sign-out takes it.
   }
 }
 
 /** One account was closed into another: its kept audio is the second's now. */
-export function moveSpooledAudio(from: string, into: string): void {
-  audioSpool()?.moveAccount(from, into);
+export async function moveSpooledAudio(from: string, into: string): Promise<void> {
+  await audioSpool()?.moveAccount(from, into);
 }

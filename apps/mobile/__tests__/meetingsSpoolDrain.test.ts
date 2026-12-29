@@ -198,6 +198,13 @@ describe("what stops a pass, and what does not", () => {
     expect(spooledAudioCounts()[ONE]).toEqual({ kept: 2, waiting: 2 });
   });
 
+  test("a worker outage never counts as a refusal of the audio", async () => {
+    keepChunks(spool, ONE, 1);
+    scripted([async () => { throw new ConvexError({ code: "TRANSCRIPTION_FAILED", retryable: true }); }]);
+    for (let pass = 0; pass <= MAX_REFUSALS; pass++) await drainSpooledAudio(deps([]));
+    expect(spooledAudioCounts()[ONE]).toEqual({ kept: 1, waiting: 1 });
+  });
+
   test("a chunk refused on its own merits is set aside after a few tries, and kept", async () => {
     keepChunks(spool, ONE, 2);
     const seen = scripted([

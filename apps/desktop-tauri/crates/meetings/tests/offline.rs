@@ -16,10 +16,10 @@ use serde_json::{json, Value};
 use support::bench::{bench, Bench, BOTH};
 use support::{eventually, files, World};
 
-/// Three pieces from the microphone, each cut at 20 seconds.
+/// Three pieces from the microphone, each cut at 10 seconds.
 fn speak(world: &World) {
     for _ in 0..3 {
-        world.machine.play(Channel::Mic, 20_000, 0.3);
+        world.machine.play(Channel::Mic, 10_000, 0.3);
     }
 }
 
@@ -269,7 +269,7 @@ fn words_that_could_not_be_written_down_keep_their_audio() {
     service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Segments];
-    world.machine.play(Channel::Mic, 20_100, 0.3);
+    world.machine.play(Channel::Mic, 10_100, 0.3);
     eventually("the first try", || world.whisper.count() >= 1);
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(waiting(folder.path()), 1);
