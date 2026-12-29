@@ -87,7 +87,10 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
     const kept = itemOf(message, { keepOrigin: true });
     const item = JSON.stringify(kept);
     const listed = open(cardMailName(card), card)?.includes(placeOf(kept)) === true;
-    if (all(sql.exec("SELECT id FROM ws_tex_waiting WHERE bot_id = ? AND item = ? LIMIT 1", botId, item)).length === 0) {
+    // The legacy identity is the item without delivery metadata. The batch
+    // holds at most MAX_WAITING rows and may contain pre-upgrade items.
+    const identity = JSON.stringify(itemOf(message));
+    if (!itemsOf(botId).some(row => JSON.stringify(itemOf(row.item)) === identity)) {
       sql.exec("INSERT INTO ws_tex_waiting (bot_id, item, listed) VALUES (?, ?, ?)", botId, item, listed ? 1 : 0);
       sql.exec("DELETE FROM ws_tex_waiting WHERE bot_id = ? AND id NOT IN (SELECT id FROM ws_tex_waiting WHERE bot_id = ? ORDER BY id DESC LIMIT ?)", botId, botId, MAX_WAITING);
     }

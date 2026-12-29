@@ -172,7 +172,7 @@ function service(store, fields, judge, owner, card) {
         return result;
       }
       const d = c.destination;
-      const mailSource = fields.bot && input.origin ? sources.originBinding(input.origin) : undefined;
+      const mailSource = fields.bot && input.origin?.storeId === storeId ? sources.originBinding(input.origin) : undefined;
       if (mailSource === null) return denied;
       record = d.mode === "reuse" ? load(d.thread.id) : create(mailSource ?? d.sourceBinding, d.title, c.origin, d.project);
       if (!record || (record.mail && !record.mail.lines.some(line => line.id === c.origin.id))) return denied;
@@ -211,7 +211,7 @@ function service(store, fields, judge, owner, card) {
         kind = "checklist";
       } else {
         if (c.op === "revise" || c.op === "steer") {
-          const mailSource = fields.bot && input.origin ? sources.originBinding(input.origin) : undefined;
+          const mailSource = fields.bot && input.origin?.storeId === storeId ? sources.originBinding(input.origin) : undefined;
           if (mailSource === null) return denied;
           if (mailSource) record.dependencies.push(ref(mailSource.id));
           if (!(input.origin && same(c.source, input.origin)) && !same(c.source, request.origin) && !isChat(c.source)) {

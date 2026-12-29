@@ -336,3 +336,19 @@ test("staff mail keeps its identity across a batch and redelivery after a lost t
   assert.equal(o.told[1].originId, run);
   assert.notEqual(o.told[1].grants[0], run);
 });
+
+test("mail row IDs do not split legacy queue entries and a restricted note never supplies words", async t => {
+  const o = await office(t);
+  const mailOriginId = MAIL_ID + ":1795604400000";
+  for (const id of [mailOriginId, MAIL_ID + ":1795604412345"]) {
+    await o.say(Object.defineProperty(line(1), "mailOriginId", { value: id }));
+  }
+  assert.equal(o.waiting(), 1);
+  await o.end();
+  assert.equal(o.told[0].mailOriginId, undefined);
+  const resolve = o.w.deps.resolve;
+  o.w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
+  await o.say(Object.defineProperty(line(2, { from: "@ada" }), "mailOriginId", { value: mailOriginId }));
+  assert.equal(o.told[1].message.text, undefined);
+  assert.equal(o.told[1].mailOriginId, mailOriginId);
+});

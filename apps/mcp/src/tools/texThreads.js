@@ -39,11 +39,19 @@ async function query(store, session, args) {
         !hasScope(bound.session, SCOPE_READ)) return denied;
   }
   if (op === "command" && !hasScope(bound.session, SCOPE_WRITE)) return denied;
+  // A personal owner must explicitly select their own bot in a reachable workspace.
+  // openStore verifies the current card and owner on each call, including retries.
+  const owned = args.ownedBot;
+  if (owned !== undefined) {
+    if (!personal || typeof owned !== "string" || !owned.trim() || owned.length > 128) return denied;
+    if (op === "command" && (!args.origin || ["start", "fork"].includes(command.op) ||
+        (command.source && (command.source.storeId !== args.origin.storeId || command.source.id !== args.origin.id)))) return denied;
+  }
   const reader = objectReader(bound.store.objectReading ?? {});
   if (!reader || reader.judged.audience !== "member" || reader.judged.userId !== session.actorUserId ||
       reader.judged.setupRead || reader.judged.seatRun || bound.store.objectReading.workspaceId !== workspaceId) return denied;
   const result = await reader.client.texThreads({
-    ...reader.judged, bot, handles: speakersOf(store), home: workspaceId === session.workspaceId,
+    ...reader.judged, bot: owned ?? bot, handles: speakersOf(bound.store), home: owned !== undefined || workspaceId === session.workspaceId,
     input: { op, command: op === "command" ? command : undefined, thread, project,
       after: op === "history" && args.after === undefined ? Number(cursor) : after,
       offset: Number(cursor), q, activeOnly: args.activeOnly === true, origin: args.origin }

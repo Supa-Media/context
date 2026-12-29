@@ -145,3 +145,25 @@ test("personal Tex can target a reachable workspace, but private bot records nev
   assert.deepEqual((await call({ ...snapshot, storeId: "wsTeam" }, personal)).value.requests, []);
   assert.deepEqual(await call({ v: 1, op: "command", command: start() }, personal), unavailable);
 });
+
+test("a personal owner can redirect one explicitly selected bot, with fresh card and source checks", async () => {
+  const { team, store, session, save, call } = await fixture();
+  const first = await save(start());
+  const personal = { ...session, actorClientId: "context_texts", workspaceKind: "personal", workspaceId: "home",
+    workspaces: [...session.workspaces, { workspaceId: "wsTeam", slug: "team", role: "owner" }] };
+  store.openContext = async () => ({ session: { ...session, actorClientId: personal.actorClientId }, store });
+  const search = { ...snapshot, storeId: "wsTeam", ownedBot: "ledger" };
+  const origin = { storeId: "home", id: "message-22" };
+  assert.deepEqual(await call(search), unavailable);
+  assert.deepEqual(await call({ ...search, ownedBot: "missing" }, personal), unavailable);
+  assert.equal((await call(search, personal)).value.requests.length, 1);
+  const redirect = { v: 1, op: "command", ownedBot: "ledger", origin,
+    command: { v: 1, commandId: "change", op: "revise", source: origin,
+      instructions: "Move to Friday", target: target(first.value.request) } };
+  const changed = await call(redirect, personal);
+  assert.equal(changed.value.request.revision, first.value.request.revision + 1);
+  assert.deepEqual(changed.value.request.replyTo, first.value.request.replyTo);
+  assert.deepEqual(await call(redirect, personal), changed);
+  team.held.cards = [];
+  assert.deepEqual(await call(redirect, personal), unavailable);
+});

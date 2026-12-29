@@ -183,10 +183,14 @@ export function texFirst({ gate, workspaceId, cardOfMail, clear, sent = () => {}
     const taking = waits ? { botId: null, upTo: 0, messages: [] } : held.waiting(card);
     const all = [...(ended === true ? [] : [message]), ...taking.messages];
     if (all.length === 0) return Promise.resolve(NOT_TAKEN);
+    // clearForHook can remove words for a note only the grant reads. Carry
+    // the opaque locator separately, never in the webhook or the model's words.
+    // threadSources rechecks the grant against the note on every access.
+    const mailOriginId = all[0].mailOriginId;
     const [first, ...others] = all.map((each) => clear(each));
     const said = { ...messageOf({ ...first, ...(others.length > 0 ? { others } : {}) }), urgent: ended !== true && message.hold !== "coalesced" && messageOf(message).urgent };
     const backup = backupCardOf(card);
-    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(first.mailOriginId ? { mailOriginId: first.mailOriginId } : {}), ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}), ...(backup === null ? {} : { backup: true }) });
+    const body = JSON.stringify({ workspaceId: id, bot: message.bot, owner, botName: cardName(card) || message.bot, message: said, ...(mailOriginId ? { mailOriginId } : {}), ...(again === undefined ? {} : { again }), ...(waits ? { wait: true } : {}), ...(said.urgent && message.human === true ? { human: true } : {}), ...(backup === null ? {} : { backup: true }) });
     const answer = Promise.resolve()
       .then(() => gate.fetch("https://tex-bots/message", { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(GATE_TIMEOUT_MS) }))
       .then((response) => response.json())
