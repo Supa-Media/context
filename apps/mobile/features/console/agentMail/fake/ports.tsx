@@ -145,6 +145,7 @@ export function fakePorts(mail: FakeMail, { Tex = null, ...more }: Partial<Omit<
     Tex,
     tex: { working: false, waiting: false },
     prompts: null,
+    reviewAsk: null,
     offline: false,
     now: mail.now,
     ...more,

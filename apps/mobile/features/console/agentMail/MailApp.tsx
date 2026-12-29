@@ -14,6 +14,7 @@ import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
+import { REVIEW_PATH } from "../mailPage/reviewPane";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import { addressed } from "./data/asking";
 import { useClosedAsks } from "./data/closed";
@@ -59,6 +60,7 @@ import { PushedPage } from "../phoneShell/PushedPage";
 import { useHardwareBack } from "../phoneShell/useHardwareBack";
 import type { PageLink } from "./parts/MailWords";
 import { PagePane } from "./parts/PagePane";
+import { ReviewAskPane } from "./parts/ReviewAskPane";
 import { GroupDetails } from "./parts/GroupDetails";
 import { NewGroup } from "./parts/NewGroup";
 import { NO_DRAFT } from "./parts/Composer";
@@ -213,14 +215,14 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     if (!stacked && (twice || open?.thread === next.thread)) return hide();
     showThread(next);
   };
-  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic">, parties: MailParty[]) => {
+  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic" | "source">, parties: MailParty[]) => {
     if (ask.thread !== null && ask.chat !== null) pressThread({ thread: ask.thread, chat: ask.chat, parties });
     else if (ask.note !== null) {
       const again = asked?.ask === ask.ask;
       see(null);
       if (again && !stacked) return;
-      // The editor opens the comment itself, once it holds the page.
-      if (ask.comment != null) wantThreadIn(ask.note, ask.comment);
+      // The editor opens the comment itself, once it holds the page. A review's note is its `rv-` id, never a comment.
+      if (ask.comment != null && ask.source !== "review") wantThreadIn(ask.note, ask.comment);
       setAsked({ ask: ask.ask, page: { path: ask.note, href: "", title: ask.topic || pageName(ask.note) } });
     }
   };
@@ -554,9 +556,25 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useHardwareBack(inShell && (mode !== null || place !== null || follow.finding !== null), () => (mode === "group" ? setMode("new") : mode !== null ? closeMode() : stepBack()));
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
+  const askedReview = asked !== null && REVIEW_PATH.test(asked.page.path);
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={sheetRow ? { ...asked.page, sheetRow } : asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      askedReview ? (
+        <ReviewAskPane
+          path={asked.page.path}
+          topic={asked.page.title}
+          ask={ports.reviewAsk ?? null}
+          wide={split}
+          onDecided={() => void store.readAsks()}
+          onOpenNote={(path, thread) => {
+            if (thread !== null) wantThreadIn(path, thread);
+            setAsked({ ask: `page:${path}`, page: { path, href: "", title: pageName(path) } });
+          }}
+          {...(split ? { onClose: hide } : { onBack: hide })}
+        />
+      ) : (
+        <PagePane page={sheetRow ? { ...asked.page, sheetRow } : asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      )
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}

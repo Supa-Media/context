@@ -11,6 +11,7 @@ import type { StatusTone } from "../../design/components/StatusWords";
 import type { SpeechPort } from "../../voice/phone/speech";
 import type { FilesPort } from "./data/attachments";
 import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } from "./data/types";
+import type { OwedAsk } from "../mailPage/useOwed";
 import type { AddressPort } from "./data/useMailAddress";
 import type { PromptsPort } from "./data/prompts";
 import type { NoteLinks } from "./data/noteLinks";
@@ -111,6 +112,8 @@ export interface MailPorts {
   tex: TexTile;
   /** What an AI may not do until the reader says yes, or null where this page cannot ask. */
   prompts: PromptsPort | null;
+  /** Reads and decides a formal position review (`project_authority`), or null where this page cannot. */
+  reviewAsk?: OwedAsk | null;
   /** Whether the device is offline. */
   offline: boolean;
   now?: () => number;

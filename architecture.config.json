@@ -78,6 +78,7 @@
     }
   ],
   "reviewed": {
+    "apps/mobile/features/console/agentMail/MailApp.tsx": "Agent Mail's one app composition, at 700 lines on main before this change; it grew by 18 lines to send a formal review ask (its path is the review's rv- id, never a note) to ReviewAskPane with the review pane's read and vote instead of PagePane, which refuses the path (SUPA-521). Splitting this file is a separate change.",
     "apps/mcp/src/links.js": "The gateway's one link engine (parsing, resolution, rewriting), at 698 lines on main; it grew by 34 to key an archived conversion copy by the page path it keeps (pageCopyOriginal, and one fallback for an old page name), keeping the exact twin of packages/shared/src/links.ts that linkParity.test.ts checks, for the old page-link fix (SUPA-286).",
     "apps/mcp/src/workspaceStore/serve.js": "The workspace object's one table of calls, at 699 lines before this change; it grew by ten (two imports, one dispatch line, and the wraps that write the move log inside the call that changes the rows) so links follow a moved note (SUPA-378), with the work in workspaceStore/moveLog.js and moveLogCalls.js.",
     "apps/mobile/features/offline/outbox.ts": "The offline queue's one pure reducer; a link's press (SUPA-416) is a field on its entries that its enqueue, rename, delete and keep-mine rules must each read.",

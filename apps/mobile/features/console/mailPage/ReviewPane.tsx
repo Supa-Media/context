@@ -51,6 +51,8 @@ export function ReviewPane({
   onOpenNote,
   onClose,
   onBack,
+  backTo = "Owed",
+  closeLabel = "Close Agent Mail",
 }: {
   item: OwedItem;
   ask: OwedAsk | null;
@@ -62,6 +64,9 @@ export function ReviewPane({
   onOpenNote?: (path: string, thread: string | null) => void;
   onClose?: () => void;
   onBack?: () => void;
+  /** The place Back returns to on a phone, and the close key's label on a wide page. */
+  backTo?: string;
+  closeLabel?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [read, setRead] = useState<Read>({ status: "reading" });
@@ -116,7 +121,7 @@ export function ReviewPane({
   const where = `Review for ${item.position === null ? "your position" : seatWords(item.position.id)}`;
   const close =
     onClose !== undefined ? (
-      <CloseButton onPress={onClose} label="Close Agent Mail" testID="mail-close" />
+      <CloseButton onPress={onClose} label={closeLabel} testID="mail-close" />
     ) : null;
   const head = wide ? (
     <View style={styles.head}>
@@ -133,7 +138,7 @@ export function ReviewPane({
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <BackButton alone to="Owed" onPress={onBack} touch testID="mail-back" />
+        <BackButton alone to={backTo} onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2} role="heading" aria-level={1}>
         {title}
