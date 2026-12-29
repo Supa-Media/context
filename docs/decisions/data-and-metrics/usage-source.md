@@ -145,6 +145,9 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 
 - **One row per UTC day, in `data/usage-counts/active.csv`**: `day`, `read_at`, `active` and `active_non_staff` over
   that day and the 6 before, as the two Active humans metrics count them. No person, channel or flag.
+- **Every day the run holds activity for, reconciled each run**: a missed day or a cut export is filled or corrected by
+  the next full run, and a corrected past row (a test account dropped, a staff mark changed) is rewritten. A row whose
+  counts didn't change keeps its `read_at`, so an unchanged run writes nothing and records no audit entry.
 - **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
 - **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
   change, and no bot gains private reading.
