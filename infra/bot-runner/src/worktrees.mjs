@@ -450,12 +450,15 @@ export function trialMonitor(base, stats, until, visible) {
     }
     return true;
   };
-  const running = child => child.pid > 0 && child.exitCode === null && child.signalCode === null;
-  const spawned = async (space, child) => {
+  const running = ({child, pid}) => {
+    if (child.exitCode !== null || child.signalCode !== null || !(pid > 0)) return false;
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const spawned = async (space, child, pid = child.pid) => {
     try {
       if (!registered.has(space)) proof.launched++;
-      live.set(space, child);
-      child.once("exit", () => { if (live.get(space) === child) live.delete(space); });
+      live.set(space, { child, pid });
+      child.once("exit", () => { if (live.get(space)?.child === child) live.delete(space); });
       const sample = [...live];
       if (!await listed(space, true)) return block();
       registered.add(space);
@@ -463,7 +466,10 @@ export function trialMonitor(base, stats, until, visible) {
       const roots = new Set();
       for (const [other, proc] of sample) {
         if (!running(proc) || !registered.has(other)) continue;
-        if (other !== space && !await listed(other, true)) continue;
+        if (other !== space && !await listed(other, true)) {
+          if (running(proc)) return block();
+          continue;
+        }
         const root = realpathSync(other.root);
         if (roots.has(root)) return block();
         roots.add(root);

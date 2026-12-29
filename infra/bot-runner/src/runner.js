@@ -18,7 +18,7 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
-import { claimTrial, recordTrial, trialSnapshot } from "./checkoutTrial.js";
+import { claimTrial, recordTrial, revokeTrial, trialSnapshot } from "./checkoutTrial.js";
 import { observe, sampleFor } from "./progress.js";
 import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
@@ -513,12 +513,17 @@ export class BotRunner extends DurableObject {
       });
       report(stage, "ok", adapter.authenticate ? "profile_ready" : "configured");
       stage = "execute";
-      if (trialUntil && Date.now() < trialUntil) {
-        const check = await container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
-          {user: BOT_USER, stdout:"ignore", stderr:"ignore"});
-        if (await check.exitCode !== 0) throw Error("Trial monitor unavailable");
-        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true),
-          { HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
+      if (trialUntil) {
+        let ready = false;
+        try {
+          const check = await container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
+            {user: BOT_USER, stdout:"ignore", stderr:"ignore"});
+          ready = await check.exitCode === 0;
+        } catch { /* A mismatched image does not implicate the model provider. */ }
+        if (ready && Date.now() < trialUntil) {
+          const { PROMPT, AGENTS } = orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true);
+          Object.assign(env, { PROMPT, AGENTS, HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
+        } else await revokeTrial(this.storage, container, run);
       }
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
@@ -565,8 +570,7 @@ export class BotRunner extends DurableObject {
         this.#box = boxWork(rawPoll);
         const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
-        if (run.trialUntil) await recordTrial(this.storage, container, run, rawPoll, exit !== null)
-          .catch(() => null);
+        if (run.trialUntil) await recordTrial(this.storage, container, run, rawPoll, exit !== null);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
           if (status === "preparing") report("prepareEnvironment", "started", "preparing");
@@ -578,6 +582,7 @@ export class BotRunner extends DurableObject {
           log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
         }
       } catch {
+        if (run.trialUntil) await revokeTrial(this.storage, container, run);
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {

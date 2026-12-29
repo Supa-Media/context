@@ -86,20 +86,21 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
     const poll="executing\nhelpers "+JSON.stringify({trial});
     await recordTrial(storage,box,run,poll,false,100);
     assert.equal((await trialSnapshot(storage,101)).active,true);
-    assert.deepEqual(calls,["touch"]);
+    assert.deepEqual(calls,["node"]);
     const next={invalid:"\nhelpers {",missing:"",failed:poll.replace("false","true"),drift:poll.replace('"done":2','"done":1')}[trigger]??poll;
     await recordTrial(storage,box,run,next,trigger==="end",({expiry:100000,timeout:70000})[trigger]??200);
     assert.equal((await trialSnapshot(storage,100001)).active,false);
     assert.ok(state.finished||state.blocked,trigger);
     await recordTrial(storage,box,run,poll,false,100002);
-    assert.equal(calls.filter(x=>x==="touch").length,1);
+    assert.equal(calls.filter(x=>x==="touch"||x==="node").length,1);
   }
 });
 
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { helperAgentsOf } from "../src/scripts.js";
 
-test("the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
+for (const revoked of [false, true]) test(revoked ? "queued helpers cannot start after lease revocation" :
+  "the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
   const base=mkdtempSync(join(tmpdir(),"trial-pool-"));
   t.after(()=>rmSync(base,{recursive:true,force:true}));
   const lib=join(base,"lib");
@@ -110,7 +111,13 @@ test("the actual supervisor waits for monitoring and verifies both children befo
   git("init","-q","repo");
   git("-C","repo","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","first","--allow-empty");
   const id=crypto.randomUUID();
-  const settings={HELPER_WORKTREE_BASE:base, HELPER_WORKTREES:"1", CHECKOUT_TRIAL:id, CHECKOUT_UNTIL:String(Date.now()+60000),
+  const light = join(base,"light-run");
+  if (revoked) {
+    writeFileSync(light, '#!/bin/bash\nshift\nunlink "$HELPER_WORKTREE_BASE/trial-$CHECKOUT_TRIAL" 2>/dev/null || true\nexec "$@"\n');
+  } else cpSync(join(lib,"heavy-lock.sh"),light);
+  chmodSync(light,0o755);
+  const settings={LIGHT_RUN:light, HEAVY_LOCK_FILE:join(base,"heavy.lock"), BOX_MEMORY_MIB:"12288",
+    HELPER_WORKTREE_BASE:base, HELPER_WORKTREES:"1", CHECKOUT_TRIAL:id, CHECKOUT_UNTIL:String(Date.now()+60000),
     AGENTS:helperAgentsOf("Bot",true,"c.md",true,true), REPOS:"", POOL_DEADLINE_MS:String(Date.now()+45000)};
   const before={...process.env};
   t.after(()=>{ for(const key of Object.keys(settings)) if(before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; });
@@ -121,6 +128,7 @@ test("the actual supervisor waits for monitoring and verifies both children befo
     const fs=require("node:fs");
     const base=process.env.HELPER_WORKTREE_BASE;
     fs.readFileSync(0,"utf8");
+    console.log(JSON.stringify({type:"system",subtype:"init"}));
     fs.writeFileSync(base+"/child-"+process.pid, process.cwd());
     const timer=setInterval(()=>{
       if(fs.readdirSync(base).filter(x=>x.startsWith("child-")).length!==2)return;
@@ -138,7 +146,57 @@ test("the actual supervisor waits for monitoring and verifies both children befo
   writeFileSync(join(base,"trial-"+id),"");
   await job;
   const result=JSON.parse(readFileSync(join(base,"helper-stats.json")));
+  if (revoked) {
+    assert.equal(result.trial.blocked,true);
+    assert.equal(result.trial.launched,0);
+    assert.equal(result.failed,2);
+    return;
+  }
   assert.deepEqual(result.trial,{launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false});
   assert.equal(result.failed,0);
   assert.doesNotMatch(git("-C","repo","worktree","list").toString(),/wt-[12]/);
+});
+
+test("a new lease is created without following existing links and a known poll failure revokes it",async t=>{
+  const { revokeTrial }=await import("../src/checkoutTrial.js");
+  const dir=mkdtempSync(join(tmpdir(),"probe-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const id=crypto.randomUUID();
+  const run={countId:id};
+  let state={id,until:100000};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v;}};
+  const box={exec:async ([bin,...args])=>{
+    const {spawnSync}=await import("node:child_process");
+    return {exitCode:spawnSync(bin,args.map(s=>s.replace("/tmp/botrun/",dir+"/"))).status};
+  }};
+  const sample={launched:2,registered:2,concurrent:2,removed:0,done:0,blocked:false};
+  const poll=trial=>"executing\nhelpers "+JSON.stringify({trial});
+  await recordTrial(storage,box,run,poll(sample),false,100);
+  assert.ok(existsSync(join(dir,"trial-"+id)));
+  await revokeTrial(storage,box,run);
+  await recordTrial(storage,box,run,poll(sample),false,200);
+  assert.equal(existsSync(join(dir,"trial-"+id)),false);
+  await recordTrial(storage,box,run,poll({...sample,removed:2,done:2}),true,300);
+  assert.equal(state.proof.removed,2);
+  assert.ok(state.blocked&&state.finished);
+});
+
+test("a failed sample write revokes rather than refreshing the previous lease",async()=>{
+  const id=crypto.randomUUID();
+  let state={id,until:100000};
+  let fail=false;
+  const storage={get:async()=>state,put:async(k,v)=>{
+    if(fail){fail=false;throw new Error("write");}
+    state=v;
+  }};
+  const commands=[];
+  const box={exec:async cmd=>{commands.push(cmd[0]);return {exitCode:0}}};
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  const poll="executing\nhelpers "+JSON.stringify({trial});
+  await recordTrial(storage,box,{countId:id},poll,false,10);
+  fail=true;
+  await recordTrial(storage,box,{countId:id},poll,false,30010);
+  await recordTrial(storage,box,{countId:id},poll,false,60010);
+  assert.equal(state.blocked,true);
+  assert.deepEqual(commands,["node","unlink","unlink"]);
 });

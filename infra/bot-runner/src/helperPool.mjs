@@ -6,7 +6,7 @@ import { createHelperWorktrees, isCodeHelper, trialMonitor, worktreesEnabled } f
 import helperWorktrees from "./helperWorktrees.cjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
@@ -134,15 +134,41 @@ function stop(child) {
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined, onSpawn = null) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined, admission = null) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
+  // light-run may queue before invoking bash. Recheck permission *after* the wait, on
+  // a separate socket that closes before exec. The helper still owns stdin and stdout.
+  if (admission) {
+    args[args.length - 1] = 'echo "$BASHPID" >&3 && read -r -t 10 reply <&3 && [ "$reply" = go ] || exit 75; exec 3>&-; ' + args.at(-1);
+  }
   const child = spawn(program, args, {
     detached: true,
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: admission ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
     ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
     env: { ...process.env, ...extraEnv, MODEL: model },
   });
+  if (admission && child.pid) {
+    const socket = child.stdio[3];
+    socket.on("error", admission.block);
+    socket.once("data", data => {
+      const pid = Number(data.toString().trim());
+      try {
+        if (!Number.isSafeInteger(pid) || pid <= 0 || !admission.allowed() ||
+            (process.platform === "linux" && realpathSync("/proc/" + pid + "/cwd") !== realpathSync(cwd))) {
+          admission.block();
+          socket.end("stop\n");
+          return;
+        }
+        // An admission shell can still fail to exec. Require helper output before credit.
+        child.stdout.once("data", () => admission.started(child, pid));
+        socket.end("go\n");
+      } catch {
+        admission.block();
+        socket.destroy();
+      }
+    });
+  }
   child.thread = thread;
   child.group = detail.group;
   if (child.pid) preferForOom(child.pid);
@@ -150,7 +176,6 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
-    onSpawn?.(child);
     if (cwd && extraEnv.HELPER_WORKTREE) {
       const cwdKind = cwd === extraEnv.HELPER_WORKTREE ? "group" : "checkout";
       detail.worktreeCwd = cwdKind;
@@ -494,7 +519,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                   console.log(JSON.stringify({ event: "claude_session_move_failed" }));
                 }
                 const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
-                  trial && space.root ? child => { observation = trial.spawned(space, child); } : null);
+                  trial && space.root ? {
+                    allowed: trial.allowed, block: trial.block,
+                    started: (child, pid) => { observation = trial.spawned(space, child, pid); },
+                  } : null);
                 await observation;
                 if (trial && part.status !== "done") trial.block();
                 return part;
