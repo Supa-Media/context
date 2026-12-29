@@ -1,17 +1,30 @@
 import policy from "./helperWorktrees.cjs";
 import { within } from "./within.js";
 
-// The reservation is durable before launch. A restart, failed start or absent evidence never
-// qualifies a second run. The cutoff is absolute and precedes deployment + 24h.
+// A separately authorized run with a new card marker. A failure or a zero launch
+// counter is never authorization. Keep the original deadline and the prior record.
+const APPROVED = Date.UTC(2026, 11, 29, 19, 12);
+const uuid = value => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
 const UNTIL = Date.UTC(2026, 11, 30, 12);
 export async function claimTrial(storage, who, trial, now = Date.now(), id = crypto.randomUUID()) {
   if (!trial || !who?.workspaceId || !who.bot || !who.owner || trial.workspaceId !== who.workspaceId ||
       trial.bot !== who.bot || trial.owner !== who.owner.replace(/^@/, "").toLowerCase() ||
-      trial.until !== UNTIL || !Number.isSafeInteger(now) || now < UNTIL - 86400000 || now >= UNTIL) return null;
+      trial.approval !== 2 || !uuid(id) || trial.until !== UNTIL || !Number.isSafeInteger(now) || now < APPROVED || now >= UNTIL) return null;
   try {
     return await storage.transaction(async txn => {
-      if (await txn.get("checkoutTrial") !== undefined) return null;
-      await txn.put("checkoutTrial", { id, until: UNTIL, reservedAt: now });
+      const old = await txn.get("checkoutTrial");
+      if (!old || !uuid(old.id) || old.id === id || old.until !== UNTIL || old.approval !== undefined ||
+          old.blocked !== true || ![undefined,false].includes(old.finished) ||
+          !Number.isSafeInteger(old.reservedAt) || old.reservedAt < UNTIL - 86400000 || old.reservedAt >= APPROVED ||
+          await txn.get("checkoutTrialPrevious") !== undefined) return null;
+      // Check the runner handoff, independently of the old helper counters. The
+      // previous model must have exited before this queued batch can take over.
+      const started = await txn.get("lastRunAt"), freed = await txn.get("freedAt");
+      if (await txn.get("state") !== "waiting" || await txn.get("run") !== undefined ||
+          !Number.isSafeInteger(started) || started < old.reservedAt ||
+          !Number.isSafeInteger(freed) || freed <= started || freed > now) return null;
+      await txn.put("checkoutTrialPrevious", old);
+      await txn.put("checkoutTrial", { id, until: UNTIL, reservedAt: now, approval: 2 });
       return UNTIL;
     });
   } catch { return null; }
@@ -153,7 +166,7 @@ export async function trialSnapshot(storage, now = Date.now()) {
   if (!state?.id) return null;
   const proof = publicTrial(state.proof);
   const active = !!proof && !state.closed && !state.finished && !state.blocked && now < state.until && now - state.observedAt <= 65000;
-  return { id:state.id, until:state.until, observedAt:state.observedAt ?? null, active,
+  return { id:state.id, until:state.until, ...(state.approval === 2 ? {approval:2} : {}), observedAt:state.observedAt ?? null, active,
     closed:state.closed === true, finished:state.finished === true, blocked:state.blocked === true, ...(state.blocked ? {reason:reasonOf(state.reason)} : {}), proof };
 }
 

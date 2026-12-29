@@ -4,17 +4,40 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { claimTrial, publicTrial } from "../src/checkoutTrial.js";
 
-test("the reservation survives restart and fails closed on unavailable storage, expiry or identity drift", async () => {
-  const now = Date.UTC(2026,11,29,15);
+test("a new authorization archives the failed run exactly once, regardless of output", async () => {
+  const now = Date.UTC(2026,11,29,21);
   const who = { workspaceId: "workspace", bot: "ledger", owner: "nora" };
-  const trial = { ...who, until: Date.UTC(2026,11,30,12) };
-  const map = new Map();
-  const storage = { transaction: async cb => cb({get: key => map.get(key), put: (k,v) => map.set(k,v)}) };
-  for (const other of [null, {}, {...trial, bot:"other"}, {...trial, workspaceId:"other"}, {...trial, owner:"other"}, {...trial, until:now}, {...trial, until:now+86400001}])
+  const trial = { ...who, until: Date.UTC(2026,11,30,12), approval: 2 };
+  const old = {id:crypto.randomUUID(), reservedAt:now-14400000, until:trial.until, blocked:true,
+    proof:{launched:1,registered:0,removed:0,done:0,concurrent:0,blocked:true}};
+  const initial = {checkoutTrial:old, state:"waiting", lastRunAt:old.reservedAt+3000, freedAt:now-60000};
+  const map = new Map(Object.entries(initial));
+  const storage = {transaction:async cb=>cb({get:k=>map.get(k),put:(k,v)=>map.set(k,v)}),get:k=>map.get(k)};
+  for (const other of [null, {}, {...trial,approval:undefined}, {...trial, bot:"other"}, {...trial, workspaceId:"other"}, {...trial, owner:"other"}, {...trial, until:now}, {...trial, until:now+86400001}])
     assert.equal(await claimTrial(storage,who,other,now), null);
   assert.equal(await claimTrial({}, who, trial, now), null);
-  assert.equal(await claimTrial(storage,who,trial,now), trial.until);
-  assert.equal(await claimTrial({...storage},who,trial,now+1), null);
+  assert.equal(await claimTrial(storage,who,trial,trial.until),null);
+  assert.equal(await claimTrial(storage,who,trial,now,old.id),null);
+  for (const [key,value] of [
+    ["run",{}],["state","running"],["state","paused"],["state","finishing"],["lastRunAt",0],
+    ["freedAt",now+1],["freedAt",old.reservedAt],["checkoutTrialPrevious",{}],["checkoutTrial",undefined],
+    ...[{blocked:false},{id:null},{finished:true},{approval:2},{reservedAt:now-1},{until:1}].map(change=>["checkoutTrial",{...old,...change}])
+  ]) {
+    map.set(key,value);
+    assert.equal(await claimTrial(storage,who,trial,now),null,key);
+    map.set(key,initial[key]);
+  }
+  const id=crypto.randomUUID();
+  assert.equal(await claimTrial(storage,who,trial,now,id),trial.until);
+  assert.deepEqual(map.get("checkoutTrialPrevious"),old);
+  const snap=await trialSnapshot(storage,now);
+  assert.equal(snap.id,id);
+  assert.equal(snap.approval,2);
+  assert.equal(snap.proof,null);
+  assert.equal(await claimTrial({...storage},who,trial,now+1),null);
+  map.set("checkoutTrial",old);
+  assert.equal(await claimTrial(storage,who,trial,now+1),null);
+  assert.deepEqual(map.get("checkoutTrialPrevious"),old);
 });
 
 test("only bounded counters survive the runner boundary", () => {

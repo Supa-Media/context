@@ -589,9 +589,11 @@ test("a one-run checkout trial requires the bound identity and an explicit manag
   const props = { ...CLOUD, system: "runner", only_my_computers: "on", checkout_trial: "a".repeat(32) };
   const card = { props, mine: true, owner: "@nora", path: "bots/nora/ledger/about.md" };
   const expected = await sha256Hex(JSON.stringify(["team", "nora", "ledger", card.path, props.checkout_trial]));
-  const now = Date.UTC(2026, 11, 29, 15);
+  const now = Date.UTC(2026, 11, 29, 21);
   const input = { session, body, card, unified: true, now };
-  assert.ok(await trialFor(input, expected));
+  assert.equal((await trialFor(input, expected)).approval, 2);
+  assert.equal(await trialFor({...input,now:Date.UTC(2026,11,29,19)},expected),null);
+  assert.equal(await trialFor({...input,card:{...card,props:{...props,checkout_trial:"b".repeat(32)}}},expected),null);
   assert.equal(await trialFor(input), null);
   for (const change of [
     { session: { ...session, workspaceId: "elsewhere" } }, { session: { ...session, workspaceSlug: "other" } },
