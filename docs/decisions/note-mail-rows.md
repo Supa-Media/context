@@ -391,3 +391,20 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
 - **Several are reopened together**, up to fifty to a call, and one that would not says why in its own row.
 
 Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.
+
+**Needs you shows Your turn and Escalations.** Each unresolved turn has one
+identity and one clock. The inbox adds the first occupied manager after 24
+hours, then one further distinct manager every 24 hours. The original holder
+keeps the ask and earlier managers keep their view. Use the current chart
+and existing note visibility on each read. A hidden position has a neutral
+label. The page and badge filter before pagination. The server supplies the
+next deadline so a connected idle app refreshes even without a write. The
+explicit team lookup still includes unraised asks.
+
+Resolution records who acted and why on that same obligation. The inbox
+drops it everywhere. Ordinary mail gets a signed close where that ends no
+other open turn. Reviews, approvals, pinned steps and workspace policy
+retain their own restrictions. Creating separate reminders would leave
+orphan copies after resolution. Covered by the daily boundary test in
+mailRowsReads, the reached lead test in closeAsks and the quiet inbox test
+in the mobile mail store.

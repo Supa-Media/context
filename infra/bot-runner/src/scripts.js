@@ -435,6 +435,11 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ] || [ -e ${RUN_DIR}/launched ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
+    `if [ -f /tmp/botrun/trial-write-failed ] && [ ! -L /tmp/botrun/trial-write-failed ]; then
+      IFS= read -r -n 48 cause < /tmp/botrun/trial-write-failed || :
+      case "$cause" in ${helperWorktrees.supervisorCodes.join("|")}) ;; *) cause=stats-write ;; esac
+      printf "\ntrial-write-failed %s\n" "$cause"
+    fi`,
     'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 262144 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
     workLine(),
@@ -460,8 +465,13 @@ export function trialResult(stats, events) {
   }
   proof.blocked = stats.trial.blocked !== false;
   const success = end?.type === "result" && end.subtype === "success" && end.is_error === false &&
-    stats.running === 0 && stats.failed === 0 && Array.isArray(stats.toolFailures) && stats.toolFailures.length === 0 &&
-    Array.isArray(rows) && rows.length === stats.started && !proof.blocked &&
+    (stats.pendingOutside ?? 0) === 0 && stats.running === 0 && stats.failed === 0 && Array.isArray(stats.toolFailures) && Array.isArray(rows) &&
+    stats.toolFailures.every(failure => Number.isSafeInteger(failure?.outsideCheckout) &&
+      Number.isSafeInteger(failure.outsidePart) && failure.outsidePart > 0 &&
+      rows.some(row => row?.group === failure.outsideCheckout && failure.outsidePart <= (row.parts ?? 1) &&
+        (!row.worktreeCwd || (Number.isSafeInteger(row.firstCheckoutPart) &&
+          row.firstCheckoutPart <= (row.parts ?? 1) && failure.outsidePart < row.firstCheckoutPart)))) &&
+    rows.length === stats.started && !proof.blocked &&
     rows.every(row => row?.status === "done" && Number.isSafeInteger(row.trialSuccessfulParts) &&
       row.trialSuccessfulParts > 0 && row.trialSuccessfulParts === (row.parts === undefined ? 1 : row.parts)) &&
     code.length === proof.done && new Set(code.map(row => row.group)).size === code.length &&

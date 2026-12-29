@@ -33,27 +33,9 @@ import type { Audience } from "./audience";
 
 export const SHEET_TITLE = "Voice capture";
 
-/**
- * What happens to what you say, for the dictation half.
- *
- * Deliberately not `DestinationSheet`'s `AUDIO_SENTENCE`: that one is about a
- * recording this product makes — audio captured, transcribed by us, discarded.
- * Dictation captures no audio at all as far as Context is concerned, so
- * borrowing that sentence would describe a pipeline that does not exist here.
- *
- * **The first clause is the one that matters and it was wrong once.** An
- * earlier draft read "Your browser turns what you say into text", which is
- * true and, next to a promise about *our* handling of the audio, invites
- * somebody to read it as "so it never leaves this machine". Chrome's
- * `SpeechRecognition` sends audio to a service of Google's; Safari's may not.
- * Which one it is belongs to the browser and is not ours to claim either way,
- * so the sentence names the uncertainty rather than resolving it in the
- * direction that flatters us.
- */
 export const DICTATION_SENTENCE =
-  "Your browser does the listening — some browsers do it on the device, some send the sound to their own service. " +
-  "Context never receives the audio, never stores it, and never puts it in your bucket. " +
-  "Words appear at the caret as they settle; what is still being heard is grey and is not in the file yet.";
+  "Dictate tries this device first. Audio goes to Cloudflare for transcription only if you allow cloud dictation. " +
+  "Finished words appear at the cursor. Text in grey is still being heard.";
 
 export const DICTATE_TITLE = "Dictate into this note";
 export const MEETING_TITLE = "Record a meeting";
@@ -115,10 +97,10 @@ export function VoiceSheet({
             accessibilityLabel={DICTATE_TITLE}
             testID="voice-sheet-dictate"
             radius={radii.control}
-            style={[styles.row, canDictate && styles.rowOffered]}
+            style={styles.row}
             hoverStyle={canDictate ? styles.rowHovered : undefined}
           >
-            <View style={[styles.glyph, canDictate && styles.glyphOffered]}>
+            <View style={styles.glyph}>
               <Icon name="mic" size={17} color={canDictate ? colors.accent : colors.muted} />
             </View>
             <View style={styles.rowBody}>
@@ -137,7 +119,7 @@ export function VoiceSheet({
               )}
               {audience === null ? null : (
                 <View
-                  style={[styles.audience, audience.tone === "shared" && styles.audienceShared]}
+                  style={styles.audience}
                   testID="voice-sheet-audience"
                 >
                   <Text
@@ -216,7 +198,6 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       padding: 11,
       borderRadius: radii.control,
     },
-    rowOffered: { backgroundColor: colors.accentDim },
     rowHovered: { backgroundColor: colors.chrome },
     rowBody: { flex: 1, gap: 3 },
     glyph: {
@@ -227,26 +208,9 @@ const makeStyles = (colors: Colors, shadows: Shadows) =>
       justifyContent: "center",
       backgroundColor: colors.chipFill,
     },
-    glyphOffered: { backgroundColor: colors.accentDim },
     dim: { color: colors.muted },
     path: { color: colors.text2 },
     audience: { paddingTop: 1 },
-    /*
-      The only hue on this sheet, and it is spent on the one fact somebody
-      cannot see by looking at the note: a shared context looks exactly like
-      your own. `iris` is already "somebody else's context" everywhere in this
-      app (`design/tokens.ts`), so this borrows a meaning rather than inventing
-      one.
-    */
-    audienceShared: {
-      alignSelf: "flex-start",
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: radii.xs,
-      backgroundColor: colors.sharedWash,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.sharedBorder,
-    },
     audienceSharedText: { color: colors.sharedText },
     disclosure: {
       marginTop: 10,

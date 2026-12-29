@@ -61,13 +61,12 @@ export function useTranscriptionConsentSync(signedIn = true): void {
     const { account } = answer;
     setConsentAccount(account);
     if (!answer.allowed) {
-      setTranscriptionConsent(null);
+      setTranscriptionConsent(null, true);
       // The account says no, so a Turn off made here has arrived.
       transcriptionWithdrawalConfirmed();
       void clearWithdrawal(account);
-      // A definite no: whatever audio is still on this device waiting to be
-      // transcribed is never sent, including after a relaunch.
-      forgetSpooledAudio();
+      // A cloud refusal must not erase recordings made exclusively offline.
+      void forgetSpooledAudio("cloud");
       return;
     }
     // A yes counts only once this device has checked it holds no Turn off for

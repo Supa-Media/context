@@ -962,7 +962,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: 22, package-manager-cache: false }
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node .main-template/scripts/preview-runner.mjs build --pr "$PR" --out "$RUNNER_TEMP/preview-runner-build" --template .main-template/infra/bot-runner/wrangler.jsonc --source infra/bot-runner/src/index.js
+      - run: node .main-template/scripts/preview-runner.mjs build --pr "$PR" --out "$RUNNER_TEMP/preview-runner-build" --template "$GITHUB_WORKSPACE/.main-template/infra/bot-runner/wrangler.jsonc" --source "$GITHUB_WORKSPACE/infra/bot-runner/src/index.js"
       - uses: actions/upload-artifact@v4
         with: { name: preview-runner-build, path: "${{ runner.temp }}/preview-runner-build/", retention-days: 3, if-no-files-found: error }
   deploy-runner:
@@ -989,7 +989,7 @@ jobs:
       - run: node scripts/preview-runner.mjs prepare --pr "$PR" --dir "$RUNNER_TEMP/preview-runner-build" --out-dir "$RUNNER_TEMP/preview-runner-config"
       - name: Deploy the preview-only GitHub stand-in
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
-        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy infra/preview-standin/index.mjs --no-bundle --config "$RUNNER_TEMP/preview-runner-config/standin.wrangler.json" --env preview --name "context-standin-pr$PR" --message "Preview stand-in pr$PR $HEAD_SHA"
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy "$GITHUB_WORKSPACE/infra/preview-standin/index.mjs" --no-bundle --config "$RUNNER_TEMP/preview-runner-config/standin.wrangler.json" --env preview --name "context-standin-pr$PR" --message "Preview stand-in pr$PR $HEAD_SHA"
       - name: Deploy the preview runner
         env: { CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}", CLOUDFLARE_ACCOUNT_ID: "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}" }
         run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy "$RUNNER_TEMP/preview-runner-build/worker.js" --no-bundle --config "$RUNNER_TEMP/preview-runner-config/runner.wrangler.json" --env preview --name "context-runner-pr$PR" --message "Preview runner pr$PR $HEAD_SHA"

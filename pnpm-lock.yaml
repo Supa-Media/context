@@ -701,7 +701,11 @@ importers:
 
   packages/encryption-decryptor: {}
 
-  packages/meetings: {}
+  packages/meetings:
+    dependencies:
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../recordings
 
   packages/native-typescript:
     devDependencies:

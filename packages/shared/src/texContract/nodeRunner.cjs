@@ -20,6 +20,8 @@
  *   room      how many more threads it takes now, or null
  *   freeMb    the memory it has left for threads, where room is counted by memory (a computer kept for its person's bots), or null
  *   closed    why it takes none at all, or null; `LASTING` reasons need a person, any other passes by itself
+ *   load / freeDiskMb / health   what a newer computer runner last reported (optional, only when present):
+ *             one-minute load, free root disk MiB, and bounded health readings with timestamps and freshness
  *
  * Null is "not known", never "no": a runner with an unknown is tried after one that is known to fit. A known no is never
  * overruled, whatever the card asked for.
@@ -48,6 +50,43 @@ const CODE = /^[A-Za-z_]{1,40}$/;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
 
+/** Bounded health readings a newer computer runner last reported; unknown or unsafe values become null. */
+const HEALTH_STATES = Object.freeze(["fresh", "stale", "offline", "missing"]);
+const HEALTH_REASONS = Object.freeze(["stale", "offline", "invalid_timestamp", "missing"]);
+const HEALTH_UNITS = Object.freeze({ time: "ms", percent: "%", memory: "MiB", disk: "MiB", processRss: "MiB" });
+const ratio = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? value : null);
+const healthReading = (value) => ({
+  available: value.available === true,
+  totalMiB: count(value.totalMiB),
+  availableMiB: count(value.availableMiB),
+  usedPercent: ratio(value.usedPercent),
+});
+function healthOf(value) {
+  if (!isObject(value) || !HEALTH_STATES.includes(value.state)) return null;
+  const cpu = isObject(value.cpu) ? value.cpu : {};
+  const processes = isObject(value.processes) ? value.processes : {};
+  const items = Array.isArray(processes.items)
+    ? processes.items
+        .slice(0, 10)
+        .filter((item) => isObject(item) && Number.isSafeInteger(item.pid) && item.pid > 0 && typeof item.name === "string")
+        .map((item) => ({ pid: item.pid, name: item.name.slice(0, 32), cpuPercent: ratio(item.cpuPercent), rssMiB: count(item.rssMiB) }))
+    : [];
+  return {
+    state: value.state,
+    stale: value.stale === true,
+    reason: HEALTH_REASONS.includes(value.reason) ? value.reason : null,
+    sampledAtMs: count(value.sampledAtMs),
+    receivedAtMs: count(value.receivedAtMs),
+    sampleIntervalMs: count(value.sampleIntervalMs),
+    units: { ...HEALTH_UNITS },
+    available: value.available === true,
+    cpu: { available: cpu.available === true, percent: ratio(cpu.percent) },
+    memory: healthReading(isObject(value.memory) ? value.memory : {}),
+    rootDisk: healthReading(isObject(value.rootDisk) ? value.rootDisk : {}),
+    processes: { available: processes.available === true, items },
+  };
+}
+
 /** A runner's id, from where it is. */
 const runnerId = (place, computer = null) => (place === "computer" ? `computer:${computer}` : place);
 
@@ -57,7 +96,7 @@ function runnerOf(value) {
   const onComputer = value.place === "computer";
   if (onComputer && !(typeof value.computer === "string" && COMPUTER_ID.test(value.computer))) return null;
   const computer = onComputer ? value.computer : null;
-  return {
+  const runner = {
     id: runnerId(value.place, computer),
     place: value.place,
     computer,
@@ -74,6 +113,11 @@ function runnerOf(value) {
     freeMb: count(value.freeMb),
     closed: value.closed === null || value.closed === undefined ? null : typeof value.closed === "string" && CODE.test(value.closed) ? value.closed : "closed",
   };
+  // Runner readings a newer computer reported: kept only when present, so a worker, box or older answer keeps its shape.
+  if (Object.prototype.hasOwnProperty.call(value, "load")) runner.load = typeof value.load === "number" && Number.isFinite(value.load) && value.load >= 0 ? value.load : null;
+  if (Object.prototype.hasOwnProperty.call(value, "freeDiskMb")) runner.freeDiskMb = count(value.freeDiskMb);
+  if (Object.prototype.hasOwnProperty.call(value, "health")) runner.health = healthOf(value.health);
+  return runner;
 }
 
 /** A list of them; a second one under the same id is left out. */

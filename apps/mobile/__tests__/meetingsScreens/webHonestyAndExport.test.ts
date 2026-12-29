@@ -39,6 +39,8 @@ jest.mock("expo-router", () => {
 import {
   OnPage,
   choose,
+  press,
+  has,
   configure,
   fakeGateway,
   fakeRecorder,
@@ -194,6 +196,18 @@ describe("a meeting can be got off the device", () => {
     Reflect.deleteProperty(globalThis.navigator as unknown as object, "clipboard");
   }
 
+  test("pending removal offers retry without copying a placeholder", async () => {
+    await configure();
+    const id = await meetings.start({ title: "Private" });
+    const remove = jest.spyOn(meetings.config!.store, "remove").mockRejectedValue(Error("blocked"));
+    await meetings.discard(id);
+    remove.mockRestore();
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    press(mounted.container, "meeting-actions");
+    expect(has(document.body, "meeting-copy")).toBe(false);
+    expect(has(document.body, "meeting-discard")).toBe(true);
+  });
+
   test("what lands on the clipboard is the note the gateway would have written", async () => {
     await configure();
     const clipboard = grantClipboard();
@@ -293,3 +307,19 @@ describe("a meeting can be got off the device", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+
+test("typed desktop notes can finish without showing recording controls", async () => {
+  await configure();
+  let id = "";
+  await act(async () => {
+    id = await meetings.start({ title: "Notes", typedOnly: true });
+    meetings.setNotes(id, "List the next steps");
+  });
+  const mounted = mount(createElement(OnPage, { meetingId: id, wide: true }));
+  try {
+    expect(has(mounted.container, "meeting-foot")).toBe(false);
+    choose(mounted.container, "meeting-finish-notes");
+    await act(async () => { await Promise.resolve(); });
+    expect(meetings.getSnapshot().live).toBeNull();
+  } finally { mounted.unmount(); }
+});

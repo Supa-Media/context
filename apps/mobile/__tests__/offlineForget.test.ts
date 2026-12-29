@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
 import type { KeyValueStore } from "../features/offline/memory";
 import { destinationKey, meetingKey } from "../features/meetings/keys";
 
@@ -111,6 +112,35 @@ describe("the meetings namespace", () => {
     left, and two extra keys would change every one of those numbers for a
     reason that has nothing to do with what they assert.
   */
+  test.each(["read", "write"])("sign-out preserves the queue handle after a strict %s failure", async failure => {
+    const key = meetingKey("ws-1", "mtg_00000000000000000000");
+    const value = JSON.stringify({ localQueue: "rec_" + "a".repeat(32) });
+    const fail = async () => { throw Error("storage unavailable"); };
+    mockOpened = store(failure === "read" ? { getOrThrow: fail, get: async () => null } : { set: fail }, { [key]: value });
+    expect((await forgetLocalCopies()).verdict).not.toBe("cleared");
+    expect(await mockOpened.keys()).toContain(key);
+  });
+
+  test("a failed Mac erase keeps only its retry handle until the next clear", async () => {
+    const key = meetingKey("ws-1", "mtg_00000000000000000000");
+    const localQueue = "rec_" + "a".repeat(32);
+    mockOpened = store({}, { [key]: JSON.stringify({ localQueue, notes: "private" }) });
+    const calls: string[] = [];
+    Object.defineProperty(globalThis, "desktop", { configurable: true, value: Object.freeze({
+      ...fakeDesktopBridge().bridge,
+      async recordingQueue(id: string, action: string) {
+        calls.push(id + action);
+        if (calls.length === 1) throw Error("Locked");
+      },
+    }) });
+    try {
+      expect(await forgetLocalCopies()).toEqual({ verdict: "left-behind" });
+      expect(await mockOpened.get(key)).toBe(JSON.stringify({ localQueue }));
+      expect(await forgetLocalCopies()).toEqual({ verdict: "cleared" });
+      expect(calls).toEqual([localQueue + "discard", localQueue + "discard"]);
+    } finally { Reflect.deleteProperty(globalThis, "desktop"); }
+  });
+
   test("a meeting on the device goes with the copies", async () => {
     const key = meetingKey("ws-1", "mtg_00000000000000000000");
     mockOpened = store({}, {

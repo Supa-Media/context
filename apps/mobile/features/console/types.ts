@@ -420,7 +420,7 @@ export interface VisitorActions {
 
 /** What the console needs to run a visitor's demo meeting. */
 export interface VisitorMeetings {
-  /** Where every meeting lands: the tab's `inbox/meetings`. */
+  /** Where every meeting lands: the tab's `meetings`. */
   destination: MeetingDestination;
   /** Open a finished meeting's note in the tree, by its path. */
   openNote: (path: string) => void;

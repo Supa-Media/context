@@ -119,7 +119,8 @@ export function missingMeetingPart(markdown, session, options = {}) {
   if (first === -1) {
     const status = options.status;
     const restated = typeof status === "string" && parsed.frontmatter.status !== status;
-    if (!restated && newTyped === "") return null;
+    const fallback = session.transcription === "cloud" && parsed.frontmatter.transcription === "on-device";
+    if (!restated && !fallback && newTyped === "") return null;
   }
 
   const tail = first === -1 ? [] : ordered.slice(first);

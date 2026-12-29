@@ -39,7 +39,7 @@ export function LiveFoot({ record, wide }: { record: MeetingRecord; wide: boolea
   return (
     <Row wide={wide} testID="meeting-foot">
       <View style={styles.said}>
-        {wide ? <LiveMeters live={hearing} bare tone="accent" testID="meeting-level" /> : <LiveWaveform live={hearing} tone="accent" size={22} testID="meeting-level" />}
+        {snapshot.typedOnly ? <Text style={styles.quiet}>Typed notes</Text> : wide ? <LiveMeters live={hearing} bare tone="accent" testID="meeting-level" /> : <LiveWaveform live={hearing} tone="accent" size={22} testID="meeting-level" />}
         <Text style={styles.clock} testID="meeting-clock">
           {clock(meetingElapsedMs(record, now === 0 ? Date.now() : now))}
         </Text>
@@ -49,7 +49,7 @@ export function LiveFoot({ record, wide }: { record: MeetingRecord; wide: boolea
           </Text>
         ) : null}
       </View>
-      <PauseKey size={wide ? "md" : "lg"} paused={paused} disabled={ending} testID="meeting-pause" />
+      {snapshot.typedOnly ? null : <PauseKey size={wide ? "md" : "lg"} paused={paused} disabled={ending} testID="meeting-pause" />}
       <Button
         kind="primary"
         style={styles.button}

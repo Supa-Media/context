@@ -315,6 +315,9 @@ describe("dictating", () => {
     render(button({ engine: fake.engine }));
     press("voice-button");
     press("voice-sheet-dictate");
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    findByTestId("voice-stop")!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
     press("voice-stop");
     expect(fake.calls).toEqual(["open", "finalize"]);
   });
@@ -326,6 +329,9 @@ describe("dictating", () => {
     press("voice-button");
     press("voice-sheet-dictate");
     fake.say("One sentence that landed.", true);
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    findByTestId("voice-discard")!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
     press("voice-discard");
     expect(fake.calls).toEqual(["open", "abandon"]);
     expect(controls.discarded).toBe(1);

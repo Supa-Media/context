@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
+import { publishPreview } from "../../features/meetings/capture/preview";
 
 /* -------------------------------------------------------------------------- */
 /*                                   mocks                                    */
@@ -71,16 +72,21 @@ beforeEach(() => {
 
 describe("the list says what it knows and no more", () => {
   test("loading is not `no meetings`", async () => {
-    /*
-      The distinction `emptyConsoleStats.test.ts` exists for, one product over:
-      a person with fifty recordings must not be told they have none while the
-      store is being read. The empty state is drawn on `ready`, and only then.
-    */
+    // Keep the empty state hidden until storage is ready.
     await act(async () => {
       meetings.reset();
     });
     const mounted = mount(createElement(MeetingsListScreen));
     expect(has(mounted.container, "meetings-loading")).toBe(true);
+    expect(has(mounted.container, "meetings-none")).toBe(false);
+    mounted.unmount();
+  });
+
+  test("an unreadable recording keeps the list from claiming there are no meetings", async () => {
+    await configure();
+    meetings.set({ ...meetings.getSnapshot(), unreadable: 1 });
+    const mounted = mount(createElement(MeetingsListScreen));
+    expect(mounted.container.textContent).toContain("1 meeting on this device could not be read.");
     expect(has(mounted.container, "meetings-none")).toBe(false);
     mounted.unmount();
   });
@@ -339,7 +345,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     plain.unmount();
   });
 
-  test("the transcript is folded, and says only that there is one", async () => {
+  test("the folded transcript shows how far transcription has reached", async () => {
     // Words arriving beside somebody typing are a second thing moving on a
     // page whose promise is that nothing does. One press shows them.
     const { recorder } = await configure();
@@ -356,9 +362,15 @@ describe("the live screen is a notepad with a recorder attached", () => {
     });
 
     expect(mounted.container.textContent).not.toContain("a sentence somebody said out loud");
-    expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptSo far");
+    expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptThrough 0:02");
     press(mounted.container, "meeting-transcript-toggle");
     expect(field(mounted.container, "meeting-transcript").textContent).toContain("a sentence somebody said out loud");
+    act(() => publishPreview("another-meeting", "private guess"));
+    expect(mounted.container.textContent).not.toContain("private guess");
+    act(() => publishPreview(id, "live guess"));
+    expect(field(mounted.container, "meeting-transcript-preview").textContent).toBe("live guess");
+    act(() => publishPreview(id, ""));
+    expect(mounted.container.textContent).not.toContain("live guess");
     mounted.unmount();
   });
 

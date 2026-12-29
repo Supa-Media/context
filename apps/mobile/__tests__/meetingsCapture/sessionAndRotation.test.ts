@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { segmentSessionId } from "../../features/meetings/protocol";
-import { SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import {
   OTHER_MEETING_ID,
   SESSION_START,
@@ -13,6 +13,7 @@ import {
   mockDevices,
   mockLog,
   mockOpened,
+  interruptedFiles,
   mockDeviceConstructor,
   mockDirectoryClass,
   mockFileClass,
@@ -324,15 +325,7 @@ describe("with no room to keep it, the audio is transient, structurally", () => 
     expect(mockOpened.filter((uri) => !mockDeleted.includes(uri))).toEqual([]);
   });
 
-  /**
-   * Including the one nobody had a chance to send.
-   *
-   * A revoked permission releases the device mid-chunk, and that chunk has a
-   * file on disk that no rotation is ever coming back for. Leaving it there
-   * would put audio outside `capture/`'s control for as long as the cache
-   * survives, which is the one thing this feature must never do.
-   */
-  test("a chunk that was never sent is deleted anyway", async () => {
+  test("an interrupted Android file stays under journal control until recovery", async () => {
     const { recorder } = harness();
     await recorder.start();
     await advance(1_000);
@@ -340,7 +333,8 @@ describe("with no room to keep it, the audio is transient, structurally", () => 
     mockDevices[0].emitStatus({ isFinished: true, hasError: true, error: "denied", url: null });
     await advance(0);
 
-    expect(mockOpened.filter((uri) => !mockDeleted.includes(uri))).toEqual([]);
+    expect([...interruptedFiles]).toEqual([mockOpened[0]]);
+    expect(mockOpened.filter((uri) => !mockDeleted.includes(uri))).toEqual([...interruptedFiles]);
   });
 
   /**

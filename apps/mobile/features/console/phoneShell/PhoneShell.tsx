@@ -44,7 +44,8 @@ export function PhoneShell({ shell, children, ...rest }: { shell: PhoneShellStat
   const { work, files } = rest;
   const onSearch = useRef(files.onSearch);
   onSearch.current = files.onSearch;
-  const api = useMemo(() => ({ ...shell, work, search: () => onSearch.current() }), [shell, work]);
+  const recordMeeting = rest.makes.record;
+  const api = useMemo(() => ({ ...shell, work, recordMeeting, search: () => onSearch.current() }), [shell, work, recordMeeting]);
   if (!shell.on) return <>{children}</>;
   return (
     <PhoneShellProvider value={api}>

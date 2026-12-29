@@ -31,6 +31,18 @@ const { isThanks } = commentAsks;
 export { fourMessagesOn };
 /** The kinds only these rules take; off, `mail.js` refuses them. */
 export const FOUR_KINDS = Object.freeze(messageTypes.filter(kind => kind !== "ask"));
+/** Only closeAsks issues this marker, after checking chart membership and policy. */
+export const ESCALATION = Symbol("resolved by a reached lead");
+
+export function resolutionOf(events, path, id, turn) {
+  const current = mailThreads.threadsOf(events, Date.now(), path).find(each => each.id === id);
+  if (current?.state !== "waiting" || current.waitingOn !== turn.who || Date.parse(current.since) !== turn.since) return { error: "The ask changed. Refresh and try again." };
+  // Ledger-backed asks already checked every open sibling in openIn.
+  // An initial wait alone has only the opening line until a reply arrives.
+  const shared = turn.waitOnly && (current.stillOwed || (current.since === current.at && events.some(event => event.at === current.at && event.also?.length)));
+  return { mailKind: shared ? "ack" : "close", to: EVERYONE };
+}
+
 /** `args[AS_SEAT]`: the position a reply by reference answers for (`mailPosition.js`), which its writer may only act for. */
 export const AS_SEAT = Symbol("as seat");
 /** `args[ASKS_PERSON]`: the `@handle` a bot's group line names (`mailBotGroup.js`), which can't be a line's reader. */

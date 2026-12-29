@@ -139,6 +139,24 @@ test("missing names only what no allowed runner has", () => {
   assert.deepEqual([mixed.missing, why(mixed)], [[], { "computer:a": ["engine"], environment: ["repo"] }]);
 });
 
+test("runner readings a computer reported survive the contract and unsafe values are dropped", () => {
+  const health = { state: "fresh", stale: false, reason: null, sampledAtMs: 1000, receivedAtMs: 2000, sampleIntervalMs: 30000, units: { time: "ms", percent: "%", memory: "MiB", disk: "MiB", processRss: "MiB" }, available: true, cpu: { available: true, percent: 12.5 }, memory: { available: true, totalMiB: 8192, availableMiB: 4200, usedPercent: 48.73 }, rootDisk: { available: true, totalMiB: 51200, availableMiB: 18200, usedPercent: 64.45 }, processes: { available: true, items: [{ pid: 42, name: "node", cpuPercent: 8.25, rssMiB: 512 }] } };
+  const got = runnerOf({ place: "computer", computer: "a", name: "a", engines: ["claude-code"], machine: true, internet: "full", repos: null, pays: "computer", memoryMb: 16384, resumes: true, online: true, room: 2, freeMb: null, closed: null, load: 0.42, freeDiskMb: 18200, health });
+  assert.equal(got.load, 0.42);
+  assert.equal(got.freeDiskMb, 18200);
+  assert.deepEqual(got.health, health);
+  const without = runnerOf({ place: "environment", engines: ["claude-code"], machine: true, internet: "listed", repos: null, pays: "environment", memoryMb: 4096, resumes: true, online: true, room: null, freeMb: null, closed: null });
+  assert.deepEqual(Object.keys(without).sort(), ["closed", "computer", "engines", "freeMb", "id", "internet", "machine", "memoryMb", "name", "online", "pays", "place", "repos", "resumes", "room"]);
+  const bad = runnerOf({ place: "computer", computer: "a", engines: ["claude-code"], machine: true, internet: "full", repos: null, pays: "computer", memoryMb: 1, resumes: true, online: true, room: 0, freeMb: 0, closed: null, load: -1, freeDiskMb: "big", health: { state: "fresh", stale: 0, available: true, cpu: { available: true, percent: 200 }, memory: { available: true, totalMiB: -1, availableMiB: null, usedPercent: 150 }, processes: { available: true, items: [{ pid: 0, name: "x" }, { pid: 2, name: "y".repeat(40), cpuPercent: 5, rssMiB: 1 }] } } });
+  assert.equal(bad.load, null);
+  assert.equal(bad.freeDiskMb, null);
+  assert.deepEqual(bad.health.cpu, { available: true, percent: null });
+  assert.equal(bad.health.memory.totalMiB, null);
+  assert.equal(bad.health.memory.usedPercent, null);
+  assert.deepEqual(bad.health.processes.items, [{ pid: 2, name: "y".repeat(32), cpuPercent: 5, rssMiB: 1 }]);
+  assert.equal(runnerOf({ place: "computer", computer: "a", health: { state: "weird" } }).health, null);
+});
+
 test("a runner that can't be read says nothing it might not have", () => {
   for (const bad of [null, "x", [], {}, { place: "laptop" }, { place: "computer" }, { place: "computer", computer: "../x" }]) assert.equal(runnerOf(bad), null);
   assert.deepEqual(runnerOf({ place: "environment", engines: ["pi", "bash", 3], machine: "yes", internet: "some", repos: ["acme/site", "../x", 4], pays: "them", memoryMb: -1, room: "2", online: 1, closed: {} }), {
