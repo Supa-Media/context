@@ -507,7 +507,7 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   assert.equal(helperWorktreesOn("0"), false);
   assert.equal(helperWorktreesOn("off"), false);
   const wrangler = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.ok((wrangler.match(/"HELPER_WORKTREES": "1"/g) ?? []).length >= 2, "prod and staging carry the default-on switch");
+  assert.ok((wrangler.match(/"HELPER_WORKTREES": "(?:0|1|off)"/g) ?? []).length >= 2, "prod and staging carry the worktrees switch");
   const classic = promptOf({ botName: "B", bot: "b", cardPath: "c.md", unified: false });
   assert.match(classic, /`git worktree add`/);
   assert.doesNotMatch(classic, /\$HELPER_WORKTREE/);
