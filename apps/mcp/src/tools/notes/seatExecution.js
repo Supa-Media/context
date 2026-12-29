@@ -14,12 +14,13 @@ export async function checkIdentity(store, fields, found, version, etag, at) {
   // Other clients and tickets already issued before deployment keep their original contract.
   if ((starting && !store.turnTools?.execution) || (!starting && !match)) return { ticket, hash: await hashOf(ticket, ...words) };
   const run = await store.turnTools?.execution?.().catch(() => null);
-  if (!run?.runId || !run.owner || !run.bot) return retry;
+  if (starting && run?.cloud) return { ticket, hash: await hashOf(ticket, ...words) };
+  if (run?.cloud || !run?.runId || !run.owner || !run.bot) return retry;
   const id = await stamp(run.runId);
   const scoped = starting ? ticket + Date.parse(at).toString(16).padStart(12, "0") + id : ticket;
   const hash = await hashOf(scoped, ...words, found.path, fields.step, run.owner, run.bot);
   if (starting) return { ticket: scoped, hash, computer: true };
-  if (run.turn || id === match[2] || !Number.isFinite(run.startedAt) || run.startedAt < parseInt(match[1], 16))
+  if (run.resumed || run.turn || id === match[2] || !Number.isFinite(run.startedAt) || run.startedAt < parseInt(match[1], 16))
     return { error: "Give the brief to a fresh independent helper of this bot in a new thread. Do not review inline." };
   return { hash: await hashOf(hash, id), unclaimed: hash, reviewer: id, starter: match[2] };
 }

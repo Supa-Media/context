@@ -26,7 +26,7 @@ had to approve, for as long as that bot was busy, paused or out of money.
   asked in `tools/notes/write.js`). `skipped` with the reason is always open: that is how a person's yes, or a step that doesn't
   apply, is recorded. The app's own editor, which is people, is not held to this.
 - **Separate computer runs.** The gateway looks up the live run from the caller's grant. A check started
-  there requires a new helper of the same owner and bot, started after ticket issuance. The first open
+  there requires a new, non-resumed helper of the same owner and bot, started after ticket issuance. The first open
   binds the sheet digest to that helper using the sheet revision. Only that run can finish. If it exits,
   start a replacement check. The verdict records pseudonyms for the starter and reviewer. The starter
   can be a coordinator, so these identifiers alone cannot establish who authored the work.

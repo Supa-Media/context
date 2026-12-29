@@ -629,3 +629,11 @@ test("review identity follows the computer run, and disappears when the run ends
   w.w.machines.end(said.runId, { outcome: "cancelled" });
   assert.equal(await tools.execution(), null);
 });
+
+test("review identity distinguishes a resumed session from a cloud helper", async () => {
+  const w = await setup();
+  const said = await w.ask("assign", w.helper({ resumeSession: "earlier" }));
+  assert.equal((await connectionOf(w, said).tools.execution()).resumed, true);
+  const cloud = connectionOf(w, said, { token: "cat_cloud_helper_000000000" });
+  assert.deepEqual(await cloud.tools.execution(), { cloud: true });
+});

@@ -469,7 +469,7 @@ test("computer checks bind one fresh helper to its own bot, project, step and ve
   const pass = () => w.check({ op: "verdict", ticket, result: "pass", reasons: "No clipping" });
   assert.ok((await open()).isError);
   const helper = { ...runner, turn: false, runId: "reviewer", startedAt: Date.parse("2026-12-28T16:00Z") };
-  for (const patch of [{ runId: "starter" }, { bot: "peer" }, { owner: "second" }, { startedAt: 2 }, { turn: true }]) {
+  for (const patch of [{ runId: "starter" }, { bot: "peer" }, { owner: "second" }, { startedAt: 2 }, { turn: true }, { resumed: true }, { cloud: true }]) {
     execution = { ...helper, ...patch };
     assert.ok((await open()).isError);
   }
@@ -490,4 +490,15 @@ test("computer checks bind one fresh helper to its own bot, project, step and ve
   assert.match(w.lines()[0].text, /Independent computer helper [a-f0-9]{24}/);
   assert.ok(!w.lines()[0].text.includes(ticket));
   assert.equal(w.lines().length, 2);
+});
+
+test("a cloud helper retains its ticket path while an unavailable machine lookup cannot issue a check", async () => {
+  const w = world();
+  w.put(SHEET_PATH, plan);
+  w.access[0].turnTools = { execution: async () => { throw new Error("offline"); } };
+  assert.ok((await w.check({ op: "start", version: VERSION })).isError);
+  w.access[0].turnTools.execution = async () => ({ cloud: true });
+  const ticket = await started(w);
+  assert.equal(ticket.length, 32);
+  assert.equal((await w.check({ op: "open", ticket })).isError, false);
 });
