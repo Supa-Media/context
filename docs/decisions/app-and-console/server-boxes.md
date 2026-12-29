@@ -35,6 +35,11 @@ bots; what differs is `service install --system --server`, which root writes in 
   `~/work`, then its setup script, from the words its owner approved and Context sent. All of it happens inside the box,
   never on the server. The tool starts at once and the rest goes on beside it, so an answer never waits for a setup
   script: `/tmp/prepared` says how it went once it is over. A variable never replaces one the run already has.
+- **The leave-full-runs switch comes from the runner** (`boxes/environment.rs`, `boxes.rs`, `guard.rs`): every boxed run
+  gets `BOT_LEAVE_FULL_RUNS` from the server runner's own service environment, normalized so only `"1"` enables it and
+  anything else or absent is `"0"`. It replaces any note variable of that name and leaves every other variable
+  unchanged. `guard` forwards only that variable from the root service environment to the worker's cleared environment,
+  never to the keeper. It is off by default.
 - **The environment's network rule is a wall here.** `none`, a list or everything, held by the forwarder, which is the only
   way out. One address can answer for many websites, so under a rule the forwarder opens each connection and passes on
   only requests for the website it was made for (`src/forwarder/inside.rs`). It checks the website's certificate itself.

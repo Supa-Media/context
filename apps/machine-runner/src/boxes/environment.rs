@@ -8,7 +8,7 @@
 //! script. The run is told where to look (Context's words, `machineRunGate.js`): `/tmp/prepared` says how it went, once
 //! it is over, and `/tmp/prepare.log` what was printed.
 
-use crate::protocol::RunEnvironment;
+use crate::protocol::{RunEnvironment, Variable};
 use std::io;
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
@@ -16,6 +16,8 @@ use tokio::process::Command;
 const AT: &str = "/tmp";
 /// In the run's folder.
 const FILE: &str = "environment.json";
+/// SUPA-520: the runner's own leave-full-runs switch, set in its service environment.
+pub const BOT_LEAVE_FULL_RUNS: &str = "BOT_LEAVE_FULL_RUNS";
 
 /// `$HOME/work` and `/tmp` last as long as the run and not longer. Codex has a box for each turn, so what an earlier
 /// one finished is not done again, and what it left half done is.
@@ -57,10 +59,37 @@ printf '%s' "${how:-ok
 }" > "$at/prepared.part" && mv "$at/prepared.part" "$at/prepared"
 "#;
 
-/// Writes it for the box's first program to read; its place, to name there.
-pub fn write(run_dir: &Path, environment: &RunEnvironment) -> io::Result<PathBuf> {
+/// The runner's own BOT_LEAVE_FULL_RUNS: only the value `"1"` turns it on; absent or anything else is `"0"`.
+pub fn leave_full_runs_of(value: Option<&str>) -> &'static str {
+    if value == Some("1") {
+        "1"
+    } else {
+        "0"
+    }
+}
+
+/// The environment a box gets: every note variable unchanged except BOT_LEAVE_FULL_RUNS, which always comes from the
+/// runner's own value, so a note cannot turn the switch on or off.
+pub fn with_leave_full_runs(environment: &RunEnvironment, value: Option<&str>) -> RunEnvironment {
+    let mut next = environment.clone();
+    next.variables.retain(|variable| variable.name != BOT_LEAVE_FULL_RUNS);
+    next.variables.push(Variable {
+        name: BOT_LEAVE_FULL_RUNS.into(),
+        value: leave_full_runs_of(value).into(),
+    });
+    next
+}
+
+/// Writes it for the box's first program to read; its place, to name there. `leave_full_runs` is the runner process's
+/// own BOT_LEAVE_FULL_RUNS, applied over any note value.
+pub fn write(
+    run_dir: &Path,
+    environment: &RunEnvironment,
+    leave_full_runs: Option<&str>,
+) -> io::Result<PathBuf> {
     let file = run_dir.join(FILE);
-    let words = serde_json::to_vec(environment)?;
+    let environment = with_leave_full_runs(environment, leave_full_runs);
+    let words = serde_json::to_vec(&environment)?;
     crate::state::write_private(&file, &words).map_err(io::Error::other)?;
     Ok(file)
 }
@@ -175,6 +204,42 @@ mod tests {
             prepared(d.path(), "acme/gone", "exit 3"),
             "not cloned: acme/gone\nsetup failed: 3\n"
         );
+    }
+
+    #[test]
+    fn the_runners_leave_full_runs_switch_overrides_the_note() {
+        let note = |value: Option<&str>| -> RunEnvironment {
+            let mut variables = vec![json!({ "name": "CONTEXT_TEST_COLOUR", "value": "a b" })];
+            if let Some(value) = value {
+                variables.push(json!({ "name": "BOT_LEAVE_FULL_RUNS", "value": value }));
+            }
+            serde_json::from_value(json!({ "network": "none", "variables": variables })).unwrap()
+        };
+        for (runner, want) in [
+            (None, "0"),
+            (Some("0"), "0"),
+            (Some("1"), "1"),
+            (Some("true"), "0"),
+            (Some(" 1"), "0"),
+            (Some(""), "0"),
+        ] {
+            for note_value in [None, Some("0"), Some("1")] {
+                let applied = with_leave_full_runs(&note(note_value), runner);
+                let switches: Vec<&Variable> = applied
+                    .variables
+                    .iter()
+                    .filter(|variable| variable.name == BOT_LEAVE_FULL_RUNS)
+                    .collect();
+                assert_eq!(switches.len(), 1, "exactly one switch");
+                assert_eq!(switches[0].value, want, "runner {runner:?}, note {note_value:?}");
+                let colour = applied
+                    .variables
+                    .iter()
+                    .find(|variable| variable.name == "CONTEXT_TEST_COLOUR")
+                    .expect("the note's other variable is kept");
+                assert_eq!(colour.value, "a b");
+            }
+        }
     }
 
     #[test]

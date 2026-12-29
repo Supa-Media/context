@@ -468,7 +468,13 @@ gateway test and 14 of those reached over 100, so the cap was the usual size.
 
 On a bot's machine that opts in with `BOT_LEAVE_FULL_RUNS=1`, and nowhere else
 (`scripts/bot-machine.mjs`: the runner's `INBOX_BOT` and `/tmp/botrun`, never in
-CI). It is off by default; a machine turns it on by setting that variable:
+CI). It is off by default, and the runner sets it rather than the environment
+note: the Cloudflare bot runner reads its own `BOT_LEAVE_FULL_RUNS` Worker var
+(`"0"` in production, staging and preview in `infra/bot-runner/wrangler.jsonc`)
+and the server runner reads `BOT_LEAVE_FULL_RUNS` from its service environment
+(`boxes/environment.rs`, forwarded from root by `guard.rs`). Both override any
+note variable of that name, so enabling it never edits the shared environment
+note or invalidates the login approval. Only the exact value `1` turns it on:
 
 - `pnpm check` runs the branch's own changed tests and the ten nearest reached
   ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
@@ -484,6 +490,8 @@ CI). It is off by default; a machine turns it on by setting that variable:
 - Without `BOT_LEAVE_FULL_RUNS=1` none of it runs. `HEAVY_LOCK=0` on the runner
   turns it off on a machine that opted in. A revert reaches only branches that
   take main afterwards, so that switch is the fast way back.
+- A preview runner never has it on: `BACKGROUND_VARS` in
+  `scripts/lib/previewRunnerTrust.mjs` requires `"0"`.
 
 No check left GitHub: `Merge check` runs the same command there with the caps of
 100, 150 and 60 and the typecheck always on, so a red test past the ten shows on

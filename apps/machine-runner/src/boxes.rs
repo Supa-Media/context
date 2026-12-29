@@ -274,8 +274,9 @@ impl Boxed {
             make_private_dir(&folder.join("home/.codex")).map_err(io::Error::other)?;
         }
         let run_dir = state.run_dir(&a.run_id);
+        let switch = std::env::var(environment::BOT_LEAVE_FULL_RUNS).ok();
         let environment = match &a.environment {
-            Some(environment) => Some(environment::write(&run_dir, environment)?),
+            Some(note) => Some(environment::write(&run_dir, note, switch.as_deref())?),
             None => None,
         };
         Ok(Some(Boxed {
