@@ -386,8 +386,8 @@ export function parseMeetingNote(markdown) {
       // Strip an inline comment only after a complete generated scalar.
       // Quoted titles and other free text may themselves contain " #".
       const raw = line.slice(colon + 1);
-      const scalar = /^(?:type|meeting-id|duration-ms|duration|transcription|status|ended|updated)$/.test(key)
-        ? /^\s*(["']?)([a-zA-Z0-9_:.+-]+(?: \d{1,2}m)?)\1(?:\s+#.*)?\s*$/.exec(raw)
+      const scalar = /^(?:type|duration-ms|duration|transcription|status|ended|updated)$/.test(key)
+        ? /^\s*(["']?)([a-zA-Z0-9:.+-]+(?: \d{1,2}m)?)\1(?:\s+#.*)?\s*$/.exec(raw)
         : null;
       frontmatter[key] = scalar ? scalar[2] : yamlValue(raw);
     }

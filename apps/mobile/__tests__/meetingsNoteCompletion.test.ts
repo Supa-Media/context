@@ -159,12 +159,21 @@ test("a moved note during conflict is parked instead of automatically recreated"
   expect(store.notes.size).toEqual(0);
 });
 
-test("ownership keys with inline comments still identify the original note", async () => {
+test("type fields with inline comments still identify the original note", async () => {
   const { gateway, store } = writer();
   const early = { ...whole(), recordedMs: 30000, transcript: whole().transcript.slice(0, 1) };
   const path = (await gateway.finalize(null, early)).notePath!;
-  const annotated = store.notes.get(path)!.text.replace(/^(type|meeting-id):.*$/gm, "$& # call");
+  const annotated = store.notes.get(path)!.text.replace(/^type:.*$/gm, "$& # call");
   store.notes.set(path, { text: annotated, version: 2 });
   await gateway.finalize(null, whole());
   expect(store.notes.get(path)!.text).toContain("ship it on Monday");
+});
+
+test("do not broaden ownership to ambiguous meeting IDs during recovery", async () => {
+  const { gateway, store } = writer();
+  const path = (await gateway.finalize(null, whole())).notePath!;
+  const edited = store.notes.get(path)!.text.replace(/^meeting-id:.*$/m, "$& # edited").replace("ship it on Monday", "");
+  store.notes.set(path, { text: edited, version: 2 });
+  expect(await gateway.heal!(null, { ...whole(), state: "complete", notePath: path })).toBe(false);
+  expect(store.notes.get(path)!.text).toBe(edited);
 });
