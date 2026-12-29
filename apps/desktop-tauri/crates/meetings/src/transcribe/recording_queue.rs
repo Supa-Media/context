@@ -15,6 +15,16 @@ impl Courier {
         action: &str,
         chunk: &str,
     ) -> Result<Value, String> {
+        self.process_queue(id, action, chunk, context_recordings::local::decode)
+    }
+
+    pub(super) fn process_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+        decode: impl Fn(&[u8]) -> Option<String>,
+    ) -> Result<Value, String> {
         let unavailable = || "Recording unavailable.".to_owned();
         // A meeting page can only confirm a piece actually delivered to it.
         // It cannot enumerate, read or discard the native meeting queue.
@@ -56,6 +66,7 @@ impl Courier {
         if !is_recording_id(id) {
             return Err(unavailable());
         }
+        let _ending = self.shared.endings.lock().unwrap();
         // Before the first durable slice a live recorder may have no directory yet.
         let open = self
             .shared
@@ -70,7 +81,6 @@ impl Courier {
             return Err("Recording still active.".into());
         }
         let spool = &self.shared.spool;
-        let _ending = self.shared.endings.lock().unwrap();
         if action == "next" && spool.has_tail(id) {
             spool.recover_session(id);
         }
@@ -86,15 +96,16 @@ impl Courier {
         if !about.page || !about.local {
             return Err(unavailable());
         }
-        if let Some(owner) = &about.owner {
-            if !self
+        let authorized = || match &about.owner {
+            Some(owner) => self
                 .shared
                 .gateway
                 .credential()
-                .is_some_and(|current| owner.is(&current.owner))
-            {
-                return Err(unavailable());
-            }
+                .is_some_and(|now| owner.is(&now.owner)),
+            None => self.shared.gateway.owner().is_none(),
+        };
+        if !authorized() {
+            return Err(unavailable());
         }
         match action {
             "confirm" => {
@@ -123,14 +134,24 @@ impl Courier {
                 return Ok(Value::Null);
             }
             "next" => {
-                if let Some(piece) = pieces.first() {
-                    let data = spool.read(piece).map_err(|_| unavailable())?;
-                    let text = context_recordings::local::decode(&data).ok_or_else(unavailable)?;
+                for piece in &pieces {
+                    let Ok(data) = spool.read(piece) else {
+                        continue;
+                    };
+                    let Some(text) = decode(&data) else {
+                        continue;
+                    };
+                    if !authorized() {
+                        return Err(unavailable());
+                    }
                     return Ok(json!({
                         "id": segment_id(&id_of(piece), 0), "text": text,
                         "channel": piece.channel.as_str(), "startMs": piece.at_ms,
                         "endMs": piece.at_ms + piece.duration_ms, "speaker": null, "confidence": null
                     }));
+                }
+                if !pieces.is_empty() {
+                    return Err(unavailable());
                 }
                 if about.lost || self.shared.meeting(id, |m| m.lost) {
                     return Err(lost());

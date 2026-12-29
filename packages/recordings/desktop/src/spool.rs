@@ -371,7 +371,20 @@ impl<M: Metadata> Spool<M> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        let about = serde_json::from_slice(&fs::read(folder.join(ABOUT))?)?;
+        let about = match fs::read(folder.join(ABOUT)) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                // A crash before the first metadata rename leaves no audio.
+                for entry in entries {
+                    let entry = entry?;
+                    if entry.file_name() != "about.part" || !entry.file_type()?.is_file() {
+                        return Err(error);
+                    }
+                }
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
         let mut pieces = Vec::new();
         for entry in entries {
             let name = entry?
@@ -502,6 +515,19 @@ mod tests {
             at_ms: index * 20_000,
             duration_ms: 20_000,
         }
+    }
+
+    #[test]
+    fn interrupted_first_description_is_empty_only_without_audio() {
+        let root = tempfile::tempdir().unwrap();
+        let kept = spool(root.path(), 1);
+        let folder = kept.folder(MEETING).unwrap();
+        fs::create_dir_all(&folder).unwrap();
+        assert!(kept.checked_queue(MEETING, false).unwrap().is_none());
+        fs::write(folder.join("about.part"), b"{").unwrap();
+        assert!(kept.checked_queue(MEETING, false).unwrap().is_none());
+        fs::write(folder.join("mic.tail"), b"x").unwrap();
+        assert!(kept.checked_queue(MEETING, false).is_err());
     }
 
     #[test]

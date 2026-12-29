@@ -490,36 +490,7 @@ impl Shared {
                 );
                 return Sent::Failed;
             };
-            let rows = if text.trim().is_empty() {
-                json!([])
-            } else {
-                json!([{"text":text, "startMs":piece.at_ms, "endMs":piece.at_ms + piece.duration_ms}])
-            };
-            let silent = text.trim().is_empty();
-            let live = self.meeting(session, |meeting| meeting.open);
-            let wait = kept
-                && !silent
-                && live
-                && self.meeting(session, |m| {
-                    if m.receipts {
-                        m.unconfirmed.insert(id_of(piece), Instant::now());
-                    }
-                    m.receipts
-                });
-            let standalone = context_desktop_bridge::types::is_recording_id(session);
-            let queue_words = !standalone && !wait;
-            if self.deliver(
-                piece,
-                &json!({"segments": rows}),
-                &about,
-                queue_words || (late && !live),
-            ) {
-                if !wait && (silent || !context_desktop_bridge::types::is_recording_id(session)) {
-                    self.spool.done(piece);
-                }
-                return Sent::Done;
-            }
-            return Sent::Failed;
+            return self.send_local(piece, &about, text, kept, late);
         }
         // A page may record before its session row identifies the workspace.
         // Even the first live upload must wait for that address.
@@ -684,3 +655,6 @@ impl Shared {
         already.is_none().then_some(notices::TRANSCRIPTION_REFUSED)
     }
 }
+
+#[cfg(test)]
+mod recovery_tests;

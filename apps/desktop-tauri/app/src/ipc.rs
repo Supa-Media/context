@@ -53,7 +53,8 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     // Require a native decision for each new capture, even with OS permission.
     let dictation = (channel == context_desktop_bridge::channels::DICTATE)
         .then(|| payload["id"].as_str().unwrap_or_default().to_owned());
-    let owner = dictation.as_ref().and_then(|_| shell.connection.owner());
+    let owner = shell.connection.owner();
+    let same_owner = || crate::page::same_registration(&owner, &shell.connection.owner());
     let dictating = dictation.is_some() && payload["action"] == "open";
     if let Some(id) = &dictation {
         if !dictating && !shell.page.owns_dictation(&generation, id, &owner) {
@@ -77,7 +78,7 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         };
         if !crate::dialogs::ask(&shell, words, "Start", "Cancel").await
             || !Arc::ptr_eq(&generation, &shell.page.generation())
-            || (dictating && owner != shell.connection.owner())
+            || !same_owner()
         {
             return Err(REFUSED);
         }
@@ -87,11 +88,19 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         .handle(&channel, payload)
         .await
         .map_err(|_| REFUSED)?;
+    if channel == context_desktop_bridge::channels::STOP_CAPTURE
+        && result["value"]["sessionId"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("rec_") && !shell.page.owns_capture(&generation, id))
+    {
+        return Err(REFUSED);
+    }
+    if (dictation.is_some() || channel == context_desktop_bridge::channels::RECORDING_QUEUE)
+        && (!same_owner() || !Arc::ptr_eq(&generation, &shell.page.generation()))
+    {
+        return Err(REFUSED);
+    }
     if let Some(id) = dictation {
-        if owner != shell.connection.owner() || !Arc::ptr_eq(&generation, &shell.page.generation())
-        {
-            return Err(REFUSED);
-        }
         // A rejected second open must never let a new page renew the old lease.
         if dictating
             && result["value"]

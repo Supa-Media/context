@@ -122,6 +122,12 @@ impl Page {
         }
     }
 
+    pub fn owns_capture(&self, generation: &std::sync::Arc<()>, id: &str) -> bool {
+        let held = self.held.lock().unwrap();
+        std::sync::Arc::ptr_eq(&held.generation, generation)
+            && held.capture.as_deref().and_then(|s| s.strip_suffix('-')) == Some(id)
+    }
+
     pub fn bind_dictation(
         &self,
         generation: &std::sync::Arc<()>,
@@ -145,7 +151,7 @@ impl Page {
             && held
                 .dictation
                 .as_ref()
-                .is_some_and(|(bound, original)| bound == id && original == owner)
+                .is_some_and(|(bound, original)| bound == id && same_registration(original, owner))
     }
 
     pub fn invalidate_capture(&self) {
@@ -199,6 +205,14 @@ impl Page {
     }
 }
 
+pub fn same_registration(
+    original: &Option<context_connection::Owner>,
+    now: &Option<context_connection::Owner>,
+) -> bool {
+    original == now
+        || matches!((original, now), (Some(first), Some(current)) if first.learned(current).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +262,16 @@ mod tests {
         page.bind_dictation(&first, "rec_d", &owner);
         assert!(!page.owns_dictation(&first, "rec_d", &None));
         assert!(page.owns_dictation(&first, "rec_d", &owner));
+        let enriched = Some(context_connection::Owner::new(
+            "gateway",
+            "registration",
+            Some("a"),
+        ));
+        assert!(page.owns_dictation(&first, "rec_d", &enriched));
+        page.bind_dictation(&first, "rec_d", &enriched);
+        let other = Some(context_connection::Owner::new("gateway", "new", Some("a")));
+        assert!(!page.owns_dictation(&first, "rec_d", &other));
+        assert!(page.owns_capture(&first, "rec_a"));
         assert!(page.segment_listener("rec_a-mic-0-s000").is_some());
         assert!(page.segment_listener("rec_b-mic-0-s000").is_none());
         page.listen(heard().0);
@@ -255,6 +279,7 @@ mod tests {
         assert!(page.segment_listener("rec_a-mic-0-s000").is_none());
         page.bind_dictation(&first, "rec_d", &None);
         assert!(!page.owns_dictation(&page.generation(), "rec_d", &None));
+        assert!(!page.owns_capture(&page.generation(), "rec_a"));
         page.bind_capture(&page.generation(), "rec_b");
         page.invalidate_capture();
         assert!(page.segment_listener("rec_b-mic-0-s000").is_none());

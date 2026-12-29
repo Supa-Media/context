@@ -54,3 +54,9 @@ pub enum Event {
 /// Called from this crate's threads, never while it holds a lock. Return soon:
 /// the recorder may be waiting.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
+
+#[cfg(test)]
+extern crate self as context_meetings;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;

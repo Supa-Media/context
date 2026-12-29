@@ -1,6 +1,50 @@
 use super::*;
 
 impl Shared {
+    pub(super) fn send_local(
+        &self,
+        piece: &Piece,
+        about: &About,
+        text: String,
+        kept: bool,
+        late: bool,
+    ) -> Sent {
+        let session = piece.session.as_str();
+        let rows = if text.trim().is_empty() {
+            json!([])
+        } else {
+            json!([{"text":text, "startMs":piece.at_ms, "endMs":piece.at_ms + piece.duration_ms}])
+        };
+        let silent = text.trim().is_empty();
+        let live = self.meeting(session, |meeting| meeting.open);
+        let wait = kept
+            && !silent
+            && live
+            && self.meeting(session, |m| {
+                if m.receipts {
+                    m.unconfirmed.insert(id_of(piece), Instant::now());
+                }
+                m.receipts
+            });
+        let standalone = context_desktop_bridge::types::is_recording_id(session);
+        let queue_words = !standalone && !wait;
+        if self.deliver(
+            piece,
+            &json!({"segments": rows}),
+            about,
+            queue_words || (late && !live),
+        ) {
+            if !wait && (silent || !context_desktop_bridge::types::is_recording_id(session)) {
+                self.spool.done(piece);
+            }
+            return Sent::Done;
+        }
+        if !kept {
+            (self.sink)(session, Heard::Notice(notices::CHUNK_FAILED));
+        }
+        Sent::Failed
+    }
+
     /// Hand the words over. False when they could not be written down.
     pub(super) fn deliver(&self, piece: &Piece, answer: &Value, about: &About, late: bool) -> bool {
         let id = id_of(piece);
