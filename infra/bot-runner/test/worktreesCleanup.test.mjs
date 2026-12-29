@@ -25,7 +25,7 @@ test("cleanup preserves a locked registration and checkout until unlocked", asyn
   const { space, git } = await checkout(t);
   git("worktree", "lock", space.cwd);
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "locked" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "locked" });
   assert.ok(existsSync(space.cwd));
   git("worktree", "unlock", space.cwd);
   assert.equal(await space.cleanup(), true);
@@ -37,7 +37,7 @@ test("cleanup reports branch-changed when the helper switched branches", async (
   const { space, git } = await checkout(t);
   git("-C", space.cwd, "checkout", "-q", "-b", "bug-basher/other");
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "branch-changed" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "branch-changed" });
   assert.ok(existsSync(space.cwd));
 });
 
@@ -45,7 +45,7 @@ test("cleanup reports detached when the helper detached HEAD", async (t) => {
   const { space, git } = await checkout(t);
   git("-C", space.cwd, "checkout", "-q", "--detach");
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "detached" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "detached" });
 });
 
 test("cleanup reports head-lock when another writer holds HEAD.lock, and retries after release", async (t) => {
@@ -54,7 +54,7 @@ test("cleanup reports head-lock when another writer holds HEAD.lock, and retries
   const lock = join(admin, "HEAD.lock");
   writeFileSync(lock, "other writer", { flag: "wx" });
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "head-lock" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "head-lock" });
   rmSync(lock);
   assert.equal(await space.cleanup(), true);
   assert.doesNotMatch(git("worktree", "list"), /wt-1/);
@@ -65,7 +65,7 @@ test("cleanup reports chmod when the permission walk refuses the checkout", asyn
   const { space, git } = await checkout(t, runGit, { makeCleanupWritable: async () => !fail });
   fail = true;
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "chmod" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "chmod" });
   assert.ok(existsSync(space.cwd));
   fail = false;
   assert.equal(await space.cleanup(), true);
@@ -80,7 +80,7 @@ test("cleanup reports remove-failed when git worktree remove fails, and retries"
   });
   fail = true;
   assert.equal(await space.cleanup(), false);
-  assert.deepEqual(space.cleanup.failure, { repo: "repo", check: "remove-failed" });
+  assert.deepEqual(space.cleanup.failure, { repoIndex: 0, check: "remove-failed" });
   assert.ok(existsSync(space.cwd));
   fail = false;
   assert.equal(await space.cleanup(), true);
@@ -93,21 +93,21 @@ test("cleanup names a failed worktree list, missing registration, wrong ref form
     return runGit(args, opts);
   });
   assert.equal(await listed.space.cleanup(), false);
-  assert.deepEqual(listed.space.cleanup.failure, { repo: "repo", check: "worktree-list" });
+  assert.deepEqual(listed.space.cleanup.failure, { repoIndex: 0, check: "worktree-list" });
 
   const unregistered = await checkout(t, async (args, opts) => {
     if (args[0] === "worktree" && args[1] === "list") return { ok: true, stdout: "", stderr: "" };
     return runGit(args, opts);
   });
   assert.equal(await unregistered.space.cleanup(), false);
-  assert.deepEqual(unregistered.space.cleanup.failure, { repo: "repo", check: "unregistered" });
+  assert.deepEqual(unregistered.space.cleanup.failure, { repoIndex: 0, check: "unregistered" });
 
   const format = await checkout(t, async (args, opts) => {
     if (args[0] === "rev-parse" && args[1] === "--show-ref-format") return { ok: true, stdout: "reftable\n", stderr: "" };
     return runGit(args, opts);
   });
   assert.equal(await format.space.cleanup(), false);
-  assert.deepEqual(format.space.cleanup.failure, { repo: "repo", check: "ref-format" });
+  assert.deepEqual(format.space.cleanup.failure, { repoIndex: 0, check: "ref-format" });
 
   let mismatch = false;
   const admin = await checkout(t, async (args, opts) => {
@@ -116,7 +116,7 @@ test("cleanup names a failed worktree list, missing registration, wrong ref form
   });
   mismatch = true;
   assert.equal(await admin.space.cleanup(), false);
-  assert.deepEqual(admin.space.cleanup.failure, { repo: "repo", check: "admin-mismatch" });
+  assert.deepEqual(admin.space.cleanup.failure, { repoIndex: 0, check: "admin-mismatch" });
 });
 
 test("cleanup reports identity when the checkout or its admin directory is gone", async (t) => {
@@ -124,12 +124,12 @@ test("cleanup reports identity when the checkout or its admin directory is gone"
   const admin = missingAdmin.git("-C", missingAdmin.space.cwd, "rev-parse", "--absolute-git-dir");
   rmSync(admin, { recursive: true, force: true });
   assert.equal(await missingAdmin.space.cleanup(), false);
-  assert.deepEqual(missingAdmin.space.cleanup.failure, { repo: "repo", check: "identity" });
+  assert.deepEqual(missingAdmin.space.cleanup.failure, { repoIndex: 0, check: "identity" });
 
   const moved = await checkout(t);
   renameSync(moved.space.cwd, moved.space.cwd + "-moved");
   assert.equal(await moved.space.cleanup(), false);
-  assert.deepEqual(moved.space.cleanup.failure, { repo: "repo", check: "identity" });
+  assert.deepEqual(moved.space.cleanup.failure, { repoIndex: 0, check: "identity" });
 });
 
 test("cleanup reports root-not-empty for a stray file or extra worktree in the group root", async (t) => {

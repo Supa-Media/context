@@ -427,6 +427,11 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           const worktreeRule = (each) => each.root
             ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Stay on your helper branch in each repository: do not change HEAD (no checkout, switch or detach), do not add extra worktrees or clones, and do not write scratch files in the worktree root; use /tmp for scratch files and for any alternate-head QA checkout, and remove that checkout when done.\n"
             : "";
+          const setupFailure = (made) => {
+            if (made.cleanupFailure) detail.worktreeCleanup = "failed";
+            return { status: "failed", reason: "worktree", detail: made.error,
+              ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };
+          };
           const helperFor = () => (space.root ? helper : helperOwn);
           // A helper that never spawns still counts as started once, so helperCounts keeps its failure.
           const beforeSpawn = () => {
@@ -445,7 +450,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               if (space.error) {
                 stats.started += 1;
                 save();
-                return { status: "failed", reason: "worktree", detail: space.error };
+                return setupFailure(space);
               }
               const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
@@ -482,7 +487,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                     while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !interrupted()) await sleep(500);
                     if (interrupted()) return unfinished();
                     const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
-                    if (made.error) return { ...unfinished(), status: "failed", reason: "worktree", detail: made.error };
+                    if (made.error) return { ...unfinished(), ...setupFailure(made) };
                     space = made;
                   }
                   moreRule = worktreeRule(space);

@@ -128,8 +128,9 @@ function helperFailures(value, started) {
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     if (item.reason === "worktree" && typeof item.detail === "string" && /^worktree-[a-z-]{1,30}$/.test(item.detail)) failure.detail = item.detail;
     if (item.reason === "worktree" && item.detail === "worktree-cleanup" && item.cleanup && typeof item.cleanup === "object") {
-      const repo = typeof item.cleanup.repo === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(item.cleanup.repo) ? item.cleanup.repo : null;
-      if (cleanupChecks.has(item.cleanup.check)) failure.cleanup = { ...(repo ? {repo} : {}), check: item.cleanup.check };
+      const { repoIndex, check } = item.cleanup;
+      if (cleanupChecks.has(check)) failure.cleanup = { check,
+        ...(Number.isSafeInteger(repoIndex) && repoIndex >= 0 ? { repoIndex } : {}) };
     }
     out.push(failure);
   }
@@ -140,7 +141,7 @@ function helperFailures(value, started) {
 function helperFailureLine(failure) {
   const parts = [failureWords[failure.reason] ?? "failed"];
   if (failure.detail) {
-    const sub = failure.cleanup?.check ? `: ${failure.cleanup.check}${failure.cleanup.repo ? " in " + failure.cleanup.repo : ""}` : "";
+    const sub = failure.cleanup?.check ? `: ${failure.cleanup.check}` : "";
     parts[0] += ` (${failure.detail}${sub})`;
   }
   if (failure.exit !== undefined) parts.push("exit " + failure.exit);

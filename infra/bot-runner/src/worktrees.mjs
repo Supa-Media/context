@@ -11,7 +11,7 @@
  * `<root>/<repo>`; a single-repo helper starts inside it, a multi-repo helper at the `wt-<group>` root. The checkout's
  * size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048), and a setup failure or over-cap checkout fails
  * the helper cleanly with reason `worktree`. Stale roots block reuse. Cleanup failures report `worktree-cleanup`,
- * with a fixed sub-reason on `cleanup.failure` (`{ repo?, check }`) naming the check that refused, never a path,
+ * with a fixed sub-reason on `cleanup.failure` (`{ repoIndex?, check }`) naming the check that refused, never a path,
  * file name or command output.
  * Roots and files are group-writable for Antigravity (`agy`, group `bot`);
  * only git's object/ref/log directories and the helper's own admin dir are shared writable, never hooks or config.
@@ -304,7 +304,7 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const refuse = (repo, check) => {
     refusals.push({ check, ...(repo === undefined ? {} : { repoIndex: repos.indexOf(repo) }) });
     if (failure) return;
-    failure = repo === undefined ? { check } : { repo, check };
+    failure = refusals[0];
     cleanup.failure = failure;
   };
   const release = async () => {
@@ -378,7 +378,10 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     return cleaning;
   };
   cleanup.failure = null;
-  const fail = async (detail) => ((await cleanup()) ? failed(detail) : failed("worktree-cleanup"));
+  const fail = async (detail) => {
+    if (await cleanup()) return failed(detail);
+    return { ...failed("worktree-cleanup"), cleanupFailure: cleanup.failure };
+  };
   try {
     fs.chmodSync?.(root, 0o2775);
     if (!(await makeWritable(root))) return await fail("worktree-setup");

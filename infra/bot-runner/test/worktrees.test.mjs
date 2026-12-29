@@ -464,18 +464,18 @@ test("worktree is a known helper failure reason in notes and run diagnostics", (
   assert.equal(cleanup.failures[0].detail, "worktree-cleanup");
   assert.equal(cleanup.failures[0].cleanup, undefined);
   assert.match(botRunErrors.helperFailureLine(cleanup.failures[0]), /worktree-cleanup/);
-  // The cleanup sub-reason is allow-listed with a fixed check and a bounded repo name, and kept for telemetry.
-  const sub = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "context", check: "branch-changed" } }] });
-  assert.deepEqual(sub.failures[0].cleanup, { repo: "context", check: "branch-changed" });
-  assert.match(botRunErrors.helperFailureLine(sub.failures[0]), /worktree-cleanup: branch-changed in context/);
+  // The cleanup sub-reason is allow-listed with a fixed check and a numeric checkout index, and kept for telemetry.
+  const sub = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repoIndex: 0, check: "branch-changed" } }] });
+  assert.deepEqual(sub.failures[0].cleanup, { repoIndex: 0, check: "branch-changed" });
+  assert.match(botRunErrors.helperFailureLine(sub.failures[0]), /worktree-cleanup: branch-changed/);
   const root = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { check: "root-not-empty" } }] });
   assert.deepEqual(root.failures[0].cleanup, { check: "root-not-empty" });
   assert.match(botRunErrors.helperFailureLine(root.failures[0]), /worktree-cleanup: root-not-empty/);
-  const badRepo = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "../etc", check: "locked" } }] });
+  const badRepo = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repoIndex: -1, check: "locked" } }] });
   assert.deepEqual(badRepo.failures[0].cleanup, { check: "locked" });
-  const badCheck = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "context", check: "not-a-check" } }] });
+  const badCheck = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repoIndex: 0, check: "not-a-check" } }] });
   assert.equal(badCheck.failures[0].cleanup, undefined);
-  const wrongReason = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "exit", group: 1, cleanup: { repo: "context", check: "locked" } }] });
+  const wrongReason = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "exit", group: 1, cleanup: { repoIndex: 0, check: "locked" } }] });
   assert.equal(wrongReason.failures[0].cleanup, undefined);
   assert.deepEqual([...CLEANUP_CHECKS].sort(), [...botRunErrors.CLEANUP_CHECKS].sort(), "both allow-lists stay in step");
 });
@@ -545,7 +545,7 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /could not set up or clean up its worktree \(worktree-cleanup: root-not-empty\)/);
 });
 
-test("a cleanup refusal through the pool carries the repo and check sub-reason", async (t) => {
+test("a cleanup refusal through the pool carries the checkout index and check sub-reason", async (t) => {
   const { work } = sandbox(t);
   repoAt(work, "context");
   const runDir = join(work, "run");
@@ -572,13 +572,13 @@ test("a cleanup refusal through the pool carries the repo and check sub-reason",
   assert.equal(result.status, "failed");
   assert.equal(result.reason, "worktree");
   assert.equal(result.detail, "worktree-cleanup");
-  assert.deepEqual(result.cleanup, { repo: "context", check: "branch-changed" });
+  assert.deepEqual(result.cleanup, { repoIndex: 0, check: "branch-changed" });
   const stats = JSON.parse(readFileSync(join(runDir, "helper-stats.json"), "utf8"));
-  assert.deepEqual(stats.failures[0].cleanup, { repo: "context", check: "branch-changed" });
+  assert.deepEqual(stats.failures[0].cleanup, { repoIndex: 0, check: "branch-changed" });
   assert.equal(botRunErrors.helperCounts({ ...stats, limit: 1 }).details[0].worktreeCleanup, "failed");
   const counts = botRunErrors.helperCounts({ limit: 1, started: stats.started, running: 0, peak: stats.peak ?? 0, failed: stats.failed, failures: stats.failures });
-  assert.deepEqual(counts.failures[0].cleanup, { repo: "context", check: "branch-changed" });
-  assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /worktree-cleanup: branch-changed in context/);
+  assert.deepEqual(counts.failures[0].cleanup, { repoIndex: 0, check: "branch-changed" });
+  assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /worktree-cleanup: branch-changed/);
 });
 
 test("with the rollback switch off, a code helper runs in the shared checkout with no worktree", async (t) => {
