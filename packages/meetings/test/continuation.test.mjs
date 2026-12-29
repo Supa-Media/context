@@ -101,6 +101,13 @@ export function runContinuationChecks(check) {
   const original = renderMeetingNote(firstPart(), { now: NOW });
   const legacy = renderMeetingNote(firstPart({ transcription: "on-device" }), { now: NOW })
     .replace(/^duration-ms:.*\n/m, "");
+  const custom = original.replace("transcription: cloud", "transcription: cloud # private annotation")
+    .replace(/^duration-ms:.*$/m, "duration-ms: custom");
+  const kept = continueMeetingNote(custom, part());
+  check("hand-edited fields stay intact", kept.includes("transcription: cloud # private annotation") &&
+    kept.includes("duration-ms: custom"));
+  const annotated = legacy.replace("transcription: on-device", "transcription: on-device # local first");
+  check("engine change keeps its comment", continueMeetingNote(annotated, part()).includes("transcription: cloud # local first"));
   const resumed = continueMeetingNote(legacy, part(secondPart({ recordedMs: 93_000 })), { now: NOW });
   check("a cloud continuation updates a local label", parseMeetingNote(resumed).frontmatter.transcription === "cloud");
   check("a legacy clock gains seconds on resume", meetingNoteFacts(resumed).recordedMs === 1_893_000);

@@ -531,7 +531,12 @@ export function continuesMeetingNote(markdown, part) {
 function setFrontmatter(lines, frontmatterEnd, key, value) {
   for (let i = 1; i < frontmatterEnd; i += 1) {
     if (lines[i].startsWith(`${key}:`)) {
-      lines[i] = `${key}: ${yamlScalar(value)}`;
+      const line = lines[i];
+      const scalar = line.slice(key.length + 1).trimStart();
+      if (key === "transcription" && !/^(?:on-device|"on-device"|'on-device')(\s+#.*)?\s*$/.test(scalar)) return;
+      if (key === "duration-ms" && !/^(?:\d{1,12}|"\d{1,12}"|'\d{1,12}')(\s+#.*)?\s*$/.test(scalar)) return;
+      const comment = scalar.match(/\s+#.*$/)?.[0] ?? "";
+      lines[i] = key + ": " + yamlScalar(value) + comment;
       return;
     }
   }
