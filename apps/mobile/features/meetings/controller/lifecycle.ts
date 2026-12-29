@@ -55,12 +55,15 @@ export class LifecycleMixin {
     }
     this.deferredConfigure = null;
     if (this.config?.workspaceId === input.workspaceId) {
-      this.config = { ...input, recorder: this.retainedRecorder(input.recorder) };
+      const store = this.config.store.durable ? this.config.store : input.store;
+      this.config = { ...input, store, recorder: this.retainedRecorder(input.recorder) };
       const canContinue = input.gateway.canContinue === true;
       if (this.snapshot.canContinue !== canContinue) this.set({ ...this.snapshot, canContinue });
       return;
     }
 
+    this.journalStores.clear();
+    this.held += 1;
     this.config = { ...input };
     this.epoch = currentTypingEpoch();
     this.projections.clear();
@@ -83,6 +86,7 @@ export class LifecycleMixin {
     const { records, unreadable } = await loadMeetings(input.store, input.workspaceId);
     if (held !== this.held) return;
     for (const record of records) {
+      this.journalStores.set(record.session.id, input.store);
       this.projections.set(record.session.id, {
         session: record.session,
         runningSince: record.runningSince,
@@ -168,6 +172,7 @@ export class LifecycleMixin {
 
   /** Forget the configuration, for a sign-out or a context switch. */
   reset(this: MeetingsControllerShape): void {
+    this.journalStores.clear();
     this.held += 1;
     const activityMeetingId = this.snapshot.live?.session.id ?? null;
     this.deferredConfigure = null;
@@ -194,22 +199,14 @@ export class LifecycleMixin {
 
   /* ------------------------------- recording ------------------------------ */
 
-  /**
-   * Begin a meeting.
-   *
-   * The order is deliberate and is the one thing in this method that is not
-   * obvious: the record is created and written down **before** the recorder is
-   * asked to start. A recorder that refuses — a denied permission, a device
-   * already in use — then leaves a real session on screen that the person can
-   * type into, rather than nothing at all. The reference experience is a
-   * notepad first; a refused microphone must not cost somebody their notes.
-   */
+  /** Persist before opening the recorder so a refused microphone still leaves a notepad. */
   async start(this: MeetingsControllerShape, input: StartInput): Promise<string> {
     const config = this.require();
     const now = config.now?.() ?? Date.now();
     const at = new Date(now).toISOString();
     const destination = input.destination ?? (input.continues ? null : config.defaultDestination?.() ?? null);
     const id = newMeetingId(config.randomBytes);
+    this.journalStores.set(id, config.store);
 
     const projection = seedProjection({
       id,

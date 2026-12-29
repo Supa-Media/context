@@ -245,7 +245,8 @@ export class FinalizeRecoveryMixin {
       minutes of a meeting on the phone that nothing would ever send or show.
     */
     forgetMeetingAudio(meetingId);
-    await forgetMeeting(config.store, config.workspaceId, meetingId);
+    await forgetMeeting(this.journalStores.get(meetingId) ?? config.store, config.workspaceId, meetingId);
+    this.journalStores.delete(meetingId);
     const records = this.snapshot.records.filter((record) => record.session.id !== meetingId);
     this.set({ ...this.snapshot, records, live: records.find((r) => isLive(r.session.state)) ?? null });
   }
@@ -463,7 +464,9 @@ export class FinalizeRecoveryMixin {
       */
       if (held !== this.held) return;
       for (const drained of records) {
-        const { handedOver: _wasHeld, ...current } = this.find(drained.session.id) ?? drained;
+        const present = this.find(drained.session.id);
+        if (!present) continue;
+        const { handedOver: _wasHeld, ...current } = present;
         this.put(
           {
             ...current,
