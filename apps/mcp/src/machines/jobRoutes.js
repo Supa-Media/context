@@ -76,6 +76,7 @@ const shownRun = (run) => ({
     .map((line) => ({ seq: line.seq, text: line.text.slice(0, 1000) })),
   result: run.result ?? null,
   ...nodeFacts(run),
+  ...(run.cacheStop ? { cacheStop: run.cacheStop } : {}),
 });
 
 async function assign(request, env, session, controlPlane, origin, now, store, deps) {

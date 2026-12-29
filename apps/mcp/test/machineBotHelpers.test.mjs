@@ -637,3 +637,14 @@ test("review identity distinguishes a resumed session from a cloud helper", asyn
   const cloud = connectionOf(w, said, { token: "cat_cloud_helper_000000000" });
   assert.deepEqual(await cloud.tools.execution(), { cloud: true });
 });
+
+test("the coordinator sees the measured stop but not the private rolling window", async () => {
+  const s = await setup();
+  const { runId } = await s.ask("assign", s.helper());
+  const cacheStop = { calls: 17, percent: 20 };
+  s.w.machines.update(runId, { cacheStop, cacheWindow: { recent: [[1, 5]] } });
+  s.w.machines.end(runId, { outcome: "cancelled" });
+  const { run } = await s.ask("run", { workspaceId: WS, runId });
+  assert.deepEqual(run.cacheStop, cacheStop);
+  assert.equal(run.cacheWindow, undefined);
+});
