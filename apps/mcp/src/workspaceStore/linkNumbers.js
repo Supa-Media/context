@@ -13,9 +13,9 @@
 
 import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
-import { indexableText, isEncryptedNote } from "../encryption/format.js";
+import { isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
-import { aboveIn, editBetween, editOfBytes } from "./noteEdit.js";
+import { aboveIn, editBetween, editOfBytes, HEAD_BYTES } from "./noteEdit.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const NOTE = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
@@ -163,6 +163,36 @@ function recordAfterUnseal(text, tip) {
   return recordOf(new Map([...now.keys()].map((key) => [key, { mark: true }])), 0, tip);
 }
 
+const decode = (bytes) => new TextDecoder().decode(bytes);
+/** Whether a note whose first bytes are `head` is sealed. */
+const sealedHead = (head) => isEncryptedNote(decode(head));
+/** The first `HEAD_BYTES` of a stored object, read a piece at a time: enough for front matter, never the whole note. */
+function oldHead(old) {
+  if (old.pieces === 0) return new Uint8Array(0);
+  const parts = [];
+  let size = 0;
+  for (let n = 0; n < old.pieces && size < HEAD_BYTES; n += 1) {
+    const piece = old.piece(n);
+    const take = piece.subarray(0, HEAD_BYTES - size);
+    parts.push(take);
+    size += take.byteLength;
+  }
+  if (parts.length === 1) return parts[0];
+  const head = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    head.set(part, at);
+    at += part.byteLength;
+  }
+  return head;
+}
+
+/** Whether the note at `key` moved after its links were numbered, according to the log. */
+function movedSince(sql, key, since, replayNow) {
+  const place = placeOf(sql, key);
+  return place === null || replayNow().back(place, since) !== place;
+}
+
 /** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
 export function linkNumbers(sql, { coming = () => false } = {}) {
   let replayed = null;
@@ -177,8 +207,6 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
     const held = readRecord(sql, key);
     const gap = coming();
     if (tip === stateOf(sql, "base") && held.rev === 0 && !gap) return;
-    const raw = (body) => new TextDecoder().decode(body);
-    const text = (body) => indexableText(raw(body));
     const save = {
       held, tip, coming: gap,
       elsewhere: (link, state) => {
@@ -186,13 +214,29 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
         return place === null || meaningOf(replayNow(), place, link, state) !== readFrom(link, place);
       },
     };
-    const edit = old === null ? null : editOfBytes(old, bytes);
-    // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
-    // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone.
-    const unsealed = old !== null && isEncryptedNote(raw(old.whole())) && !isEncryptedNote(raw(bytes));
-    const record = unsealed
-      ? recordAfterUnseal(text(bytes), tip)
-      : (edit === null ? null : recordAfterEdit({ ...save, edit })) ?? recordAfterSave({ ...save, before: old === null ? null : text(old.whole()), after: text(bytes) });
+    let record;
+    try {
+      const sealedNew = sealedHead(bytes.subarray(0, HEAD_BYTES));
+      const sealedOld = old !== null && sealedHead(oldHead(old));
+      let decodedNew = null;
+      const after = () => (sealedNew ? "" : (decodedNew ??= decode(bytes)));
+      // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
+      // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone. A note
+      // encrypted and decrypted in place did not move while sealed, so its links are numbered as any other save.
+      const unsealed = sealedOld && !sealedNew && movedSince(sql, key, held.saved, replayNow);
+      if (unsealed) record = recordAfterUnseal(after(), tip);
+      else {
+        const edit = old === null ? null : editOfBytes(old, bytes);
+        record = edit === null ? null : recordAfterEdit({ ...save, edit });
+        if (record === null) {
+          const before = old === null ? null : sealedOld || sealedNew ? "" : decode(old.whole());
+          record = recordAfterSave({ ...save, before, after: after() });
+        }
+      }
+    } catch (error) {
+      console.log(JSON.stringify({ event: "link_numbers_read_failed", reason: String(error?.name ?? "Error") }));
+      return;
+    }
     const same = record.saved === held.saved && record.flag === held.flag && record.links.size === held.links.size && [...record.links].every(([link, state]) => held.links.get(link) === state);
     if (same) return;
     writeRecord(sql, key, record, held);

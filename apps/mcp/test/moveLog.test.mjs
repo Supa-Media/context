@@ -511,6 +511,65 @@ test("a note encrypted when it moved and decrypted later has its links left alon
   assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n");
 });
 
+test("a note encrypted and decrypted in place, then moved, has its links rewritten", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/b/k.md": "not the one\n",
+    "projects/a/z.md": "Z\n",
+  });
+  const k = w.idAt("projects/a/k.md");
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  // Log activity on a note of its own, so this note's saves are numbered while it stays where it is.
+  await w.move("projects/a/z.md", "projects/c/z.md");
+  await saveText("projects/a/n.md", sealed);
+  await saveText("projects/a/n.md", "[in](./k.md)\n");
+  assert.deepEqual(w.marks("projects/a/n.md"), [], "an in-place decrypt does not leave its links alone");
+  // Moved after decrypt: the link follows projects/a/k.md rather than opening projects/b/k.md.
+  await w.move("projects/a/n.md", "projects/b/n.md");
+  await w.repair();
+  assert.deepEqual(w.opens("projects/b/n.md"), [k]);
+  assert.notEqual(w.textOf(w.idAt("projects/b/n.md")), "[in](./k.md)\n");
+});
+
+test("a plaintext save read from stored pieces numbers its links without reading the old note whole", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+  });
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  const before = "[in](./k.md)\n";
+  const after = "[in](./k.md)\nmore [x](./z.md)\n";
+  // `storedAs` reads piece by piece and fails if the old note is read whole.
+  w.raw.moveLinks.numbers.beforePut(key, new TextEncoder().encode(after), storedAs(before, 4));
+  const row = w.raw.sql.exec("SELECT saved, flag, rev FROM ws_link_notes WHERE key = ?", key).toArray()[0];
+  assert.equal(Number(row?.flag ?? 0), 0, "a save read from pieces is not flagged");
+  const added = w.raw.sql.exec("SELECT since FROM ws_link_state WHERE key = ? AND link = ?", key, "i./z.md").toArray()[0];
+  assert.equal(Number(added?.since), 1, "the new link is numbered at the log's tip");
+});
+
+test("a plaintext save that has to read the old note whole is not flagged when that read fails", async () => {
+  const w = await world({
+    "projects/a/n.md": "`code` [in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/a/z.md": "Z\n",
+  });
+  await w.move("projects/a/z.md", "projects/b/z.md");
+  const path = "projects/a/n.md";
+  const key = w.keyOf(w.idAt(path));
+  const before = "`code` [in](./k.md)\n";
+  const after = "`code` [in](./k.md) \n";
+  // The changed line holds a backtick, so the save falls back to the whole old text, whose read fails.
+  w.raw.moveLinks.numbers.beforePut(key, new TextEncoder().encode(after), storedAs(before, 4));
+  const row = w.raw.sql.exec("SELECT flag FROM ws_link_notes WHERE key = ?", key).toArray()[0];
+  assert.equal(Number(row?.flag ?? 0), 0, "a read that failed leaves the links unflagged");
+  assert.deepEqual(w.marks(path), []);
+});
+
 test("a save whose links cannot be numbered lands, and its links are left alone", async () => {
   const w = await world(base);
   await w.move("projects/a", "archive/projects/a");
