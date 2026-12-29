@@ -38,6 +38,7 @@ type Listener = (event: unknown, payload: unknown) => void;
 /** In no contract: how this file asks Rust, and never a member of the bridge. */
 const SHELL_CHANNELS = {
   spelling: "context:spelling-check",
+  dictate: "context:dictate",
   recordingQueue: "context:recording-queue",
   offlineStore: "context:offline-store",
 } as const;
@@ -115,6 +116,13 @@ function install(): void {
         const bridge = Object.freeze({
           ...(value as object),
           spelling: Object.freeze({ check }),
+          ...(shell.platform === "macos" ? {
+            dictate: async (id: string, action: string) => {
+              const reply = await ask(SHELL_CHANNELS.dictate, { id, action }) as { ok: boolean; value?: string };
+              if (!reply.ok || !reply.value) throw Error("Dictation unavailable");
+              return reply.value;
+            },
+          } : {}),
           recordingQueue: async (id: string, action: string, chunk?: string) => {
             const reply = await ask(SHELL_CHANNELS.recordingQueue, { id, action, chunk }) as {
               ok: boolean; value?: unknown; message?: string;

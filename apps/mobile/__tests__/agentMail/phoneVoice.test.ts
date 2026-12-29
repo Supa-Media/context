@@ -37,6 +37,10 @@ import { DICTATION_CONSENT_COPY } from "@context/shared";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockApple: { draftSpeechReady(): boolean; draftSpeech(id: string, action: string): Promise<string> } | null = null;
+jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => mockApple }));
+jest.mock("expo-crypto", () => ({ randomUUID: () => "phone-test" }));
+jest.mock("@context/sdk/dictation", () => jest.requireActual("@context/sdk/dictation.native"));
 jest.mock("../../features/voice/phone/usePhoneSpeech", () => jest.requireActual("../../features/voice/phone/usePhoneSpeech.ts"));
 const mockMic = { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null as null | ((status: { hasError: boolean }) => void), modes: [] as unknown[], options: null as unknown, asking: null as null | Promise<void> };
 jest.mock("expo-audio", () => ({
@@ -132,6 +136,7 @@ async function open(port: SpeechPort | null = speech): Promise<FakeMail> {
 }
 
 beforeEach(() => {
+  mockApple = null;
   yes = true;
   sent = [];
   toText = async () => "The winch is in.";
@@ -149,6 +154,25 @@ afterEach(() => {
 });
 
 describe("the microphone in the phone app", () => {
+  test("Apple previews stay out of the message until the final response, without a file or cloud request", async () => {
+    yes = false;
+    mockApple = {
+      draftSpeechReady: () => true,
+      draftSpeech: async (_, action) => JSON.stringify(action === "stop"
+        ? { state: "final", text: "The team" }
+        : { state: "listening", text: "The tea" }),
+    };
+    await open();
+    await press(find("agent-mail-mic"));
+    expect(says()).toBe("The tea");
+    expect(words()).toBe("");
+    await press(find("agent-mail-mic"));
+    expect(words()).toBe("The team");
+    expect(mockMic.opened).toBe(0);
+    expect(sent).toEqual([]);
+    expect(mockDeleted).toEqual([]);
+  });
+
   test("what was said is typed, and the phone's copy is gone", async () => {
     await open();
     await press(find("agent-mail-mic"));

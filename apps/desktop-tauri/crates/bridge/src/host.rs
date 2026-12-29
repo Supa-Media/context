@@ -118,6 +118,15 @@ impl Host {
             ch::MACHINE_ID => Ok(json!(s.machine.id().await.filter(|id| is_machine_id(id)))),
             ch::MACHINE_PICK_FOLDERS => Ok(json!(s.platform.pick_folders().await.map(folders))),
 
+            ch::DICTATE => {
+                let id = payload["id"].as_str().unwrap_or("");
+                let action = payload["action"].as_str().unwrap_or("");
+                if is_recording_id(id) && matches!(action, "open" | "read" | "stop" | "cancel") {
+                    s.capture.dictate(id.into(), action.into()).await.map(Value::String)
+                } else {
+                    Err(NO_SESSION.into())
+                }
+            }
             ch::RECORDING_QUEUE => {
                 let id = payload["id"].as_str().unwrap_or("");
                 let action = payload["action"].as_str().unwrap_or("");

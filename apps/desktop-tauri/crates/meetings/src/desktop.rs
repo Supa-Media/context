@@ -351,6 +351,15 @@ impl CaptureService for Meetings {
         })
     }
 
+    async fn dictate(&self, id: String, action: String) -> Answer<String> {
+        self.blocking(move |service| {
+            if action == "open" && service.capture_state().capturing {
+                return Ok(r#"{"state":"no-microphone"}"#.to_owned());
+            }
+            context_recordings::local::dictate(&id, &action)
+                .ok_or_else(|| "Dictation unavailable".to_owned())
+        }).await?
+    }
     async fn recording_queue(&self, id: String, action: String, chunk: String) -> Answer<Value> {
         self.blocking(move |service| service.recording_queue(&id, &action, &chunk)).await?
     }

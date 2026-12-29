@@ -173,14 +173,34 @@ Use `createRecordingSDK(host)` from `@context/sdk` for a custom platform, or
 
 ## Message dictation
 
-The built-in drivers currently deliver final segments. The partial event is
-available to drivers, but apps cannot rely on live word previews yet. Normal
-recordings keep a transcript for recovery, even with until-transcribed audio.
-The message composer still uses its existing dictation engines.
+Use the same entry point on iPhone, Mac and web. An utterance belongs to a
+single draft. It has no recording ID in the journal, transcript history or
+recovery queue. Open a session in response to the microphone press.
 
-Before using the shared recorder for a message, support a draft-only session
-with no independent transcript history. Bind delivery to the original draft.
-Preview partial words separately and apply final chunks once in spoken order.
-Stop must flush the last phrase before Send reads the draft. Cancel must close
-the mic, remove temporary data and ignore late results. Cloud fallback must
-check dictation consent separately from meeting consent.
+```ts
+import { createDictation } from "@context/sdk/recordings";
+
+const speech = createDictation();
+if (speech.available) {
+  speech.open({
+    interim: replacePreview,
+    final: appendToDraft,
+    ended: finishEditing,
+    error: showDictationFailure,
+  });
+}
+```
+
+Replace the preview on each interim event. Only append finals. Call
+`speech.finalize()` to stop and wait for `ended` before sending. Errors
+are terminal. Call `speech.abandon()` to cancel on dismissal or draft change.
+Discard any preview on cancellation or error.
+
+Updated Apple builds use local speech directly from the microphone when
+available. Web uses Web Speech with interim results, preferring installed
+language packs. Browser speech may use the browser vendor's service. The mic
+is unavailable on browsers without speech recognition. On phones without
+local support, an optional `toText(audio, signal)` enables a final-only
+fallback. When `requiresConsent` is true, check current dictation consent
+before opening and enforce it at the service. The fallback removes the
+temporary file before upload. A cancelled request must honor the abort signal.

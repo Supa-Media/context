@@ -8,6 +8,11 @@
   "types": "./index.d.ts",
   "exports": {
     ".": "./index.js",
+    "./dictation": "./dictation.ts",
+    "./nativeDictation": "./nativeDictation.ts",
+    "./webDictation": "./webDictation.ts",
+    "./phoneDictation": "./phoneDictation.ts",
+    "./phoneRecorder": "./phoneRecorder.ts",
     "./browser": "./browser.ts",
     "./storage": "./storage.ts",
     "./wav": "./wav.ts",

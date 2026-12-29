@@ -6,8 +6,8 @@
 import { AudioModule, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, type AudioRecorder } from "expo-audio";
 import { File } from "expo-file-system";
 import { Platform } from "react-native";
-import { meetings } from "../../meetings/controller";
-import type { PhoneRecorder } from "./speech";
+
+import type { PhoneRecorder } from "./phoneDictation";
 
 /** What a recording is, in the flat shape the native module reads (`meetings/capture/phoneAudio/recordingFormat.ts`). */
 const FORMAT = {
@@ -19,7 +19,7 @@ const FORMAT = {
 };
 const MIME = "audio/mp4";
 
-const meetingOn = () => meetings.getSnapshot().live !== null;
+
 
 /** One verb at a time: a press on the heels of a Discard waits for the microphone to be given back. */
 function inTurn(verbs: PhoneRecorder): PhoneRecorder {
@@ -32,7 +32,7 @@ function inTurn(verbs: PhoneRecorder): PhoneRecorder {
   return { start: (onLost) => next(() => verbs.start(onLost)), finish: () => next(verbs.finish), drop: () => next(verbs.drop) };
 }
 
-export function phoneRecorder(): PhoneRecorder {
+export function phoneRecorder(meetingOn: () => boolean = () => false): PhoneRecorder {
   let open: { device: AudioRecorder; heard: { remove(): void }; from: number } | null = null;
 
   /** Stops it, gives the microphone back and answers where its file is. A meeting keeps the audio session it set. */

@@ -222,6 +222,20 @@ describe("the restart loop", () => {
     expect(sink.ended).toBe(0);
   });
 
+  test("a browser that never acknowledges Stop is aborted and cannot complete a pending send", () => {
+    const engine = load().createDictationEngine();
+    const sink = collector();
+    engine.open(sink.handlers);
+    engine.finalize();
+    engine.finalize();
+    jest.advanceTimersByTime(15001);
+    expect(built[0]!.stopped).toBe(1);
+    expect(built[0]!.aborted).toBe(1);
+    built[0]!.end();
+    expect(sink.ended).toBe(0);
+    expect(sink.errors).toEqual(["unreachable"]);
+  });
+
   test("stopping ends the engine instead of restarting it", () => {
     const { createDictationEngine } = load();
     const sink = collector();

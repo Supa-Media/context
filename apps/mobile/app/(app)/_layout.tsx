@@ -6,6 +6,8 @@ import { useConvexAuth, useQueries, type RequestForQueries } from "convex/react"
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useColors } from "../../features/design/theme";
+import { SpeechContext } from "../../features/voice/phone/speechPort";
+import { useLiveSpeech } from "../../features/voice/phone/useLiveSpeech";
 import { FloatingRecordingPill } from "../../features/meetings/components/RecordingPill";
 import { StrandedBar } from "../../features/meetings/components/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
@@ -125,6 +127,7 @@ import {
  * returns a new object on every access.
  */
 export default function AppLayout() {
+  const speech = useLiveSpeech();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
@@ -347,12 +350,14 @@ export default function AppLayout() {
   return (
     <MessagesProvider reads={results.messages}>
       <View style={[styles.fill, { backgroundColor: colors.ground }]}>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.ground },
-          }}
-        />
+        <SpeechContext.Provider value={speech}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.ground },
+            }}
+          />
+        </SpeechContext.Provider>
         <FloatingRecordingPill />
         {/*
           A meeting that could not be filed, at the bottom. It stands down while

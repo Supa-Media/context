@@ -68,4 +68,5 @@ pub const SPELLING_CHECK: &str = "context:spelling-check";
 pub const OFFLINE_STORE: &str = "context:offline-store";
 
 /// Optional Tauri-only acknowledgment of standalone local speech.
+pub const DICTATE: &str = "context:dictate";
 pub const RECORDING_QUEUE: &str = "context:recording-queue";

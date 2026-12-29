@@ -18,6 +18,13 @@ const take = await recordings.start({
 })
 ```
 
+## Dictate a message
+
+Use `createDictation()` from `@context/sdk/recordings` for temporary speech
+input. The SDK selects the driver. The app shows partial text, commits final
+phrases to the active draft and waits for completion before sending.
+See [message dictation](../recordings/README.md#message-dictation).
+
 ## Query a folder
 
 Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.

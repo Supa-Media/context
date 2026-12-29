@@ -11,6 +11,10 @@ public final class ContextRecordingsModule: Module {
       MeetingWav.link(source, destination)
     }
 
+    Function("draftSpeechReady") { DraftSpeech.supported }
+    AsyncFunction("draftSpeech") { (id: String, action: String) -> String in
+      DraftSpeech.command(id, action)
+    }
     Function("speechReady") { MeetingSpeech.available() }
     AsyncFunction("authorizeSpeech") { () async -> Bool in
       await withCheckedContinuation { continuation in

@@ -161,7 +161,15 @@ export function TexChatComposer({
   picturesNow.current = pictures;
   const textNow = useRef(text);
   textNow.current = text;
-  const dictation = useComposerDictation({ getText: () => textNow.current, setText, engine: dictationEngine });
+  const dictation = useComposerDictation({
+    getText: () => textNow.current,
+    setText: (update) => {
+      textNow.current = update(textNow.current);
+      setText(textNow.current);
+    },
+    draftKey: edit?.id ?? reply?.id,
+    engine: dictationEngine,
+  });
 
   // An edit puts its row's words in the box; leaving the edit empties it.
   const editId = edit?.id ?? null;
@@ -205,9 +213,13 @@ export function TexChatComposer({
   const buttonEnabled = stopping || (micKey ? !disabled : canSend);
 
   const submit = () => {
-    if (!canSend) return;
+    if (dictation.settleBeforeSend(() => submitReady())) return;
+    submitReady();
+  };
+  const submitReady = () => {
+    const words = textNow.current.trim();
+    if (disabled || sending || words.length > MAX_TEXT || (!words && (editing || !hasAttachments))) return;
     dictation.close();
-    const words = text.trim();
     onSend(words, editing ? [] : pictures.map((picture) => picture.file), editing ? [] : files);
     if (!editing) {
       pictures.forEach(forget);
@@ -268,6 +280,7 @@ export function TexChatComposer({
 
   return (
     <View style={[styles.composer, page && styles.composerPage]} testID="tex-composer">
+      {dictation.phone?.sheet}
       {hasAttachments ? (
         <View style={styles.thumbs} testID="tex-thumbs">
           {pictures.map((picture, index) => (
@@ -354,6 +367,7 @@ export function TexChatComposer({
         <TextInput
           value={text}
           onChangeText={(next) => {
+            textNow.current = next;
             setText(next);
             if (dictation.error !== null) dictation.dismiss();
             if (next.trim() !== "") onTyping?.();

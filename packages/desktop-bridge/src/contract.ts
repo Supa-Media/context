@@ -530,6 +530,7 @@ export interface MeetingWriteAck {
  */
 export interface DesktopBridge {
   /** Optional on native shells. No filenames or audio cross the bridge. */
+  dictate?(id: string, action: "open" | "read" | "stop" | "cancel"): Promise<string>;
   recordingQueue?(id: string, action: "next" | "confirm" | "discard", chunk?: string): Promise<TranscriptSegment | null>;
   /** The contract's shape. Moves only when this interface changes. */
   readonly version: number;

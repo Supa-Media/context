@@ -29,3 +29,4 @@ export async function createRecordings(scope: RecordingScope): Promise<Recording
   if (!current()) throw Error("Recording scope changed");
   return service;
 }
+export { createDictation, type DictationEngine, type DictationOptions, type DictationHandlers } from "./dictation";
