@@ -5,7 +5,7 @@
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
 import { missingMeetingPart } from "@context/meetings/missingPart";
-import { parseDuration, parseMeetingNote, splitTranscript, type MeetingPart } from "@context/meetings/note";
+import { parseDuration, parseMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
@@ -128,7 +128,14 @@ export function createNoteSplicer(options: {
           }
           // A subsequent resume belongs to a different session. Never
           // splice the initial meeting through its continuation seams.
-          if (facts && facts.parts > 1) return null;
+          if (facts && facts.parts > 1) {
+            const lines = (note.transcript ?? "").split("\n");
+            const seam = lines.findIndex(line => line.startsWith(RESUMED_PREFIX));
+            if (seam < 0 || filedSegments(lines.slice(0, seam).join("\n"), session) !== session.transcript.length) {
+              throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+            }
+            return null;
+          }
           if (!facts?.endedAt || typeof started !== "string" ||
               typeof duration !== "string" || !/^(?:\d{1,8}[sm]|\d{1,5}h [0-5]\dm)$/.test(duration)) {
             throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);

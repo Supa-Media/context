@@ -185,6 +185,8 @@ test("a stale Resume uses the clock in the latest version of the note", async ()
   expect(result.transcript?.match(/latest/g)).toHaveLength(1);
   const original = store.notes.get(path)!.text;
   expect(await gateway.heal!(null, { ...first, state: "complete", notePath: path })).toBe(true);
+  await expect(gateway.heal!(null, { ...whole(), state: "complete", notePath: path })).rejects.toThrow(/different copy/);
+  await expect(gateway.finalize(null, whole())).rejects.toThrow(/different copy/);
   expect(store.notes.get(path)!.text).toBe(original);
 });
 
