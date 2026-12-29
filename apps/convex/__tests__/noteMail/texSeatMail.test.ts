@@ -277,6 +277,47 @@ describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => 
     const [run] = await claim(t, miraWs);
     expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 2 }]);
   });
+
+  test("a retried hand-over after its run was claimed starts no second run, so Tex cannot answer twice", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    const first = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    expect(first.body.owner).toBe(miraWs);
+    expect(await claim(t, miraWs)).toHaveLength(1);
+    // The first answer was lost or the object stopped before recording it: the same ask is sent again.
+    const again = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    expect(again.body.owner).toBe(miraWs);
+    expect(again.body.mailboxId).toBe(first.body.mailboxId);
+    expect(await claim(t, miraWs)).toEqual([]);
+    const rows = await t.run(async (ctx) => await ctx.db.query("texMailRuns").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "claimed", seat: { asks: [{ at: AT, from: "steve-jobs", writer: jon }] } });
+  });
+
+  test("a retry alongside a new ask adds only the new ask to the next run", async () => {
+    const { t, mira, miraWs, jon, team, asks } = await world();
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    expect(await claim(t, miraWs)).toHaveLength(1);
+    const next = await seatAsk(t, {
+      workspaceId: team,
+      path: PATH,
+      seatOwner: mira,
+      since: SINCE,
+      asks: [...asks(), ...asks(mira, "2026-12-24T20:07:00.000Z", "@mira")],
+    });
+    expect(next.body.owner).toBe(miraWs);
+    const [run] = await claim(t, miraWs);
+    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: "2026-12-24T20:07:00.000Z", from: "@mira", writer: mira }]);
+  });
+
+  test("a higher follow-up count still starts its own run after the earlier run was claimed", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
+    expect(await claim(t, miraWs)).toHaveLength(1);
+    const followUp = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }] });
+    expect(followUp.body.owner).toBe(miraWs);
+    const [run] = await claim(t, miraWs);
+    expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }]);
+  });
 });
 
 async function shareNote(t: T, team: string, jon: string, recipientKind: "name" | "anyone", recipient: string) {

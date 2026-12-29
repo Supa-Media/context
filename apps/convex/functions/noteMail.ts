@@ -538,15 +538,24 @@ async function seatAsk(
     .take(MAX_TEX_MAIL_RUNS_PER_HOUR + 100);
   let recent = 0;
   let waiting: Doc<"texMailRuns"> | null = null;
+  const held: SeatRunAsk[] = [];
   for (const run of runs) {
     if (now - run.createdAt >= HOUR_MS) await ctx.db.delete(run._id);
     else {
       recent += 1;
-      if (run.status === "due" && run.seat !== undefined) waiting = run;
+      if (run.seat !== undefined) {
+        held.push(...run.seat.asks);
+        if (run.status === "due") waiting = run;
+      }
     }
   }
+  // A retried hand-over whose earlier call was accepted must not start a second run once that run is claimed, or Tex
+  // could answer the same ask twice. Leave out every ask an existing run (due or claimed) already holds at this or a
+  // later follow-up count; a higher one is new. Nothing left means the earlier call already kept it.
+  const fresh = asks.filter((ask) => !held.some((each) => each.at === ask.at && each.from === ask.from && seatAttempt(each.attempt) >= seatAttempt(ask.attempt)));
+  if (fresh.length === 0) return { owner: texts.workspaceId, mailboxId: box.mailboxId };
   if (waiting !== null) {
-    await ctx.db.patch(waiting._id, { seat: { asks: mergedAsks(waiting.seat!.asks, asks) } });
+    await ctx.db.patch(waiting._id, { seat: { asks: mergedAsks(waiting.seat!.asks, fresh) } });
   } else {
     if (recent >= MAX_TEX_MAIL_RUNS_PER_HOUR) return null;
     await ctx.db.insert("texMailRuns", {
@@ -556,7 +565,7 @@ async function seatAsk(
       workspaceId,
       path: args.path,
       status: "due",
-      seat: { asks },
+      seat: { asks: fresh },
       createdAt: now,
     });
   }
