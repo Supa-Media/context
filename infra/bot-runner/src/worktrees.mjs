@@ -438,7 +438,7 @@ export function trialMonitor(base, stats, until, visible) {
       if (!Number.isSafeInteger(until) || Date.now() >= until) block("expired");
       else if (stats.failed) block("helper-failed");
       else if (stats.snapshotErrors) block("snapshot-error");
-      else if (stats.toolFailures.length) block("tool-failed");
+      else if (stats.toolFailures.some(item => !Number.isSafeInteger(item?.outsideCheckout))) block("tool-failed");
       else if (!visible()) block("lease-missing");
     } catch { block("lease-read"); }
     return !proof.blocked;
@@ -491,4 +491,46 @@ export function trialMonitor(base, stats, until, visible) {
     } catch { block("cleanup-probe"); }
   };
   return { allowed, block, spawned, finished };
+}
+
+export function checkTrialEvent(event, sawResult, rejectTrial) {
+  const failed = (value) => value?.error || value?.errors?.length || value?.is_error === true ||
+    value?.success === false || ["error", "failed", "failure"].includes(value?.status) ||
+    (value?.exit_code != null && value.exit_code !== 0);
+  if (sawResult || typeof event?.type !== "string" || !event.type ||
+      ["turn.completed", "turn.failed", "error"].includes(event.type) ||
+      /^error/.test(event.subtype) || failed(event) || failed(event.item) || failed(event.result) ||
+      (event.type === "result" && (event.subtype !== "success" || event.is_error !== false)))
+    rejectTrial(sawResult || !event?.type ? "helper-event" : event.type === "result" ? "helper-result" : "helper-error");
+}
+
+export function admitHelper(child, admission, cwd, stats) {
+  const socket = child.stdio[3];
+  socket.on("error", () => admission.block("admission-socket"));
+  socket.once("data", async data => {
+    const pid = Number(data.toString().trim());
+    try {
+      // A non-code miss can arrive while light-run is queued. Hold the shell until
+      // that part finishes, with a short read timeout if its supervisor disappears.
+      while (stats.pendingOutside && admission.allowed() && !socket.destroyed && !child.killedBy) {
+        socket.write("wait\n");
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      if (socket.destroyed) return;
+      if (child.killedBy) { admission.block("helper-killed"); socket.end("stop\n"); return; }
+      if (!Number.isSafeInteger(pid) || pid <= 0 || !admission.allowed() ||
+          (process.platform === "linux" && realpathSync("/proc/" + pid + "/cwd") !== realpathSync(cwd))) {
+        admission.block(!Number.isSafeInteger(pid) || pid <= 0 ? "admission-pid" : "admission-cwd");
+        socket.end("stop\n");
+        return;
+      }
+      // An admission shell can still fail to exec. Require helper output before credit.
+      admission.awaitingOutput = true;
+      child.stdout.once("data", () => { admission.awaitingOutput = false; admission.started(child, pid); });
+      socket.end("go\n");
+    } catch {
+      admission.block("admission-probe");
+      socket.destroy();
+    }
+  });
 }

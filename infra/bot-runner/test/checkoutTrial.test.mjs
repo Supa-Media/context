@@ -1,3 +1,5 @@
+import { giveMore } from "../src/threadMore.mjs";
+import errors from "../../../packages/shared/src/botRunErrors.cjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { claimTrial, publicTrial } from "../src/checkoutTrial.js";
@@ -22,7 +24,7 @@ test("only bounded counters survive the runner boundary", () => {
     assert.equal(publicTrial({...proof,...change}),null);
 });
 
-import { createHelperWorktrees, trialMonitor } from "../src/worktrees.mjs";
+import { admitHelper, createHelperWorktrees, trialMonitor } from "../src/worktrees.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -99,7 +101,7 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
 import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { helperAgentsOf, parseResult, resultCommand, trialResult } from "../src/scripts.js";
 
-for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"]) test(mode+" "+(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
+for (const mode of ["interrupted","mixed-late-failure","silent","mixed","mixed-failed","code-tool","normal", "revoked", "setup", "limit", "missing", "conflict"]) test(mode+" "+(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
   "the actual supervisor waits for monitoring and verifies both children before cleanup"), async t => {
   const base=mkdtempSync(join(tmpdir(),"trial-pool-"));
   t.after(()=>rmSync(base,{recursive:true,force:true}));
@@ -119,6 +121,7 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
   const settings={LIGHT_RUN:light, HEAVY_LOCK_FILE:join(base,"heavy.lock"), BOX_MEMORY_MIB:"12288",
     HELPER_WORKTREE_BASE:base, HELPER_WORKTREES:"1", CHECKOUT_TRIAL:id, CHECKOUT_UNTIL:String(Date.now()+60000),
     AGENTS:helperAgentsOf("Bot",true,"c.md",true,true), REPOS:"", POOL_DEADLINE_MS:String(Date.now()+45000)};
+  if(mode==="interrupted") Object.assign(settings,{COORDINATOR:"1",COORDINATOR_HOME:join(base,"kept"),HELPER_HARNESS:"claude-code"});
   const before={...process.env};
   t.after(()=>{ for(const key of Object.keys(settings)) if(before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; });
   Object.assign(process.env,settings);
@@ -129,7 +132,36 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
     const fs=require("node:fs");
     const base=process.env.HELPER_WORKTREE_BASE;
     fs.readFileSync(0,"utf8");
+    const fault=${JSON.stringify(mode)};
+    if(fault==="silent"){process.exitCode=1;return;}
     console.log(JSON.stringify({type:"system",subtype:"init"}));
+    if(fault==="interrupted"){
+      const first=process.env.HELPER_OF.endsWith(":3");
+      if(!first){
+        console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",name:"Read",id:"read"}]}}));
+        console.log(JSON.stringify({type:"user",message:{content:[{type:"tool_result",tool_use_id:"read",is_error:true}]}}));
+        fs.writeFileSync(base+"/miss","");
+      }
+      const timer=setInterval(()=>{
+        if(!fs.existsSync(base+(first?"/added":"/model-exit")))return;
+        clearInterval(timer);
+        console.log(JSON.stringify({type:"result",subtype:"success",is_error:false,result:"done"}));
+      },50);
+      return;
+    }
+    if((fault.startsWith("mixed")&&!process.env.HELPER_WORKTREE)||fault==="code-tool"){
+      console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",name:"Read",id:"read"}]}}));
+      console.log(JSON.stringify({type:"user",message:{content:[{type:"tool_result",tool_use_id:"read",is_error:true,content:"not found"}]}}));
+      if(fault==="mixed-late-failure"){
+        fs.writeFileSync(base+"/pending-mail","");
+        setTimeout(()=>console.log(JSON.stringify({type:"result",subtype:"error",is_error:true})),3000);
+        return;
+      }
+      console.log(JSON.stringify({type:"result",subtype:"success",is_error:fault==="mixed-failed",result:"done"}));
+      process.exitCode=0;
+      return;
+    }
+    if(fault==="mixed-late-failure"){console.log(JSON.stringify({type:"result",subtype:"success",is_error:false}));return;}
     fs.writeFileSync(base+"/child-"+process.pid, process.cwd());
     const timer=setInterval(()=>{
       if(fs.readdirSync(base).filter(x=>x.startsWith("child-")).length!==2)return;
@@ -147,12 +179,23 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
   const groups=new Map([1,2].map(group=>[group,[{claim:"x:"+group,kind:"task"}]]));
   const snapshot=()=>{
     if([1,2].every(i=>existsSync(join(base,"helper-"+i+".json")))) writeFileSync(join(base,"model-exit"),"");
+    if(mode==="interrupted"){
+      if(existsSync(join(base,"miss"))&&existsSync(join(base,"thread-more","3"))&&!existsSync(join(base,"added"))){
+        giveMore(base,3,{text:"code",tasks:[{claim:"b:v",step:"code",note:"projects/p/about.md"}]});
+        writeFileSync(join(base,"added"),"");
+        setTimeout(()=>writeFileSync(join(base,"model-exit"),"0"),1000);
+      }
+      return new Map([3,4].map(i=>[i,[{claim:i+":v",kind:"mail",note:"inbox/direct.md"}]]));
+    }
+    if(existsSync(join(base,"pending-mail")))return groups;
+    if(mode.startsWith("mixed")&&!existsSync(join(base,"helper-3.json")))return new Map([[3,[{claim:"x:3",kind:"mail"}]]]);
     return groups;
   };
   const job=supervise(base,snapshot,JSON.stringify(process.execPath)+" "+JSON.stringify(script),2,null);
   assert.equal(existsSync(join(base,".helper-worktrees")),false);
   writeFileSync(join(base,"trial-"+id),"");
-  await job;
+  const guard=setTimeout(()=>writeFileSync(join(base,"model-exit"),"1"),25000);
+  try { await job; } finally { clearTimeout(guard); }
   const result=JSON.parse(readFileSync(join(base,"helper-stats.json")));
   if (["limit","missing","conflict"].includes(mode)) {
     assert.equal(result.trial.blocked,true);
@@ -160,7 +203,32 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
     assert.equal(result.trialReason,"helper-result");
     return;
   }
-  if (mode!=="normal") {
+  if(mode==="interrupted"){
+    assert.equal(result.trialReason,"helper-unfinished");
+    assert.equal(result.trial.launched,0);
+    assert.deepEqual(JSON.parse(readFileSync(join(base,"helper-3.json"))).left,["b:v"]);
+    return;
+  }
+  if(mode==="silent"){
+    assert.equal(result.trial.blocked,true);
+    assert.equal(result.trial.launched,0);
+    assert.equal(result.trialReason,"admitted-no-output");
+    return;
+  }
+  if(mode==="mixed-failed"||mode==="mixed-late-failure"){
+    assert.equal(result.trial.blocked,true);
+    assert.equal(result.trialReason,"helper-result");
+    assert.equal(result.trial.launched,0);
+    const denied=result.failures.find(f=>f.detail==="worktree-blocked");
+    assert.match(errors.helperFailureLine(denied),/checkout was blocked/);
+    return;
+  }
+  if(mode==="code-tool"){
+    assert.equal(result.trial.blocked,true);
+    assert.equal(result.trialReason,"tool-failed");
+    return;
+  }
+  if (!["normal","mixed"].includes(mode)) {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.launched,0);
     assert.equal(result.trialReason,mode==="setup"?"prepare-failed":"lease-missing");
@@ -178,6 +246,21 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
   assert.deepEqual(final.trialResult.proof,result.trial);
   for (const events of [[],[end,null],[{...end,is_error:true}],[{...end,type:"assistant"}]]) {
     assert.equal(trialResult(result,events).success,false);
+  }
+  if(mode==="mixed"){
+    assert.equal(result.started,3);
+    assert.equal(result.toolFailures.length,1);
+    assert.equal(result.toolFailures[0].outsideCheckout,3);
+    for (const outsidePart of [0,2,undefined]) {
+      const toolFailures=[{...result.toolFailures[0],outsidePart}];
+      assert.equal(trialResult({...result,toolFailures},[end]).success,false);
+    }
+    for (const scope of [null,1,99]) {
+      const toolFailures=[{...result.toolFailures[0],outsideCheckout:scope}];
+      assert.equal(trialResult({...result,toolFailures},[end]).success,false);
+    }
+    assert.equal(result.failed,0);
+    return;
   }
   const first = result.details[0];
   assert.ok(trialResult({...result,details:[{...first,parts:2,trialSuccessfulParts:2},result.details[1]]},[end]).success);
@@ -457,4 +540,32 @@ test("replaying an identical terminal poll and verdict after a restart is idempo
   await recordTrial(storage,box,{countId:id},poll.replace('"removed":2','"removed":1'),true,1002);
   assert.equal(state.finished,false);
   assert.equal(state.blocked,true);
+});
+
+test("loading the browser environment policy does not pull in session diagnostics",()=>{
+  const env=new URL("../../../packages/shared/src/botEnvironment.cjs",import.meta.url);
+  execFileSync(process.execPath,["-e",`
+    require(process.argv[1]);
+    if(Object.keys(require.cache).some(p=>p.endsWith("/botTranscript.cjs")||p.endsWith("/botRunErrors.cjs")))process.exit(1);
+    const {scrubSecrets}=require(process.argv[1].replace("botEnvironment","botScrub"));
+    if(require(process.argv[1].replace("botEnvironment","botTranscript")).scrubSecrets!==scrubSecrets)process.exit(2);
+  `,env.pathname]);
+});
+
+test("a queued shell waits for a pending non-code result and rechecks permission",async()=>{
+  const {EventEmitter}=await import("node:events");
+  for(const outcome of ["go","stop"]){
+    let allowed=true;
+    const stats={pendingOutside:1};
+    const socket=new EventEmitter();
+    const writes=[];
+    socket.write=value=>writes.push(value);
+    const end=new Promise(resolve=>{socket.end=resolve;});
+    admitHelper({stdio:[,,,socket],stdout:new EventEmitter()}, {allowed:()=>allowed,block:()=>{}}, process.cwd(), stats);
+    socket.emit("data",String(process.pid));
+    assert.deepEqual(writes,["wait\n"]);
+    allowed=outcome==="go";
+    stats.pendingOutside=0;
+    assert.equal(await end,outcome+"\n");
+  }
 });
