@@ -72,11 +72,7 @@ beforeEach(() => {
 
 describe("the list says what it knows and no more", () => {
   test("loading is not `no meetings`", async () => {
-    /*
-      The distinction `emptyConsoleStats.test.ts` exists for, one product over:
-      a person with fifty recordings must not be told they have none while the
-      store is being read. The empty state is drawn on `ready`, and only then.
-    */
+    // Keep the empty state hidden until storage is ready.
     await act(async () => {
       meetings.reset();
     });
