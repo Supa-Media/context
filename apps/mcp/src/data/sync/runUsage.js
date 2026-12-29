@@ -193,6 +193,20 @@ export const USAGE_SHEETS = Object.freeze({
   },
   // The app's own vitals (Start time, Load time, Clean sessions): one row per app session per kind, by a random
   // session id the app made at launch (`apps/convex/functions/appVitals.ts`).
+  performance: {
+    file: "performance.csv",
+    optional: true,
+    key: "id",
+    date: "hour",
+    keepDays: 30,
+    columns: [
+      { name: "id", type: "text" },
+      { name: "hour", type: "date" },
+      { name: "action", type: "text" },
+      { name: "platform", type: "text" },
+      ...["samples", "n", "hits", "failed", "frozen", "p50", "p95"].map((name) => ({ name, type: "number" })),
+    ],
+  },
   app: {
     file: "app.csv",
     key: "id",
@@ -624,7 +638,7 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined];
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(present.includes("performance") ? [true] : [])];
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
@@ -641,6 +655,8 @@ async function runUsageOnce(deps) {
   // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
   const staff = await testPersonIds(key, exported.staffPeople);
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
+  const hours = exported.performance?.rows;
+  rows.performance = Array.isArray(hours) ? hours.map((row) => Object.fromEntries(USAGE_SHEETS.performance.columns.map(({ name }) => [name, String(row[name] ?? "")]))) : [];
   rows.guestChats = guestChatRows(exported.guestChats);
   rows.guestStretch = guestStretchRows(exported.guestStretch, stretch);
   rows.toolCalls = toolCallRows(exported.toolCalls);
@@ -691,7 +707,8 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
-  for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  if (present.includes("performance") && !Array.isArray(hours)) said.push("Performance timings unavailable or incomplete. Existing hours were retained.");
+  for (const name of absent) if (name !== "performance") said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };

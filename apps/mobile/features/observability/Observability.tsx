@@ -1,3 +1,4 @@
+import { watchPerformance } from "./timing/pagePerformance";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { usePathname } from "expo-router";
@@ -53,6 +54,7 @@ export function Observability({ children }: { children: ReactNode }) {
     const source = visitSource();
     if (source !== null) trackEvent(VISIT_EVENT, { source });
     const stopPresses = watchPresses();
+    const stopPerformance = watchPerformance();
     const stopTouch = onFirstTouch(() => trackEvent(TOUCH_EVENT));
     return () => {
       cancelStart();
@@ -60,6 +62,7 @@ export function Observability({ children }: { children: ReactNode }) {
       stop();
       stopTouch();
       stopPresses();
+      stopPerformance();
     };
   }, []);
 

@@ -87,8 +87,8 @@ export async function usageWorld({ rules = USAGE_RULES, named = "alice", exporte
     openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),
   });
   const who = w.alice;
-  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29), toolCalls: noteId(30), toolDays: noteId(31), cohorts: noteId(32), guestChats: noteId(33), guestStretch: noteId(34) };
-  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv", toolCalls: "tex-tool-calls.csv", toolDays: "tex-tool-calls-daily.csv", cohorts: "cohorts.csv", guestChats: "guest-chats.csv", guestStretch: "guest-chats-3-weeks.csv" };
+  const ids = { about: noteId(20), activity: noteId(21), signups: noteId(22), replies: noteId(23), calls: noteId(24), bugs: noteId(25), app: noteId(26), connectors: noteId(27), onboarding: noteId(28), rungs: noteId(29), toolCalls: noteId(30), toolDays: noteId(31), cohorts: noteId(32), guestChats: noteId(33), guestStretch: noteId(34), performance: noteId(35) };
+  const files = { activity: "activity.csv", signups: "sign-ups.csv", replies: "tex-replies.csv", calls: "calls.csv", bugs: "bug-reports.csv", app: "app.csv", connectors: "connector-calls.csv", onboarding: "onboarding.csv", rungs: "rungs.csv", toolCalls: "tex-tool-calls.csv", toolDays: "tex-tool-calls-daily.csv", cohorts: "cohorts.csv", guestChats: "guest-chats.csv", guestStretch: "guest-chats-3-weeks.csv", ...(exported.performance ? { performance: "performance.csv" } : {}) };
   const made = Object.entries(files).filter(([name]) => !without.includes(name));
   who.object.store.rows.put([
     { id: "d-usage", path: "data/usage", kind: "folder", at: 1 },

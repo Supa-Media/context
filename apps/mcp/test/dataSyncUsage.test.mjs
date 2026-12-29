@@ -44,7 +44,7 @@ test("the deployment names its usage workspace by slug, with or without @", () =
 });
 
 test("an owner of the named workspace arms it, and its fourteen sheets fill, by person id only", { skip }, async () => {
-  const w = await usageWorld();
+  const w = await usageWorld({ exported: { ...EXPORT, performance: { rows: [] } } });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
   assert.equal(armed.body.armed, true);
@@ -661,4 +661,20 @@ test("a sheet whose newest row is 4 days old reads back to it, so the gap fills"
   await w.alice.bucket.put(`files/${w.usage.ids.activity}.csv`, activitySheet([day(5), day(4)]));
   assert.equal((await arm(w, w.alice, "data/usage/about.md")).body.last.outcome, "ok");
   assert.equal(w.reads.at(-1), Date.parse(`${day(4)}T00:00:00Z`), "the read reaches the newest row's day, not two days");
+});
+
+test("hourly performance replays by key and retains history without fabricating missing readings", { skip }, async () => {
+  const hour = new Date(NOW - 3600000).toISOString();
+  const row = { id: hour + ":tap:all", hour, platform: "all", action: "tap", n: 8, samples: 4, hits: 2, p50: "300", p95: "610", frozen: 1, failed: 0 };
+  const exported = { ...EXPORT, performance: { rows: [row] } };
+  const w = await usageWorld({ exported });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
+  for (const next of [exported.performance, { rows: [] }, { error: "unavailable" }]) {
+    exported.performance = next;
+    w.clock.now += 3600000;
+    await dataObject(w, "pAlice").instance.alarm();
+    const sheet = await w.usage.sheet("performance");
+    assert.deepEqual(sheet.rows.map((r) => [r.hour, r.n, r.p95]), [[hour, "8", "610"]]);
+  }
 });
