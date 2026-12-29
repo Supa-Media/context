@@ -36,6 +36,9 @@ export interface SyncFacts {
   reachability: Reachability;
   counts: OutboxCounts;
   ownCounts?: OutboxCounts;
+  older?: number;
+  /** Some edits waiting on this device could not be checked; `older` is not known to be the whole list. */
+  olderUnchecked?: boolean;
   /**
    * The notes waiting for a person, so the strip can name them.
    *

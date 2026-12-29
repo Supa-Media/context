@@ -24,13 +24,13 @@ export async function factsReady(ctx: Ctx, workspaceId: Id<"workspaces">): Promi
 export function factPropSource(ctx: Ctx, workspaceId: Id<"workspaces">): PropSource {
   return {
     rows: async (paths) => {
-      const found = new Map<string, { version: string | null; encrypted: boolean; props: string | null }>();
+      const found = new Map<string, { noteId?: string; version: string | null; encrypted: boolean; props: string | null }>();
       for (let at = 0; at < paths.length; at += PROPS_AT_PATHS) {
         const rows = await ctx.runQuery(internal.functions.nodeFacts.propsAt, {
           workspaceId,
           paths: paths.slice(at, at + PROPS_AT_PATHS),
         });
-        for (const row of rows) found.set(row.path, { version: row.version, encrypted: row.sealed, props: row.props });
+        for (const row of rows) found.set(row.path, { ...(row.noteId ? { noteId: row.noteId } : {}), version: row.version, encrypted: row.sealed, props: row.props });
       }
       return found;
     },

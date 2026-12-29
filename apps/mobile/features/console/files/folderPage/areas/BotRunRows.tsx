@@ -10,7 +10,7 @@
  * keeps one sealed credential per bot: the mock's shared subscriptions and Rename are left out.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { TextField } from "../../../../design/components/Input";
 import { StatusWords } from "../../../../design/components/StatusWords";
@@ -30,11 +30,12 @@ import { workspaceWords, type KeptWorkspace } from "./runHealth";
 import { WorkspaceEditor, type FreshControl } from "./WorkspaceRow";
 import { RunOrderEditor, useRunOrder } from "./RunOrderRow";
 import { orderValue } from "./runOrder";
+import { OpenRouterPicker, useOpenRouterModels, type OpenRouterList } from "./OpenRouterPicker";
 import { EditFoot, Note, OptionRows, Ways } from "./RunParts";
 import { BotLoginsEditor, loginsWords, useBotLogins } from "./BotLogins";
 import { COMPUTERS_ELSEWHERE_NOTE, COMPUTER_HELPER_NOTE, COMPUTER_NOTE, NO_COMPUTERS_NOTE, computerChoices, computerWords, noComputers, type RunComputer } from "./botComputers";
 import { useOpenPanelApp } from "../../../aside/openPanelApp";
-import { computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
+import { serverFlash, computerAllowed, computerOf, runsOnNote, HELPER_NOTE, helperEdit, BATCH_RANGE_WORDS, CLOUD_ONLY_WORDS, COMPUTER_ONLY_WORDS, BILLING_META, batchWords, PLAN_SHORT, billingWords, cloudAllowed, harnessWords, keyWords, modelWords, modelsFor, priceWords, runEdit, runsOnWords, type RunKey } from "./runSetup";
 import type { BotRunIO } from "./useBotRunIO";
 
 export type RowId = "harness" | "order" | "model" | "billing" | "runs_on" | "computer" | "logins" | "environment" | "workspace" | "batch" | "box" | "helpers" | "keys";
@@ -98,6 +99,7 @@ export interface BotRunRowsProps {
 export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey, io, write, onSealed, environments, othersEnvironments, onEditEnvironment, workspace, fresh, ask = null, only, names = {}, readOnly = false, boxScaling = BOX_SCALING, mine = true, onOpenComputers, runOrder, onOpenCard, onOpenEnvironment, waitsForLogins = false, onLogins, reader }: BotRunRowsProps) {
   const styles = useThemedStyles(makeStyles);
   const onComputer = run.runsOn === "computer";
+  const flash = serverFlash(run);
   // The workspace's computers, read once a computer is what it runs on: undefined while read, null when they couldn't be.
   const [computers, setComputers] = useState<readonly RunComputer[] | null | undefined>(undefined);
   const readComputers = io.computers;
@@ -122,6 +124,8 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   // A bot Context runs on a plan's sign-in: any other has no order to set (`botOrder/order.js`).
   const ordered = (runOrder ?? true) && io.order !== undefined && run.runsOn === "cloudflare" && run.billing === "subscription";
   const order = useRunOrder(io, slug, ordered && (only === undefined || only.includes("order")), `${run.harness} ${run.billing} ${environment ?? ""}`);
+  // OpenRouter's own names and prices, for the one group that draws the Model row of a bot on it.
+  const openRouter = useOpenRouterModels(io, slug, run.billing === "openrouter-key" && (only === undefined || only.includes("model")));
   const [open, setOpen] = useState<RowId | null>(null);
   const [reconnect, setReconnect] = useState(false);
   useEffect(() => {
@@ -156,7 +160,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
   const every: [RowId, string, React.ReactNode][] = [
     ["harness", "Harness", harnessWords(run)],
     ...(ordered ? ([["order", "Run order", orderValue(order.state)]] as [RowId, string, React.ReactNode][]) : []),
-    ["model", "Model", modelWords(run)],
+    ["model", "Model", flash ? "DeepSeek Flash" : openRouter.models?.find((each) => each.id === run.model)?.name ?? modelWords(run)],
     ["billing", "Billing", billing],
     ["runs_on", "Runs on", runsOnWords(run.runsOn)],
     ...(run.runsOn === "cloudflare"
@@ -175,10 +179,13 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
             ["helpers", "Helper limit", String(run.helperLimit)],
           ] as [RowId, string, React.ReactNode][])
         : []),
-    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : keyWords(sealedKey)],
+    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : flash ? "OpenRouter key" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : flash && sealedKey.saved ? `Saved · ${keyWords(sealedKey)}` : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
+  const rowNodes = useRef<Partial<Record<RowId, View | null>>>({});
+  // The editor goes with the button that closed it, so the keyboard goes back to its row (UI guide, section 11).
   const close = () => {
+    if (open !== null) rowNodes.current[open]?.focus();
     setOpen(null);
     setReconnect(false);
   };
@@ -199,6 +206,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
         return (
           <View key={id}>
             <Pressable
+              ref={(node) => void (rowNodes.current[id] = node)}
               role="button"
               aria-expanded={on}
               accessibilityLabel={`${label}, change`}
@@ -230,7 +238,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
                 ) : id === "workspace" ? (
                   <WorkspaceEditor workspace={workspace} control={fresh} />
                 ) : (
-                  <Editor id={id} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} computers={computers} mine={mine} {...(onOpenComputers === undefined ? {} : { onOpenComputers })} />
+                  <Editor id={id} openRouter={openRouter} slug={slug} run={run} io={io} reconnect={reconnect} write={write} onSealed={onSealed} close={close} computers={computers} mine={mine} {...(onOpenComputers === undefined ? {} : { onOpenComputers })} />
                 )}
               </View>
             ) : null}
@@ -241,7 +249,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
           so nothing is said here beside it, or until it is known which of the two is true. */}
       {onComputer && !logins.row && !logins.unknown && rows.some(([id]) => id === "computer") ? (
         <View style={styles.hint}>
-          <Note testID="bot-run-computer-note">{COMPUTER_NOTE}</Note>
+          <Note testID="bot-run-computer-note">{flash ? "Context keeps the OpenRouter key off the computer." : COMPUTER_NOTE}</Note>
         </View>
       ) : null}
     </View>
@@ -285,7 +293,7 @@ function LoginsLine({ now }: { now: ReturnType<typeof loginsWords> }) {
   );
 }
 
-function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computers, mine, onOpenComputers }: { id: RowId; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void; computers: readonly RunComputer[] | null | undefined; mine: boolean; onOpenComputers?: () => void }) {
+function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, close, computers, mine, onOpenComputers }: { id: RowId; openRouter: OpenRouterList; slug: string; run: RunSettings; io: BotRunIO; reconnect: boolean; write: BotRunRowsProps["write"]; onSealed: BotRunRowsProps["onSealed"]; close: () => void; computers: readonly RunComputer[] | null | undefined; mine: boolean; onOpenComputers?: () => void }) {
   const styles = useThemedStyles(makeStyles);
   const compact = densityFor(useWindowDimensions().width) === "compact";
   const openPanel = useOpenPanelApp();
@@ -321,6 +329,7 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
     if (why === null) close();
   };
   const sub = run.billing === "subscription";
+  const flash = id === "keys" && serverFlash(run);
   return (
     <>
       {id === "harness" ? (
@@ -330,7 +339,9 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
           {draft.runsOn === "computer" && !computerAllowed(draft.harness) ? <Note warn>{`${COMPUTER_ONLY_WORDS}. Switch Runs on first.`}</Note> : null}
         </>
       ) : null}
-      {id === "model" ? (
+      {id === "model" && run.billing === "openrouter-key" ? (
+        <OpenRouterPicker list={openRouter} own={run.model} value={draft.model} onPick={(model) => put({ model })} />
+      ) : id === "model" ? (
         <>
           <OptionRows label="Model" options={modelsFor(run.billing).map((model) => ({ id: model.id, label: model.label, meta: priceWords(model.id) }))} value={draft.model} onPick={(model) => put({ model })} testID="bot-run-model" />
           <Note>Price per 1M tokens, in / out</Note>
@@ -386,16 +397,16 @@ function Editor({ id, slug, run, io, reconnect, write, onSealed, close, computer
       ) : null}
       {id === "keys" ? (
         <>
-          <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size="sm" value={secret} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
+          <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size={flash ? "lg" : "sm"} error={problem ?? undefined} value={secret} {...(flash && !busy ? { onSubmitEditing: () => void save() } : {})} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
       ) : null}
-      {problem === null || id === "batch" || id === "helpers" ? null : (
+      {problem === null || id === "keys" || id === "batch" || id === "helpers" ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem}>
           {problem}
         </Text>
       )}
-      <EditFoot touch={id === "helpers" && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
+      <EditFoot touch={(id === "keys" || id === "helpers") && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
     </>
   );
 }

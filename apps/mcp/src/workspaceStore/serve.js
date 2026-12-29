@@ -39,6 +39,7 @@ import { serveCollabRead, serveCollabReadMany } from "./collabRead.js";
 import { readAhead, withReadClocks } from "./readBeside.js";
 import { serveCollabCommit, serveCollabReplace } from "./collabReplace.js";
 import { serveCreateNote } from "./createNote.js";
+import { serveCreateLinked } from "./linkedCreate.js";
 import { withOpen } from "./sessionOpen.js";
 import { treeRows } from "./treeRows.js";
 import { absentHere, plainUnderHomes, texHomeOwner } from "./lookupMiss.js";
@@ -245,7 +246,6 @@ function treeListing(store, fields) {
  * this object's rows and rules. Served only once the notes live here (home `object`): before that the text here may
  * be behind the bucket's, and the control plane answers.
  */
-
 function answerFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
   const judge = judgeFor(store.rows, fields, store.members ?? null);
@@ -256,6 +256,7 @@ function answerFacts(store, fields) {
   if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
+  if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
   return store.facts[fields.ask](fields, sees, folderSees);
 }
 
@@ -696,6 +697,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.create":
         // A new note's bytes and row in one call (`createNote.js`); `{served: false}` sends it back.
         return Response.json(await serveCreateNote(store, fields));
+      case "ws.createLinked":
+        // A link's new note, made once however often it is sent (`linkedCreate.js`).
+        return Response.json(await serveCreateLinked(store, fields));
       case "ws.backfilled":
         rows.markBackfilled(fields.at);
         store.moveLinks?.refresh();

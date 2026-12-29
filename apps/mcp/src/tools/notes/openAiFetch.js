@@ -9,9 +9,10 @@ import { noteTitle } from "../../search/visible.js";
 import { splitMessageAnchor } from "../../search/commsIndex.js";
 import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
 import { toolError, toolText } from "../results.js";
+import { placeAnswerEtags } from "../etagPlace.js";
 import { toolReadNote } from "./read.js";
 
-export async function toolOpenAiFetch(store, scope, rules, overrides, idArg) {
+export async function toolOpenAiFetch(store, scope, rules, overrides, idArg, workspace) {
   // `search` answers a message inside a channel-day note with the id
   // `<notePath>#<anchor>`, and `fetch(id)` is the only thing ChatGPT does
   // with an id it was given. Split before the `.md` test, which that id
@@ -30,6 +31,8 @@ export async function toolOpenAiFetch(store, scope, rules, overrides, idArg) {
   */
   const read = await toolReadNote(store, scope, rules, overrides, path);
   if (read.isError) return read;
+  // JSON has no text header for the session's final etag pass.
+  placeAnswerEtags(read, workspace);
   const opened = read.opened;
   const etag = read.content[0].text.match(/^etag: (.+)$/m)?.[1];
   // A drawing is described, not dumped: its text is the description `read_note` gives.

@@ -23,6 +23,8 @@ import { flagOn } from "../flags.js";
  *   no `grants`, all the bot's end.
  * - `POST /runner/spend` `{workspaceId, bot, owner, usd, key}` → `{ok}`: what a helper's box spent since its last report,
  *   counted with what the bot spends on Tex (`spend.js`). `ok: false` was not counted; the same `key` counts once.
+ * - `POST /runner/use` `{workspaceId, bot, owner, key, use}` → `{ok}`: what one model answer in a box used, counted on its
+ *   projects and never on the limit (`spend.js` `countBoxUse`).
  * - `POST /runner/transcript` `{workspaceId, bot, owner, botName, harness, model, startedAt, endedAt, exit, asks,
  *   events}` → `{ok, path}` or `{skip}`: the run's visible transcript, scrubbed again here and saved as the bot at
  *   `bots/<owner>/<bot>/sessions/<UTC timestamp>.md` beside its card (`botTranscript.cjs`). A grant is minted for the
@@ -40,6 +42,7 @@ import { flagOn } from "../flags.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botTranscript from "../../../../packages/shared/src/botTranscript.cjs";
 import modelClasses from "../../../../packages/shared/src/modelClasses.cjs";
+import { readOffer } from "./openRouterCatalog.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { actorFor } from "../context/identity.js";
 import { json } from "../http/responses.js";
@@ -67,16 +70,17 @@ import { gitIdentityOf, githubSecrets } from "./github.js";
 import { cardOnOurModels, heldForTex, helpersBoxOn } from "./onTex.js";
 import { helperOfClient } from "./runClient.js";
 import { chooseSignIn } from "./signInSteps.js";
-import { botSpentHere, countBotSpend } from "./spend.js";
+import { botSpentHere, botsTotalHere, countBotSpend, countBoxUse } from "./spend.js";
 import { boxPropsOf } from "./texBotCard.js";
 
-const { money, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
+const { isOpenRouterId, money, paidByKey, runSettings, runsOnCloudflare, modelOf, providerOf, fallbacksOf } = botRunner;
 const { modelClassesOf } = modelClasses;
 const { sessionPathOf, transcriptMarkdown } = botTranscript;
 
 export const RUNNER_START_PATH = "/runner/start";
 export const RUNNER_END_PATH = "/runner/end";
 export const RUNNER_SPEND_PATH = "/runner/spend";
+export const RUNNER_USE_PATH = "/runner/use";
 export const RUNNER_TRANSCRIPT_PATH = "/runner/transcript";
 export const RUNNER_ALERT_PATH = "/runner/alert";
 
@@ -182,7 +186,7 @@ async function mintRunGrant(once, wait) {
 }
 
 /** Serves the runner's calls. `controlPlane` is injectable for the tests. */
-export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, countSpend = countBotSpend, wait = sleep, callWorkspace, standIn = backupNow } = {}) {
+export async function serveRunnerGate(request, env, { controlPlane = createControlPlane(env), openStore = storeForSession, resolve = resolveSession, callTool = callToolForSession, findCard = runnerCard, openKey = openCredential, openGoogle = openAntigravity, openChatGPT, bind = bindBot, attach = attachLinkCalls, readNote = readNoteForGateway, openSecrets = openNetworkSecrets, ownPresent = ownSignInPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle, fetcher = fetch, extraSecrets = defaultExtraSecrets(fetcher), openWorkspace, botSpent = botSpentHere, botsTotal = botsTotalHere, countSpend = countBotSpend, countUse = countBoxUse, wait = sleep, callWorkspace, standIn = backupNow, openOffer = readOffer } = {}) {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const path = new URL(request.url).pathname;
   const body = await bodyOf(request, path === RUNNER_TRANSCRIPT_PATH ? MAX_TRANSCRIPT_BODY_BYTES : path === RUNNER_STATE_PATH ? MAX_STATE_BODY_BYTES : MAX_BODY_BYTES);
@@ -195,6 +199,9 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     const counted = await countSpend(env, body.workspaceId, { owner: where.owner, bot: body.bot, usd: body.usd, key: body.key }).then(() => true, () => false);
     log({ event: "helper_spend", workspaceId: body.workspaceId, bot: body.bot, counted });
     return json({ ok: counted });
+  }
+  if (path === RUNNER_USE_PATH) {
+    return json({ ok: await countUse(env, body.workspaceId, { owner: where.owner, bot: body.bot, key: body.key, use: body.use }).then(() => true, () => false) });
   }
   if (path === RUNNER_END_PATH) {
     const grants = namedGrants(body);
@@ -268,12 +275,17 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const raised = Number.isFinite(body.raisedUsd) ? body.raisedUsd : 0;
   // A Raise is kept by the runner, or for a bot on Tex in the count's own limit: whichever has it.
   const limitUsd = Math.max(primary.dailyLimit + raised, onTex.limitUsd);
+  // What all the bots may still spend together today, for a bot paid by a key. One that can't be read starts nothing.
+  // A going run (it says its `step`) keeps its keys: without them it would go on spending and could save nothing.
+  const total = !paidByKey(card.props) || body.step !== undefined ? null : await botsTotal(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => undefined);
+  if (total === undefined) return end("workspace busy");
+  const over = spent >= limitUsd || (total !== null && total.leftUsd <= 0);
   // SUPA-267 decision 1 (Seyi, 2026-12-20): a run started for a person's urgent line goes past the daily cap, at most
   // URGENT_EXTRA_RUNS times a day per bot. The runner counts those runs in its own ledger; a refresh of one counts once.
-  const exempt = spent >= limitUsd && urgentExempt(body);
+  const exempt = over && urgentExempt(body);
   if (exempt) log({ event: "limit_exempt_urgent", workspaceId: body.workspaceId, bot: body.bot, extra: body.urgentExtra });
-  if (spent >= limitUsd && !exempt) {
-    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner) }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
+  if (over && !exempt) {
+    const mailed = body.pausedMailed === true || await mailPause(store, session, card, { workspaceId: body.workspaceId, bot: body.bot, spent, limitUsd, owner, manager: pauseManager(card, owner), totalUsd: spent < limitUsd ? total.totalUsd : null }, { callTool, bind }).catch((error) => log({ event: "pause_mail_failed", workspaceId: body.workspaceId, bot: body.bot, why: error?.message ?? "threw" }) ?? false);
     return end("limit", { paused: true, limitUsd, mailed });
   }
 
@@ -292,6 +304,21 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
   const fellBack = settings !== primary;
+  // Any model OpenRouter lists, read live: who may serve it and at what price, or no run (`openRouterCatalog.js`).
+  let offer = null;
+  if (settings.billing === "openrouter-key") {
+    if (body.openRouter !== true) return end("old runner");
+    // A card's line can be any words, so nothing but a model's name starts a run. One edited so mid-run stops no renewal.
+    if (!isOpenRouterId(settings.model) && body.step === undefined) return end("no model");
+    // A going run keeps the companies and price it started with (`infra/bot-runner/src/refresh.js`), so renewing its other
+    // keys never waits on OpenRouter: this one names nobody, and the runner doesn't use it.
+    offer = body.step !== undefined ? { id: settings.model, private: true, hosts: [], context: Infinity } : await openOffer(settings.model, fetcher).catch(() => undefined);
+    if (offer === undefined) {
+      log({ event: "openrouter_unread", workspaceId: body.workspaceId, bot: body.bot });
+      return end("models unread");
+    }
+    if (offer === null) return end("no model");
+  }
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await bindRetried(() => bind(store, { bot: body.bot, name: card.name }), wait);
   // A workspace still unreachable after the retries is busy, not a sign-in the person can fix.
@@ -309,13 +336,13 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (unified && hasRepos && !["github.com", "api.github.com"].every(host =>
     extra.some(s => s.host === host && s.header === "Authorization") &&
     !networkSecrets.some(s => s.host?.toLowerCase() === host))) return end("repository unavailable");
-  const injected = injectionOf({ credential, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
+  const injected = injectionOf({ credential: offer === null ? credential : { ...credential, offer }, adapter, model: settings.model, grant, env, networkSecrets, extra: Array.isArray(extra) ? extra : [] });
 
   const environmentAccount = signIn === "environment" && typeof credential.account === "string" ? credential.account : null;
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: settings.model, billing: settings.billing, environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
   return json({
     run: {
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
@@ -324,6 +351,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
       grant: mine.grants[0],
       model: settings.model,
       harness: settings.harness,
+      ...(offer === null ? {} : { price: offer.price ?? null }),
       // Started on the card's fallback rather than its own harness; or, on its own harness, one to fall back to.
       ...(fellBack ? { fallback: true } : backup !== null ? { backup: true } : {}),
       ...(environmentAccount ? { environmentAccount, environmentHealthyPeers } : {}),
@@ -510,17 +538,20 @@ export function cardsWithoutLimit(cards) {
  * day; best effort. One failed notice never stops the other, and each is logged with the mail step's own reason.
  * Answers whether the person's own was written: the runner tries again when it was not.
  */
-export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null }, { callTool, bind }) {
+export async function mailPause(store, session, card, { workspaceId, bot, spent, limitUsd, owner, manager = null, totalUsd = null }, { callTool, bind }) {
   await bind(store, { bot, name: card.name }).catch(() => null);
   const to = { store, session, callTool };
-  const topic = "Paused at my daily limit";
-  const paused = `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
-  const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, open my panel on the Bots page and press Raise for today.`;
+  // At the total for every bot, raising this one's limit would start nothing.
+  const together = totalUsd !== null;
+  const topic = together ? "Paused: the bots' total for today is used up" : "Paused at my daily limit";
+  const paused = together ? `I've paused: all the bots together reached their ${money(totalUsd)} total for today.` : `I've paused: I spent ${money(spent)} of my ${money(limitUsd)} limit today.`;
+  const raise = together ? "raise `daily_total` in the front matter of the Bots folder's about.md, then open my panel on the Bots page and press Raise for today" : "open my panel on the Bots page and press Raise for today";
+  const text = `${paused} You don't need to do anything if my work can wait: I start again after midnight ET. To let me go on now, ${raise}.`;
   const failed = [];
   const owed = await noticeToPerson(to, card, owner, { text, topic });
   if (owed !== null) failed.push(`${owner}: ${owed}`);
   if (manager !== null) {
-    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises my limit for today. If work I owe can't wait, please give it to someone else.`;
+    const told = `${paused} I start again after midnight ET, or sooner if @${owner} raises ${together ? "the bots' total" : "my limit for today"}. If work I owe can't wait, please give it to someone else.`;
     const refused = await noticeToManager(to, card, bot, manager, { text: told, topic });
     if (refused !== null) failed.push(`${manager}: ${refused}`);
   }

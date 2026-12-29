@@ -12,6 +12,7 @@ import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
 import { blockerOf } from "./blockers.mjs";
 import { addToThread, carryTasks, coordinating, keepSignal, nudgeThread, restoreTasks, snapshotOf, stopThread, threadAsk } from "./coordinatorLedger.mjs";
+import { heldIn } from "./threadWaits.mjs";
 export { STEER_NOTICE, takeSteers };
 export { correctiveHint, inboxCode } from "./workHints.mjs";
 
@@ -96,7 +97,7 @@ const isBuild = (task) => task?.step === "code" || task?.thread === "lifecycle:c
 // The small, medium and large models a group's helper may start on (`modelClasses.cjs`), checked again here: the
 // value becomes one process's MODEL and nothing else. An unknown or missing class runs the orchestrator's own model.
 const MAX_REMAINS = 2000;
-const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 export function helperModel(size, classes = process.env.HELPER_MODELS, fallback = process.env.MODEL) {
   try {
     const model = JSON.parse(classes ?? "{}")?.[size];
@@ -572,7 +573,8 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       groups.at(-1).push({ ...task, claim });
     }
     if (!groups.at(-1).length) throw Error("Stale");
-    const busy = new Set(held.map(([claim, job]) => job.group ?? claim)).size;
+    const waits = new Set(heldIn(dir).keys());
+    const busy = new Set(held.map(([claim, job]) => job.group ?? claim).filter((group) => !waits.has(String(group)))).size;
     // A coordinator claims a row only to settle it on the spot, which takes no thread's slot.
     if (!(coordinating() && action === "claim") && busy + groups.length > state.helperLimit) throw Error("Helper limit");
     if (action === "dispatch" && lightCounted()) {
@@ -582,7 +584,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
       const cap = lightCap(status, state.helperLimit);
       if (running + groups.length > cap) throw Object.assign(Error("Light full"), { hint: lightFull(status, running, cap) });
     } else if (action === "dispatch") {
-      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route)).map(([, job]) => job.group));
+      const building = new Set(held.filter(([, job]) => job.dispatch && isBuild(job.route) && !waits.has(String(job.group))).map(([, job]) => job.group));
       const adding = groups.filter((tasks) => tasks.some(isBuild)).length;
       if (building.size + adding > buildLimit()) throw Error("Build limit");
     }

@@ -2,10 +2,11 @@
  * The next one to act holds the project (SUPA-473; Seyi, 2026-12-25: "every single project should have an assignee on the
  * hook for moving it forward", and "Is there a way we can have it so that a project must Always stay in someones inbox").
  *
- *   - **Waiting on another bot is a handoff, not a block.** A holder that recorded a block on a project it held took it
- *     off its own list for up to a day and put it on nobody else's, so nobody moved it. That block is refused, with who
- *     to hand the project to (`refusedFor`). Waiting on a date or a check is still a block: nobody could go on.
- *   - **So is waiting on a person who has a mailbox** (Seyi, 2026-12-26: "if its a person, why isnt the person the assignee
+ *   - **A project never waits on another bot, and never moves to one** (Seyi, 2026-12-27: "most bots should be able to
+ *     complete their work even if other bots are paused"). A block on another bot is refused: its holder keeps the
+ *     project and has a fresh subagent stand in for that bot's seat (`tools/notes/seatCheck.js`). Waiting on a date or a
+ *     check is still a block: nobody could go on.
+ *   - **Waiting on a person who has a mailbox is a handoff** (Seyi, 2026-12-26: "if its a person, why isnt the person the assignee
  *     and therefore in that persons mail"). The project is given to them, which asks them (`assigneeRoutes.js`), and it
  *     comes back to the bot that passed it once they answer, or after a quiet day (`projectLimits.js`).
  *   - **The one it is passed to is looked at now,** not at its next hourly look (`workWake.js` `soon`).
@@ -87,5 +88,5 @@ export function handOverLine(next) {
     const handle = next.slice(1);
     return `Hand it over: a project you hold can't be blocked on a person with a mailbox. In its about.md set assignee: ${handle} and ask: with the one thing ${handle} is to answer or do, in plain words, then settle this row as done. It reaches them as an ask, and comes back to you when they answer, or after a day so you can follow up.`;
   }
-  return `Hand it over: a project you hold can't be blocked on another bot. In its about.md set assignee: ${next} and ask: with what ${next} is to do next, then settle this row as done.`;
+  return `Keep it: a project you hold can't be blocked on another bot, and it stays yours. Have a fresh subagent do what you need from ${next}, as the seat ${next} holds (a lifecycle step of type subagent approval: write action seat_check), put a question no policy answers to write action ask_lead, or go on with the next step that doesn't need it. If a pull request or another project has to land first, name that and a date instead.`;
 }

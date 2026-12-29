@@ -26,8 +26,12 @@ the same day, and bots on the shared server have worked this way since. It was b
   Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
-  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. A server that boxes each run is asked again as
+  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. Through MCP,
+  an unbound owner or their explicitly delegated admin can use `bot_run` with `logins-status`, review the card
+  and environment, then send that exact `version` to `logins-approve`. An assistant cannot approve or wake itself.
+  MCP grants access for that card alone. Use `logins-withdraw` for individual access. Shared approvals stay in
+  the app. Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
+  `status` for the result. Tex threads use `work-act` instead. A server that boxes each run is asked again as
   the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
 - **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve
@@ -144,7 +148,8 @@ there (`BOT_GITHUB_ON`) and never given its key.
   a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
 
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
-ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
+ended, the website's status and, for a model's answer, the model's name from our own list and its token counts
+([bot-run-usage](./bot-run-usage.md)). The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 ## What it does not do
@@ -157,3 +162,57 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs`, `loginCodex.test.mjs` or `loginGithub.test.mjs`; each check there was broken on purpose and seen to
 fail.
+
+### DeepSeek Flash through OpenRouter on a dedicated computer
+
+A computer can run the Messages CLI with a bot's own OpenRouter billing. The
+gateway fixes the upstream to OpenRouter, DeepSeek Flash and the same private
+provider order used in Cloudflare. The machine runs the tool with its normal
+local forwarder. It receives no provider credential. Only the gateway contacts
+the provider. The owner's shared subscription is never a fallback.
+
+Use a named environment, the Claude Code harness, OpenRouter billing and
+`deepseek/deepseek-v4.1-flash-1214`. A legacy Flash card must likewise use
+OpenRouter. The owner approves the exact card and environment in Logins.
+Changing the card, including its pause state, changes that approval. Starting
+a turn or helper requires a dedicated machine with forwarding. A missing
+billing setup or unsupported model cannot use the machine's subscription.
+
+Each paid answer keeps the existing run, project and duplicate-count guards.
+Record observed model confirmation separately from the requested model.
+Use OpenRouter's reported charge, otherwise mark the higher pinned rate as
+an estimate. A token-count request does not represent a model answer.
+
+### Deploying and withdrawing computer Flash
+
+Deploy the workspace first, then the gateway. Keep cards paused until both run
+the new code. Confirm both versions, then approve the final card on a
+dedicated, forwarding computer. Run one capped request and verify the
+provider, model and spend before enabling ordinary work. A missing usage
+report is an incomplete answer. Reconcile uncounted or unwritten charges
+against provider records before resuming.
+
+Before rolling either service back, pause every computer Flash card,
+withdraw its login approval and drain all outstanding runs and helpers.
+Verify no live assignments remain. Older gateways do not understand
+the stored provider marker and could use the environment's Claude login.
+Do not reapprove or resume these cards on older releases.
+
+### Accounting for an interrupted server request
+
+Only Messages calls start a charge. After the gateway validates the saved
+provider, the workspace transaction checks the current grant, card ID,
+owner, approved version, card revision and both posted spending limits.
+The limits count settled amounts. There is no cross-bot reservation.
+Each operation is identified by workspace, run and nonce. It keeps the
+original card and project attribution even if the card is later renamed.
+
+The workspace records a pending operation before dispatch. Pending and
+ambiguous entries prevent another paid dispatch for that card. A failed
+admission never permits a provider call. Reconcile outstanding entries in
+ws_flash_charges by run and nonce against provider records before retrying.
+Only a known pre-dispatch refusal can cancel a pending operation.
+Settlement posts the receipt, both totals and project usage together.
+A lost acknowledgement retries settlement once, never the model request.
+Withdrawal still preserves the charge. A fresh approval and deadline check
+precedes release of the final event or the buffered response.

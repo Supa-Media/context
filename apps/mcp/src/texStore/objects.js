@@ -124,7 +124,7 @@ export const allOrNone = (storage) => (work) => storage.transactionSync(work);
  * The objects over one Durable Object's `sql`.
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
- * @param {{now?: () => number, guard?: () => void, tables?: {objects: string, chunks: string}, onPut?: (key: string, change: {created: boolean, changed: boolean}) => void}} [options] `guard` runs
+ * @param {{now?: () => number, guard?: () => void, tables?: {objects: string, chunks: string}, project?: (key: string, saved: {body: Uint8Array, etag: string} | null) => void, onPut?: (key: string, change: {created: boolean, changed: boolean}) => void}} [options] `guard` runs
  *   synchronously right before every write, and throws to stop it: an object
  *   that has moved (`move.js`) keeps no write. `tables` names the two tables,
  *   so a workspace object can keep its person's Tex notes (`TEX_TABLES`) apart
@@ -136,7 +136,7 @@ export const allOrNone = (storage) => (work) => storage.transactionSync(work);
  *   about to replace the old, which it may still read, whole or a stored piece at a time (`linkNumbers.js`).
  *   `together` runs one save's row changes, `beforePut`'s too, so that all of them land or none does (`allOrNone`).
  */
-export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null, beforePut = null, together = (work) => work() } = {}) {
+export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, project = null, onPut = null, onDelete = null, beforePut = null, together = (work) => work() } = {}) {
   if (!TABLE.test(tables?.objects ?? "") || !TABLE.test(tables?.chunks ?? "") || tables.objects === tables.chunks) throw new TypeError("not a pair of table names");
   for (const statement of schemaFor(tables)) sql.exec(statement);
   const O = tables.objects;
@@ -216,6 +216,8 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
         }
       }
       store(key, bytes, { etag, uploaded, contentType, custom });
+      // Unlike best-effort listeners, projection errors must roll back the object as well.
+      if (project && existing?.etag !== etag) project(key, { body: bytes, etag });
     });
     if (typeof onPut === "function") {
       try {
@@ -274,7 +276,9 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     delete(keys) {
       guard();
       for (const key of Array.isArray(keys) ? keys : [keys]) {
-        remove(checkKey(key));
+        checkKey(key);
+        if (project) together(() => { remove(key); project(key, null); });
+        else remove(key);
         if (typeof onDelete === "function") {
           try {
             onDelete(key);

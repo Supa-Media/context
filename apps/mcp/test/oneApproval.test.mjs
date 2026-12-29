@@ -247,3 +247,18 @@ test("the object keeps who saved each note from the write itself, and a miss cov
   broken.noted("notes/n2.md", { changed: true, saver: NORA, own: true });
   assert.equal(broken.onlyBy("n2", NORA), false);
 });
+
+test("MCP approval is exact and never grants or revokes another bot's access", async () => {
+  const w = await office({ approved: false });
+  const via = { person: false, mcpOwner: true };
+  const approve = { op: "logins-approve", version: (await w.status()).version };
+  w.edit(CARD, NORA);
+  assert.notEqual((await w.app(approve, via))[0].ok, true);
+  assert.equal((await w.app({ ...approve, version: (await w.status()).version }, via))[0].ok, true);
+  assert.equal((await w.status(w.scout)).approved, false);
+  assert.equal((await w.app({ op: "logins-withdraw" }, via))[0].ok, true);
+  assert.equal((await w.status()).approved, false);
+  await w.press();
+  assert.match((await w.app({ op: "logins-withdraw" }, via))[0].warning, /Shared approvals remain/);
+  assert.equal((await w.status()).byAll, true);
+});

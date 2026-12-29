@@ -71,12 +71,15 @@ function listing(path: string): FolderListing {
 
 let browser: FileBrowser;
 
+// Each fixture has its own file map. Keep offline drafts from other fixtures out of it.
+let fixture = 0;
 function mount(): () => void {
+  const workspaceId = `w${++fixture}`;
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   function Probe() {
-    browser = useFileBrowser({ workspaceId: "w1", tier: "private", canEdit: true });
+    browser = useFileBrowser({ workspaceId, tier: "private", canEdit: true });
     return null;
   }
   act(() => {

@@ -11,13 +11,13 @@
 //  6. `openStep` not handed over in `projectStalls.js` → "the open lifecycle step" fails.
 //  8. `isPutOff` or `lookAgainLater` dropped from `held` in `projectStalls.js` → "the workspace's own list" fails.
 //  8. `chainAt` made to keep nothing, or to keep it for good → "read once in five minutes" fails.
-//  7. `PROJECTS_PER_HELPER` made 1, a finished project counted, or a paused bot listed → "1.5 projects per helper" fails.
+//  7. `PROJECTS_PER_BOT` made 3, a finished project counted, or a paused bot listed → "4 projects" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { workTasks } from "../src/orient/workList.js";
 import { ownedProjects, triageAsk } from "../src/workspaceStore/ownedProjects.js";
-import { limitOf, roomNow } from "../src/workspaceStore/projectRoom.js";
+import { roomNow } from "../src/workspaceStore/projectRoom.js";
 import { CHAIN_MS, projectStallWatch } from "../src/workspaceStore/projectStalls.js";
 import { kindOf, planOf } from "../src/workspaceStore/wakePlan.js";
 import { movable } from "../src/workspaceStore/workWake.js";
@@ -62,6 +62,7 @@ test("the owner is started for it, though the project is in the backlog", async 
   const task = await taskFor({ status: "backlog", priority: "P1" }, "lead");
   assert.deepEqual([task.disposition, movable(task, T0), kindOf(task), planOf([task]).yours.count], ["actionable", true, "yours", 1]);
   assert.match(task.ask, /set assignee/);
+  assert.match(task.ask, /the one bot that will carry it from start to finish, not one for each step/, "one bot keeps it (Seyi, 2026-12-27)");
   assert.match(task.ask, /name yourself and say in ask what it waits on/);
   assert.doesNotMatch(task.ask, /look_again|YYYY/, "a backlog project is not snoozed to a date (Seyi, 2026-12-25)");
   const kept = await taskFor({ status: "backlog", assignee: "Lead", ask: "Waits on the new door" }, "lead");
@@ -74,14 +75,13 @@ test("who has room is told beside the row, and a change of it brings nothing bac
   assert.deepEqual([one.room, two.room, one.version], [room, undefined, two.version]);
 });
 
-test("a bot may hold 1.5 projects per helper, and only one with room that a runner starts is named", () => {
-  assert.deepEqual([limitOf(CARDS.lead.props), limitOf(CARDS.builder.props), limitOf(CARDS.tester.props)], [30, 15, 7]);
+test("a bot may hold 4 projects, whatever its helpers, and only one with room that a runner starts is named", () => {
   const seats = [["Head", "lead"], ["Engineer", "builder"], ["Reviewer", "builder"], ["Tester", "tester"], ["Rest", "resting"], ["Away", "elsewhere"], ["Empty", null]].map(([title, actor], i) => ({ id: `pos-${i}`, title, kind: "bot", actor }));
   const held = (assignee, n, status = "in progress") => Array.from({ length: n }, () => ({ status, assignee }));
   const now = (projects) => roomNow({ projects, seats, mailOf, cardOf: (name) => CARDS[fold(name)] }).map(({ bot, room }) => [bot, room]);
-  assert.deepEqual(now([]), [["lead", 30], ["builder", 15], ["tester", 7]]);
-  assert.deepEqual(now([...held("Builder", 14), ...held("Builder", 5, "done"), ...held("Builder", 5, "paused"), ...held("Tester", 6), ...held("Tester", 1, "backlog"), { status: "in progress", builder: "Lead" }]), [["lead", 29], ["builder", 1]]);
-  assert.deepEqual(roomNow({ projects: [], seats, mailOf, cardOf: (name) => CARDS[fold(name)] })[1].positions, ["Engineer", "Reviewer"]);
+  assert.deepEqual(now([]), [["builder", 4], ["lead", 4], ["tester", 4]]);
+  assert.deepEqual(now([...held("Builder", 3), ...held("Builder", 5, "done"), ...held("Builder", 5, "paused"), ...held("Tester", 3), ...held("Tester", 1, "backlog"), { status: "in progress", builder: "Lead" }]), [["lead", 3], ["builder", 1]]);
+  assert.deepEqual(roomNow({ projects: [], seats, mailOf, cardOf: (name) => CARDS[fold(name)] })[0].positions, ["Engineer", "Reviewer"]);
 });
 
 test("the workspace's own list: the open lifecycle step is named, and room counts only projects the reader may open", () => {
@@ -99,7 +99,7 @@ test("the workspace's own list: the open lifecycle step is named, and room count
   const [item] = watch.owned("lead", (path) => !path.includes("hidden"), T0);
   assert.equal(item.ask, triageAsk({ name: "Build it", owner: "Builder" }));
   assert.match(item.ask, /open lifecycle step, Build it \(Builder\)/);
-  assert.deepEqual(item.room, [{ bot: "builder", positions: ["Engineer"], room: 14 }]);
+  assert.deepEqual(item.room, [{ bot: "builder", positions: ["Engineer"], room: 3 }]);
   // Whose turn each is, for the limits on one nobody moves: not one put off, or not to be looked at yet (`projectLimits.js`).
   Object.assign(props, { "projects/off/about.md": { status: "parked", assignee: "Builder" }, "projects/backlog/later/about.md": { status: "backlog", assignee: "Builder", look_again: "2026-12-29" }, "projects/new/about.md": { status: "backlog", assignee: "Some Thread" } });
   assert.deepEqual(watch.held(T0).map(({ path, holder, triage, waiting }) => [path.split("/").at(-2), holder, triage, waiting]), [["p", "lead", true, true], ["q", "builder", false, false], ["hidden", "builder", false, false], ["new", "some-thread", false, true]]);
@@ -121,4 +121,11 @@ test("the chain of owners and the chart are read once in five minutes, not once 
   first = "builder";
   assert.deepEqual([held("lead", T0 + CHAIN_MS), held("builder", T0 + CHAIN_MS)], [0, 2]);
   assert.deepEqual(reads, { ladder: 2, seats: 2 });
+});
+
+test("a project somebody else holds is theirs until it is finished or given back, never passed along step by step", async () => {
+  const props = { status: "in progress", owner: "lead", assignee: "builder" };
+  const [item] = ownedProjects({ projects: () => [{ path: "projects/p/about.md" }], propsAt: () => props, textOf: () => null, isBot: (name, bot) => fold(name) === bot, updatedAt: () => 0 }, "lead", () => true, T0);
+  const [task] = await workTasks("lead", { items: [], projects: [item] });
+  assert.deepEqual([item.blocker.doneWhen, task.blocker.doneWhen], ["the assignee finishes it or gives it back", "the assignee finishes it or gives it back"]);
 });

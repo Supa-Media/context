@@ -1,7 +1,7 @@
 /**
  * A project's holder as an obligation (SUPA-255, `@supa projects/obligation-fulfillment-log/brief.md`): a project's
- * `assignee:` line names the one bot or person whose turn it is (`ownedProjects.js`), and passing it on is that holder
- * finishing their part. Each save of a project's `about.md` is compared with the holder kept here:
+ * `assignee:` line names the one bot or person who holds it (`ownedProjects.js`): a bot until it is finished, a person until
+ * they answer. Each save of a project's `about.md` is compared with the holder kept here:
  *
  *   - a new holder: `opened` for them;
  *   - the line moved to someone else: `fulfilled` for the one who had it (handed over), `opened` for the new one;

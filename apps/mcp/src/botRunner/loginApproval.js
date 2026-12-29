@@ -14,8 +14,7 @@
  * - `{op: "logins-withdraw", bot}` → `{ok}`: takes the yes back, from whatever version. A run that has logins loses them
  *   within 15 seconds (`http/loginOut.js`). It works with the switch off too, and for a card that can't be read or is gone.
  *
- * Approving and taking it back are the person's alone, in the app. A bot, and any app they connected, writes notes as that same person, so
- * neither who last saved a note nor whose connection asks can stand for their yes.
+ * Only the app can grant or withdraw server-wide access. MCP operators act on one card.
  */
 
 import { call } from "../machines/jobCalls.js";
@@ -52,17 +51,18 @@ async function serverOf(props, owner, { env, workspaceId, callWorkspace }) {
 }
 
 /** `card` is the asking person's own; `person` says the ask came from them, in the app. */
-export async function loginsAct(ask, store, session, env, card, { person, computers, readNote = readNoteForGateway, callWorkspace = call, list }) {
+export async function loginsAct(ask, store, session, env, card, { person, mcpOwner = false, computers, readNote = readNoteForGateway, callWorkspace = call, list }) {
   const withdraws = ask.op === "logins-withdraw";
   if (!withdraws && card === null) return refused("Add the bot first.");
-  if (ask.op !== "logins-status" && !person) return refused(`Only the person themselves can ${withdraws ? "take this back" : "approve this"}, in Context's app. Give them a link to the bot's page.`);
+  if (ask.op !== "logins-status" && !person && !mcpOwner) return refused(`Only the person themselves can ${withdraws ? "take this back" : "approve this"}, in Context's app. Give them a link to the bot's page.`);
   const owner = store?.actor?.userId;
   const { workspaceId } = store?.actor ?? {};
   if (typeof owner !== "string" || owner === "" || owner !== session.actorUserId) return [{ error: "forbidden" }, 403];
   const of = { ownerId: owner, bot: ask.bot };
   if (withdraws) {
     // Before the notes are read: a card that can't be read must not keep its logins.
-    const gone = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "withdraw", ...of }).catch(() => null);
+    const gone = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: person ? "withdraw" : "withdraw-one", ...of }).catch(() => null);
+    if (gone?.ok && gone.shared) return [{ ok: true, warning: "Individual approval removed. Shared approvals remain. Check logins-status for effective access." }, 200];
     return gone?.ok === true ? [{ ok: true }, 200] : refused(BUSY);
   }
   const read = await readForLogins(card, { store, session, env, readNote, callWorkspace }).catch(() => ({ skip: "unread" }));
@@ -81,13 +81,13 @@ export async function loginsAct(ask, store, session, env, card, { person, comput
     // One approved with the others has no yes of its own to compare: what ended theirs is the environment.
     const before = all && !byAll && typeof kept.version !== "string" && Number.isSafeInteger(kept.before) ? kept.before : null;
     const changed = approved ? null : byAll ? "others" : before !== null ? "environment" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
-    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
+    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: read.environment?.flash ? ["openrouter.ai", ...logins.hosts.filter((host) => host !== "api.anthropic.com")] : logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all && person ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
   }
   if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
   const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);
   if (server === undefined) return refused(BUSY);
   const all = server === "own" && read.wide !== undefined;
-  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all ? { wide: read.wide } : {}) }).catch(() => null);
+  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all && person ? { wide: read.wide } : {}) }).catch(() => null);
   if (kept?.ok !== true) return refused(BUSY);
   // A run that waits for this starts now; one nobody could tell starts at its next try.
   await computers({ action: "approved", bot: ask.bot, owner: card.owner }).catch(() => null);

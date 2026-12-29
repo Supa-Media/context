@@ -17,7 +17,7 @@
 //  6. A flag check put back in `handleNoteWrite` → "a save over a note…" fails (the session holds no flags).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-
+import { checkNoteQuery } from "./checkNoteQuery.mjs";
 import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
 import { workspaceRows } from "../src/workspaceStore/rows.js";
@@ -34,6 +34,7 @@ import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
 import { splitWorkspacePath } from "../src/workspacePath.js";
 import { NOTE_READ_PATH } from "../src/live/noteReadRoute.js";
 import { CONFLICT_MESSAGES, handleNoteWrite, NOTE_WRITE_PATH } from "../src/live/noteWriteRoute.js";
+import { SCOPE_WRITE } from "../src/session.js";
 import { renderEncryptedNote } from "../src/encryption/format.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
@@ -97,7 +98,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -126,7 +127,7 @@ const ROWS = [
 ];
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-async function world({ notesHome = "object", flags = [], rows = [], notes = {} } = {}) {
+async function world({ clientName = "Claude", aiGrant = "gClaude", notesHome = "object", flags = [], rows = [], notes = {}, scopes = ["context:read", "context:write"] } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -140,8 +141,8 @@ async function world({ notesHome = "object", flags = [], rows = [], notes = {} }
   await access.pin(USER);
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
   await access.connections.put([
-    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
-    { grantId: "gClaude", clientId: "claude", clientName: "Claude", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: "gAlice", clientId: "context_console", clientName: "Context", workspaceId: PWID, scopes, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: aiGrant, clientId: "claude", clientName, workspaceId: PWID, scopes, tokenHash: await sha256Hex(aiToken), refreshHash: await sha256Hex(`${aiToken}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
   await access.setHome(ACCESS_HOMES.OBJECT);
   await access.flags.put({ flags, at: 1 });
@@ -175,6 +176,7 @@ function withBucket(run) {
     globalThis.fetch = async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init);
       const url = new URL(request.url);
+      if (url.hostname === "control.invalid") throw new Error("no control plane in this fixture");
       if (!url.hostname.endsWith("example-fileops.test")) return await real(input, init);
       const key = url.pathname;
       if (request.method === "PUT") {
@@ -435,6 +437,267 @@ test("the app's save is held by the delegate seat's guard: another person's seat
   const edited = await save(w, { path: "areas/people/bob.md", text: card.replace("# Bob", "# Bob B."), expectedEtag: first.body.etag });
   assert.equal(edited.status, 200, JSON.stringify(edited.body));
 }));
+
+test("a cell save refuses a concurrent edit instead of merging its text", { skip }, withBucket(async () => {
+  const path = "todo.md";
+  const w = await world();
+  const doc = status => "---\nstatus: " + status + "\n---\n# Keep me";
+  await w.object.store.objects.put(TODO_KEY, doc("planned"));
+  const first = await open(w, path);
+  const expectedEtag = first.body.etag;
+  assert.equal((await save(w, { path, text: doc("cancelled"), expectedEtag })).status, 200);
+  const stale = await save(w, { path, text: doc("active"), expectedEtag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error, "conflict");
+  const current = await open(w, path);
+  assert.equal(current.body.text, doc("cancelled"));
+  const next = await save(w, { path, text: doc("active"), expectedEtag: current.body.etag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
+  assert.equal(next.status, 200);
+  assert.equal((await open(w, path)).body.text, doc("active"));
+}));
+
+test("a cell, MCP and the note editor see the same workspace property in SQLite", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+  const { savepoints } = await import("./durableSqlite.mjs");
+  const w = await world({ clientName: "ChatGPT" });
+  const store = w.object.store;
+  const { sql } = store;
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.facts = workspaceFacts(sql, store.objects);
+  const path = "todo.md";
+  const status = () => JSON.parse(sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0].props).properties.status;
+  const first = (await open(w, path)).body;
+  const cell = propertyEdit.apply(first.text, [["status", "active"]]);
+  const saved = await save(w, { path, text: cell.text, expectedEtag: first.etag, onlyCurrent: true, expectedNoteId: ROWS[1].noteId });
+  assert.equal(saved.status, 200);
+  assert.equal(status(), "active");
+  const rpc = async (params) => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result?.content?.[0]?.text;
+  };
+  // Production links add a line to a read. The property writer needs the
+  // same placed version with that line, through both MCP read shapes.
+  w.env.APP_ORIGIN = "https://app.context.test";
+  const note = await rpc({ name: "fetch", arguments: { id: path, args: { full: true } } });
+  assert.match(note, /^link: https:\/\/app\.context\.test\//m);
+  assert.match(note, /status: active/);
+  const placed = /etag: (\S+)/.exec(note)[1];
+  assert.ok(placed.includes(`/${ROWS[1].noteId}:`));
+  const direct = await rpc({ name: "read_note", arguments: { path } });
+  assert.equal(/etag: (\S+)/.exec(direct)[1], placed);
+  const fetched = JSON.parse(await rpc({ name: "fetch", arguments: { id: path } }));
+  assert.equal(fetched.metadata.etag, placed);
+  assert.equal(fetched.text, cell.text);
+  const wrong = placed.replace(`/${ROWS[1].noteId}:`, `/${ROWS[2].noteId}:`);
+  assert.match(await rpc(propertyEdit.mcp(path, wrong, [["status", "done"]])), /conflict/);
+  assert.equal(status(), "active");
+  const edit = propertyEdit.mcp(path, placed, [["status", "done"]]);
+  assert.match(await rpc(edit), /^written: todo\.md/);
+  assert.equal(status(), "done");
+  const after = (await open(w, path)).body;
+  assert.match(after.text, /status: done/);
+  assert.ok(after.text.includes("Buy milk."));
+  assert.equal((await save(w, { path, text: after.text.replace("status: done", "status: paused"), expectedEtag: after.etag })).status, 200);
+  assert.equal(status(), "paused");
+  assert.match(await rpc(edit), /conflict/);
+  assert.equal(status(), "paused");
+}));
+test("only an owner saves the bots daily total through the app write route", async () => {
+  const ask = (path, role) =>
+    new Request("https://gateway.test/files/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ workspaceId: PWID, path, text: "---\ndaily_total: 999\n---\n" }) });
+  const sessionOf = (role) => ({ actorClientId: "context_console", workspaceId: PWID, role, scope: "team", scopes: [SCOPE_WRITE], grantedGroups: new Set() });
+  for (const path of ["bots/about.md", "bots//about.md", "/bots/about.md"]) {
+    const refused = await handleNoteWrite(ask(path, "editor"), {}, sessionOf("editor"));
+    assert.equal(refused.status, 403, path);
+    assert.equal((await refused.json()).code, "OWNER_ONLY");
+  }
+  const ordinary = await handleNoteWrite(ask("todo.md", "editor"), {}, sessionOf("editor"));
+  assert.notEqual(ordinary.status, 403, "an editor still saves an ordinary note");
+  const owner = await handleNoteWrite(ask("bots/about.md", "owner"), {}, sessionOf("owner"));
+  assert.notEqual(owner.status, 403, "an owner is not refused by this guard");
+});
+
+test("only the note ID selected in the list can receive the edit, even with identical contents", { skip }, withBucket(async () => {
+  const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+  const { savepoints } = await import("./durableSqlite.mjs");
+  const w = await world();
+  const store = w.object.store;
+  const { sql } = store;
+  store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+  store.facts = workspaceFacts(sql, store.objects);
+  const path = "todo.md";
+  const template = "---\nstatus: planned\n---\n# Task";
+  await store.objects.put(TODO_KEY, template);
+  const row = () => store.facts.props({ paths: [path] }, () => true).props[0];
+  const displayed = row();
+  assert.equal(displayed.noteId, ROWS[1].noteId);
+  const old = (await open(w, path)).body;
+  assert.equal(old.noteId, displayed.noteId);
+  store.rows.put([{ ...ROWS[1], path: "projects/previous.md", at: 10 }, { ...ROWS[2], path, at: 11 }]);
+  await store.objects.put(ROWS[2].storageKey, template);
+  assert.equal(row().version, displayed.version);
+  const current = (await open(w, path)).body;
+  assert.equal(current.noteId, ROWS[2].noteId);
+  const change = { path, text: template.replace("planned", "done"), expectedEtag: current.etag, onlyCurrent: true };
+  assert.equal((await save(w, { ...change, expectedNoteId: displayed.noteId })).status, 409);
+  assert.equal((await save(w, change)).status, 400);
+  assert.equal(await stored(w, TODO_KEY), template);
+  assert.equal(await stored(w, ROWS[2].storageKey), template);
+  assert.equal((await save(w, { ...change, expectedNoteId: current.noteId })).status, 200);
+  assert.equal(await stored(w, ROWS[2].storageKey), change.text);
+  assert.equal(await stored(w, TODO_KEY), template);
+}));
+
+for (const by of ["app", "MCP"]) {
+  test(`a move while ${by} saves a cell refuses the edit, even if the new row is identical`, { skip }, withBucket(async () => {
+    const w = await world();
+    const store = w.object.store;
+    const path = "todo.md";
+    const template = "---\nstatus: planned\n---\n# Task";
+    await store.objects.put(TODO_KEY, template);
+    await store.objects.put(ROWS[2].storageKey, template);
+    const rpc = async (params) => {
+      const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+      return (await res.json()).result?.content?.[0]?.text;
+    };
+    const { propertyEdit } = await import("../../../packages/sdk/index.js");
+    // A separate app read can start a collaboration generation and mask
+    // the raw identical-version race for the MCP-only client.
+    const old = by === "app" ? (await open(w, path)).body : {};
+    const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+    const change = { path, text: template.replace("planned", "done"), expectedEtag: old.etag, onlyCurrent: true, expectedNoteId: old.noteId };
+    const fetch = w.object.fetch;
+    let moved = false;
+    w.object.fetch = (request) => {
+      const { op } = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}"));
+      if (op === "ws.collab.replace" && !moved) {
+        moved = true;
+        store.rows.put([{ ...ROWS[1], path: "projects/previous.md", at: 10 }, { ...ROWS[2], path, at: 11 }]);
+      }
+      return fetch(request);
+    };
+    const result = by === "app" ? await save(w, change) : await rpc(propertyEdit.mcp(path, placed, [["status", "done"]]));
+    assert.equal(moved, true);
+    if (by === "app") assert.equal(result.status, 409);
+    else assert.match(result, /conflict/);
+    assert.equal(await stored(w, TODO_KEY), template);
+    assert.equal(await stored(w, ROWS[2].storageKey), template);
+  }));
+}
+
+test("a live row without an explicit storage key uses its note ID on read and save", { skip }, withBucket(async () => {
+  const w = await world();
+  const { storageKey, ...row } = ROWS[1];
+  w.object.store.rows.put([{ ...row, at: 10 }]);
+  const text = "---\nstatus: planned\n---\n# Task";
+  await w.object.store.objects.put(storageKey, text);
+  const selected = (await open(w, row.path)).body;
+  assert.equal(selected.noteId, row.noteId);
+  const next = text.replace("planned", "done");
+  const saved = await save(w, { path: row.path, text: next, expectedEtag: selected.etag, onlyCurrent: true, expectedNoteId: row.noteId });
+  assert.equal(saved.status, 200);
+  assert.equal(await stored(w, storageKey), next);
+}));
+
+test("an MCP cell cannot change a body sentence after an ambiguous closing delimiter", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const w = await world();
+  const path = "todo.md";
+  const text = "---\ntitle: Plan\n----\n\nstatus: Keep this sentence\n\n---\n# Next";
+  await w.object.store.objects.put(TODO_KEY, text);
+  const rpc = async (params) => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result;
+  };
+  const before = await rpc({ name: "read_note", arguments: { path } });
+  const etag = /etag: (\S+)/.exec(before.content[0].text)[1];
+  for (const value of ["done", null]) {
+    const refusal = await rpc(propertyEdit.mcp(path, etag, [["status", value]]));
+    assert.equal(refusal.isError, true);
+    assert.match(refusal.content[0].text, /frontmatter/);
+    assert.equal(await stored(w, TODO_KEY), text);
+  }
+}));
+
+for (const client of ["app", "MCP"]) {
+  for (const [field, change = ["status", "closed"], path = "projects/demo/about.md"] of [
+    ["owner:\n  name: Alex\n  region: west"],
+    ["owner: []"],
+    ["owner: Alex", ["owner", null]],
+    ["id: ALICE-42"],
+    ["id:"],
+    ["id: []"],
+    ["id:\n  source: imported\n  number: 42", undefined, "todo.md"],
+    ["pos:\n  region: west", undefined, "organization/positions/lead/about.md"],
+    ...(client === "MCP" ? [["owner: [Alex, Sam]", ["owner", []]]] : []),
+  ]) {
+    test(client + " changes only the selected property beside " + field.split("\n")[0], { skip }, withBucket(async () => {
+      const { propertyEdit, noteProperties } = await import("../../../packages/sdk/index.js");
+      const { workspaceFacts } = await import("../src/workspaceStore/facts.js");
+      const { savepoints } = await import("./durableSqlite.mjs");
+      const w = await world({ rows: [{ ...ROWS[1], path, at: 15 }] });
+      Object.assign(w.env, { CONTEXT_NOTE_DATES: "on", CONTEXT_ORG_CORE: "on", CONTEXT_POSITION_NUMBERS: "on" });
+      const store = w.object.store;
+      const { sql } = store;
+      store.objects = texObjects(sql, { together: savepoints(sql), project: (key, saved) => store.facts.projectBody(key, saved) });
+      store.facts = workspaceFacts(sql, store.objects);
+      const initial = "---\nstatus: ready\n" + field + "\ndate modified: 2020-01-01\n---\n# Plan\n[[brief]]\n";
+      await store.objects.put(TODO_KEY, initial);
+      const expected = propertyEdit.apply(initial, [change]).text;
+      assert.ok(expected);
+      const ctx = createWorkerCtx();
+      const post = (route, body, token) => worker.fetch(new Request(`https://gateway.test/@${SLUG}${route}`, {
+        method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify(body),
+      }), w.env, ctx.ctx);
+      const operations = [];
+      const fetch = w.object.fetch;
+      w.object.fetch = request => {
+        const op = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "{}")).op;
+        if (op === "ws.collab.replace") operations.push(op);
+        return fetch(request);
+      };
+      if (client === "MCP") {
+        const rpc = async params => {
+          const response = await post("/mcp", { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+          return (await response.json()).result.content[0].text;
+        };
+        const placed = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+        assert.match(await rpc(propertyEdit.mcp(path, placed, [change])), /^written:/);
+      } else {
+        const selected = (await open(w, path)).body;
+        const body = { workspaceId: PWID, path, expectedEtag: selected.etag, expectedNoteId: selected.noteId, onlyCurrent: true };
+        if (field === "id: ALICE-42") {
+          assert.equal((await post(NOTE_WRITE_PATH, { ...body, text: expected.replace(field, "id: ALICE-44") }, w.token)).status, 409);
+          assert.equal(await stored(w, TODO_KEY), initial);
+        }
+        assert.equal((await post(NOTE_WRITE_PATH, { ...body, text: expected }, w.token)).status, 200);
+      }
+      await ctx.settle();
+      assert.equal(await stored(w, TODO_KEY), expected);
+      assert.equal(operations.length, 1);
+      const facts = sql.exec("SELECT props FROM ws_facts WHERE key = ?", TODO_KEY).toArray()[0];
+      assert.deepEqual(JSON.parse(facts.props).properties, { ...noteProperties(expected) });
+      assert.ok(sql.exec("SELECT target FROM ws_links WHERE key = ?", TODO_KEY).toArray().length);
+    }));
+  }
+}
+
+test("MCP refuses a cell that would also reformat the page body", { skip }, withBucket(async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/index.js");
+  const { PAGE_SKILL_STAMP } = await import("../src/pageSkill.js");
+  const path = "areas/trip.page.md";
+  const initial = ["---", "status: ready", "skill: " + PAGE_SKILL_STAMP, "---", "# Plan", "", "```places Day", "need: 20 players", "- Escape Room | Team puzzle rooms", "```", ""].join("\n");
+  const w = await world({ rows: [{ ...ROWS[1], path, at: 15 }], notes: { [TODO_KEY]: initial } });
+  const rpc = async params => {
+    const res = await send(w, `/@${SLUG}/mcp`, { jsonrpc: "2.0", id: 1, method: "tools/call", params }, w.aiToken);
+    return (await res.json()).result.content[0].text;
+  };
+  const etag = /etag: (\S+)/.exec(await rpc({ name: "read_note", arguments: { path } }))[1];
+  assert.match(await rpc(propertyEdit.mcp(path, etag, [["status", "closed"]])), /outside the patch/);
+  assert.equal(await stored(w, TODO_KEY), initial);
+}));
+test("front matter query pages agree through SDK and MCP, including prices, ties, child pages and visibility", { skip }, withBucket(() => checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY })));
 
 test("a temporary workspace failure exposes its retry response to browsers", { skip }, withBucket(async () => {
   const w = await world();

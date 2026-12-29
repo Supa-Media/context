@@ -372,3 +372,28 @@ test("the first message into a bot's mail, sent twice with its key, lands once",
   assert.deepEqual(await w.act("nora", first), sent);
   assert.equal(w.lines(NORA_TO_ATLAS).length, 1);
 });
+
+// Which app sent, and whether it had a key, is what SUPA-490's repeat could not be settled without.
+test("a send's log line names the phone app and whether it had a send key, and nothing else from either", async (t) => {
+  const w = await actWorld();
+  const said = [];
+  const log = t.mock.method(console, "log", (line) => said.push(line));
+  const stamp = { "x-context-app": "ios/1.4.0+52/1a2b3c4d" };
+  const sent = await w.act("nora", { start: { to: "pos-2", topic: "Budget", text: "Can you check it?", key: "secretkey1" } }, stamp);
+  await w.act("nora", { reply: { thread: sent.thread, text: "Any news?" } }, { "x-context-app": "android/1.4.0+7/embedded" });
+  // No header (the web), and one that is not a version: neither is written down.
+  await w.act("nora", { reply: { thread: sent.thread, text: "Once more" } });
+  await w.act("nora", { reply: { thread: sent.thread, text: "Again" } }, { "x-context-app": "ios/1.4.0+52/Budget words" });
+  // An act that sends no line has neither field.
+  await w.act("nora", { rename: { thread: sent.thread, topic: "Costs" } }, stamp);
+  log.mock.restore();
+  const lines = said.map((each) => JSON.parse(each)).filter((each) => each.event === "mail_act");
+  assert.deepEqual(lines.map(({ act, status, app, keyed }) => [act, status, app, keyed]), [
+    ["start", 200, "ios/1.4.0+52/1a2b3c4d", true],
+    ["reply", 200, "android/1.4.0+7/embedded", false],
+    ["reply", 200, null, false],
+    ["reply", 200, null, false],
+    ["rename", 200, undefined, undefined],
+  ]);
+  assert.doesNotMatch(JSON.stringify(lines), /secretkey1|Budget|news/);
+});

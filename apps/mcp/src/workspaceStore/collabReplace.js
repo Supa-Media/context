@@ -190,7 +190,10 @@ export function notHeldHere(error) {
 function liveNoteAt(sql, path) {
   const cursor = sql.exec("SELECT note_id, storage_key FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY id LIMIT 1", path);
   const row = typeof cursor?.toArray === "function" ? cursor.toArray()[0] : undefined;
-  return row ? { noteId: row.note_id ?? null, key: row.storage_key ?? null } : null;
+  // A row without an explicit key uses its ID, as on read (collabRead.js).
+  if (!row) return null;
+  const key = row.storage_key ?? (typeof row.note_id === "string" ? `notes/${row.note_id}.md` : null);
+  return { noteId: row.note_id ?? null, key };
 }
 
 /**
@@ -309,7 +312,7 @@ const wantsRecord = (fields) => typeof fields.workspaceId === "string" && Number
 
 /**
  * Serve one replacement. `store` is the object's ready store (`{rows, sql, objects}`); `fields` is
- * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, record?, writer?}`: the row's version
+ * `{path, key, noteId, legacyEtag?, rowEtag?, expectedEtag, text, onlyCurrent?, unseen?, record?, writer?}`: the row's version
  * and its old name, as the id layer resolved them, `record: {at}` to record the new version here too, and `writer`, who
  * is saving, for a memo (`memoCheck.js`). `onlyCurrent`
  * defaults to true (an agent's whole-note write); the app's exact-base replacement (`/collaboration`) sends false and
@@ -319,7 +322,7 @@ export async function serveCollabReplace(store, fields) {
   const { expectedEtag, text } = fields ?? {};
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
-  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text }));
+  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true }));
 }
 
 /**
@@ -373,6 +376,10 @@ export async function serveInObject(store, fields, run, { transact = store.trans
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
       const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
+      // The engine awaited the document. Verify the same row immediately
+      // before the synchronous flush, including on a retry.
+      const current = liveNoteAt(sql, path);
+      if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
       if (held.flush(transact) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
       const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);

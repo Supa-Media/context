@@ -369,10 +369,12 @@ describe("translateFetch: folders", () => {
     assert.equal(translateFetch({ id: "/" }, CLAUDE).name, "list_notes");
   });
 
-  it("refuses args on a folder, which takes none", () => {
+  it("accepts a folder query and refuses other args", () => {
+    const query = { sort: { price: "asc" }, limit: 10 };
+    assert.deepEqual(translateFetch({ id: "products/", args: { query } }, GPT).arguments, { prefix: "products", query });
     assert.equal(
       translateFetch({ id: "1-projects/", args: { mail: true } }, CLAUDE).error,
-      'fetch "1-projects/" takes no args. Call it again without args; orient lists what each id takes.',
+      'fetch "1-projects/" takes args: query. Call it again with only those; orient lists what each id takes.',
     );
   });
 });
@@ -441,7 +443,7 @@ describe("translateFetch: refusals and shapes", () => {
   it("never echoes more than 40 characters of the id in a refusal", () => {
     const long = `links:${"x".repeat(200)}`;
     const out = translateFetch({ id: long, args: { limit: 1 } }, CLAUDE);
-    assert.match(out.error, /takes no args/);
+    assert.match(out.error, /takes args: query/);
     const shown = /fetch "([^"]*)"/.exec(out.error)[1];
     assert.equal(shown.length, 41);
     assert.ok(shown.endsWith("…"));
