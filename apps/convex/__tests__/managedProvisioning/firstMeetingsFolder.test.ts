@@ -21,6 +21,7 @@ test.each(["fresh", "adopted", "existing", "chosen", "collision", "late", "incom
       if (scenario === "duplicate") {
         const record = internal.functions.managedProvisioning.recordManagedProvisioning;
         await t.mutation(record, { workspaceId, state: "running" });
+        await t.mutation(record, { workspaceId, state: "failed", errorCode: "NOT_ENTITLED" });
         expect(await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId })).toEqual({ ok: false });
         await t.mutation(record, { workspaceId, state: "failed" });
       }

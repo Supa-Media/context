@@ -87,6 +87,9 @@ export async function recordManagedProvisioningHandler(
   // preparing. Expire a claim after the maximum lifetime of an action.
   const ws = await ctx.db.get(args.workspaceId);
   if (ws?.meetingsSetupPending) {
+    // An unpaid attempt can fail from an older standing query before
+    // acquiring a claim. It cannot release the paid creator's claim.
+    if (args.state === "failed" && args.errorCode === "NOT_ENTITLED" && ws.meetingsCreatingAt !== undefined) return "running";
     const now = Date.now();
     if (args.state === "running" && ws.meetingsCreatingAt !== undefined &&
         now - ws.meetingsCreatingAt < 10 * 60_000) return "running";
