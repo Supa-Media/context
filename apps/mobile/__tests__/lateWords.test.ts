@@ -201,3 +201,45 @@ describe("your own words already in what arrives, and somebody else changed anot
     expect(late("# Trip\ncall Sam the office", "# Trip\nphone Sam the office!", "# Trip\ncall the office")).toBe("# Trip\nphone Sam the office!");
   });
 });
+
+describe("a typed new line or several lines the room already holds, under a peer's edit on the line above (CTO review of 732e97f89)", () => {
+  const late = (shown: string, incoming: string, since: string) => withLateWords({ shown, incoming, own: ["# Trip\n"], agreed: since })?.text ?? incoming;
+  test("a peer continued the line before a typed new line", () => {
+    expect(late("# Trip\nold\ncall", "# Trip\nolder\ncall", "# Trip\nold")).toBe("# Trip\nolder\ncall");
+  });
+  test("a peer continued the line before several typed new lines", () => {
+    expect(late("# Trip\nold\ncall\nnow", "# Trip\nolder\ncall\nnow", "# Trip\nold")).toBe("# Trip\nolder\ncall\nnow");
+  });
+});
+
+describe("binding a live room that already holds a typed new line under a peer's edit (CTO review of 732e97f89)", () => {
+  function bind(roomText: string, mine: string, saved: string) {
+    const m = mount({ value: mine, editable: true, notePath: "inbox/trip.md" });
+    const view = viewIn(m.container);
+    const collab = new Compartment();
+    view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
+    const doc = new Y.Doc();
+    const text = doc.getText("note");
+    text.insert(0, roomText);
+    bindSharedDocument({
+      view: { current: view }, collab: { current: collab }, bound: { current: null }, bindIfWaiting: { current: null },
+      latestValue: { current: mine }, settledRef: { current: true }, reported: { current: [mine] }, savedText: { current: saved },
+      presence: { shared: { doc, text } } as never,
+    });
+    const both = { room: text.toString(), shown: view.state.doc.toString() };
+    m.unmount();
+    return both;
+  }
+  test("a peer continued the line before one typed new line", () => {
+    expect(bind("# Trip\nolder\ncall", "# Trip\nold\ncall", "# Trip\nold")).toEqual({
+      room: "# Trip\nolder\ncall",
+      shown: "# Trip\nolder\ncall",
+    });
+  });
+  test("a peer continued the line before two typed new lines", () => {
+    expect(bind("# Trip\nolder\ncall\nnow", "# Trip\nold\ncall\nnow", "# Trip\nold")).toEqual({
+      room: "# Trip\nolder\ncall\nnow",
+      shown: "# Trip\nolder\ncall\nnow",
+    });
+  });
+});

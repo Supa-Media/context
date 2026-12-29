@@ -126,14 +126,44 @@ function tailMatches(after: string, tail: string): boolean {
 const WORD = /[\p{L}\p{N}]/u;
 
 /**
- * Whether `line` already holds `insert`, typed at `head` before it and `tail` after it on its line. What was typed
- * counts where it was typed: at the start of the line under the same head, or at the end of the line under the same
- * tail when somebody changed the head before it; trailing spaces or a line end may be gone, leaving its words.
+ * Whether the arriving `lines` from line `j` already hold an `insert` that runs over several lines (pressing Enter
+ * and typing a new line, or more than one). The first part stands on that line after `head` (which may have been
+ * changed), the lines between stand whole, and the last part carries `tail` after it (CTO review of 732e97f89).
  */
-function alreadyInLine(head: string, insert: string, tail: string, line: string): boolean {
+function alreadyAcrossLines(head: string, insert: string, tail: string, lines: readonly string[], j: number): boolean {
+  const parts = insert.split("\n");
+  const last = j + parts.length - 1;
+  if (last >= lines.length) return false;
+  const first = parts[0]!;
+  const anchor = lines[j]!;
+  if (!anchor.endsWith(first)) return false;
+  if (!headMatches(anchor.slice(0, anchor.length - first.length), head)) return false;
+  for (let k = 1; k < parts.length - 1; k += 1) {
+    if (lines[j + k] !== parts[k]) return false;
+  }
+  const end = parts[parts.length - 1]!;
+  const lastLine = lines[last]!;
+  if (!lastLine.startsWith(end)) return false;
+  const after = lastLine.slice(end.length);
+  if (tail === "") return after === "";
+  return tailMatches(after, tail);
+}
+
+/**
+ * Whether `lines[j]`, or the lines from it when `insert` runs over them, already hold `insert`, typed at `head`
+ * before it and `tail` after it on its line. What was typed counts where it was typed: at the start of the line
+ * under the same head, or at the end of the line under the same tail when somebody changed the head before it;
+ * trailing spaces or a line end may be gone, leaving its words.
+ */
+function alreadyInLine(head: string, insert: string, tail: string, lines: readonly string[], j: number): boolean {
+  const line = lines[j]!;
   const typed = head + insert + tail;
   for (const part of insertsOf(insert)) {
-    if (part.includes("\n") || part.trim() === "") continue;
+    if (part.trim() === "") continue;
+    if (part.includes("\n")) {
+      if (alreadyAcrossLines(head, part, tail, lines, j)) return true;
+      continue;
+    }
     if (sharedStart(typed, line) >= head.length + part.length) return true;
     if (sharedEnd(typed, line) >= typed.length - head.length) return true;
     for (let at = line.indexOf(part); at !== -1; at = line.indexOf(part, at + 1)) {
@@ -160,7 +190,8 @@ function alreadyInLine(head: string, insert: string, tail: string, line: string)
 function heldSince(since: string, shown: string, incoming: string): string {
   const starts = [0];
   for (let i = incoming.indexOf("\n"); i !== -1; i = incoming.indexOf("\n", i + 1)) starts.push(i + 1);
-  const lineAt = (i: number) => incoming.slice(starts[i], i + 1 < starts.length ? starts[i + 1]! - 1 : incoming.length);
+  const lines = starts.map((from, i) => incoming.slice(from, i + 1 < starts.length ? starts[i + 1]! - 1 : incoming.length));
+  const lineAt = (i: number) => lines[i]!;
   let base = since;
   // `textEdits` gives each place as the edits before it left it; `base` has their deletes, and only the held part of
   // their inserts.
@@ -184,7 +215,7 @@ function heldSince(since: string, shown: string, incoming: string): string {
         The whole insert is already on the line where it was typed, with somebody else's change before or after it
         on that line (CTO and failures/data-integrity reviews of e5c247ba1). None of it is put in again.
       */
-      if (edit.text.length > held && edit.text.trim() !== "" && alreadyInLine(head, edit.text, tail, lineAt(j))) {
+      if (edit.text.length > held && edit.text.trim() !== "" && alreadyInLine(head, edit.text, tail, lines, j)) {
         held = edit.text.length;
         return;
       }
