@@ -90,3 +90,15 @@ test("edited instructions start a paid run and exact reapproval clears the retai
   assert.equal(logins.retained(machine, "user_nora", "ledger", grant.instructionScope), false);
   assert.equal((await view()).keepInstructions, false);
 });
+
+test("the automatic modified date can advance with trusted instructions, while settings stay bound", async () => {
+  const { w, view, permit, edit } = await setup();
+  w.notes[CARD] = w.notes[CARD].replace("---\n", "---\nmodified: 2026-12-28\n");
+  await permit();
+  edit();
+  w.notes[CARD] = w.notes[CARD].replace("modified: 2026-12-28", "modified: 2026-12-29");
+  assert.equal((await view()).approved, true);
+  assert.equal((await view()).keepInstructions, true);
+  w.notes[CARD] = w.notes[CARD].replace("modified: 2026-12-29", "modified: 2026-12-29\ndaily_limit: 45");
+  assert.equal((await view()).approved, false);
+});

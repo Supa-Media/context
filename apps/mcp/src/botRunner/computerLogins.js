@@ -88,7 +88,15 @@ export async function readForLogins(card, { store, session, env, readNote, callW
     const bot = botFolders.cardMailName({ props, slug: card.path.split("/").at(-2) });
     const header = /^\uFEFF?---\r?\n[\s\S]*?\n---[ \t]*\r?(?:\n|$)/.exec(note.text)?.[0];
     if (header && bot) {
-      const scope = await sha256Hex(JSON.stringify(["instruction-consent:v1", workspaceId, ownerId, bot, card.path, note.noteId, header, props, name, words, github]));
+      // Context stamps a plain modified date when it saves the first edit of a new day.
+      // Ignore only that metadata line and its parsed value. Keep the review challenge exact.
+      const bound = { ...props };
+      const stableHeader = header.replace(/^modified: (\d{4}-\d{2}-\d{2})\r?\n/m, (line, date) => {
+        if (bound.modified !== date) return line;
+        delete bound.modified;
+        return "";
+      });
+      const scope = await sha256Hex(JSON.stringify(["instruction-consent:v1", workspaceId, ownerId, bot, card.path, note.noteId, stableHeader, bound, name, words, github]));
       instruction = { scope, machineId: settings.computer, note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
       const answer = await (callWorkspace ?? call)(env, workspaceId, "ws.machine.logins", {
         act: "instruction-version", ownerId, bot, instruction,
