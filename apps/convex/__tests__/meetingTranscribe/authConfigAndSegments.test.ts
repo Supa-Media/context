@@ -426,6 +426,17 @@ describe("when the worker fails", () => {
    * caller told "no speech in that thirty seconds" cannot retry, cannot warn
    * the person, and cannot tell the difference from silence.
    */
+  test.each([[400, false], [413, false], [429, true], [503, true]] as const)(
+    "worker status %i reports whether the same chunk should be retried",
+    async (status, retryable) => {
+      const t = setupTest();
+      configureWorker();
+      stubWorker(() => new Response("refused", { status }));
+      const error = await captureError(() => transcribe(t));
+      expect(error).toMatchObject({ data: { code: "TRANSCRIPTION_FAILED", retryable } });
+    },
+  );
+
   test("a 500 throws", async () => {
     const t = setupTest();
     configureWorker();

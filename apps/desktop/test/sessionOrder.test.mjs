@@ -9,7 +9,7 @@
  * `outbox.test.mjs` drives the reducer. **Nothing exercised the two of them
  * against one clock**, and the defect lived in exactly that gap:
  *
- *   packages/meetings/src/chunks.js   SEGMENT_MS        = 20_000
+ *   packages/recordings/chunks.js   SEGMENT_MS        = 10_000
  *   core/sync/drain.ts                DRAIN_INTERVAL_MS = 30_000
  *
  * A session write that waits for the timer is later than the first chunk it
@@ -75,7 +75,7 @@
  * panel's `UiState`, which sets the same field a few hundred lines up.
  */
 
-import { SEGMENT_MS } from "@context/meetings/chunks";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { ERRORS, ROUTES } from "@context/meetings/protocol";
 import { MeetingController } from "../src/core/recording/controller.ts";
 import { fakePermissionBroker } from "../src/core/capture/permissions.ts";
@@ -411,7 +411,7 @@ export async function runSessionOrderChecks(check) {
   // -- and the deadline is real, because "never" is a real state ------------
   //
   // A gateway that will never accept the session row: the 404s never stop. This
-  // must end, or the app uploads a full chunk of audio every twenty seconds for
+  // must end, or the app uploads a full chunk of audio every ten seconds for
   // the length of a meeting to something refusing every one.
   {
     const impl = fakeGateway({ acceptSessions: false });

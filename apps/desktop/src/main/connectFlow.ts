@@ -354,7 +354,7 @@ export function createConnectFlow(ctx: MainContext): Pick<MainActions, "answerFr
       title: "Transcribe meetings",
       message: "Transcribe meetings through your gateway?",
       detail:
-        "Each twenty seconds of audio is sent to your own gateway, transcribed, and thrown away — it is never written to your bucket and never kept. Until you turn this on, meetings are typed: nothing opens your microphone.",
+        "Audio is sent for transcription every ten seconds. Pending audio stays on this computer until transcribed, then it is deleted. Until you turn this on, meetings are typed: nothing opens your microphone.",
       buttons: ["Transcribe my meetings", "Not now"],
       defaultId: 0,
       cancelId: 1,

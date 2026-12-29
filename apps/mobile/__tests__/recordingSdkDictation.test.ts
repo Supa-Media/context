@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
+import { createDictation } from "@context/sdk/recordings";
+import { streamingDictation, type DictationReply } from "@context/recordings/dictation";
+
+const handlers = () => ({ interim: jest.fn(), final: jest.fn(), error: jest.fn(), ended: jest.fn() });
+beforeEach(() => { jest.useFakeTimers(); });
+afterEach(() => {
+  jest.useRealTimers();
+  Reflect.deleteProperty(globalThis, "desktop");
+});
+
+test("the desktop SDK previews revisions and waits for the final words after Stop without a recording store", async () => {
+  const host = fakeDesktopBridge({});
+  const calls: string[] = [];
+  const states = [
+    { state: "listening", text: "tea" },
+    { state: "listening", text: "team" },
+    { state: "listening", text: "team" },
+    { state: "final", text: "team lunch" },
+  ];
+  const bridge = Object.freeze({ ...host.bridge, async dictate(id: string, action: string) {
+    expect(id).toMatch(/^rec_[a-f0-9]{32}$/);
+    calls.push(action);
+    return JSON.stringify(states.shift());
+  } });
+  Object.defineProperty(globalThis, "desktop", { configurable: true, value: bridge });
+  const sdk = createDictation();
+  const draft = handlers();
+  sdk.open(draft);
+  await jest.advanceTimersByTimeAsync(110);
+  expect(draft.interim.mock.calls).toEqual([["tea"], ["team"]]);
+  expect(draft.final).not.toHaveBeenCalled();
+  sdk.finalize();
+  sdk.finalize();
+  await jest.advanceTimersByTimeAsync(500);
+  expect(draft.final.mock.calls).toEqual([["team lunch"]]);
+  expect(draft.ended).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual(["open", "read", "stop", "read"]);
+  expect(jest.getTimerCount()).toBe(0);
+});
+
+test("abandon cancels the original draft and ignores a late response after reopening", async () => {
+  let finish!: (reply: DictationReply) => void;
+  const delayed = new Promise<DictationReply>(resolve => { finish = resolve; });
+  const ids = ["old", "new"];
+  const calls: string[] = [];
+  const sdk = streamingDictation(async (id, action) => {
+    calls.push(id + action);
+    return id === "old" ? delayed : { state: "final", text: "new draft" };
+  }, () => ids.shift()!);
+  const first = handlers(), second = handlers();
+  sdk.open(first);
+  sdk.abandon();
+  sdk.open(second);
+  finish({ state: "final", text: "private" });
+  await jest.advanceTimersByTimeAsync(500);
+  expect(first.final).not.toHaveBeenCalled();
+  expect(second.final.mock.calls).toEqual([["new draft"]]);
+  expect(calls).toEqual(["oldopen", "oldcancel", "newopen"]);
+});
+
+test("a stalled native recognizer releases the microphone and never promotes a guess", async () => {
+  const calls: string[] = [];
+  const sdk = streamingDictation(async (_, action) => {
+    calls.push(action);
+    if (action === "stop") return new Promise<DictationReply>(() => {});
+    return { state: "listening", text: "unfinished" };
+  }, () => "one");
+  const draft = handlers();
+  sdk.open(draft);
+  sdk.finalize();
+  await jest.advanceTimersByTimeAsync(16000);
+  expect(calls).toEqual(["open", "stop", "cancel"]);
+  expect(draft.error).toHaveBeenCalledWith("unreachable");
+  expect(draft.final).not.toHaveBeenCalled();
+});
