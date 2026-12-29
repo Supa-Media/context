@@ -113,3 +113,27 @@ test("a scheduled pilot followed by rollout is observation, not an early launch"
   assert.equal(diagnosis.state, "monitoring");
   assert.equal(diagnosis.due, "2027-01-01");
 });
+
+test("a merge receipt identifies the reviewed PR head separately from the merge commit", () => {
+  const pr = "https://github.com/example/site/pull/12";
+  const receipt = code.replace(pr, pr + " — merged as aaaaaaa111; head bbbbbbb222; checks passed");
+  const checked = review.replace("waiting", "done").replace("15,,", "15," + pr + "/commits/bbbbbbb222,");
+  assert.equal(read([receipt, checked]).percent, 100);
+  assert.equal(read([receipt, checked.replace("bbbbbbb222", "aaaaaaa111")]).percent, 75);
+  assert.equal(read([receipt, checked.replace("bbbbbbb222", "ccccccc333")]).percent, 75);
+  assert.equal(read([receipt, checked.replace("bbbbbbb222", "ccccccc333 head bbbbbbb222")]).percent, 75);
+  const different = code.replace(pr, pr + " aaaaaaa111 " + pr + "3 head bbbbbbb222");
+  assert.equal(read([different, checked]).percent, 75);
+});
+
+test("assigned dated monitoring stays visible without consuming delivery minutes", () => {
+  const monitor = "audit,Observe,monitoring,waiting,15,,builder,2027-01-04";
+  const d = read([code, monitor], { status: "finished" });
+  assert.deepEqual([d.state, d.percent, d.total, d.remaining], ["monitoring", 100, 45, 0]);
+  assert.equal(read([code, monitor.replace("waiting", "done")]).percent, 100);
+  assert.equal(read([monitor]).percent, null);
+  assert.equal(read([code, monitor.replace("monitoring", "blocking")]).percent, 75);
+  assert.equal(read([code, monitor.replace("builder", "")]).percent, 75);
+  assert.equal(read([code, monitor.replace("waiting", "failed")]).state, "failed");
+  assert.equal(read([code, monitor.replace("waiting", "failed")], { status: "finished" }).state, "inconsistent");
+});
