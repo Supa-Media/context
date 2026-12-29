@@ -26,6 +26,12 @@ test("storage recovery reads unsent tab journals and clears them through real si
     expect(await restored.get(key)).toContain("private words");
     expect(await restored.keys()).toContain(key);
     expect(await openStoreAs("bob").get(key)).toBeNull();
+    controller.setOffline(true);
+    await controller.end();
+    await settle();
+    const reopened = await harness({ store: restored });
+    expect(reopened.controller.getSnapshot().durable).toBe(false);
+    expect(reopened.controller.getSnapshot().durabilityReason).toBeTruthy();
     await forgetLocalCopies();
     expect(await memory.get(key)).toBeNull();
     expect(await restored.get(key)).toBeNull();

@@ -20,6 +20,7 @@ import { withDeadline } from "./deadline";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { onSpooledAudioChange, spooledAudioCounts, type MeetingRecorder } from "../capture";
 import { newMeetingId } from "../ids";
+import { meetingKey } from "../keys";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
@@ -83,6 +84,8 @@ export class LifecycleMixin {
 
     const held = this.held;
     const { records, unreadable } = await loadMeetings(input.store, input.workspaceId);
+    const durable = input.store.durable && !records.some(record =>
+      input.store.transient?.(meetingKey(input.workspaceId, record.session.id)));
     if (held !== this.held) return;
     for (const record of records) {
       this.journalStores.set(record.session.id, input.store);
@@ -104,8 +107,8 @@ export class LifecycleMixin {
       records,
       live: records.find((record) => isLive(record.session.state)) ?? null,
       unreadable,
-      durable: input.store.durable,
-      durabilityReason: input.store.durable ? null : NOT_DURABLE_REASON,
+      durable,
+      durabilityReason: durable ? null : NOT_DURABLE_REASON,
       capture: input.recorder.capability,
     });
 

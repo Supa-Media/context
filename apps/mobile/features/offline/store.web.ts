@@ -89,7 +89,13 @@ let fallback: KeyValueStore | null = null;
 // journals. Expose them through the same account-filtered device view so both
 // workspace recovery and an explicit sign-out can find them.
 const meetingKey = (key: string) => parseFiled(key)?.key.startsWith("context.lc.meetings\u001f") === true;
-const tabMeeting = (key: string) => fallback && meetingKey(key) ? fallback.get(key) : null;
+const transient = new Set<string>();
+async function tabMeeting(key: string) {
+  if (!fallback || !meetingKey(key)) return null;
+  const value = await fallback.get(key);
+  if (value !== null) transient.add(key);
+  return value;
+}
 
 /**
  * The desktop app's second copy of unsent typing (`nativeCopy.ts`), or `null`
@@ -118,6 +124,7 @@ function deviceStore(): KeyValueStore {
   };
   return {
     durable: true,
+    transient: key => transient.has(key),
     get: async (key) => {
       if (copy !== null && isKept(key)) await copy.ready();
       try {
@@ -138,9 +145,11 @@ function deviceStore(): KeyValueStore {
       // down anywhere".
       storage.setItem(key, value);
       changed(key);
+      transient.delete(key);
       if (meetingKey(key)) await fallback?.remove(key);
     },
     remove: async (key) => {
+      transient.delete(key);
       if (meetingKey(key)) await fallback?.remove(key);
       try {
         storage.removeItem(key);
