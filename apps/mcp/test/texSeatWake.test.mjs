@@ -48,8 +48,8 @@ async function office({ texSeat = true } = {}) {
   const flags = { on: true, refuse: false, record: true, askFails: 0, wakeFails: 0 };
   const logged = [];
   const wake = texSeatWake(store, {
-    ask: async (workspaceId, path, owner, since, asks) => {
-      asked.push({ path, owner, since, asks });
+    ask: async (workspaceId, path, owner, since, asks, handover) => {
+      asked.push({ path, owner, since, asks, handover });
       if (flags.askFails > 0) {
         flags.askFails -= 1;
         throw new TypeError("SECRET-WORDS control plane down");
@@ -102,6 +102,8 @@ test("another member's bot asking the Tex-held EA seat wakes that person's Tex",
   // The ask is named by its line, with the member whose line it is (Jon, the bot's card owner), for the control plane
   // to check live and the run to answer alone (Torvalds's review of #1796).
   assert.deepEqual(w.asked[0].asks, [{ at: at(20, DAY), from: "steve-jobs", writer: "acct-jon" }]);
+  // The hand-over carries its own id, so a retry of it is told apart from a follow-up for asks a run did not answer.
+  assert.match(w.asked[0].handover, /^[A-Za-z0-9_-]{8,64}$/);
   assert.deepEqual(w.woken, [{ owner: "personal-acct-mira", mailboxId: "mb_00000000000000aa" }]);
 });
 
@@ -172,6 +174,7 @@ test("re-saving wakes nobody; a new ask wakes again; several together make one w
   await w.run();
   assert.equal(w.asked.length, 2);
   assert.equal(w.asked[1].since, Date.parse(at(22, DAY)), "the earliest of the burst");
+  assert.notEqual(w.asked[1].handover, w.asked[0].handover, "a later hand-over has its own id");
 });
 
 test("an ask from before the hour wakes nobody", async () => {
@@ -270,6 +273,7 @@ for (const [what, flag] of [["the control plane", "askFails"], ["Tex's store", "
     assert.deepEqual(await w.run(), ["acct-mira"]);
     assert.equal(w.woken.length, 1);
     assert.equal(w.asked.at(-1).asks.length, 1);
+    assert.equal(w.asked.at(-1).handover, w.asked[0].handover, "the transport retry carries the same hand-over id");
     assert.deepEqual(w.logged.at(-1), { outcome: "woken", asks: 1, attempt: 2 });
     assert.equal(w.wake.wake(), null);
   });

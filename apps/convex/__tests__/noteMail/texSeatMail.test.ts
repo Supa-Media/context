@@ -280,22 +280,22 @@ describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => 
 
   test("a retried hand-over after its run was claimed starts no second run, so Tex cannot answer twice", async () => {
     const { t, mira, miraWs, jon, team, asks } = await world();
-    const first = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    const first = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks(), handover: "handover-0001" });
     expect(first.body.owner).toBe(miraWs);
     expect(await claim(t, miraWs)).toHaveLength(1);
-    // The first answer was lost or the object stopped before recording it: the same ask is sent again.
-    const again = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    // The first answer was lost or the object stopped before recording it: the same hand-over is sent again.
+    const again = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks(), handover: "handover-0001" });
     expect(again.body.owner).toBe(miraWs);
     expect(again.body.mailboxId).toBe(first.body.mailboxId);
     expect(await claim(t, miraWs)).toEqual([]);
     const rows = await t.run(async (ctx) => await ctx.db.query("texMailRuns").collect());
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ status: "claimed", seat: { asks: [{ at: AT, from: "steve-jobs", writer: jon }] } });
+    expect(rows[0]).toMatchObject({ status: "claimed", seat: { asks: [{ at: AT, from: "steve-jobs", writer: jon }], handovers: ["handover-0001"] } });
   });
 
-  test("a retry alongside a new ask adds only the new ask to the next run", async () => {
+  test("a new hand-over with an earlier ask and a new ask adds only the new ask to the next run", async () => {
     const { t, mira, miraWs, jon, team, asks } = await world();
-    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks() });
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: asks(), handover: "handover-0001" });
     expect(await claim(t, miraWs)).toHaveLength(1);
     const next = await seatAsk(t, {
       workspaceId: team,
@@ -303,6 +303,7 @@ describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => 
       seatOwner: mira,
       since: SINCE,
       asks: [...asks(), ...asks(mira, "2026-12-24T20:07:00.000Z", "@mira")],
+      handover: "handover-0002",
     });
     expect(next.body.owner).toBe(miraWs);
     const [run] = await claim(t, miraWs);
@@ -311,12 +312,46 @@ describe("a seat run's follow-up (Torvalds's review of #1796, cde43f98)", () => 
 
   test("a higher follow-up count still starts its own run after the earlier run was claimed", async () => {
     const { t, mira, miraWs, jon, team } = await world();
-    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon }] });
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon }], handover: "handover-0001" });
     expect(await claim(t, miraWs)).toHaveLength(1);
+    // A follow-up carries no hand-over id.
     const followUp = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: [{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }] });
     expect(followUp.body.owner).toBe(miraWs);
     const [run] = await claim(t, miraWs);
     expect((await sessionOf(t, run!.accessToken))?.seatRun?.asks).toEqual([{ at: AT, from: "steve-jobs", writer: jon, attempt: 1 }]);
+  });
+
+  test("a follow-up for untried asks past the answer batch starts its own run at the same count", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    const at = (minute: number) => `2026-12-24T20:${String(minute).padStart(2, "0")}:00.000Z`;
+    const batch = Array.from({ length: 7 }, (_, i) => ({ at: at(6 + i), from: "steve-jobs", writer: jon }));
+    // The first run's token carries all seven asks, but a seat run answers at most five; the last two wait for follow-up.
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: batch, handover: "handover-0001" });
+    const [first] = await claim(t, miraWs);
+    expect((await sessionOf(t, first!.accessToken))?.seatRun?.asks).toHaveLength(7);
+    // `mailRunDoor.js` `followUpSeatRun` re-sends the two left over at attempt 0 and no hand-over id.
+    const followUp = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: batch.slice(5) });
+    expect(followUp.body.owner).toBe(miraWs);
+    const [second] = await claim(t, miraWs);
+    expect((await sessionOf(t, second!.accessToken))?.seatRun?.asks).toEqual(batch.slice(5));
+  });
+
+  test("a follow-up after a run stopped early carries its untried asks and retried asks into a new run", async () => {
+    const { t, mira, miraWs, jon, team } = await world();
+    const at = (minute: number) => `2026-12-24T20:${String(minute).padStart(2, "0")}:00.000Z`;
+    const batch = [
+      { at: at(6), from: "steve-jobs", writer: jon },
+      { at: at(7), from: "grok-bot", writer: jon },
+      { at: at(8), from: "helper", writer: jon },
+    ];
+    await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: batch, handover: "handover-0001" });
+    expect(await claim(t, miraWs)).toHaveLength(1);
+    // One ask was tried and not answered (count raised); two were never tried (count unchanged).
+    const again = [{ ...batch[0]!, attempt: 1 }, batch[1]!, batch[2]!];
+    const followUp = await seatAsk(t, { workspaceId: team, path: PATH, seatOwner: mira, since: SINCE, asks: again });
+    expect(followUp.body.owner).toBe(miraWs);
+    const [second] = await claim(t, miraWs);
+    expect((await sessionOf(t, second!.accessToken))?.seatRun?.asks).toEqual(again);
   });
 });
 

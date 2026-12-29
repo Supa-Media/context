@@ -38,6 +38,8 @@ const ROSTER_NAMES: ReadonlySet<string> = new Set(MAIL_ROSTER_NAMES);
 const TEX_NAME = "tex";
 /** The most Tex-in-mail runs one mailbox may ask for in an hour: two agents answering each other stop here. */
 export const MAX_TEX_MAIL_RUNS_PER_HOUR = 100;
+/** The most wake hand-over ids one seat run keeps, matching the hourly run cap. */
+const MAX_SEAT_HANDOVERS = 100;
 const HOUR_MS = 60 * 60 * 1000;
 /** The name a group chat's Tex has in mail, as its mailbox row is kept under (`chatSeatMailbox`). */
 const CHAT_MAIL_NAME = "tex-group-chats";
@@ -475,9 +477,19 @@ export const jobMailboxes = internalQuery({
  */
 async function seatAsk(
   ctx: MutationCtx,
-  args: { workspaceId: string; path: string; owner: string; since: number; mailboxId: string; asks: Array<{ at: string; from: string; writer: string }> },
+  args: {
+    workspaceId: string;
+    path: string;
+    owner: string;
+    since: number;
+    mailboxId: string;
+    asks: Array<{ at: string; from: string; writer: string; attempt?: number }>;
+    /** A wake hand-over's own id, the same on every transport retry of it; absent on a follow-up. */
+    handover?: string;
+  },
 ): Promise<{ owner: Id<"workspaces">; mailboxId: string } | null> {
   if (!args.path || args.path.length > MAX_PATH || !/^mb_[a-z0-9]{8,32}$/.test(args.mailboxId) || !Number.isFinite(args.since)) return null;
+  if (args.handover !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(args.handover)) return null;
   const workspaceId = ctx.db.normalizeId("workspaces", args.workspaceId);
   const userId = ctx.db.normalizeId("users", args.owner);
   if (workspaceId === null || userId === null) return null;
@@ -539,23 +551,40 @@ async function seatAsk(
   let recent = 0;
   let waiting: Doc<"texMailRuns"> | null = null;
   const held: SeatRunAsk[] = [];
+  const handovers = new Set<string>();
   for (const run of runs) {
     if (now - run.createdAt >= HOUR_MS) await ctx.db.delete(run._id);
     else {
       recent += 1;
       if (run.seat !== undefined) {
         held.push(...run.seat.asks);
+        for (const id of run.seat.handovers ?? []) handovers.add(id);
         if (run.status === "due") waiting = run;
       }
     }
   }
-  // A retried hand-over whose earlier call was accepted must not start a second run once that run is claimed, or Tex
-  // could answer the same ask twice. Leave out every ask an existing run (due or claimed) already holds at this or a
-  // later follow-up count; a higher one is new. Nothing left means the earlier call already kept it.
-  const fresh = asks.filter((ask) => !held.some((each) => each.at === ask.at && each.from === ask.from && seatAttempt(each.attempt) >= seatAttempt(ask.attempt)));
+  // A wake hand-over carries its own id (`texSeatWake.js`), the same on its first call and every transport retry. If an
+  // unexpired run (due or claimed) already kept that id, the earlier call was accepted: answer with the same mailbox
+  // and start no second run, or Tex could answer the same ask twice. A new hand-over also leaves out an ask an
+  // existing run already holds. A follow-up (`mailRunDoor.js`) carries no hand-over id: it re-names asks a finished run
+  // held (untried, left over past the answer batch, or tried once more) at their own follow-up counts, so it always
+  // starts or joins a run even when an earlier claimed run holds the same ask at the same count.
+  let fresh: SeatRunAsk[];
+  if (args.handover !== undefined) {
+    if (handovers.has(args.handover)) return { owner: texts.workspaceId, mailboxId: box.mailboxId };
+    fresh = asks.filter((ask) => !held.some((each) => each.at === ask.at && each.from === ask.from));
+  } else {
+    fresh = asks;
+  }
   if (fresh.length === 0) return { owner: texts.workspaceId, mailboxId: box.mailboxId };
   if (waiting !== null) {
-    await ctx.db.patch(waiting._id, { seat: { asks: mergedAsks(waiting.seat!.asks, fresh) } });
+    const nextHandovers =
+      args.handover === undefined
+        ? waiting.seat!.handovers
+        : [...new Set([...(waiting.seat!.handovers ?? []), args.handover])].slice(-MAX_SEAT_HANDOVERS);
+    await ctx.db.patch(waiting._id, {
+      seat: { asks: mergedAsks(waiting.seat!.asks, fresh), ...(nextHandovers !== undefined ? { handovers: nextHandovers } : {}) },
+    });
   } else {
     if (recent >= MAX_TEX_MAIL_RUNS_PER_HOUR) return null;
     await ctx.db.insert("texMailRuns", {
@@ -565,7 +594,7 @@ async function seatAsk(
       workspaceId,
       path: args.path,
       status: "due",
-      seat: { asks: fresh },
+      seat: { asks: fresh, ...(args.handover !== undefined ? { handovers: [args.handover] } : {}) },
       createdAt: now,
     });
   }
@@ -609,6 +638,7 @@ export const askTexMail = internalMutation({
         owner: v.string(),
         since: v.number(),
         asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.string(), attempt: v.optional(v.number()) })),
+        handover: v.optional(v.string()),
       }),
     ),
   },

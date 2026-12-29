@@ -57,7 +57,7 @@ export const MAX_ATTEMPTS = 3;
 export const RETRY_MS = [60_000, 5 * 60_000];
 const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_tex_seat_seen (note_id TEXT PRIMARY KEY, last TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner, asks))",
+  "CREATE TABLE IF NOT EXISTS ws_tex_seat_queue (note_id TEXT NOT NULL, owner TEXT NOT NULL, since INTEGER NOT NULL, asks TEXT NOT NULL, handover TEXT, attempts INTEGER NOT NULL, due INTEGER NOT NULL, PRIMARY KEY (note_id, owner, asks))",
   "CREATE INDEX IF NOT EXISTS ws_tex_seat_queue_due ON ws_tex_seat_queue (due)",
 ];
 
@@ -177,6 +177,9 @@ const errorName = (error) => String(error?.name ?? "Error").slice(0, 40);
 export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => true, arm = () => {}, defer = (work) => queueMicrotask(work), now = Date.now, log = logWake }) {
   const { sql } = store;
   for (const statement of SCHEMA) sql.exec(statement);
+  if (!all(sql.exec("SELECT name FROM pragma_table_info('ws_tex_seat_queue')")).some((each) => each.name === "handover")) {
+    sql.exec("ALTER TABLE ws_tex_seat_queue ADD COLUMN handover TEXT");
+  }
   const pending = new Set();
   let scheduled = false;
 
@@ -256,18 +259,26 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
    */
   function enqueue(found) {
     for (const { noteId, owner, since, asks } of found) {
-      sql.exec("INSERT OR IGNORE INTO ws_tex_seat_queue (note_id, owner, since, asks, attempts, due) VALUES (?, ?, ?, ?, 0, ?)", noteId, owner, since, JSON.stringify(asks), now());
+      sql.exec("INSERT OR IGNORE INTO ws_tex_seat_queue (note_id, owner, since, asks, handover, attempts, due) VALUES (?, ?, ?, ?, ?, 0, ?)", noteId, owner, since, JSON.stringify(asks), crypto.randomUUID(), now());
     }
   }
 
   const drop = (row) => sql.exec("DELETE FROM ws_tex_seat_queue WHERE note_id = ? AND owner = ? AND asks = ?", row.note_id, row.owner, row.asks);
 
   async function send() {
-    const rows = all(sql.exec("SELECT note_id, owner, since, asks, attempts FROM ws_tex_seat_queue WHERE due <= ? ORDER BY due", now()));
+    const rows = all(sql.exec("SELECT note_id, owner, since, asks, handover, attempts FROM ws_tex_seat_queue WHERE due <= ? ORDER BY due", now()));
     const woke = [];
     for (const row of rows) {
       const { note_id: noteId, owner } = row;
       const asks = JSON.parse(row.asks);
+      // The hand-over's own id, kept in the row so every retry carries the same one and the control plane can tell a
+      // transport retry of an accepted hand-over from a follow-up for asks a finished run held. A row queued before the
+      // column existed gets its id now, before its first send.
+      let handover = typeof row.handover === "string" && row.handover !== "" ? row.handover : null;
+      if (handover === null) {
+        handover = crypto.randomUUID();
+        sql.exec("UPDATE ws_tex_seat_queue SET handover = ? WHERE note_id = ? AND owner = ? AND asks = ?", handover, noteId, owner, row.asks);
+      }
       const attempt = Number(row.attempts) + 1;
       try {
         // The note's path now: it may have moved since the line was read.
@@ -279,7 +290,7 @@ export function texSeatWake(store, { ask, wake, workspaceId, enabled = () => tru
         }
         const id = workspaceId();
         if (id === null || id === undefined) throw new Error("no workspace id");
-        const answer = await ask(id, path, owner, Number(row.since), asks);
+        const answer = await ask(id, path, owner, Number(row.since), asks, handover);
         if (answer === null) {
           drop(row);
           log({ outcome: "refused", asks: asks.length, attempt });

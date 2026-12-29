@@ -156,19 +156,32 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
     const workspaceOnly = await ctx.runMutation(internal.functions.noteMail.askChatMail, { workspaceId, path, seatShareCheck: true });
     return json({ workspaceOnly: workspaceOnly === true });
   }
-  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks }`, from
-  // the workspace object that saved the lines, with no sender token; each ask is `{ at, from, writer }`, the line's time
-  // and signer and the member whose line it is. `{ owner, mailboxId }` comes back.
+  // An ask to an executive assistant position Tex holds (SUPA-254): `{ workspaceId, path, seatOwner, since, asks,
+  // handover? }`, from the workspace object that saved the lines, with no sender token; each ask is `{ at, from,
+  // writer }`, the line's time and signer and the member whose line it is. `handover` is a wake hand-over's own id,
+  // absent on a follow-up. `{ owner, mailboxId }` comes back.
   if (body.seatOwner !== undefined) {
     const seatOwner = stringField(body, "seatOwner");
     const since = typeof body.since === "number" ? body.since : null;
     const asks = seatAsksField(body.asks);
-    if (workspaceId === null || path === null || seatOwner === null || since === null || asks === null) return json({ owner: null });
+    // A wake hand-over's own id: the same on every transport retry of it. A follow-up for asks a finished run did not
+    // answer sends none, which is how the control plane tells the two apart.
+    const handover = body.handover === undefined ? undefined : stringField(body, "handover");
+    if (
+      workspaceId === null ||
+      path === null ||
+      seatOwner === null ||
+      since === null ||
+      asks === null ||
+      handover === null ||
+      (handover !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(handover))
+    )
+      return json({ owner: null });
     const seated = await ctx.runMutation(internal.functions.noteMail.askTexMail, {
       workspaceId,
       path,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
-      seat: { owner: seatOwner, since, asks },
+      seat: { owner: seatOwner, since, asks, ...(handover !== undefined ? { handover } : {}) },
     });
     return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }

@@ -36,6 +36,7 @@ test("a newer ask answered by its own run does not hide older leftover asks from
   assert.equal((await (await first.run()).json()).answered, 5);
   advance(first);
   assert.equal(kept.length, 1);
+  assert.equal(kept[0][5], undefined, "a follow-up carries no hand-over id, so the control plane starts a new run");
   const leftovers = kept[0][4];
   assert.deepEqual(leftovers.map((ask) => ask.at), [6, 7, 8, 9, 10, 11, 12].map(at));
 

@@ -89,6 +89,12 @@ export const noteMailTables = {
             attempt: v.optional(v.number()),
           }),
         ),
+        /**
+         * Explicit wake hand-over ids already accepted into this run (a retry of one carries the same id), so a
+         * transport retry after the run is claimed starts no second run. Absent on a follow-up for asks a finished run
+         * held, which is a new run even at the same follow-up count.
+         */
+        handovers: v.optional(v.array(v.string())),
       }),
     ),
     createdAt: v.number(),

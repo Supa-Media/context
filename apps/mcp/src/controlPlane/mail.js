@@ -73,6 +73,7 @@ export function createMailMethods({ post }) {
      * `workspaceStore/asks/texSeatWake.js`): `{owner, mailboxId}`, the person's personal workspace and their Tex's seat
      * mailbox on the note, or null for every refusal. `asks` are `[{ at, from, writer }]`: each line's time and signer,
      * and the account of the member whose line it is, checked live there. Behind the gateway's secret; ids only.
+     * `handover` is the wake hand-over's own id, the same on every transport retry; a follow-up omits it.
      */
     /** True only when the control plane confirms the note is open only inside the workspace. */
     async seatNoteWorkspaceOnly(workspaceId, path) {
@@ -80,8 +81,15 @@ export function createMailMethods({ post }) {
       return answer?.workspaceOnly === true;
     },
 
-    async askTexSeatMail(workspaceId, path, owner, since, asks) {
-      const answer = await post("/gateway/mail/tex", { workspaceId, path, seatOwner: owner, since, asks });
+    async askTexSeatMail(workspaceId, path, owner, since, asks, handover) {
+      const answer = await post("/gateway/mail/tex", {
+        workspaceId,
+        path,
+        seatOwner: owner,
+        since,
+        asks,
+        ...(typeof handover === "string" && handover !== "" ? { handover } : {}),
+      });
       return typeof answer?.owner === "string" && typeof answer?.mailboxId === "string" ? { owner: answer.owner, mailboxId: answer.mailboxId } : null;
     },
 
