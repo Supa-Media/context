@@ -29,6 +29,7 @@ test/workWake.test.mjs
 test/finishedAsks.test.mjs
 test/settleComment.test.mjs
 test/asksList.test.mjs
+test/interactionHints.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
 test/chatHomeWrite.test.mjs

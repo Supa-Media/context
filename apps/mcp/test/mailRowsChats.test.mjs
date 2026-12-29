@@ -40,6 +40,7 @@ import { workspaceFacts } from "../src/workspaceStore/facts.js";
 import { assigneeRoutesWatch } from "../src/workspaceStore/assigneeRoutes.js";
 import { docAsksWatch } from "../src/workspaceStore/docAsks.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
+import { keepOwnSteps, STEP_REQUESTS } from "../src/workspaceStore/ownSteps.js";
 import { workspaceMailRows } from "../src/workspaceStore/mailRows/index.js";
 import { serveAsksLeave } from "../src/workspaceStore/asks/looks.js";
 import { askCounts, serveMailRowAsk } from "../src/workspaceStore/mailRows/reads.js";
@@ -555,4 +556,84 @@ test("a bot's update leaves the thread waiting on it and says so, until it answe
   assert.deepEqual(await read(asked, line(at(2), "@ada", "everyone", "Thanks.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "the asker's own is no reply");
   assert.deepEqual(await read(asked, line(at(2), "scribe", "everyone", "Noted.", { re: at(1), kind: "ack" })), ["pos-2", undefined, undefined, undefined], "nor is somebody else's");
   assert.deepEqual(await read(asked, update, line(at(3), "planner", "everyone", "Done.", { re: at(1) })), [null, undefined, undefined, undefined], "answered");
+});
+
+test("the inbox shows the complete request and keeps updates and other threads out of it", async () => {
+  const request = "May we publish the new cover? " + "Proof for the publisher. ".repeat(20) + "Only the first edition.";
+  const w = await office({
+    [PAIR_NOTE]: note([
+      line(at(1), "planner", "role:pos-1", "[topic: Cover] [approval] " + request, { kind: "ask" }),
+      line(at(2), "planner", "role:pos-1", "Edited elsewhere", { re: at(1), kind: "ack" }),
+      line(at(3), "planner", "role:pos-1", "[topic: Copy] Proofread the release.", { kind: "ask" }),
+    ]),
+  });
+  const page = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true });
+  const row = page().you.find((each) => each.topic === "Cover");
+  assert.deepEqual([row.interaction.id, row.interaction.body, row.interaction.expects, row.interaction.next], [row.ask, request, "approval", "answer"]);
+  assert.equal(w.ask({ ask: "asks" }).you.find((each) => each.topic === "Cover").interaction.body, "Cover", "a summary exposes the topic only");
+  assert.equal(page({ sees: (row) => row.path !== PAIR_NOTE }).you.length, 0);
+});
+
+test("assignment and comment interactions retain their own words independent of note titles", async () => {
+  const request = "Check both versions. ".repeat(25) + "Report any gaps.";
+  const comment = "@planner " + "Inspect each box. ".repeat(21) + "Reply by Dec 23.";
+  const w = await office({
+    "projects/shop/about.md": '---\ntitle: Shop\nassignee: "@ada"\nexpects: decision\nask: "' + request + '"\n---\n# Shop\n',
+    "projects/warehouse/plan.md": '# Stock\n\n```comments\nk3f9 "stock"\n- ' + at(1) + " @lin: " + comment + '\n```\n',
+  });
+  const { rows, objects } = w.space;
+  const deps = { rows, objects, inbox: () => null, orgCore: () => true, now: () => w.space.clock.now };
+  assigneeRoutesWatch(w.store.sql, { ...deps, isBot: () => false, delegateOf: () => "scribe" }).sync(idOf(1), true);
+  docAsksWatch(w.store.sql, { ...deps, bots: () => ({ cardOfMail: (name) => CARDS.find((each) => each.slug === name) ?? null }) }).sync(idOf(2), true);
+  const page = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true });
+  const { you, directs } = page();
+  assert.deepEqual([you[0].interaction.body, you[0].interaction.source], [request, "project"]);
+  assert.equal(you[0].interaction.expects, "decision", "the requested answer overrides ambiguous wording");
+  assert.equal(directs[0].interaction.body, comment);
+  assert.equal(JSON.stringify(page({ sees: (row) => !row.path?.startsWith("projects/") })).includes("Inspect each box"), false);
+});
+
+test("when the asker needs to accept, the interaction shows the answer", async () => {
+  const w = await office({
+    [PAIR_NOTE]: note([
+      line(at(1), "@ada", "role:pos-2", "[topic: Cover] What was the verdict?", { kind: "ask" }),
+      line(at(2), "planner", "role:pos-1", "[answer] Ready for print.", { re: at(1) }),
+    ]),
+  });
+  const page = serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, everything, { now: w.space.clock.now, leftFirst: true });
+  const [row] = page.you;
+  assert.deepEqual([row.interaction.type, row.interaction.next, row.interaction.body], ["answer", "accept", "Ready for print."]);
+});
+
+test("acceptance of a lifecycle review belongs to the sheet with one live request", async () => {
+  const w = await office({ "projects/book/lifecycle.csv": "step\nProofread\n" });
+  const { sql } = w.store;
+  sql.exec(STEP_REQUESTS);
+  const save = (steps) => keepOwnSteps(sql, { noteId: idOf(1), steps, at: w.space.clock.now });
+  const read = (judge = everything) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true }).you;
+  const step = { id: "proof", type: "review", step: "Proofread", instructions: "Check the final proofs", state: "open" };
+  save([{ step, person: "@ada", role: "approve" }]);
+  const [item] = read();
+  assert.deepEqual([item.interaction.source, item.interaction.body, item.interaction.expects], ["lifecycle", "Proofread — Check the final proofs", "approval"]);
+  assert.equal(item.approval, false, "a hint never upgrades the authority of an ask");
+  save([{ step, person: "@ada", role: "approve" }]);
+  assert.deepEqual(read().map((row) => row.ask), [item.ask]);
+  assert.deepEqual(read({ sees: ({ path }) => !path?.endsWith("lifecycle.csv") }), []);
+  save([]);
+  assert.deepEqual(read(), []);
+});
+
+test("moving a request into an unreadable archive removes its obligation from the inbox", async () => {
+  const w = await office({
+    [PAIR_NOTE]: note([line(at(1), "planner", "role:pos-1", "[topic: Cover] May we publish?", { kind: "ask" })]),
+    "archive/private.md": "# Copy",
+  });
+  const [one] = w.space.threads(idOf(1));
+  obligations(w.store.sql).open({ source: "mail", noteId: idOf(1), thread: one.id.split(":")[1], position: "pos-1", owedBy: ME, at: one.since });
+  w.space.sql.exec("UPDATE ws_mail_threads SET archived = ? WHERE note_id = ?", idOf(2), idOf(1));
+  w.space.sql.exec("UPDATE ws_mail_messages SET archived = ? WHERE note_id = ?", idOf(2), idOf(1));
+  const read = (judge) => serveMailRowAsk(w.store, { ...PERSON, ask: "asks" }, judge, { now: w.space.clock.now, leftFirst: true });
+  assert.equal(read(everything).you[0].interaction.body, "May we publish?");
+  const hidden = read({ sees: ({ path }) => path !== "archive/private.md" });
+  assert.deepEqual([hidden.you, hidden.counts.you], [[], 0]);
 });

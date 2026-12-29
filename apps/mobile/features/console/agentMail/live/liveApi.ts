@@ -1,5 +1,6 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
+import { interactionRequest as interactions } from "@context/sdk";
 import type { MailApi } from "../data/types";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
 import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";
@@ -95,8 +96,8 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
         throw error;
       }
     },
-    thread: async (thread, next) => wire.one(await read({ ask: "thread", thread }, next)),
-    asks: async (next) => wire.asks(await read({ ask: "asks" }, next)),
+    thread: async (thread, next) => wire.one(await read(interactions.history(thread), next)),
+    asks: async (next) => wire.asks(await read(interactions.pending(), next)),
     search: async (q, next) => wire.search(await read({ ask: "search", q: q.trim() }, next)),
     chat: async (at) => {
       try {
@@ -124,7 +125,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
     },
-    start: ({ chat, topic, text, key, asks }) => act({ start: { ...startOf(chat), topic, text, key, asks } }, NOT_SENT, MAY_HAVE_SENT),
+    start: ({ chat, topic, text, key, asks }) => act(interactions.ask({ ...startOf(chat), topic, text, key, asks }), NOT_SENT, MAY_HAVE_SENT),
     group: async (chat, change) => {
       const answer = await ask({ group: { chat, ...change } });
       const said = answer?.body as { ok?: unknown; problem?: unknown } | null | undefined;
@@ -138,9 +139,9 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
       if (answer?.status === 200 && said?.ok === true) return null;
       return typeof said?.problem === "string" && said.problem !== "" ? said.problem : otherwise;
     },
-    reply: ({ thread, text, key, to, update, cant }) => act({ reply: { thread, text, key, to, update, cant } }, NOT_SENT, MAY_HAVE_SENT),
+    reply: ({ thread, text, key, to, update, cant }) => act((update ? interactions.update : interactions.answer)({ thread, text, key, to, update, cant }), NOT_SENT, MAY_HAVE_SENT),
     close: async (thread) => {
-      const said = await act({ close: thread }, NOT_CLOSED);
+      const said = await act(interactions.close(thread), NOT_CLOSED);
       return said.ok ? null : said.problem;
     },
     hand: async ({ thread, chat, name }) => {
@@ -153,7 +154,7 @@ export function liveApi(ask: AskMail, wire: Wire): MailApi {
     },
     closed: async (next) => wire.closed(await read({ ask: "closed" }, next)),
     reopenAsks: (asks) => settle({ reopen: asks }, NOT_REOPENED),
-    closeAsks: (asks, reason, cant = false) => settle({ closeAsks: { asks, reason, ...(cant ? { cant } : {}) } }, NOT_CLOSED),
-    answerAsk: (one, text) => settle({ answerAsk: { ask: one, text } }, NOT_SENT, MAY_HAVE_SENT),
+    closeAsks: (asks, reason, cant = false) => settle(interactions.settle(asks, reason, cant), NOT_CLOSED),
+    answerAsk: (one, text) => settle(interactions.answer({ ask: one, text }), NOT_SENT, MAY_HAVE_SENT),
   };
 }
