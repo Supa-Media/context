@@ -15,6 +15,7 @@ import { HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
+import { labelOwnRequests } from "../asks/interactionHints.js";
 import { readAgesBehind, runAskRulesBehind } from "../asks/ruleRun.js";
 import { boundBotsOf } from "../mail/boundBot.js";
 import { readerOf } from "../mail/rowsRead.js";
@@ -110,6 +111,7 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   const { served: _served, behind: _behind, ok: _ok, notes, whose, ...rest } = answer;
   for (const path of Object.values(notes ?? {})) if (typeof path !== "string" || !canSee(path, scope, rules, overrides, store.objectReading?.names)) return toolError(BUSY);
   // Behind the list, the asks this person's rules fit are closed (`asks/ruleRun.js`); each says so in `rule`.
+  if (args.for === undefined && whose === session?.actorUserId) await labelOwnRequests(store, session, rest.you);
   runAskRulesBehind(store, session, { person: whose, asks: rest.you });
   const elsewhere = args.for !== undefined || rest.counts.you > 0 ? [] : sharedElsewhere(store);
   return toolText(JSON.stringify({ ...rest, ...(elsewhere.length > 0 ? { elsewhere } : {}) }));

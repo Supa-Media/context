@@ -294,12 +294,13 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
       const cant = kind === "close" && endsOfAsk(ask, me) === "cant";
+      const assignment = kind === "close" && ask.by === "assignee" && !ask.interaction?.stale;
       const words = (drafts[key(ask.ask, kind)] ?? "").trim();
       const mine = (was: AskActs["at"]) => was?.ask === ask.ask;
       setRefused(null);
       setAt((was) => (mine(was) ? null : was));
       onward(after, setNext);
-      setSaid({ words: kind === "close" && !cant ? "Marking it done." : ask.answer !== undefined ? "Asking again." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
+      setSaid({ words: assignment ? "Saving your answer." : kind === "close" && !cant ? "Marking it done." : ask.answer !== undefined ? "Asking again." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
       const done = await (kind === "close" ? store.closeAsks([ask.ask], words, cant) : store.answerAsk(ask.ask, words));
       const result = done.ok ? done.results[0] : undefined;
       if (result === undefined || result.outcome === "refused") {
@@ -313,7 +314,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       }
       write(ask.ask, kind, "");
       const told = result.told && asker !== null && kind === "close" && !cant ? ` ${asker} was told why.` : "";
-      setSaid({ words: result.outcome === "already" ? "That one was already done." : kind === "close" && !cant ? `Done.${told}` : ask.answer !== undefined ? `Asked${asker === null ? "" : ` ${asker}`} again.` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && !cant && done.ok ? closedIn(done.results) : [] });
+      setSaid({ words: result.outcome === "already" ? "That one was already done." : assignment ? "Answer saved." : kind === "close" && !cant ? `Done.${told}` : ask.answer !== undefined ? `Asked${asker === null ? "" : ` ${asker}`} again.` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && !cant && done.ok ? closedIn(done.results) : [] });
       return null;
     },
     now,

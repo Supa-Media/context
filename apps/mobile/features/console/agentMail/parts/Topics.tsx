@@ -12,7 +12,7 @@ import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
 import { waitingId } from "../data/outgoing";
-import { doneGroup, orderAsks, orderLater, orderMine, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
+import { doneGroup, mineGroups, orderAsks, orderLater, orderThreads, questionOf, rowTime, threadLine } from "../data/words";
 import { endsOfAsk, endsOfThread, type Ends } from "../data/ends";
 import { FIRST_ROWS, useRows } from "../data/useRows";
 import { useSteady } from "../data/useSteady";
@@ -272,7 +272,7 @@ export function AskRows({
   const drawn = useRows();
   // A thread opening beside the list makes every row narrower: those past the first screen just after it is drawn.
   const later = useDeferredValue(narrow);
-  const mineHead = (end?: ReactNode) => <Head words="Your turn" count={asks.sections?.you.length ? asks.counts?.you : undefined} end={end} first inset={narrow ? space.x3 : 0} />;
+  const mineHead = (count?: number, end?: ReactNode) => <Head words="Needs your answer" count={count} end={end} first inset={narrow ? space.x3 : 0} />;
   if (asks.sections === null) {
     return (
       <>
@@ -284,6 +284,11 @@ export function AskRows({
   }
   const { you, directs, team, later: off } = asks.sections;
   const others = orderAsks([...directs, ...team]);
+  const { answers, accepts, stale } = mineGroups(you);
+  const answerCount = answers.length;
+  const hasAnswers = answerCount > 0 || first !== null || you.length === 0;
+  const onlyStale = !hasAnswers && !accepts.length;
+  const paged = asks.next !== null;
   const line = (ask: AskRow, mine: boolean, at: number) => {
     if (at >= drawn) return null;
     // An ask made on a page may not say who made it. Then the page is what it is known by, and nobody is made up.
@@ -297,9 +302,14 @@ export function AskRows({
   };
   return (
     <>
-      {mineHead(all("you"))}
+      {hasAnswers ? mineHead(paged || first !== null || !answerCount ? undefined : answerCount, all("you")) : null}
       {first}
-      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : orderMine(you).map((each, at) => line(each, true, at))}
+      {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : null}
+      {answers.map((each, at) => line(each, true, at))}
+      {accepts.length === 0 ? null : <Head words="Needs your acceptance" count={paged ? undefined : accepts.length} first={!hasAnswers} end={hasAnswers ? null : all("you")} inset={narrow ? space.x3 : 0} />}
+      {accepts.map((each, at) => line(each, true, answerCount + at))}
+      {stale.length === 0 ? null : <Head words="No response requested" count={paged ? undefined : stale.length} first={onlyStale} end={onlyStale ? all("you") : null} inset={narrow ? space.x3 : 0} />}
+      {stale.map((each, at) => line(each, true, answerCount + accepts.length + at))}
       {off.length === 0 ? null : <Head words="Later" count={off.length} inset={narrow ? space.x3 : 0} />}
       {orderLater(off).map((each, at) => line(each, true, you.length + at))}
       {others.length === 0 ? null : <Head words="Waiting on others" count={asks.counts === null ? undefined : asks.counts.directs + asks.counts.team} end={all("directs", "team")} inset={narrow ? space.x3 : 0} />}

@@ -19,7 +19,7 @@ export function graphStep(read, builder, position) {
     review ? seatStepPrompt(SEAT_STEP) :
     "Project step: " + (subagent ? "Delegate to " + assignee + ". " : "") + read("instructions");
   return {
-    type, assignee, builder, blocked_by, depends_on: read("depends_on"),
+    type, assignee, builder, blocked_by, instructions: read("instructions"), depends_on: read("depends_on"),
     owner: stopped || state === "failed" ? builder : executor,
     state: stopped && !["done", "skipped", "parked", "cancelled"].includes(state) ? "blocked" : state,
     link: reviewEvidence(read("evidence")), doneWhen: read("done_when"), prompt,
