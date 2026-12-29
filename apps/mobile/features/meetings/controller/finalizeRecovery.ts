@@ -18,7 +18,7 @@ import { MeetingGatewayError } from "../gateway";
 import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
 import { isSynced, markSyncRejected, reopenFinalize, retrySync } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
-import { applyMeetingEvent, acceptsTranscript, hasNothingCaptured, isLive } from "../session";
+import { acceptsTranscript, hasNothingCaptured, isLive } from "../session";
 import { drainMeetings } from "../sync";
 import { landingKey, meetingLanding } from "../landing";
 import { SYNC_THROTTLE_MS, INTERRUPTED_EMPTY_REASON } from "./types";

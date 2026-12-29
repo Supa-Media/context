@@ -4,7 +4,7 @@ import { meetingLanding } from "../../features/meetings/landing";
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { fakeSegment } from "../../features/meetings/capture/fake";
-import { createConvexGateway, MEETING_WRITE_SENTENCES } from "../../features/meetings/convexGateway";
+import { MEETING_WRITE_SENTENCES } from "../../features/meetings/convexGateway";
 import { seedSession } from "../../features/meetings/session";
 import { ERRORS, PROTOCOL_VERSION, type MeetingSession } from "../../features/meetings/protocol";
 import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
