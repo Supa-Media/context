@@ -1,4 +1,5 @@
 /** A server runs the CLI. Only the gateway selects, pays and contacts the model. */
+import { sha256Hex } from "../controlPlane/client.js";
 import { environmentPays } from "../botRunner/environmentOpenRouter.js";
 import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { credentialShaped } from "../botRunner/credential.js";
@@ -56,10 +57,15 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
       throw new Error("Run no longer approved");
     }
   };
-  const uncertain = () => {
+  let http, reference;
+  const uncertain = (cause = "incomplete") => {
     if (!dispatched || settled) return;
     // Pending is itself a durable stop if this update cannot be confirmed.
-    pending ??= check(() => ledger.ambiguous()).catch(() => {});
+    pending ??= check(async () => {
+      // Never store the provider header itself or arbitrary error text.
+      const fingerprint = reference ? await sha256Hex(reference).catch(() => undefined) : undefined;
+      return ledger.ambiguous({ cause, http, fingerprint });
+    }).catch(() => {});
     return pending;
   };
   return {
@@ -84,10 +90,13 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
       dispatched = true;
       try {
         const response = await send();
-        if (!response.ok) await uncertain();
+        http = response.status;
+        const id = response.headers?.get?.("x-generation-id");
+        if (typeof id === "string" && /^gen-[a-zA-Z0-9_-]{6,120}$/.test(id)) reference = id;
+        if (!response.ok) await uncertain("upstream");
         return response;
       } catch (error) {
-        await uncertain();
+        await uncertain("network");
         throw error;
       }
     },
@@ -97,7 +106,7 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
         await write();
       } catch {
         try { await write(); } catch {
-          await uncertain();
+          await uncertain("settlement");
           throw new Error("OpenRouter spend unconfirmed");
         }
       }

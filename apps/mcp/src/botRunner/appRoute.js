@@ -524,7 +524,7 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
   const where = { bot: ask.bot, owner: card.owner };
   if (ask.op === "status" || ask.op === "live") {
     const includeCharge = ask.op === "status" && card.mine === true && ["deepseek-key", "openrouter-key"].includes(card.props.billing) && (person || (!consoleDoor && await ownerConnection(store, session, card) === "owner"));
-    const [answer, key] = await Promise.all([computers({ action: "status", ...where, ...(includeCharge ? { includeCharge: true } : {}) }), ask.op === "live" ? null : keyOf().catch(() => NO_KEY)]);
+    const [answer, key] = await Promise.all([computers({ action: "status", ...where, ...(includeCharge ? { includeCharge: true, receiptOwner: store.actor.userId } : {}) }), ask.op === "live" ? null : keyOf().catch(() => NO_KEY)]);
     if (answer?.ok !== true) return refused(BUSY);
     const status = answer.status ?? {};
     const computer = placeOf(status.computer);
@@ -543,8 +543,17 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
     } });
     // Which computer the card names, so an idle bot's panel can say it.
     const wants = answer.chosen !== null && typeof answer.chosen === "object" && typeof answer.chosen.id === "string" ? { id: answer.chosen.id.slice(0, 64), name: typeof answer.chosen.name === "string" && answer.chosen.name.trim() !== "" ? answer.chosen.name.slice(0, 100) : null } : null;
-    const charge = includeCharge && ["ambiguous", "pending"].includes(answer.charge) ? answer.charge : null;
-    return ok({ on: true, run, key, ...(includeCharge ? { charge } : {}), computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
+    const state = answer.charge?.status ?? answer.charge;
+    const charge = includeCharge && ["ambiguous", "pending"].includes(state) ? state : null;
+    const { started, finished, cause, http, fingerprint } = answer.charge ?? {};
+    const receipt = charge && Number.isSafeInteger(started) ? { started } : null;
+    if (receipt && charge === "ambiguous") {
+      if (Number.isSafeInteger(finished) && finished >= started) receipt.finished = finished;
+      if (["network", "upstream", "incomplete", "settlement"].includes(cause)) receipt.cause = cause;
+      if (Number.isInteger(http) && http >= 100 && http <= 599) receipt.http = http;
+      if (typeof fingerprint === "string" && /^[0-9a-f]{64}$/.test(fingerprint)) receipt.fingerprint = fingerprint;
+    }
+    return ok({ on: true, run, key, ...(includeCharge ? { charge } : {}), ...(receipt ? { receipt } : {}), computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
   }
   if (ask.op === "raise" || ask.op === "reset") return refused("This bot runs on a computer: it has no daily limit to raise and nothing kept here to reset.");
   if (!hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
