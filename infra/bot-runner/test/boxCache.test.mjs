@@ -105,3 +105,10 @@ test("failed cache storage does not stop a box or lose its paid receipt", async 
   assert.deepEqual([told.length, kept.length], [1, 1]);
   assert.equal(countOf(who, { countId: "r", agentCacheFloor: "bad" }).agentCacheFloor, undefined);
 });
+
+test("a cache stop cannot turn into a usage-limit retry from earlier report text", async () => {
+  const { outcomeOf } = await import("../src/texHelperScripts.js");
+  const outcome = outcomeOf({ status: "failed", reason: "cache-stop", report: "previously hit your weekly limit" });
+  assert.equal(outcome.reason, "cache-stop");
+  assert.equal(outcome.retry, false);
+});
