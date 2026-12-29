@@ -64,6 +64,7 @@ import { type Clearance } from "./clearance";
 import type { Scope } from "./privacy";
 import { isEncryptedNote } from "./noteEncryption";
 import { seedResponsesFile } from "./formSheetSeed";
+import { writeResponsesFile } from "./formResponsesWrite";
 
 /** One refusal shape, so no branch below phrases its own. */
 function refuse(code: FileErrorCode, message: string): FileOpError {
@@ -330,13 +331,11 @@ export async function runFormAction(
 
     const applied = applyAction(config, parsed.responses, options.actor, options.action);
     const rendered = renderResponsesFile(config, applied.responses, parsed) as string;
-    const put = await store.put(responsesPath, rendered, {
-      onlyIf: { etagMatches: object.etag },
-    });
+    const wrote = await writeResponsesFile(store, responsesPath, stored, object.etag, rendered);
     // A refused conditional write means somebody else's response landed between
     // our read and our write. Nothing of theirs is lost: the next pass reads it
     // and re-applies ours on top.
-    if (put === null) continue;
+    if (wrote === null) continue;
 
     return {
       responseId: applied.responseId,

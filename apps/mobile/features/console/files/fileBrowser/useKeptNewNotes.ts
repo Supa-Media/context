@@ -63,8 +63,9 @@ export function useKeptNewNotes(deps: {
   const occupied = useRef(new Set<string>());
   /** A copy moved to another name, so the rows are read again: this tab gets no storage event for its own write. */
   const moved = useRef(false);
-  /** Old name → the name a kept draft was moved to on boot, until the old name is opened once. */
+  /** Old name → the name a kept draft was moved to on boot, until the old name is opened once. Keyed by workspace, because the browser stays mounted across context switches. */
   const movedTo = useRef(new Map<string, string>());
+  const movedKey = (path: string) => `${workspaceId ?? ""}\u0000${path}`;
 
   const readKept = useCallback(async () => {
     const read = ++reads.current;
@@ -133,7 +134,7 @@ export function useKeptNewNotes(deps: {
           return "unsaved";
         }
         taken.current?.paths.add(next);
-        movedTo.current.set(path, next);
+        movedTo.current.set(movedKey(path), next);
         device.forgetDraft(path);
         // An answer about that name was about another copy, so it is asked again.
         asked.current.delete(`${workspaceId}/${next}`);
@@ -207,10 +208,11 @@ export function useKeptNewNotes(deps: {
   }, [ready, readKept, reread]);
 
   const takeMoved = useCallback((path: string) => {
-    const to = movedTo.current.get(path) ?? null;
-    if (to !== null) movedTo.current.delete(path);
+    const key = `${workspaceId ?? ""}\u0000${path}`;
+    const to = movedTo.current.get(key) ?? null;
+    if (to !== null) movedTo.current.delete(key);
     return to;
-  }, []);
+  }, [workspaceId]);
 
   return useMemo(() => ({ rows, names, readNames, takeMoved }), [rows, names, readNames, takeMoved]);
 }

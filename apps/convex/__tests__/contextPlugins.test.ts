@@ -107,7 +107,7 @@ async function fixture(options: MemoryS3Options & { conditionalWrite?: boolean }
       bucket: FAKE_STORAGE.bucket,
       accessKeyId: FAKE_STORAGE.accessKeyId,
       encryptedSecretAccessKey,
-      capabilities: { conditionalWrite },
+      capabilities: { conditionalWrite, conditionalCreate: true },
       status: "connected" as const,
       lastVerifiedAt: Date.now(),
       boundBy: owner,

@@ -26,7 +26,7 @@ export async function bindSecondContext(
     const response = await firstSocket(input, init);
     return response.status === 404 ? await bucket.fetchImpl(input, init) : response;
   });
-  await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "second-bucket" });
+  await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "second-bucket", capabilities: { conditionalWrite: true, conditionalCreate: true } });
   await copyTree(t, workspaceId);
   await drainDueScheduled(t);
   await asUser(t, owner).action(api.functions.files.setDirectoryVisibility, { workspaceId, path: "1-projects", visibility: "team" });

@@ -180,7 +180,7 @@ async function fixture(notify: string | null = "owner"): Promise<Fixture> {
   vi.stubGlobal("fetch", stubFetch(backend, sent));
   process.env.RESEND_API_KEY = "test-resend-key-not-a-real-one";
 
-  await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket" });
+  await seedStorageBinding(t, { workspaceId, boundBy: owner, bucket: "fake-bucket", capabilities: { conditionalWrite: true, conditionalCreate: true } });
   // A write asks the Convex tree whether its name is taken, so the workspace
   // has one, as every connected workspace does once its first copy finishes.
   await copyTree(t, workspaceId);

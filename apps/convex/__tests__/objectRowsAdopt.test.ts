@@ -91,7 +91,7 @@ describe("objectRowsMirror.adopt", () => {
     const t = tester();
     const ws = await boundWorkspace(t, "adopt-root");
     await keyedWorkspace(t, ws);
-    const ROOT = "untitled-2026-12-29-8.md";
+    const ROOT = "untitled-2031-01-15-4.md";
     expect(await t.mutation(internal.functions.noteIdsKeyed.adoptKeyed, { workspaceId: ws, path: ROOT, noteId: A, key: idKeyFor(A, ROOT), etag: "a1", at: 100 })).toEqual({
       adopted: true,
     });
