@@ -72,14 +72,17 @@ export function liveBatch(text: string, session: MeetingSession, checkpoint?: Me
   const saved = session.transcript.filter(row => ids.has(token(session, row.id)));
   const fresh = session.transcript.filter(row => !ids.has(token(session, row.id)));
   const original = saved.map(row => ({ ...row, text: prior.get(row.id) ?? row.text }));
-  const revised = saved.some((row, index) => row.text !== original[index]?.text);
+
   const marks = new Set(stored?.[2]?.split(",") ?? []);
   const savedFlags = (session.flags ?? []).filter(flag => marks.has(String(flag.at)));
   const newFlags = (session.flags ?? []).filter(flag => !marks.has(String(flag.at)));
+  if (checkpoint?.flagOffsets?.some(offset => !marks.has(String(offset)))) uncertain();
+  const currentMatches = section.transcript === render(saved, savedFlags);
+  const revised = !currentMatches && saved.some((row, index) => row.text !== original[index]?.text);
   const changes = fresh.length > 0 || revised || newFlags.length > 0;
   if (changes && !confirmed) uncertain();
   const intact = saved.length === ids.size && saved.length > 0 && savedFlags.length === marks.size &&
-    (section.transcript === render(original, savedFlags) || section.transcript === render(saved, savedFlags));
+    (section.transcript === render(original, savedFlags) || currentMatches);
   if (!intact) {
     // A lost reply supplies IDs but no local version. A mismatch may be
     // either an edit or a newer recognizer result. Never guess which.

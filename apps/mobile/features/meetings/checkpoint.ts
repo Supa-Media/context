@@ -21,6 +21,7 @@ export interface MeetingCheckpoint {
   segmentIds?: string[];
   /** Local only. Distinguish same-ID revisions from changes made in the note. */
   segmentWords?: string[];
+  flagOffsets?: number[];
 }
 
 /** How often a recording meeting is saved into its note. */
@@ -41,7 +42,9 @@ export function parseCheckpoint(value: unknown): MeetingCheckpoint | null {
   const segmentWords = segmentIds && "segmentWords" in value && Array.isArray(value.segmentWords) &&
     value.segmentWords.length === segmentIds.length && value.segmentWords.every(word => typeof word === "string")
     ? value.segmentWords as string[] : undefined;
-  return { path, title, ...(segmentWords ? { segmentWords } : {}), ...(segmentIds ? { segmentIds } : {}), ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
+  const flagOffsets = "flagOffsets" in value && Array.isArray(value.flagOffsets) &&
+    value.flagOffsets.every(offset => Number.isFinite(offset)) ? value.flagOffsets as number[] : undefined;
+  return { path, title, ...(flagOffsets ? { flagOffsets } : {}), ...(segmentWords ? { segmentWords } : {}), ...(segmentIds ? { segmentIds } : {}), ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
 }
 
 /** Whether a checkpoint is due for this record now. */
