@@ -221,3 +221,18 @@ test("a bot whose logins its person has not approved for that computer waits, un
   assert.equal((await o.say(line(3))).ok, false, "one that can't be read is told again later");
   assert.equal(o.told.length, 1);
 });
+
+test("a manual wake distinguishes an absent machine and missing login approval", async t => {
+  const { giveToTex } = await import("../src/botRunner/texBots.js");
+  const { WS } = await import("./texBotsWorld.mjs");
+  const o = await office(t);
+  o.store.machines.set("srv", { dedicated: true });
+  o.w.deps.readNote = async () => ({ opened: { text: cardText(LINES), noteId: o.space.botId } });
+  const wake = manualWake => giveToTex({ workspaceId: WS, bot: "ledger", owner: "@nora", botName: "Ledger",
+    message: { type: "wake", urgent: true } }, o.w.env, { ...o.w.deps, manualWake });
+  assert.equal((await wake(false)).hold, undefined);
+  assert.equal((await wake(true)).hold, "computer_away");
+  o.plug("srv");
+  assert.equal((await wake(true)).hold, "login_approval");
+  assert.deepEqual([o.told.length, o.w.live.size], [0, 0]);
+});

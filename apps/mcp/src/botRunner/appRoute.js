@@ -322,7 +322,7 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog, wakeTex = giveToTex } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
@@ -416,9 +416,14 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
     if (cardOnTex(card)) {
-      const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
+      const { answer: said, hold } = await wakeTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env, { manualWake: true });
       if (said === "taken") return ok({ ok: true });
-      if (said === "held") return refused("The bot, or all the bots together, reached today's limit. Raise it, then wake the bot.");
+      if (said === "held") {
+        if (hold === "computer_away") return refused("No eligible computer is available. Check the computer and try again.");
+        if (hold === "login_approval") return refused("Check this bot's login approval for the computer, then try again.");
+        if (["bot_limit", "daily_cap", "daily_limit"].includes(hold)) return refused("A daily limit was reached. Check usage or wait for the next reset.");
+        return refused("The bot couldn't start. Try again.");
+      }
       if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {
