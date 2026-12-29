@@ -2,9 +2,12 @@
  * Bringing a push up to what this object has already done (`docs/decisions/storage-and-credentials/
  * object-row-writes.md`, "Keeping a push in step with the object").
  *
- * The object's own access changes and moves are laid over the access set and rules just kept, and laying them over
- * only ever takes access away: a change made here that would show a row to more people than the push does is left out,
- * and a fresh push is asked for, which has the control plane's own answer.
+ * The object's own access changes and moves are laid over the access set and rules just kept. Laying them over never
+ * adds a grantee to the pushed set: for an add missing from the push, `lay` sets `skipped` and records `leftOut` for
+ * row-name resolution only (`rowNames.js`); it can only narrow a role or giver/time. A change made here that would show
+ * a row to more people than the push does is left out, and a fresh push is asked for, which has the control plane's own
+ * answer. A change answered `stopped` means the control plane declined to copy the object's own change while
+ * `files.tree-copy-stopped` is on, not that it denied the grant: access rows live in the workspace object.
  *
  * - The changes laid over are those still queued for the control plane and those it took lately (`mirrorOutbox.js`
  *   `unseen`), by the last word on each row. It is judged by what it does to who sees the row, not by its name: a return
@@ -131,7 +134,10 @@ function lastWords(changes, pending, rowOf) {
 const givenOtherwise = (state, grant, given) =>
   (state.granters && writerOf(grant, grant.grantedBy) !== given.by) || (state.dated && given.at !== undefined && grant.grantedAt !== given.at);
 
-/** Lay `words` over the set, as far as they take access away. */
+/**
+ * Lay `words` over the set: never add a grantee; narrow a role or giver/time, and an add missing from the push sets
+ * `skipped` and records `leftOut`.
+ */
 function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
   for (const word of rows.values()) {
     const row = rowAt(word.token, word.kind, word.path);
