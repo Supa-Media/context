@@ -89,10 +89,9 @@ export async function recordManagedProvisioningHandler(
   if (ws?.meetingsSetupPending) {
     // An unpaid attempt can fail from an older standing query before
     // acquiring a claim. It cannot release the paid creator's claim.
-    if (args.state === "failed" && args.errorCode === "NOT_ENTITLED" && ws.meetingsCreatingAt !== undefined) return "running";
     const now = Date.now();
-    if (args.state === "running" && ws.meetingsCreatingAt !== undefined &&
-        now - ws.meetingsCreatingAt < 10 * 60_000) return "running";
+    const active = ws.meetingsCreatingAt !== undefined && now - ws.meetingsCreatingAt < 10 * 60_000;
+    if (active && (args.state === "running" || (args.state === "failed" && args.errorCode === "NOT_ENTITLED"))) return "running";
     await ctx.db.patch(args.workspaceId, { meetingsCreatingAt: args.state === "running" ? now : undefined });
   }
   await ctx.db.patch(plan._id, {

@@ -23,7 +23,8 @@ test.each(["fresh", "adopted", "existing", "chosen", "collision", "late", "incom
         await t.mutation(record, { workspaceId, state: "running" });
         await t.mutation(record, { workspaceId, state: "failed", errorCode: "NOT_ENTITLED" });
         expect(await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId })).toEqual({ ok: false });
-        await t.mutation(record, { workspaceId, state: "failed" });
+        await t.run(ctx => ctx.db.patch(workspaceId, { meetingsCreatingAt: Date.now() - 700_000 }));
+        expect(await t.mutation(record, { workspaceId, state: "failed", errorCode: "NOT_ENTITLED" })).toBeNull();
       }
       await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
       const before = await t.run(ctx => ctx.db.get(workspaceId));
