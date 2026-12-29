@@ -11,6 +11,14 @@ import { SEARCH_BUSY_MESSAGE } from "./workspaceStore/searchOutbox.js";
 
 /** Notes at or below this UTF-8 byte size stay inline in `ss_notes.text`; larger notes are chunked in `ss_note_chunks`. */
 export const NOTE_INLINE_BYTES = 1024 * 1024;
+/** Most authorize rounds one search spends before it stops (bounded rounds, R1). */
+export const AUTHORIZE_ROUNDS = 4;
+/** Candidates one authorize round judges. */
+export const AUTHORIZE_ROUND_SIZE = 100;
+/** Most candidates one search collects before authorizing. */
+export const MAX_SHADOW_CANDIDATES = AUTHORIZE_ROUNDS * AUTHORIZE_ROUND_SIZE;
+/** Default page size of a search answer. */
+export const DEFAULT_PAGE = 20;
 /** Largest text chunk indexed as one `ss_grep` FTS5 row (well under DO SQLite's ~4.2 MB value limit). */
 export const GREP_CHUNK_CHARS = 512 * 1024;
 /** Overlap between adjacent `ss_grep` chunks so no 3-character trigram is lost across a boundary. */

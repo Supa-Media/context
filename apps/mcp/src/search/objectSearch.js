@@ -17,6 +17,7 @@ import { folderPrefix } from "./indexable.js";
 import { answerFromProjection } from "./d1/serve.js";
 import { phaseTook } from "../mcp/phase.js";
 import { queryTerms } from "./sharedWords.js";
+import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
 
 /** Catch-up calls one search sends behind its response: a bounded slice each (`BUILD_ROWS`, `BUILD_BYTES`), one after another. */
 export const BUILD_CALLS = 40;
@@ -47,6 +48,41 @@ class NotServed extends Error {
  * @returns {Promise<{hits: object[], matchCount: number, matchCountIsFloor: boolean}|null>}
  */
 export async function objectSearchAnswer(store, scope, rules, overrides, query, prefix, trace, { apart = null, wordStats: askStats = false, contentWords = true } = {}) {
+  if (store?.searchSplit && typeof store.searchSplit.word === "function") {
+    // Routed to the workspace's SearchStore (SUPA-461 PR 3): it pre-filters, authorizes through WorkspaceStore
+    // before the page is cut, and the gateway never falls back to the search database or a scan when it is busy.
+    const sent = Date.now();
+    const terms = askStats ? queryTerms(query) : [];
+    let answer;
+    try {
+      answer = await store.searchSplit.word({
+        query,
+        prefix: folderPrefix(prefix),
+        contentWords,
+        ...(typeof apart === "string" && apart !== "" ? { apart } : {}),
+        ...(terms.length > 0 ? { stats: terms } : {}),
+      });
+    } catch {
+      trace.set("objectSearch", "search_split_failed");
+      return { busy: true, error: SEARCH_BUSY_MESSAGE, hits: [], matchCount: 0, matchCountIsFloor: true };
+    }
+    if (!answer || answer.served !== true || answer.busy === true) {
+      trace.set("objectSearch", "search_split_busy");
+      return { busy: true, error: SEARCH_BUSY_MESSAGE, hits: [], matchCount: 0, matchCountIsFloor: true };
+    }
+    const hits = Array.isArray(answer.hits) ? answer.hits : [];
+    trace.set("objectSearch", "search_split");
+    trace.set("hits", hits.length);
+    trace.set("matches", Number.isFinite(answer.matchCount) ? answer.matchCount : hits.length);
+    trace.set("matchesIsFloor", answer.matchCountIsFloor === true);
+    phaseTook(store, "search_split_word", Date.now() - sent);
+    return {
+      hits,
+      matchCount: Number.isFinite(answer.matchCount) ? answer.matchCount : hits.length,
+      matchCountIsFloor: answer.matchCountIsFloor === true,
+      ...(answer.wordStats ? { wordStats: answer.wordStats } : {}),
+    };
+  }
   const object = store?.objectSearch ?? null;
   if (object === null || typeof object.search !== "function") return null;
   // Asked for (`askStats`), the first call also asks each table it reads how many chunks it has and how many hold each
@@ -108,9 +144,11 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
       trace.set("objectSearch", "catching_up");
       // More notes to index than one search may spend: a pass behind the response, so a later search is served here.
       if (typeof store.defer === "function" && typeof object.searchBuild === "function") store.defer(buildBehind(object));
+      if (store?.searchRollback === true) return { busy: true, error: SEARCH_BUSY_MESSAGE, hits: [], matchCount: 0, matchCountIsFloor: true };
       return null;
     }
     trace.set("objectSearch", "failed");
+    if (store?.searchRollback === true) return { busy: true, error: SEARCH_BUSY_MESSAGE, hits: [], matchCount: 0, matchCountIsFloor: true };
     return null;
   }
 }

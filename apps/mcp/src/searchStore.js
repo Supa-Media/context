@@ -21,33 +21,31 @@ import { isEncryptedNote } from "./encryption.js";
 import { objectByName } from "./objectPlace.js";
 import { workspaceObjectName } from "./workspaceStore/api.js";
 import { SEARCH_BUSY_MESSAGE } from "./workspaceStore/searchOutbox.js";
-import { MAX_AUTHORIZE_CANDIDATES, MAX_READ_BACK_ITEMS, MAX_RESYNC_ROWS } from "./workspaceStore/searchAuthorize.js";
+import { MAX_READ_BACK_ITEMS, MAX_RESYNC_ROWS } from "./workspaceStore/searchAuthorize.js";
 import { projectNote } from "./search/d1/project.js";
 import { meaningPassages, passageHash } from "./search/meaning/project.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
 import { collectCandidates, collectMeaningCandidates, readNoteText, readOversizedNote } from "./searchStoreOps.js";
+import { searchStoreServing } from "./searchSplitFlags.js";
+import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
   ALL_TABLES,
+  AUTHORIZE_ROUNDS,
+  AUTHORIZE_ROUND_SIZE,
+  DEFAULT_PAGE,
+  MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
   SCHEMA,
   blobOf,
   busyAnswer,
   grepChunksOf,
-  prefilterForReader,
 } from "./searchStoreParts.js";
 
 export { SEARCH_BUSY_MESSAGE };
+export { AUTHORIZE_ROUNDS, AUTHORIZE_ROUND_SIZE, DEFAULT_PAGE, MAX_SHADOW_CANDIDATES };
 
 /** Most outbox pages one sync reads before it stops and leaves the rest for the next call. */
 export const SYNC_PAGES_PER_CALL = 20;
-/** Most authorize rounds one shadow search spends before it stops (bounded rounds, R1). */
-export const AUTHORIZE_ROUNDS = 4;
-/** Candidates one authorize round judges. */
-export const AUTHORIZE_ROUND_SIZE = 100;
-/** Most candidates one shadow query collects before authorizing. */
-export const MAX_SHADOW_CANDIDATES = AUTHORIZE_ROUNDS * AUTHORIZE_ROUND_SIZE;
-/** Default page size of a shadow answer. */
-export const DEFAULT_PAGE = 20;
 /** Meaning passages embedded in one model call. */
 const EMBED_GROUP = 32;
 
@@ -83,6 +81,17 @@ export class SearchStore {
     this.env = env ?? {};
     this.sql = state.storage.sql;
     this.ready = false;
+    this.tail = Promise.resolve();
+  }
+
+  /** One call at a time: a search and the sync it runs share the object's tables (word and meaning run together). */
+  async exclusive(work) {
+    const run = this.tail.then(work, work);
+    this.tail = run.then(
+      () => {},
+      () => {},
+    );
+    return await run;
   }
 
   ensure() {
@@ -146,28 +155,41 @@ export class SearchStore {
     } catch {
       return Response.json({ error: "bad_request" }, { status: 400 });
     }
-    // The wipe PR 3's deleteWorkspaceCascade calls must work even with shadow off, so deleted text never stays behind.
-    if (op === "ss.wipe") return Response.json(this.wipe());
-    if (!searchShadowOn(this.env)) return Response.json({ served: false, shadow: false });
-    this.ensure();
-    try {
-      switch (op) {
-        case "ss.sync":
-          return Response.json(await this.sync(workspaceId, fields));
-        case "ss.status":
-          return Response.json(this.status());
-        case "ss.drift":
-          return Response.json(await this.drift(workspaceId));
-        case "ss.shadow":
-          return Response.json(await this.shadow(workspaceId, fields));
-        case "ss.parity":
-          return Response.json(fields.baseline ? await this.parity(workspaceId, fields) : { served: true, counts: this.parityCounts() });
-        default:
-          return Response.json({ error: "unknown_op" }, { status: 400 });
+    return await this.exclusive(async () => {
+      // The wipe PR 3's deleteWorkspaceCascade calls must work even with shadow off, so deleted text never stays behind.
+      if (op === "ss.wipe") return Response.json(this.wipe());
+      if (op === "ss.grep" || op === "ss.word" || op === "ss.meaning") {
+        if (!searchStoreServing(this.env)) return Response.json({ ...busyAnswer(op.slice(3), "split_off"), served: false, busy: true });
+        this.ensure();
+        try {
+          if (op === "ss.grep") return Response.json(await serveGrep(this, workspaceId, fields));
+          if (op === "ss.word") return Response.json(await serveWord(this, workspaceId, fields));
+          return Response.json(await serveMeaning(this, workspaceId, fields));
+        } catch (error) {
+          return Response.json({ ...busyAnswer(op.slice(3), "search_store_failed"), served: false, busy: true, detail: String(error?.message ?? error).slice(0, 200) });
+        }
       }
-    } catch (error) {
-      return Response.json({ served: false, error: "search_store_failed", detail: String(error?.message ?? error).slice(0, 200) }, { status: 500 });
-    }
+      if (!searchShadowOn(this.env)) return Response.json({ served: false, shadow: false });
+      this.ensure();
+      try {
+        switch (op) {
+          case "ss.sync":
+            return Response.json(await this.sync(workspaceId, fields));
+          case "ss.status":
+            return Response.json(this.status());
+          case "ss.drift":
+            return Response.json(await this.drift(workspaceId));
+          case "ss.shadow":
+            return Response.json(await this.shadow(workspaceId, fields));
+          case "ss.parity":
+            return Response.json(fields.baseline ? await this.parity(workspaceId, fields) : { served: true, counts: this.parityCounts() });
+          default:
+            return Response.json({ error: "unknown_op" }, { status: 400 });
+        }
+      } catch (error) {
+        return Response.json({ served: false, error: "search_store_failed", detail: String(error?.message ?? error).slice(0, 200) }, { status: 500 });
+      }
+    });
   }
 
   // ---------------------------------------------------------------- storage
@@ -469,7 +491,7 @@ export class SearchStore {
    * Pulls the outbox after the stored cursor and applies it. Every pull and every ack carries the generation.
    * `target` (optional) is the head the caller needs; sync stops once the cursor reaches it or the budget is spent.
    */
-  async sync(workspaceId, { target = null, pages = SYNC_PAGES_PER_CALL } = {}) {
+  async sync(workspaceId, { target = null, pages = SYNC_PAGES_PER_CALL, embed = true } = {}) {
     this.ensure();
     const result = { served: true, resynced: false, applied: 0, pages: 0 };
     let cursor = this.cursor();
@@ -525,7 +547,7 @@ export class SearchStore {
       if (pulled.more !== true) break;
     }
     const rulesSynced = await this.syncRules(workspaceId);
-    await this.embedPending();
+    if (embed) await this.embedPending();
     const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
     const now = this.cursor();
     return { ...result, rulesSynced, seq: now.seq, generation: now.generation, head: Number(head?.head ?? now.seq), caughtUp: head?.served === true && now.seq >= Number(head.head) && now.generation === head.generation };
@@ -582,18 +604,9 @@ export class SearchStore {
     this.ensure();
     const mode = SHADOW_MODES.includes(fields?.mode) ? fields.mode : null;
     if (mode === null) return { error: "bad_mode" };
-    const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
-    if (head?.served !== true) return busyAnswer(mode, "outbox_not_served");
-    const synced = await this.sync(workspaceId, { target: Number(head.head) });
-    const now = this.cursor();
-    if (synced.served !== true || now.generation !== head.generation || now.seq < Number(head.head)) return busyAnswer(mode, synced.reason ?? "behind");
-    if (synced.rulesSynced !== true) return busyAnswer(mode, "rules_unavailable");
-
-    const rulesSnapshot = this.copiedRules();
-    if (rulesSnapshot === null) return busyAnswer(mode, "rules_unavailable");
-    const reader = fields.reader && typeof fields.reader === "object" ? fields.reader : {};
-    const prefilter = prefilterForReader(rulesSnapshot, reader);
-    if (!prefilter.ok) return busyAnswer(mode, prefilter.reason);
+    const prepared = await prepareSearch(this, workspaceId, fields);
+    if (prepared.busy) return busyAnswer(mode, prepared.busy);
+    const { head, reader, prefilter } = prepared;
 
     let candidates;
     let capped;
@@ -609,47 +622,19 @@ export class SearchStore {
     }
 
     const pageSize = Number.isSafeInteger(fields.limit) && fields.limit > 0 ? Math.min(fields.limit, 100) : DEFAULT_PAGE;
-    const authorized = [];
-    let rounds = 0;
-    let at = 0;
-    let exhausted = false;
-    while (at < candidates.length && authorized.length < pageSize) {
-      if (rounds >= AUTHORIZE_ROUNDS) {
-        exhausted = true;
-        break;
-      }
-      const slice = candidates.slice(at, at + Math.min(AUTHORIZE_ROUND_SIZE, MAX_AUTHORIZE_CANDIDATES));
-      rounds += 1;
-      let answer;
-      try {
-        answer = await this.workspace(workspaceId, "ws.search.authorize", {
-          ...reader,
-          candidates: slice.map(({ rowId, path, etag }) => ({ rowId, path, etag })),
-        });
-      } catch {
-        answer = null;
-      }
-      // Fails closed: an authorize that fails, times out, is behind, or holds no rules never answers wider.
-      if (!answer || answer.served !== true || !Array.isArray(answer.authorized)) {
-        return busyAnswer(mode, answer?.behind === true ? "behind" : "authorize_failed");
-      }
-      const ok = new Set(answer.authorized.map((entry) => Number(entry.index)));
-      slice.forEach((candidate, index) => {
-        if (ok.has(index)) authorized.push(candidate);
-      });
-      at += slice.length;
-    }
-    const more = at < candidates.length;
-    const incomplete = more || capped;
+    const authorizedResult = await authorizeFound(this, workspaceId, reader, candidates, { target: pageSize });
+    if (authorizedResult.busy) return busyAnswer(mode, authorizedResult.busy);
+    const authorized = authorizedResult.authorized;
+    const incomplete = authorizedResult.more || capped;
     // A capped or exhausted candidate list never answers complete: if the page is not filled, answer busy.
-    if ((exhausted || incomplete) && authorized.length < pageSize) {
+    if ((authorizedResult.exhausted || incomplete) && authorized.length < pageSize) {
       return busyAnswer(mode, "authorize_budget");
     }
     const page = authorized.slice(0, pageSize);
     const results = page.map((candidate) => (mode === "grep" ? { rowId: candidate.rowId, path: candidate.path, etag: candidate.etag, lines: candidate.lines } : { rowId: candidate.rowId, path: candidate.path, etag: candidate.etag }));
     // A cursor is a note path: only an authorized row's path may be one.
     const cursor = authorized.length > pageSize || incomplete ? (page.at(-1)?.path ?? null) : null;
-    return { served: true, busy: false, mode, results, total: authorized.length, cursor, incomplete, rounds, head: Number(head.head) };
+    return { served: true, busy: false, mode, results, total: authorized.length, cursor, incomplete, rounds: authorizedResult.rounds, head };
   }
 
   /**
