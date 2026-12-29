@@ -60,7 +60,7 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
   let http, reference;
   const uncertain = (cause = "incomplete") => {
     if (!dispatched || settled) return;
-    // Pending is itself a durable stop if this update cannot be confirmed.
+    // Pending still records the attempt if this update cannot be confirmed.
     pending ??= check(async () => {
       // Never store the provider header itself or arbitrary error text.
       const fingerprint = reference ? await sha256Hex(reference).catch(() => undefined) : undefined;
