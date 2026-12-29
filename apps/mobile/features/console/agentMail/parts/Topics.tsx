@@ -7,7 +7,6 @@ import { TextLink } from "../../../design/components/TextLink";
 import { space } from "../../../design/tokens";
 import { useThemedStyles, type Colors } from "../../../design/theme";
 import { backWords } from "../data/later";
-import type { Section } from "../data/askList";
 import type { ChatThreads, HeldAsks } from "../data/store";
 import type { AskRow, MailParty, PeopleMap, ThreadRow } from "../data/types";
 import { namesOf, peopleKnown, shownSides } from "../data/names";
@@ -28,7 +27,7 @@ import { TopicHead } from "./TopicHead";
 import { TopicRow } from "./TopicRow";
 import type { DoneFind } from "../data/useDoneFind";
 import type { TopicPicks } from "./useTopicPicks";
-import { TABS, type AskActs } from "./useAskActs";
+import { TABS, type Section, type AskActs } from "./useAskActs";
 
 /** Beside an open thread the rows are drawn tighter. */
 interface Shape {
@@ -297,18 +296,18 @@ export function AskRows({
     return <AskLine key={ask.ask} ask={ask} mine={mine} parties={parties} people={people} me={me} now={now} on={on} narrow={at < FIRST_ROWS ? narrow : later} known={known} acts={acts} onAsk={press} onExpect={expect} />;
   };
   const all = (...parts: Section[]) => {
-    const left = asks.next !== null || parts.some((of) => asks.sections![of].some((each) => endsOfAsk(each, me) !== null && !acts.picked.has(each.ask)));
+    const left = asks.next !== null || parts.some((of) => ({ answers, accepts, stale, directs, team })[of].some((each) => endsOfAsk(each, me) !== null && !acts.picked.has(each.ask)));
     return acts.picked.size === 0 || !left ? null : <TextLink label="Select all" onPress={() => (parts.forEach(acts.pickAll), keepFocus(...PICKED_KEYS))} style={{ fontSize: look.meta }} testID="agent-mail-select-all" />;
   };
   return (
     <>
-      {hasAnswers ? mineHead(paged || first !== null || !answerCount ? undefined : answerCount, all("you")) : null}
+      {hasAnswers ? mineHead(paged || first !== null || !answerCount ? undefined : answerCount, all("answers")) : null}
       {first}
       {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : null}
       {answers.map((each, at) => line(each, true, at))}
-      {accepts.length === 0 ? null : <Head words="Needs your acceptance" count={paged ? undefined : accepts.length} first={!hasAnswers} end={hasAnswers ? null : all("you")} inset={narrow ? space.x3 : 0} />}
+      {accepts.length === 0 ? null : <Head words="Needs your acceptance" count={paged ? undefined : accepts.length} first={!hasAnswers} end={all("accepts")} inset={narrow ? space.x3 : 0} />}
       {accepts.map((each, at) => line(each, true, answerCount + at))}
-      {stale.length === 0 ? null : <Head words="No response requested" count={paged ? undefined : stale.length} first={onlyStale} end={onlyStale ? all("you") : null} inset={narrow ? space.x3 : 0} />}
+      {stale.length === 0 ? null : <Head words="No response requested" count={paged ? undefined : stale.length} first={onlyStale} end={all("stale")} inset={narrow ? space.x3 : 0} />}
       {stale.map((each, at) => line(each, true, answerCount + accepts.length + at))}
       {off.length === 0 ? null : <Head words="Later" count={off.length} inset={narrow ? space.x3 : 0} />}
       {orderLater(off).map((each, at) => line(each, true, you.length + at))}

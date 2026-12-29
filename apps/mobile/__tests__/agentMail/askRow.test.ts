@@ -27,6 +27,7 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
+import { mineGroups } from "../../features/console/agentMail/data/words";
 import { interactionOf } from "@context/sdk";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
@@ -381,13 +382,15 @@ describe("several at once", () => {
     mail.api.asks = async (next) => {
       reads.push(next);
       const all = await whole();
+      const firstRow = all.you[0]!;
+      all.you = [...all.you, { ...firstRow, ask: "separate-acceptance", answer: "done", by: "finished" }, { ...firstRow, ask: "withdrawn", by: "assignee", interaction: interactionOf({ ask: "withdrawn", key: "assignee", request: "None" }) }];
       const flat = (["you", "directs", "team"] as const).flatMap((of) => all[of].map((row) => ({ of, row })));
       const from = Number(next ?? 0);
       const rows = (of: string) => flat.slice(from, from + 2).filter((each) => each.of === of).map((each) => each.row);
       return { ...all, you: rows("you"), directs: rows("directs"), team: rows("team"), next: from + 2 < flat.length ? String(from + 2) : null };
     };
     await show(true, mail);
-    const yours = (await whole()).you.filter((each) => each.settles !== false).length;
+    const yours = mineGroups((await whole()).you).answers.filter((each) => each.settles !== false).length;
     expect(yours).toBeGreaterThan(2);
     const [first] = asks() as [string];
     await press(`${first}-pick`);

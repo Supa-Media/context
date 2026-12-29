@@ -4,10 +4,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { asksInOrder, orderThreads, pageName } from "../data/words";
+import { asksInOrder, mineGroups, orderThreads, pageName } from "../data/words";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { keepFocus } from "./keepFocus";
-import type { Section } from "../data/askList";
+export type Section = keyof ReturnType<typeof mineGroups> | "directs" | "team";
 import { backWords } from "../data/later";
 import { END_WORDS, endsOfAsk, PLAIN_REASON, type Ends } from "../data/ends";
 import type { AskResult, AskRow } from "../data/types";
@@ -141,7 +141,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
   const [whole, setWhole] = useState<readonly Section[]>([]);
   useEffect(() => {
     if (whole.length === 0 || sections === null) return;
-    setMarked((was) => new Set([...was, ...whole.flatMap((of) => sections[of]).filter((each) => endsOfAsk(each, me) !== null).map((each) => each.ask)]));
+    setMarked((was) => new Set([...was, ...whole.flatMap((of) => of === "directs" || of === "team" ? [...sections[of]] : mineGroups(sections.you)[of]).filter((each) => endsOfAsk(each, me) !== null).map((each) => each.ask)]));
     if (asks.next === null || asks.failed) setWhole([]);
     else if (!asks.loading) void store.readAsks(true);
   }, [whole, asks, sections, store, me]);
@@ -238,7 +238,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
           setAt(null);
           setNext({ ask: rowAfter(store, asks[0]!.ask) ?? asks[0]!.ask, from: null });
         }
-        setSaid({ words: first === null ? "Back in Your turn." : backWords(new Date(first).toISOString(), now()), back, chat });
+        setSaid({ words: first === null ? "Back in Needs you." : backWords(new Date(first).toISOString(), now()), back, chat });
         for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}`, chat }));
       };
       move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
