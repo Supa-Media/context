@@ -1,3 +1,4 @@
+/* global AudioWorkletProcessor, sampleRate, registerProcessor */
 // Write-only tap on the same mixed stream as MediaRecorder. No speaker output.
 // Downmix and average to 16 kHz so each independent 100 ms write is 3200 bytes.
 class MeetingCheckpoint extends AudioWorkletProcessor {

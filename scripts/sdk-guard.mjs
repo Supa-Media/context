@@ -12,6 +12,7 @@ import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
+import * as data from "../packages/sdk/data.js";
 import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
@@ -140,7 +141,9 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
 // A parity test still has to show that the result reaches the right handler.
 export function callsSdk(path, source, symbol, method) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
-  const imported = file.statements.some(n => ts.isImportDeclaration(n) && n.moduleSpecifier.text === "@context/sdk" &&
+  const imported = file.statements.some(n => ts.isImportDeclaration(n) &&
+    (n.moduleSpecifier.text === "@context/sdk" ||
+      (n.moduleSpecifier.text === "@context/sdk/data" && Object.hasOwn(data, symbol) && data[symbol] === sdk[symbol])) &&
     !n.importClause?.isTypeOnly && n.importClause?.namedBindings?.elements?.some(spec =>
       !spec.isTypeOnly && !spec.propertyName && spec.name.text === symbol));
   const visit = n => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) &&

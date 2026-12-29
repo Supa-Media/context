@@ -13,7 +13,7 @@
  * Pure apart from `fetch`; fields are read by name, never spread.
  */
 
-import { queryNotes, type NoteQueryInput } from "@context/sdk";
+import { queryNotes, type NoteQueryInput } from "@context/sdk/data";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { readNoteThroughGateway } from "../console/files/gatewayNoteRead";
 import type { IndexedLifecycle, ListNote, ListSource } from "../console/files/listBlock/model";

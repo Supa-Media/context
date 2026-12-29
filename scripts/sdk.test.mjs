@@ -206,3 +206,12 @@ test("a composed list save replays exactly one permitted scalar change", () => {
   assert.equal(propertyEdit.matchesCell(body, body.replace("[Alex, Sam]", "[Alex]")), false);
   assert.equal(propertyEdit.matchesCell(body, body.replace("pos-5", "pos-9")), false);
 });
+
+test("the lightweight SDK shares every data export with the full SDK", async () => {
+  const data = await import("../packages/sdk/data.js");
+  const root = await import("../packages/sdk/index.js");
+  const { createRecordingSDK, readNoteDirectory, ...actions } = root;
+  assert.equal(typeof createRecordingSDK, "function");
+  assert.equal(typeof readNoteDirectory, "function");
+  assert.deepEqual({ ...data }, actions);
+});
