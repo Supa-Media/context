@@ -17,6 +17,10 @@ export interface MeetingCheckpoint {
   title: string;
   /** When this device last saved the note, in epoch milliseconds. */
   at?: number;
+  /** Reconstruct the last machine-written transcript before accepting late chunks. */
+  segmentIds?: string[];
+  /** Local only. Distinguish same-ID revisions from changes made in the note. */
+  segmentWords?: string[];
 }
 
 /** How often a recording meeting is saved into its note. */
@@ -32,7 +36,12 @@ export function parseCheckpoint(value: unknown): MeetingCheckpoint | null {
   const { path, title, at } = value as Record<string, unknown>;
   if (typeof path !== "string" || path === "" || safeNotePath(path) !== path || !isNotePath(path)) return null;
   if (typeof title !== "string") return null;
-  return { path, title, ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
+  const segmentIds = "segmentIds" in value && Array.isArray(value.segmentIds) &&
+    value.segmentIds.every((id) => typeof id === "string") ? value.segmentIds as string[] : undefined;
+  const segmentWords = segmentIds && "segmentWords" in value && Array.isArray(value.segmentWords) &&
+    value.segmentWords.length === segmentIds.length && value.segmentWords.every(word => typeof word === "string")
+    ? value.segmentWords as string[] : undefined;
+  return { path, title, ...(segmentWords ? { segmentWords } : {}), ...(segmentIds ? { segmentIds } : {}), ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}) };
 }
 
 /** Whether a checkpoint is due for this record now. */
