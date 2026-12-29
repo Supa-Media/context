@@ -733,7 +733,9 @@
                                         "busy": {"type": "integer", "minimum": 0, "maximum": 64},
                                         "freeMemoryMb": {"type": "integer", "minimum": 0},
                                         "pausedUntil": {"$ref": "#/$defs/Timestamp"},
-                                        "tools": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/ToolFact"}}
+                                        "tools": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/ToolFact"}},
+                                        "load": {"description": "The one-minute load average. Optional: a runner that cannot read it sends none.", "type": "number", "minimum": 0},
+                                        "freeDiskMb": {"description": "Free space on the root filesystem, in MiB. Optional.", "type": "integer", "minimum": 0}
                                       }
                       },
             "SignInState": {

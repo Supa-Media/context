@@ -292,7 +292,7 @@ export function machineSockets(state, sql, machines, deps = {}) {
         answers.give(checkKey(message.runId, message.askId), message);
         return;
       case "status":
-        machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
+        machines.seen(machineId, { status: { ready: message.ready, notReady: message.notReady ?? null, busy: message.busy, freeMemoryMb: message.freeMemoryMb, tools: message.tools ?? null, load: message.load ?? null, freeDiskMb: message.freeDiskMb ?? null }, ...(message.pausedUntil !== undefined ? { pausedUntil: message.pausedUntil } : {}) });
         // A bot waiting for a computer is tried again when one reports (`botRunner/machineRun.js`); never sent to Tex.
         await notify({ kind: "status", machineId });
         return;
