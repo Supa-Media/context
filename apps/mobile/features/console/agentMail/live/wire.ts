@@ -4,7 +4,7 @@
  * seats they hold, and an answer missing what a row needs drops that row rather than drawing it half made.
  */
 
-import { interactionOf } from "@context/sdk";
+import { interactionOf } from "@context/sdk/data";
 import { newGroupOf } from "../data/groups";
 import { readBotSign } from "@context/shared/src/botSign.cjs";
 import { learnBot } from "../data/botState";

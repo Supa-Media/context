@@ -11,11 +11,9 @@ use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::audio::{Recorder, RecorderEvent, Timing};
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
-use crate::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
     iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
     PROTOCOL_VERSION,
@@ -23,9 +21,11 @@ use crate::protocol::{
 use crate::spool::{AudioKey, Spool};
 use crate::transcribe::{Courier, Heard, Patience};
 use crate::{Event, EventSink};
+use context_recordings::audio::{Recorder, RecorderEvent, Timing};
+use context_recordings::permissions::{ensure_microphone, Permissions};
 
 pub struct Deps {
-    pub backend: Arc<dyn crate::audio::AudioBackend>,
+    pub backend: Arc<dyn context_recordings::audio::AudioBackend>,
     pub permissions: Arc<dyn Permissions>,
     pub gateway: Arc<dyn Gateway>,
     pub http: Arc<dyn Http>,
@@ -59,6 +59,7 @@ pub struct SessionView {
 }
 
 pub struct Begin {
+    pub local: bool,
     /// Set when the page already minted one.
     pub id: Option<String>,
     pub title: String,
@@ -76,9 +77,11 @@ pub struct Begin {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeginError {
+    NotConnected,
     NotConsented,
     AlreadyRecording,
     MicrophoneRefused,
+    JournalUnavailable,
     /// The input would not open. The text is for a log, not a screen.
     Input(String),
 }
@@ -143,7 +146,7 @@ fn session_body(
         "device": device,
         // Without it the note says `transcription: none` over a transcript a
         // cloud service made.
-        "transcription": "cloud",
+        "transcription": if meeting.local { "on-device" } else { "cloud" },
     })
 }
 
@@ -161,7 +164,11 @@ pub struct Controller {
 impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
         let journal = Journal::open(&deps.data_dir);
-        let spool = Spool::new(&deps.data_dir, journal.ours(), deps.audio_key.clone());
+        let spool = Spool::new(
+            &deps.data_dir.join("meeting-audio"),
+            journal.ours(),
+            deps.audio_key.clone(),
+        );
         Arc::new_cyclic(|me: &Weak<Self>| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
             courier: Courier::new(
@@ -203,6 +210,36 @@ impl Controller {
             notice: live.notice,
             failure: live.failure,
         })
+    }
+
+    pub(crate) fn expect_receipts(&self, id: &str) {
+        self.courier.expect_receipts(id);
+    }
+
+    pub fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<serde_json::Value, String> {
+        if action == "discard" && context_desktop_bridge::types::is_recording_id(id) {
+            let _step = self.step.lock().unwrap();
+            if self.recording() && self.view().is_some_and(|view| view.id == id) {
+                let owner = self.courier.owner_of(id);
+                let allowed = match (owner, self.deps.gateway.owner()) {
+                    (Some(Some(expected)), Some(current)) => expected.is(&current),
+                    (Some(None), None) => true,
+                    _ => false,
+                };
+                if !allowed {
+                    return Err("Recording unavailable.".into());
+                }
+                self.close(MeetingState::Finalizing, None);
+                self.change(|live| live.state = MeetingState::Complete);
+            }
+            return self.courier.recording_queue(id, action, chunk);
+        }
+        self.courier.recording_queue(id, action, chunk)
     }
 
     pub fn recording(&self) -> bool {
@@ -281,6 +318,11 @@ impl Controller {
         if self.recording() {
             return Err(BeginError::AlreadyRecording);
         }
+        // The tray has one recovery journal. Only a successful ending or
+        // recovery on launch clears it. Page recordings have their own store.
+        if input.queue_writes && !self.journal.lock().unwrap().vacant(input.local) {
+            return Err(BeginError::JournalUnavailable);
+        }
         // Only when a microphone is about to open: macOS remembers a refusal,
         // and asks once.
         if input.channels.contains(&Channel::Mic) && !ensure_microphone(&*self.deps.permissions) {
@@ -292,12 +334,25 @@ impl Controller {
         let started_at = iso(started_ms);
         // The person this meeting belongs to, whoever is connected when it is sent.
         let owner = self.deps.gateway.owner();
-        self.courier.open(&id, !input.queue_writes, owner.clone());
-        if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
-            log::error!("meeting_owner_not_kept session={id} {error}");
+        if input.queue_writes && owner.is_none() {
+            return Err(BeginError::NotConnected);
+        }
+        if !self
+            .courier
+            .open_with_engine(&id, !input.queue_writes, owner.clone(), input.local)
+        {
+            return Err(BeginError::Input(
+                "Recording storage unavailable or in use".into(),
+            ));
+        }
+        if !context_desktop_bridge::types::is_recording_id(&id) {
+            if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
+                log::error!("meeting_owner_not_kept session={id} {error}");
+            }
         }
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
+                local: input.local,
                 id: id.clone(),
                 title: input.title,
                 started_at: started_at.clone(),
@@ -320,7 +375,7 @@ impl Controller {
             failure: None,
         });
 
-        let (me, session) = (self.me.clone(), id);
+        let (me, session) = (self.me.clone(), id.clone());
         let sink = Arc::new(move |event| {
             if let Some(me) = me.upgrade() {
                 me.recorded(&session, event);
@@ -328,8 +383,9 @@ impl Controller {
         });
         let opened = self
             .recorder
-            .start(&input.channels, sink)
+            .start_with_engine(&input.channels, sink, input.local)
             .map_err(|error| {
+                self.courier.finish(&id);
                 self.change(|live| {
                     live.state = MeetingState::Failed;
                     live.failure = Some(notices::CAPTURE_FAILED);
@@ -369,6 +425,7 @@ impl Controller {
 
     fn recorded(&self, session: &str, event: RecorderEvent) {
         match event {
+            RecorderEvent::Checkpoint(frame) => self.courier.checkpoint(session, frame),
             RecorderEvent::Frame(frame) => {
                 {
                     let mut live = self.live.lock().unwrap();
@@ -518,7 +575,13 @@ impl Controller {
             live.meeting.clone()
         };
         if self.file_ending(&meeting) {
-            self.journal.lock().unwrap().clear();
+            // An offline segment can arrive after the microphone has closed.
+            // Stop refreshing the journal under the same lock as note_progress.
+            let journal = self.journal.lock().unwrap();
+            if let Some(live) = self.live.lock().unwrap().as_mut() {
+                live.queues = false;
+            }
+            journal.clear(meeting.local);
         }
     }
 
@@ -542,8 +605,11 @@ impl Controller {
             "segmentCount": meeting.segment_count,
         });
         let filed = self.queue(meeting, WriteKind::Session, session)
-            && (self.courier.hold(&meeting.id, &finalize, None)
-                || self.queue(meeting, WriteKind::Finalize, finalize));
+            && match self.courier.hold(&meeting.id, &finalize, None) {
+                Ok(true) => true,
+                Ok(false) => self.queue(meeting, WriteKind::Finalize, finalize),
+                Err(_) => false, // Keep the journal if even the hold could not be saved.
+            };
         self.deps.queue.request_drain();
         filed
     }
@@ -556,16 +622,17 @@ impl Controller {
         if self.recording() {
             return None;
         }
-        let meeting = self.journal.lock().unwrap().left_behind()?;
-        log::warn!(
-            "meeting_recovered session={} segments={}",
-            meeting.id,
-            meeting.segment_count
-        );
-        if self.file_ending(&meeting) {
-            self.journal.lock().unwrap().clear();
+        let mut recovered = None;
+        for local in [true, false] {
+            let meeting = self.journal.lock().unwrap().left_behind(local);
+            if let Some(meeting) = meeting {
+                if self.file_ending(&meeting) {
+                    self.journal.lock().unwrap().clear(local);
+                }
+                recovered.get_or_insert(meeting.id);
+            }
         }
-        Some(meeting.id)
+        recovered
     }
 
     /// Send the audio that is waiting, soon.
@@ -599,7 +666,12 @@ impl Controller {
     }
 
     /// The page's own finalize. True when it waits here for the audio.
-    pub fn hold_ending(&self, session: &str, finalize: &Value, context: Option<&str>) -> bool {
+    pub fn hold_ending(
+        &self,
+        session: &str,
+        finalize: &Value,
+        context: Option<&str>,
+    ) -> Result<bool, String> {
         self.courier.hold(session, finalize, context)
     }
 

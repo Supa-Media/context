@@ -510,6 +510,26 @@ export function deployOnlyConfigProblems(text, options) {
   return [...problems, ...configProblems(JSON.stringify(preview), options)];
 }
 
+/**
+ * SUPA-432 route 2 (brief section 4b): the emulators Worker's generated preview config carries no binding to the
+ * preview runner unless the pull request carries `preview-runner`. A checked-in config or a branch's config that
+ * already declares one is refused: a binding to a Worker that does not exist breaks other previews.
+ */
+export function withPreviewRunnerBinding(text, { pr, labelled } = {}) {
+  const root = parseJsonc(text);
+  const preview = root?.env?.preview;
+  if (!preview || typeof preview !== "object" || Array.isArray(preview)) throw new Error("the emulators env.preview section is missing");
+  for (const services of [root.services, preview.services]) {
+    if (Array.isArray(services) && services.some((entry) => entry?.binding === "PREVIEW_RUNNER" || /^context-runner-pr\d+$/.test(String(entry?.service ?? "")))) {
+      throw new Error("the emulators config must not declare a preview runner binding");
+    }
+  }
+  if (!labelled) return text;
+  if (!PR_PATTERN.test(String(pr))) throw new Error("--pr must be a positive whole number");
+  preview.services = [...(Array.isArray(preview.services) ? preview.services : []), { binding: "PREVIEW_RUNNER", service: `context-runner-pr${pr}` }];
+  return JSON.stringify(root, null, 2) + "\n";
+}
+
 function parseArgs(argv) {
   const [command, ...rest] = argv;
   const options = {};
@@ -574,8 +594,16 @@ function main(argv) {
     } else {
       const text = readFileSync(sourcePath, "utf8");
       problems.push(...deployOnlyConfigProblems(text, { pr: options.pr, deny }));
+      let output = text;
+      if (source.id === "emulators") {
+        try {
+          output = withPreviewRunnerBinding(text, { pr: options.pr, labelled: options["preview-runner"] === "yes" });
+        } catch (error) {
+          problems.push(error.message);
+        }
+      }
       if (problems.length === 0) {
-        writeFileSync(`${REPO}${source.rendered}`, text);
+        writeFileSync(`${REPO}${source.rendered}`, output);
         writtenPaths.push(source.rendered);
       }
     }

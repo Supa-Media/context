@@ -31,7 +31,7 @@ const ANSWER_PATIENCE: Duration = Duration::from_secs(4);
 
 const TRANSCRIBE: Words = Words {
     title: "Transcribe meetings through your gateway?",
-    detail: "Each twenty seconds of audio is sent to your own gateway, transcribed, and thrown away. It is never written to your workspace and never kept. Until you turn this on, meetings are typed: nothing opens your microphone.",
+    detail: "Allow Context to record and send meeting audio to your gateway for transcription? On-device recordings stay on this Mac. Pending audio stays on this Mac until transcribed, then it is deleted.",
 };
 
 struct Handover {
@@ -91,6 +91,7 @@ impl ConnectionService for Connection {
     fn disconnect(&self) {
         let shell = self.0.clone();
         tauri::async_runtime::spawn(async move {
+            shell.page.invalidate_capture();
             shell.connection.disconnect().await;
             *shell.connect.error.lock().unwrap() = None;
             let _ = shell.settings.update(|s| s.gateway_base_url = None);

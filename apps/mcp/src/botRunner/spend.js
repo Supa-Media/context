@@ -64,9 +64,9 @@ async function askHere(env, workspaceId, op, { owner, bot, ...fields }) {
 }
 
 /** `{usd, limitUsd, over, until}` for `owner`'s `bot` today. Throws when it can't be read: never nothing spent. */
-export async function botSpentHere(env, workspaceId, { owner, bot }) {
-  const { usd, limitUsd, over, until } = await askHere(env, workspaceId, "check", { owner, bot });
-  return { usd, limitUsd, over, until };
+export async function botSpentHere(env, workspaceId, { owner, bot }, { box = false } = {}) {
+  const { usd, limitUsd, over, until, agentCacheFloor } = await askHere(env, workspaceId, "check", { owner, bot, ...(box ? { box } : {}) });
+  return { usd, limitUsd, over, until, ...(agentCacheFloor == null ? {} : { agentCacheFloor }) };
 }
 
 /**

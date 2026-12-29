@@ -6,6 +6,8 @@
   "main": "./index.js",
   "types": "./index.d.ts",
   "dependencies": {
-    "@context/shared": "workspace:*"
+    "@context/recordings": "workspace:*",
+    "@context/shared": "workspace:*",
+    "@context/desktop-bridge": "workspace:*"
   }
 }

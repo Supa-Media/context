@@ -77,6 +77,9 @@ const emptyTitle = (reason: string | null | undefined): string =>
  */
 export function meetingLanding(record: MeetingRecord): MeetingLanding | null {
   const { session } = record;
+  if (record.rejection?.code === "EDITED_COPY") {
+    return { kind: "refused", title: "This device has a different copy", detail: record.rejection.message, retry: "sync" };
+  }
   if (session.notePath !== null) return null;
 
   if (session.state === "empty") {

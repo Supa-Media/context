@@ -23,6 +23,8 @@ function take(seen, text, parsed) {
   if (typeof message?.provider === "string") seen.more.provider = message.provider;
   const usage = message?.usage ?? said?.usage;
   if (usage === null || typeof usage !== "object") return;
+  if (seen.observeCache && [usage.cache_read_input_tokens, usage.input_tokens_details?.cached_tokens]
+    .some((value) => Number.isSafeInteger(value) && value >= 0)) seen.more.cacheMeasured = true;
   if (count(usage.cost) > 0) seen.more.usd = usage.cost;
   // Each count is the total so far, so the largest one said is the answer's.
   seen.usage.inputCached = Math.max(seen.usage.inputCached, count(usage.input_tokens_details?.cached_tokens));
@@ -39,10 +41,10 @@ function tokenSplit({ input, output, cacheRead, cacheWrite, inputCached }) {
 }
 
 /** `body` passed on as it is, with `done(model, usage, more)` told what it used; `more` is `{provider?, usd?}`, plus incomplete on interrupted Messages streams. The caller owns the write deadline. */
-function countedBody(body, done, { requireStop = false, wholeJSON = false } = {}) {
+function countedBody(body, done, { requireStop = false, wholeJSON = false, observeCache = false } = {}) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const seen = { model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
+  const seen = { observeCache, model: null, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, inputCached: 0 }, more: {} };
   let line = "";
   let stopped = false;
   let report;

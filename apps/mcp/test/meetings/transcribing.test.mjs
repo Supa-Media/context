@@ -277,6 +277,12 @@ export async function runMeetingTranscribingChecks(check, harness) {
     unreadable.status === 503
   );
 
+  harness.transcribeAnswer = () => Response.json({ segments: [{ text: "first" }, { text: null }] });
+  const partial = await meetingRequest(transcribing, TOKEN_OWNER, `/meetings/sessions/${SESSION_TRANSCRIBE}/transcribe`, {
+    body: chunk({ chunkId: `${SESSION_TRANSCRIBE}-mic-3` }),
+  });
+  check("a malformed row fails the whole clip so the recorder can retry", partial.status === 503);
+
   /*
     THE EVIDENCE THE REFUSAL WAS MADE ON, CARRIED TO THE ONE WHO CAN READ IT.
 

@@ -136,6 +136,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/build-drawing-editor.mjs
+          node scripts/build-meeting-speech.mjs
           cd apps/mobile
           EXPO_PUBLIC_CONVEX_URL="https://ctxph-convex.invalid" \
           EXPO_PUBLIC_MCP_URL="https://ctxph-mcp.invalid/mcp" \

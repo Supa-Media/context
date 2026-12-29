@@ -79,6 +79,39 @@
       "services": [{ "binding": "GATEWAY", "service": "context-mcp-staging", "entrypoint": "BotRunnerGate" }],
       "triggers": { "crons": ["17 13 * * *"] },
       "vars": { "RESTART_RETRY": "1", "RELIABLE_ASKS": "1", "PERSON_FIRST": "1", "HEAVY_LOCK": "1", "HELPER_CLASSES": "1", "HELPER_NOTES": "1", "HELPER_MEMORY_LIMIT": "1", "HUMAN_REPLY_SLOT": "1", "COORDINATOR": "1", "COORDINATOR_SIGNALS": "1", "THREAD_MESSAGES": "1", "THREAD_RESUME": "1", "MID_TURN_PEOPLE": "1", "KEEP_BUSY": "1", "THREAD_MORE": "1", "THREAD_WAITS": "1", "HELPER_WORKTREES": "0", "GITHUB_READ_CACHE": "1", "GITHUB_CALL_RESERVE": "log" }
+    },
+    // Preview runner (SUPA-432 route 2): inert unless a pull request carries the `preview-runner` label.
+    // Every background bot feature is off, there is no cron, no container, and no GitHub token. The generated
+    // config adds GITHUB_STANDIN and QA_DRIVER=1 only for a labelled pull request; it never reads this section
+    // from a branch. No secrets are bound.
+    "preview": {
+      "name": "context-runner-pr__PREVIEW__",
+      "workers_dev": false,
+      "durable_objects": {
+        "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]
+      },
+      "services": [{ "binding": "GATEWAY", "service": "context-mcp-pr__PREVIEW__", "entrypoint": "BotRunnerGate" }],
+      "vars": {
+        "RESTART_RETRY": "0",
+        "RELIABLE_ASKS": "0",
+        "PERSON_FIRST": "0",
+        "HEAVY_LOCK": "0",
+        "HELPER_CLASSES": "0",
+        "HELPER_NOTES": "0",
+        "HELPER_MEMORY_LIMIT": "0",
+        "HUMAN_REPLY_SLOT": "0",
+        "COORDINATOR": "0",
+        "COORDINATOR_SIGNALS": "0",
+        "THREAD_MESSAGES": "0",
+        "THREAD_RESUME": "0",
+        "MID_TURN_PEOPLE": "0",
+        "KEEP_BUSY": "0",
+        "THREAD_MORE": "0",
+        "THREAD_WAITS": "0",
+        "HELPER_WORKTREES": "0",
+        "GITHUB_READ_CACHE": "1",
+        "GITHUB_CALL_RESERVE": "log"
+      }
     }
   }
 }

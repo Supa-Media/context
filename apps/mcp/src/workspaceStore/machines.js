@@ -395,9 +395,11 @@ export function workspaceMachines(sql, deps = {}) {
     /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
     grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
     /** The bot's own turn the run holding this grant is, `{bot, id, tools}`; null for any other run, and once it has ended. */
-    turnGiven(hash) {
+    turnGiven(hash, execution = false) {
       const [held] = all(sql.exec("SELECT row FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? AND state != 'ended' LIMIT 1", hash));
-      const { bot, turn } = held === undefined ? {} : JSON.parse(held.row);
+      if (execution && !held && !this.grantGiven(hash)) return { cloud: true };
+      const { bot, turn, kind, runId, startedAt, grantOwner, resumed } = held === undefined ? {} : JSON.parse(held.row);
+      if (execution) return kind === "helper" && bot ? { bot, runId, startedAt, owner: grantOwner, turn: !!turn, resumed: !!resumed } : null;
       return turn === undefined ? null : { bot, id: turn.id, tools: turn.tools };
     },
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
