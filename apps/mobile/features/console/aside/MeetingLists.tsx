@@ -226,7 +226,7 @@ function NoteRow({
   const detail = [meeting.duration ?? "", meeting.folder].filter((p) => p !== "").join(" · ");
   return (
     <PastRow
-      line={[pastWhenLabel(meeting.when, now), meeting.duration === null ? "" : duration(parseDuration(meeting.duration))].filter((p) => p !== "").join(" · ")}
+      line={[pastWhenLabel(meeting.when, now), meeting.duration === null && !meeting.durationMs ? "" : duration(parseDuration(meeting.duration, meeting.durationMs))].filter((p) => p !== "").join(" · ")}
       title={meeting.title}
       onPress={open}
       accessibilityLabel={`Open the note for ${meeting.title}${detail === "" ? "" : `, ${detail}`}`}

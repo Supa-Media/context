@@ -39,6 +39,7 @@ jest.mock("expo-router", () => {
 import {
   OnPage,
   choose,
+  has,
   configure,
   fakeGateway,
   fakeRecorder,
@@ -293,3 +294,19 @@ describe("a meeting can be got off the device", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+
+test("typed desktop notes can finish without showing recording controls", async () => {
+  await configure();
+  let id = "";
+  await act(async () => {
+    id = await meetings.start({ title: "Notes", typedOnly: true });
+    meetings.setNotes(id, "List the next steps");
+  });
+  const mounted = mount(createElement(OnPage, { meetingId: id, wide: true }));
+  try {
+    expect(has(mounted.container, "meeting-foot")).toBe(false);
+    choose(mounted.container, "meeting-finish-notes");
+    await act(async () => { await Promise.resolve(); });
+    expect(meetings.getSnapshot().live).toBeNull();
+  } finally { mounted.unmount(); }
+});

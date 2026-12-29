@@ -1,3 +1,4 @@
+import { bucket, onlyNote, writerOver } from "./checkpointFixture";
 import { unsavedMeetings, wouldBeLost } from "../../features/meetings/unsaved";
 import { meetingLanding } from "../../features/meetings/landing";
 import { describe, expect, test } from "@jest/globals";
@@ -7,7 +8,7 @@ import { createConvexGateway, MEETING_WRITE_SENTENCES } from "../../features/mee
 import { seedSession } from "../../features/meetings/session";
 import { ERRORS, PROTOCOL_VERSION, type MeetingSession } from "../../features/meetings/protocol";
 import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
-import { harness, memoryStore, settle, type FakeGateway } from "./fixtures";
+import { harness, memoryStore, settle } from "./fixtures";
 
 /**
  * A MEETING IS SAVED AS IT RECORDS, AND A SHORT NOTE IS REPAIRED ON OPENING.
@@ -21,44 +22,6 @@ import { harness, memoryStore, settle, type FakeGateway } from "./fixtures";
  *   `healFinishedNotes` not called from `configure`              1 of 5 fail
  *   `apply` not carrying `checkpoint` onto the next record       2 of 5 fail
  */
-
-/** A bucket of notes by path, with an etag that moves on every write. */
-function bucket() {
-  const notes = new Map<string, { text: string; version: number }>();
-  let writes = 0;
-  const refuse = (code: string) => new ConvexError({ code, message: "server prose" });
-  return {
-    notes,
-    writes: () => writes,
-    readNote: async ({ path }: { workspaceId: string; path: string }) => {
-      const note = notes.get(path);
-      if (note === undefined) throw refuse("FILE_NOT_FOUND");
-      return { path, text: note.text, etag: `v${note.version}` };
-    },
-    writeNote: async ({ path, text, expectedEtag }: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => {
-      const note = notes.get(path);
-      if (note !== undefined && expectedEtag !== `v${note.version}`) throw refuse("CONFLICT");
-      writes += 1;
-      notes.set(path, { text, version: (note?.version ?? 0) + 1 });
-      return { path };
-    },
-  };
-}
-
-function writerOver(store: ReturnType<typeof bucket>): FakeGateway {
-  return createConvexGateway({
-    writeNote: store.writeNote,
-    readNote: store.readNote,
-    resolveWorkspaceId: () => "ws-1",
-    now: () => "2026-09-05T19:00:00.000Z",
-  }) as unknown as FakeGateway;
-}
-
-function onlyNote(store: ReturnType<typeof bucket>) {
-  expect(store.notes.size).toBe(1);
-  const [path, note] = [...store.notes.entries()][0]!;
-  return { path, ...parseMeetingNote(note.text), text: note.text };
-}
 
 describe("a meeting saved as it records", () => {
   test("the note exists after the first words, and grows with the meeting", async () => {

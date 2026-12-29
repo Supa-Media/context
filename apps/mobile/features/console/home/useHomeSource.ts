@@ -83,6 +83,7 @@ export function useHomeSource(
             path: entry.path,
             ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
             title: noteTitle(entry.path, note?.properties.title, note?.heading),
+            noteType: note?.properties.type,
             lede: note?.lede ?? null,
             tags: note === undefined ? [] : allTagsOf(note),
           });

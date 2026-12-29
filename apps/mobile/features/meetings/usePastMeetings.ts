@@ -3,8 +3,11 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 
-import { tableListNotes, type ServerListIO } from "../offline/serverLists";
-import { meetingsFromNotes, type PastMeeting } from "./pastMeetings";
+import { readNoteDirectory } from "@context/sdk";
+import { useConsoleGrant } from "../agent/useConsoleGrant";
+import { MCP_ENDPOINT } from "../console/placeholderData";
+import { folderNotesUrl, folderPageThroughGateway } from "../offline/gatewayFolderNotes";
+import { isPastMeeting, meetingsFromNotes, type PastMeeting } from "./pastMeetings";
 
 /**
  * The meeting notes in the workspaces the panel names, read from the server's
@@ -23,10 +26,14 @@ export interface PastWorkspace {
 
 export const PAST_REFRESH_MS = 60_000;
 
-const cache = new Map<string, { at: number; meetings: PastMeeting[] }>();
+const directories = new WeakMap<object, Map<string, { at: number; meetings: PastMeeting[] }>>();
 
 export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeting[] | null {
   const convex = useConvex();
+  const grant = useConsoleGrant();
+  // The grant callback changes with the login. Never serve another login's cached directory.
+  const cache = directories.get(grant) ?? new Map<string, { at: number; meetings: PastMeeting[] }>();
+  directories.set(grant, cache);
   const key = workspaces.map((w) => `${w.id}:${w.slug}`).join(",");
   const cached = (): PastMeeting[] | null => {
     const parts = workspaces.map((w) => cache.get(w.id)?.meetings);
@@ -42,20 +49,22 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
       workspaces.map(async (workspace) => {
         const held = cache.get(workspace.id);
         if (held !== undefined && now - held.at < PAST_REFRESH_MS) return held.meetings;
-        const io: ServerListIO = {
-          readNotes: async () => [],
-          folderNotes: (folder, subfolders, cursor) =>
-            convex.action(api.functions.folderNotes.folderNotes, {
-              workspaceId: workspace.id as Id<"workspaces">,
-              folder,
-              subfolders,
-              ...(cursor === undefined ? {} : { cursor }),
-            }),
-        };
+        const workspaceId = workspace.id as Id<"workspaces">;
+        const url = folderNotesUrl(MCP_ENDPOINT);
         try {
-          const listed = await tableListNotes(io, "", true);
-          const found = meetingsFromNotes(listed.notes, workspace);
-          cache.set(workspace.id, { at: Date.now(), meetings: found });
+          const listed = await readNoteDirectory(async (request) => {
+            if (url !== null) {
+              const result = await folderPageThroughGateway({
+                url, ...request, cursor: request.cursor,
+                token: async (refresh) => (await grant({ workspaceId }, refresh)).accessToken,
+              });
+              if (result === null) throw new Error("folder_notes_unavailable");
+              if ("page" in result) return result.page;
+            }
+            return convex.action(api.functions.folderNotes.folderNotes, { workspaceId, ...request });
+          }, (path, props) => isPastMeeting(path, props.type));
+          const found = meetingsFromNotes(listed.rows, workspace);
+          if (listed.complete) cache.set(workspace.id, { at: Date.now(), meetings: found });
           return found;
         } catch {
           // Offline or refused: what was held, or nothing, never a guess.
@@ -69,7 +78,7 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [convex, key]);
+  }, [convex, grant, key]);
 
   return meetings;
 }

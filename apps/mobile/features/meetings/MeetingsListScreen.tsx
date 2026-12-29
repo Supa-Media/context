@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
@@ -98,19 +98,25 @@ export function MeetingsListScreen({
   const consent = useTranscriptionConsentGate({ capture: snapshot.capture });
   const consentGate = consent.gate;
 
+  const [startError, setStartError] = useState("");
+  const refused = useCallback((error: unknown) => {
+    setStartError(error instanceof Error && error.message === "A meeting is recording in another tab."
+      ? error.message : "Could not start the meeting. Try again.");
+  }, []);
   const start = useCallback(
     (title: string) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<void>((resolve) => {
+        setStartError("");
         consentGate(() => {
           void meetings
             .start({ title })
             .then((id) => {
               router.push(meetingHref(id));
               resolve();
-            }, reject);
+            }, error => { refused(error); resolve(); });
         });
       }),
-    [consentGate, router],
+    [consentGate, router, refused],
   );
 
   /*
@@ -125,10 +131,11 @@ export function MeetingsListScreen({
         void Linking.openURL(meeting.conferenceUrl).catch(() => {});
       }
       consentGate(() => {
-        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), () => {});
+        setStartError("");
+        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), refused);
       });
     },
-    [consentGate, router, snapshot.capture.systemAudioNeedsPicker],
+    [consentGate, router, refused, snapshot.capture.systemAudioNeedsPicker],
   );
 
   useEffect(() => {
@@ -186,11 +193,12 @@ export function MeetingsListScreen({
           </>
         )}
 
+        {startError ? <Text variant="meta" style={styles.unreadable}>{startError}</Text> : null}
         {snapshot.unreadable > 0 ? (
           <Text variant="meta" style={styles.unreadable}>
             {snapshot.unreadable === 1
-              ? "1 meeting on this device was written by a newer version of the app and cannot be shown here."
-              : `${snapshot.unreadable} meetings on this device were written by a newer version of the app and cannot be shown here.`}
+              ? "1 meeting on this device could not be read."
+              : `${snapshot.unreadable} meetings on this device could not be read.`}
           </Text>
         ) : null}
 

@@ -346,5 +346,5 @@ export function meetingsWriterFor(
 ): MeetingsGateway {
   const meetings = bridge?.meetings;
   if (meetings === undefined || typeof meetings.write !== "function") return fallback;
-  return createDesktopGateway(meetings, { fallback });
+  return { ...createDesktopGateway(meetings, { fallback }), typedWriter: fallback };
 }

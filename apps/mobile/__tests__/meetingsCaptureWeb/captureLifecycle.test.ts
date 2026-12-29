@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import {
   advance,
   harness,
@@ -126,6 +126,7 @@ describe("the audio is transient, structurally", () => {
 
     expect(Object.keys(recorder).sort()).toEqual([
       "capability",
+      "drain",
       "onError",
       "onSegment",
       "pause",

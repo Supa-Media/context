@@ -12,6 +12,7 @@ import type { MeetingsControllerShape } from "./shape";
 export function gatewayFor(gateway: MeetingsGateway, store: KeyValueStore): MeetingsGateway {
   return new Proxy(gateway, {
     get(target, name) {
+      if (name === "typedWriter" && target.typedWriter) return gatewayFor(target.typedWriter, store);
       const value: unknown = Reflect.get(target, name, target);
       if (typeof value !== "function") return value;
       return (...args: unknown[]) =>
@@ -22,17 +23,24 @@ export function gatewayFor(gateway: MeetingsGateway, store: KeyValueStore): Meet
 
 export class AccountMixin {
   leaveAccount(this: MeetingsControllerShape, options: { keep: boolean }): void {
+    if (!options.keep) {
+      // Keep discarded journals fenced until forgetAllMeetings verifies removal.
+      for (const [id, item] of this.pendingRemoval) {
+        this.removalIds.set(id, { workspace: item.record.workspaceId, account: item.account });
+      }
+      this.pendingRemoval.clear();
+    }
     const config = this.config;
     if (config === null) return;
     const live = this.snapshot.live;
     if (options.keep) {
       for (const id of [...this.persistTimers.keys()]) {
         const record = this.find(id);
-        if (record !== undefined) void saveMeeting(this.journalStores.get(id) ?? config.store, record, currentTypingEpoch());
+        if (record && !record.discarding && !this.discards.has(id)) void saveMeeting(this.journalStores.get(id) ?? config.store, record, currentTypingEpoch());
       }
     }
     if (live !== null) {
-      void Promise.resolve(config.recorder.stop()).catch(() => {});
+      if (!live.typedOnly) void Promise.resolve(config.recorder.stop()).catch(() => {});
       releaseRecordingLease(live.session.id);
     }
     this.reset();

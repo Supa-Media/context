@@ -136,7 +136,11 @@ export function MeetingsTab({
       <Text variant="paneTitle" role="heading" aria-level={2} style={styles.title}>
         Meetings
       </Text>
-      {live === null ? <MeetingStarts onNewMeeting={onNewMeeting} resume={resume} /> : shown ? null : <MeetingNow record={live} onOpen={openLive} />}
+      {live === null ? <MeetingStarts onNewMeeting={onNewMeeting} resume={resume} /> : shown ? (
+        <Text variant="rowSub" style={styles.current} numberOfLines={2}>
+          {live.session.title} · {live.session.state === "paused" ? "Paused" : "Open"}
+        </Text>
+      ) : <MeetingNow record={live} onOpen={openLive} />}
       <View style={styles.body}>
         <MeetingLists running={live !== null} records={snapshot.records} onOpenRecord={openRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} onSeeAll={route === undefined || pastFrom === null ? null : route.openAll} />
       </View>
@@ -147,5 +151,6 @@ export function MeetingsTab({
 const styles = StyleSheet.create({
   frame: { flex: 1, minHeight: 0 },
   title: { fontFamily: fonts.body, fontSize: pointerType.h3, lineHeight: 28, paddingHorizontal: space.x4, paddingTop: space.x3, paddingBottom: space.x1 },
+  current: { paddingHorizontal: space.x4, paddingVertical: space.x2 },
   body: { flex: 1, minHeight: 0 },
 });

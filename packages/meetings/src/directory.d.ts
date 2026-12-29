@@ -8,6 +8,7 @@ export interface PastMeeting {
   readonly when: string;
   /** "59m", "1h 10m", or null when the note does not say. */
   readonly duration: string | null;
+  readonly durationMs?: string;
   /** The folder it is filed in, named the way the tree names it: last segment, no sort number. */
   readonly folder: string;
   /** Who the note says was there. */
