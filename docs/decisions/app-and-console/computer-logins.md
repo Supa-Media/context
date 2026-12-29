@@ -174,6 +174,12 @@ provider order used in Cloudflare. The machine runs the tool with its normal
 local forwarder. It receives no provider credential. Only the gateway contacts
 the provider. The owner's shared subscription is never a fallback.
 
+The CLI addresses Anthropic locally and adds turn identifiers ahead of the
+shared instructions. For pinned Flash through OpenRouter, keep the CLI version
+and entry point in that first system block but omit the known SDK turn fields
+so repeated prefixes can match. Leave unfamiliar formats and messages intact.
+Only provider usage confirms a cache hit.
+
 Use a named environment, the Claude Code harness, OpenRouter billing and
 `deepseek/deepseek-v4.1-flash-1214`. A legacy Flash card must likewise use
 OpenRouter. The owner approves the exact card and environment in Logins.
