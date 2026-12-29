@@ -43,10 +43,12 @@ function createStore() {
   const files = new Map();
   return {
     files,
+    capabilities: { conditionalWrite: true, conditionalCreate: true },
     async get(path) {
       return files.has(path) ? { text: files.get(path) } : null;
     },
-    async put(path, text) {
+    async put(path, text, options) {
+      if (options?.onlyIf?.absent === true && files.has(path)) return null;
       files.set(path, text);
     },
     async delete(path) {

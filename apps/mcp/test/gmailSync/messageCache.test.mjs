@@ -32,7 +32,7 @@ import { createFixtureGmail, createMemoryStore, fixtureMessage, jsonResponse } f
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 const SLUG = "p-at-example-invalid";
 const DATE = "2026-10-17";

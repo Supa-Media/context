@@ -26,7 +26,7 @@ import { createFixtureGmail, createMemoryStore, fixtureMessage } from "./fixture
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 const SLUG = "p-at-example-invalid";
 const DAY_PATH = (date) => `inbox/email/${SLUG}/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}.md`;

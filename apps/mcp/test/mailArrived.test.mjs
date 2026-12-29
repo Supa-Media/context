@@ -123,7 +123,7 @@ async function pass(arrivals) {
     history: { pages: [{ history: [{ messagesAdded: ["u1", "r1", "s1"].map((id) => ({ message: { id } })) }], historyId: "2000" }] },
   });
   const result = await runIncrementalSync({
-    store: withServedTree(createMemoryStore()),
+    store: withServedTree(createMemoryStore({ conditionalCreate: true })),
     fetchImpl: gmail.fetchImpl,
     accessToken: "tok",
     mailboxSlug: "p-at-example-invalid",

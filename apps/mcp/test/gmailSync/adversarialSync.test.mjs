@@ -27,7 +27,7 @@ import { base64Url, createFixtureGmail, createMemoryStore, fixtureMessage, jsonR
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 export async function runGmailAdversarialSyncChecks(check) {
   // -- the 25 MB cap and the quota are enforced on the ACTUAL bytes ------------

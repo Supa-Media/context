@@ -740,8 +740,8 @@ export async function ensureFormResponseFiles(
 
     // Narrowed first when it is a sheet, and written only where nothing is (`formSheetSeed.ts`).
     const put = await seedResponsesFile(store, responsesPath, config);
-    if (put === "unnarrowed") {
-      occupied.push(`${config.id} → ${responsesPath} (could not be made private; save again)`);
+    if (put === "unnarrowed" || put === "uncreatable") {
+      occupied.push(`${config.id} → ${responsesPath} (${put === "uncreatable" ? "the store cannot create a file absent-only; nothing was written, save again" : "could not be made private; save again"})`);
       continue;
     }
     if (put === null) continue;

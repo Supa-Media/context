@@ -62,8 +62,10 @@ export async function orphanKeysIn(listed, { holds, now = Date.now(), graceMs = 
  * the keys are done or `maxKeys` have been listed. Deletes nothing and only reads: `store` needs `list`, nothing else.
  * Answers `{orphans, listed, next}`: `orphans` are the keys reported in this run, `next` is the cursor to resume from
  * on the next run, or `null` once a full pass is done. `after` resumes from a cursor an earlier run returned.
+ * `onPage` is called after each page with the cursor to resume from (`null` once the listing has no more pages), so a
+ * caller can keep the cursor across a restart or an interrupted run.
  */
-export async function reportOrphanKeys(store, { holds, now = Date.now(), graceMs = ORPHAN_GRACE_MS, page = ORPHAN_PAGE, maxKeys = Infinity, after = undefined } = {}) {
+export async function reportOrphanKeys(store, { holds, now = Date.now(), graceMs = ORPHAN_GRACE_MS, page = ORPHAN_PAGE, maxKeys = Infinity, after = undefined, onPage } = {}) {
   if (typeof store?.list !== "function") throw new Error("the orphan report needs list");
   const orphans = [];
   let listed = 0;
@@ -76,6 +78,7 @@ export async function reportOrphanKeys(store, { holds, now = Date.now(), graceMs
     listed += keys.length;
     orphans.push(...(await orphanKeysIn(keys, { holds, now, graceMs })));
     cursor = listing?.truncated === true ? listing.cursor : undefined;
+    if (typeof onPage === "function") await onPage({ listed, orphans: orphans.length, next: cursor ?? null });
   } while (cursor !== undefined && listed < maxKeys);
   return { orphans, listed, next: cursor ?? null };
 }

@@ -40,7 +40,7 @@ export async function runGmailDaysReportedChecks(check) {
     }
     return gmail.fetchImpl(url, init);
   };
-  const store = withServedTree(createMemoryStore());
+  const store = withServedTree(createMemoryStore({ conditionalCreate: true }));
   await store.put(`${ROOT}/2026-09-06.md`, "---\ntype: channel-day\n---\n\n# 2026-09-06\n");
 
   const result = await runIncrementalSync({
@@ -112,7 +112,7 @@ async function runByteCapChecks(check) {
     history: { pages: [{ history: [{ messagesAdded: [{ message: { id: "a1" } }] }], historyId: "2000" }] },
     attachmentContents: { "a1/att1": "x".repeat(50_000) },
   });
-  const store = withServedTree(createMemoryStore());
+  const store = withServedTree(createMemoryStore({ conditionalCreate: true }));
   const result = await runIncrementalSync({
     store,
     fetchImpl: gmail.fetchImpl,

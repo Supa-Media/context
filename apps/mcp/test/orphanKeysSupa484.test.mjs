@@ -86,3 +86,17 @@ test("a capped run stops with a cursor and the next run resumes after it", async
   assert.equal(first.orphans.length + second.orphans.length, 4);
   assert.equal(store.calls.delete, 0);
 });
+
+test("onPage reports the cursor after each page, and null once the listing is done", async () => {
+  const ids = [1, 2, 3, 4].map((n) => newNoteId(NOW - 2 * ORPHAN_GRACE_MS - n * 1000));
+  const store = bucket(ids.map((id) => `notes/${id}.md`));
+  const seen = [];
+  const result = await reportOrphanKeys(store, { holds: holding(), now: NOW, page: 2, onPage: (page) => seen.push(page) });
+  assert.equal(result.listed, 4);
+  assert.equal(result.next, null);
+  assert.equal(seen.length, 2, "one call per page");
+  assert.equal(typeof seen[0].next, "string", "the first page leaves a cursor to resume from");
+  assert.equal(seen[1].next, null, "the last page clears it");
+  assert.equal(seen[1].orphans, 4);
+  assert.equal(store.calls.delete, 0);
+});

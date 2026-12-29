@@ -15,7 +15,7 @@ import { createFixtureGmail, createMemoryStore, fixtureMessage } from "./fixture
 import { withServedTree } from "../servedTree.mjs";
 
 /** The fake store with the control plane's tree served from its own keys, as production serves it. */
-const servedMemoryStore = (options) => withServedTree(createMemoryStore(options));
+const servedMemoryStore = (options = {}) => withServedTree(createMemoryStore({ conditionalCreate: options.conditionalWrite !== false, ...options }));
 
 export async function runGmailAttachmentChecks(check) {
   // -- filename sanitization: a hostile name must not escape the folder --------

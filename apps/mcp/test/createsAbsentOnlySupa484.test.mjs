@@ -1,8 +1,8 @@
 /**
  * SUPA-484, point 1: a create of a note outside the note-write route is absent-only, so a note that lands between the
- * read and the write is never written over. Checked on the two callers that can be run here (calendar day notes and
- * Gmail day parts) with a store that records every put's options; the forms answers sheet is checked by reading its call,
- * since its create is made only where the store declares `conditionalCreate` (see the comment there).
+ * read and the write is never written over. Where the store cannot guarantee an absent-only create, nothing is written
+ * unconditionally: each caller refuses visibly so the next pass can retry (calendar and Gmail raise, forms lists the
+ * form as not collecting, contact raises).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -11,15 +11,23 @@ import { fileURLToPath } from "node:url";
 import { createFakeCalendarServer } from "./fakeCalendarServer.mjs";
 import { syncCalendarAccount } from "../src/communications/calendar-sync.js";
 import { writeDayPart } from "../src/communications/gmail/render.js";
+import { writeContactDraft } from "../src/communications/contactLookup.js";
+import { ensureFormResponseFiles } from "../src/tools/forms/responses.js";
+import { withLogicalDelete } from "../src/store/logicalDelete.js";
+import { withNoteCap } from "../src/store/noteCap.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { withTexRouting } from "../src/store/texRouting.js";
+import { withServedTree } from "./servedTree.mjs";
 
 /** A store that records each put's options and honours `onlyIf` the way the object does. `hidden` paths read as absent. */
-function recordingStore(initial = {}, hidden = new Set()) {
+function recordingStore(initial = {}, hidden = new Set(), capabilities = { conditionalWrite: true, conditionalCreate: true }) {
   const files = new Map(Object.entries(initial));
   const puts = [];
   let etagSeq = 0;
   return {
     files,
     puts,
+    capabilities,
     async get(path) {
       if (hidden.has(path) || !files.has(path)) return null;
       const entry = files.get(path);
@@ -37,7 +45,6 @@ function recordingStore(initial = {}, hidden = new Set()) {
     async delete(path) {
       files.delete(path);
     },
-    capabilities: { conditionalWrite: true, conditionalCreate: true },
   };
 }
 
@@ -111,7 +118,95 @@ test("gmail day part: when the create is refused, it re-reads and writes with th
   assert.equal(store.files.get(path).text, "a day");
 });
 
-test("forms answers sheet: the create is absent-only where the store declares conditionalCreate (source)", () => {
+test("forms answers sheet: the create is absent-only, and refused where the store cannot create absent-only (source)", () => {
   const source = readFileSync(fileURLToPath(new URL("../src/tools/forms/responses.js", import.meta.url)), "utf8");
-  assert.match(source, /store\?\.capabilities\?\.conditionalCreate \? \{ onlyIf: \{ absent: true \} \} : \{\}/);
+  assert.match(source, /store\?\.capabilities\?\.conditionalCreate !== true/);
+  assert.match(source, /onlyIf: \{ absent: true \}/);
+  assert.doesNotMatch(source, /conditionalCreate \? \{ onlyIf: \{ absent: true \} \} : \{\}/);
+});
+
+test("calendar: a store that cannot create absent-only refuses a new day note visibly and writes nothing", async () => {
+  const store = recordingStore({}, new Set(), { conditionalWrite: true, conditionalCreate: false });
+  const server = oneEventServer();
+  await assert.rejects(
+    syncCalendarAccount({ connection: calendarConnection(), store, fetchImpl: server.fetch, now: NOW }),
+    (error) => error?.code === "no_conditional_create" && /refused:no_conditional_create/.test(error.message)
+  );
+  assert.deepEqual(store.puts, []);
+  assert.equal(store.files.size, 0);
+});
+
+test("gmail day part: a store that cannot create absent-only refuses a new day part visibly and writes nothing", async () => {
+  const store = recordingStore({}, new Set(), { conditionalWrite: true, conditionalCreate: false });
+  await assert.rejects(
+    writeDayPart(store, { path: "inbox/email/2026/09/2026-09-07.md", text: "a day" }),
+    (error) => error?.code === "no_conditional_create" && /refused:no_conditional_create/.test(error.message)
+  );
+  assert.deepEqual(store.puts, []);
+  assert.equal(store.files.size, 0);
+});
+
+test("contact page: a store that cannot create absent-only refuses a new page visibly and writes nothing", async () => {
+  const base = recordingStore({}, new Set(), { conditionalWrite: true, conditionalCreate: false });
+  base.list = async ({ prefix = "" } = {}) => ({
+    objects: [...base.files.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key, etag: base.files.get(key).etag, size: base.files.get(key).text.length })),
+    truncated: false,
+  });
+  const store = withServedTree(base);
+  const draft = {
+    name: "Claire",
+    wroteTo: true,
+    identifiers: [{ kind: "email", value: "claire@example.invalid" }],
+    activity: [{ date: "2026-10-12", path: "inbox/email/me/2026/10/2026-10-12.md", anchor: "msg-0123456789abcdef", label: "hi", channel: "email" }],
+    updatedAt: "2026-10-12T09:00:00.000Z",
+  };
+  await assert.rejects(
+    writeContactDraft(store, draft, { remainingQuotaBytes: 1_000_000 }),
+    (error) => /refused:no_conditional_create/.test(error.message)
+  );
+  assert.deepEqual(store.puts.filter((put) => put.path.startsWith("inbox/contacts/")), []);
+  assert.equal([...store.files.keys()].some((key) => key.startsWith("inbox/contacts/")), false);
+});
+
+test("forms answers sheet: a store that cannot create absent-only lists the form as not collecting and writes nothing", async () => {
+  const store = recordingStore({}, new Set(), { conditionalWrite: true, conditionalCreate: false });
+  store.capabilities = { conditionalWrite: true, conditionalCreate: false };
+  const formNote = [
+    "# Serve",
+    "",
+    "```form",
+    "id: serve",
+    "responses: forms/serve/serve.csv",
+    "layout: table",
+    "submit: member",
+    "fields:",
+    "  - { name: name, type: line, max: 120, required: true }",
+    "```",
+    "",
+  ].join("\n");
+  const result = await ensureFormResponseFiles(store, "private", { folders: [], notes: [] }, new Map(), [{ config: { id: "serve", responses: "forms/serve/serve.csv", fields: [{ name: "name", type: "line", max: 120, required: true }], layout: "table", submit: "member" } }], "serve.md");
+  assert.deepEqual(result.created, []);
+  assert.equal(result.occupied.length, 1);
+  assert.match(result.occupied[0], /cannot create a file absent-only/);
+  assert.deepEqual(store.puts, []);
+});
+
+test("the wrapped store callers receive keeps its capabilities field", () => {
+  const base = recordingStore();
+  const rules = { etag: "r1", accessVersion: 1, folders: [], notes: [] };
+  const wrapped = [
+    withLogicalDelete(base),
+    withNoteCap(base, 100, async () => 0),
+    withPrivacyAuthority(base, { rules }),
+    withTexRouting(base, { workspaceId: "ws_example", chats: [] }),
+    withServedTree(base),
+  ];
+  for (const store of wrapped) {
+    assert.equal(store.capabilities?.conditionalCreate, true);
+    assert.equal(store.capabilities?.conditionalWrite, true);
+  }
+  const noCreate = recordingStore({}, new Set(), { conditionalWrite: true, conditionalCreate: false });
+  for (const store of [withLogicalDelete(noCreate), withNoteCap(noCreate, 100, async () => 0), withPrivacyAuthority(noCreate, { rules })]) {
+    assert.equal(store.capabilities?.conditionalCreate, false);
+  }
 });
