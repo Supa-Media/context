@@ -99,6 +99,13 @@ function part(session = secondPart(), offsetMs = 30 * 60_000, previousEndedAt = 
 
 export function runContinuationChecks(check) {
   const original = renderMeetingNote(firstPart(), { now: NOW });
+  const legacy = renderMeetingNote(firstPart({ transcription: "on-device" }), { now: NOW })
+    .replace(/^duration-ms:.*\n/m, "");
+  const resumed = continueMeetingNote(legacy, part(secondPart({ recordedMs: 93_000 })), { now: NOW });
+  check("a cloud continuation updates a local label", parseMeetingNote(resumed).frontmatter.transcription === "cloud");
+  check("a legacy clock gains seconds on resume", meetingNoteFacts(resumed).recordedMs === 1_893_000);
+  check("a rounded label keeps its exact milliseconds", parseDuration("1m", "59600") === 59600);
+  check("a legacy writer can extend a precise clock", parseDuration("34m", "1893000") === 2_040_000);
 
   /*
     THE SEAM IS AN IDENTITY, SO NOTHING IN THE NOTE MAY FORGE ONE.
@@ -169,14 +176,14 @@ export function runContinuationChecks(check) {
     parsed.frontmatter["meeting-id"] === FIXTURE_ID
   );
   check(
-    "every frontmatter line but updated, ended and duration is exactly as it was",
+    "every frontmatter line but updated, ended and the two duration fields is exactly as it was",
     (() => {
       const lines = (text) => text.split("\n").slice(1, text.split("\n").indexOf("---", 1));
       const a = lines(edited);
       const b = lines(continued);
       return (
         a.length === b.length &&
-        a.every((line, i) => /^(updated|ended|duration):/.test(line) || line === b[i])
+        a.every((line, i) => /^(updated|ended|duration|duration-ms):/.test(line) || line === b[i])
       );
     })()
   );
@@ -247,7 +254,7 @@ export function runContinuationChecks(check) {
   check("a continued note counts its parts", meetingNoteFacts(continued)?.parts === 2);
   check(
     "the recorded length is at least the last clock in the transcript, not only the rounded duration",
-    meetingNoteFacts(original.replace(/\nduration: [^\n]*/, "\nduration: 5m"))?.recordedMs === 29 * 60_000
+    meetingNoteFacts(original.replace(/\nduration-ms: [^\n]*/, "").replace(/\nduration: [^\n]*/, "\nduration: 5m"))?.recordedMs === 29 * 60_000
   );
   check("a note that is not a meeting is not offered as one", meetingNoteFacts("# Groceries\n\n- eggs\n") === null);
   check(
@@ -255,6 +262,8 @@ export function runContinuationChecks(check) {
     meetingNoteFacts(original.replace(/\nmeeting-id: [^\n]*/, "")) === null
   );
 
+  check("exact length wins over rounded minutes", parseDuration("1m", "93000") === 93000);
+  check("malformed lengths fall back to the readable duration", parseDuration("1m", "-42") === 60000);
   check("durations read back the way they are written", parseDuration("45s") === 45_000 && parseDuration("31m") === 31 * 60_000 && parseDuration("1h 05m") === 65 * 60_000);
   check("a duration this file did not write is zero rather than a guess", parseDuration("about an hour") === 0 && parseDuration(undefined) === 0);
 }
