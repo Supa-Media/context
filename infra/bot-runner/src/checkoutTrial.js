@@ -53,7 +53,7 @@ export async function revokeTrial(storage, container, run, reason = "revoked") {
     (async () => {
       const state = await storage.get("checkoutTrial");
       const code = firstStop(state, reason);
-      if (state?.id === run.countId) await storage.put("checkoutTrial", {...state, blocked:true, reason:code});
+      if (state?.id === run.countId) await storage.put("checkoutTrial", {...state, finished:false, blocked:true, reason:code});
     })(),
     container && revokeMarker(container, run),
   ]);
@@ -72,10 +72,12 @@ export async function recordTrial(storage, container, run, poll, ended, now = Da
 
 async function updateTrial(storage, container, run, poll, ended, now) {
   const old = await storage.get("checkoutTrial");
-  if (!old || old.id !== run.countId || old.finished) return revokeTrial(storage, container, run, "identity-mismatch");
+  if (!old || old.id !== run.countId) return revokeTrial(storage, container, run, "identity-mismatch");
   let proof = null, pulse = null, closed = false, issue = "sample-missing";
+  const lines = typeof poll === "string" ? poll.split("\n") : [];
+  const marker = lines.find(row => row.startsWith("trial-write-failed "));
+  const line = lines.find(value => value.startsWith("helpers "));
   try {
-    const line = poll.split("\n").find(value => value.startsWith("helpers "));
     if (line) {
       const sample = JSON.parse(line.slice(8));
       if (sample.trialId === run.countId) {
@@ -85,13 +87,20 @@ async function updateTrial(storage, container, run, poll, ended, now) {
       closed = sample.trialClosed === true;
       if (Number.isSafeInteger(sample.trialPulse)) pulse = sample.trialPulse;
     }
-    const marker = poll.split("\n").find(row => row.startsWith("trial-write-failed "));
-    if (marker && !proof?.blocked) {
-      const fallback = policy.supervisorReason(marker.slice("trial-write-failed ".length));
-      issue = fallback === "supervisor-blocked" ? "stats-write" : fallback;
-    } else if (!line && !old.proof && !ended && now < old.until) return;
+    if (!marker && !line && typeof poll === "string" && !old.proof && !ended && now < old.until) return;
   } catch { issue = "sample-malformed"; }
+  // A failed write can leave the preceding sample truncated. Parse the independent
+  // marker even in that case. An arbitrary marker can only stop the trial.
+  if (marker && !proof?.blocked) {
+    const code = marker.slice("trial-write-failed ".length);
+    issue = policy.supervisorCodes.includes(code) ? code : "stats-write";
+  }
+  if (old.finished) {
+    if (ended && old.closed && old.exitSeen && !issue && closed && pulse === old.pulse && sameProof(proof, old.proof)) return;
+    return revokeTrial(storage, container, run, issue ?? "closed-changed");
+  }
   if (old.closed) {
+    if (issue) return revokeTrial(storage, container, run, issue);
     if (!closed || !proof || pulse !== old.pulse || !sameProof(proof, old.proof) || now >= old.until)
       return revokeTrial(storage, container, run, "closed-changed");
     if (ended) await storage.put("checkoutTrial", {...old, exitSeen:true});
@@ -161,10 +170,13 @@ export async function finishTrial(storage, container, run, terminal, now = Date.
     const { exit, preparation, stopped, lastError, result } = terminal;
     const final = result?.trialResult;
     const counts = result?.helpers;
+    // A replay cannot open a lease or extend the window. Revalidate the terminal
+    // evidence against the original decision time, even after the cutoff.
+    const at = state?.finished === true && Number.isSafeInteger(state.finishedAt) ? state.finishedAt : now;
     const reason =
       state?.id !== run.countId ? "identity-mismatch" : state.blocked !== false ? "revoked" :
       state.closed !== true || state.exitSeen !== true ? "terminal-incomplete" :
-      !(now < state.until && state.pulse >= state.reservedAt && now - state.pulse <= 300000) ? "terminal-stale" :
+      !(at < state.until && state.pulse >= state.reservedAt && at - state.pulse <= 300000) ? "terminal-stale" :
       !proof || proof.blocked || proof.launched !== proof.done ? "terminal-proof" :
       stopped !== false ? "runner-stopped" : preparation !== "ok" ? "terminal-setup" :
       exit !== 0 ? "runner-exit" : result?.modelExit !== 0 ? "model-exit" :
@@ -177,6 +189,6 @@ export async function finishTrial(storage, container, run, terminal, now = Date.
       final?.success !== true || !sameProof(proof, publicTrial(final.proof)) ? "terminal-proof" :
       final.id !== state.id ? "terminal-identity" : final.pulse !== state.pulse ? "terminal-pulse" : null;
     if (reason) return revokeTrial(storage, container, run, reason);
-    await storage.put("checkoutTrial", {...state, finished:true});
+    if (!state.finished) await storage.put("checkoutTrial", {...state, finished:true, finishedAt:now});
   } catch { await revokeTrial(storage, container, run, "storage-failed"); }
 }

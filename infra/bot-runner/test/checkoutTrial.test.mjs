@@ -425,3 +425,36 @@ test("the verdict and session are delivered before workspace cleanup",()=>{
   assert.ok(poll.indexOf("await finishTrial(")<poll.indexOf("await this.transcript("));
   assert.ok(poll.indexOf("await this.transcript(")<poll.indexOf("await keepWorkspace("));
 });
+
+test("fallback reasons survive torn stats and reject unknown values",async()=>{
+  for (const [code,expected] of [["supervisor-blocked","supervisor-blocked"],["tool-failed","tool-failed"],["private/path","stats-write"]]){
+    const id=crypto.randomUUID();
+    let state={id,until:1000,reservedAt:1};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    await recordTrial(storage,box,{countId:id},"trial-write-failed "+code+"\nhelpers {",true,50);
+    assert.equal(state.reason,expected);
+    assert.equal(state.blocked,true);
+  }
+});
+
+test("replaying an identical terminal poll and verdict after a restart is idempotent",async()=>{
+  const {finishTrial}=await import("../src/checkoutTrial.js");
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  const proof={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
+  const poll="0\nhelpers "+JSON.stringify({trial:proof,trialClosed:true,trialPulse:100,trialId:id});
+  const terminal={stopped:false,exit:0,preparation:"ok",lastError:null,result:{modelExit:0,subtype:"success",is_error:false,
+    helpers:[2,2,0],trialResult:{id,pulse:100,proof,success:true}}};
+  for(const now of [110,120,1001]){
+    await recordTrial(storage,box,{countId:id},poll,true,now);
+    await finishTrial(storage,box,{countId:id},terminal,now);
+    assert.equal(state.finished,true);
+    assert.equal(state.blocked,false);
+  }
+  await recordTrial(storage,box,{countId:id},poll.replace('"removed":2','"removed":1'),true,1002);
+  assert.equal(state.finished,false);
+  assert.equal(state.blocked,true);
+});
