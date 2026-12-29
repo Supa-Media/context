@@ -495,7 +495,7 @@ export function botComputers(sql, deps) {
       if (!theirs) return Response.json({ ok: false, code: "unknown_bot" });
       if (fields.action === "status") {
         const wants = runSettings(card.props).computer;
-        const charge = fields.includeCharge === true ? deps.flashStatus?.(card) : null;
+        const charge = fields.includeCharge === true ? deps.flashStatus?.(card, fields.receiptOwner) : null;
         return Response.json({ ok: true, status: status(bot), wants, chosen: chosen(wants), ...(charge ? { charge } : {}) });
       }
       if (fields.action === "stop") return Response.json(await this.stop(bot));

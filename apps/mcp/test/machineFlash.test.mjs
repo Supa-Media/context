@@ -182,6 +182,17 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(lost.code, "charge_unconfirmed");
   assert.equal(lost.tries.length, 1);
   assert.deepEqual(ambiguous, [true]);
+  const issues = [];
+  const refused = await w.out(assign, { body }, {
+    site: async () => new Response("private", { status: 429, headers: { "x-generation-id": "gen-1234567890-SyntheticReference" } }),
+    deps: { flashSpendOf: () => ({ begin: async () => true, ambiguous: async (info) => issues.push(info) }) },
+  });
+  assert.equal(refused.code, "charge_unconfirmed");
+  assert.equal(refused.tries.length, 1);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].cause, "upstream");
+  assert.equal(issues[0].http, 429);
+  assert.match(issues[0].fingerprint, /^[0-9a-f]{64}$/);
   for (const stream of [true, false]) {
     const abort = new AbortController();
     let charges = 0;

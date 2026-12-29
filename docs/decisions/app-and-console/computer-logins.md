@@ -236,3 +236,20 @@ collaborative saves and moves require review. An exact approval still works duri
 the saver settlement interval. A changed card can interrupt an existing paid turn.
 The next launch reads the new instructions. Spending limits and per-request checks
 remain in force.
+
+### Locating interrupted provider requests
+
+On the original owner's own computer-bot status, an open charge can include
+`receipt.started` and, for an interruption, `receipt.finished` in epoch
+milliseconds. They bound the local attempt, including any waiting. Older
+records have no further detail. A current pending row can be a live call.
+
+For new interruptions the gateway can also report the failure stage,
+HTTP status and SHA-256 fingerprint of a well-formed OpenRouter
+`x-generation-id` response header, if supplied. Compare the fingerprint
+to the same digest of the provider's generation ID. No raw identifier,
+prompt, answer, or error body is copied into this evidence. In particular
+`network` does not establish whether the service received the request.
+A timestamp, HTTP error, or absent match alone never establishes a zero
+charge. This lookup does not change a receipt, authorize a retry, or
+replace settlement against original provider records.

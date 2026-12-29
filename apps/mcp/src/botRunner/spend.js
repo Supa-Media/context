@@ -122,9 +122,9 @@ export function flashSpendHere(env, workspaceId, { owner, bot, cardId, ownerId, 
       if (result.status !== "settled") throw new Error("Unconfirmed Flash charge");
       return result;
     },
-    async ambiguous() {
+    async ambiguous({ cause, http, fingerprint } = {}) {
       console.log(JSON.stringify({ event: "flash_reconciliation_needed", workspaceId, runId }));
-      return await send("ambiguous");
+      return await send("ambiguous", { cause, http, fingerprint });
     },
     cancel: () => send("cancel"),
   };

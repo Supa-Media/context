@@ -71,6 +71,17 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
     }
     if (act !== "ambiguous" && !(act === "cancel" && row.status === "pending")) return refused;
     const status = act === "cancel" ? "cancelled" : "ambiguous";
+    if (status === "ambiguous" && row.status === "pending") {
+      const { cause, http, fingerprint } = fields;
+      // Evidence is optional. Failure must never undo the durable hold.
+      try {
+        sql.exec("CREATE TABLE IF NOT EXISTS ws_flash_evidence (run TEXT NOT NULL, nonce TEXT NOT NULL, cause TEXT, http INTEGER, fingerprint TEXT, PRIMARY KEY (run, nonce)) WITHOUT ROWID");
+        sql.exec("INSERT OR IGNORE INTO ws_flash_evidence (run, nonce, cause, http, fingerprint) VALUES (?, ?, ?, ?, ?)", runId, nonce,
+          ["network", "upstream", "incomplete", "settlement"].includes(cause) ? cause : null,
+          Number.isInteger(http) && http >= 100 && http <= 599 ? http : null,
+          typeof fingerprint === "string" && /^[0-9a-f]{64}$/.test(fingerprint) ? fingerprint : null);
+      } catch { /* An older or full store can still report the original timestamps. */ }
+    }
     if (row.status !== status) sql.exec("UPDATE ws_flash_charges SET status = ?, finished = ? WHERE run = ? AND nonce = ?", status, now, runId, nonce);
     return { ...reply, status };
   });
@@ -80,4 +91,16 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
 export function openFlashCharge(sql, cardId) {
   if (!cardId || !hasTable(sql, "ws_flash_charges")) return null;
   return sql.exec(`SELECT status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray()[0]?.status ?? null;
+}
+
+/** Timing is a search window, never proof of a charge. Return no internal dispatch identifiers. */
+export function openFlashReceipt(sql, cardId, ownerId) {
+  if (!cardId || !ownerId || !hasTable(sql, "ws_flash_charges")) return null;
+  const [row] = sql.exec(`SELECT status, owner, started, finished, run, nonce FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray();
+  if (!row) return null;
+  if (row.owner !== ownerId) return row.status;
+  const info = { status: row.status, started: row.started, finished: row.finished };
+  if (row.status !== "ambiguous" || !hasTable(sql, "ws_flash_evidence")) return info;
+  const [details] = sql.exec("SELECT cause, http, fingerprint FROM ws_flash_evidence WHERE run = ? AND nonce = ?", row.run, row.nonce).toArray();
+  return { ...info, ...details };
 }
