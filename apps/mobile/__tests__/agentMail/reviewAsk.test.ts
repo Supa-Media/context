@@ -26,7 +26,9 @@ import { fakePorts } from "../../features/console/agentMail/fake/ports";
 import { fakeReviewAuthority, reviewAskRow, type FakeReview } from "../../features/console/agentMail/fake/reviews";
 import { ThemeProvider } from "../../features/design/theme";
 import type { MailPorts } from "../../features/console/agentMail/ports";
-import { MAIL_HOME } from "../../features/console/mailPage/mailAddress";
+import { addressOf, type Showing } from "../../features/console/agentMail/data/address";
+import type { AddressPort } from "../../features/console/agentMail/data/useMailAddress";
+import { mailAddressFrom, mailHref, readBack, MAIL_HOME, type MailAddress } from "../../features/console/mailPage/mailAddress";
 
 const RV = "rv-0123456789abcdef0123456789abcdef";
 const OTHER_RV = "rv-ffffffffffffffffffffffffffffffff";
@@ -196,9 +198,36 @@ describe("the note link and the address", () => {
     expect(editorPaths()).toEqual([]);
   });
 
-  test("an address naming an rv- id opens the review pane (or its gone state), never the editor", async () => {
-    const authority = fakeReviewAuthority({ reviews: [], positions: [], gone: [RV] });
-    await show(1400, { authority, more: { address: { current: { ...MAIL_HOME, view: "asks", note: RV }, go: () => {} } } });
+  test("a review ask writes an address that reloads into the review pane (or its gone state), never the editor", async () => {
+    // The page's own address of a review ask: addressOf → readBack, as written to the browser.
+    const showing: Showing = { view: "asks", place: { kind: "asks" }, open: null, asked: { ask: `page:${RV}`, page: { path: RV, href: "", title: "Review" } }, page: null, find: null };
+    const written = addressOf(showing, {} as never, false)!;
+    expect(written).toEqual({ ...MAIL_HOME, view: "asks", note: RV });
+    expect(readBack(written)).toEqual(written);
+    expect(readBack({ ...MAIL_HOME, view: "asks", note: `${RV}.md` })).toEqual(written);
+    expect(mailAddressFrom({ view: "asks", note: [RV] })).toEqual(written);
+
+    const authority = fakeReviewAuthority({ reviews: [review()], positions: ["pos-2"] });
+    const pushed: MailAddress[] = [];
+    const port: AddressPort & { pushed: MailAddress[] } = { current: MAIL_HOME, pushed, go: (to) => { pushed.push(to); port.current = to; } };
+    await show(1400, { authority, mail: reviewMail(), more: { address: port } });
+    await press(topic("Release checklist"));
+    expect(find("review-pane")).not.toBeNull();
+    // What the page pushed is the rv- id with no .md appended, and the browser URL it makes.
+    expect(port.pushed.at(-1)).toEqual(written);
+    const url = mailHref("harbor", port.pushed.at(-1)!);
+    expect(url).toBe(`/mail/harbor/${RV}?view=asks`);
+    // A fresh browser reload reads the address from that URL's path segments and query, as the router does.
+    const [pathname, query = ""] = url.split("?");
+    const reloaded = mailAddressFrom({ ...Object.fromEntries(new URLSearchParams(query)), note: pathname!.split("/").slice(3).map(decodeURIComponent) });
+    expect(reloaded).toEqual(written);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    host.innerHTML = "";
+    mockEditor.mockClear();
+    const gone = fakeReviewAuthority({ reviews: [], positions: [], gone: [RV] });
+    await show(1400, { authority: gone, mail: reviewMail(), more: { address: { current: reloaded, go: () => {} } } });
     await flush();
     expect(find("review-pane")).not.toBeNull();
     expect(find("review-gone")).not.toBeNull();
