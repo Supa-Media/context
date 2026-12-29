@@ -14,6 +14,9 @@ import { space } from "../../design/tokens";
 import { useThemedStyles } from "../../design/theme";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
+import { owedFrom } from "../mailPage/owedInbox";
+import { ReviewPane } from "../mailPage/ReviewPane";
+import { REVIEW_PATH } from "../mailPage/reviewPane";
 import { wantThreadIn } from "../files/comments/wantedThread";
 import { addressed } from "./data/asking";
 import { useClosedAsks } from "./data/closed";
@@ -76,6 +79,9 @@ import { DROP_AREA } from "./parts/useTakesFiles";
 import type { MailPorts } from "./ports";
 
 /** As fine as a row's time is said: given another number each time, every row would be drawn again each time. */
+/** What pressing an ask needs: a mail thread, a page note, or a review's `rv-` id and the seat it waits on. */
+type PressedAsk = Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic" | "source"> & { waiting_on?: string };
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
@@ -108,6 +114,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const [page, setPage] = useState<PageLink | null>(null);
   /** The ask made on a page that is open, with its page, where a thread would be. */
   const [asked, setAsked] = useState<AskedPage | null>(arrived.asked);
+  /** A formal position review opened from Asks: its question and decide buttons, decided as the reader's seats. */
+  const [review, setReview] = useState<{ ask: PressedAsk; mine: readonly string[] } | null>(null);
   const prompts = usePromptAsks(ports.prompts, now);
   const closePrompt = prompts.close;
   const [info, setInfo] = useState(false);
@@ -160,6 +168,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       setOpen(next);
       setPage(null);
       setAsked(null);
+      setReview(null);
       closePrompt();
       store.watch(next === null || waitingId(next.thread) !== null ? null : next.thread);
     },
@@ -213,9 +222,25 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     if (!stacked && (twice || open?.thread === next.thread)) return hide();
     showThread(next);
   };
-  const pressAsk = (ask: Pick<AskRow, "ask" | "thread" | "chat" | "note" | "comment" | "topic">, parties: MailParty[]) => {
+  const pressAsk = (ask: PressedAsk, parties: MailParty[]) => {
     if (ask.thread !== null && ask.chat !== null) pressThread({ thread: ask.thread, chat: ask.chat, parties });
-    else if (ask.note !== null) {
+    else if (ask.source === "review" && ask.note !== null && REVIEW_PATH.test(ask.note)) {
+      const again = review?.ask.ask === ask.ask;
+      see(null);
+      if (again && !stacked) return;
+      // The review is read through project_authority, and its buttons decide as one of the reader's positions.
+      const authority = ports.authority ?? null;
+      setReview({ ask, mine: [] });
+      if (authority !== null) {
+        void authority({ action: "owed" })
+          .then((body) => {
+            const owed = owedFrom(body);
+            if (owed === null) return;
+            setReview((now) => (now?.ask.ask === ask.ask ? { ...now, mine: owed.positions } : now));
+          })
+          .catch(() => {});
+      }
+    } else if (ask.note !== null) {
       const again = asked?.ask === ask.ask;
       see(null);
       if (again && !stacked) return;
@@ -250,6 +275,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     lone.current = null;
     // The keyboard goes back to the row a page was opened from.
     if (given !== undefined) acts.backTo(given.ask);
+    setReview(null);
     see(null);
   };
   // On a phone a chat holding one open thread opens on it: the list between would hold one row. With room for an
@@ -328,7 +354,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   };
 
   // From a list of asks, the list stays while the thread beside it is found.
-  const opened = open !== null || asked !== null || prompts.opened || (follow.finding !== null && fromAsks);
+  const opened = open !== null || asked !== null || review !== null || prompts.opened || (follow.finding !== null && fromAsks);
   // Escape closes the topmost thing, by Back's own step on the phone. The editor and any menu take it first, by preventing it.
   useEscape(() => {
     if (mode === "group") setMode("new");
@@ -554,8 +580,26 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   useHardwareBack(inShell && (mode !== null || place !== null || follow.finding !== null), () => (mode === "group" ? setMode("new") : mode !== null ? closeMode() : stepBack()));
   const threadKey = open === null ? "" : `thread:${open.thread}`;
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
+  const reviewPane =
+    review === null ? null : (
+      <ReviewPane
+        key={review.ask.ask}
+        item={{ path: review.ask.note ?? "", topic: review.ask.topic || null, position: /^pos-[1-9]\d*$/.test(review.ask.waiting_on ?? "") ? { id: review.ask.waiting_on!, title: null } : null }}
+        ask={ports.authority ?? null}
+        mine={review.mine}
+        wide={!compact}
+        onDecided={() => void store.readAsks()}
+        onOpenNote={(path, at) => {
+          setReview(null);
+          if (at !== null) wantThreadIn(path, at);
+          setAsked({ ask: `page:${path}`, page: { path, href: "", title: pageName(path) } });
+        }}
+        onBack={split ? undefined : hide}
+        onClose={split ? hide : undefined}
+      />
+    );
   const threadPane =
-    finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
+    finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : reviewPane !== null ? reviewPane : asked !== null ? (
       <PagePane page={sheetRow ? { ...asked.page, sheetRow } : asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane

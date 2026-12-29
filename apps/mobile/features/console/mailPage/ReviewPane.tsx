@@ -52,7 +52,7 @@ export function ReviewPane({
   onClose,
   onBack,
 }: {
-  item: OwedItem;
+  item: Pick<OwedItem, "path" | "topic" | "position">;
   ask: OwedAsk | null;
   /** The positions the reader holds, from the Owed answer. */
   mine: readonly string[];
