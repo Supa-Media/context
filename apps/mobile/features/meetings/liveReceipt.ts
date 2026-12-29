@@ -7,7 +7,7 @@ import { ERRORS, type MeetingSession } from "./protocol";
 // Stored with the live write, so losing the reply cannot lose the batch
 // boundary. Remove on completion. The payload contains IDs, never speech.
 const KEY = "recording-segments";
-const liveIds = /^recording-segments: "v1:([^"]*)"(\s+#.*)?\s*$/;
+const liveIds = /^recording-segments: "v1:([^"|]*)(?:\|([0-9,]*))?"(\s+#.*)?\s*$/;
 function token(session: MeetingSession, id: string): string {
   return id.startsWith(session.id + "-") ? "+" + encodeURIComponent(id.slice(session.id.length + 1)) : encodeURIComponent(id);
 }
@@ -26,11 +26,14 @@ export function liveReceipt(text: string, session: MeetingSession, complete = fa
   const prior = h.at < 0 ? undefined : liveIds.exec(h.lines[h.at]!);
   if (h.at >= 0 && !prior) return text;
   if (h.at >= 0) h.lines.splice(h.at, 1);
-  if (complete && prior?.[2]) h.lines.push(prior[2].trimStart());
+  if (complete && prior?.[3]) h.lines.push(prior[3].trimStart());
   if (!complete) {
     const ids = new Set(prior?.[1]?.split(",") ?? []);
     for (const row of session.transcript) ids.add(token(session, row.id));
-    h.lines.push(KEY + ': "v1:' + [...ids].join(",") + '"' + (prior?.[2] ?? ""));
+    const flags = new Set(prior?.[2]?.split(",") ?? []);
+    for (const flag of session.flags ?? []) flags.add(String(flag.at));
+    const marks = flags.size ? "|" + [...flags].join(",") : "";
+    h.lines.push(KEY + ': "v1:' + [...ids].join(",") + marks + '"' + (prior?.[3] ?? ""));
   }
   return h.lines.join("\n") + h.tail;
 }
@@ -44,8 +47,9 @@ export function liveBatch(text: string, session: MeetingSession, checkpoint?: Me
   const stored = h && h.at >= 0 ? liveIds.exec(h.lines[h.at]!) : null;
   const known = checkpoint?.segmentIds;
   const section = splitTranscript(text);
-  const render = (transcript: MeetingSession["transcript"]) =>
-    splitTranscript(renderMeetingNote({ ...session, transcript })).transcript;
+  if (section.transcript === null) uncertain();
+  const render = (transcript: MeetingSession["transcript"], flags = session.flags) =>
+    splitTranscript(renderMeetingNote({ ...session, transcript, flags, notes: "", enhanced: null })).transcript;
   if (!stored && !known) {
     // The first checkpoint after an upgrade may have only a printed clock.
     // Require an exact prefix covering that whole interval before extending it.
@@ -69,21 +73,21 @@ export function liveBatch(text: string, session: MeetingSession, checkpoint?: Me
   const fresh = session.transcript.filter(row => !ids.has(token(session, row.id)));
   const original = saved.map(row => ({ ...row, text: prior.get(row.id) ?? row.text }));
   const revised = saved.some((row, index) => row.text !== original[index]?.text);
-  const intact = saved.length === ids.size && saved.length > 0 &&
-    (section.transcript === render(original) || section.transcript === render(saved));
+  const marks = new Set(stored?.[2]?.split(",") ?? []);
+  const savedFlags = (session.flags ?? []).filter(flag => marks.has(String(flag.at)));
+  const newFlags = (session.flags ?? []).filter(flag => !marks.has(String(flag.at)));
+  const changes = fresh.length > 0 || revised || newFlags.length > 0;
+  if (changes && !confirmed) uncertain();
+  const intact = saved.length === ids.size && saved.length > 0 && savedFlags.length === marks.size &&
+    (section.transcript === render(original, savedFlags) || section.transcript === render(saved, savedFlags));
   if (!intact) {
     // A lost reply supplies IDs but no local version. A mismatch may be
     // either an edit or a newer recognizer result. Never guess which.
     if (revised || saved.some(row => prior.get(row.id) === undefined)) uncertain();
-    // A rolled-back header can look correct even when later words are
-    // grouped under the original clock. Only a continuously acknowledged
-    // writer can append fresh speech after edits. Never infer it from clocks.
-    if (fresh.length && !confirmed) uncertain();
   }
-  const replace = (fresh.length > 0 || revised) && intact;
+  const replace = changes && intact;
   const empty = section.head + "\n## Transcript\n";
-  const end = saved.reduce((last, row) => Math.max(last, row.endMs), 0);
-  const flags = replace ? session.flags : session.flags?.filter(flag => flag.at >= end);
+  const flags = replace ? session.flags : newFlags;
   return { source: empty, base: replace ? empty : text,
     session: { ...session, flags, transcript: replace ? session.transcript : fresh } };
 }

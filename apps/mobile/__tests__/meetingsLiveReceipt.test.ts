@@ -42,5 +42,20 @@ test("a revision with no known original remains local", () => {
   const note = liveReceipt(renderMeetingNote(first), first);
   const revised = { ...first, transcript: [{ ...a, text: "revised" }] };
   expect(() => liveBatch(note, revised, null)).toThrow();
-  expect(liveBatch(note, revised, known)?.session.transcript).toEqual(revised.transcript);
+  expect(() => liveBatch(note, revised, known)).toThrow();
+  expect(() => liveBatch(note, session, known)).toThrow();
+  expect(liveBatch(note, revised, known, true)?.session.transcript).toEqual(revised.transcript);
+});
+
+test("missing headings are not machine transcripts, even with an open fence", () => {
+  const note = liveReceipt(renderMeetingNote(first).split("## Transcript")[0]!, first);
+  expect(() => liveBatch(note, { ...session, notes: "```js" }, known, true)).toThrow();
+});
+
+test("a late flag is added once, including within a saved turn", () => {
+  const marked = { ...first, flags: [{ at: 1000 }] };
+  const note = liveReceipt(renderMeetingNote(first), first);
+  expect(liveBatch(note, marked, known, true)?.session.flags).toEqual(marked.flags);
+  const done = liveReceipt(renderMeetingNote(marked), marked);
+  expect(liveBatch(done, marked, known)?.session.flags).toEqual([]);
 });
