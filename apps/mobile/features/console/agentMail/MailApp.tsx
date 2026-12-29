@@ -360,7 +360,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const { first, finding: unsure } = useFirstWays(store, state, ports, prompts.count, ports.Tex === null ? undefined : () => go({ kind: "tex" }));
 
   // A saved nothing is not a nothing: until the count is read again there may be asks, so no 0 is said.
-  const asksNow = (state.asks.counts?.you ?? 0) + prompts.count;
+  const asksNow = (state.asks.counts === null ? 0 : state.asks.counts.you + state.asks.counts.directs + state.asks.counts.team) + prompts.count;
   const asksShown = asksNow === 0 && (state.asks.counts === null || state.updating || state.asks.failed || ports.offline) ? null : asksNow;
   const yours = new Set((state.chats.inbox.rows ?? []).filter(isYours).map((each) => each.with[0]!.id));
   const listed = { pins: state.pins, people, onPin: store.pin.bind(store), quiet: quietActs(ports.api, store, { thread: open?.thread ?? null, leave: hide }) };
