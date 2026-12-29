@@ -39,7 +39,11 @@ import {
   blobOf,
   busyAnswer,
   grepChunksOf,
+  searchObjectName,
+  searchStoreStub,
 } from "./searchStoreParts.js";
+
+export { searchObjectName, searchStoreStub };
 
 export { SEARCH_BUSY_MESSAGE };
 export { AUTHORIZE_ROUNDS, AUTHORIZE_ROUND_SIZE, DEFAULT_PAGE, MAX_SHADOW_CANDIDATES };
@@ -53,19 +57,6 @@ export const SHADOW_MODES = Object.freeze(["grep", "word", "meaning"]);
 
 const encoder = new TextEncoder();
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
-
-/** The one `SearchStore` name per workspace. */
-export function searchObjectName(workspaceId) {
-  if (typeof workspaceId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(workspaceId)) throw new TypeError("a search object belongs to one workspace");
-  return `search:${workspaceId}`;
-}
-
-/** The workspace's `SearchStore` stub, `null` without the binding. */
-export function searchStoreStub(env, workspaceId) {
-  const namespace = env?.SEARCH_STORE;
-  if (!namespace || typeof namespace.idFromName !== "function") return null;
-  return objectByName(namespace, searchObjectName(workspaceId));
-}
 
 /**
  * Shadow runs only where the deployment sets both `CONTEXT_SEARCH_SPLIT_SHADOW` and `CONTEXT_SEARCH_OUTBOX` (the

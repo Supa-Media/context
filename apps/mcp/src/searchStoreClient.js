@@ -6,7 +6,7 @@
  * rules and every result still goes through `WorkspaceStore`'s `ws.search.authorize` before it is released.
  */
 
-import { searchStoreStub } from "./searchStore.js";
+import { searchStoreStub } from "./searchStoreParts.js";
 
 /** A SearchStore client bound to one workspace and one reader; without the binding every call answers busy. */
 export function searchStoreClient(env, workspaceId, reader) {

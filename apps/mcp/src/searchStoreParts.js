@@ -3,11 +3,25 @@
  * under the review threshold.
  */
 
+import { objectByName } from "./objectPlace.js";
 import { canSee } from "./privacy/engine.js";
 import { ACCESS_HOMES } from "./workspaceStore/access.js";
 import { chatRulesFrom, chatTokens } from "./workspaceStore/chatRules.js";
 import { parsedRules } from "./workspaceStore/parsedRules.js";
 import { SEARCH_BUSY_MESSAGE } from "./workspaceStore/searchOutbox.js";
+
+/** The one `SearchStore` name per workspace. */
+export function searchObjectName(workspaceId) {
+  if (typeof workspaceId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(workspaceId)) throw new TypeError("a search object belongs to one workspace");
+  return `search:${workspaceId}`;
+}
+
+/** The workspace's `SearchStore` stub, `null` without the binding. */
+export function searchStoreStub(env, workspaceId) {
+  const namespace = env?.SEARCH_STORE;
+  if (!namespace || typeof namespace.idFromName !== "function") return null;
+  return objectByName(namespace, searchObjectName(workspaceId));
+}
 
 /** Notes at or below this UTF-8 byte size stay inline in `ss_notes.text`; larger notes are chunked in `ss_note_chunks`. */
 export const NOTE_INLINE_BYTES = 1024 * 1024;
