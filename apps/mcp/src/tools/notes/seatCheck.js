@@ -20,7 +20,8 @@ import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/
 import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
 import { templateCandidates } from "../../projects/lifecycleOnCreate.js";
 import { projectRootsOf } from "../../projects/projectIds.js";
-import { cellOf, columnNamed, FAILS_BEFORE_LEAD, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../../projects/seatSteps.js";
+import { lifecycleGraph } from "../../projects/graphSteps.js";
+import { graphReview, cellOf, columnNamed, FAILS_BEFORE_LEAD, isSeatStep, readRun, RUN_COLUMN, writeRun } from "../../projects/seatSteps.js";
 import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
@@ -92,16 +93,22 @@ async function stepOf(access, { project, step }) {
   if (rows.length !== 1) return { error: `${path} has ${rows.length === 0 ? "no" : "more than one"} step ${step}. Its steps: ${sheet.rows.map((row) => cellOf(row, "id")).filter(Boolean).slice(0, 30).join(", ")}.` };
   const [row] = rows;
   if (!isSeatStep(row)) return { error: `${step} is not a seat's step: its type is "${cellOf(row, "type") || "blocking"}", so do it and update its row yourself.` };
+  if (graphReview(row) && cellOf(row, "state") !== "done" && !lifecycleGraph(sheet.rows).eligible.has(step))
+    return { error: step + " is blocked or has unmet prerequisites." };
   const seat = await seatOf(access, cellOf(row, "seat").toLowerCase(), path);
   if (seat.error) return { error: `${step}: ${seat.error}` };
   return { path, folder, sheet, row, etag: current.etag, seat };
 }
 
 /** Sets cells of the step's row, over the version read. → the save's result. */
-function saveRow(access, { path, sheet, etag }, step, set, options, summary) {
+function saveRow(access, { path, sheet, etag, row }, step, set, options, summary) {
   let next = withLifecycleColumns(path, sheet);
   const named = (name) => columnNamed(next.columns.map((column) => column.name), name);
-  for (const name of ["state", RUN_COLUMN]) if (!named(name)) next = addColumn(next, { name, type: "text" });
+  if (graphReview(row)) {
+    const version = set.link ?? cellOf(row, "link");
+    const run = set[RUN_COLUMN];
+    set = { state: set.state, evidence: version + (run === "fails 0" ? "" : " [check: " + run + "]") };
+  } else for (const name of ["state", RUN_COLUMN]) if (!named(name)) next = addColumn(next, { name, type: "text" });
   const cells = Object.fromEntries(Object.entries(set).map(([name, value]) => [named(name), value]));
   const changed = changeRows(next, { update: { match: { [named("id")]: step }, set: cells } });
   if (!changed.ok) return toolError(`nothing was written: ${changed.errors.slice(0, 3).join("; ")}`);

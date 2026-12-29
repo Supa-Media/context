@@ -63,7 +63,7 @@ export function rehearseDecision(input) {
   const { csv, step, revision, currentEtag, evidence, decision } = input;
   if (route.status !== "approved") return { route, csv };
   const row = lifecycleSteps(csv).find((r) => r.id === step);
-  if (!row?.approvers.includes(decision)) throw new Error("Missing explicit policy gate");
+  if (!row?.assignee && !row?.approvers.includes(decision)) throw new Error("Missing explicit policy gate");
   const updated = decisionPatch({
     csv,
     step,

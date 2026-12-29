@@ -20,8 +20,20 @@ export const FAILS_BEFORE_LEAD = 3;
 
 /** The column `name` names in `row` or `columns`, whatever its letter case, or undefined. */
 export const columnNamed = (names, name) => names.find((each) => each.trim().toLowerCase() === name);
-export const cellOf = (row, name) => String(row?.[columnNamed(Object.keys(row ?? {}), name)] ?? "").trim();
-export const isSeatStep = (row) => cellOf(row, "type").toLowerCase() === SEAT_STEP;
+const raw = (row, name) => String(row?.[columnNamed(Object.keys(row ?? {}), name)] ?? "").trim();
+// Only active checks need the verifier digest. Never include it in a public projection.
+import { marker, reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
+export { reviewEvidence };
+export const graphReview = row => raw(row, "type").toLowerCase() === "review" && /^subagent:.+/i.test(raw(row, "assignee"));
+export function cellOf(row, name) {
+  if (!graphReview(row)) return raw(row, name);
+  if (name === "seat") return raw(row, "assignee").slice(9);
+  if (name === "link") return reviewEvidence(raw(row, "evidence"));
+  if (name === RUN_COLUMN) return marker.exec(raw(row, "evidence"))?.[1] ?? "";
+  if (name === "done when") return raw(row, "done_when");
+  return raw(row, name === "check" ? "instructions" : name);
+}
+export const isSeatStep = row => graphReview(row) || raw(row, "type").toLowerCase() === SEAT_STEP;
 const stateOf = (row) => cellOf(row, "state").toLowerCase();
 
 /** `ticket <hash> · for <mail name> · fails <n>` → `{ticket, to, fails}`; an empty or unreadable cell is no ticket and no fails. */
@@ -47,9 +59,20 @@ export function seatStepProblem(path, previous, next) {
   const refused = [];
   for (const row of after.rows) {
     const was = old.get(cellOf(row, "id"));
+    if (was && isSeatStep(was) && graphReview(row) && !graphReview(was)) {
+      const keep = ["seat", "link", "done when", "state"].every(name => cellOf(was, name) === cellOf(row, name));
+      const previousRun = readRun(cellOf(was, RUN_COLUMN));
+      const migrated = readRun(cellOf(row, RUN_COLUMN));
+      if (keep && (!previousRun.ticket || stateOf(was) === "failed") && !migrated.ticket && previousRun.fails === migrated.fails &&
+        cellOf(row, "check").includes(cellOf(was, "check"))) continue;
+      refused.push(cellOf(row, "id"));
+      continue;
+    }
+    if (was && graphReview(was) && graphReview(row) && cellOf(was, RUN_COLUMN) !== cellOf(row, RUN_COLUMN))
+      refused.push(cellOf(row, "id"));
     const turned = was !== undefined && isSeatStep(was) && !isSeatStep(row);
     if (!turned && (!isSeatStep(row) || stateOf(row) !== "done")) continue;
-    if (!turned && was && isSeatStep(was) && stateOf(was) === "done" && ["seat", "link", "by"].every((name) => cellOf(was, name) === cellOf(row, name))) continue;
+    if (!turned && was && isSeatStep(was) && stateOf(was) === "done" && (graphReview(was) ? ["seat", "link", "done when", "check", "depends_on"] : ["seat", "link", "by"]).every((name) => cellOf(was, name) === cellOf(row, name))) continue;
     refused.push(cellOf(row, "id") || "(no id)");
   }
   if (refused.length === 0) return null;

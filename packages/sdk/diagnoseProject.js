@@ -1,3 +1,4 @@
+import { workflow, diagnoseWorkflow } from "./workflow.js";
 import { parseCsvRecords } from "../shared/src/sheetCsv.cjs";
 import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../shared/src/lifecycleCells.cjs";
 
@@ -35,7 +36,8 @@ function readSteps(text) {
     const row = Object.fromEntries(keys.map((key, i) => [key, (cells[i] || "").trim()]));
     if (!row.id || !row.step || ids.has(row.id) || cells.length > keys.length) return [];
     ids.add(row.id);
-    rows.push({ ...row, state: normalizeLifecycleState(row.state), type: row.type?.toLowerCase() });
+    const universal = keys.includes("blocked_by") && keys.includes("assignee") && keys.includes("evidence");
+    rows.push({ ...row, universal, state: universal ? row.state.toLowerCase() : normalizeLifecycleState(row.state), type: row.type?.toLowerCase() });
   }
   return rows.map((row) => (row.state === "historical" && !isHistoricalBrief(row, rows) ? { ...row, state: "waiting" } : row));
 }
@@ -80,6 +82,7 @@ function version(link = "", build = false) {
 }
 
 function evidenced(row, build) {
+  if (row.universal) return row.state === "done" && !!row.evidence;
   if (row.state !== "done" || !row.link || needsApproval(row)) return false;
   if (row.id.toLowerCase() === "code" && !pullRequest.test(row.link)) return false;
   if (row.type === "subagent approval") {
@@ -104,8 +107,9 @@ export function diagnoseProject(properties, text) {
   const rows = readSteps(text);
   const status = clean(properties.status).toLowerCase();
   const finished = /^(done|finished|closed|completed)\b/.test(status);
-  const open = rows.filter((row) => !completed(row));
-  const weights = rows.filter((row) => !["skipped", "historical"].includes(row.state)
+  const flow = rows[0]?.universal ? workflow(rows) : null;
+  const open = flow?.open ?? rows.filter((row) => !completed(row));
+  const weights = rows.filter((row) => flow ? !["skipped", "cancelled"].includes(row.state) : !["skipped", "historical"].includes(row.state)
     && !(row.type === "monitoring" && row.owner && dated(row.due)));
   const build = version(weights.find((r) => r.id.toLowerCase() === "code")?.link, true);
   const recorded = weights.filter((r) => evidenced(r, build));
@@ -114,7 +118,7 @@ export function diagnoseProject(properties, text) {
   const total = estimated ? minutes(weights) : null;
   const remaining = total ? total - minutes(recorded) : null;
   const percent = total ? Math.floor(((total - remaining) * 100) / total) : null;
-  const row = open.find((r) => !monitor(r) || !r.owner || !dated(r.due) || !["waiting", "active"].includes(r.state)) ?? open[0];
+  const row = flow?.step ?? open.find((r) => !monitor(r) || !r.owner || !dated(r.due) || !["waiting", "active"].includes(r.state)) ?? open[0];
   const assignee = clean([properties.assignee].flat()[0]);
   const owner = assignee && !/^(unassigned|nobody|none|tbd)$/i.test(assignee) ? assignee :
     clean([properties.builder, row?.owner, properties.owner].flat().find(value => clean(value)));
@@ -122,7 +126,7 @@ export function diagnoseProject(properties, text) {
     state,
     reason,
     next,
-    owner,
+    owner: flow && row?.assignee && row.assignee !== "builder" ? clean(row.assignee) : owner,
     percent,
     total,
     remaining,
@@ -133,6 +137,7 @@ export function diagnoseProject(properties, text) {
   if (!rows.length) return result("unavailable", "Lifecycle unavailable", "Check the project’s own lifecycle and read access.");
   if (/^(on hold|paused|parked|deferred|backlog|cancelled|canceled|archived)\b/.test(status))
     return result("paused", "Project paused", "Keep the existing pause.");
+  if (flow?.problem) return result("inconsistent", clean(flow.problem), "Correct the lifecycle dependencies.");
   if (!row) {
     const missing = weights.find((r) => !evidenced(r, build));
     if (missing && finished) return result("unknown", "Closed with incomplete evidence", "Check the recorded approval or delivery proof. Keep the project closed during the audit.", missing);
@@ -141,6 +146,7 @@ export function diagnoseProject(properties, text) {
       ? result("complete", "All required steps recorded", "No further work.")
       : result("close", "All steps recorded", "Verify delivery and close the project.");
   }
+  if (flow && !finished) return diagnoseWorkflow(flow, result, clean);
   if (finished && open.some((r) => !monitor(r) || !r.owner || !dated(r.due) || !["waiting", "active"].includes(r.state)))
     return result("inconsistent", "Closed with unfinished work", "Reconcile project status and lifecycle.");
   if (finished && (!weights.length || recorded.length !== weights.length))

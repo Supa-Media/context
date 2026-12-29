@@ -14,7 +14,7 @@ import { clearExactVisibilityIfAbsent } from "../../moves/objects.js";
 import { eligible as collaborationEligible, supported as collaborationSupported } from "@context/collaboration";
 import { conflictRefusal, replaceNoteText } from "./replaceInObject.js";
 import { savedMailLines } from "./mailJoinedText.js";
-import { isSheetPath, parseSheet } from "../../sheets/csv.js";
+import { isSheetPath } from "../../sheets/csv.js";
 import { isNotePath, isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
 import { inlineMockRefusal, recordMockMaker } from "./mockMaker.js";
 import { datedForWrite, stampInputsAhead } from "../../notes/dateStamp.js";
@@ -31,6 +31,7 @@ import { isPagePath, pageProblems, pageSkillMissing, repairPage, repairedLine } 
 import { persistExactVisibility, PRIVACY_CONCURRENT_ERROR, UNWRITABLE_PATH_REFUSAL, writesOneRule } from "../../privacy/state.js";
 import { HOME_PRIVATE_REFUSAL, inChatHome } from "../../notes/chatHomeSeal.js";
 import { projectWrittenNoteAfterResponse } from "../../search/writeProjection.js";
+import { recordLifecycleActivity } from "../../workspaceStore/lifecycleActivity.js";
 import { recordChange } from "../../activity/record.js";
 import { shareWrittenNote } from "../links.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
@@ -53,6 +54,8 @@ import { phase, phaseTook } from "../../mcp/phase.js";
 import { CheckedCreateDeclined } from "../../store/idLayout.js";
 import { projectIdForWrite } from "../../projects/projectIds.js";
 import { positionNumberForWrite } from "../../projects/positionNumbering.js";
+import { sheetWriteProblem } from "./sheetWriteProblem.js";
+import { keepLifecycleComments } from "../../projects/lifecycleMigration.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "../../projects/lifecycleOnCreate.js";
 import { ownRowsProblem } from "../../projects/decisionSheet.js";
 import { noInboxProblem } from "../../projects/assigneeInbox.js";
@@ -86,16 +89,8 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // An inline live mock over 50 KB belongs in its own .html file; the refusal names that one call (`htmlMocks.cjs`).
   const mockRefusal = isNotePath(path) ? inlineMockRefusal(content) : null;
   if (mockRefusal) return toolError(mockRefusal);
-  // A sheet is written whole only when it reads back as one: a broken row is told while the text is in hand
-  // (`sheets/csv.js`, `docs/decisions/sheets.md`). Its rows are changed one by one with write action rows.
-  if (sheet) {
-    if (Array.isArray(args.images) && args.images.length) return toolError("a sheet (.csv) holds no images: save it again without images.");
-    const parsed = parseSheet(content);
-    if (parsed.tooLarge || parsed.errors.length) {
-      const lines = parsed.errors.slice(0, 5).map((e) => (e.line ? `line ${e.line}: ` : "") + e.message).join("; ");
-      return toolError(`nothing was written: fix the CSV, then save it again. It does not read back whole as a sheet: ${lines}.`);
-    }
-  }
+  const invalidSheet = sheet && sheetWriteProblem(args, content);
+  if (invalidSheet) return toolError(invalidSheet);
   if (isPlumbing(path)) return toolError("that path is reserved: pick another path outside Context's own files"); const capRefusal = botsTotalRefusal(store, [path]); if (capRefusal) return toolError(capRefusal);
   // Tex's memory of the person has a hard size (owner, 2026-10-14), from every writer.
   const tooLong = aboutMeTooLong(path, content);
@@ -355,22 +350,15 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
     );
   }
 
-  /*
-   * READ THE STORED BODY ONCE.
-   *
-   * `StoredObject.text()` consumes a stream on R2 and S3 both, so it may be
-   * called at most once per object — and two things now need it: the conflict
-   * message, and the question of whether this note is stored encrypted. Reading
-   * it twice worked against the in-memory stub and would have failed in
-   * production on the second call.
-   *
-   * It is read only where there is something to read: a create has no stored
-   * body and pays nothing for this.
-   */
+  // Consume the object body once, sharing it across conflict, encryption and lifecycle checks.
   const { existing, storedBody } = await phase(store, "write_load", async () => {
     const opened = await openNoteBeingWritten(store, path, found);
     return { existing: opened, storedBody: opened ? await opened.text() : null };
   });
+  if (sheet && path.endsWith("/lifecycle.csv") && storedBody && !isEncryptedNote(storedBody)) {
+    content = keepLifecycleComments(storedBody, content);
+    if (content === null) return toolError("Keep commented lifecycle steps and their IDs when migrating.");
+  }
   const unproven = sheet ? lifecycleEvidenceProblem(path, storedBody !== null && !isEncryptedNote(storedBody) ? storedBody : null, content) : null;
   if (unproven) return toolError(unproven);
   // Rows one action alone writes: a step a seat approves (`notes/seatCheck.js`), and a lead's answers (`notes/askLead.js`).
@@ -641,6 +629,9 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // A bot's login is named as its bot (`live/activityBot.js`), worked out behind the response; the console is a person.
   const byConsole = isConsoleActor(store.actor);
   const caretActor = (byConsole ? presenceActor(store.actor) : writerActor(store, { path, mailbox: args?.mailbox ?? null, as: options.as ?? null })).catch(() => null);
+  if (sheet) await recordLifecycleActivity([writer, scope, rules, overrides], toolWriteNote, {
+    path, previous: storedBody, next: body, visibility: savedVisibility, actor: caretActor,
+  }).catch(() => console.log(JSON.stringify({ event: "lifecycle_activity_append_failed" })));
   if (collaborationResult) {
     await announceCommittedToPresence(store, path, collaborationResult, byConsole ? null : caretActor);
   } else {

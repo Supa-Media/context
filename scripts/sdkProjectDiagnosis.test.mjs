@@ -137,3 +137,23 @@ test("assigned dated monitoring stays visible without consuming delivery minutes
   assert.equal(read([code, monitor.replace("waiting", "failed")]).state, "failed");
   assert.equal(read([code, monitor.replace("waiting", "failed")], { status: "finished" }).state, "inconsistent");
 });
+
+const universal = (rows, props = {}) => diagnoseProject({ builder: "Ava", ...props },
+  ["id,step,type,assignee,estimate_min,state,depends_on,blocked_by,done_when,instructions,evidence", ...rows].join("\n"));
+const plan = "plan,Plan,work,builder,20,done,,,,,notes/plan.md";
+const venue = "venue,Choose,work,@Nia,20,pending,plan,,,,";
+test("completed dependencies free work and preserve generic evidence", () => {
+  const d = universal([venue, plan]);
+  assert.deepEqual([d.state,d.percent,d.stepId,d.owner], ["ready",50,"venue","@Nia"]);
+  assert.equal(universal([venue]).state, "inconsistent");
+  assert.equal(universal([venue, plan.replace("done,,","pending,venue,")]).state, "inconsistent");
+  assert.equal(universal([venue, plan.replace("done", "cancelled")]).state, "dependency");
+});
+test("independent reviews stay available when release is blocked", () => {
+  const blocked = venue.replace("pending,plan,,", "blocked,plan,Missing access,");
+  const review = "mix,Listen,review,subagent:producer,10,ready,plan,,,,";
+  assert.equal(universal([blocked, plan]).reason, "Missing access");
+  assert.equal(universal([blocked, plan, review]).state, "review");
+  assert.equal(universal([plan,review.replace("ready", "done") + "review.mp3"]).percent, 100);
+  assert.equal(universal([plan,review.replace("ready", "waiting")]).state, "waiting");
+});

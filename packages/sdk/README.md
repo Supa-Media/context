@@ -112,3 +112,29 @@ Markdown is authoritative. In a workspace Durable Object, a changed note and its
 4. Run `pnpm sdk:report` (or `node scripts/sdk-guard.mjs --json`) and `pnpm check`. The merge check compares the legacy list and changed clients with the Git base.
 
 The report names SDK operations, human handoffs and remaining gateway entries. Legacy entries include routes, tool names, action selectors and write fields. They overlap, so a percentage would mislead. The guard checks registered routes, MCP actions, enumerated action/op selectors and the declared app calls. It flags new direct fetches, data-sync calls, common Convex calls and literal action requests in the app directories. Review custom wrappers, dynamic dispatch and local-only behavior by hand. A matching name alone cannot prove equivalent behavior.
+
+### Project workflows
+
+A project keeps its accountable builder in about.md. New lifecycle.csv sheets use
+the following header. Existing sequential sheets keep their original behavior.
+
+```csv
+id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence
+concept,Choose a concept,work,builder,20,ready,,,Concept recorded,Write a short brief,
+venue,Choose venue,work,builder,30,pending,concept,,Two available options,Compare quotes,
+budget,Approve spending,decision,@sam,5,pending,venue,,Written decision,Confirm the maximum,
+```
+
+List all prerequisite IDs in one comma-separated cell. Empty means independent.
+Done and explicitly skipped prerequisites release their dependents. Use stable IDs.
+Use pending or ready for unclaimed work, active only during execution, waiting for a
+request already sent, blocked with a specific obstacle in blocked_by, and failed
+for unmet criteria. Record evidence when done. A cancelled dependency stays closed
+and cannot authorize work. Keep a decision separate from the work it authorizes.
+Use review with subagent: followed by a position slug for an independent check.
+Delegate work through the builder. Finish upon evidenced delivery. Monitor operations separately.
+
+An authenticated gateway transition appends an event to activity.csv when visibility
+matches. It is a separate conditional save. Check for a missing event after a write
+failure. Unmeasured effort and unknown run IDs remain empty. Existing projects import
+as snapshots. Never treat time between events as measured active effort.
