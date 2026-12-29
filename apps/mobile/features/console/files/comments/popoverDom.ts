@@ -20,7 +20,7 @@ import { mentionMenu, refusal } from "./mentionMenu";
 import { TEX_AUTHOR, type Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import type { TexRunLive } from "./tex/runner";
-import { createDictation } from "@context/sdk/dictation";
+import { createMessageDictation } from "../../../voice/messageDictation";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
 import { isComposing } from "../../../engine/composing";
@@ -314,7 +314,7 @@ function composer(
   mic.setAttribute("aria-pressed", "false");
   mic.append(drawnIcon("mic", "cm-mic-icon"));
   mic.addEventListener("mousedown", (event) => event.preventDefault());
-  const engine = createDictation();
+  const engine = createMessageDictation();
   mic.hidden = !engine.available;
   const refused = refusal(model.people, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");

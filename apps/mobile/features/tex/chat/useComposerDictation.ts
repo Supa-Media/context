@@ -1,4 +1,4 @@
-import { createDictation } from "@context/sdk/dictation";
+import { createMessageDictation } from "../../voice/messageDictation";
 import { usePhoneSpeech } from "../../voice/phone/usePhoneSpeech";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EditorControls } from "../../console/files/liveEditorWeb/contract";
@@ -37,7 +37,7 @@ export function useComposerDictation(input: {
 }) {
   const { setText } = input;
   const phone = usePhoneSpeech();
-  const driver = useMemo(() => input.engine ?? phone?.engine ?? createDictation(), [input.engine, phone?.engine]);
+  const driver = useMemo(() => input.engine ?? phone?.engine ?? createMessageDictation(), [input.engine, phone?.engine]);
   const draft = useRef(input.draftKey);
   draft.current = input.draftKey;
   const pending = useRef<(() => void) | null>(null);

@@ -197,9 +197,15 @@ are terminal. Call `speech.abandon()` to cancel on dismissal or draft change.
 Discard any preview on cancellation or error.
 
 Updated Apple builds use local speech directly from the microphone when
-available. Web uses Web Speech with interim results, preferring installed
-language packs. Browser speech may use the browser vendor's service. The mic
-is unavailable on browsers without speech recognition. On phones without
+available. Web Dictate captures with MediaRecorder and uses the same local
+Whisper worker and cached model as Meetings. It needs microphone access and
+MediaRecorder. No browser speech service is involved. Web Audio provides
+rolling previews of the latest 20 seconds. Stop transcribes the complete
+clip including the last recorder event. Only local failures can reach the
+optional cloud adapter. Provide both `canUpload()` to check the current
+account's dictation permission and `toText(audio, signal)` to transcribe.
+Without permission or while offline the SDK never uploads. Neither previews
+nor draft audio enter the Meetings journal. On phones without
 local support, an optional `toText(audio, signal)` enables a final-only
 fallback. When `requiresConsent` is true, check current dictation consent
 before opening and enforce it at the service. The fallback removes the

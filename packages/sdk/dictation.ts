@@ -1,12 +1,12 @@
 import { getDesktopBridge } from "@context/desktop-bridge";
 import { streamingDictation, type DictationOptions, type DictationEngine } from "@context/recordings/dictation";
-import { createDictationEngine } from "@context/recordings/webDictation";
+import { browserDraft } from "@context/recordings/browser";
 
 export type { DictationEngine, DictationHandlers, DictationOptions } from "@context/recordings/dictation";
 
 export function createDictation(options: DictationOptions = {}): DictationEngine & { requiresConsent: boolean } {
   const bridge = getDesktopBridge();
-  const browser = createDictationEngine();
+  const browser = browserDraft(options);
   if (!bridge?.dictate) return { ...browser, requiresConsent: false };
   const native = streamingDictation(
     async (id, action) => JSON.parse(await bridge.dictate!(id, action)),

@@ -6,3 +6,4 @@ export * from "./blob";
 export * from "./browserHost";
 export * from "./browserStorage";
 export type { RecordingScope } from "./storage";
+export { browserDraft } from "./draftBrowser";

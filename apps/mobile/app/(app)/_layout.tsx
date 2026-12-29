@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useEffect, useCallback, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Redirect, Stack, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,7 +7,8 @@ import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useColors } from "../../features/design/theme";
 import { SpeechContext } from "../../features/voice/phone/speechPort";
-import { useLiveSpeech } from "../../features/voice/phone/useLiveSpeech";
+import { useLiveSpeech } from "../../features/voice/phone/useAccountSpeech";
+import { bindDraftSpeech } from "../../features/voice/messageDictation";
 import { FloatingRecordingPill } from "../../features/meetings/components/RecordingPill";
 import { StrandedBar } from "../../features/meetings/components/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
@@ -182,6 +183,7 @@ export default function AppLayout() {
     and is no part of what the offline gate is for.
   */
   const authed = !auth.isLoading && auth.isAuthenticated;
+  useEffect(() => bindDraftSpeech(authed ? speech : null), [authed, speech]);
 
   // Above the early returns below, like every other hook here: this layout's
   // job is to gate, and a hook that ran only on the happy path would install

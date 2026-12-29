@@ -68,10 +68,10 @@ export async function toBase64(blob: Blob): Promise<string> {
 }
 
 /** Start first, then retire the previous slice to avoid a gap at rotation. */
-export function openSlice(stream: MediaStream) {
+export function openSlice(stream: MediaStream, audioBitsPerSecond?: number) {
   const parts: Blob[] = [];
   const mimeType = pickMimeType();
-  const recorder = mimeType === null ? new MediaRecorder(stream) : new MediaRecorder(stream, { mimeType });
+  const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), ...(audioBitsPerSecond ? { audioBitsPerSecond } : {}) });
   recorder.ondataavailable = event => { if (event.data.size) parts.push(event.data); };
   recorder.start();
   return { recorder, parts };

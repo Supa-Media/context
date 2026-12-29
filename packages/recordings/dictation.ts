@@ -20,6 +20,7 @@ export interface DictationOptions {
   busy?: () => boolean;
   status?: (now: "opening" | "listening" | "typing" | null, notice?: "unheard" | "limit") => void;
   // Explicitly supplied and consent-checked by the host app. Never used mid-phrase.
+  canUpload?: () => Promise<boolean>;
   toText?: (audio: {base64: string; durationMs: number; mimeType: string}, signal: AbortSignal) => Promise<string>;
   onRevoke?: (stop: () => void) => () => void;
 }

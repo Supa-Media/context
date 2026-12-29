@@ -40,6 +40,7 @@ import { DICTATION_CONSENT_COPY } from "@context/shared";
 let mockApple: { draftSpeechReady(): boolean; draftSpeech(id: string, action: string): Promise<string> } | null = null;
 jest.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => mockApple }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "phone-test" }));
+jest.mock("../../features/voice/messageDictation", () => jest.requireActual("../../features/voice/messageDictation.ts"));
 jest.mock("@context/sdk/dictation", () => jest.requireActual("@context/sdk/dictation.native"));
 jest.mock("../../features/voice/phone/usePhoneSpeech", () => jest.requireActual("../../features/voice/phone/usePhoneSpeech.ts"));
 const mockMic = { granted: true, canAskAgain: true, opened: 0, on: false, refuses: false, status: null as null | ((status: { hasError: boolean }) => void), modes: [] as unknown[], options: null as unknown, asking: null as null | Promise<void> };

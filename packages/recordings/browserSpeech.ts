@@ -83,8 +83,9 @@ async function recognizeTrack(ctor: Constructor, audio: AudioBuffer): Promise<st
 let worker: Worker | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
 let serial = Promise.resolve();
-function whisper(samples?: Float32Array): Promise<string> {
+function whisper(samples?: Float32Array, signal?: AbortSignal): Promise<string> {
   const task = serial.then(() => new Promise<string>((resolve, reject) => {
+    if (signal?.aborted) return reject(Error("Cancelled"));
     clearTimeout(idle);
     const current = worker ??= new Worker("/assets/speech-v1/worker.js", { type: "module" });
     const fail = () => {
@@ -113,7 +114,11 @@ export function warmBrowserSpeech(): void {
   void native.then(ctor => ctor ? undefined : whisper()).catch(() => {});
 }
 
-export async function recognizeAudio(audioBase64: string): Promise<string | null> {
+export function previewSpeech(samples: Float32Array, signal: AbortSignal) {
+  return whisper(samples, signal);
+}
+
+async function decode(audioBase64: string) {
   const bytes = Uint8Array.from(atob(audioBase64), c => c.charCodeAt(0));
   const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes.buffer);
   if (!decoded.length) throw Error("Incomplete audio");
@@ -122,6 +127,19 @@ export async function recognizeAudio(audioBase64: string): Promise<string | null
     const channel = decoded.getChannelData(c);
     for (let i = 0; i < samples.length; i++) samples[i] = samples[i]! + channel[i]! / decoded.numberOfChannels;
   }
+  return { samples, decoded };
+}
+
+export async function recognizeDraft(audioBase64: string, signal: AbortSignal) {
+  const { samples } = await decode(audioBase64);
+  if (!samples.some(sample => Math.abs(sample) > 0.0001)) return "";
+  const text = (await whisper(samples, signal)).trim();
+  if (!text) throw Error("No local transcript");
+  return text;
+}
+
+export async function recognizeAudio(audioBase64: string): Promise<string | null> {
+  const { samples, decoded } = await decode(audioBase64);
   if (!samples.some(sample => Math.abs(sample) > 0.0001)) return "";
   const ctor = await (native ??= installed().catch(() => null));
   let text = "";

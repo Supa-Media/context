@@ -10,11 +10,7 @@ import { allowDictation, refuseDictation } from "../../../voice/dictationAnswer"
 import { stopSpeaking } from "../../../voice/phone/turnedOff";
 import { RowProblem, SettingsRow } from "../rows/SettingsRow";
 
-/**
- * Settings › Meetings, AI typing from your voice: the account's answer about speaking a message in the phone app, and
- * where to take it back (`docs/decisions/meetings/transcription-consent.md`). On every phone; on a computer only while
- * it is on, since nothing there asks for it.
- */
+/** Account consent for cloud dictation, including browser fallback. */
 export function DictationSettings() {
   return useConvex() === undefined ? null : <DictationSettingsLive />;
 }
@@ -26,7 +22,7 @@ function DictationSettingsLive() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const on = answer?.dictation?.allowed;
-  if (!answer || on === undefined || (Platform.OS === "web" && !on)) return null;
+  if (!answer || on === undefined) return null;
   const { account } = answer;
 
   const save = (work: Promise<unknown>) => {
@@ -50,7 +46,7 @@ function DictationSettingsLive() {
       <SettingsRow
         icon="mic"
         title={copy.title}
-        value={on ? copy.on : copy.off}
+        value={Platform.OS === "web" ? (on ? "Cloud fallback on" : "On device only") : on ? copy.on : copy.off}
         testID="dictation-consent"
         control={<Switch value={on} disabled={busy} onValueChange={(next) => (next ? setAsking(true) : turnOff())} label={copy.title} testID="dictation-consent-switch" />}
       />
