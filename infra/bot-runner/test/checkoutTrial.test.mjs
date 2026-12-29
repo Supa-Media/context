@@ -157,11 +157,13 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
   if (["limit","missing","conflict"].includes(mode)) {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.removed,2);
+    assert.equal(result.trialReason,"helper-result");
     return;
   }
   if (mode!=="normal") {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.launched,0);
+    assert.equal(result.trialReason,mode==="setup"?"prepare-failed":"lease-missing");
     assert.equal(result.failed,2);
     return;
   }
@@ -317,4 +319,142 @@ test("a final pulse must advance past the latest open observation", async()=>{
     await recordTrial(storage,box,{countId:id},poll(pulse,true),true,2010);
     assert.equal(state.blocked,pulse<=2000);
   }
+});
+
+test("the first supervisor stop survives later revocation, with no free-form output", async()=>{
+  const { revokeTrial }=await import("../src/checkoutTrial.js");
+  for(const [trigger,expected] of [["command","tool-failed"],["expiry","expired"],["lease","lease-missing"],["private/path","supervisor-blocked"]]){
+    const stats={toolFailures:trigger==="command"?[{errorMessage:"private/path"}]:[]};
+    const monitor=trialMonitor("/tmp",stats,trigger==="expiry"?1:Date.now()+60000,()=>trigger!=="lease");
+    if(trigger==="private/path")monitor.block(trigger);
+    assert.equal(monitor.allowed(),false);
+    monitor.block("cleanup-error");
+    assert.equal(stats.trialReason,expected);
+    const id=crypto.randomUUID();
+    let state={id,until:100000,reservedAt:1};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    const sample={...stats,trialId:id,trialPulse:100};
+    await recordTrial(storage,box,{countId:id},"helpers "+JSON.stringify(sample),false,100);
+    await revokeTrial(storage,box,{countId:id},"poll-failed");
+    const snap=await trialSnapshot(storage,200);
+    assert.equal(snap.reason,expected);
+    assert.ok(!JSON.stringify(snap).includes("private"));
+  }
+});
+
+test("worker reports the precise first failing check and filters untrusted evidence",async()=>{
+  const id=crypto.randomUUID();
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  const sample={trial,trialId:id,trialPulse:100};
+  for(const [change,reason] of [
+    [{trialPulse:99},"pulse-not-advanced"],[{trialPulse:2000},"pulse-future"],
+    [{trialId:"bad"},"sample-identity"],[{trial:null},"sample-invalid"],
+    [{trial:{...trial,blocked:true},trialReason:"private/path"},"supervisor-blocked"],
+    [null,"sample-missing"],["broken","sample-malformed"],[{},"lease-renew-failed"]
+  ]){
+    let state={id,until:100000,reservedAt:1,pulse:99,proof:trial};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:1})};
+    const poll=change===null?"":"helpers "+(typeof change==="string"?change:JSON.stringify({...sample,...change}));
+    await recordTrial(storage,box,{countId:id},poll,false,100);
+    const snap=await trialSnapshot(storage,100);
+    assert.equal(snap.blocked,true);
+    assert.equal(snap.reason,reason);
+    assert.ok(!JSON.stringify(state).includes("private"));
+  }
+});
+
+test("the saved session retains only a known stop reason", async()=>{
+  const {transcriptMarkdown}=await import("../../../packages/shared/src/botTranscript.cjs");
+  const note = trialReason => transcriptMarkdown({botName:"Worker",harness:"claude-code",model:"m",
+    startedAt:0,endedAt:60000,exit:0,asks:[],events:[],diagnostics:{trialReason}});
+  for (const code of ["branch-changed","pulse-not-advanced","helper-result","no-overlap"])
+    assert.match(note(code),new RegExp("Worktree check stopped: "+code));
+  assert.doesNotMatch(note("private/path"),/private|Worktree check stopped/);
+  assert.doesNotMatch(note("private-name"),/private|Worktree check stopped/);
+});
+
+test("a transient failed write cannot replace the first failing check",async()=>{
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1},writes=0;
+  const storage={get:async()=>state,put:async(k,v)=>{if(++writes===1)throw Error("private");state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:true};
+  await recordTrial(storage,box,{countId:id},"helpers "+JSON.stringify({trial,trialId:id,trialPulse:50,trialReason:"tool-failed"}),false,50);
+  assert.equal(state.reason,"tool-failed");
+});
+
+test("an unavailable store still logs a bounded revocation",async t=>{
+  const {revokeTrial}=await import("../src/checkoutTrial.js");
+  const messages=[];
+  t.mock.method(console,"log",line=>messages.push(line));
+  await revokeTrial({get:async()=>{throw Error("private")}},null,{countId:crypto.randomUUID()},"launch-failed");
+  assert.match(messages.join(""),/launch-failed/);
+  assert.doesNotMatch(messages.join(""),/private/);
+});
+
+test("a failed final publish is observable even with no stats",async t=>{
+  const {pollCommand}=await import("../src/scripts.js");
+  const dir=mkdtempSync(join(tmpdir(),"failed-publish-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  writeFileSync(join(dir,"trial-write-failed"),"private");
+  const poll=execFileSync("bash",["-c",pollCommand(true)[2].replaceAll("/tmp/botrun",dir)],{encoding:"utf8"});
+  assert.equal(poll.trim(),"trial-write-failed stats-write");
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  await recordTrial(storage,box,{countId:id},poll,true,50);
+  assert.equal(state.reason,"stats-write");
+});
+
+test("an older unblocked publication cannot replace the marker's first reason",async()=>{
+  const id=crypto.randomUUID(),trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  await recordTrial(storage,box,{countId:id},"trial-write-failed tool-failed\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse:50}),false,50);
+  assert.equal(state.reason,"tool-failed");
+});
+
+test("the verdict and session are delivered before workspace cleanup",()=>{
+  const src=readFileSync(new URL("../src/runner.js",import.meta.url),"utf8");
+  const poll=src.slice(src.indexOf("async poll()"),src.indexOf("async transcript("));
+  assert.ok(poll.indexOf("await finishTrial(")>0);
+  assert.ok(poll.indexOf("await finishTrial(")<poll.indexOf("await this.transcript("));
+  assert.ok(poll.indexOf("await this.transcript(")<poll.indexOf("await keepWorkspace("));
+});
+
+test("fallback reasons survive torn stats and reject unknown values",async()=>{
+  for (const [code,expected] of [["supervisor-blocked","supervisor-blocked"],["tool-failed","tool-failed"],["private/path","stats-write"]]){
+    const id=crypto.randomUUID();
+    let state={id,until:1000,reservedAt:1};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    await recordTrial(storage,box,{countId:id},"trial-write-failed "+code+"\nhelpers {",true,50);
+    assert.equal(state.reason,expected);
+    assert.equal(state.blocked,true);
+  }
+});
+
+test("replaying an identical terminal poll and verdict after a restart is idempotent",async()=>{
+  const {finishTrial}=await import("../src/checkoutTrial.js");
+  const id=crypto.randomUUID();
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  const proof={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
+  const poll="0\nhelpers "+JSON.stringify({trial:proof,trialClosed:true,trialPulse:100,trialId:id});
+  const terminal={stopped:false,exit:0,preparation:"ok",lastError:null,result:{modelExit:0,subtype:"success",is_error:false,
+    helpers:[2,2,0],trialResult:{id,pulse:100,proof,success:true}}};
+  for(const now of [110,120,1001]){
+    await recordTrial(storage,box,{countId:id},poll,true,now);
+    await finishTrial(storage,box,{countId:id},terminal,now);
+    assert.equal(state.finished,true);
+    assert.equal(state.blocked,false);
+  }
+  await recordTrial(storage,box,{countId:id},poll.replace('"removed":2','"removed":1'),true,1002);
+  assert.equal(state.finished,false);
+  assert.equal(state.blocked,true);
 });

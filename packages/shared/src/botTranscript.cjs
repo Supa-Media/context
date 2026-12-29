@@ -2,6 +2,27 @@
 
 const { errorLines, helperCounts, helperFailureLine, memoryLine, memoryOf } = require("./botRunErrors.cjs");
 
+// Worker and supervisor codes only. A transcript can outlive the managed route.
+const trialReasons = new Set([
+  ...require("./botRunErrors.cjs").CLEANUP_CHECKS, "worktree-stale", "worktree-setup", "worktree-cleanup", "worktree-group",
+  "worktree-unmeasured", "worktree-disk-limit", "expired", "helper-failed", "snapshot-error",
+  "tool-failed", "lease-missing", "lease-revoked", "lease-expired", "lease-invalid", "lease-read",
+  "prepare-failed", "prepare-missing", "stats-write", "registration-missing", "registration-lost",
+  "duplicate-root", "registration-probe", "root-remains", "registration-remains", "cleanup-probe",
+  "admission-socket", "admission-pid", "admission-cwd", "admission-probe", "helper-json",
+  "helper-event", "helper-error", "helper-result", "tool-id", "tool-unmatched", "spawn-failed",
+  "helper-killed", "helper-exit", "helper-empty", "helper-unfinished", "supervisor-blocked",
+  "previously-blocked", "revoked", "poll-failed", "storage-failed", "identity-mismatch", "closed-changed",
+  "sample-invalid", "sample-missing", "sample-malformed", "sample-identity", "sample-regressed",
+  "pulse-missing", "pulse-before-start", "pulse-future", "pulse-stale", "pulse-not-advanced",
+  "observation-gap", "exit-without-close", "cleanup-mismatch", "completion-mismatch",
+  "lease-create-failed", "lease-renew-failed", "marker-timeout-or-error", "image-incompatible",
+  "launch-failed", "open-failed", "auth-failed", "eligibility-failed", "container-stopped",
+  "terminal-incomplete", "terminal-stale", "runner-exit", "terminal-setup", "runner-stopped",
+  "runner-error", "model-exit", "model-result", "pool-failed", "model-limit", "inbox-failed",
+  "helper-counts", "terminal-proof", "no-overlap", "terminal-identity", "terminal-pulse"
+]);
+
 /**
  * A bot run's visible transcript (`projects/bot-runner`, SUPA-208; Seyi, Dec 12 2026): after every run on the bot
  * runner, what the bot was asked, what it said and which tools it called, with a short result each, saved as a note
@@ -181,6 +202,7 @@ function transcriptMarkdown(run) {
     ...(helpers ? [`Helpers peaked at ${helpers.peak} of ${helpers.limit} running together. ${helpers.started} started and ${helpers.failed} failed.${helpers.models ? " By model: " + Object.entries(helpers.models).map(([model, count]) => `${model} ${count}`).join(", ") + "." : ""}`, ""] : []),
     ...(run.sessionDiagnostics && helpers?.details?.length ? ["## Helpers", "", "```csv", ...csvRows([["helper", "model", "claims", "minutes", "tool calls", "result"], ...helpers.details.map(d => [d.group, d.model, d.claims?.join("; ") || "-", d.minutes, d.toolCalls, d.status])]), "```", ""] : []),
     ...(run.sessionDiagnostics && (helpers?.toolFailures?.length || run.events?.some(e => e?.who === "tool" && e.error === true)) ? ["## Failed tools", "", "```csv", ...csvRows([["tool", "path or id", "error"], ...(helpers?.toolFailures ?? []).map(e => [e.name, e.path, e.errorMessage]), ...(run.events ?? []).filter(e => e?.who === "tool" && e.error === true).map(e => [e.name, e.path, e.errorMessage])]), "```", ""] : []),
+    ...(trialReasons.has(run.diagnostics?.trialReason) ? ["Worktree check stopped: " + run.diagnostics.trialReason, ""] : []),
     ...(memory ? [memory, ""] : []),
     ...(helpers?.failures?.length ? ["## Helper failures", "", ...helpers.failures.map((failure) => "- " + scrubSecrets(oneLine(helperFailureLine(failure), 800))), ""] : []),
     ...errorLines(run),

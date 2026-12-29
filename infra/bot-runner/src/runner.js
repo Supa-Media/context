@@ -30,6 +30,7 @@ import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { boxOf } from "./box.js";
+import { cacheStep, openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
@@ -456,7 +457,9 @@ export class BotRunner extends DurableObject {
     const report = lifecycle(log, run.harness);
     this.#phase = null;
     run.countId = crypto.randomUUID();
-    const plan = egressPlan(run, countOf(who, run));
+    const count = countOf(who, run);
+    await openCache(this.storage, count);
+    const plan = egressPlan(run, count);
     const trialUntil = this.env.HELPER_WORKTREES === "0" && unified && !scope && run.checkoutTrial
       ? await claimTrial(this.storage, who, run.checkoutTrial, Date.now(), run.countId) : null;
     const env = runEnvOf(run, {
@@ -471,6 +474,7 @@ export class BotRunner extends DurableObject {
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
+      if (trialUntil) await revokeTrial(this.storage, null, run, "eligibility-failed");
       // Never started: a secret in the container's environment is one the bot could print.
       log({ event: "secret_in_env" });
       await this.endRun(who, null, run);
@@ -523,13 +527,16 @@ export class BotRunner extends DurableObject {
         if (ready && Date.now() < trialUntil) {
           const { PROMPT, AGENTS } = orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true);
           Object.assign(env, { PROMPT, AGENTS, HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
-        } else await revokeTrial(this.storage, container, run);
+        } else await revokeTrial(this.storage, container, run, ready ? "expired" : "image-incompatible");
       }
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
       if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
     } catch {
+      if (trialUntil) await revokeTrial(this.storage, null, run, ({
+        eligibility:"eligibility-failed", openWorkspace:"open-failed", authenticate:"auth-failed"
+      })[stage] ?? "launch-failed");
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
@@ -544,7 +551,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan), secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -582,7 +589,7 @@ export class BotRunner extends DurableObject {
           log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
         }
       } catch {
-        if (run.trialUntil) await revokeTrial(this.storage, container, run);
+        if (run.trialUntil) await revokeTrial(this.storage, container, run, "poll-failed");
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
@@ -652,6 +659,15 @@ export class BotRunner extends DurableObject {
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
+    if (run.trialUntil) {
+      // All terminal inputs are known here. Deliver the verdict and events before the
+      // workspace sweep removes the only copy of the transcript and exit files.
+      const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
+      const lastError = exit === null ? "stopped" : errorOf(exit, result) ?? prepared ?? run.note ?? null;
+      await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
+      const observed = await trialSnapshot(this.storage).catch(() => null);
+      if (observed?.id === run.countId && observed.reason) diagnostics.trialReason = observed.reason;
+    }
     await this.transcript(await this.read("who"), run, exit, diagnostics);
     // Before the box is swept or destroyed, whatever became of the run.
     await saveThreads(this, run, log, { all: true });
@@ -679,7 +695,6 @@ export class BotRunner extends DurableObject {
     const blind = neverReached(run, result);
     if (blind) await this.storage.put("coordinatorRestUntil", Date.now() + COORDINATOR_REST_MS);
     const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
-    if (run.trialUntil) await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
     await this.endRun(await this.read("who"), { run, kept, result });
     const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: stopped || blind });
     await this.#handoff(async () => {
@@ -858,6 +873,8 @@ export class BotRunner extends DurableObject {
   async answered({ run, ...answer }) {
     if ((await this.read("run"))?.countId === run) await this.storage.put("tally", tallyWith(await this.read("tally"), run, answer));
   }
+
+  cacheStep(input) { return cacheStep(this.storage, input); }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }

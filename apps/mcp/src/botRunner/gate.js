@@ -237,6 +237,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   if (path === RUNNER_TRANSCRIPT_PATH) return saveTranscript(body, { store, session, card }, { controlPlane, callTool, bind, mine, end });
 
   let onTex = { usd: 0, limitUsd: 0 };
+  const boxSpend = () => botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }, { box: true }).catch(() => null);
   // A bot whose computer is away, answered here meanwhile (`cloudBackup.js`).
   const backed = body.helper === true ? null : await standIn(env, { workspaceId: body.workspaceId, bot: body.bot, session, card });
   if (backed === "unread") return end("workspace busy");
@@ -245,7 +246,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
     if (backed === null && (!cardOnOurModels(card) || !helpersBoxOn(session))) return end("not on tex");
     card = backed ?? { ...card, props: boxPropsOf(card.props) };
     // One day's limit for what runs in its box and what it spends on Tex. A count that can't be read is never nothing spent.
-    const counted = await botSpent(env, body.workspaceId, { owner: where.owner, bot: body.bot }).catch(() => null);
+    const counted = await boxSpend();
     if (counted === null) return end("workspace busy");
     onTex = counted;
   } else {
@@ -345,8 +346,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
   const trial = hasRepos && !fellBack && backed === null && settings.harness === "claude-code"
     ? await trialFor({ session, body, card, unified, now: Date.now() }) : null;
+  // Helpers and backups already read this with the day's spend. A standalone box keeps its own ledger.
+  const { agentCacheFloor } = (body.helper || backed !== null ? onTex : await boxSpend()) ?? {};
   return json({
     run: {
+      ...(agentCacheFloor == null ? {} : { agentCacheFloor }),
       ...(trial ? { checkoutTrial: trial } : {}),
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
       unified,
