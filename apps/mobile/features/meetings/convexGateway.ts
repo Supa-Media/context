@@ -269,7 +269,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
             if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
             const verified = await completeInto(workspaceId, session.notePath, session, { status: "complete" });
-            if (verified === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+            return verified !== null;
           },
 
     async finalize(
@@ -428,7 +428,7 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
           */
           const landed = await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
           if (landed === null && options.readNote !== undefined) {
-            throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.unverifiedNote);
           }
           return finalAck(session, landed ?? path);
         }
