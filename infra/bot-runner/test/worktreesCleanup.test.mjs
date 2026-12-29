@@ -198,3 +198,37 @@ for (const phase of ["root", "admin", "shared", "checkout", "measurement"]) {
     assert.doesNotMatch(git("worktree", "list"), /wt-1/);
   });
 }
+
+test("events distinguish a retained group root from a retained checkout and a stale retry", async t => {
+  const events = [];
+  t.mock.method(console, "log", line => events.push(JSON.parse(line)));
+  const { space, git } = await checkout(t);
+  writeFileSync(join(space.root, "private-scratch"), "keep");
+  assert.equal(await space.cleanup(), false);
+  const again = await createHelperWorktrees({base: join(space.root, "../.."), group: 1, tasks: [{step:"code"}], env:{}});
+  assert.equal(again.error, "worktree-stale");
+  assert.doesNotMatch(git("worktree", "list"), /wt-1/);
+  assert.equal(existsSync(space.root), true);
+  assert.deepEqual(events.map(e => e.event), ["worktree_ready", "worktree_cleanup_failed", "worktree_setup_failed"]);
+  assert.equal(events[1].check, "root-not-empty");
+  assert.equal(events[1].removed, 1);
+  assert.equal(events[2].detail, "worktree-stale");
+  assert.doesNotMatch(JSON.stringify(events), /private-scratch|cleanup-\w+\//);
+});
+
+test("a branch switch reports the retained checkout without logging the branch or repository name", async t => {
+  const events = [];
+  t.mock.method(console, "log", line => events.push(JSON.parse(line)));
+  const { space, git } = await checkout(t);
+  git("-C", space.cwd, "switch", "-qc", "private-branch");
+  assert.equal(await space.cleanup(), false);
+  assert.match(git("worktree", "list"), /wt-1/);
+  const failures = events.filter(e => e.event === "worktree_cleanup_failed");
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].check, "branch-changed");
+  assert.equal(failures[0].removed, 0);
+  assert.equal(failures[0].checkouts, 1);
+  assert.equal(failures[0].attempt, 1);
+  assert.equal(failures[0].repoIndex, 0);
+  assert.doesNotMatch(JSON.stringify(events), /private-branch|"repo"/);
+});

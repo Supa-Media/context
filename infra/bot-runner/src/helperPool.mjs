@@ -150,6 +150,11 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
+    if (cwd && extraEnv.HELPER_WORKTREE) {
+      const cwdKind = cwd === extraEnv.HELPER_WORKTREE ? "group" : "checkout";
+      detail.worktreeCwd = cwdKind;
+      console.log(JSON.stringify({ event: "worktree_spawned", group: detail.group, cwdKind }));
+    }
     // A thread that goes on is still one thread.
     if (!detail.parts) stats.started++;
     stats.running++;
@@ -503,9 +508,11 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             let error = null;
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
+            if (space.root) detail.worktreeCleanup = cleaned ? "complete" : "failed";
             if (!cleaned) {
               const cleanup = space.cleanup.failure;
-              console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(cleanup ? { check: cleanup.check, ...(cleanup.repo ? { repo: cleanup.repo } : {}) } : {}), ...(error ? { name: String(error?.name ?? "Error").slice(0, 40) } : {}) }));
+              // Normal refusals are logged once by the checkout owner. Cover unexpected throws here.
+              if (error) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group, check: "cleanup-error" }));
               result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup", ...(cleanup ? { cleanup } : {}) };
             }
           }

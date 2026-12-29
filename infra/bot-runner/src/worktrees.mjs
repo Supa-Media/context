@@ -269,7 +269,13 @@ async function removeCheckout({ base, root, rootId, repo, checkout, run, env, ma
  */
 export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = DEFAULT_FS, makeWritable = groupWritable, makeSharedWritable = groupWritableOwned, makeCleanupWritable = groupWritableOwned } = {}) {
   const none = { root: null, cwd: undefined, repos: [], cleanup: async () => true };
-  const failed = (error) => ({ ...none, error });
+  const started = Date.now();
+  // Use the numeric helper group and repository position, never paths, branch names or Git output.
+  const groupId = Number.isSafeInteger(group) && group >= 0 ? group : null;
+  const failed = (error) => {
+    console.log(JSON.stringify({ event: "worktree_setup_failed", group: groupId, detail: error, elapsedMs: Date.now() - started }));
+    return { ...none, error };
+  };
   const baseDir = typeof base === "string" ? base : env.HELPER_WORKTREE_BASE;
   if (!worktreesEnabled({ ...env, HELPER_WORKTREE_BASE: baseDir })) return none;
   if (!isCodeHelper(tasks)) return none;
@@ -293,8 +299,10 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     // Never call cleanup on a directory whose creation we cannot prove.
     return failed(error.code === "EEXIST" ? "worktree-stale" : "worktree-setup");
   }
-  let completed = false, cleaning, failure = null, cleanup;
+  let completed = false, cleaning, failure = null, cleanup, attempt = 0;
+  let refusals = [];
   const refuse = (repo, check) => {
+    refusals.push({ check, ...(repo === undefined ? {} : { repoIndex: repos.indexOf(repo) }) });
     if (failure) return;
     failure = repo === undefined ? { check } : { repo, check };
     cleanup.failure = failure;
@@ -351,11 +359,20 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   cleanup = () => {
     if (cleaning) return cleaning;
     if (completed) return Promise.resolve(true);
+    const began = Date.now();
+    const checkouts = branches.size; // Successful release clears the map.
+    attempt++;
+    refusals = [];
     cleaning = release().catch(() => {
       refuse(undefined, "cleanup-error");
       return false;
     }).then((ok) => {
-      if (!ok) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group, ...(failure ? { check: failure.check, ...(failure.repo ? { repo: failure.repo } : {}) } : {}) }));
+      const removed = ok ? checkouts : [...branches.values()].filter(item => item.removed).length;
+      const event = ok ? "worktree_cleanup_complete" : "worktree_cleanup_failed";
+      const counts = { group, attempt, checkouts, removed, elapsedMs: Date.now() - began };
+      // Count the group once even when several repositories refused cleanup.
+      console.log(JSON.stringify({ event, ...counts, ...refusals[0], refused: refusals.length,
+        ...(refusals.length > 1 ? { additional: refusals.slice(1, 9) } : {}) }));
       return ok;
     }).finally(() => { cleaning = undefined; });
     return cleaning;
@@ -402,5 +419,6 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   if (kib === null) return await fail("worktree-unmeasured");
   if (kib > worktreeMaxMiB(env) * 1024) return await fail("worktree-disk-limit");
   const cwd = created.length === 1 ? join(root, created[0]) : root;
+  console.log(JSON.stringify({ event: "worktree_ready", group, checkouts: created.length, elapsedMs: Date.now() - started }));
   return { root, cwd, repos: created, cleanup };
 }

@@ -70,6 +70,8 @@ function helperCounts(value) {
     if (Number.isSafeInteger(item.minutes) && item.minutes >= 0) detail.minutes = item.minutes;
     if (Number.isSafeInteger(item.toolCalls) && item.toolCalls >= 0) detail.toolCalls = item.toolCalls;
     if (["running", "done", "failed"].includes(item.status)) detail.status = item.status;
+    if (["checkout", "group"].includes(item.worktreeCwd)) detail.worktreeCwd = item.worktreeCwd;
+    if (["complete", "failed"].includes(item.worktreeCleanup)) detail.worktreeCleanup = item.worktreeCleanup;
     return detail;
   }).filter(Boolean) : [];
   const allFailed = started > 0 && failed === started;

@@ -337,3 +337,12 @@ test("the harness stops helpers 5 minutes before the model's 2-hour stop, and a 
   }
   assert.match(harnesses["claude-code"].command(20), /POOL_DEADLINE_MS=\$\(\( \(\$\(date \+%s\) \+ 20 - 2\) \* 1000/);
 });
+
+test("worktree telemetry keeps only bounded lifecycle values across repeated reads", () => {
+  const sample = { limit: 2, started: 2, running: 0, peak: 2, failed: 1, details: [
+    { group: 1, worktreeCwd: "group", worktreeCleanup: "failed" },
+    { group: 2, worktreeCwd: "/private/path", worktreeCleanup: "raw command output" },
+  ] };
+  const result = helperCounts(helperCounts(sample));
+  assert.deepEqual(result.details, [sample.details[0], { group: 2 }]);
+});
