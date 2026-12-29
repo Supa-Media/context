@@ -8,7 +8,7 @@ import type { FolderListSource, ListNote } from "../listBlock/model";
 import { isServerRefusal } from "../browser/errors";
 import { forgetFolderCopies, forgetPageCopies } from "../../../offline/pageCopies";
 import { forgetTabKey } from "./pageCacheTab";
-import { ancestorsOf, cacheOf, changed, forgetBeside, keepForTab, savedMark } from "./pageCacheStore";
+import { ancestorsOf, bumpSourceReadVersion, cacheOf, changed, forgetBeside, keepForTab, savedMark } from "./pageCacheStore";
 
 /** The workspace in a source's `tabKey` (`<clearance>:<workspaceId>`); null where it keeps nothing. */
 function workspaceOf(source: FolderListSource): string | null {
@@ -21,6 +21,7 @@ function workspaceOf(source: FolderListSource): string | null {
  * than the one folder, since a read of a folder above it holds the same notes.
  */
 export function forgetSourcePages(source: FolderListSource): void {
+  bumpSourceReadVersion(source);
   const cache = cacheOf(source);
   cache.front.clear();
   cache.folders.clear();
@@ -70,6 +71,7 @@ export async function orForget<T>(source: FolderListSource, run: () => Promise<T
  */
 export function forgetEmptied(source: FolderListSource, folder: string): void {
   if (folder === "") return;
+  bumpSourceReadVersion(source);
   const workspaceId = workspaceOf(source);
   if (workspaceId !== null) {
     void forgetFolderCopies(workspaceId, folder).catch(() => {

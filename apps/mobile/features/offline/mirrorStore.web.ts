@@ -92,6 +92,13 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
         return null;
       }
     },
+    // A failed read reaches the caller, which for a clear's verification is a failed clear rather than "nothing left".
+    getOrThrow: async (key) => {
+      const value = await settled(
+        db.transaction(OBJECT_STORE, "readonly").objectStore(OBJECT_STORE).get(key),
+      );
+      return typeof value === "string" ? value : null;
+    },
     // Unguarded, for `store.web.ts`'s reason: a failed write has to reach the
     // caller, which for the mirror means a sync that stops and says so.
     set: (key, value) => write((store) => store.put(value, key)),
@@ -122,6 +129,13 @@ export function idbSetWhile(db: IDBDatabase) {
       if ((typeof held.result === "string" ? held.result : null) !== expected) return;
       store.put(value, key);
       wrote = true;
+    };
+    held.onerror = () => {
+      try {
+        transaction.abort();
+      } catch {
+        // Already aborted.
+      }
     };
     await done;
     return wrote;

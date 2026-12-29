@@ -2,7 +2,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useBrowserCopy } from "../../../offline/browserCopy";
 import type { FolderListSource } from "../listBlock/model";
 import type { FileEntry } from "../types";
-import { cachedRows, pageNotesSaved, rememberRows, subscribePageCache } from "./pageCache";
+import { cachedRows, folderIsSaved, pageNotesSaved, rememberRows, subscribePageCache } from "./pageCache";
+import { botsShelfOf } from "./areas/useBotsFolder";
+import { areasFolderNow } from "../jobIcons/jobFoldersNow";
+import { isProjectsFolder } from "./model";
+import type { FolderPageHost } from "./useFolderPage";
 
 /**
  * A folder's rows as this browser saved them when it was last open (`savedPage.ts`), while its listing is on its way;
@@ -23,8 +27,13 @@ export function useSavedRows(source: FolderListSource | undefined, folder: strin
  * (`useFolderNotes`'s `saved`). The listing outside `FolderPage` gates row writes on this too, so a listing that has
  * landed while its notes are still on the way offers nothing to act on: the rows are current, the page is not.
  */
-export function usePageSaved(source: FolderListSource | undefined, folder: string): boolean {
+export function usePageSaved(source: FolderListSource | undefined, folder: string, host?: FolderPageHost): boolean {
   const on = useBrowserCopy();
-  const kept = () => pageNotesSaved(source, folder, on);
+  const shelf =
+    host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const directory = host?.botsByOwner !== undefined && host.botsByOwner !== false && source?.queryNotes !== undefined &&
+    (folder === "bots" || /^bots\/[^/]+$/.test(folder));
+  const botsRoot = shelf !== null && !directory ? areasFolderNow() : null;
+  const kept = () => pageNotesSaved(source, folder, on) || (on && botsRoot !== null && folderIsSaved(source, botsRoot));
   return useSyncExternalStore(subscribePageCache, kept, kept);
 }

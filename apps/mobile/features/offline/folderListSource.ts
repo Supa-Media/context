@@ -165,7 +165,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       },
       (error: unknown) => {
         asking.delete(key);
-        if (isServerRefusal(error)) lastComplete.delete(key);
+        if (isServerRefusal(error)) {
+          lastComplete.delete(key);
+          answered.delete(key);
+        }
         throw error;
       },
     );
@@ -193,6 +196,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     try {
       return await request;
     } catch (error) {
+      if (isServerRefusal(error)) throw error;
       if (device !== null) return device;
       throw error;
     }
@@ -242,6 +246,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder);
         return keepComplete(key, quick ?? aboutsOf(await tableListNotes(io, folder, true)));
       } catch (error) {
+        if (isServerRefusal(error)) throw error;
         const held = heldComplete(key, error) ?? (await device().catch(() => null));
         if (held === null) throw error;
         return held;

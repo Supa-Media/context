@@ -5,6 +5,7 @@ import { ownedKeys } from "./keys";
 import { mirrorSupported, openMirrorStore } from "./mirrorStore";
 import { setCleanUpOwed } from "./savedCopies";
 import { openStore } from "./store";
+import { hasPageCopies } from "./pageCopies";
 
 const KEY = "context.lc.last-account";
 
@@ -29,6 +30,15 @@ function settle(next: LastAccount): LastAccount {
 const unsaid = (copies: boolean): LastAccount => (copies ? { known: false } : { known: true, account: null });
 const anyCopy = (keys: readonly string[]) => ownedKeys(keys).length > 0 || placeKeys(keys).length > 0;
 
+/** Whether a browser here may hold opened-page copies in IndexedDB, which cannot be read synchronously. */
+const pageCopiesPossible = () => {
+  try {
+    return typeof (globalThis as { indexedDB?: unknown }).indexedDB !== "undefined";
+  } catch {
+    return false;
+  }
+};
+
 function store(): KeyValueStore {
   try {
     return openStore();
@@ -44,8 +54,9 @@ export function heldLastAccount(): LastAccount | null {
       const storage = (globalThis as { localStorage?: Storage }).localStorage;
       const raw = storage?.getItem(KEY) ?? null;
       if (raw !== null) settle({ known: true, account: raw });
-      // The desktop app keeps copies outside this storage, so there it has to be asked (`readLastAccount`).
-      else if (storage !== undefined && !mirrorSupported()) settle(unsaid(anyCopy(Object.keys(storage))));
+      // The desktop app and a browser's opened pages keep copies outside this storage, so there they are asked async
+      // (`readLastAccount`).
+      else if (storage !== undefined && !mirrorSupported() && !pageCopiesPossible()) settle(unsaid(anyCopy(Object.keys(storage))));
     } catch {
       // Blocked storage keeps nothing between sessions either.
       settle({ known: true, account: null });
@@ -68,7 +79,7 @@ export function readLastAccount(): Promise<LastAccount> {
     try {
       if (raw !== null) return last ?? settle({ known: true, account: raw });
       const roots = (await (await openMirrorStore())?.roots()) ?? [];
-      const found = unsaid(roots.length > 0 || anyCopy(await store().keys()));
+      const found = unsaid(roots.length > 0 || anyCopy(await store().keys()) || (await hasPageCopies()));
       return last ?? settle(found);
     } catch {
       return last ?? settle({ known: false });

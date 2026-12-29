@@ -32,10 +32,12 @@ import type { FolderPageHost } from "../features/console/files/folderPage/Folder
 import { cachedBody, cachedFolder, folderIsSaved, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { pageParts } from "../features/console/files/folderPage/pageParts";
 import { drawSavedPage, KEEP_AFTER_MS, readOnlyHost } from "../features/console/files/folderPage/savedPage";
+import { usePageSaved } from "../features/console/files/folderPage/useSavedRows";
+import { areasFolderNow } from "../features/console/files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote, ListSource } from "../features/console/files/listBlock/model";
 import type { FolderListing } from "../features/console/files/types";
 import { endSession } from "../features/offline/epoch";
-import { forgetPageCopies, pageCopySession } from "../features/offline/pageCopies";
+import { forgetPageCopies, pageCopiesUnclear, pageCopySession, retryPageCopyClears } from "../features/offline/pageCopies";
 import { getPageCopy, MAX_PAGE_BYTES, MAX_PAGES, putPageCopy as put } from "../features/offline/pageCopiesKept";
 import { BODIES, CAFE, entry, host, LISTING, NOTES, unmountAll, windowOf, type Write } from "./projectPage/fixtures";
 
@@ -341,6 +343,34 @@ describe("a page opened before", () => {
     expect(seen).toEqual([`${CAFE}/lease.md`]);
   });
 
+  test("a bots page reads as saved while the Areas-root copy is active, then current once it lands", async () => {
+    const area = areasFolderNow();
+    await putPageCopy(
+      { workspaceId: "ws_test", scope: "private", folder: area },
+      { read: { notes: [{ path: `${area}/ops/about.md`, properties: {}, updatedAt: 1 }], complete: true }, bodies: [] },
+    );
+    const base = host([], { files: [] });
+    const source: FolderListSource = { ...base.source, tabKey: "private:ws_test" };
+    await drawSavedPage(source, area);
+    expect(folderIsSaved(source, area)).toBe(true);
+    let seen: boolean | undefined;
+    function Probe() {
+      seen = usePageSaved(source, "bots", { ...base, source } as FolderPageHost);
+      return null;
+    }
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(createElement(Probe));
+    });
+    expect(seen).toBe(true);
+    await act(async () => {
+      await readFolder(source, area);
+    });
+    expect(seen).toBe(false);
+    act(() => root.unmount());
+  });
+
   test("with the flag off nothing is kept or drawn", async () => {
     await openedBefore();
     mockOn = false;
@@ -405,6 +435,29 @@ describe("the pages a browser keeps", () => {
     expect(await getPageCopy({ ...KEY, folder: "f9" }, 1000 + 31 * 24 * 3600 * 1000)).toBeNull();
     await putPageCopy({ ...KEY, folder: "f9" }, "x".repeat(MAX_PAGE_BYTES), 2000);
     expect(await getPageCopy({ ...KEY, folder: "f9" }, 2000)).toBeNull();
+  });
+
+  test("a copy too large to keep that cannot be deleted is reported and blocks copies until it is cleared", async () => {
+    await putPageCopy(KEY, page);
+    const inner = mockStore!;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    let broken = true;
+    mockStore = {
+      ...inner,
+      remove: async (key) => {
+        if (broken) throw new Error("delete failed");
+        return inner.remove(key);
+      },
+    };
+    await putPageCopy(KEY, "x".repeat(MAX_PAGE_BYTES));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("oversized"));
+    expect(pageCopiesUnclear()).toBe(true);
+    expect(await getPageCopy(KEY)).toBeNull();
+    broken = false;
+    await retryPageCopyClears();
+    expect(pageCopiesUnclear()).toBe(false);
+    expect(await kept()).toEqual([]);
+    warn.mockRestore();
   });
 
   test("a page read before a sign-out is not filed after it", async () => {

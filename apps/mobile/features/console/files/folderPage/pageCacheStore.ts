@@ -41,6 +41,19 @@ const MAX_KEPT = 400;
 let caches = new WeakMap<FolderListSource, SourceCache>();
 /** Bumped by `forgetPageCache`: a read that started before it files nothing. */
 let generation = 0;
+/** Bumped per source by every refusal or emptied-folder clear: a read of that source already in flight files nothing. */
+const sourceVersions = new WeakMap<object, number>();
+
+export function sourceReadVersion(source: FolderListSource): number {
+  return sourceVersions.get(baseOf(source)) ?? 0;
+}
+
+export function bumpSourceReadVersion(source: FolderListSource): number {
+  const base = baseOf(source);
+  const next = (sourceVersions.get(base) ?? 0) + 1;
+  sourceVersions.set(base, next);
+  return next;
+}
 const listeners = new Set<() => void>();
 let version = 0;
 

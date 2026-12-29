@@ -35,8 +35,10 @@ jest.mock("convex/react", () => ({
     };
   },
 }));
+let mockGrant: "none" | "refused" = "none";
 jest.mock("../features/agent/useConsoleGrant", () => ({
-  useConsoleGrant: () => async () => {
+  useConsoleGrant: () => async (_args: unknown, refresh: unknown) => {
+    if (mockGrant === "refused" && refresh === false) return { accessToken: "t1" };
     throw new Error("Too many console grants");
   },
 }));
@@ -55,12 +57,14 @@ jest.mock("@context/convex/_generated/api", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { useFolderLists } from "../features/offline/useFolderLists";
+import { isServerRefusal } from "../features/console/files/browser/errors";
 import type { FolderListSource } from "../features/console/files/listBlock/model";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-globalThis.fetch = (async () => {
+let gatewayFetch: typeof fetch = (async () => {
   throw new Error("the gateway was asked with no grant");
 }) as unknown as typeof fetch;
+globalThis.fetch = ((...args: Parameters<typeof fetch>) => gatewayFetch(...args)) as typeof fetch;
 
 function source(): FolderListSource {
   let latest: FolderListSource | undefined;
@@ -82,5 +86,28 @@ describe("a folder page with no grant", () => {
     expect(list?.notes.map((note) => note.path)).toEqual(["projects/web/about.md"]);
     expect(list?.notes[0].properties.status).toBe("in progress");
     expect(list?.complete).toBe(true);
+  });
+
+  test("a gateway 401 is a refusal, never a transient failure or a second ask through the control plane", async () => {
+    mockAsked.length = 0;
+    const previousGrant = mockGrant;
+    const previousFetch = gatewayFetch;
+    let asked = 0;
+    mockGrant = "refused";
+    gatewayFetch = (async () => {
+      asked += 1;
+      return { status: 401, json: async () => null } as Response;
+    }) as unknown as typeof fetch;
+    try {
+      const error = await source().load("projects", true, 2).catch((failure: unknown) => failure);
+      expect(isServerRefusal(error)).toBe(true);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toBe("folder_notes_unavailable");
+      expect(asked).toBe(1);
+      expect(mockAsked).toEqual([]);
+    } finally {
+      mockGrant = previousGrant;
+      gatewayFetch = previousFetch;
+    }
   });
 });

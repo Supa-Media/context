@@ -1,5 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { queryNotesThroughGateway, aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
+import { isServerRefusal } from "../features/console/files/browser/errors";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
 import { PAGE_DEPTH, cachedBody, readFolder } from "../features/console/files/folderPage/pageCache";
 
@@ -60,10 +61,11 @@ describe("a folder page through the gateway", () => {
     expect(list.notes[0]).toMatchObject({ path: "2-areas/health.md", heading: "Health", lede: "Stay well.", properties: { status: "active" } });
   });
 
-  test("a workspace the gateway hands back is asked of the control plane", async () => {
-    for (const status of [409, 400, 403, 404, 500, 503]) {
+  test("a workspace the gateway hands back is asked of the control plane; a 403 is a refusal", async () => {
+    for (const status of [409, 400, 404, 500, 503]) {
       expect(await ask(fakeFetch([{ status, body: { ...PAGE, error: "not_object" } }]))).toBeNull();
     }
+    await expect(ask(fakeFetch([{ status: 403, body: { error: "forbidden" } }]))).rejects.toThrow("folder_notes_unavailable");
   });
 
   test("a refused grant is minted again once, never in a loop", async () => {
@@ -71,7 +73,10 @@ describe("a folder page through the gateway", () => {
     expect(await ask(fakeFetch([{ status: 401, body: null }, { status: 200, body: PAGE }], sent))).not.toBeNull();
     expect((sent[1].init.headers as Record<string, string>).authorization).toBe("Bearer t2");
     const twice: { url: string; init: RequestInit }[] = [];
-    expect(await ask(fakeFetch([{ status: 401, body: null }, { status: 401, body: null }, { status: 200, body: PAGE }], twice))).toBeNull();
+    const refused = await ask(fakeFetch([{ status: 401, body: null }, { status: 401, body: null }, { status: 200, body: PAGE }], twice)).catch((error: unknown) => error);
+    expect(isServerRefusal(refused)).toBe(true);
+    expect(refused).toBeInstanceOf(Error);
+    expect((refused as Error).message).toBe("folder_notes_unavailable");
     expect(twice).toHaveLength(2);
   });
 
@@ -173,9 +178,9 @@ describe("a folder page's levels", () => {
     expect(sent).toHaveLength(0);
   });
 
-  test("a grant the gateway refused and that could not be replaced is a failure, not handed back", async () => {
+  test("a grant the gateway refused and that could not be replaced is a refusal, not handed back", async () => {
     const once = async (refresh: false | { rejected: string }): Promise<string> => { if (refresh === false) return "t1"; throw new Error("Too many console grants"); };
-    expect(await folderPageThroughGateway({ url: URL_, token: once, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([{ status: 401, body: null }]) })).toBeNull();
+    expect(await folderPageThroughGateway({ url: URL_, token: once, folder: "x", subfolders: false, cursor: undefined, fetchImpl: fakeFetch([{ status: 401, body: null }]) })).toEqual({ refused: true });
   });
 
   test("front notes throw when the gateway fails, so nobody asks the control plane instead", async () => {

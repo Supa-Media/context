@@ -40,8 +40,8 @@ import { ABOUT_NOTE } from "../paths";
 import { FRONT_NOTES } from "../../../../../mcp/src/lists/grammar.js";
 import type { FileEntry } from "../types";
 import type { PanelBody } from "./panel/usePanelBody";
-import { forgetCopiesOf, forgetEmptied, orForget } from "./pageCacheForget";
-import { ancestorsOf, cacheOf, changed, keep, keepForTab, pageCacheGeneration, peek, savedMark, type FolderRead, type SourceCache } from "./pageCacheStore";
+import { forgetCopiesOf, forgetEmptied, forgetSourcePages, orForget } from "./pageCacheForget";
+import { ancestorsOf, cacheOf, changed, keep, keepForTab, pageCacheGeneration, peek, savedMark, sourceReadVersion, type FolderRead, type SourceCache } from "./pageCacheStore";
 import { behindIndex, rememberNamed } from "./projects/indexedLifecycles";
 
 export { forgetSourcePages } from "./pageCacheForget";
@@ -272,10 +272,10 @@ const directoryLoads = new WeakMap<FolderListSource, object>();
 export function readFolder(source: FolderListSource, folder: string, fresh = false): Promise<FolderRead> {
   return once(source, `folder\u0000${folder}`, () => orForget(source, async () => {
     const started = pageCacheGeneration();
+    let startedVersion = sourceReadVersion(source);
     const marker = folder && folder === projectsFolderNow() && source.queryNotes ? {} : undefined;
-    const current = () => started === pageCacheGeneration() && (!marker || directoryLoads.get(source) === marker);
+    const current = () => started === pageCacheGeneration() && startedVersion === sourceReadVersion(source) && (!marker || directoryLoads.get(source) === marker);
     if (marker) {
-      const cache = cacheOf(source);
       directoryLoads.set(source, marker);
       try {
         // Never publish individual pages or count a partial result. A directory
@@ -293,17 +293,17 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
           byPath.set(note.path, row ? { ...note, noteId: row.noteId } : note);
         }
         const read: FolderRead = { notes: [...byPath.values()], complete: true, directoryOnly: true };
+        if (folder !== "" && !read.notes.some((note) => note.path.startsWith(`${folder}/`))) {
+          const before = sourceReadVersion(source);
+          forgetEmptied(source, folder);
+          if (startedVersion === before) startedVersion = sourceReadVersion(source);
+        }
         if (current()) rememberFolder(source, folder, read);
         return read;
       } catch (error) {
-        if (current() && (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused"))) {
-          cache.folders.delete(folder);
-          cache.front.delete(folder);
-          keepForTab(source, cache);
-          changed();
-        }
         // The device mirror is still the offline reader. No widening a
         // rejected or incomplete SDK query into an unfiltered folder read.
+        // A refusal is cleared by `orForget` below, copies included.
         if (!(error instanceof Error && error.message === "offline")) throw error;
       }
     }
@@ -322,7 +322,12 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       complete: result.complete,
       ...(result.missing === undefined ? {} : { missing: result.missing }),
     };
-    if (folder !== "" && result.complete && !read.notes.some((note) => note.path.startsWith(`${folder}/`))) forgetEmptied(source, folder);
+    if (folder !== "" && result.complete && !read.notes.some((note) => note.path.startsWith(`${folder}/`))) {
+      const before = sourceReadVersion(source);
+      forgetEmptied(source, folder);
+      // This read is the one that reported the folder emptied: its own fresh empty answer may still be kept.
+      if (startedVersion === before) startedVersion = sourceReadVersion(source);
+    }
     // A saved page that held everything is replaced by the whole folder only, never by part of it or by "not yet".
     const kept = folderIsSaved(source, folder) ? cachedFolder(source, folder) : undefined;
     const lesser = kept !== undefined && holdsFolder(kept, folder) && !holdsFolder(read, folder);
@@ -439,8 +444,9 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
   if (loadFront === undefined || wanted.length === 0) return Promise.resolve();
   return once(source, `front\u0000${wanted.join("\u0000")}`, () => orForget(source, async () => {
     const started = pageCacheGeneration();
+    const startedVersion = sourceReadVersion(source);
     const notes = await loadFront(wanted);
-    if (started !== pageCacheGeneration()) return;
+    if (started !== pageCacheGeneration() || startedVersion !== sourceReadVersion(source)) return;
     const byFolder = new Map<string, ListNote[]>(wanted.map((folder) => [folder, []]));
     for (const note of notes) byFolder.get(parentOf(note.path))?.push(note);
     const cache = cacheOf(source);
@@ -482,8 +488,10 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
   if (kept !== undefined && !fresh && !bodyIsSaved(source, path)) return Promise.resolve(kept);
   return once(source, `body\u0000${path}`, async () => {
     const started = pageCacheGeneration();
+    const startedVersion = sourceReadVersion(source);
+    const current = () => started === pageCacheGeneration() && startedVersion === sourceReadVersion(source);
     // A read that could not finish answers nothing (`readBody` null): a saved copy's words stay, still marked saved.
-    const unanswered = () => (started === pageCacheGeneration() && bodyIsSaved(source, path) ? cachedBody(source, path) : undefined);
+    const unanswered = () => (current() && bodyIsSaved(source, path) ? cachedBody(source, path) : undefined);
     let stands: PanelBody | undefined;
     let unread = false;
     const body = await readBody(path)
@@ -498,10 +506,13 @@ export function readAbout(source: FolderListSource, path: string, fresh = false)
         unread = !isServerRefusal(error);
         // Words held until now and refused: a saved page holds them too. A note that was never there clears nothing.
         const held = cachedBody(source, path)?.kind;
-        if (!unread && (held === "text" || held === "locked")) forgetCopiesOf(source);
+        if (!unread && (held === "text" || held === "locked")) {
+          forgetSourcePages(source);
+          forgetCopiesOf(source);
+        }
         return (unread ? (stands = unanswered()) : undefined) ?? { kind: "missing" };
       });
-    if (started === pageCacheGeneration() && stands === undefined) {
+    if (current() && stands === undefined) {
       rememberBody(source, path, body);
       if (unread) cacheOf(source).unread.add(path);
     }

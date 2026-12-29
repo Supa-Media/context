@@ -114,6 +114,7 @@ import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
 import { usePageSaved, useSavedRows } from "./folderPage/useSavedRows";
+import { readOnlyHost } from "./folderPage/savedPage";
 import { useShownNotes } from "./noteIntent";
 import { useReadShownAhead } from "../home/readShownAhead";
 
@@ -302,10 +303,10 @@ export function FolderView({
   // Until the listing lands, the rows this browser saved when the folder was last open; opened, never acted on.
   const savedRows = useSavedRows(page?.source, entry.path, listing?.entries);
   // A listing that has landed is not enough: while its notes or description copy is still pending the page is still a
-  // saved copy, so its rows, their drags and selection offer nothing that writes.
-  const pageSaved = usePageSaved(page?.source, entry.path);
+  // saved copy, so its rows, their drags and selection offer nothing that writes. The bot pages' Areas-root half too.
+  const pageSaved = usePageSaved(page?.source, entry.path, page);
   const dataPage = page !== undefined && nesting !== undefined && isDataPage(entry.path);
-  const reading = savedRows !== null || (!dataPage && pageSaved);
+  const reading = savedRows !== null || pageSaved;
   const menu = reading ? undefined : givenMenu;
   const drag = reading ? undefined : givenDrag;
   const entries = listing?.entries ?? savedRows ?? [];
@@ -435,7 +436,7 @@ export function FolderView({
           */
           <DataFolderPage
             folder={entry.path}
-            host={page}
+            host={reading ? readOnlyHost(page) : page}
             nesting={nesting}
             compact={compact}
             pageWidth={pageWidth}

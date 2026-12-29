@@ -7,6 +7,7 @@ import { readNoteDirectory } from "@context/sdk";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { folderNotesUrl, folderPageThroughGateway } from "../offline/gatewayFolderNotes";
+import { GatewayRefusalError } from "../console/files/browser/errors";
 import { isPastMeeting, meetingsFromNotes, type PastMeeting } from "./pastMeetings";
 
 /**
@@ -59,6 +60,7 @@ export function usePastMeetings(workspaces: readonly PastWorkspace[]): PastMeeti
                 token: async (refresh) => (await grant({ workspaceId }, refresh)).accessToken,
               });
               if (result === null) throw new Error("folder_notes_unavailable");
+              if ("refused" in result) throw new GatewayRefusalError("folder_notes_unavailable");
               if ("page" in result) return result.page;
             }
             return convex.action(api.functions.folderNotes.folderNotes, { workspaceId, ...request });

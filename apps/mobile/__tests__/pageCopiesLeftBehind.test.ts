@@ -27,6 +27,9 @@ function tab() {
     cache: typeof import("../features/console/files/folderPage/pageCache");
     saved: typeof import("../features/console/files/folderPage/savedPage");
     copies: typeof import("../features/offline/pageCopies");
+    kept: typeof import("../features/offline/pageCopiesKept");
+    errors: typeof import("../features/console/files/browser/errors");
+    tab: typeof import("../features/console/files/folderPage/pageCacheTab");
     epoch: typeof import("../features/offline/epoch");
     forget: typeof import("../features/offline/forget");
     /** A server's refusal, of the class this tab's own modules know. */
@@ -39,6 +42,9 @@ function tab() {
       cache: require("../features/console/files/folderPage/pageCache"),
       saved: require("../features/console/files/folderPage/savedPage"),
       copies: require("../features/offline/pageCopies"),
+      kept: require("../features/offline/pageCopiesKept"),
+      errors: require("../features/console/files/browser/errors"),
+      tab: require("../features/console/files/folderPage/pageCacheTab"),
       epoch: require("../features/offline/epoch"),
       forget: require("../features/offline/forget"),
       refusal: (code = "FORBIDDEN") => new ConvexError({ code, message: "Access denied" }),
@@ -48,7 +54,7 @@ function tab() {
   return made!;
 }
 
-type Reads = Partial<Pick<FolderListSource, "load" | "loadFront" | "readBody">>;
+type Reads = Partial<Pick<FolderListSource, "load" | "loadFront" | "readBody" | "queryNotes">>;
 const sourceOf = (reads: Reads = {}, workspace = "ws_a"): FolderListSource => ({
   tabKey: `private:${workspace}`,
   load: async (folder: string, subfolders?: boolean) => {
@@ -174,6 +180,161 @@ describe("a refusal nobody is on the page for", () => {
   });
 });
 
+describe("a refusal from the gateway or the Projects query", () => {
+  test("a gateway folder-notes refusal takes the workspace's copies", async () => {
+    const at = tab();
+    await openIn(at, sourceOf());
+    await openIn(at, sourceOf({}, "ws_other"), "projects/other");
+    await later(5000);
+    expect((await pages()).length).toBe(2);
+    at.cache.forgetPageCache();
+    const source = sourceOf({ load: async () => Promise.reject(new at.errors.GatewayRefusalError("folder_notes_unavailable")) });
+    await expect(at.cache.readFolder(source, FOLDER, true)).rejects.toThrow("folder_notes_unavailable");
+    await later(0);
+    expect(at.cache.cachedFolder(source, FOLDER)).toBeUndefined();
+    expect(await pages()).toEqual(["projects/other"]);
+  });
+});
+
+describe("the Projects directory query", () => {
+  const PROJECTS = "projects";
+  const ABOUT = `${PROJECTS}/about.md`;
+  const row = (path: string) => ({ noteId: "p1", path, properties: { title: "Pulse" } });
+  const note = (path: string) => ({ path, properties: {}, updatedAt: 1 });
+  const files = [{ path: `${PROJECTS}/pulse/plan.md`, name: "plan.md", kind: "file" }] as unknown as Parameters<ReturnType<typeof tab>["cache"]["rememberRows"]>[2];
+
+  async function keptPage() {
+    const at = tab();
+    let denied = false;
+    const source = sourceOf({
+      queryNotes: async () => {
+        if (denied) throw new Error("folder_query_refused");
+        return { kind: "noteQuery", rows: [row(`${PROJECTS}/pulse/about.md`)], nextCursor: null } as never;
+      },
+      loadFront: async () => [],
+      readBody: async () => ({ text: "# Projects\n\nSecret copy.", encrypted: false }),
+    });
+    await at.saved.drawSavedPage(source, PROJECTS);
+    await at.cache.readFolder(source, PROJECTS);
+    await at.cache.readAbout(source, ABOUT);
+    at.cache.rememberRows(source, PROJECTS, files);
+    at.cache.rememberOutside(source, [note(`${PROJECTS}/outside.md`)]);
+    at.saved.keepOpenedPage(source, PROJECTS);
+    await later(5000);
+    expect(await pages()).toContain(PROJECTS);
+    expect(at.cache.cachedBody(source, ABOUT)?.kind).toBe("text");
+    expect(at.cache.cachedRows(source, PROJECTS)).toBeDefined();
+    expect(at.cache.cachedOutside(source)).toBeDefined();
+    return { at, source, deny: () => { denied = true; } };
+  }
+
+  test("a refused query clears the source cache, rows, outside notes, tab copy and browser copy", async () => {
+    const { at, source, deny } = await keptPage();
+    deny();
+    await expect(at.cache.readFolder(source, PROJECTS, true)).rejects.toThrow("folder_query_refused");
+    await later(0);
+    expect(at.cache.cachedFolder(source, PROJECTS)).toBeUndefined();
+    expect(at.cache.cachedBody(source, ABOUT)).toBeUndefined();
+    expect(at.cache.cachedRows(source, PROJECTS)).toBeUndefined();
+    expect(at.cache.cachedOutside(source)).toBeUndefined();
+    expect(at.tab.keptSection(source.tabKey!, "folders")).toBeUndefined();
+    expect(await pages()).toEqual([]);
+    const reload = tab();
+    const next = sourceOf({ queryNotes: async () => ({ kind: "noteQuery", rows: [], nextCursor: null }) as never, loadFront: async () => [] });
+    await reload.saved.drawSavedPage(next, PROJECTS);
+    expect(reload.cache.cachedFolder(next, PROJECTS)).toBeUndefined();
+  });
+
+  test("a whole empty answer clears copies, words, rows and outside notes", async () => {
+    const { at, source } = await keptPage();
+    const emptied = sourceOf({
+      queryNotes: async () => ({ kind: "noteQuery", rows: [], nextCursor: null }) as never,
+      loadFront: async () => [],
+      readBody: async () => ({ text: "# Projects\n\nSecret copy.", encrypted: false }),
+    });
+    await at.cache.readFolder(emptied, PROJECTS, true);
+    await later(0);
+    expect(at.cache.cachedFolder(emptied, PROJECTS)?.notes).toEqual([]);
+    expect(at.cache.cachedBody(emptied, ABOUT)).toBeUndefined();
+    expect(at.cache.cachedRows(emptied, PROJECTS)).toBeUndefined();
+    expect(at.cache.cachedOutside(emptied)).toBeUndefined();
+    expect(await pages()).toEqual([]);
+    expect(source.tabKey).toBe(emptied.tabKey);
+  });
+
+  test("a failure while clearing copies stays owed across tabs and reloads", async () => {
+    const first = tab();
+    await openIn(first, sourceOf());
+    await later(5000);
+    expect(await pages()).toEqual([FOLDER]);
+    const inner = mockStore!;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    let broken = true;
+    mockStore = {
+      ...inner,
+      remove: async (key) => {
+        if (broken) throw new Error("delete failed");
+        return inner.remove(key);
+      },
+    };
+    const keyOf = (folder: string) => ({ workspaceId: "ws_a", scope: "private", folder });
+    await first.cache.readFolder(sourceOf({ load: async () => Promise.reject(first.refusal()) }), FOLDER, true).catch(() => {});
+    await later(0);
+    expect(first.copies.pageCopiesUnclear()).toBe(true);
+    const second = tab();
+    expect(await second.kept.getPageCopy(keyOf(FOLDER))).toBeNull();
+    await second.kept.putPageCopy(keyOf("projects/new"), { read: { notes: [], complete: true }, bodies: [] }, second.copies.pageCopySession());
+    await later(0);
+    expect(await pages()).toEqual([FOLDER]);
+    const reload = tab();
+    expect(await reload.kept.getPageCopy(keyOf(FOLDER))).toBeNull();
+    broken = false;
+    await reload.copies.retryPageCopyClears();
+    await later(0);
+    expect(await pages()).toEqual([]);
+    await reload.kept.putPageCopy(keyOf("projects/new"), { read: { notes: [], complete: true }, bodies: [] }, reload.copies.pageCopySession());
+    await later(0);
+    expect(await pages()).toEqual(["projects/new"]);
+    warn.mockRestore();
+  });
+
+  test("a read already in flight does not repopulate cache or tab storage after a refusal or emptied clear", async () => {
+    const at = tab();
+    let release = (_notes: import("../features/console/files/listBlock/model").ListNote[]) => {};
+    const waiting = new Promise<import("../features/console/files/listBlock/model").ListNote[]>((resolve) => (release = resolve));
+    const source = sourceOf({
+      load: async (folder: string) => {
+        if (folder === "a") throw at.refusal();
+        if (folder === "b") return waiting.then((notes) => ({ notes, complete: true }));
+        return { notes: [], complete: true };
+      },
+      loadFront: async () => waiting,
+    });
+    const pending = at.cache.readFronts(source, ["b"]);
+    await expect(at.cache.readFolder(source, "a", true)).rejects.toThrow();
+    release([{ path: "b/about.md", properties: {}, updatedAt: 1 }]);
+    await pending;
+    expect(at.cache.cachedFront(source, "b")).toBeUndefined();
+    expect(at.tab.keptSection(source.tabKey!, "fronts")).toBeUndefined();
+
+    const at2 = tab();
+    let releaseFolder = (_result: ListSource) => {};
+    const waitingFolder = new Promise<ListSource>((resolve) => (releaseFolder = resolve));
+    const source2 = sourceOf({
+      load: async (folder: string) => {
+        if (folder === "a") return { notes: [], complete: true };
+        if (folder === "b") return waitingFolder;
+        return { notes: [], complete: true };
+      },
+    });
+    const pendingFolder = at2.cache.readFolder(source2, "b");
+    await at2.cache.readFolder(source2, "a", true);
+    releaseFolder({ notes: [{ path: "b/about.md", properties: {}, updatedAt: 1 }], complete: true });
+    await pendingFolder;
+    expect(at2.cache.cachedFolder(source2, "b")).toBeUndefined();
+  });
+});
+
 describe("a folder the server now answers with nothing", () => {
   // No about.md: nothing else on the page is refused, so the empty answer is all that says it.
   const PLAN = `${FOLDER}/plan.md`;
@@ -287,6 +448,29 @@ describe("a folder the server now answers with nothing", () => {
     await at.saved.drawSavedPage(reader, FOLDER);
     expect(at.cache.cachedFolder(reader, FOLDER)).toBeUndefined();
     // Once the store works again, the retry finishes the clear.
+    broken = false;
+    await at.copies.retryPageCopyClears();
+    expect(at.copies.pageCopiesUnclear()).toBe(false);
+    expect(await pages()).toEqual(["projects/other"]);
+    warn.mockRestore();
+  });
+
+  test("a failed read while matching copies fails the clear, keeps it owed, and leaves none after retry", async () => {
+    const at = await kept();
+    const inner = mockStore!;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    let broken = true;
+    mockStore = {
+      ...inner,
+      getOrThrow: async (key: string) => {
+        if (broken && key.includes('"projects"')) throw new Error("read failed");
+        return inner.getOrThrow !== undefined ? inner.getOrThrow(key) : inner.get(key);
+      },
+    };
+    await expect(at.copies.forgetFolderCopies("ws_a", FOLDER)).rejects.toThrow();
+    await later(0);
+    expect(at.copies.pageCopiesUnclear()).toBe(true);
+    expect(await pages()).toContain("projects");
     broken = false;
     await at.copies.retryPageCopyClears();
     expect(at.copies.pageCopiesUnclear()).toBe(false);
