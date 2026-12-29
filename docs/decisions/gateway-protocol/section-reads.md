@@ -155,14 +155,22 @@ translation in `packages/shared/src/texContract/v2SearchFetch.cjs`) takes an opt
     `mail`, `sync`, `named_alike`, `link`, and for parts/caps `part` and `more`. Header fields are read from the final
     header text only (the part before the first blank line), never from note body text, so a note whose own words say
     `mail:` or `# Run brief` cannot leak into metadata.
-  - `body`: the note text shown. For a whole read it is the stored (or collaboration) text byte-for-byte. For a
-    section, lines or capped read it is the fragment shown. For an outline-only read it is `""`.
-  - `partial`: `false` for a whole read; `true` for any outline/section/lines read or a capped fetch (`readCapped.js`),
-    so a capped answer is never labelled whole. The etag keeps its `;part` mark (and section hash), so a whole-note
-    save from a partial etag is refused exactly as before.
+  - `body`: the note text shown. For a whole read of an unencrypted note it is the stored (or collaboration) text
+    byte-for-byte. For an encrypted note it is the decrypted plaintext the read already returns, not the stored
+    ciphertext envelope (`metadata.encryption` marks it `v1`); encrypted notes are always read whole. For a
+    section, lines or capped read it is the fragment shown. For an outline-only read it is `""`. For a chat history
+    file (`kind: tex-history`, a person's own or a group page) it is the visible page shown: the untrusted-quotation
+    notice and the ledger JSON.
+  - `partial`: `false` for a whole read; `true` for any outline/section/lines read, a capped fetch (`readCapped.js`),
+    or a chat history page that names older entries left for another page (`view.older`), so a capped or paged answer
+    is never labelled whole. A group chat's history file read without `before`/`job` is its newest bounded view and
+    follows its `view.older` too, so a view with older entries left is marked partial as well. The etag keeps its
+    `;part` mark (and section hash), so a whole-note save from a partial etag is refused exactly as before.
   - `display`: display lines appended after the body, omitted when none: `routine_brief`, `mail_footer`,
-    `identity_hint`, `waiting_line`; and for capped/outline reads `outline` and `guidance` for the outline and reading
-    instructions that are not note text.
-- **Round trip.** Saving `body` as `content` with `metadata.etag` as `expected_etag` leaves a whole-read note
-  byte-identical in storage.
-
+    `identity_hint`, `waiting_line`; for capped/outline reads `outline` and `guidance` for the outline and reading
+    instructions that are not note text; and for a drawing `drawing` for its description and `guidance` for the
+    caution that the drawing is unchanged and cannot be overwritten with text.
+- **Round trip.** Saving `body` as `content` with `metadata.etag` as `expected_etag` leaves a whole-read unencrypted
+  note byte-identical in storage. For an encrypted note the save succeeds and the decrypted plaintext is identical,
+  but encryption uses a fresh IV/nonce, so the stored ciphertext bytes differ; this is the encrypted-note exception
+  and is not a lost round trip.

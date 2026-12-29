@@ -28,9 +28,9 @@ import { splitMessageAnchor } from "../../search/commsIndex.js";
 import { withSyncLine } from "../../data/sync/aboutStatus.js";
 import { phaseTook } from "../../mcp/phase.js";
 import { toolError, toolText } from "../results.js";
-import { ownHistoryRead, toolReadOwnHistory } from "./historyRead.js";
+import { historyPageIsPartial, ownHistoryRead, toolReadOwnHistory } from "./historyRead.js";
 import { attachReadMeta } from "./structuredRead.js";
-import { groupHistoryPage } from "./groupHistoryRead.js";
+import { groupHistoryPage, isGroupHistoryPath } from "./groupHistoryRead.js";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 
@@ -222,13 +222,14 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   if (isDrawingPath(path) && !opened.encrypted) {
     const drawing = parseDrawing(opened.text, path);
     const description = describeDrawing(drawing, { path });
+    const caution =
+      "*This is a description. The drawing itself is unchanged in the bucket, and " +
+      "write_note will not overwrite it with text.*";
     const result = withOpened(toolText(
       `etag: ${obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}\n` +
-        `kind: drawing\n\n${description}\n\n` +
-        "*This is a description. The drawing itself is unchanged in the bucket, and " +
-        "write_note will not overwrite it with text.*"
+        `kind: drawing\n\n${description}\n\n${caution}`
     ), { path, text: "", encrypted: false, noteId });
-    return attachReadMeta(result, { body: "", partial: true, display: { drawing: description } });
+    return attachReadMeta(result, { body: "", partial: true, display: { drawing: description, guidance: caution } });
   }
   const actualText = collaboration?.text ?? opened.text;
   // The live mocks it carries, one line each: never their script (`notes/mockStubs.js`).
@@ -253,7 +254,10 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
       `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText, store.explicitToolContract?.next)}${mailLine(actualText, store.explicitToolContract?.next)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
-  return attachReadMeta(result, { body: actualText, partial: false, display: {} });
+  // A group chat's history file read without before/job is its newest bounded view: mark it partial when view.older
+  // says older entries are left for another page, as a paged read is.
+  const partial = isGroupHistoryPath(path) && historyPageIsPartial(actualText);
+  return attachReadMeta(result, { body: actualText, partial, display: {} });
 }
 
 /** The most notes one `read_notes` call opens. */

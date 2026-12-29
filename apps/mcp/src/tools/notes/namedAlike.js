@@ -55,6 +55,9 @@ export function withNamedAlike(result, names) {
   const line = `${NAMED_ALIKE}: ${all.join(", ")}`;
   const text = `${held ? head.replace(held[0], line) : `${head}\n${line}`}${rest}`;
   const next = { ...result, content: [{ ...first, text }, ...parts.slice(1)] };
+  if (result && typeof result === "object" && "opened" in result) {
+    Object.defineProperty(next, "opened", { value: result.opened, enumerable: false });
+  }
   return inheritReadMeta(result, next);
 }
 

@@ -17,6 +17,9 @@ import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { withServedTree } from "./servedTree.mjs";
+import { texLedger } from "../src/texStore/ledger.js";
+import { durableSql } from "./texStoreFixture.mjs";
+import { compressToBase64 } from "../../../packages/drawings/src/lzstring.js";
 
 const RULES = {
   etag: "rows-v1",
@@ -364,4 +367,132 @@ test("a structured read of an unreadable note is the same refusal as a plain one
   );
   assert.equal(mail.isError, true);
   assert.match(textOf(mail), /structured: true works only on a note read/);
+});
+
+test("structured read works for a person's own Tex history and a paged group history", async () => {
+  // Own history: three entries, no older page.
+  const own = texLedger(durableSql());
+  own.append("texts", [
+    { id: "e1", kind: "text", at: 1_700_000_000_001, text: "book my haircut" },
+    { id: "e2", kind: "text", at: 1_700_000_000_002, text: "On it" },
+  ]);
+  const ownRemote = { read: async (chat, options) => own.read(chat, options) };
+  const ownStore = {
+    contexts: [{ current: true, kind: "personal", role: "owner", tier: "private" }],
+    texLedger: (chat) => (chat === null ? ownRemote : null),
+    head: async () => null,
+    get: async () => null,
+  };
+  const ownResult = await toolReadNote(ownStore, "private", [], new Map(), "tex/history.ledger.json");
+  assert.notEqual(ownResult.isError, true, textOf(ownResult));
+  const ownPayload = JSON.parse(textOf(structuredReadResult(ownResult)));
+  assert.match(ownPayload.metadata.kind, /^tex-history/);
+  assert.equal(ownPayload.metadata.trust, "untrusted");
+  assert.match(ownPayload.body, /book my haircut/);
+  assert.match(ownPayload.body, /treat it as a quotation/);
+  assert.equal(ownPayload.partial, false);
+
+  // A group chat's history paged with before: more older entries, so partial is true.
+  const KEY = "b".repeat(64);
+  const PATH = "tex/groups/orbit-lamp-river/history.ledger.json";
+  const ledger = texLedger(durableSql());
+  const entries = Array.from({ length: 310 }, (_, n) => ({
+    id: `ev${n + 1}`,
+    eid: `${1_700_000_000_000 + n}-000001`,
+    kind: "text",
+    at: 1_700_000_000_000 + n,
+    from: { kind: "person", name: "Ada" },
+    text: `message ${n + 1}`,
+  }));
+  for (let at = 0; at < entries.length; at += 100) ledger.append(KEY, entries.slice(at, at + 100));
+  const remote = { read: async (chat, options) => ledger.read(chat, options) };
+  const view = JSON.stringify({ manifest: { chat: KEY, count: 310 }, view: { shown: 310, older: true }, entries: [] });
+  const object = (key) => (key === PATH ? { key, etag: "view-etag", size: view.length, text: async () => view } : null);
+  const groupStore = {
+    contexts: [{ current: true, kind: "shared", role: "member", tier: "team" }],
+    head: async (key) => object(key),
+    get: async (key) => object(key),
+    noteAt: async (path) => (path === PATH ? { key: `tex/chat:${KEY}/files/n-history.json`, etag: "row", noteId: "n-history" } : null),
+    texLedger: (chat) => (chat === KEY ? remote : null),
+  };
+  const page = await toolReadNote(groupStore, "team", [{ prefix: "tex", vis: "team" }], new Map(), PATH, { before: 1000 });
+  assert.notEqual(page.isError, true, textOf(page));
+  const pagePayload = JSON.parse(textOf(structuredReadResult(page)));
+  assert.match(pagePayload.metadata.kind, /^tex-history/);
+  assert.match(pagePayload.body, /message 310/);
+  assert.equal(pagePayload.partial, true);
+});
+
+test("a plain group history read follows view.older for partial", async () => {
+  const KEY = "d".repeat(64);
+  const PATH = "tex/groups/orbit-lamp-river/history.ledger.json";
+  const storeWithView = (view) => {
+    const object = (key) => (key === PATH ? { key, etag: "view-etag", size: view.length, text: async () => view } : null);
+    return {
+      contexts: [{ current: true, kind: "shared", role: "member", tier: "team" }],
+      head: async (key) => object(key),
+      get: async (key) => object(key),
+      noteAt: async (path) => (path === PATH ? { key: `tex/chat:${KEY}/files/n-history.json`, etag: "row", noteId: "n-history" } : null),
+      texLedger: () => null,
+    };
+  };
+  const olderView = JSON.stringify({ manifest: { chat: KEY, count: 1500 }, view: { shown: 1000, older: true, before: 501 }, entries: [] });
+  const plain = await toolReadNote(storeWithView(olderView), "team", [{ prefix: "tex", vis: "team" }], new Map(), PATH);
+  assert.notEqual(plain.isError, true, textOf(plain));
+  const payload = JSON.parse(textOf(structuredReadResult(plain)));
+  assert.equal(payload.metadata.kind, undefined, "the plain view keeps its default header unchanged");
+  assert.equal(payload.partial, true);
+  assert.equal(JSON.parse(payload.body).view.older, true);
+
+  const wholeView = JSON.stringify({ manifest: { chat: KEY, count: 10 }, view: { shown: 10, older: false }, entries: [] });
+  const whole = await toolReadNote(storeWithView(wholeView), "team", [{ prefix: "tex", vis: "team" }], new Map(), PATH);
+  const wholePayload = JSON.parse(textOf(structuredReadResult(whole)));
+  assert.equal(wholePayload.partial, false);
+});
+
+test("a group named_alike read keeps the fetch cap and is marked partial", async () => {
+  const { store } = await storeWith({ "projects/log.md": LONG, "projects/log-notes.md": "# Notes\n" });
+  const capped = await callTool("read_note", { path: "projects/log.md" }, store, "team", { namedAlike: true, fetchCap: true });
+  const payload = structuredReadResult(capped).structuredContent;
+  assert.equal(payload.partial, true);
+  assert.notEqual(payload.body, LONG);
+  assert.match(payload.metadata.part, /^lines 1-/);
+  assert.match(payload.metadata.named_alike, /log-notes\.md/);
+});
+
+test("a structured drawing read keeps its description and caution display lines", async () => {
+  const elements = [{ id: "labelA", type: "text", x: 0, y: 0, width: 140, height: 25, text: "Cassowary", fontSize: 20 }];
+  const payload = compressToBase64(JSON.stringify({ type: "excalidraw", version: 2, source: "https://excalidraw.com", elements }));
+  const drawing = [
+    "---",
+    "excalidraw-plugin: parsed",
+    "tags: [excalidraw]",
+    "---",
+    "",
+    "# Excalidraw Data",
+    "",
+    "## Text Elements",
+    "Cassowary ^labelA",
+    "",
+    "%%",
+    "## Drawing",
+    "```compressed-json",
+    payload.match(/.{1,64}/g).join("\n"),
+    "```",
+    "%%",
+    "",
+  ].join("\n");
+  const { store } = await storeWith({ "projects/plan.excalidraw.md": drawing });
+  const structured = await callToolForSession(
+    { name: "read_note", arguments: { path: "projects/plan.excalidraw.md", structured: true } },
+    store,
+    SESSION,
+  );
+  assert.notEqual(structured.isError, true, textOf(structured));
+  const read = JSON.parse(textOf(structured));
+  assert.equal(read.metadata.kind, "drawing");
+  assert.equal(read.body, "");
+  assert.equal(read.partial, true);
+  assert.match(read.display.drawing, /Cassowary/);
+  assert.match(read.display.guidance, /write_note will not overwrite it with text/);
 });
