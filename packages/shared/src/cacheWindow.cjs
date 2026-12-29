@@ -1,9 +1,15 @@
 // Settled computer requests and measured box replies use the same rolling stop rule.
 // Five calls to warm up, then ten input-bearing answers in settlement order.
-function nextWindow(previous, tokens, setting) {
+function cacheFloor(setting) {
   if (typeof setting !== "number" && !(typeof setting === "string" && /^[0-9]{1,3}$/.test(setting))) return null;
   const floor = Number(setting);
   if (!Number.isInteger(floor) || floor < 1 || floor > 100) return null;
+  return floor;
+}
+
+function nextWindow(previous, tokens, setting) {
+  const floor = cacheFloor(setting);
+  if (!floor) return null;
   const fresh = tokens.fresh + tokens.cacheWrite;
   const total = fresh + tokens.cacheRead;
   if (!total) return null;
@@ -21,4 +27,4 @@ function nextWindow(previous, tokens, setting) {
   return { cacheWindow, cacheStop: { calls, percent: Math.floor(read * 100 / input) } };
 }
 
-module.exports = { nextWindow };
+module.exports = { cacheFloor, nextWindow };

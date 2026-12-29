@@ -1,6 +1,7 @@
 // One Durable Object per box. Only numeric windows and opaque, run-local scope identifiers persist.
 // A changed launch replaces the whole set, so a late answer cannot stop its replacement.
 import { nextWindow } from "../../../packages/shared/src/cacheWindow.cjs";
+import { within } from "./within.js";
 import { counting, workOf, WORK_HEADER } from "./answerCount.js";
 
 const KEY = "boxCache";
@@ -8,6 +9,14 @@ const PREFIX = KEY + ":";
 const enabled = count => !!count?.agentCacheFloor;
 
 export async function openCache(storage, count) {
+  try {
+    await within(resetCache(storage, count), 3000);
+  } catch {
+    console.log(JSON.stringify({ event: "box_cache_unavailable", bot: count?.bot }));
+  }
+}
+
+async function resetCache(storage, count) {
   const previous = await storage.get(KEY);
   if (previous?.run === count?.run || (!previous && !enabled(count))) return;
   // Publish the generation fence before retiring old per-agent rows. Opening is serialized by the runner.
@@ -60,9 +69,12 @@ export async function guarded(request, { count, codexAccount }, box, send, repor
   if (enabled(count) && request.method === "POST") {
     const scope = await scopeOf(request, count, cacheOnly);
     if (!scope) return cacheOnly ? send() : counting(await send(), { ...reporting, count, header });
-    const runner = box((count.part === "helper" ? "tex:" : "") + count.workspaceId + ":" + count.bot);
-    const step = tokens => runner.cacheStep({ run: count.run, scope, tokens });
-    const stop = await step();
+    const name = (count.part === "helper" ? "tex:" : "") + count.workspaceId + ":" + count.bot;
+    const step = async tokens => within(box(name).cacheStep({ run: count.run, scope, tokens }), 3000);
+    const stop = await step().catch(() => {
+      reporting.log?.({ event: "box_cache_unavailable", bot: count.bot });
+      return null;
+    });
     if (stop) return Response.json({ type: "error", error: { type: "permission_error",
       message: "box_cache_stop: Low prompt cache use. This agent stopped after " + stop.calls + " calls (" + stop.percent + "% cached in the last ten). Resume saved work in a smaller context." } }, { status: 403 });
     observe = async tokens => {

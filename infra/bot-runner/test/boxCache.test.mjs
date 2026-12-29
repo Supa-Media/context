@@ -91,3 +91,17 @@ test("later scopes are still monitored and a disabled replacement ignores late r
   await openCache(storage, { run: "disabled" });
   assert.equal(await cacheStep(storage, cold), null);
 });
+
+test("failed cache storage does not stop a box or lose its paid receipt", async () => {
+  const failure = async () => { throw new Error("unavailable"); };
+  const count = countOf(who, { countId: "r", model: "deepseek-flash", agentCacheFloor: 50 });
+  await openCache({ get: failure }, count);
+  const told = [], kept = [];
+  const request = new Request("https://example.invalid/messages", { method: "POST" });
+  const line = JSON.stringify({ model: "test", usage: { input_tokens: 20000, cache_read_input_tokens: 0 } });
+  const response = await guarded(request, { count }, () => ({ cacheStep: failure }), () => new Response(line),
+    { later() {}, tell: async report => !!told.push(report), keep: async answer => kept.push(answer) });
+  assert.equal(await response.text(), line);
+  assert.deepEqual([told.length, kept.length], [1, 1]);
+  assert.equal(countOf(who, { countId: "r", agentCacheFloor: "bad" }).agentCacheFloor, undefined);
+});
