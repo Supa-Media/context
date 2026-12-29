@@ -211,3 +211,23 @@ test("an admin assistant may test and switch the person's other bots, never itse
   w.state.bots = ["pip"];
   assert.equal(await assistantMaySwitch({ op: "test", bot: "workhorse", harness: "claude-code", model: "x" }, w.store, session, card), false);
 });
+
+test("wake alone starts another owned bot without conferring admin and can be revoked", async () => {
+  const w = world();
+  const chart = { ...base, links: [link("aide", "chief", ["wake"])] };
+  assert.equal((await w.run(publish(chart, 0))).version, 1);
+  w.state.bots = ["pip"];
+  const permits = (op, bot = "workhorse", mine = true) => assistantMaySwitch({ op, bot }, w.store, session, { mine });
+  assert.equal(await permits("wake"), true);
+  assert.equal(await permits("wake", "pip"), false);
+  assert.equal(await permits("wake", "other", false), false);
+  assert.equal(await adminAssistantOf(w.store, session), null);
+  assert.equal(ACTING_POWERS.includes("wake"), false);
+  for (const op of ["restart", "stop", "urgent", "switch", "test", "logins-approve", "raise"]) {
+    assert.equal(await permits(op), false);
+  }
+  w.state.bots = [];
+  assert.equal((await w.run(publish({ ...base, links: [] }, 1))).version, 2);
+  w.state.bots = ["pip"];
+  assert.equal(await permits("wake"), false);
+});

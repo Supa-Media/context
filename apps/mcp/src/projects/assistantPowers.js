@@ -7,6 +7,7 @@
  * - `obligations`: answer and close asks and review requests owed by the person;
  * - `routine`: one eligible vote on routine decisions under the policy file;
  * - `personal`: settle the person's personal approvals as their own ruling (opt-in).
+ * - `wake`: wake another bot owned by the person over MCP. No restart, sign-in or other owner actions.
  * - `admin`: take the person's owner steps over MCP for them (Dev2, 2026-12-16: "anything should be able to be done
  *   through the MCP"): publish the org chart's changes to the person's own assistant links, and test and switch how
  *   the person's other bots run. Never for its own position or its own bot (`assistantAdmin.js`). Opt-in, never
@@ -23,7 +24,7 @@
  * assistants holding it is refused. `routine` is a vote and `admin` a set of owner steps, so several assistants may hold either.
  * Reserved calls never reach an assistant; that stays in the policy file.
  */
-export const POWERS = Object.freeze(["mail", "obligations", "routine", "personal", "admin"]);
+export const POWERS = Object.freeze(["mail", "obligations", "routine", "personal", "admin", "wake"]);
 /** The powers that act in the person's position (its mail, asks, votes, approvals and memory); `admin` is not one. */
 export const ACTING_POWERS = Object.freeze(["mail", "obligations", "routine", "personal"]);
 const ONE_HOME = new Set(["mail", "obligations", "personal"]);

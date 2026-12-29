@@ -42,14 +42,18 @@ export function linkKey(link) {
  * The assistant position this connection acts through for `userId` under `admin`: `{ assistant, person, link }`, or
  * null. `bots` are the mail names the connection is bound as; `links` are the org chart's.
  */
-export function adminAssistantFor({ positions, links, userId, bots, now }) {
+export function adminAssistantFor(input) {
+  return assistantForPower(input, "admin");
+}
+
+function assistantForPower({ positions, links, userId, bots, now }, power) {
   if (!named(userId) || !Array.isArray(bots) || !bots.length || !Array.isArray(positions) || !Array.isArray(links)) return null;
   const persons = positions.filter((p) => p.kind === "human" && p.actor === userId);
   for (const person of persons) {
-    const assistant = assistantsWithPower(positions, links, person.id, "admin", now).find((a) => bots.includes(a.actor));
+    const assistant = assistantsWithPower(positions, links, person.id, power, now).find((a) => bots.includes(a.actor));
     if (!assistant) continue;
     const link = links.find(
-      (l) => l.from === assistant.id && Array.isArray(l.powers) && l.powers.includes("admin") && persons.some((p) => p.id === l.to),
+      (l) => l.from === assistant.id && Array.isArray(l.powers) && l.powers.includes(power) && persons.some((p) => p.id === l.to),
     );
     if (link) return { assistant, person, link };
   }
@@ -98,6 +102,15 @@ export function assistantChartProblems({ previous, next, positions, acting, user
  * read fresh: `{ assistant, person, link, bots }`, or null. Used by steps outside the chart (a bot's harness switch).
  */
 export async function adminAssistantOf(store, session, { now = Date.now() } = {}) {
+  return delegatedAssistant(store, session, now, ["admin"]);
+}
+
+/** Only for a plain wake. Never use this result to authorize admin actions. */
+export async function wakeAssistantOf(store, session) {
+  return delegatedAssistant(store, session, Date.now(), ["admin", "wake"]);
+}
+
+async function delegatedAssistant(store, session, now, powers) {
   try {
     if (!session || session.role !== "owner" || session.helper || session.texChatId || session.labSandbox) return null;
     if (!hasScope(session, SCOPE_READ) || !hasScope(session, SCOPE_WRITE)) return null;
@@ -118,8 +131,11 @@ export async function adminAssistantOf(store, session, { now = Date.now() } = {}
     const files = await organizationFiles({ store, session });
     const { chart, authorityStale } = await grantsForFiles(stored, files);
     if (authorityStale) return null;
-    const found = adminAssistantFor({ positions: chart.record.positions, links: chart.record.links, userId: actorUserId, bots, now });
-    return found ? { ...found, bots } : null;
+    for (const power of powers) {
+      const found = assistantForPower({ positions: chart.record.positions, links: chart.record.links, userId: actorUserId, bots, now }, power);
+      if (found) return { ...found, bots, power };
+    }
+    return null;
   } catch {
     return null;
   }

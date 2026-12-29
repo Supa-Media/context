@@ -49,7 +49,7 @@ import { createGoogleBot } from "./antigravity.js";
 import { isSwitchAsk, validSwitchAsk, switchAct } from "./switch.js";
 import { environmentSignInAct, isEnvironmentSignInAsk, validEnvironmentSignInAsk } from "./environmentSignInAct.js";
 import { isGoogle as isGoogleAsk } from "./antigravity.js";
-import { adminAssistantOf } from "../projects/assistantAdmin.js";
+import { adminAssistantOf, wakeAssistantOf } from "../projects/assistantAdmin.js";
 import { helperCounts } from "../../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { json } from "../http/responses.js";
@@ -281,10 +281,20 @@ async function ownerConnection(store, session, card) {
 /** The switch ops an Executive assistant holding `admin` takes for its person: test a model, then switch to it. */
 const ASSISTANT_SWITCH_OPS = new Set(["models", "test", "switch", "status", "live", "wake", "restart", "logins-status", "logins-approve", "logins-withdraw"]);
 
-/** MCP only. An explicit admin delegation covers other bots, never the caller itself. */
+function manualAllowed(op, who) {
+  return who === "owner" || who === "admin" || (op === "wake" && who === "wake");
+}
+
+function botRefusal(op) {
+  return op === "wake"
+    ? "This connection is signed in as a bot. Waking another bot requires wake or admin permission on an Acts-for link."
+    : "This connection is signed in as a bot. This action requires the owner or an authorized administrator.";
+}
+
+/** MCP only. An explicit wake or admin delegation covers other bots, never the caller itself. */
 async function operator(ask, store, session, card) {
   const who = await ownerConnection(store, session, card);
-  if (who === "bot" && await assistantMaySwitch(ask, store, session, card)) return "admin";
+  if (who === "bot" && await assistantMaySwitch(ask, store, session, card)) return ask.op === "wake" ? "wake" : "admin";
   return who;
 }
 
@@ -305,10 +315,10 @@ export function isSignInAsk(ask) {
 
 export async function assistantMaySwitch(ask, store, session, card) {
   if (card?.mine !== true || isGoogleAsk(ask) || !ASSISTANT_SWITCH_OPS.has(ask.op) || (ask.op === "status" && ask.loginId !== undefined)) return false;
-  const acting = await adminAssistantOf(store, session);
+  const acting = ask.op === "wake" ? await wakeAssistantOf(store, session) : await adminAssistantOf(store, session);
   if (acting === null || acting.bots.includes(ask.bot)) return false;
   try {
-    console.log(JSON.stringify({ event: "bot_run_assistant", op: ask.op, bot: ask.bot, workspaceId: session.workspaceId, grantId: session.grantId, account: session.actorUserId, assistant: acting.assistant.actor, position: acting.assistant.id, for: acting.person.id, power: "admin" }));
+    console.log(JSON.stringify({ event: "bot_run_assistant", op: ask.op, bot: ask.bot, workspaceId: session.workspaceId, grantId: session.grantId, account: session.actorUserId, assistant: acting.assistant.actor, position: acting.assistant.id, for: acting.person.id, power: acting.power }));
   } catch {
     // Logging never breaks the answer.
   }
@@ -388,13 +398,13 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   const managed = boxed || (card !== null && cardOnTex(card));
   const asker = !managed || !(MANUAL_OPS.has(ask.op) || ask.op === "status") || !hasScope(session, SCOPE_WRITE) ? "other"
     : person ? "owner" : consoleDoor ? "other" : await operator(ask, store, session, card);
-  const manual = asker === "owner" || asker === "admin";
+  const manual = manualAllowed(ask.op, asker);
   if (MANUAL_OPS.has(ask.op)) {
     if (card === null) return refused("Add the bot first.");
     if (!managed) return refused("Wake is only for a bot Context runs, and this one runs elsewhere.");
     if (!manual) log({ op: ask.op, workspaceId, bot: ask.bot, refused: asker });
     if (asker === "unread") return refused(BUSY);
-    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner or their delegated admin can wake one.");
+    if (asker === "bot") return refused(botRefusal(ask.op));
     if (!manual) return refused("Only the owner's own connection can wake a bot.");
     if (ask.op === "restart") {
       const stop = await callRunner(env, "/stop", where);
@@ -527,8 +537,8 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
   if (ask.op === "wake" || ask.op === "restart") {
     const asker = person ? "owner" : consoleDoor ? "other" : await operator(ask, store, session, card);
     if (asker === "unread") return refused(BUSY);
-    if (asker === "bot") return refused("This connection is signed in as a bot, and only the owner or their delegated admin can wake one.");
-    if (asker !== "owner" && asker !== "admin") return refused("Only the owner's own connection can wake a bot.");
+    if (asker === "bot") return refused(botRefusal(ask.op));
+    if (!manualAllowed(ask.op, asker)) return refused("Only the owner's own connection can wake a bot.");
     if (ask.op === "restart" && (await computers({ action: "stop", ...where }))?.ok !== true) return refused("Could not stop the computer run. No wake sent.");
     const answer = await computers({ action: "wake", ...where });
     if (ask.op === "restart" && answer?.ok !== true) return refused("Stop succeeded but wake failed. Try wake again.");

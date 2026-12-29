@@ -19,7 +19,7 @@
  */
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import { boundBotsOf } from "../mail/boundBot.js";
-import { ACTING_POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
+import { POWERS, assistantsWithPower } from "../projects/assistantPowers.js";
 import { folderOfSeat, POSITIONS_ROOT } from "../projects/positionPaths.js";
 import { POLICIES_ROOT, preferNewPolicies } from "../projects/policyPaths.js";
 import { readPublishedChart } from "../projects/publishedChart.js";
@@ -54,6 +54,7 @@ export const POWER_MEANINGS = Object.freeze({
   obligations: "answer and close the asks and review requests they owe",
   routine: "cast one vote for them on routine decisions their policy allows",
   personal: "settle their personal approvals as their own ruling",
+  wake: "wake their other bots over MCP",
   admin: "take their owner steps over MCP: their own assistant links in the chart, and how their other bots run",
 });
 
@@ -102,7 +103,7 @@ export function powersHeld(seats, links, mine, now) {
   const people = seats.filter((seat) => seat.kind === "human");
   const held = [];
   for (const person of people) {
-    const powers = [...ACTING_POWERS, "admin"].filter((power) =>
+    const powers = POWERS.filter((power) =>
       assistantsWithPower(seats, links, person.id, power, now).some((assistant) => mineIds.has(assistant.id)),
     );
     if (powers.length) held.push({ person, powers });
