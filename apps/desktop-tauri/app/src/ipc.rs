@@ -49,6 +49,10 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
         return Err(REFUSED);
     }
     let generation = shell.page.generation();
+    #[cfg(target_os = "macos")]
+    if channel == "context:meeting-panel" {
+        return crate::meeting_panel::update(&shell, payload).ok_or(REFUSED);
+    }
     // A cloud transcription opt-in is not consent to a local microphone.
     // Require a native decision for each new capture, even with OS permission.
     let dictation = (channel == context_desktop_bridge::channels::DICTATE)

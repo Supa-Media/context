@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<style>
+@font-face{font-family:Instrument;src:url(data:font/woff2;base64,SANS_FONT);font-weight:400 700}
+@font-face{font-family:Libron;src:url(data:font/woff2;base64,SERIF_FONT)}
+*{box-sizing:border-box}
+body{margin:0;font:13px Instrument,sans-serif;overflow:hidden}
+section{--paper:#fffdf9;--ink:#1a1714;--secondary:#4a443c;--mute:#635c52;--edge:rgba(26,23,20,.09);--hover:rgba(26,23,20,.05);--primary:#2a45cf;--on:white;--accent:#2a45cf;--sheet:#fbf8f1;--shadow:0 6px 20px -6px rgba(16,16,28,.18),0 1px 3px rgba(16,16,28,.10);background:#f0ece3;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px;gap:32px}
+.dark{--paper:#201e1b;--ink:#ede8e0;--secondary:#c3bcb2;--mute:#a79f95;--edge:rgba(237,232,224,.1);--hover:rgba(237,232,224,.05);--primary:#ede8e0;--on:#191715;--accent:#8a9bf2;--sheet:#1c1a17;--shadow:0 6px 20px -6px rgba(0,0,0,.85),0 1px 3px rgba(0,0,0,.5);background:#100f0e}
+button,.rail,.tray,figure,.wave{display:flex;align-items:center;justify-content:center}
+button{font:600 13px Instrument;background:none;border:0;color:inherit;padding:0;width:36px;height:36px;border-radius:10px;cursor:pointer}
+button:hover{background:var(--hover)}
+.rail,.tray{background:var(--paper);box-shadow:var(--shadow),inset 0 0 0 1px var(--edge);border-radius:14px;padding:4px}
+.rail{flex-direction:column;width:44px;height:80px}
+svg{stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px}
+img{width:22px;filter:url(#ink)}.dark img{filter:url(#cream)}
+.wave{height:22px;gap:2px}
+i{width:2.5px;background:currentColor;border-radius:2px}
+@media(prefers-reduced-motion:reduce){i{animation:none!important}}
+nav,footer,.line,.demo{display:flex;align-items:center}
+small,time{font:500 13px Instrument;color:var(--mute)}
+.tray{display:block;flex:1;padding:6px 8px}
+.line{padding-left:8px;gap:10px}
+.line button{margin-left:auto}
+p{font:16px/22px Libron;margin:4px 8px 12px;min-height:66px}
+span{color:var(--mute)}
+footer{border-top:1px solid var(--edge);padding-top:4px}
+footer button{width:auto;padding:0 9px;gap:6px}
+footer button:last-child{margin-left:auto}
+@media(max-width:760px){main{display:block}section>*{max-width:360px}}
+@media(prefers-reduced-motion:no-preference){i{animation:beat .72s infinite alternate ease-in-out}}
+@keyframes beat{to{transform:scaleY(.35)}}
+p{min-height:44px;margin-bottom:10px}
+form{margin:0 8px 10px}
+input{width:100%;height:36px;padding:0 11px;border:1px solid var(--edge);border-radius:10px;background:var(--sheet);color:var(--ink);font:14px Instrument}
+input::placeholder{color:var(--mute)}
+input:focus{outline:1.5px solid var(--accent)}
+output:not(:empty){display:block;font:13px/18px Instrument;margin:0 2px 8px;overflow-wrap:anywhere}
+section,section.dark{display:flex;flex-direction:row;align-items:flex-start;justify-content:flex-end;background:transparent;width:100%;gap:8px;padding:0}
+.tray{flex:none;width:308px}
+.rail{flex:none}
+[hidden]{display:none!important}
+p,output{overflow-y:auto;overflow-wrap:anywhere;max-height:110px}
+output{white-space:pre-wrap}
+</style>
+<svg style="position:absolute;width:0;height:0"><defs>
+<filter id="ink" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .165 0 0 0 0 .27 0 0 0 0 .81 -1.3 0 0 1.18 0"/></filter>
+<filter id="cream" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .54 0 0 0 0 .61 0 0 0 0 .95 -1.3 0 0 1.18 0"/></filter>
+</defs></svg>
+<section>
+<div class="tray" hidden>
+<div class="line"><strong>Live transcript</strong><time></time><button title="Close" aria-label="Close"></button></div>
+<p><bdi></bdi> <span></span></p>
+<form><output aria-live="polite"></output>
+<input aria-label="Ask Tex" maxlength="4000" placeholder="Ask Tex…" autocomplete="off" title="Enter sends your question and live transcript to your personal Tex chat">
+</form>
+<footer><button></button><button>Stop</button></footer>
+</div>
+<div class="rail">
+<button id="mark"><img alt="Context" src="data:image/png;base64,CONTEXT_MARK"></button>
+<button id="action"></button>
+</div>
+</section>
+<script>
+// Stroke paths from the Context icon set. Only static icon markup uses innerHTML.
+const icons={"mic":"<path d=\"M33.5 31.9 C35.1 29.2 40.4 19.3 43.0 15.7 C45.7 12.1 46.3 10.2 49.3 10.3 C52.2 10.3 57.9 12.7 60.6 15.8 C63.3 19.0 65.3 24.2 65.3 29.3 C65.2 34.4 62.7 42.0 60.3 46.3 C57.9 50.5 54.8 54.6 50.8 54.7 C46.8 54.8 38.9 51.7 36.4 47.0 C33.9 42.3 35.9 29.8 35.8 26.3\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M17.0 41.9 C17.6 43.8 22.8 64.9 25.2 67.3 C27.6 69.8 47.4 76.3 50.6 76.3 C53.9 76.3 68.7 70.2 70.8 67.8 C72.9 65.3 79.5 44.3 80.2 42.5\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M51.4 76.4 C51.1 77.7 47.5 93.9 47.2 95.2\" stroke-width=\"10.5\" fill=\"none\"/>","pause":"<path d=\"M31.6 13.6 C31.6 18.7 31.8 80.0 31.8 85.1\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M64.2 13.9 C64.2 18.9 64.0 78.4 64.0 83.4\" stroke-width=\"10.5\" fill=\"none\"/>","play":"<path d=\"M23.7 17.2 C27.9 19.5 82.2 45.1 82.5 49.8 C82.8 54.4 31.7 85.1 27.8 82.6 C23.9 80.0 27.7 18.9 27.7 14.0\" stroke-width=\"10.5\" fill=\"none\"/>","stop":"<path d=\"M23.4 27.2 C27.0 27.4 70.5 26.3 73.8 29.6 C77.1 32.9 73.1 70.9 69.9 73.7 C66.6 76.6 31.5 73.0 28.4 69.6 C25.2 66.2 26.2 29.0 26.0 25.9\" stroke-width=\"10.5\" fill=\"currentColor\"/>","close":"<path d=\"M21.1 22.6 C24.9 26.6 71.3 73.7 75.2 77.6\" stroke-width=\"10.5\" fill=\"none\"/><path d=\"M75.6 25.7 C71.7 29.3 25.3 73.2 21.4 76.9\" stroke-width=\"10.5\" fill=\"none\"/>"}
+const icon=n=>'<svg viewBox="0 0 100 100">'+icons[n]+'</svg>'
+const wave='<div class=wave>'+[7,14,20,11,6].map((h,i)=>'<i style="height:'+h+'px;animation-delay:-'+i*.31+'s"></i>').join('')+'</div>'
+const el = sel => document.querySelector(sel)
+const tray = el('.tray'), input = el('input'), action = el('#action'), mark = el('#mark')
+let current, expanded = false, sent = false
+function post(detail) {
+  if (current) window.webkit.messageHandlers.panel.postMessage({key:current.key,id:current.id,...detail})
+}
+function resize() {
+  post({height:expanded ? Math.ceil(tray.getBoundingClientRect().height) : 80})
+}
+function toggle() {
+  expanded = !expanded
+  tray.hidden = !expanded
+  if (!expanded) input.blur()
+  resize()
+}
+function clearPanel() {
+  current = null
+  expanded = sent = false
+  tray.hidden = true
+  input.value = el('output').textContent = el('bdi').textContent = el('span').textContent = ''
+}
+function render(state) {
+  if (current?.key !== state.key) clearPanel()
+  const changed = current?.paused !== state.paused || !current
+  current = state
+  el('section').classList.toggle('dark',state.dark)
+  if (changed) {
+    const control = state.paused ? icon('play') : icon('pause')
+    const label = state.paused ? 'Resume' : 'Pause'
+    mark.title = state.id ? 'Toggle live transcript' : 'Dismiss'
+    action.title = state.id ? label : 'Record and take notes'
+    for (const button of [mark,action]) button.setAttribute('aria-label',button.title)
+    action.innerHTML = !state.id ? icon('mic') : state.paused ? control : wave
+    el('footer button').innerHTML = control + label
+    el('strong').textContent = state.paused ? 'Paused' : 'Live transcript'
+  }
+  if (!state.id) return
+  el('time').textContent = state.time
+  el('bdi').textContent = state.words || (state.interim ? '' : 'Waiting for speech…')
+  el('span').textContent = state.interim
+  el('p').scrollTop = el('p').scrollHeight
+  if (sent && state.busy) { input.value = ''; sent = false }
+  if (!state.busy && state.answer) sent = false
+  el('output').textContent = state.answer
+  if (expanded) resize()
+}
+el('.line button').innerHTML = icon('close')
+el('footer button:last-child').innerHTML = icon('stop')+'Stop'
+el('.line button').onclick = toggle
+mark.onclick = () => current.id ? toggle() : post({action:'dismiss'})
+action.onclick = el('footer button').onclick = () => post({action:!current.id?'start':current.paused?'resume':'pause'})
+el('footer button:last-child').onclick = () => post({action:'stop'})
+el('form').onsubmit = event => {
+  event.preventDefault()
+  if (!input.value.trim() || sent || current.busy) return
+  sent = true
+  post({action:'ask',text:input.value.trim()})
+}
+document.onkeydown = e => {
+  if (e.key === 'Escape') {
+    if (expanded) toggle()
+    else if (!current.id) post({action:'dismiss'})
+  }
+}
+new ResizeObserver(resize).observe(tray)
+</script>
+</html>

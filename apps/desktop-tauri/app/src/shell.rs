@@ -170,7 +170,7 @@ impl Shell {
         self.services().machine.resume().await;
     }
 
-    async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
+    pub(crate) async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
         let (done, finished) = tokio::sync::oneshot::channel();
         let shell = self.clone();
         let asked = self.app.run_on_main_thread(move || {

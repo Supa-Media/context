@@ -117,6 +117,7 @@ function install(): void {
           ...(value as object),
           spelling: Object.freeze({ check }),
           ...(shell.platform === "macos" ? {
+            meetingPanel: (state: object) => ask("context:meeting-panel", state),
             dictate: async (id: string, action: string) => {
               const reply = await ask(SHELL_CHANNELS.dictate, { id, action }) as { ok: boolean; value?: string };
               if (!reply.ok || !reply.value) throw Error("Dictation unavailable");
