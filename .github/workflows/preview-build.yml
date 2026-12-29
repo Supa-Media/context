@@ -63,7 +63,6 @@ jobs:
             echo "has_pr=false" >> "$GITHUB_OUTPUT"
           else
             echo "has_pr=true" >> "$GITHUB_OUTPUT"
-            echo "pr=$pr" >> "$GITHUB_OUTPUT"
             # Clean URLs (SUPA-233) are off by default everywhere. The label
             # `preview: clean-urls` turns them on for this pull request's
             # preview only, so a reviewer can see the flags-on states.
@@ -75,12 +74,6 @@ jobs:
             # The app code split (SUPA-224) is off by default everywhere. The label
             # `preview: code-split` exports this preview with it on, for its ux and QA reviews.
             gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq ".labels[].name" | grep -qxF "preview: code-split" && echo "code_split=1" >> "$GITHUB_OUTPUT" || echo "code_split=0" >> "$GITHUB_OUTPUT"
-            # SUPA-432 route 2: build the preview runner bundle only for a `preview-runner` pull request.
-            if gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.labels[].name' | grep -qxF 'preview-runner'; then
-              echo "runner=yes" >> "$GITHUB_OUTPUT"
-            else
-              echo "runner=no" >> "$GITHUB_OUTPUT"
-            fi
           fi
 
       - uses: actions/checkout@v5
@@ -132,19 +125,6 @@ jobs:
           pnpm --dir apps/mcp exec wrangler deploy ../../packages/sandbox/src/pool/index.js --dry-run --outdir "$OUT/mcp" --config wrangler.preview.toml --env preview --name context-mcp-pr1 --define '__CONTEXT_EMULATORS__:"https://ctxph-emulators.invalid"'
           pnpm --dir packages/emulators exec wrangler deploy ../sandbox/src/pool/worker.mjs --config wrangler.jsonc --dry-run --outdir "$OUT/emulators" --env preview --name context-emulators-pr1
           pnpm --dir infra/router exec wrangler deploy --dry-run --outdir "$OUT/router" --config wrangler.preview.jsonc --env preview --name context-router-pr1
-
-      # SUPA-432 route 2: the preview runner bundle, keyless, only for a pull request carrying `preview-runner`.
-      # The deploy job validates these bytes against main's allowlist; the branch's runner config is never
-      # read by the privileged deploy job.
-      - name: Bundle the preview runner
-        if: ${{ steps.pr.outputs.has_pr == 'true' && steps.pr.outputs.runner == 'yes' }}
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/preview-build"
-          node infra/bot-runner/preview-config.mjs render-runner --pr 1 --labelled yes --template infra/bot-runner/wrangler.jsonc --out "$RUNNER_TEMP/runner-build.wrangler.json"
-          pnpm --dir apps/mcp exec wrangler deploy --dry-run --outdir "$OUT/runner" --config "$RUNNER_TEMP/runner-build.wrangler.json" --name context-bot-runner-pr1
-          node -e 'const fs=require("node:fs"),crypto=require("node:crypto");const worker=process.argv[1],manifest=process.argv[2];const bytes=fs.readFileSync(worker);fs.writeFileSync(manifest,JSON.stringify({bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")}));' "$OUT/runner/worker.js" "$OUT/runner/manifest.json"
-          node infra/bot-runner/preview-config.mjs verify-artifact --dir "$OUT/runner"
 
       - name: Export the web app with placeholder hosts
         env:
