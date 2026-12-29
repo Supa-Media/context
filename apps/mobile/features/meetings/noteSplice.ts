@@ -79,14 +79,15 @@ export function createNoteSplicer(options: {
     continues: MeetingContinuation,
     session: MeetingSession,
   ): Promise<string | null> {
-    const part = {
-      session,
-      offsetMs: continues.offsetMs,
-      previousEndedAt: continues.previousEndedAt,
-    };
-    return spliceInto(workspaceId, continues.path, (text) =>
-      meetingNoteFacts(text)?.meetingId === continues.meetingId ? part : null,
-    );
+    return spliceInto(workspaceId, continues.path, (text) => {
+      const facts = meetingNoteFacts(text);
+      if (facts?.meetingId !== continues.meetingId) return null;
+      return {
+        session,
+        offsetMs: Math.max(continues.offsetMs, facts.recordedMs),
+        previousEndedAt: facts.endedAt ?? continues.previousEndedAt,
+      };
+    });
   }
 
   /**

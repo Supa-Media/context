@@ -126,3 +126,17 @@ describe("a finalize that meets its own shorter note", () => {
     expect(store.notes.get(path)!.text).toBe(stranger);
   });
 });
+
+test("a stale Resume uses the clock in the latest version of the note", async () => {
+  const { gateway, store } = writer();
+  const first = { ...whole(), transcript: whole().transcript.slice(0, 1), recordedMs: 111_000 };
+  const path = (await gateway.finalize(null, first)).notePath!;
+  const later = { ...whole(), startedAt: "2026-12-01T02:00:00.000Z", endedAt: "2026-12-01T02:00:10.000Z",
+    recordedMs: 10_000, transcript: [segment("later", 0, "latest")] };
+  const previous = { path, meetingId: ID, offsetMs: 61_000, previousEndedAt: null, part: 3 };
+  await gateway.finalize(null, later, previous);
+  await gateway.finalize(null, later, previous);
+  const result = parseMeetingNote(store.notes.get(path)!.text);
+  expect(result.frontmatter["duration-ms"]).toEqual("121000");
+  expect(result.transcript?.match(/latest/g)).toHaveLength(1);
+});
