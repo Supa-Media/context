@@ -170,7 +170,7 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
       seat: { owner: seatOwner, since, asks },
     });
-    return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
+    return json(seated === null || !("mailboxId" in seated) || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }
   const accessToken = stringField(body, "accessToken");
   const mailboxId = stringField(body, "mailboxId");
