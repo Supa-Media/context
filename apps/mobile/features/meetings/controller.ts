@@ -1,3 +1,4 @@
+import type { MeetingsControllerShape } from "./controller/shape";
 import type { MeetingProjection } from "./session";
 import { elapsedMs } from "./session";
 import type { MeetingActivityController } from "./activityCore";
@@ -114,6 +115,10 @@ export class MeetingsController {
   held = 0;
   /** A context switch asked for while a meeting records; applied once it ends. */
   deferredConfigure: ConfigureInput | null = null;
+  stoppingDiscard: Promise<void> | null = null;
+  discards = new Set<string>();
+  removalIds = new Map<string, { workspace: string; account?: string | null }>();
+  pendingRemoval: MeetingsControllerShape["pendingRemoval"] = new Map();
   journalStores = new Map<string, ConfigureInput["store"]>();
   persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
   syncTimer: ReturnType<typeof setTimeout> | null = null;

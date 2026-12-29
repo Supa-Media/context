@@ -126,7 +126,7 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     session: MeetingSession,
-    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint },
+    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
     assertOwnTranscript(session);
@@ -232,6 +232,7 @@ export function createNoteSplicer(options: {
       session.id,
       how.next ? async input => {
         try {
+          if (how.current?.() === false) throw Error("Meeting closed");
           return await saveCheckpoint(input, how.next!);
         } catch (error) {
           if (prior && !refused(error)) confirmed.delete(prior);
@@ -254,6 +255,7 @@ export function createNoteSplicer(options: {
     to: MeetingAddress,
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
+    current?: () => boolean,
   ): Promise<MeetingCheckpoint | null> {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
     const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
@@ -283,6 +285,7 @@ export function createNoteSplicer(options: {
       }
     }
     if (create) {
+      if (current?.() === false) return null;
       try {
         await saveCheckpoint({ workspaceId, path, text: liveReceipt(renderMeetingNote(live, { now: now() }), session) }, next);
         confirmed.add(segmentIds);
@@ -291,7 +294,7 @@ export function createNoteSplicer(options: {
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next });
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current });
     if (landed === null) return null;
     confirmed.add(segmentIds);
     return { ...next, path: landed };

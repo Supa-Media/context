@@ -58,6 +58,8 @@ describe("what is folded", () => {
   });
 
   test("a phone's editor is told the length its text does not carry, and is not folded until it is", () => {
+    expect(lengthInFrontMatter(FRONT.replace("32m", '45s\nduration-ms: "10000"'))).toBe("1 min");
+    expect(lengthInFrontMatter(FRONT.replace("32m", '18m\nduration-ms: "1114000"'))).toBe("19 min");
     const told = lengthInFrontMatter(FRONT);
     expect(told).toBe("32 min");
     expect(lengthInFrontMatter("---\nstatus: to do\n---\n")).toBeNull();

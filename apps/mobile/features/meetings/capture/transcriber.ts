@@ -1,3 +1,10 @@
+import { localFirst } from "@context/recordings";
+import { recognizeBrowserChunk } from "./audioWeb/browserSpeech";
+import { captureOffline } from "./connectivity";
+import { currentTypingEpoch } from "../../offline/epoch";
+import { currentAccount } from "../../offline/account";
+import { speechHost } from "./appleSpeech";
+import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { TRANSCRIPT_CHANNELS } from "../protocol";
@@ -8,12 +15,8 @@ import type { TranscribesAt } from "./index";
  * The other half of cloud capture: audio in, `TranscriptSegment`s out.
  *
  * `audio.ts` and `audio.web.ts` know how to get a complete, self-contained
- * audio file out of a platform. Neither knows what a transcript is, and neither
- * may: the product's two tiers are two very different data paths — cloud on the
- * paid tier, on-device on the free one — and a recorder that reached for one of
- * them directly would be the free tier arriving as a degraded special case of
- * the paid one. So the recorders take *this*, and there is exactly one place
- * per tier that knows where the audio goes.
+ * audio file out of a platform. Each engine owns its own data path.
+ * Device-only retries must never become cloud requests after a restart.
  *
  * ## Nothing here hands audio back
  *
@@ -144,7 +147,16 @@ export function cloudTranscriber(client: ActionRunner): ChunkTranscriber {
         it. The control plane refuses it too; this keeps it on the device.
       */
       if (!cloudTranscriptionAllowed()) throw new TranscriptionConsentMissing();
-      const answer = await client.action(TRANSCRIBE_CHUNK, input);
+      // The action can wait forever on a broken socket. Let the spool
+      // retry under the original id and ignore a late response.
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      const answer = await Promise.race([
+        client.action(TRANSCRIBE_CHUNK, input),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("Transcription timed out")), 45_000);
+        }),
+      ]).finally(() => clearTimeout(timeout));
+      if (!Array.isArray(answer?.segments)) throw new Error("Missing transcription response");
       return {
         segments: (answer?.segments ?? []).map(intoSegment),
         refusedSegments: readRefused(answer?.refusedSegments),
@@ -232,15 +244,6 @@ export function fakeTranscriber(
 
 /* ---------------------------- the module seam ---------------------------- */
 
-/*
-  `createRecorder(platform)` takes one argument and will keep taking one: it is
-  "one function so there is one answer", and threading a transcriber through it
-  would make every caller above `capture/` know that cloud transcription exists.
-  So the recorders resolve their transcriber from here, and a test substitutes
-  it here too — which is what keeps the whole suite off the network without a
-  single `jest.mock` of `convex/react`.
-*/
-
 let installedClient: ActionRunner | null = null;
 let installedTranscriber: ChunkTranscriber | null = null;
 
@@ -278,7 +281,10 @@ export class TranscriptionConsentMissing extends Error {
  * Record what the account said, or `null` for no. Only the version this build
  * shows counts: a yes to another version is treated as no.
  */
-export function setTranscriptionConsent(version: number | null): void {
+let definiteWithdrawal = false;
+export function consentWithdrawn(): boolean { return definiteWithdrawal; }
+export function setTranscriptionConsent(version: number | null, withdrawn = false): void {
+  definiteWithdrawal = withdrawn || withdrawnHere;
   // Turned off here and not yet confirmed by the account: an account answer
   // that still says yes (a failed or pending withdrawal, a reconnect) is not
   // allowed to switch this device back on.
@@ -316,7 +322,7 @@ export function cloudTranscriptionAllowed(): boolean {
  * so a declined dialog never opens the microphone at all.
  */
 export function blockedByConsent(): boolean {
-  if (cloudTranscriptionAllowed()) return false;
+  if (speechHost() || cloudTranscriptionAllowed()) return false;
   const transcriber =
     installedTranscriber ?? (installedClient !== null ? cloudTranscriber(installedClient) : null);
   return transcriber !== null && transcriber.transcribesAt === "cloud";
@@ -361,7 +367,14 @@ export function setTranscriber(transcriber: ChunkTranscriber | null): void {
  * the recorder is built in the same effect that installs the client and a
  * recorder that had cached `null` would stay deaf for the life of the session.
  */
-export function resolveTranscriber(): ChunkTranscriber | null {
+export function resolveTranscriber(localOnly = false): ChunkTranscriber | null {
+  const host = speechHost();
+  if (host) return deviceSpeech(host);
+  if (localOnly) return null;
+  return resolveCloudTranscriber();
+}
+
+export function resolveCloudTranscriber(): ChunkTranscriber | null {
   const transcriber =
     installedTranscriber ?? (installedClient !== null ? cloudTranscriber(installedClient) : null);
   if (transcriber === null) return null;
@@ -390,5 +403,45 @@ function intoSegment(segment: TranscriptSegment): TranscriptSegment {
     speaker: null,
     channel,
     confidence: typeof segment.confidence === "number" ? segment.confidence : null,
+  };
+}
+
+// Pin the choice at Record. Recovery must never turn a local-only recording
+// into an upload, even if another session enabled cloud transcription later.
+export function browserTranscriber(localOnly: boolean, markCloud?: () => Promise<void>): ChunkTranscriber {
+  return withRecoveryFallback(recognizeBrowserChunk, localOnly, markCloud);
+}
+
+export function recoveryTranscriber(mimeType: string, localOnly: boolean, markCloud?: () => Promise<void>) {
+  const host = speechHost();
+  if (!host) return resolveCloudTranscriber();
+  if (!/^audio\/(?:x-)?wav(?:;|$)/i.test(mimeType)) return localOnly ? null : resolveCloudTranscriber();
+  return withRecoveryFallback(deviceSpeech(host).transcribe, localOnly, markCloud);
+}
+
+function withRecoveryFallback(
+  local: ChunkTranscriber["transcribe"], localOnly: boolean, markCloud?: () => Promise<void>,
+): ChunkTranscriber {
+  return {
+    transcribesAt: "device",
+    async transcribe(input) {
+      const account = currentAccount();
+      const epoch = currentTypingEpoch();
+      return localFirst({
+        local: () => local(input),
+        allowed: () => !localOnly && !!markCloud && !captureOffline() &&
+          (typeof navigator === "undefined" || navigator.onLine !== false) &&
+          cloudTranscriptionAllowed() && epoch === currentTypingEpoch() && currentAccount() === account &&
+          resolveCloudTranscriber()?.transcribesAt === "cloud",
+        beforeUpload: markCloud,
+        async cloud() {
+          const cloud = resolveCloudTranscriber();
+          if (cloud?.transcribesAt !== "cloud") throw Error("Cloud transcription unavailable");
+          const result = await cloud.transcribe(input);
+          if (!result.segments.length && !(result.refusedSegments > 0)) throw Error("Incomplete transcript");
+          return result;
+        },
+      });
+    },
   };
 }

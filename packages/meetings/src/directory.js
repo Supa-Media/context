@@ -60,6 +60,7 @@ export function meetingsFromNotes(
       title: (note.heading ?? "").trim() || titleFromName(note.path) || "Untitled meeting",
       when: started || filed,
       duration: text(note.properties.duration) || null,
+      ...(text(note.properties["duration-ms"]) && { durationMs: text(note.properties["duration-ms"]) }),
       folder: folderLabel(note.path),
       people: meetingPeople(note.properties.attendees),
       tasks: note.tasks ?? null,

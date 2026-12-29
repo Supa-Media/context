@@ -272,6 +272,7 @@ export function createExpoSpool({
       if (!isMeetingId(meetingId)) return;
       const directory = meetingDirectory(meetingId);
       if (directory.exists) clear(directory);
+      if (directory.exists) throw Error("Removal pending");
       spoolChanged();
     },
 

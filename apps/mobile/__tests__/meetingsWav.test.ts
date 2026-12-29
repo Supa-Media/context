@@ -4,7 +4,7 @@ import { describe, expect, test } from "@jest/globals";
  * CUTTING PIECES OUT OF A RECORDING THAT IS STILL BEING WRITTEN.
  *
  * The arithmetic underneath the fix for the defect that ended meetings at the
- * lock screen. `capture/wav.ts` carries the argument; the short version is that
+ * lock screen. `@context/recordings/wav` carries the argument; the short version is that
  * iOS refuses to *start* a recording from the background
  * (`AVAudioSessionErrorCodeCannotStartRecording`) while letting one that is
  * already running continue — so the recorder must be started once and never
@@ -20,7 +20,7 @@ import { describe, expect, test } from "@jest/globals";
  */
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const wav = require("../features/meetings/capture/wav") as typeof import("../features/meetings/capture/wav");
+const wav = require("@context/recordings/wav") as typeof import("@context/recordings/wav");
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const {
@@ -34,7 +34,7 @@ const {
   WAV_HEADER_BYTES,
 } = wav;
 
-type PcmFormat = import("../features/meetings/capture/wav").PcmFormat;
+type PcmFormat = import("@context/recordings/wav").PcmFormat;
 
 const MONO_16K: PcmFormat = {
   dataOffset: WAV_HEADER_BYTES,

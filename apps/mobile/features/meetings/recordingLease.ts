@@ -89,9 +89,9 @@ export function releaseRecordingLease(meetingId: string): void {
  * there are no Web Locks, or where the query fails, so recovery behaves as it
  * always did rather than not at all.
  */
-export async function recordingElsewhere(): Promise<ReadonlySet<string>> {
+export async function recordingElsewhere(known: readonly string[] = []): Promise<ReadonlySet<string>> {
   const manager = locks();
-  if (manager === null) return new Set();
+  if (manager === null) return new Set(known);
   try {
     const state = await manager.query();
     const ids = new Set<string>();
@@ -102,6 +102,6 @@ export async function recordingElsewhere(): Promise<ReadonlySet<string>> {
     }
     return ids;
   } catch {
-    return new Set();
+    return new Set(known);
   }
 }

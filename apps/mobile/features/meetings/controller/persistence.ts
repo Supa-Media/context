@@ -15,6 +15,7 @@ import { PERSIST_DEBOUNCE_MS } from "./types";
 export class PersistenceMixin {
 
   put(this: MeetingsControllerShape, record: MeetingRecord, options: { immediate: boolean }): void {
+    if (this.find(record.session.id)?.discarding) return;
     const records = [record, ...this.snapshot.records.filter((r) => r.session.id !== record.session.id)]
       .sort((a, b) => Date.parse(b.session.startedAt) - Date.parse(a.session.startedAt));
     this.set({
@@ -56,11 +57,15 @@ export class PersistenceMixin {
     this.persistTimers.delete(meetingId);
   }
 
-  async persist(this: MeetingsControllerShape, record: MeetingRecord): Promise<void> {
+  async persist(this: MeetingsControllerShape, record: MeetingRecord): Promise<boolean> {
     const config = this.config;
-    if (config === null) return;
-    const outcome = await saveMeeting(this.journalStores.get(record.session.id) ?? config.store, record, this.epoch);
-    if (outcome.persisted) return;
+    if (config === null || (!record.discarding &&
+        (this.discards.has(record.session.id) || this.find(record.session.id)?.discarding))) return false;
+    const store = this.journalStores.get(record.session.id) ?? config.store;
+    const outcome = await saveMeeting(store, record, this.epoch);
+    // Session-only stores still write in memory. They must keep syncing
+    // through the gateway even on devices that disable site storage.
+    if (outcome.persisted || !store.durable) return true;
     /*
       Idempotent on purpose. This runs on every write — which is every keystroke
       — and `set` notifies every subscriber, so a version that reassigned the
@@ -68,7 +73,8 @@ export class PersistenceMixin {
       exactly the devices least able to afford it.
     */
     const reason = outcome.reason ?? this.snapshot.durabilityReason;
-    if (!this.snapshot.durable && this.snapshot.durabilityReason === reason) return;
+    if (!this.snapshot.durable && this.snapshot.durabilityReason === reason) return false;
     this.set({ ...this.snapshot, durable: false, durabilityReason: reason });
+    return false;
   }
 }

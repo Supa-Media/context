@@ -1,5 +1,5 @@
 import { errorWords } from "../../console/files/browser/errorWords";
-import { nextRecorderState } from "@context/meetings/recorder";
+import { nextRecorderState } from "@context/recordings/recorder";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import type { DesktopBridge, DesktopCapabilities } from "@context/desktop-bridge";
 import type { TranscriptSegment } from "../protocol";
@@ -135,13 +135,21 @@ export function desktopRecorder(
    * `stop()` must genuinely detach, or a second meeting is fed by two
    * subscriptions and every segment is emitted twice.
    */
-  function attach(): void {
+  function attach(persist?: () => Promise<void>): void {
     detach?.();
     // Per meeting, not per recorder: the same sentence about a second meeting
     // is a new thing to say.
     shownNotice = null;
     const offs = [
-      bridge.onSegment(emit),
+      bridge.onSegment((segment) => {
+        emit(segment);
+        if (capabilities.localSpeech) {
+          void persist?.().catch(() => report({
+            recoverable: true,
+            message: "Context couldn’t save the latest words on this Mac. Keep the meeting open while it retries.",
+          }));
+        }
+      }),
       bridge.onCaptureState((update) => {
         /*
           The shell is the authority on what the device is doing — it owns the
@@ -191,15 +199,7 @@ export function desktopRecorder(
         `RecorderCapability.systemAudioNeedsPicker`.
       */
       systemAudioNeedsPicker: false,
-      /*
-        The shell transcribes through the gateway with this machine's own
-        grant, which is the cloud tier by the definition this app already uses:
-        `transcribesAt` answers "where are the words produced", and the note
-        that lands in the bucket says so. On-device transcription on the desktop
-        would be a second `ChunkTranscriber` in the *shell*, and this value
-        would come from `capabilities()` on the day it exists.
-      */
-      transcribesAt: audio ? "cloud" : "nowhere",
+      transcribesAt: !audio ? "nowhere" : capabilities.localSpeech ? "device" : "cloud",
       unavailableReason: audio ? null : DESKTOP_MESSAGES.noAudio,
     },
     get state() {
@@ -217,11 +217,11 @@ export function desktopRecorder(
       }
       // The shell sends its chunks to the gateway, which asks the same
       // question; without a yes here the shell is not even started.
-      if (!cloudTranscriptionAllowed()) throw new Error(NO_TRANSCRIPTION_CONSENT);
+      if (!capabilities.localSpeech && !cloudTranscriptionAllowed()) throw new Error(NO_TRANSCRIPTION_CONSENT);
 
       ending = false;
       held = 0;
-      attach();
+      attach(options?.persistTranscript);
       const wanted = options?.systemAudio ?? capabilities.systemAudio;
       let started;
       try {
@@ -235,6 +235,7 @@ export function desktopRecorder(
             refusal rather than a default.
           */
           sessionId: requireSessionId(options),
+          ...(capabilities.localSpeech ? { localSpeech: true } : {}),
           mic: capabilities.mic,
           systemAudio: wanted && capabilities.systemAudio,
         });
@@ -251,6 +252,11 @@ export function desktopRecorder(
         throw new Error(messageOf(error, DESKTOP_MESSAGES.lost));
       }
 
+      if (!started.mic && !started.systemAudio) {
+        detach?.();
+        await bridge.stopCapture().catch(() => {});
+        throw new Error(started.notice ?? DESKTOP_MESSAGES.noAudio);
+      }
       state = nextRecorderState(state, "start");
 
       /*

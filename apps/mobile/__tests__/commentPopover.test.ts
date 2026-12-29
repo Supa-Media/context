@@ -28,6 +28,18 @@ import { seltool } from "../features/console/files/comments/seltool";
 import { texInNoteHost, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
 import { keepPending, shouldAskTex, startTexRun, texMessageState, texRuns, undoPending } from "../features/console/files/comments/tex/runner";
 
+jest.mock("../features/voice/messageDictation", () => ({
+  createMessageDictation: () => {
+    let finish = () => {};
+    return {
+      available: true,
+      open(handlers: { ended(): void }) { finish = handlers.ended; },
+      finalize() { finish(); },
+      abandon() { finish = () => {}; },
+    };
+  },
+}));
+
 jest.mock("../features/console/files/comments/tex/runner", () => {
   const { StateField } = require("@codemirror/state");
   return {
@@ -139,6 +151,18 @@ describe("starting a comment from the keyboard", () => {
 });
 
 describe("the popover", () => {
+  test("an edit while dictating cannot send text the author removed", () => {
+    const { view, select, chord, type, card } = mount(NOTE);
+    const at = view.state.doc.toString().indexOf("free");
+    select(at, at + 4);
+    chord("m");
+    type("private");
+    card()!.querySelector<HTMLButtonElement>(".cm-mic")!.click();
+    type("publish");
+    card()!.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(parseComments(view.state.doc.toString()).threads[0]?.events[0]).toMatchObject({ text: "publish" });
+  });
+
   test("sending a draft writes a thread at its words and makes it the open one", () => {
     const { view, select, chord, type, press } = mount(NOTE);
     const at = view.state.doc.toString().indexOf("free");
@@ -203,6 +227,16 @@ describe("the popover", () => {
     expect(keepPending).toHaveBeenCalledWith(view, "k7f2");
     buttons[1]!.click();
     expect(undoPending).toHaveBeenCalledWith(view, "k7f2");
+  });
+
+  test("picking a mention while dictating sends the visible recipient", () => {
+    const { view, card, type } = mount(WITH_TEX);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    type("ask @");
+    card()!.querySelector<HTMLButtonElement>(".cm-mic")!.click();
+    card()!.querySelector<HTMLButtonElement>(".cm-mention button")!.click();
+    card()!.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(parseComments(view.state.doc.toString()).threads.find(row => row.id === "k7f2")?.events.at(-1)?.text).toBe("ask @Tex");
   });
 
   test("after an @ the mention menu offers Tex, then the people; Enter takes Tex", () => {

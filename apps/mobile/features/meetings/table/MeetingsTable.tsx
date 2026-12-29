@@ -93,6 +93,13 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
     else if (row.recordId !== null) onOpenMeeting(row.recordId);
   };
 
+  const warning = snapshot.unreadable > 0 ? (
+    <Text variant="meta" style={styles.line}>
+      {snapshot.unreadable === 1
+        ? "1 meeting on this device could not be read."
+        : `${snapshot.unreadable} meetings on this device could not be read.`}
+    </Text>
+  ) : null;
   const filters = all.length === 0 ? null : (
     <View style={wide ? styles.filtersWide : styles.filters}>
       {names.length === 0 ? null : (
@@ -127,7 +134,7 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
     all.length === 0 ? (
       notes === null ? (
         <Loading words="Loading your meetings" />
-      ) : (
+      ) : warning || snapshot.foreignIds?.length ? null : (
         <Text variant="body" style={styles.none} testID="meetings-none">
           No meetings yet. Record one and it is kept here.
         </Text>
@@ -187,6 +194,7 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
   if (!wide) {
     return (
       <View style={styles.stack}>
+        {warning}
         {filters}
         {body}
         {more}
@@ -203,6 +211,7 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
             {onClose === undefined ? null : <CloseButton onPress={onClose} label="Close Meetings" testID="meetings-close" />}
           </View>
         </View>
+        {warning}
         {filters}
         {body}
         {more}

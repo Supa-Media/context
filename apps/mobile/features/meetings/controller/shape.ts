@@ -26,6 +26,10 @@ export interface MeetingsControllerShape {
   epoch: number;
   held: number;
   deferredConfigure: ConfigureInput | null;
+  stoppingDiscard: Promise<void> | null;
+  discards: Set<string>;
+  removalIds: Map<string, { workspace: string; account?: string | null }>;
+  pendingRemoval: Map<string, { record: MeetingRecord; store: ConfigureInput["store"]; epoch: number; account?: string | null }>;
   journalStores: Map<string, ConfigureInput["store"]>;
   persistTimers: Map<string, ReturnType<typeof setTimeout>>;
   syncTimer: ReturnType<typeof setTimeout> | null;
@@ -71,7 +75,8 @@ export interface MeetingsControllerShape {
   requestAudioDrain(): void;
   retryAudioAfter(ms: number): void;
   refreshAudio(): void;
-  persistNow(meetingId: string): Promise<void>;
+  markCloud(meetingId: string): Promise<void>;
+  persistNow(meetingId: string, chunkId?: string): Promise<void>;
   apply(meetingId: string, event: MeetingEvent): void;
   listenToRecorder(meetingId: string): void;
   detachRecorder(): void;
@@ -79,7 +84,7 @@ export interface MeetingsControllerShape {
   schedulePersist(record: MeetingRecord): void;
   flush(meetingId: string): void;
   cancelPersist(meetingId: string): void;
-  persist(record: MeetingRecord): Promise<void>;
+  persist(record: MeetingRecord): Promise<boolean>;
   find(meetingId: string): MeetingRecord | undefined;
   nowIso(): string;
   require(): ConfigureInput;

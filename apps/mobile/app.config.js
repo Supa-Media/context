@@ -96,6 +96,7 @@ module.exports = ({ config }) => {
       /** `expo-apple-authentication` is inert in the binary without this. */
       usesAppleSignIn: true,
       infoPlist: {
+        NSSpeechRecognitionUsageDescription: "Context uses speech recognition on this iPhone to transcribe meetings and type messages you dictate, even offline.",
         /**
          * Context ships no encryption of its own beyond HTTPS, which is exempt.
          * Without this every single App Store Connect upload stops to ask the
