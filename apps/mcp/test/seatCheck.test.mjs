@@ -464,7 +464,11 @@ test("computer checks bind one fresh helper to its own bot, project, step and ve
   const runner = { bot: "kite", owner: "first", runId: "starter", turn: true, startedAt: 1 };
   let execution = runner;
   store.turnTools = { execution: async () => execution };
-  const ticket = await started(w);
+  const said = await w.check({ op: "start", version: VERSION });
+  assert.equal(said.isError, false, said.text);
+  assert.match(said.text, /apart set to independent_review/);
+  assert.match(said.text, /weight set to light/);
+  const ticket = ticketIn(said);
   const open = () => w.check({ op: "open", ticket });
   const pass = () => w.check({ op: "verdict", ticket, result: "pass", reasons: "No clipping" });
   assert.ok((await open()).isError);
