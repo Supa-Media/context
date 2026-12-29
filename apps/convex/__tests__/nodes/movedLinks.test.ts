@@ -269,6 +269,33 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
+  test("two moves queued before the log starts: a control-plane clock ahead of the log's start still follows the second", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/w.md", "projects/c/w.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
+    expect(queued).toBeDefined();
+    w.restart("on");
+    // The control plane's clock is 1 s ahead of the object's: the move reads as queued after the log began.
+    w.raw.sql.exec("UPDATE ws_move_state SET value = ? WHERE name = 'startedAt'", queued!.createdAt - 1000);
+    // A logged move lands before either queued entry is repaired; repairing the first empties the log.
+    await w.move("projects/a/z.md", "projects/c/z.md");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+  });
+
+  test("a move queued before the log starts, with no start time stored, still follows by its names", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    w.restart("on");
+    // An object whose log state has no startedAt reads 0, which is not a time.
+    w.raw.sql.exec("DELETE FROM ws_move_state WHERE name = 'startedAt'");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+  });
+
   test("but not where another note has taken the old name since", async () => {
     const w = await movedWorld({ "projects/x.md": "X\n", "projects/a/y.md": "Y\n", "projects/n.md": "N\n", "projects/b/about.md": "B\n" }, { flag: "off" });
     const n = w.idAt("projects/n.md");
