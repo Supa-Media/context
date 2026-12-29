@@ -168,6 +168,7 @@ export const workspaceTables = {
     meetingsFolder: v.optional(v.string()),
     /** Eligible for the new personal layout only until the first binding or an owner decision. */
     meetingsSetupPending: v.optional(v.boolean()),
+    meetingsInitialBinding: v.optional(v.id("storageBindings")),
     /**
      * What this workspace draws in its mark, when its owner has chosen
      * something better than the first letter of its slug.

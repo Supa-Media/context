@@ -308,7 +308,6 @@ export const provisionManagedStorage = internalAction({
         they are asked for together: one after another they were a second of
         every new workspace's setup (t114, 2026-12-01).
       */
-      let newManagedBucket = true;
       const [permissionGroupId] = await Promise.all([
         resolvePermissionGroupId({
           apiToken,
@@ -332,7 +331,6 @@ export const provisionManagedStorage = internalAction({
           ) {
             throw error;
           }
-          newManagedBucket = false;
         }),
       ]);
 
@@ -386,7 +384,6 @@ export const provisionManagedStorage = internalAction({
         await ctx.runMutation(
           internal.functions.managedProvisioning.completeManagedProvisioning,
           {
-            newManagedBucket,
             workspaceId: args.workspaceId,
             actorUserId: standing.ownerId,
             endpoint: r2Endpoint(accountId, "default"),
@@ -856,7 +853,6 @@ export const runManagedStorageMigration = internalAction({
  */
 export const completeManagedProvisioning = internalMutation({
   args: {
-    newManagedBucket: v.optional(v.boolean()),
     workspaceId: v.id("workspaces"),
     actorUserId: v.id("users"),
     endpoint: v.string(),

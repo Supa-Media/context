@@ -121,6 +121,7 @@ export async function scaffoldStep(
       kind,
       folders,
       attempt: 0,
+      ...(result.reason === "created" && options.structure.template === "para" && kind === "personal" && { freshLayout: true }),
     });
   }
   // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.

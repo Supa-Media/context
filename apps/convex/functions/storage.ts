@@ -73,7 +73,6 @@ import * as rekeyWorkspace from "./lib/storage/rekeyWorkspaceSecrets";
 import * as rekeyConnectors from "./lib/storage/rekeyConnectorSecrets";
 import * as rekeyPlatform from "./lib/storage/rekeyPlatformSecrets";
 import { keepKeyedTreeForStorage } from "./nodesPurge";
-import { firstMeetingsFolder } from "./lib/workspaces/firstMeetingsFolder";
 import { keyIfBornEmpty } from "./lib/noteIds/born";
 import * as bindingView from "./lib/storage/bindingView";
 import * as validators from "./lib/storage/validators";
@@ -410,9 +409,15 @@ export const applyBinding = internalMutation({
       // A first binding starts keyed, never on path keys: a managed bucket is new and empty, and files
       // already in a bucket the person brings are not picked up (nothing written outside the app is).
       const empty = await keyIfBornEmpty(ctx, args.workspaceId);
-      await firstMeetingsFolder(ctx, args.workspaceId, empty && args.newManagedBucket === true &&
-        args.firstStructure?.kind === "personal" && args.provider === "r2", now);
+      const ws = await ctx.db.get(args.workspaceId);
+      if (ws?.meetingsSetupPending) {
+        await ctx.db.patch(args.workspaceId, {
+          meetingsSetupPending: undefined,
+          meetingsInitialBinding: empty && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
+        });
+      }
     } else {
+      if (storageMoved(existing, fields)) await ctx.db.patch(args.workspaceId, { meetingsInitialBinding: undefined });
       await ctx.db.patch(existing._id, fields);
       bindingId = existing._id;
     }
