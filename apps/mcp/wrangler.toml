@@ -831,6 +831,8 @@ name = "context-mcp-__PREVIEW__"
 workers_dev = true
 
 [env.preview.vars]
+# Preview QA only (docs/decisions/data-and-metrics/usage-source.md): the usage source names the seeded fixture workspace Lumio (alpha owner, fixture data only), never `supa`.
+USAGE_WORKSPACE = "lumio"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
@@ -842,9 +844,7 @@ CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"
 # Closed mail threads tidied away (src/live/mailTidy.js), as in production.
 CONTEXT_MAIL_TIDY = "on"
-# Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in
-# the preview's Tex Worker, as staging's do. Browser Use is left off: a
-# preview does not spend a paid outside browser.
+# Staging's settings with a preview's own hosts. The texts simulator is on: simulated chats reach the chat objects in the preview's Tex Worker, as staging's do. Browser Use is left off: a preview does not spend a paid outside browser.
 SIMULATOR = "on"
 SHARING_JUDGE = "on"
 HANDBACK_JUDGE = "on"

@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (fourteen now) must
+- **Owners only, checked every run.** Every sheet it writes in its folder (fourteen now) must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -137,6 +137,23 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 **What a simplification would cost.** Merging the rows instead of rewriting them leaves a stale group beside its
 correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
 `apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
+
+## Active humans as totals alone
+
+*Proposed 2026-12-27, on Sayo's "make it so my assistant can do this stuff": a bot's run never reads private notes
+(`apps/convex/functions/lib/botRunGrants.ts`), so no cloud bot could read the company goal from `activity.csv`.*
+
+- **One row per UTC day, in `data/usage-counts/active.csv`**: `day`, `read_at`, `active` and `active_non_staff` over
+  that day and the 6 before, as the two Active humans metrics count them. No person, channel or flag.
+- **Every day the run holds activity for, reconciled each run**: a missed day or a cut export is filled or corrected by
+  the next full run, and a corrected past row (a test account dropped, a staff mark changed) is rewritten. A row whose
+  counts didn't change keeps its `read_at`, so an unchanged run writes nothing and records no audit entry.
+- **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
+- **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
+  change, and no bot gains private reading.
+- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+
+Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
 
 ## Group-chat guests who start their own chat, in the same source
 
