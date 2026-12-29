@@ -42,3 +42,13 @@ Not counted here: runs in the cloud box on Codex or Antigravity, and pull reques
 Simplifying it to one row a project would lose the overhead, which is what the owner needs to compare. The tests are
 `apps/mcp/test/projectUse.test.mjs`, the project tests in `botSpend.test.mjs`, `loginOut.test.mjs` and `serverWatch.test.mjs`,
 and `infra/bot-runner/test/answerCount.test.mjs`.
+
+## Input cache reads by hour
+
+Each counted answer contributes once to the UTC hour when the workspace records it,
+including both turns and helpers. Cache writes count as new input. Outputs and run
+starts do not enter the ratio. The optional server source sheet `cache-hours.csv`
+receives closed hours keyed by their ISO start time, with `hour:date`,
+`new_tokens:number` and `cached_tokens:number`. The object retains 35 days for
+retries. No activity means no reading. A failure to record hourly telemetry is
+logged and must not block payment. Daily rows cannot reconstruct earlier hours.

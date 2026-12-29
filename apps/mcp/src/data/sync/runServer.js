@@ -31,6 +31,13 @@ const COLUMNS = [
   { name: "up", type: "number" },
 ];
 
+const CACHE_FILE = "cache-hours.csv";
+const CACHE_COLUMNS = [
+  { name: "hour", type: "date" },
+  { name: "new_tokens", type: "number" },
+  { name: "cached_tokens", type: "number" },
+];
+
 const PROJECT_FILE = "project-days.csv";
 const PROJECT_COLUMNS = [
   { name: "row", type: "text" },
@@ -85,9 +92,13 @@ export async function runServerSource(deps) {
     const wrote = await writeOver({ store: opened.store, client, workspaceId, armedBy: source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
     if (wrote !== null) return wrote.result;
   }
-  const unwritten = await writeProjects({ deps, client, reader, folder, store: opened.store, now });
-  // The server's own sheet is written by now, so what went wrong with the other is only part of the run.
-  return unwritten === null ? { outcome: "ok", rows: merged.rows, path } : { outcome: "partial", rows: merged.rows, path, said: `${FILE} is up to date, but ${PROJECT_FILE} isn't. ${unwritten.said}` };
+  const context = { deps, client, reader, folder, store: opened.store, now };
+  let usage;
+  const totals = () => (usage ??= client.machines.projectDays().catch(() => null));
+  const projects = await writeProjects({ ...context, totals });
+  const cache = await writeCache({ ...context, totals });
+  const issues = [projects && PROJECT_FILE + ": " + projects.said, cache && CACHE_FILE + ": " + cache.said].filter(Boolean);
+  return issues.length === 0 ? { outcome: "ok", rows: merged.rows, path } : { outcome: "partial", rows: merged.rows, path, said: FILE + " is up to date, but " + issues.join(" ") };
 }
 
 /** The name a row has when it has no project's: one the whole team can't see, a folder with no id, and no project at all. */
@@ -130,12 +141,12 @@ const botIn = ({ row }) => {
 };
 
 /** The projects' sheet, where there is one: null when it is written or not there, or why it was not. */
-async function writeProjects({ deps, client, reader, folder, store, now }) {
+async function writeProjects({ deps, client, reader, folder, store, now, totals }) {
   const path = `${folder}/${PROJECT_FILE}`;
   const row = await sheetRowAt(client, reader, path, "");
   if (row.missing) return null;
   if (row.result) return row.result;
-  const answer = await client.machines.projectDays().catch(() => null);
+  const answer = await totals();
   if (answer?.ok !== true) return failed("Context couldn't read what each project used just now; it will try again within the hour.");
   const sheet = await readSheet(store, row.row.key, path);
   if (sheet.result) return sheet.result;
@@ -149,6 +160,26 @@ async function writeProjects({ deps, client, reader, folder, store, now }) {
   const held = sheet.sheet.columns.length > 0 ? { ...sheet.sheet, rows: older.map((each) => (each.id ? { ...each, project: names.get(each.id) ?? NOT_LISTED } : botIn(each) ? { ...each, bot: bots.get(botIn(each)) ?? NOT_LISTED } : each)) } : null;
   const merged = mergeSynced({ path, sheet: held, columns: PROJECT_COLUMNS, addedColumns: ["bot"], incoming, key: "row", dateColumn: "day", now });
   if (!merged.ok) return failed(`Nothing was written: ${merged.refused}.`);
+  if (merged.text === sheet.text) return null;
+  const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
+  return wrote === null ? null : wrote.result;
+}
+
+/** Only publish finished hours. Replaying a sync replaces the same UTC row even after a missed run. */
+async function writeCache({ deps, client, reader, folder, store, now, totals }) {
+  const path = folder + "/" + CACHE_FILE;
+  const row = await sheetRowAt(client, reader, path, "");
+  if (row.missing) return null;
+  if (row.result) return row.result;
+  const answer = await totals();
+  if (!answer?.ok || !Array.isArray(answer.hours)) return failed("Hourly usage is unavailable. Context will retry within the hour.");
+  const sheet = await readSheet(store, row.row.key, path);
+  if (sheet.result) return sheet.result;
+  const incoming = answer.hours.filter(({ hour }) => hour + 3600000 <= now).map(({ hour, fresh, cached }) => ({
+    hour: new Date(hour).toISOString(), new_tokens: String(fresh), cached_tokens: String(cached),
+  }));
+  const merged = mergeSynced({ path, sheet: sheet.sheet.columns.length ? sheet.sheet : null, columns: CACHE_COLUMNS, incoming, key: "hour", dateColumn: "hour", now });
+  if (!merged.ok) return failed(merged.refused);
   if (merged.text === sheet.text) return null;
   const wrote = await writeOver({ store, client, workspaceId: deps.workspaceId, armedBy: deps.source.armedBy, path, key: row.row.key, current: sheet.current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "the bots' server" } });
   return wrote === null ? null : wrote.result;

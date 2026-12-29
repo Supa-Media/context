@@ -21,7 +21,7 @@ import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
-import { addRun, projectDays, projectsOf, usedFor } from "./projectUse.js";
+import { addRun, cacheHours, projectDays, projectsOf, usedFor } from "./projectUse.js";
 import { awaySince } from "./serverWatch.js";
 import { turnStart } from "./texGiven.js";
 
@@ -429,7 +429,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.PROJECT_DAYS:
         // What each project's bot runs used each day, for the same sync (`projectUse.js`).
-        return Response.json({ ok: true, days: projectDays(store.sql) });
+        return Response.json({ ok: true, days: projectDays(store.sql), hours: cacheHours(store.sql) });
       case MACHINE_OPS.LOGINS:
         // A card names a person without the `@`, which a bot's name is read by.
         return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));
