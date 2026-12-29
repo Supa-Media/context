@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { prioritizeProjects, correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
@@ -291,13 +291,7 @@ function candidates(state) {
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
-  // Only reorder project slots. Keep urgent and unrelated inbox rows in place.
-  // Stable sorting preserves existing deadline and step order for equal priorities.
-  const project = t => !isUrgent(t) && (t.kind === "project" ||
-    (t.kind === "doc" && t.step && /[/.]lifecycle\.csv$/.test(t.note)));
-  const projects = ordered.filter(project).sort((a, b) => rank(a) - rank(b));
-  let index = 0;
-  return ordered.map(t => project(t) ? projects[index++] : t);
+  return prioritizeProjects(ordered, isUrgent, rank);
 }
 
 
