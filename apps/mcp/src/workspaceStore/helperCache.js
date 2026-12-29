@@ -1,26 +1,7 @@
 // agent_cache_floor applies to all paid computer agents in this workspace.
 // Older workspaces can keep their helper-only setting until they opt in.
-// Five calls to warm up, then ten input-bearing answers in settlement order.
-export function nextWindow(previous, tokens, setting) {
-  if (typeof setting !== "number" && !(typeof setting === "string" && /^[0-9]{1,3}$/.test(setting))) return null;
-  const floor = Number(setting);
-  if (!Number.isInteger(floor) || floor < 1 || floor > 100) return null;
-  const fresh = tokens.fresh + tokens.cacheWrite;
-  const total = fresh + tokens.cacheRead;
-  if (!total) return null;
-  const calls = (previous?.calls ?? 0) + 1;
-  const recent = [...(previous?.recent ?? []).slice(-9), [tokens.cacheRead, total]];
-  const cacheWindow = { calls, recent };
-  if (calls < 15) return { cacheWindow };
-  let read = 0, input = 0, misses = 0;
-  for (const [cached, size] of recent) {
-    read += cached;
-    input += size;
-    if (cached * 100 < floor * size) misses++;
-  }
-  if (input - read < 250000 || misses < 5 || read * 100 >= floor * input) return { cacheWindow };
-  return { cacheWindow, cacheStop: { calls, percent: Math.floor(read * 100 / input) } };
-}
+import { nextWindow } from "../../../../packages/shared/src/cacheWindow.cjs";
+export { nextWindow };
 
 // Called once on the pending -> settled transition. Closing login admission and
 // recording why are atomic with the charge. Late receipts still settle.

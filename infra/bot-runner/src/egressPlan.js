@@ -54,7 +54,7 @@ export function egressPlan(run, count = null) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const network = NETWORKS.includes(environment?.network) ? environment.network : environment === null ? "full" : "allowlist";
   const secrets = secretsOf(run);
-  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret, ...(count !== null && isCounted(secret) ? { count } : {}) } }));
+  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret, ...(count !== null && (isCounted(secret) || (count.agentCacheFloor && secret.codexAccount && secret.host === "chatgpt.com")) ? { count } : {}) } }));
   if (network === "allowlist") {
     const listed = (Array.isArray(environment.hosts) ? environment.hosts : []).map(hostOf).filter((host) => host !== null);
     if (Array.isArray(environment.repos) && environment.repos.length > 0) listed.push("github.com");
