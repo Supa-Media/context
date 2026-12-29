@@ -30,7 +30,7 @@ import type { DictationEngine } from "./engine";
  *
  * ## Why it is one control and not a toolbar
  *
- * `RecordingBar` makes the same argument for meetings and it is the reason this
+ * `RecordingPill` makes the same argument for meetings and it is the reason this
  * component answers `null` while one is running: the bar "exists to reach a
  * recording you have walked away from", it is `bottomBarHeight` tall at the
  * same floated edge, and two controls in that corner are two copies of the same
@@ -153,7 +153,7 @@ export function VoiceButton({
    */
   microphoneElsewhere?: boolean;
   /**
-   * The safe area under this edge, as `RecordingBar` takes it and for the same
+   * The safe area under this edge, as `RecordingPill` takes it and for the same
    * reason: `useSafeAreaInsets` throws outside a `SafeAreaProvider`, and this
    * component is mounted by `NoteEditor`, which several surfaces render without
    * one. Zero is right for every browser.
@@ -175,8 +175,8 @@ export function VoiceButton({
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   /*
-    Stacked above whatever is already floating at this edge, exactly as
-    `RecordingBar` is and through the same two functions. A phone's console
+    Stacked above whatever is already floating at this edge, through
+    the two functions every bar at this edge uses. A phone's console
     floats its toolbar in 66pt of glass here; a fixed `bottom: 24` puts this
     over it, and a floating control over somebody else's control is a control
     that eats their presses. `AppFrame` publishes the height, this reads it.
@@ -237,13 +237,8 @@ export function VoiceButton({
   /*
     A meeting is running, so this corner is not ours.
 
-    `RecordingBar` is mounted above every route, floats at this same edge and
-    already argues the case against two of these: on its own screen it renders
-    `null` because a second copy of the same three controls would lie over the
-    first, and `zIndex` cannot arbitrate between two react-native-web stacking
-    contexts. The same is true here — and underneath the drawing rule there is a
-    physical one, which is that there is a single microphone on this machine and
-    the meeting has it.
+    There is a single microphone on this machine and the meeting has it; the
+    note's own foot is the meeting's Pause and End (`meetings/page/MeetingFoot.tsx`).
 
     Read here rather than passed in, so no caller can forget it.
   */

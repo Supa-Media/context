@@ -1,3 +1,4 @@
+import { ERRORS } from "../protocol";
 /**
  * `MeetingsController`'s finalize/recovery and gateway-sync half: recovering
  * interrupted recordings and stuck finalizes at launch, discard/retry, and
@@ -12,7 +13,9 @@ import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
 import { drainSpooledAudio, forgetMeetingAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
 import { forgetMeeting } from "../local";
-import { isSynced, reopenFinalize, retrySync } from "../record";
+import { MeetingGatewayError } from "../gateway";
+import { MEETING_WRITE_SENTENCES } from "../writeRefusals";
+import { isSynced, markSyncRejected, reopenFinalize, retrySync } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
 import { acceptsTranscript, hasNothingCaptured, isLive } from "../session";
 import { drainMeetings } from "../sync";
@@ -177,6 +180,9 @@ export class FinalizeRecoveryMixin {
 
     for (const record of this.snapshot.records) {
       if (record.session.state !== "finalizing") continue;
+      // An invalid destination needs a deliberate retry. A deadline alone
+      // must never recreate a note somebody moved out of a shared folder.
+      if (record.rejection?.code === ERRORS.invalid) continue;
       /*
         A meeting whose audio is still on this device is not stuck, it is
         waiting — on a connection, not on a finalize that got lost. Failing it
@@ -208,7 +214,7 @@ export class FinalizeRecoveryMixin {
       this.apply(record.session.id, {
         type: "fail",
         at: new Date(at).toISOString(),
-        reason: outcome.reason ?? "finalize did not complete in time",
+        reason: outcome.reason ?? "it did not finish saving in time",
       });
       const failed = this.find(record.session.id);
       if (failed !== undefined) this.put(retrySync(failed), { immediate: true });
@@ -239,7 +245,8 @@ export class FinalizeRecoveryMixin {
       minutes of a meeting on the phone that nothing would ever send or show.
     */
     forgetMeetingAudio(meetingId);
-    await forgetMeeting(config.store, config.workspaceId, meetingId);
+    await forgetMeeting(this.journalStores.get(meetingId) ?? config.store, config.workspaceId, meetingId);
+    this.journalStores.delete(meetingId);
     const records = this.snapshot.records.filter((record) => record.session.id !== meetingId);
     this.set({ ...this.snapshot, records, live: records.find((r) => isLive(r.session.state)) ?? null });
   }
@@ -262,6 +269,10 @@ export class FinalizeRecoveryMixin {
   async retry(this: MeetingsControllerShape, meetingId: string): Promise<void> {
     const record = this.find(meetingId);
     if (record === undefined) return;
+    if (record.rejection?.code === "EDITED_COPY") {
+      await this.healFinishedNotes();
+      return;
+    }
     this.put(retrySync(record), { immediate: true });
     await this.sync();
   }
@@ -339,8 +350,18 @@ export class FinalizeRecoveryMixin {
     for (const record of due) {
       if (this.config !== config || this.offlineNow) return;
       try {
-        await heal.call(config.gateway, record.destination, record.session);
+        const verified = await heal.call(config.gateway, record.destination, record.session);
+        if (verified === false || (record.rejection?.code === "EDITED_COPY" && verified !== true)) continue;
       } catch (error) {
+        if (error instanceof MeetingGatewayError && error.message === MEETING_WRITE_SENTENCES.editedCopy) {
+          if (this.config !== config) return;
+          const current = this.find(record.session.id);
+          if (current?.session === record.session && !current.rejection) {
+            this.put(markSyncRejected(current, { code: "EDITED_COPY", message: error.message },
+              config.now?.() ?? Date.now()), { immediate: true });
+          }
+          continue;
+        }
         console.warn(
           `meeting_note_check_failed meeting=${record.session.id} reason=${error instanceof Error ? error.message : "unknown"}`,
         );
@@ -348,7 +369,10 @@ export class FinalizeRecoveryMixin {
       }
       if (this.config !== config) return;
       const current = this.find(record.session.id);
-      if (current !== undefined) this.put({ ...current, noteChecked: true }, { immediate: true });
+      if (current?.session === record.session) {
+        const checked = current.rejection?.code === "EDITED_COPY" ? retrySync(current) : current;
+        this.put({ ...checked, noteChecked: true }, { immediate: true });
+      }
     }
   }
 
@@ -440,7 +464,9 @@ export class FinalizeRecoveryMixin {
       */
       if (held !== this.held) return;
       for (const drained of records) {
-        const { handedOver: _wasHeld, ...current } = this.find(drained.session.id) ?? drained;
+        const present = this.find(drained.session.id);
+        if (!present) continue;
+        const { handedOver: _wasHeld, ...current } = present;
         this.put(
           {
             ...current,

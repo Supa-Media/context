@@ -495,7 +495,8 @@ export function botComputers(sql, deps) {
       if (!theirs) return Response.json({ ok: false, code: "unknown_bot" });
       if (fields.action === "status") {
         const wants = runSettings(card.props).computer;
-        return Response.json({ ok: true, status: status(bot), wants, chosen: chosen(wants) });
+        const charge = fields.includeCharge === true ? deps.flashStatus?.(card, fields.receiptOwner) : null;
+        return Response.json({ ok: true, status: status(bot), wants, chosen: chosen(wants), ...(charge ? { charge } : {}) });
       }
       if (fields.action === "stop") return Response.json(await this.stop(bot));
       if (fields.action === "wake") {
@@ -543,12 +544,20 @@ export function viaComputer(computers, message, card) {
  * Every other event goes to Tex as before, and the bots hear of it too, because a computer that connected or freed
  * a slot may now take one that waits. A machine's `status` is news only here.
  */
-export async function routeMachineEvent(event, { machines, computers, tex, onTex = null }) {
+export async function routeMachineEvent(event, { machines, computers, tex, onTex = null, sign = null }) {
   const run = typeof event?.runId === "string" ? machines.run(event.runId) : null;
   const botRun = run?.chat === "bot" || (typeof event?.runId === "string" && computers?.owns(event.runId) === true);
   // A turn's or a helper's caller reads its own run; the job objects these events are for do not know it.
   if (!botRun && !isNode(run?.kind) && event?.kind !== "status") await tex(event);
   await computers?.event(event);
+  // A turn or a helper of a bot on Tex, for what Agent Mail shows of it. A sign that can't be kept never holds up a run.
+  if (isNode(run?.kind)) {
+    try {
+      sign?.(run, event);
+    } catch (error) {
+      log({ event: "sign_failed", bot: run.bot ?? null, reason: String(error?.name ?? "Error") });
+    }
+  }
   // A bot on Tex's system that waits for its person's computer (`workspaceStore/texBatch.js`).
   if (MOVED.has(event?.kind)) onTex?.computerMoved();
 }
@@ -573,4 +582,14 @@ function log(fields) {
   } catch {
     // Logging never breaks the queue.
   }
+}
+
+/**
+ * A machine run's event, handed to the texting Worker, which passes it to the
+ * job's own object. Absent the binding (a self-hosted gateway without Tex, most
+ * tests) it is only kept on the run's row, where the job reads it.
+ */
+export async function machineEvent(env, event) {
+  if (typeof env?.TEXTING?.machineEvent !== "function") return;
+  await env.TEXTING.machineEvent(event);
 }

@@ -17,8 +17,8 @@
 export const OWNED = [
   {
     kind: "Worker",
-    createdBy: "deploy-preview.yml `wrangler deploy --name context-<mcp|agent|router|emulators>-pr<N>`",
-    teardown: "cleanup.mjs deletePreview: `wrangler delete`",
+    createdBy: "deploy-preview.yml `wrangler deploy --name context-<mcp|agent|router|emulators|runner|standin>-pr<N>`",
+    teardown: "cleanup.mjs deletePreview: `wrangler delete` or, for the preview runner and stand-in, scripts/lib/previewRunnerTeardown.mjs",
     label: "Worker",
     fake: (n) => ({ path: "/workers/scripts", account: "gateway", row: { id: `context-agent-pr${n}` } }),
   },

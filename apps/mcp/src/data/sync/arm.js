@@ -68,6 +68,13 @@ export async function armUrlSource(stub, session, row, text) {
   return { status: 200, body: { about: row.path, armed: answered.body.armed === true, last: answered.body.last ?? null } };
 }
 
+/** Arm the bots' server source (`runServer.js`): this workspace's own server, so any owner or editor. */
+export async function armServerSource(stub, session, row) {
+  const answered = await callDataSync(stub, "arm", { workspaceId: session.workspaceId, noteId: row.noteId, armedBy: session.actorUserId, kind: "server" });
+  if (answered.status !== 200 || answered.body?.error) return armFailure(answered);
+  return { status: 200, body: { about: row.path, armed: answered.body.armed === true, last: answered.body.last ?? null } };
+}
+
 /**
  * The status of the url sources `found` names (from `readSources`): one `{about, armed, last, synced, line}` per source
  * the sync object knows. A source the reader cannot read is not in `found`, so it is not in the answer either.

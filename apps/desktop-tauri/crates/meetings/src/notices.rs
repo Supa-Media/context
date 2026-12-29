@@ -4,7 +4,7 @@
 //! The original text goes to the log.
 
 pub const NOT_CONNECTED: &str = "This machine is not connected to a context yet, so there is nowhere to transcribe audio. Connect it from the menu bar — until then meetings are typed, and your notes still land in your bucket.";
-pub const ON_DEVICE_UNAVAILABLE: &str = "On-device transcription is not built yet, so this meeting is typed rather than transcribed. Switch to cloud transcription, or type — your notes still land in your bucket.";
+pub const ON_DEVICE_UNAVAILABLE: &str = "Speech recognition is unavailable on this device. Enable cloud transcription to record, or keep typing notes.";
 #[cfg(target_os = "macos")]
 pub const MIC_ONLY: &str = "This Mac did not hand over its own sound, so only your microphone is recorded — the other people on a call will not be in the transcript. Allow Context under System Settings › Privacy & Security › Screen & System Audio Recording; the next meeting asks again.";
 #[cfg(not(target_os = "macos"))]
@@ -24,6 +24,8 @@ pub const MICROPHONE_PERMISSION: &str = "macOS has not granted this app the micr
 pub const MICROPHONE_PERMISSION: &str = "Windows is not letting this app use the microphone, so nothing was recorded. Open Settings › Privacy & security › Microphone, turn on “Let desktop apps access your microphone”, and record again.";
 #[cfg(not(any(target_os = "macos", windows)))]
 pub const MICROPHONE_PERMISSION: &str = "This app may not use the microphone, so nothing was recorded. Allow it in your system settings, and record again.";
+pub const JOURNAL_UNAVAILABLE: &str =
+    "Recording didn’t start. Check free space and restart Context to recover any pending meeting.";
 pub const CAPTURE_FAILED: &str = "The Context app on this machine could not open an input, so this meeting is typed. Your notes still land in your bucket.";
 pub const NOTHING_TO_OPEN: &str = "There is nothing for this machine to record, so this meeting is typed. Your notes still land in your bucket.";
 pub const CAPTURE_DISABLED: &str = "This machine is not recording meetings yet. Connect it from the menu bar — that dialog is where you say this machine may record, and it is what turns recording on.";

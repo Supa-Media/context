@@ -53,6 +53,14 @@ describe("reading the gateway's answers", () => {
     expect(read.chats[1]!.with[0]).toEqual({ id: "pos-9", name: "Net mender", seat: "", kind: "bot" });
   });
 
+  test("a full project request survives a shortened topic without granting approval rights", () => {
+    const body = "May we enable mobile uploads for the entire team?";
+    const you = [{ ask: "a1", key: "assignee", note: "projects/mobile/about.md", source: "comment", waiting_on: "@ada", since: AT, topic: "Mobile: May we…", interaction: { id: "a1", body, expects: "approval" } }];
+    const read = new Wire("ada").asks({ ...chats, you, directs: [], team: [], counts: { you: 1, directs: 0, team: 0 } });
+    expect(read.you[0]).toMatchObject({ by: "assignee", settles: true, interaction: { body, expects: "approval" } });
+    expect(read.you[0]!.approval).not.toBe(true);
+  });
+
   test("an ask says whether the assistant has looked at it, and nothing where the answer doesn't", () => {
     const ask = { note: "team/logbook.md", thread: null, chat: null, source: "comment", topic: "", from: null, waiting_on: "@ada", since: AT, due_at: null, overdue: false };
     const you = [{ ...ask, ask: "a1", looked: null }, { ...ask, ask: "a2", looked: { by: "pip", name: "Pip", at: AT, why: "it moves the opening day" } }, { ...ask, ask: "a3", looked: { by: "pip", name: "Pip", at: AT, why: null } }, { ...ask, ask: "a4" }];

@@ -210,6 +210,10 @@ describe("POST /agent-texts/gmail", () => {
 
     await seedGoogleConnection(t, { workspaceId, boundBy: userId, address: "ada.work@example.test", googleAccountId: "g2" });
     await asUser(t, userId).mutation(api.functions.texHome.gmailStep, { step: "done" });
+    const jobs = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.filter(job => job.name.includes("sendSignal")).map(job => job.args[0].signal)).toEqual([
+      { signal: "gmailConnected", userId, at: expect.any(Number) },
+    ]);
     const done = (await ask(t, PHONE)).body;
     expect(done.addresses).toEqual(["ada@example.test", "ada.work@example.test"]);
     expect(done.doneAt).toBeTypeOf("number");

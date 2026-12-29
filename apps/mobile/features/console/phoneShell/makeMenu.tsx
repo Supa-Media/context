@@ -8,28 +8,24 @@ export interface Makes {
   folder?: () => void;
   record?: () => void;
   photo?: () => void;
+  /** A new CSV, which only the New key offers. */
+  csv?: () => void;
 }
 
-export type MakeId = "note" | "folder" | "record" | "photo";
+export type MakeId = "folder" | "record" | "photo";
 
 const WORDS: Record<MakeId, { label: string; icon: IconName }> = {
-  note: { label: "New note", icon: "compose" },
   folder: { label: "New folder", icon: "folderPlus" },
   record: { label: "Record a meeting", icon: "mic" },
   photo: { label: "Add a photo", icon: "attach" },
 };
 
-/** Which of them there are, in the order both menus say them. */
-export function makeIds(makes: Makes, withNote: boolean): MakeId[] {
-  return (["note", "folder", "record", "photo"] as const).filter((id) => makes[id] !== undefined && (withNote || id !== "note"));
+/** Which of them the three dots over Home offer, in order. A note and a CSV are the New key's. */
+export function makeIds(makes: Makes): MakeId[] {
+  return (["folder", "record", "photo"] as const).filter((id) => makes[id] !== undefined);
 }
 
 export const makeItem = (id: MakeId): MenuItem<MakeId> => ({ id, label: WORDS[id].label, leading: <InkIcon name={WORDS[id].icon} />, testID: `phone-make-${id}` });
-
-export function runMake(makes: Makes, id: MakeId): void {
-  if (id === "note") makes.note?.onPress();
-  else makes[id]?.();
-}
 
 /** A drawing in the words' own ink: in the phone's menus only words that lead somewhere are blue. */
 export function InkIcon({ name, size = 20, quiet = false }: { name: IconName; size?: number; quiet?: boolean }) {

@@ -1,0 +1,32 @@
+# Count group chat routines that have nobody to run as (`writer_unknown`; SUPA-464), today and among those first
+# made in the 24 hours after the fix went live (context#2104).
+#
+# THIS REPOSITORY IS PUBLIC, AND SO IS EVERY WORKFLOW LOG: the rows stay inside the script, which prints counts only
+# (`scripts/routine-writer-census.mjs`). Read-only: `convex data` reads of existing tables (no Convex function is
+# added). Manual only, from main (the production environment's branch policy).
+name: Routine writer census
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  counts:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - name: Count group routines with no writer
+        working-directory: apps/convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: node ../../scripts/routine-writer-census.mjs

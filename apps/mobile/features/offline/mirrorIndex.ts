@@ -18,6 +18,7 @@ export interface MirrorEntry {
   etag: string;
   /** Provider object version used to compare the mirror with the manifest. */
   rawEtag?: string;
+  noteId?: string;
   size?: number;
   updatedAt?: number;
   visibility: Visibility;
@@ -126,6 +127,7 @@ export function parseEntry(value: unknown): MirrorEntry | null {
   return {
     path: entry.path,
     etag: entry.etag,
+    ...(typeof entry.noteId === "string" ? { noteId: entry.noteId } : {}),
     ...(typeof entry.rawEtag === "string" ? { rawEtag: entry.rawEtag } : {}),
     visibility: entry.visibility,
     inherited: entry.inherited,

@@ -206,7 +206,9 @@ test("only a closed pull request ends the plan green: every other mismatch stays
 
 test("every step after the plan skips once the pull request closed, except the cleanup and the report", () => {
   const workflow = readFileSync(new URL("../.github/workflows/deploy-preview.yml", import.meta.url), "utf8");
-  const steps = workflow.split("      - name: Plan Durable Object isolation\n")[1].split(/\n {6}- (?=name: |uses: )/).slice(1);
+  // Only the deploy job\x27s own steps: later jobs in the same workflow do not follow its plan step.
+  const deploy = workflow.split("      - name: Plan Durable Object isolation\n")[1].split(/\n {2}[A-Za-z0-9_-]+:\n/)[0];
+  const steps = deploy.split(/\n {6}- (?=name: |uses: )/).slice(1);
   const unguarded = steps.filter((step) => !/^ {8}if: \$\{\{ .*env\.PREVIEW_PR_CLOSED != 'true'.* \}\}$/m.test(step))
     .map((step) => step.split("\n")[0].replace("name: ", ""));
   assert.deepEqual(unguarded, [

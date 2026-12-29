@@ -28,7 +28,7 @@ export class AccountMixin {
     if (options.keep) {
       for (const id of [...this.persistTimers.keys()]) {
         const record = this.find(id);
-        if (record !== undefined) void saveMeeting(config.store, record, currentTypingEpoch());
+        if (record !== undefined) void saveMeeting(this.journalStores.get(id) ?? config.store, record, currentTypingEpoch());
       }
     }
     if (live !== null) {

@@ -8,16 +8,30 @@
  * neither, never re-fetching all rows on `source.subscribe`.
  */
 
+import { diagnoseProject } from "@context/sdk/data";
+
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import type { FolderItem } from "../model";
 import { cachedBody, pageCacheVersion, readAbout, subscribePageCache } from "../pageCache";
 import type { PanelBody } from "../panel/usePanelBody";
 import { indexedSettled, lastIndexedAt } from "./indexedLifecycles";
-import { deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
+import { currentSteps, deriveProjectStatus, lifecyclePathOf, parseLifecycle, type LifecycleStep } from "./lifecycle";
+
+const stages: Readonly<Record<string, string>> = {
+  brief: "Brief", "plan-check": "Plan review", scope: "Scoping", fields: "Assignment", code: "Build",
+  "code-check": "Code review", ux: "Design review", qa: "QA", live: "Live verification",
+};
+
+/** A step title often describes its future verdict ("Code approved"). */
+function stageLabel(id: string, step: string, state: string) {
+  const name = Object.hasOwn(stages, id) ? stages[id] : step;
+  return name + (["failed", "blocked", "parked"].includes(state) ? " · " + state : "");
+}
 
 /** Fallback per-row lifecycle reads in flight at once when a source did not deliver bulk sheets. */
 const READ_CONCURRENCY = 6;
+const EMPTY_BODIES = new Map<string, PanelBody>();
 
 /** A project's own sheet as the page holds it, else as the index tells it: missing where a folder's above it governs. */
 function ownBody(source: FolderListSource, path: string): PanelBody | undefined {
@@ -57,13 +71,15 @@ export function lifecyclesKnown(
 /**
  * `useDerivedProjectItems`, and whether every project's own lifecycle.csv has answered yet (Instant pages A4,
  * SUPA-272). Until it has, a row's status is its about.md's and can still move the row to another group when the
- * sheet lands, which is the jump a page holds its place against.
+ * sheet lands, which is the jump a page holds its place against. `held` is the projects whose lifecycle is parked at
+ * its open step: their status still says how far they got.
  */
 export function useDerivedProjectItemsState(
   items: readonly FolderItem[],
   source: FolderListSource | undefined,
-): { readonly items: FolderItem[]; readonly known: boolean } {
-  const [loaded, setLoaded] = useState<ReadonlyMap<string, PanelBody>>(() => new Map());
+): { readonly items: FolderItem[]; readonly known: boolean; readonly held: ReadonlySet<string> } {
+  const [fallback, setLoaded] = useState<{ source: FolderListSource; bodies: ReadonlyMap<string, PanelBody> }>();
+  const loaded = fallback && fallback.source === source ? fallback.bodies : EMPTY_BODIES;
   const cacheVersion = useSyncExternalStore(subscribePageCache, pageCacheVersion, pageCacheVersion);
 
   const ownPaths = useMemo(() => items.map((item) => lifecyclePathOf(item.path, item.kind)), [items]);
@@ -88,9 +104,9 @@ export function useDerivedProjectItemsState(
         const entries = await Promise.all(batch.map(async (path) => [path, await readAbout(source, path, false)] as const));
         if (!current) return;
         setLoaded((prev) => {
-          const next = new Map(prev);
+          const next = new Map(prev?.source === source ? prev.bodies : EMPTY_BODIES);
           for (const [path, body] of entries) next.set(path, body);
-          return next;
+          return { source, bodies: next };
         });
       }
     })();
@@ -99,19 +115,30 @@ export function useDerivedProjectItemsState(
     };
   }, [source, pathsKey]);
 
-  const derived = useMemo(() => {
+  const { derived, held } = useMemo(() => {
     void cacheVersion;
-    if (source === undefined) return [...items];
-    return items.map((item, at) => {
+    const held = new Set<string>();
+    if (source === undefined) return { derived: [...items], held };
+    const derived = items.map((item, at) => {
       const ownPath = ownPaths[at]!;
       const body = ownBody(source, ownPath) ?? loaded.get(ownPath);
       if (body === undefined || body.kind !== "text") return item;
-      return deriveItemStatus(item, parseLifecycle(body.text));
+      const steps = parseLifecycle(body.text);
+      const open = currentSteps(steps);
+      if (open[0]?.state === "parked") held.add(item.path);
+      const derived = deriveItemStatus(item, steps);
+      if (!steps.length) return derived;
+      const diagnosis = diagnoseProject(item.properties, body.text);
+      const stage = diagnosis.state === "unavailable" ? "Unavailable" :
+        open.map(step => stageLabel(step.id, step.step, step.state)).join(" / ") || "Finished";
+      const clocks = open.map(row => ({step: row.step, estimate: row.estimateMinutes ?? 0, at: row.at, active: row.state === "active"}));
+      return { ...derived, projectWork: { stage, diagnosis, clocks } };
     });
+    return { derived, held };
   }, [items, ownPaths, source, loaded, cacheVersion]);
   const known = useMemo(() => {
     void cacheVersion;
     return lifecyclesKnown(source, ownPaths, loaded);
   }, [source, ownPaths, loaded, cacheVersion]);
-  return { items: derived, known };
+  return { items: derived, known, held };
 }

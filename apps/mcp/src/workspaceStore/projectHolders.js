@@ -1,7 +1,7 @@
 /**
  * A project's holder as an obligation (SUPA-255, `@supa projects/obligation-fulfillment-log/brief.md`): a project's
- * `assignee:` line names the one bot or person whose turn it is (`ownedProjects.js`), and passing it on is that holder
- * finishing their part. Each save of a project's `about.md` is compared with the holder kept here:
+ * `assignee:` line names the one bot or person who holds it (`ownedProjects.js`): a bot until it is finished, a person until
+ * they answer. Each save of a project's `about.md` is compared with the holder kept here:
  *
  *   - a new holder: `opened` for them;
  *   - the line moved to someone else: `fulfilled` for the one who had it (handed over), `opened` for the new one;
@@ -30,7 +30,7 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 export const holderObligation = (noteId, holder) => obligationId("project_assignee", noteId, "assignee", holder);
 
 /**
- * `{since(noteId), passedBy(noteId), saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
+ * `{since(noteId), holder(noteId), passedBy(noteId), saved(path, noteId)}` over the object's SQL. `facts` gives a note's front matter, `projectsRoot()` the workspace's
  * own projects folder, and `nameOf(name)` the mail name a holder's name reaches (a bot's), else its folded name.
  *
  * @param {any} sql
@@ -58,6 +58,11 @@ export function projectHolders(sql, { facts, projectsRoot = () => null, nameOf =
     since(noteId) {
       prepare();
       return Number(all(sql.exec("SELECT at FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.at ?? 0);
+    },
+    /** The holder the project's `assignee:` line names, or null. */
+    holder(noteId) {
+      prepare();
+      return all(sql.exec("SELECT holder FROM ws_project_holders WHERE note_id = ?", noteId))[0]?.holder ?? null;
     },
     /** The last bot that held the project before the one that has it, or null. */
     passedBy(noteId) {

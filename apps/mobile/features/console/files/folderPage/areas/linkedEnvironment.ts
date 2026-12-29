@@ -7,7 +7,7 @@ const NO_QUERY: QueryHook = () => ({});
   Loaded here rather than imported: the Bots page is mounted in many places that have no router (fixtures and the
   console tests), as `aside/openPanelApp.ts` loads it on a press; there the page reads no link.
 */
-const useQuery: QueryHook = (() => {
+const useRouteParams: QueryHook = (() => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     return (require("expo-router") as Partial<{ useGlobalSearchParams: QueryHook }>).useGlobalSearchParams ?? NO_QUERY;
@@ -21,14 +21,18 @@ const useQuery: QueryHook = (() => {
  * address, or null. Global params: the Bots page sits under the route that owns the query.
  */
 export function useGoogleLogin() {
-  const q=useQuery();
+  const q=useRouteParams();
   return q.connect==="antigravity" && typeof q.loginId==="string" && /^[a-f0-9]{32}$/.test(q.loginId)?q.loginId:null;
 }
 
 export function useLinkedCodex() {
-  return useQuery().connect === "codex";
+  return useRouteParams().connect === "codex";
+}
+
+export function useLinkedOpenRouter() {
+  return useRouteParams().provider === "openrouter";
 }
 
 export function useLinkedEnvironment(): string | null {
-  return environmentFromQuery(useQuery().environment);
+  return environmentFromQuery(useRouteParams().environment);
 }

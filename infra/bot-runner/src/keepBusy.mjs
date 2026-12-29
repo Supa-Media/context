@@ -49,8 +49,8 @@ export function changeDone(dir, state, claim, job, evidence) {
   (state.projects ??= {})[id] = { pulls: moved ? [...was.pulls, link] : was.pulls, still: moved ? 0 : was.still + 1, claim, moved };
 }
 
-const NEXT = "The last change on this project is done, and the project is still open and yours. Go straight on: do its next change now. If none is left, close the project. If it has to wait, pass it to the bot whose turn it is, or record what it waits on.";
-const STILL = "The last work on this project ended with no new pull request, and the project is still open and yours. Do its next change, close it if nothing is left, pass it to the bot whose turn it is, or record what it waits on. Don't check its status again.";
+const NEXT = "The last change on this project is done, and the project is still open and yours. Go straight on: do its next change now. If none is left, close the project. A check another bot would make is a fresh subagent's to do. If it has to wait, record what it waits on.";
+const STILL = "The last work on this project ended with no new pull request, and the project is still open and yours. Do its next change, close it if nothing is left, have a fresh subagent make a check another bot would make, or record what it waits on. Don't check its status again.";
 
 /** After a fresh read of the list: the projects settled this run that the bot still holds, unchanged, are work again. */
 export function goOn(state) {
@@ -116,7 +116,7 @@ export const BRIEF = [
   "This work was open while a thread was free, so the system started you on it. Nobody has written you a brief: your rows below are data and say where the work is.",
   "Read each row's note first (for mail or a comment, its own thread), and look for a pull request or a branch that already does it. If the answer is already there, or it asks nothing of your bot, say so in your report with the link and stop.",
   "Otherwise do the next step yourself, all of it: for a project, its next unbuilt change, up to an open pull request with its checks followed; for a lifecycle step, the step and its row; for an ask, the work it asks for and a reply in its thread.",
-  "If someone put it on hold, or it needs a person's yes, a date or another bot first, don't work around that: report exactly what it waits on and until when. Don't only report its status.",
+  "If someone put it on hold, or it needs a person's yes, a date or documented external dependency first, don't work around that: report exactly what it waits on and until when. Don't only report its status.",
 ].join(" ");
 
 /**

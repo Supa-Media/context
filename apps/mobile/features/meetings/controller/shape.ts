@@ -26,6 +26,7 @@ export interface MeetingsControllerShape {
   epoch: number;
   held: number;
   deferredConfigure: ConfigureInput | null;
+  journalStores: Map<string, ConfigureInput["store"]>;
   persistTimers: Map<string, ReturnType<typeof setTimeout>>;
   syncTimer: ReturnType<typeof setTimeout> | null;
   recorderOff: (() => void)[];

@@ -2,12 +2,10 @@
 
 import type { MailSender } from "../../../offline/mailOutbox";
 import { newGroupName } from "../data/groups";
+import { plain } from "../data/outgoing";
 import type { MailApi } from "../data/types";
 import { liveApi, unsettled, type AskMail } from "./liveApi";
 import { newWith, NotMail, Wire } from "./wire";
-
-/** The words alone, however a note's lines wrapped them. */
-const plain = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export function mailSender(api: MailApi, me: string): MailSender {
   return {
@@ -30,7 +28,7 @@ export function mailSender(api: MailApi, me: string): MailSender {
         throw problem;
       }
     },
-    send: (mail) => (mail.thread === null ? api.start({ chat: mail.chat, topic: mail.topic, text: mail.text }) : api.reply({ thread: mail.thread, text: mail.text })),
+    send: (mail) => (mail.thread === null ? api.start({ chat: mail.chat, topic: mail.topic, text: mail.text, key: mail.id, asks: mail.asks }) : api.reply({ thread: mail.thread, text: mail.text, key: mail.id, to: mail.to, update: mail.update })),
   };
 }
 

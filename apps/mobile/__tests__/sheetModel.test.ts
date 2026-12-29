@@ -44,7 +44,7 @@ import { gutterWidth, GUTTER_MIN_WIDTH,
   rowCountLabel,
   toRowFilter,
   visibleRows,
-  EMPTY_VIEW,
+  EMPTY_VIEW, initialSheetView,
   type SheetData,
   type SheetViewState,
 } from "../features/console/files/sheet/sheetModel";
@@ -58,6 +58,12 @@ function sheetOf(text: string): SheetData {
 const view = (patch: Partial<SheetViewState>): SheetViewState => ({ ...EMPTY_VIEW, ...patch });
 
 describe("which rows show", () => {
+  test("a lifecycle ask opens only its own step and the filter can be cleared", () => {
+    const sheet = sheetOf("id,step\nbrief,Define\nauthorization,Decide\n");
+    expect(visibleRows(sheet, initialSheetView(sheet, "authorization"))).toEqual([1]);
+    expect(visibleRows(sheet, initialSheetView(sheet, "removed"))).toEqual([]);
+    expect(visibleRows(sheet, EMPTY_VIEW)).toEqual([0, 1]);
+  });
   test("with no filter or sort, every row in file order", () => {
     expect(visibleRows(sheetOf(TEXT), EMPTY_VIEW)).toEqual([0, 1, 2]);
   });

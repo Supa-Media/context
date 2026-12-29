@@ -76,7 +76,7 @@ No `0-inbox/meetings/*.md` is created. The session record persists (on the
 gateway path) or lives on the device (on the Convex path) with `state: empty`
 and `emptyReason` readable back, so the console shows "Nothing was captured:
 `<reason>`" and offers Record again — `apps/mobile/features/meetings/
-MeetingNoteScreen.tsx`'s `Landing` component, checked before the generic
+page/MeetingOutcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
 bucket yet, sent as soon as your context answers", which would be a promise
 this session can never keep.

@@ -237,15 +237,18 @@ test("a helper past its time is stopped, and one a deaf box won't let go ends wi
 });
 
 test("a box that can't open is tried twice more, and then the helper is told", async () => {
-  const w = world({ start: () => ({ skip: "workspace busy" }) });
-  const { runId } = await w.ask();
-  for (const wait of OPEN_RETRY_MS) {
+  // What can pass: a busy workspace, OpenRouter's list unread, or a model with no company for a moment.
+  for (const skip of ["workspace busy", "models unread", "no model"]) {
+    const w = world({ start: () => ({ skip }) });
+    const { runId } = await w.ask();
+    for (const wait of OPEN_RETRY_MS) {
+      await w.tick();
+      assert.equal(w.tex.storage.alarm, NOW + wait, skip);
+      assert.equal((await w.status(runId)).state, "starting", skip);
+    }
     await w.tick();
-    assert.equal(w.tex.storage.alarm, NOW + wait);
-    assert.equal((await w.status(runId)).state, "starting");
+    assert.deepEqual([(await w.status(runId)).run.result.error, w.ends()], [skip.replace(" ", "-"), []]);
   }
-  await w.tick();
-  assert.deepEqual([(await w.status(runId)).run.result.error, w.ends()], ["workspace-busy", []]);
 });
 
 test("a box from before the pool is not used, nor the copy it came from", async () => {

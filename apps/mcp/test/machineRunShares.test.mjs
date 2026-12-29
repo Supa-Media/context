@@ -158,3 +158,41 @@ test("nobody else is held by this: another AI client, Tex, or a bot's own run, o
   }
   assert.match(textOf(await call(world.env, TOKEN_BOT, "set_area", RUN)), /routines aren't in its own store/);
 });
+
+test("each held call writes one log line naming the tool and the rule, never its arguments", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try {
+    const widens = async () => ({ audience: "anyone", summary: "share it" });
+    await machineRunHolds({ actorClientId: MACHINE_RUN_CLIENT_ID }, "set_area", { bind_bot: "Secret Person" }, widens);
+    await machineRunHolds({ actorClientId: MACHINE_RUN_CLIENT_ID }, "dream_now", {}, widens);
+    await machineRunHolds({ actorClientId: MACHINE_RUN_CLIENT_ID }, "create_form", {}, widens);
+    await machineRunHolds({ actorClientId: "some_ai_client" }, "create_form", {}, widens);
+  } finally {
+    console.log = log;
+  }
+  const events = lines.map((line) => JSON.parse(line));
+  assert.deepEqual(events.map((event) => [event.event, event.tool, event.why]), [
+    ["machine_run_held", "set_area", "field:bind_bot"],
+    ["machine_run_held", "dream_now", "start"],
+    ["machine_run_held", "create_form", "widen"],
+  ]);
+  assert.doesNotMatch(lines.join("\n"), /Secret Person/);
+});
+
+test("a refused send from a job writes one log line naming the tool, and its words are unchanged", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  let answer;
+  try {
+    answer = await call(world.env, TOKEN_JOB, "create_link", { path: "1-projects/held.md", person_said: SAID });
+  } finally {
+    console.log = log;
+  }
+  assert.equal(answer.isError, true);
+  assert.match(textOf(answer), /^A job running on your computer can't send, post, share or open a vault page\./);
+  const events = lines.map((line) => JSON.parse(line)).filter((event) => event.event === "machine_run_refused");
+  assert.deepEqual(events, [{ event: "machine_run_refused", tool: "create_link", why: "refused" }]);
+});

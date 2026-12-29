@@ -27,6 +27,7 @@ import { clearanceOf } from "./lib/clearance";
 import { scopeForRole } from "./lib/filesFns/access";
 import { phoneSignInPaused } from "./lib/emailProof";
 import { personalWorkspaceOf } from "./textLinks";
+import { machinesLentTo } from "./texMachineChats";
 import { PINNED_CONTEXT_SLUG } from "@context/shared";
 
 /** How one chat's home stands, as a code. */
@@ -130,6 +131,7 @@ export const census = internalQuery({
       pinWhy: await pinWhy(ctx, pinned),
       chats: chats.length,
       homes: counts,
+      lent: await lent(ctx, chats),
       owners: pinned === null ? [] : await ownersSee(ctx, pinned, chats),
       ...(keys === true ? { keys: held } : {}),
       ...(wanted !== null ? { matched } : {}),
@@ -137,6 +139,21 @@ export const census = internalQuery({
     };
   },
 });
+
+/** How many chats still have a computer lent by somebody in them, from before lending ended (SUPA-367): asked before the table is emptied. */
+async function lent(ctx: QueryCtx, chats: Doc<"textGroups">[]): Promise<number> {
+  let said = 0;
+  for (const chat of chats) {
+    const row = await ctx.db.query("texMachineChats").withIndex("by_group", (q) => q.eq("groupKey", chat.groupKey)).first();
+    if (row === null) continue;
+    for (const person of chat.homeUsers ?? []) {
+      if ((await machinesLentTo(ctx, person, chat.groupKey)).length === 0) continue;
+      said += 1;
+      break;
+    }
+  }
+  return said;
+}
 
 /**
  * What each owner and editor of the pin sees of the homes, as counts (2026-11-02: an owner saw `tex/` empty in the app): how

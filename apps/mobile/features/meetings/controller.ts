@@ -114,6 +114,7 @@ export class MeetingsController {
   held = 0;
   /** A context switch asked for while a meeting records; applied once it ends. */
   deferredConfigure: ConfigureInput | null = null;
+  journalStores = new Map<string, ConfigureInput["store"]>();
   persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
   syncTimer: ReturnType<typeof setTimeout> | null = null;
   /**

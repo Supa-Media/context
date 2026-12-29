@@ -17,6 +17,8 @@
  */
 
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import { isCounted, WORK_HEADER } from "./answerCount.js";
+import { OPENROUTER_HOST, openRouterChoice, openRouterRequest } from "./openRouter.js";
 
 const { NETWORKS, hostMatches, hostOf } = botEnvironment;
 
@@ -35,20 +37,24 @@ export function secretsOf(run) {
     if (typeof secret.header !== "string" || !HEADER.test(secret.header) || FORBIDDEN_HEADERS.has(secret.header.toLowerCase())) continue;
     const host = hostOf(secret.host);
     if (host === null || host.startsWith("*.") || kept.some((each) => each.host === host)) continue;
-    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}) });
+    // A model key marked for OpenRouter with a choice that can't be read is left out: it must never go out unlimited.
+    const choice = openRouterChoice(secret.openRouter);
+    if (secret.openRouter !== undefined && (choice === null || host !== OPENROUTER_HOST)) continue;
+    kept.push({ host, header: secret.header, value: secret.value, ...(secret.codexAccount ? { codexAccount: secret.codexAccount, route: secret.route } : {}), ...(choice === null ? {} : { openRouter: choice }) });
   }
   return kept;
 }
 
 /**
  * `{enableInternet, intercepts: [{kind: "inject" | "allow", protocol: "https" | "http", host, props}], dropped}`.
- * Secret props carry the value; they live only in the intercepts, in memory, never in storage.
+ * Secret props carry the value; they live only in the intercepts, in memory, never in storage. `count` says whose run the
+ * model's answers are counted on (`answerCount.js` `countOf`).
  */
-export function egressPlan(run) {
+export function egressPlan(run, count = null) {
   const environment = run?.environment && typeof run.environment === "object" ? run.environment : null;
   const network = NETWORKS.includes(environment?.network) ? environment.network : environment === null ? "full" : "allowlist";
   const secrets = secretsOf(run);
-  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret } }));
+  const intercepts = secrets.map((secret) => ({ kind: "inject", protocol: "https", host: secret.host, props: { ...secret, ...(count !== null && (isCounted(secret) || (count.agentCacheFloor && secret.codexAccount && secret.host === "chatgpt.com")) ? { count } : {}) } }));
   if (network === "allowlist") {
     const listed = (Array.isArray(environment.hosts) ? environment.hosts : []).map(hostOf).filter((host) => host !== null);
     if (Array.isArray(environment.repos) && environment.repos.length > 0) listed.push("github.com");
@@ -92,6 +98,9 @@ export async function injectFetch(request, props, fetcher = fetch) {
   // Authorization secret injected for other calls. Keep this opt-out host-specific and strip its marker upstream.
   const publicGatewayProbe = ["context.lc", "mcp.context.lc"].includes(props.host) && headers.get("x-context-health-check") === "1";
   headers.delete("x-context-health-check");
+  headers.delete(WORK_HEADER);
+  // A counted answer is read as it passes, so it is asked for unpacked.
+  if (props.count) headers.set("accept-encoding", "identity");
   if (props.codexAccount) {
     if (!["NO_CONSTRAINT", "us", "us_cr"].includes(props.route)) return refuse();
     if (request.method === "GET" && url.pathname === "/backend-api/wham/accounts/check") {
@@ -106,6 +115,11 @@ export async function injectFetch(request, props, fetcher = fetch) {
     headers.set("ChatGPT-Account-Id", props.codexAccount);
   }
   if (!publicGatewayProbe) headers.set(props.header, props.value);
+  // The bot's own model key alone: an environment's secret for the same host goes out as the box sent it.
+  if (props.openRouter !== undefined) {
+    const asked = await openRouterRequest(request, url, headers, props.openRouter);
+    return asked instanceof Response ? asked : fetcher(asked);
+  }
   return fetcher(new Request(request, { headers, redirect: "manual" }));
 }
 

@@ -51,6 +51,9 @@ jest.mock("convex/react", () => {
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { useCollaboration } from "../features/console/collaboration/useCollaboration";
 import { legacyDraftFor } from "../features/console/collaboration/legacyDraft";
+import { getOutbox, putOutbox } from "../features/offline/cache";
+import { openStore } from "../features/offline/store";
+import { scopedKeyFor } from "../features/offline/keys";
 
 const PATH = "1-projects/note.md", BASE = "# Note\n\nbase\n", ETAG = "c2.doc-1.r1";
 const NOTE = { path: PATH, text: BASE, etag: ETAG, visibility: "private", inherited: "private", exception: false, readOnly: false };
@@ -250,6 +253,61 @@ const typeOn = async (ms: number) => {
   for (let at = 0; at < ms; at += 200) { keys += 1; await act(async () => { room.onChange(`${files.editor.draft}x`); }); await wait(200); }
   return keys;
 };
+
+test.each([true, false])("a queued copy is reconciled only when its words are carried by the refused draft (matches: %s)", async (matches) => {
+  on("browser tab with app.browser-copy");
+  mockRefused = "503";
+  const old = `${BASE}w0 w1 w2 w3 w4 w5 `;
+  const full = `${old}w6 w7 w8 w9 w10 w11 w12 w13`;
+  const queued = matches ? old : `${BASE}independent words`;
+  const store = openStore();
+  await putOutbox(store, { version: 1, workspaceId: "w1", ops: [], writes: [{ path: PATH, text: queued, baseEtag: ETAG, queuedAt: 1, updatedAt: 1, state: "pending", attempts: 0 }] });
+  await store.set(scopedKeyFor("collaboration", "private", "w1", PATH), JSON.stringify({ version: 1, documentId: "doc-1", etag: ETAG, snapshot: "", pending: [], recovery: { baseline: BASE, desired: old, baseEtag: ETAG, offline: true } }));
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual([queued]);
+  const unmount = mount(); await tick(1000); await open(5000);
+  expect(files.editor.draft).toBe(old);
+  await act(async () => { room.onChange(full); }); await tick(5000);
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual([queued]);
+  expect(server.markdown()).toBe(BASE);
+  mockRefused = null; await tick(60_000);
+  expect(server.markdown()).toBe(full);
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual(matches ? [] : [queued]);
+  unmount();
+});
+
+test("an older queued copy already diverged from a recovery is cleared once the recovery lands", async () => {
+  on("browser tab with app.browser-copy");
+  mockRefused = "503";
+  const older = `${BASE}w0 w1 w2 w3 w4 w5 `;
+  const newer = `${older}w6 w7 w8 w9`;
+  const store = openStore();
+  await putOutbox(store, { version: 1, workspaceId: "w1", ops: [], writes: [{ path: PATH, text: older, baseEtag: ETAG, queuedAt: 1, updatedAt: 1, state: "pending", attempts: 0 }] });
+  await store.set(scopedKeyFor("collaboration", "private", "w1", PATH), JSON.stringify({ version: 1, documentId: "doc-1", etag: ETAG, snapshot: "", pending: [], recovery: { baseline: BASE, desired: newer, baseEtag: ETAG, offline: true } }));
+  const unmount = mount(); await tick(1000); await open(5000);
+  expect(files.editor.draft).toBe(newer);
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual([older]);
+  expect(server.markdown()).toBe(BASE);
+  mockRefused = null; await tick(60_000);
+  expect(server.markdown()).toBe(newer);
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual([]);
+  unmount();
+});
+
+test("an independently diverged queued copy is kept when a different recovery lands", async () => {
+  on("browser tab with app.browser-copy");
+  mockRefused = "503";
+  const queued = `${BASE}independent words`;
+  const newer = `${BASE}w0 w1 w2 w3`;
+  const store = openStore();
+  await putOutbox(store, { version: 1, workspaceId: "w1", ops: [], writes: [{ path: PATH, text: queued, baseEtag: ETAG, queuedAt: 1, updatedAt: 1, state: "pending", attempts: 0 }] });
+  await store.set(scopedKeyFor("collaboration", "private", "w1", PATH), JSON.stringify({ version: 1, documentId: "doc-1", etag: ETAG, snapshot: "", pending: [], recovery: { baseline: BASE, desired: newer, baseEtag: ETAG, offline: true } }));
+  const unmount = mount(); await tick(1000); await open(5000);
+  expect(files.editor.draft).toBe(newer);
+  mockRefused = null; await tick(60_000);
+  expect(server.markdown()).toBe(newer);
+  expect((await getOutbox(store, "w1")).writes.map((w) => w.text)).toEqual([queued]);
+  unmount();
+});
 
 // QA, SUPA-368: the next send was marked as made on the answer that had just come, with text that never had its new words.
 for (const surface of SURFACES) for (const reload of [false, true]) {

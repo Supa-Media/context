@@ -150,7 +150,7 @@ function connectionRow(c: Connection, confirming: boolean) {
   return `<div class="row listed">${words(c.name, facts, c.allowed ? pill("Can change flags", "ok") : "")}${act}</div>`;
 }
 
-/** The person's own AI connections, each of which may change flags only once they press Allow here. */
+/** Staff write connections can change flags by default. Stop blocks one and Allow restores it. */
 function connectionsPanel(connections: Connection[]) {
   const allowed = connections.filter((c) => c.allowed).length;
   const body = connections.length ? connections.map((c) => connectionRow(c, S.confirm === "aiallow" + c.grantId)).join("") : '<div class="sub">You have no AI connected.</div>';

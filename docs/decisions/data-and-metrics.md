@@ -243,7 +243,7 @@ gateway by `deploy-mcp.yml`. Without all five, connecting GitHub answers 501.*
   and refused deploys, counted beside them and never hidden, are the same with
   `refused = yes` (Grok Bot for Bug Basher, 2026-12-07): a failed deploy whose
   only failed job is its workflow's gate (`GATE_JOBS`, only Tex's Deploy to
-  Production and its "What this deploy includes") was refused while deploys
+  Production and its "Require the full checks to be green on main") was refused while deploys
   were off or production held, not broken. `refused` is read once from the
   run's jobs; any other failure, a gate failing beside another job included,
   says "no". The two counts add up to the old one.
@@ -630,7 +630,7 @@ nothing, key only in the header, batches of 100).
 
 Context-wide activity, the app's own vitals, bug reports and outbound
 connector call outcomes, in owners-only sheets of the one workspace the
-gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md). Tex onboarding's events and life rungs ride in the same source: [onboarding-funnel](./data-and-metrics/onboarding-funnel.md). A workspace's own agent mail is a built-in source of its own, owners only, with no words in its rows: [mail-source](./data-and-metrics/mail-source.md).
+gateway's config names, checked every run: [usage-source](./data-and-metrics/usage-source.md). Tex onboarding's events and life rungs ride in the same source: [onboarding-funnel](./data-and-metrics/onboarding-funnel.md). A workspace's own agent mail is a built-in source of its own, owners only, with no words in its rows: [mail-source](./data-and-metrics/mail-source.md). How long the bots' server was up each day is one too: [server-boxes](./app-and-console/server-boxes.md).
 
 ## A source's sheet can live anywhere
 

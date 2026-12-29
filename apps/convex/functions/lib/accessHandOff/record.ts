@@ -60,7 +60,8 @@ export const CONVEX_ONLY_CLIENTS: ReadonlySet<string> = new Set([
  * minutes costs no push and is never refused.
  */
 const VOLATILE: Partial<Record<AccessSource, ReadonlySet<string>>> = {
-  oauthGrants: new Set(["lastUsedAt", "consoleInstanceId", "toolsListedAt", "pathTokenSeenAt", "pathTokenRoute"]),
+  // Staff flag decisions stay on the grant. Neither field is part of the object's connectionRow.
+  oauthGrants: new Set(["lastUsedAt", "consoleInstanceId", "toolsListedAt", "pathTokenSeenAt", "pathTokenRoute", "maySetFlags", "flagChangesStopped"]),
   workspaceMembers: new Set(["activitySeenAt", "setupRetiredAt"]),
   workspaceInvitations: new Set(["emailSentAt"]),
 };

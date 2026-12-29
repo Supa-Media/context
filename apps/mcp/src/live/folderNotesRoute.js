@@ -19,6 +19,7 @@
  * empty one.
  */
 
+import { runNoteQuery } from "./queryNotes.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
@@ -157,7 +158,7 @@ function inFolder(path, prefix, subfolders, depth) {
 }
 
 /** Run `work` over `items` with at most `limit` in flight, answers in order. */
-async function inBatches(items, limit, work) {
+export async function inBatches(items, limit, work) {
   const answers = [];
   for (let at = 0; at < items.length; at += limit) answers.push(...(await Promise.all(items.slice(at, at + limit).map(work))));
   return answers;
@@ -168,6 +169,12 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!hasScope(session, SCOPE_READ)) return json({ error: "forbidden" }, 403);
   const body = await readBody(request);
+  if (body && Object.hasOwn(body, "query")) {
+    if (Object.keys(body).some(key => key !== "folder" && key !== "query")) return json({ error: "invalid_query" }, 400);
+    const page = await runNoteQuery(store, session.scope, body.folder, body.query, null, session.grantedGroups);
+    const status = { invalid_query: 400, folder_too_large: 422, sort_too_large: 422, select_fewer_properties: 422, stale_cursor: 409, incomplete_properties: 422 };
+    return json(page, page.error ? status[page.error] ?? 503 : 200);
+  }
   if (body === null || Object.keys(body).some((key) => !FIELDS.has(key))) return json({ error: "invalid_request" }, 400);
   const folder = folderOf(body.folder);
   if (folder === null) return json({ error: "invalid_path" }, 400);
@@ -224,7 +231,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   for (let at = 0; at < paths.length; at += perAsk) asks.push(paths.slice(at, at + perAsk));
   let answers;
   try {
-    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, ...judged }));
+    answers = await inBatches(asks, inFlight, (batch) => client.facts({ ask: "props", paths: batch, folderListing: true, ...judged }));
   } catch {
     return json({ error: "unavailable" }, 503);
   }
@@ -250,6 +257,8 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
       ...(Number.isFinite(entry.updatedAt) ? { updatedAt: entry.updatedAt } : {}),
       ...(Number.isFinite(entry.size) ? { size: entry.size } : {}),
       props: row.props,
+      ...(typeof row.noteId === "string" ? { noteId: row.noteId } : {}),
+      ...(typeof row.version === "string" ? { rawEtag: row.version } : {}),
     });
   }
   // A level listing (a folder page) also carries its lifecycle sheets' words, judged as its notes are.

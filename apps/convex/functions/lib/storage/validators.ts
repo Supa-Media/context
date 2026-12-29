@@ -62,6 +62,7 @@ export const applyBindingArgs = {
    * its way from the moment it exists, so the console can show the folders
    * arriving rather than the first run holding somebody on a wait screen.
    */
+  newManagedBucket: v.optional(v.boolean()),
   firstStructure: v.optional(
     v.object({
       template: v.literal("para"),

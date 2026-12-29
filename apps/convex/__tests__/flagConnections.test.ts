@@ -1,20 +1,6 @@
 /**
- * A staff member's own AI connection sets a feature flag (`lib/flagConnections.ts`, `POST /gateway/flags`), once they
- * allowed that connection in the staff console. A connected AI reads mail and web pages, so most of this is who is
- * refused.
- *
- * Sabotage record (temporary local edits, reverted), each failing the test named:
- * 1. `userIsStaff` dropped from `flagsFromConnectionHandler`: "a person who is not staff".
- * 2. The `allowed` check dropped: "a connection nobody allowed".
- * 3. `isOutsideClient` dropped there: "a bot's run".
- * 4. `resolveGrantByAccessTokenHandler` used instead of `resolveLiveGrant`: "a helper's pass".
- * 5. `grant.userId !== actor.userId` dropped from `markConnection`: "only its own person allows a connection".
- * 6. `pathProblem` always null: "more people need a read".
- * 7. The `guarded` refusal dropped: "a guarded flag".
- * 8. `filter(status active)` dropped from `allowedGrants` or `outsideGrantsOf`: "old disconnected connections".
- * 9. In `undoOf`, the newest-change check dropped, then the still-reads-it check dropped: "undo".
- * 10. `grant.status !== "active"` dropped from `markConnection`: "a disconnected connection cannot be allowed".
- * 11. `staffSince` answering `savedAt` whenever there is one: "two hours with nobody on staff".
+ * Staff flag modes through the real gateway route. A direct write connection follows its staff account unless stopped.
+ * Covers scope and membership loss, legacy Stops, internal and helper passes, audit attribution and undo.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -37,7 +23,6 @@ import { ADMIN_EMAILS_ENV_VAR } from "../functions/lib/admin";
 import { BOT_RUNNER_CLIENT_PREFIX } from "../functions/lib/botRunGrants";
 import { hashToken } from "../functions/lib/crypto";
 import { PUSH_MAX } from "../functions/lib/featureFlagModes";
-import { pathProblem } from "../functions/lib/flagConnections";
 import { flagsFor } from "../functions/lib/featureFlags";
 import { asUser, createUser, createWorkspace, gatewayPost, setupTest, type TestConvex } from "./fixtures.helpers";
 
@@ -106,14 +91,104 @@ describe("who may set a flag from an AI connection", () => {
     expect(await call(t, token, up)).toBeNull();
   });
 
-  test("a connection nobody allowed may read the list and change nothing", async () => {
-    const { t, staff, space } = await world();
-    const { token } = await connect(t, space, staff);
+  test("a staff write connection inherits flag access without Allow", async () => {
+    const { t, staff, space, console } = await world();
+    const { token, grantId } = await connect(t, space, staff);
     const listed = await call(t, token);
-    expect(listed).toMatchObject({ status: "ok", allowed: false });
+    expect(listed).toMatchObject({ status: "ok", allowed: true });
     expect(listed!.flags.map((f: { id: string }) => f.id)).toEqual(["tex.sample", "app.staff-first", "app.default-on", "app.guarded"]);
-    expect(await call(t, token, up)).toEqual({ status: "not_allowed" });
+    expect((await console.query(api.functions.featureFlags.listFlags, {})).connections).toMatchObject([{ grantId, allowed: true }]);
+    expect(await call(t, token, { flag: "tex.sample", to: "everyone" })).toMatchObject({ status: "set", was: "default" });
+    expect(await row(t, "tex.sample")).toMatchObject({ mode: "everyone" });
+  });
+
+  test("read, capture and downgraded grants cannot write, even with an old Allow", async () => {
+    const { t, staff, space } = await world();
+    const { token, grantId } = await connect(t, space, staff, { mark: true });
+    for (const scopes of [["context:read"], ["context:read", "context:capture"], ["context:capture"], []]) {
+      await t.run((ctx) => ctx.db.patch(grantId, { scopes }));
+      if (scopes.includes("context:read")) expect(await call(t, token)).toMatchObject({ allowed: false });
+      else expect(await call(t, token)).toBeNull();
+      expect((await call(t, token, up))?.status).not.toBe("set");
+    }
+    await t.run(async (ctx) => {
+      await ctx.db.patch(grantId, { scopes: ["context:read", "context:write"] });
+      const member = await ctx.db.query("workspaceMembers").withIndex("by_workspace_user", q => q.eq("workspaceId", space).eq("userId", staff)).unique();
+      await ctx.db.patch(member!._id, { role: "member" });
+    });
+    expect(await call(t, token, up)).toMatchObject({ status: "not_allowed" });
     expect(await row(t, "tex.sample")).toBeNull();
+  });
+
+  test.each(["existing", "new"])("a staff connection with object access can list, set, stop and restore (%s)", async (age) => {
+    const { t, staff, space, console } = await world();
+    const { token, grantId } = await connect(t, space, staff);
+    await t.run(async (ctx) => {
+      if (age === "new") await ctx.db.patch(grantId, { flagChangesStopped: false });
+      await ctx.db.insert("workspaceObjectHomes", { workspaceId: space, home: "bucket", since: 0, personAccess: "object", personAccessSince: 0 });
+    });
+    const allow = (allow: boolean) => console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow });
+    expect(await call(t, token)).toMatchObject({ allowed: true });
+    expect(await call(t, token, up)).toMatchObject({ status: "set" });
+    await allow(false);
+    expect(await call(t, token, { ...up, to: "off" })).toEqual({ status: "not_allowed" });
+    await allow(true);
+    expect(await call(t, token, { ...up, to: "off" })).toMatchObject({ status: "set" });
+    expect(await t.run((ctx) => ctx.db.query("accessObjectOutbox").collect())).toEqual([]);
+  });
+
+  test("an unmarked sibling never hides Stop on a previously restored grant", async () => {
+    const { t, staff, space, console } = await world();
+    const sibling = await connect(t, space, staff);
+    const restored = await connect(t, space, staff, { mark: true });
+    await t.run(async (ctx) => {
+      const actor = { actorUserId: staff, actorEmail: STAFF, at: Date.now() };
+      for (const grantId of [sibling.grantId, restored.grantId]) {
+        await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.connection_stopped", details: { grantId } });
+      }
+      await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.connection_allowed", details: { grantId: restored.grantId } });
+    });
+    const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
+    expect(connections.find((c) => c.grantId === sibling.grantId)?.allowed).toBe(false);
+    expect(connections.find((c) => c.grantId === restored.grantId)?.allowed).toBe(true);
+    expect(await call(t, restored.token, up)).toMatchObject({ status: "set" });
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: restored.grantId, allow: false });
+    expect(await call(t, restored.token, up)).toEqual({ status: "not_allowed" });
+  });
+
+  test("old grants on opposite sides of a full history agree with their Stop controls", async () => {
+    const { t, staff, space, console } = await world();
+    const old = await connect(t, space, staff);
+    const recent = await connect(t, space, staff);
+    await t.run(async (ctx) => {
+      const at = Date.now() - 1000;
+      await ctx.db.patch(old.grantId, { createdAt: at - 1000 });
+      await ctx.db.insert("adminAuditEvents", { actorUserId: staff, actorEmail: STAFF, at: at - 500, action: "flag.connection_stopped", details: { grantId: old.grantId } });
+      for (let i = 0; i < 1100; i++) {
+        await ctx.db.insert("adminAuditEvents", { actorUserId: staff, actorEmail: STAFF, at, action: "flag.connection_stopped", details: { grantId: "other" } });
+      }
+    });
+    const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
+    for (const [connection, allowed] of [[old, false], [recent, true]] as const) {
+      expect(connections.find((c) => c.grantId === connection.grantId)?.allowed).toBe(allowed);
+      expect(await call(t, connection.token)).toMatchObject({ allowed });
+    }
+    expect(await call(t, old.token, up)).toEqual({ status: "not_allowed" });
+    expect(await call(t, recent.token, up)).toMatchObject({ status: "set" });
+  });
+
+  test("a Stop from before the change still holds beyond the recent trail", async () => {
+    const { t, staff, space, console } = await world();
+    const { token, grantId } = await connect(t, space, staff);
+    await t.run(async (ctx) => {
+      const actor = { actorUserId: staff, actorEmail: STAFF, at: Date.now() };
+      await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.connection_stopped", details: { grantId } });
+      for (let i = 0; i < 310; i++) await ctx.db.insert("adminAuditEvents", { ...actor, action: "flag.mode_set" });
+    });
+    expect((await console.query(api.functions.featureFlags.listFlags, {})).connections).toMatchObject([{ grantId, allowed: false }]);
+    expect(await call(t, token, up)).toEqual({ status: "not_allowed" });
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow: true });
+    expect(await call(t, token, up)).toMatchObject({ status: "set" });
   });
 
   test("a bot's run, its helper's run, Tex and the app are refused, even carrying the mark", async () => {
@@ -161,6 +236,7 @@ describe("allowing a connection", () => {
     const { token, grantId } = await connect(t, space, staff);
     const allow = (who: Id<"users">, id: Id<"oauthGrants">, on: boolean) => asUser(t, who).mutation(api.functions.featureFlags.allowFlagConnection, { grantId: id, allow: on });
 
+    await allow(staff, grantId, false);
     await expect(allow(second, grantId, true)).rejects.toThrow(/not a live AI connection/);
     await expect(allow(ada, grantId, true)).rejects.toThrow();
     const hers = await connect(t, adaSpace, ada);
@@ -173,10 +249,10 @@ describe("allowing a connection", () => {
     await allow(second, grantId, false);
     expect(await call(t, token, { ...up, to: "off" })).toEqual({ status: "not_allowed" });
     const trail = await t.run((ctx) => ctx.db.query("adminAuditEvents").collect());
-    expect(trail.map((r) => r.action)).toEqual(["flag.connection_allowed", "flag.mode_set", "flag.connection_stopped"]);
+    expect(trail.map((r) => r.action)).toEqual(["flag.connection_stopped", "flag.connection_allowed", "flag.mode_set", "flag.connection_stopped"]);
   });
 
-  test("allowing one connection allows no other, and the console lists yours and only others' allowed ones", async () => {
+  test("stopping one connection leaves the other usable and does not expose unrelated accounts", async () => {
     const { t, staff, space, console } = await world();
     const second = await createUser(t, OTHER_STAFF);
     const secondSpace = await createWorkspace(t, second, "second", { kind: "personal" });
@@ -185,10 +261,10 @@ describe("allowing a connection", () => {
     await connect(t, space, staff, { clientId: `${BOT_RUNNER_CLIENT_PREFIX}workhorse` });
     await connect(t, secondSpace, second, { clientName: "Not shown" });
     await connect(t, secondSpace, second, { clientName: "Shown", mark: true });
-    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: one.grantId, allow: true });
-    expect(await call(t, two.token, up)).toEqual({ status: "not_allowed" });
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: one.grantId, allow: false });
+    expect(await call(t, two.token, up)).toMatchObject({ status: "set" });
     const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
-    expect(connections.map((c) => [c.name, c.mine, c.allowed]).sort()).toEqual([["ChatGPT", true, false], ["Claude", true, true], ["Shown", false, true]]);
+    expect(connections.map((c) => [c.name, c.mine, c.allowed]).sort()).toEqual([["ChatGPT", true, true], ["Claude", true, false], ["Shown", false, true]]);
   });
 });
 
@@ -202,9 +278,18 @@ describe("the console's hold on connections", () => {
     const live = await connect(t, space, staff, { clientId: "mcp_z_live", clientName: "Live", mark: true });
     const waiting = await connect(t, space, staff, { clientId: "mcp_z_waiting", clientName: "Waiting" });
     const { connections } = await console.query(api.functions.featureFlags.listFlags, {});
-    expect(connections.map((c) => [c.grantId, c.allowed])).toEqual([[live.grantId, true], [waiting.grantId, false]]);
+    expect(connections.map((c) => [c.grantId, c.allowed])).toEqual(expect.arrayContaining([[live.grantId, true], [waiting.grantId, true]]));
+    expect(connections).toHaveLength(2);
     await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId: live.grantId, allow: false });
     expect(await call(t, live.token, up)).toEqual({ status: "not_allowed" });
+  });
+
+  test("an active connection beyond the owner’s Stop controls cannot change a flag", async () => {
+    const { t, staff, space } = await world();
+    for (let i = 0; i < 200; i++) await connect(t, space, staff, { clientId: `mcp_a_${i}` });
+    const last = await connect(t, space, staff, { clientId: "mcp_z_last" });
+    expect(await call(t, last.token, up)).toEqual({ status: "not_allowed" });
+    expect(await row(t, up.flag)).toBeNull();
   });
 
   test("a disconnected connection cannot be allowed", async () => {
@@ -215,9 +300,10 @@ describe("the console's hold on connections", () => {
     expect((await t.run((ctx) => ctx.db.get(grantId)))!.maySetFlags).toBeUndefined();
   });
 
-  test("a yes given before somebody left staff is gone when they come back", async () => {
-    const { t, staff, space } = await world();
-    const { token } = await connect(t, space, staff, { mark: true });
+  test("a Stop still applies after losing and regaining staff membership", async () => {
+    const { t, staff, space, console } = await world();
+    const { token, grantId } = await connect(t, space, staff);
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow: false });
     process.env[ADMIN_EMAILS_ENV_VAR] = OTHER_STAFF;
     expect(await call(t, token)).toBeNull();
     process.env[ADMIN_EMAILS_ENV_VAR] = STAFF;
@@ -233,7 +319,6 @@ describe("what an allowed connection can do", () => {
       expect(await call(t, token, { ...up, flag }), flag).toEqual({ status: "refused", message: "There is no such flag." });
     }
     for (const to of ["on", "", "EVERYONE"]) expect(await call(t, token, { ...up, to })).toMatchObject({ status: "refused" });
-    expect(await call(t, token, { ...up, why: "  " })).toMatchObject({ status: "refused", message: expect.stringMatching(/why is needed/) });
     expect(await t.run((ctx) => ctx.db.query("featureFlags").collect())).toEqual([]);
 
     expect(await call(t, token, { flag: "app.default-on", to: "off", why: "it breaks sign-up" })).toMatchObject({ status: "set", was: "default", flag: { set: "off", onFor: "off" } });
@@ -241,66 +326,54 @@ describe("what an allowed connection can do", () => {
     const pushes = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
     expect(pushes.some((p) => /reconcile/.test(p.name))).toBe(true);
     expect(await call(t, token, { flag: "app.default-on", to: "off", why: "again" })).toMatchObject({ status: "unchanged" });
-    // Back on for everyone, after somebody turned it off, is more people: it needs a read, and no hours.
-    expect(await call(t, token, { flag: "app.default-on", to: "default", why: "fixed" })).toMatchObject({ status: "refused", message: expect.stringMatching(/needs read/) });
-    expect(await call(t, token, { flag: "app.default-on", to: "default", why: "fixed", read: READ })).toMatchObject({ status: "set", was: "off" });
+    expect(await call(t, token, { flag: "app.default-on", to: "default" })).toMatchObject({ status: "set", was: "off" });
     expect(await row(t, "app.default-on")).toBeNull();
   });
 
-  test("a guarded flag is a person's to set: refused in both directions, whatever is passed", async () => {
+  test("a guarded flag can go straight to everyone with audit, undo and Stop", async () => {
     const { t, staff, space, console } = await world();
-    const { token } = await connect(t, space, staff, { mark: true });
-    const ask = { ...up, flag: "app.guarded", override: "Ada: we checked it" };
-    for (const to of ["people", "everyone", "default"]) expect(await call(t, token, { ...ask, to }), to).toEqual({ status: "guarded" });
-    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: "app.guarded", mode: "everyone" });
-    expect(await call(t, token, { ...ask, to: "off" })).toEqual({ status: "guarded" });
-    expect((await row(t, "app.guarded"))!.mode).toBe("everyone");
+    const { token, grantId } = await connect(t, space, staff);
+    const flag = "app.guarded";
+    const ask = { flag, to: "everyone", why: "launch" };
+    expect(await call(t, token, ask)).toMatchObject({ status: "set", flag: { id: flag, guarded: true, set: "everyone" } });
+    const [change] = (await console.query(api.functions.featureFlags.listFlags, {})).changes;
+    expect(change).toMatchObject({ flagId: flag, connection: "Claude", why: ask.why, undo: "default" });
+    await console.mutation(api.functions.featureFlags.setFlagMode, { flagId: flag, mode: "default", undoes: change!.id });
+    expect(await row(t, flag)).toBeNull();
+
+    expect(await call(t, token, { ...ask, to: "everyone", override: "Ada: checked in preview" })).toMatchObject({ status: "set" });
+    expect(await call(t, token, { flag, to: "off", why: "rollback" })).toMatchObject({ status: "set", was: "everyone" });
+    expect(await call(t, token, { ...ask, to: "default" })).toMatchObject({ status: "set", was: "off" });
+    await console.mutation(api.functions.featureFlags.allowFlagConnection, { grantId, allow: false });
+    expect(await call(t, token, ask)).toEqual({ status: "not_allowed" });
+    expect(await row(t, flag)).toBeNull();
   });
 
   test("the real flags that change who can reach something are guarded", async () => {
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     // A flag launched or removed since is no longer listed, and that is fine; take its id out here too.
-    for (const id of ["bots.dedicated-computers", "bots.own-computers", "tex.no-group-lending", "tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.grants-from-object", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "tex.group-roster", "app.browser-copy", "bots.helpers-box", "tex.group-chat-cards", "tex.mail-arrived", "bots.computer-logins"]) {
+    for (const id of ["tex.group-rule-a", "files.tree-copy-stopped", "files.privacy-from-object", "files.share-cards-in-objects", "shares.shared-with-me-in-objects", "notes.app-visibility-in-objects", "mail.in-notes", "app.browser-copy", "tex.mail-arrived"]) {
       if (FLAGS[id] !== undefined) expect(FLAGS[id]!.guarded, id).toBe(true);
     }
   });
 
-  test("a new flag says which it is: guarded, or looked at and safe for a connection to set", async () => {
-    // An unmarked flag is a connection's to set, so a new one is either `guarded: true` in flags.cjs or added here by
+  test("every new flag is checked for sensitive effects", async () => {
+    // A new flag is either `guarded: true` in flags.cjs or added here by
     // somebody who checked that it changes nobody's reach, no money and nothing setting it back leaves changed.
     const { FLAGS } = await vi.importActual<typeof import("@context/shared/src/flags.cjs")>("@context/shared/src/flags.cjs");
     const safe = [
-      "mcp.orient-bound-held", "mcp.tree-changes",
-      "mcp.orient-parallel-binding", "mobile.message-alerts", "runner.helper-classes", "runner.session-diagnostics",
-      "tex.invite-confirm", "console.growth-no-staff", "console.growth-page", "design.kit-loading",
+      "runner.helper-classes", "runner.session-diagnostics",
+      "tex.invite-confirm",
       "mail.agent-mail-app", "pages.context-style", "onboarding.text-tex", "urls.clean-urls",
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
-      "mcp.orient-narrow-listing", "mcp.waiting-prefetch", "notes.editor-ux", "notes.editor-ux-web",
-      "app.instant-pages", "app.no-empty-frame", "notes.dictionary-after-note",
+      "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
+      "app.instant-pages",
+      "mobile.small-page-fixes",
+      "files.offline-single-send",
+      "notes.linked-create",
     ];
     expect(Object.keys(FLAGS).filter((id) => !FLAGS[id]!.guarded && !safe.includes(id))).toEqual([]);
-  });
-
-  test("two hours with nobody on staff listed is not two hours with staff", async () => {
-    const { t, staff, space, ada } = await world();
-    const { token } = await connect(t, space, staff, { mark: true });
-    const add = (userId: Id<"users">, ago: number) => t.run((ctx) => ctx.db.insert("featureFlagPeople", { flagId: "tex.sample", userId, addedAt: Date.now() - ago, addedBy: staff }));
-    await t.run((ctx) => ctx.db.insert("featureFlags", { flagId: "tex.sample", mode: "people", updatedAt: Date.now() - 5 * HOUR, updatedBy: staff }));
-    const wide = { ...up, to: "everyone" };
-    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/No staff member/) });
-    await add(ada, 5 * HOUR);
-    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/No staff member/) });
-    const groupId = await t.run(async (ctx) => {
-      const id = await ctx.db.insert("testerGroups", { name: "Team", createdAt: 0, createdBy: staff });
-      await ctx.db.insert("featureFlagGroups", { flagId: "tex.sample", groupId: id, addedAt: Date.now() - 5 * HOUR, addedBy: staff });
-      return id;
-    });
-    // In the group for one hour, though the group has had the flag for five.
-    const member = await t.run((ctx) => ctx.db.insert("testerGroupPeople", { groupId, userId: staff, addedAt: Date.now() - HOUR, addedBy: staff }));
-    expect(await call(t, token, wide)).toMatchObject({ status: "refused", message: expect.stringMatching(/for 60 min/) });
-    await t.run((ctx) => ctx.db.patch(member, { addedAt: Date.now() - 3 * HOUR }));
-    expect(await call(t, token, wide)).toMatchObject({ status: "set" });
   });
 
   test("a list too long to name one by one is pushed to everyone switched, so nobody on it is missed", async () => {
@@ -318,37 +391,6 @@ describe("what an allowed connection can do", () => {
     expect(await pushed()).toEqual(["people", "everyone"]);
   });
 
-  test("more people need a read, everyone needs two hours with staff, and an override says who and why", async () => {
-    const { t, staff, space } = await world();
-    const { token } = await connect(t, space, staff, { mark: true });
-    expect(await call(t, token, { ...up, read: "" })).toMatchObject({ status: "refused", message: expect.stringMatching(/needs read/) });
-    expect(await call(t, token, { ...up, read: "https://context.lc.evil.example/note/@supa/x" })).toMatchObject({ status: "refused" });
-    expect(await call(t, token, { ...up, to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/Staff first/) });
-    await t.run((ctx) => ctx.db.insert("featureFlagPeople", { flagId: "tex.sample", userId: staff, addedAt: 0, addedBy: staff }));
-    expect(await call(t, token, up)).toMatchObject({ status: "set" });
-    expect(await call(t, token, { ...up, to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/for 0 min/) });
-    const held = await row(t, "tex.sample");
-    await t.run((ctx) => ctx.db.patch(held!._id, { updatedAt: Date.now() - 2 * HOUR }));
-    expect(await call(t, token, { ...up, to: "everyone" })).toMatchObject({ status: "set", was: "people" });
-    // On for staff by the code: how long is not known.
-    expect(await call(t, token, { ...up, flag: "app.staff-first", to: "everyone" })).toMatchObject({ status: "refused", message: expect.stringMatching(/from the code/) });
-    expect(await call(t, token, { flag: "app.staff-first", to: "everyone", why: "launch", override: "Dev: launching tonight" })).toMatchObject({ status: "set" });
-  });
-
-  test("the rule on its own: down is free, back to a wider default needs a read, sideways to the testers list is not", () => {
-    const at = { since: null, now: 0, read: "", override: "" };
-    expect(pathProblem("tex.sample", "everyone", "people", at)).toBeNull();
-    expect(pathProblem("tex.sample", "people", "off", at)).toBeNull();
-    expect(pathProblem("app.default-on", "off", "default", at)).toMatch(/needs read/);
-    expect(pathProblem("app.default-on", "off", "default", { ...at, read: READ })).toBeNull();
-    expect(pathProblem("app.default-on", "everyone", "default", at)).toBeNull();
-    expect(pathProblem("app.staff-first", "default", "people", at)).toMatch(/needs read/);
-    expect(pathProblem("app.default-on", "off", "everyone", at)).toMatch(/needs read/);
-    expect(pathProblem("tex.sample", "off", "everyone", { ...at, override: "just do it" })).toMatch(/needs read/);
-  });
-});
-
-describe("the record and the undo", () => {
   test("the console names the person, the connection and the reason, and puts the flag back to exactly what it was", async () => {
     const { t, staff, space, console } = await world();
     const { token, grantId } = await connect(t, space, staff, { clientName: "Claude\n  for work", mark: true });

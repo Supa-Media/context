@@ -9,6 +9,7 @@ import type { ActivityEntry } from "../activity/activity";
 import { FaceView } from "../faces/PersonFace";
 import { AgentIdentityFace } from "../faces/AgentIdentityFace";
 import { useFace } from "../faces/useFace";
+import { usePhoneShell } from "../phoneShell/PhoneShellContext";
 import { countLabel } from "./homeModel";
 import { folderActivity, type FolderActor } from "./folderHead";
 import { SketchBox } from "../../design/components/sketch/SketchBox";
@@ -125,10 +126,12 @@ export function PhoneFolderButtons({
 }) {
   const styles = useThemedStyles(makeStyles);
   const at = (event: GestureResponderEvent) => ({ x: event.nativeEvent.pageX, y: event.nativeEvent.pageY });
+  // The phone's Projects has the bar's own New key under it, which makes a project.
+  const workTab = usePhoneShell()?.work.at === "projects";
   if (onNewFolder === undefined && onActions === undefined) return null;
   return (
     <View style={styles.buttons}>
-      {onNewFolder === undefined ? null : (
+      {onNewFolder === undefined || workTab ? null : (
         <Button kind="icon" size="lg" label="New folder inside" onPress={onNewFolder} icon={({ size }) => <Icon name="folderPlus" size={size} />} testID="phone-folder-new-folder" />
       )}
       {onActions === undefined ? null : (

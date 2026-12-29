@@ -1,5 +1,12 @@
 # Date properties
 
+## Selected property edits (2026-12-28)
+
+An SDK list cell or MCP `write.save` property patch changes only the requested
+fields. It updates the note version and normal workspace metadata while leaving
+Markdown dates as written. A later automatic rewrite could touch the wrong
+note after a move. Whole-note saves retain the behavior below.
+
 ## Context fills a note's date created and date modified itself (2026-11-10)
 
 Dev2 asked (2026-11-10) that a note's `date created` and `date modified` fill

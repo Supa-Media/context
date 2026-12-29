@@ -47,14 +47,14 @@ export function objectPropSource(rows: FactRows | null, fallback: PropSource): P
   if (rows === null) return fallback;
   return {
     rows: async (paths) => {
-      const found = new Map<string, { version: string | null; encrypted: boolean; props: string | null }>();
+      const found = new Map<string, { noteId?: string; version: string | null; encrypted: boolean; props: string | null }>();
       let missing = paths;
       try {
         for (let at = 0; at < paths.length; at += PROPS_AT_PATHS) {
           const answer = await rows({ ask: "props", paths: paths.slice(at, at + PROPS_AT_PATHS) });
           if (answer.served !== true || !Array.isArray(answer.props)) throw new Error("not served");
-          for (const row of answer.props as Array<{ path: string; version: string | null; sealed: boolean; props: string | null }>) {
-            found.set(row.path, { version: row.version, encrypted: row.sealed, props: row.props });
+          for (const row of answer.props as Array<{ path: string; noteId?: string; version: string | null; sealed: boolean; props: string | null }>) {
+            found.set(row.path, { ...(row.noteId ? { noteId: row.noteId } : {}), version: row.version, encrypted: row.sealed, props: row.props });
           }
         }
         missing = paths.filter((path) => !found.has(path));

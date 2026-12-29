@@ -11,6 +11,7 @@
 
 import { beforeAll, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
+import { noteProperties } from "@context/sdk";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { listHost, type ListHostContext, type ListNote } from "../features/console/files/listBlock/model";
@@ -39,6 +40,7 @@ function mount(
   text: string,
   options: {
     writes?: Call[];
+    source?: ListHostContext["setProperty"];
     answer?: string | null;
     canWrite?: boolean;
     searchOwners?: OwnerSearch;
@@ -62,6 +64,7 @@ function mount(
         }
       : {}),
   };
+  if (options.source) host.setProperty = options.source;
   const parent = document.createElement("div");
   document.body.append(parent);
   return new EditorView({
@@ -140,6 +143,27 @@ describe("changing a value from a list", () => {
     expect(menu(view)).not.toBeNull();
     expect(items(view)).toEqual(["✓active", "planned", "done", "No status"]);
     expect(edits(view)[0].getAttribute("aria-expanded")).toBe("true");
+    view.destroy();
+  });
+
+  test("an open menu cannot replace a status changed before its first save read", async () => {
+    let status = "active";
+    let wrote = false;
+    const io = {
+      read: async () => ({ noteId: "row-a", text: "---\nstatus: " + status + "\n---", etag: "latest" }),
+      write: async () => { wrote = true; },
+    };
+    const view = mount(doc("from: p", "group: status", "show: status"), {
+      notes: NOTES.map(n => ({...n, noteId: "row-a", rawEtag: "latest"})),
+      source: (...args) => writeNoteProperty(io, ...args),
+    });
+    await flush();
+    edits(view)[1].click();
+    status = "cancelled";
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(wrote).toBe(false);
+    expect(menu(view)?.textContent).toContain("property changed");
     view.destroy();
   });
 
@@ -320,6 +344,33 @@ describe("the read, the change and the write", () => {
     expect(twice.written).toHaveLength(0);
   });
 
+  test("retry merges unrelated changes but never overwrites a competing status", async () => {
+    for (const status of ["cancelled", "planned"]) {
+      const { store, written } = io({ "x.md": note }, ["CONFLICT"]);
+      let first = true;
+      store.read = async () => {
+        if (first) { first = false; return { ...note, noteId: "row-a", etag: "c2.doc.r1" }; }
+        return { noteId: "row-a", text: `---\nstatus: ${status}\n---\n# New body`, etag: "c2.doc.r2" };
+      };
+      const error = await writeNoteProperty(store, "x.md", "status", "active", { noteId: "row-a", displayedEtag: "c2.doc.r1" }, { status: "planned" });
+      if (status === "planned") {
+        expect(error).toBeNull();
+        expect(written).toEqual([["x.md", "---\nstatus: active\n---\n# New body", "c2.doc.r2"]]);
+      } else {
+        expect(error).toMatch(/changed/);
+        expect(written).toEqual([]);
+      }
+    }
+  });
+
+  test("a different document occupying the same path never receives the retry", async () => {
+    const { store, written } = io({}, ["CONFLICT"]);
+    const versions = ["c2.doc-1.r1", "c2.doc-2.r2"];
+    store.read = async () => ({ ...note, noteId: "row-a", etag: versions.shift()! });
+    expect(await writeNoteProperty(store, "x.md", "status", "active", { noteId: "row-a", displayedEtag: "c2.doc-1.r1" }, { status: "planned" })).toMatch(/changed/);
+    expect(written).toEqual([]);
+  });
+
   test("an encrypted or read-only note is never written", async () => {
     const locked = io({ "x.md": { ...note, encrypted: true }, "y.md": { ...note, readOnly: true } });
     expect(await writeNoteProperty(locked.store, "x.md", "status", "active")).toMatch(/encrypted/);
@@ -430,4 +481,113 @@ describe("the read, the change and the write", () => {
       expect(written).toEqual([]);
     });
   });
+});
+
+test("a board menu uses the original status, including its casing and the project identity", async () => {
+  for (const id of ["101", "102"]) {
+    const notes = [
+      { path: "p/a.md", updatedAt: 3, properties: { status: "active", id: "100" } },
+      { path: "p/b.md", noteId: "row-a", rawEtag: "latest", updatedAt: 2, properties: { status: "Active", id: "101" } },
+      { path: "p/c.md", updatedAt: 1, properties: { status: "done", id: "103" } },
+    ];
+    let text = `---\nid: ${id}\nstatus: Active\n---`;
+    const io = {
+      read: async () => ({ text, noteId: "row-a", etag: "latest" }),
+      write: async (_path: string, next: string) => { text = next; },
+    };
+    const view = mount(doc("from: p", "group: status", "as: board", "show: owner"), {
+      notes, source: (...args) => writeNoteProperty(io, ...args),
+    });
+    await flush();
+    edits(view).filter(x => x.title === "Change status")[1].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][1].click();
+    await flush();
+    expect(text).toContain(id === "101" ? "status: done" : "status: Active");
+    view.destroy();
+  }
+});
+
+test.each(["raw1", "raw2", undefined])("an ordinary note under a menu requires its displayed version %s", async displayedEtag => {
+  let text = "---\nstatus: active\nowner: Nora\n---\n# Note";
+  const io = {
+    read: async () => ({ text, noteId: "row-a", etag: "c2.document.revision", rawEtag: "raw1" }),
+    write: async (_path: string, value: string, expected?: string, onlyCurrent?: true, expectedNoteId?: string) => {
+      expect(expectedNoteId).toBe("row-a");
+      expect(onlyCurrent).toBe(true);
+      expect(expected).toBe("c2.document.revision");
+      text = value;
+    },
+  };
+  const view = mount(doc("from: p", "show: status"), {
+    notes: NOTES.map(note => ({ ...note, noteId: "row-a", rawEtag: displayedEtag })),
+    source: (...args) => writeNoteProperty(io, ...args),
+  });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(text).toContain(displayedEtag === "raw1" ? "status: done" : "status: active");
+  } finally { view.destroy(); }
+});
+
+test.each(["row-b", undefined])("a cached cell cannot write a replacement even with identical Markdown and version (%s)", async noteId => {
+  const written: string[] = [];
+  const io = {
+    read: async () => ({ text: "---\nstatus: active\n---\n# Template", etag: "same", noteId: "row-a" }),
+    write: async (path: string) => { written.push(path); },
+  };
+  const error = await writeNoteProperty(io, "x.md", "status", "done",
+    { displayedEtag: "same", noteId }, { status: "active" });
+  expect(written).toEqual([]);
+  expect(error).toBeTruthy();
+});
+
+test("a successful selection never paints its value on a replacement at the same path", async () => {
+  const notes = NOTES.map((note, i) => ({ ...note, noteId: "row-" + i, rawEtag: "same" }));
+  const view = mount(doc("from: p", "show: status"), {
+    notes,
+    source: async () => {
+      notes[0] = { ...notes[0], noteId: "replacement" };
+      return null;
+    },
+  });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    await flush();
+    expect(edits(view)[0].textContent).toBe("active");
+  } finally { view.destroy(); }
+});
+
+test.each(["done", null])("a cached cell cannot change body text after a commented delimiter (%s)", async value => {
+  const text = "---\ntitle: Plan\n--- # end\n\nstatus: Keep this sentence\n\n---\n# Next";
+  const writes: string[] = [];
+  const error = await writeNoteProperty({
+    read: async () => ({ text, noteId: "row-a", etag: "same" }),
+    write: async (_path, next) => { writes.push(next); },
+  }, "x.md", "status", value, { displayedEtag: "same", noteId: "row-a" }, { status: "Keep this sentence" });
+  expect(writes).toEqual([]);
+  expect(error).toBeTruthy();
+});
+
+test.each(["id:", "id: []", "id: [one, two]", "id: PROJECT-1"])("a list edits an unchanged note with %s", async id => {
+  let text = "---\n" + id + "\nstatus: active\n---\n# Keep";
+  const io = {
+    read: async () => ({ text, noteId: "row", etag: "same" }),
+    write: async (_: string, next: string) => { text = next; },
+  };
+  const notes = [{ ...NOTES[0], properties: noteProperties(text), noteId: "row", rawEtag: "same" }, ...NOTES.slice(1)];
+  const view = mount(doc("from: p", "show: status"), { notes, source: (...args) => writeNoteProperty(io, ...args) });
+  try {
+    await flush();
+    edits(view)[0].click();
+    [...view.dom.querySelectorAll<HTMLElement>(".cm-lp-list-menu-item")][2].click();
+    await flush();
+    expect(text).toBe("---\n" + id + "\nstatus: done\n---\n# Keep");
+  } finally {
+    view.destroy();
+  }
 });

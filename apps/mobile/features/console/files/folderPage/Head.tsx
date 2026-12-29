@@ -73,6 +73,13 @@ export const PROJECT_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string 
   { view: "lanes", label: "Lanes" },
 ];
 
+/** The Projects folder where the workspace has an org chart: its leads, its areas, and the Board (Seyi, 2026-12-26). */
+export const FOCUS_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
+  { view: "list", label: "Leads" },
+  { view: "areas", label: "Areas" },
+  { view: "board", label: "Board" },
+];
+
 /** The Areas folder's two views: its outline, and its accountability chart (`areas/`). */
 export const AREA_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },
@@ -114,6 +121,7 @@ export function FolderHead({
   actions,
   children,
   large = false,
+  untitled = false,
   plain = false,
   countLine = null,
 }: {
@@ -130,6 +138,8 @@ export function FolderHead({
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
   large?: boolean;
+  /** The phone's Projects, whose name is in the bar over it: the switch stands where the title would. */
+  untitled?: boolean;
   /** Opens the front note; absent when there is none to open. */
   onOpenTitle?: () => void;
   switcher: ReactNode;
@@ -168,8 +178,8 @@ export function FolderHead({
       box's own and an empty head adds none.
     */
     <Settle testID="folder-head-settle" contentStyle={styles.stack}>
-      <View style={[styles.head, large && styles.headLarge]} testID="folder-head-row">
-        <View style={[styles.titleBox, tileShown && styles.titleRow]}>
+      <View style={[styles.head, large && !untitled && styles.headLarge]} testID="folder-head-row">
+        {untitled ? <View style={styles.titleBox}>{switcher}</View> : <View style={[styles.titleBox, tileShown && styles.titleRow]}>
           {!tileShown ? null : job !== null ? (
             <JobIcon job={job} size={large ? TILE_LARGE : TILE} tile nested={isNestedJobIcon(icon)} testID="folder-head-job" />
           ) : twin !== null ? (
@@ -199,12 +209,12 @@ export function FolderHead({
             </Pressable>
           )}
           </View>
-        </View>
+        </View>}
         {large ? null : switcher}
         {actions}
       </View>
       {/* On a phone the switch gets its own line: beside a large title it broke the name mid-word. */}
-      {large && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
+      {large && !untitled && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
       {line === null ? null : (
         <Text variant="meta" style={plain ? styles.lineMuted : styles.jobLine} testID={jobLine === null ? "folder-head-count" : "folder-head-built-in"}>
           {line}

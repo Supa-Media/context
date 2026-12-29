@@ -19,7 +19,6 @@ export function explicitWords(text, names = null) {
     .replace(', adding position: "<the pos-N you write as>" when you hold several', "; when you hold several positions and the send is refused for naming none, send it in the Context app")
     .replace('args: { reply_to: "r_…", text }', 'send_note_mail { path: "<the note it names>", reply_to: "r_…", text }')
     .replace('write { action: "mail", args: { to: "project:<id>", text, topic } }, with no path, writes there', 'send_note_mail { path: "<id>", to: "project:<id>", text, topic }, with the project\'s id as path too, writes there')
-    .replace("Send the ask with approval: true.", 'This connection cannot mark mail as an approval: send it with kind: "ask" and say what needs a yes.')
     .replace(/write \{ action: "(open_project|remember)", args: \{ ([^{}]*) \} \}/g, "$1 { $2 }")
     .replace(/manage \{ action: "asks", args: \{ ([^{}]*) \} \}/g, "asks { $1 }")
     .replace(/write \{ action: "comment", path: ("(?:[^"\\]|\\.)*"), args: \{ action: "reply", thread: ("(?:[^"\\]|\\.)*"), text \} \}/g,

@@ -148,3 +148,59 @@ test("a move cannot ask for a hidden move or name the caller", async () => {
   }
   assert.equal(calls.length, 0);
 });
+
+test("only an owner moves, trashes, restores or copies the bots daily total", async () => {
+  const editor = { ...session, role: "editor" };
+  const owner = { ...session, role: "owner" };
+  for (const [path, body] of [
+    ["/files/trash", { path: "bots/about.md" }],
+    ["/files/duplicate", { path: "bots/about.md" }],
+    ["/files/move", { from: "bots/about.md", to: "notes/x.md" }],
+    ["/files/move", { from: "notes/x.md", to: "bots//about.md" }],
+    ["/files/move", { from: "bots", to: "notes/bots" }],
+    ["/files/restore", { from: ".context/trash/x/bots/about.md", to: "bots/about.md" }],
+  ]) {
+    const { calls, store } = storeWith({ ok: true, to: "x", count: 1, at: 1 });
+    const refused = await handleFileOp(post(path, body), path, store, editor);
+    assert.equal(refused.status, 403, path + " " + JSON.stringify(body));
+    assert.equal((await refused.json()).code, "OWNER_ONLY");
+    assert.equal(calls.length, 0);
+    const allowed = await handleFileOp(post(path, body), path, storeWith({ ok: true, to: "x", count: 1, at: 1 }).store, owner);
+    assert.notEqual(allowed.status, 403, path);
+  }
+});
+
+for (const [role, told] of [["owner", /^The original page is still private\. To share it, open archive\/pages\/plans\/a\.page\.md$/], ["editor", /^The original page is still private\. An owner can share it\.$/]]) {
+  test(`a restore tells ${role === "owner" ? "an owner" : "an editor"} the note's original is still private`, async () => {
+    const { store } = storeWith({ ok: true, count: 1, at: 5 });
+    const asked = [];
+    store.objectReading.client.originalsDue = () => false;
+    store.objectReading.client.write.originals = async (body) => (asked.push(body), { ok: true, closed: ["archive/pages/plans/a.page.md"] });
+    const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, { ...session, role });
+    const { said } = await response.json();
+    assert.deepEqual(asked, [{ note: "plans/a.md" }]);
+    assert.match(said, told);
+    if (role !== "owner") assert.doesNotMatch(said, /archive\//, "its name is an owner's to know");
+  });
+}
+
+test("a trash or move says where an original stayed open, and says nothing where none did", async () => {
+  for (const due of [true, false]) {
+    const { store } = storeWith({ ok: true, to: ".context/trash/s/plans/a.md", count: 1, at: 5 });
+    store.objectReading.client.originalsDue = () => due;
+    store.objectReading.client.write.originals = async () => ({ ok: true, originals: 1, paths: ["archive/pages/plans/a.page.md"] });
+    const { said } = await (await handleFileOp(post("/files/trash", { path: "plans/a.md" }), "/files/trash", store, { ...session, role: "owner" })).json();
+    if (due) assert.match(said, /couldn't be made private with its note\. Make it private: archive/);
+    else assert.equal(said, undefined);
+  }
+});
+
+test("a restore says when the original could not be checked after", async () => {
+  for (const answer of [async () => { throw new Error("busy"); }, async () => ({ ok: false, code: "NOT_READY" })]) {
+    const { store } = storeWith({ ok: true, count: 1, at: 5 });
+    store.objectReading.client.write.originals = answer;
+    const response = await handleFileOp(post("/files/restore", { from: ".context/trash/s/plans/a.md", to: "plans/a.md" }), "/files/restore", store, session);
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).said, /could not be checked just now/);
+  }
+});

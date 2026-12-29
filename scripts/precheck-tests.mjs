@@ -40,7 +40,10 @@
  * CI, which runs every selected test and the rest of its suite, still catches
  * such a change.
  *
- *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run]
+ *   node scripts/precheck-tests.mjs [--root <dir>] [--base <sha>] [--dry-run] [--quick-until <time>]
+ *
+ * `--quick-until` is for the quick check (scripts/quick-check.mjs): fewer tests, no whole suite, and what is still
+ * running at that time (milliseconds, as Date.now() gives) is stopped and left to GitHub.
  */
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
@@ -48,6 +51,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { fileURLToPath } from "node:url";
 import { CHANGE_FILTERS, changeFilter, matches, workspacePaths } from "./check-ci-path-gates.mjs";
 import { appPackages, importsOf } from "./import-reach.mjs";
+import { fullRunReason, onBotMachine } from "./bot-machine.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GATEWAY = "apps/mcp";
@@ -77,6 +81,20 @@ const SOURCE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
  * are left to CI, which runs the full suites and proves them there.
  */
 export const CAPS = { gateway: 100, mobile: 150, convex: 60 };
+/** The same for the quick check a bot's box runs (scripts/quick-check.mjs), which also stops at its time limit. */
+export const QUICK_CAPS = { gateway: 50, mobile: 8, convex: 8 };
+
+/**
+ * The caps on a bot's machine, which is billed by the processor second (SUPA-403). 14 of the 30 changes merged before
+ * 2026-12-25 reached at least 100 gateway files, so the cap above is what nearly every gateway change ran. The
+ * branch's own changed tests still always run, then the ten nearest; the merge check on GitHub keeps the caps above.
+ */
+export const BOT_CAPS = { gateway: 10, mobile: 10, convex: 10 };
+
+/** The caps for this machine: a person's computer, and a bot that gave a reason for a full run, keep the larger ones. */
+export function capsFor(env = process.env, bot = onBotMachine(env)) {
+  return bot && !fullRunReason(env) ? BOT_CAPS : CAPS;
+}
 
 const byPath = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const compare = (a, b) => (a === b ? 0 : a < b ? -1 : 1);
@@ -196,6 +214,15 @@ export function reachesSuite(root, suite, changed) {
   return changed.filter((file) => [...filter].some((pattern) => matches(file, pattern)));
 }
 
+/**
+ * Whether a bot's machine skips the app typecheck (SUPA-403): only when no changed file is on the `mobile` list, so
+ * nothing the app reads changed. The merge check typechecks every pull request anyway. A cold typecheck is 122
+ * processor seconds (measured 2026-12-24), and a bot's new worktree is always cold.
+ */
+export function skipsTypecheck(changed, { bot = onBotMachine() && !fullRunReason() } = {}) {
+  return bot && reachesSuite(ROOT, "mobile", changed).length === 0;
+}
+
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 
 /** Repository-relative path of a file a test tool printed, absolute or relative to `cwd`. */
@@ -297,19 +324,29 @@ export function mobileTestArgs(files) {
 }
 
 /**
- * The Convex structure tests that read every function module by path, not by
+ * The Convex structure tests that read every Convex source file by path, not by
  * import, so `vitest list --changed` never links them to a change. The
  * credential reachability guard is one: context#43 added a function that
  * opens a decrypted binding, precheck passed, and main went red until #45
- * listed it in `DECRYPT_CAPABLE_FUNCTIONS`. Any change to a Convex function
- * module now runs it here.
+ * listed it in `DECRYPT_CAPABLE_FUNCTIONS`. Any change to a file it reads now
+ * runs it here.
  */
 export const CONVEX_STRUCTURE_TESTS = [`${CONVEX}/__tests__/structure/reachability.test.ts`];
 
-/** The structure tests a change to a Convex function module reaches. */
+/**
+ * What those tests read, from `apps/convex`: the list `RAW_SOURCES` globs in `__tests__/structure/fixtures.helpers.ts`,
+ * `http.ts`, `auth.ts`, `crons.ts` and `schema.ts` included. `precheck-tests.test.mjs` fails when the two differ.
+ */
+export const CONVEX_STRUCTURE_READS = ["**/*.ts", "!__tests__/**", "!node_modules/**", "!*.config.ts", "!*.setup.ts"];
+
+/** The structure tests a change to a Convex source file reaches. */
 export function convexStructureTests(changed) {
-  const touchesFunctions = changed.some((file) => file.startsWith(`${CONVEX}/functions/`) && SOURCE.test(file));
-  return touchesFunctions ? CONVEX_STRUCTURE_TESTS : [];
+  const globbed = (file, glob) => {
+    const source = glob.replace(/\./g, "\\.").replace(/\*\*\/|\*\*|\*/g, (star) => ({ "**/": "(?:.*/)?", "**": ".*" })[star] ?? "[^/]*");
+    return new RegExp(`^${CONVEX}/${source}$`).test(file);
+  };
+  const reads = (file) => CONVEX_STRUCTURE_READS.every((glob) => (glob.startsWith("!") ? !globbed(file, glob.slice(1)) : globbed(file, glob)));
+  return changed.some(reads) ? CONVEX_STRUCTURE_TESTS : [];
 }
 
 /**
@@ -330,7 +367,8 @@ export function selectConvex({ root, base, changed }) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => /\.test\.ts$/.test(line))
-    .map((line) => toRepo(root, join(root, CONVEX), line))
+    // Vitest names the project first: "[shared] __tests__/x.test.ts".
+    .map((line) => toRepo(root, join(root, CONVEX), line.replace(/^\[\w+\]\s+/, "")))
     .filter((file) => file.startsWith(`${CONVEX}/`) && isFile(join(root, file)));
   // vitest reads git's tracked changes, so a test file not yet added would be missed: the branch's own test files always count.
   const own = changed.filter((file) => file.startsWith(`${CONVEX}/`) && /\.test\.ts$/.test(file) && isFile(join(root, file)));
@@ -363,7 +401,8 @@ function similarity(file, changed) {
 
 /**
  * Which tests run under a cap. A test the branch itself changed or added always
- * runs and is not counted against the cap. The rest are ordered nearest first:
+ * runs and is not counted against the cap, and so does a structure test its
+ * change reaches: nothing links one to a change, so it would rank last. The rest are ordered nearest first:
  * import distance where known (unknown ranks last), then the most shared name
  * words with a changed file, then the most shared leading folders, then path.
  * `tests` are repository paths or `{ file, distance }`; `left` counts the
@@ -376,10 +415,10 @@ export function rankAndCap(tests, changed, cap, always = []) {
     const known = distance ?? Infinity;
     if (!best.has(file) || known < best.get(file)) best.set(file, known);
   }
-  const changedSet = new Set([...changed, ...always]);
-  const own = [...best.keys()].filter((file) => changedSet.has(file));
+  const unranked = new Set([...changed, ...always, ...convexStructureTests(changed)]);
+  const own = [...best.keys()].filter((file) => unranked.has(file));
   const rest = [...best.keys()]
-    .filter((file) => !changedSet.has(file))
+    .filter((file) => !unranked.has(file))
     .map((file) => ({ file, distance: best.get(file), ...similarity(file, changed) }))
     .sort(
       (a, b) =>
@@ -392,6 +431,25 @@ export function rankAndCap(tests, changed, cap, always = []) {
   return { run: [...own, ...kept].sort(byPath), left: rest.length - kept.length };
 }
 
+/**
+ * The Convex tests that name a changed module themselves, by its import path or its `api.functions...` name. For the
+ * quick check: vitest's module graph takes 40 seconds to say almost every test, since `convex-test` loads everything.
+ */
+export function convexNaming(root, changed) {
+  const names = changed
+    .filter((file) => SOURCE.test(file) && !/\.test\.ts$/.test(file))
+    .map((file) => file.replace(SOURCE, "").replace(/\.d$/, ""))
+    .flatMap((file) => (file.startsWith(`${CONVEX}/functions/`) ? [file.slice(CONVEX.length + 1), file.slice(CONVEX.length + 1).replaceAll("/", ".")] : [`/${file.split("/").slice(-2).join("/")}`]));
+  const folder = join(root, CONVEX, "__tests__");
+  if (!existsSync(folder)) return [];
+  const named = (text) => names.some((name) => ['"', ".", "\n", ";", ",", ")", " "].some((end) => text.includes(name + end)));
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.test\.ts$/.test(file))
+    .map((file) => `${CONVEX}/__tests__/${file.replaceAll("\\", "/")}`)
+    .filter((file) => changed.includes(file) || named(readFileSync(join(root, file), "utf8")))
+    .concat(convexStructureTests(changed).filter((file) => isFile(join(root, file))));
+}
+
 /** The base to diff against: BASE_SHA when precheck set it, else the merge-base with origin/main, else main. */
 function defaultBase(root) {
   if (process.env.BASE_SHA) return process.env.BASE_SHA;
@@ -400,6 +458,43 @@ function defaultBase(root) {
   } catch {
     return "main";
   }
+}
+
+/** What a runner prints for a failed test: Jest's and Vitest's "FAIL", Node's "not ok" and "✖". */
+const FAILED_LINE = /^\s*(?:FAIL\s|not ok\s|✖ (?!failing tests))/m;
+const COLOUR = /\u001b\[[0-9;]*m/g;
+/** The exit code of a runner stopped at the time limit with no failed test printed. */
+const OUT_OF_TIME = -1;
+
+/** Starts a runner and stops it, with everything it started, at `until`. A failure printed before then still counts. */
+function runUntil(command, args, cwd, until) {
+  return new Promise((resolve) => {
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    let printed = "";
+    let stopped = false;
+    for (const [stream, target] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
+      stream.on("data", (chunk) => {
+        printed += chunk;
+        target.write(chunk);
+      });
+    }
+    const timer = setTimeout(() => {
+      stopped = true;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // It ended by itself a moment ago.
+      }
+    }, Math.max(0, until - Date.now()));
+    child.on("error", () => resolve(1));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (!stopped) resolve(code ?? 1);
+      else resolve(FAILED_LINE.test(printed.replace(COLOUR, "")) ? 1 : OUT_OF_TIME);
+    });
+  });
 }
 
 /** Starts a runner with its output inherited; resolves to its exit code. */
@@ -421,7 +516,10 @@ function runInherit(command, args, cwd) {
  * saying what it reached and ran, and returns 1 when a suite that ran failed or
  * could not select its tests, else 0.
  */
-export async function main({ root = ROOT, base, dryRun = false, log = (line) => console.log(line) } = {}) {
+export async function main({ root = ROOT, base, dryRun = false, quickUntil, log = (line) => console.log(line) } = {}) {
+  const quick = quickUntil !== undefined;
+  const caps = quick ? QUICK_CAPS : capsFor();
+  const start = quick ? (command, args, cwd) => runUntil(command, args, cwd, quickUntil) : runInherit;
   const diffBase = base ?? defaultBase(root);
   const changed = changedFiles(root, diffBase);
   const failed = [];
@@ -432,7 +530,7 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       return false;
     }
     const of = total === undefined ? `${reached.length} test files reached` : `${reached.length} of ${total} test files reached`;
-    const more = left > 0 ? `, ${left} more reached are left to the full checks` : "";
+    const more = left > 0 ? `, ${left} more reached are left to ${quick ? "GitHub" : "the full checks"}` : "";
     log(`precheck tests: ${name} — ${of}, running ${run.length}${more}`);
     if (dryRun) {
       for (const file of run) {
@@ -451,48 +549,59 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
         if (!existsSync(join(root, GATEWAY_SUITE))) return { skipped: `${GATEWAY_SUITE} is not in this checkout` };
         return { reached: reachesGatewaySuite(root, changed) };
       },
-      runner: () => runInherit(process.execPath, ["test/run.mjs", "integration"], join(root, GATEWAY)),
+      runner: () => start(process.execPath, ["test/run.mjs", "integration"], join(root, GATEWAY)),
     },
     {
       name: "gateway",
-      cap: CAPS.gateway,
+      cap: caps.gateway,
       select() {
         if (!existsSync(join(root, GATEWAY))) return { skipped: `${GATEWAY} is not in this checkout` };
         const { tests, total } = selectGateway({ root, changed });
         if (tests.length === 0) return { skipped: "no changed file reaches it" };
         return { reached: tests, total };
       },
-      runner: (files) => runInherit(process.execPath, ["test/run.mjs", "unit", "--only", ...files.map((file) => file.slice(GATEWAY.length + 1))], join(root, GATEWAY)),
+      runner: (files) => start(process.execPath, ["test/run.mjs", "unit", "--only", ...files.map((file) => file.slice(GATEWAY.length + 1))], join(root, GATEWAY)),
     },
     {
       name: "mobile",
-      cap: CAPS.mobile,
+      cap: caps.mobile,
       select() {
         const { tests, always, skipped } = selectMobile({ root, changed });
         return skipped ? { skipped } : { reached: tests, always };
       },
-      runner: (files) => runInherit("pnpm", ["exec", "jest", "--runTestsByPath", ...mobileTestArgs(files)], join(root, MOBILE)),
+      runner: (files) => start("pnpm", ["exec", "jest", "--runTestsByPath", ...mobileTestArgs(files)], join(root, MOBILE)),
     },
     {
       name: "convex",
-      cap: CAPS.convex,
+      cap: caps.convex,
       select() {
+        if (quick) return { reached: convexNaming(root, changed) };
         const { tests, skipped } = selectConvex({ root, base: diffBase, changed });
         return skipped ? { skipped } : { reached: tests };
       },
       runner: (files) =>
-        runInherit("pnpm", ["exec", "vitest", "run", ...files.map((file) => file.slice(CONVEX.length + 1)), "--passWithNoTests"], join(root, CONVEX)),
+        start("pnpm", ["exec", "vitest", "run", ...files.map((file) => file.slice(CONVEX.length + 1)), "--passWithNoTests"], join(root, CONVEX)),
     },
   ];
 
   const timed = async (suite, files) => {
     const started = Date.now();
     const code = await suite.runner(files);
-    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    if (code === OUT_OF_TIME) {
+      log(`precheck tests: ${suite.name} — stopped at the time limit after ${seconds}s with no failure so far. GitHub runs the rest`);
+      return true;
+    }
+    log(`precheck tests: ${suite.name} ${code === 0 ? "passed" : "failed"} in ${seconds}s`);
     return code === 0;
   };
 
   for (const suite of suites) {
+    if (quick && suite.whole) continue;
+    if (quick && Date.now() >= quickUntil) {
+      log(`precheck tests: ${suite.name} — not started, out of time. GitHub runs it`);
+      continue;
+    }
     let picked;
     try {
       picked = suite.select();
@@ -513,11 +622,18 @@ export async function main({ root = ROOT, base, dryRun = false, log = (line) => 
       continue;
     }
     // The reached list is what the reach rules returned; the cap decides what runs here.
-    const { run, left } = rankAndCap(picked.reached, changed, suite.cap, picked.always);
+    const { run, left } = rankAndCap(picked.reached, changed, suite.cap, quick ? [] : picked.always);
     const distances = new Map(picked.reached.filter((test) => typeof test !== "string").map((test) => [test.file, test.distance]));
     const shown = report(suite.name, { reached: picked.reached, total: picked.total, run, left, distances });
     if (!shown || dryRun) continue;
-    if (!(await timed(suite, run))) failed.push(suite.name);
+    // Against a time limit, the branch's own tests go first; a runner given both would order them its own way.
+    const own = quick ? run.filter((file) => changed.includes(file)) : [];
+    const batches = [own, run.filter((file) => !own.includes(file))].filter((files) => files.length > 0);
+    for (const files of batches) {
+      if (await timed(suite, files)) continue;
+      failed.push(suite.name);
+      break;
+    }
   }
 
   if (failed.length) {
@@ -532,6 +648,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") options.dryRun = true;
+    else if (arg === "--quick-until") {
+      options.quickUntil = Number(argv[++i]);
+      if (!Number.isFinite(options.quickUntil)) throw new Error("--quick-until takes a time in milliseconds");
+    }
     else if (arg === "--root" || arg === "--base") {
       const value = argv[++i];
       if (!value) throw new Error(`${arg} takes a value`);

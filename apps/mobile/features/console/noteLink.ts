@@ -160,12 +160,12 @@ export function noteAddressFromLink(link: string): NoteAddress | null {
 /**
  * Where a note link lands: the canonical console URL for that note. A link's `?environment=` (`bot_run`'s
  * secret-link) rides along when it is a valid environment name, for the Bots page to open its Add secret form;
- * anything else in the link's query is dropped.
+ * only the OpenRouter form selector rides along with it.
  */
-export function canonicalHrefFor(address: NoteAddress, environment?: unknown): string {
+export function canonicalHrefFor(address: NoteAddress, environment?: unknown, provider?: unknown): string {
   const href = noteHref(address.slug, address.path);
   const named = environmentFromQuery(environment);
-  return named === null ? href : `${href}&environment=${named}`;
+  return named === null ? href : `${href}&environment=${named}${provider === "openrouter" ? "&provider=openrouter" : ""}`;
 }
 
 /** A malformed escape is somebody's hand-edited URL, not a crash. */

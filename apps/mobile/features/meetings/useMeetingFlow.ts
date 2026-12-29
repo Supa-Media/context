@@ -206,7 +206,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
         } catch {
           /*
             A start that rejects used to be an unhandled rejection with nothing
-            on screen: the press did nothing, twice over. `RecordingBar`'s End
+            on screen: the press did nothing, twice over. `RecordingPill`'s End
             makes the same argument about the other end of a meeting — *"I don't
             know if it succeeded, if it failed. Just nothing at all."* — and the
             answer is the same, a sentence rather than a silence. What went wrong

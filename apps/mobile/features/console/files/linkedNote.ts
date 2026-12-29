@@ -10,6 +10,7 @@
  */
 
 import { dirOf, indexByName, looseName, normalizeSegments, resolveLink, styleOf } from "@context/shared/src/links";
+import { archiveFolderNow } from "./jobIcons/jobFoldersNow";
 import { baseName, describeNameProblem, displayName, folderLabel, isMarkdown, joinPath } from "./paths";
 
 export type LinkedNotePlan =
@@ -56,7 +57,7 @@ export function planLinkedNote({
   let folder: string;
   let name: string;
   if (style === "bare") {
-    const byName = indexByName(paths);
+    const byName = indexByName(paths, [archiveFolderNow()]);
     const found = resolveLink({ kind: "wiki", target: written }, from, byName);
     if (found !== null) return { kind: "open", path: found };
     folder = dirOf(from);

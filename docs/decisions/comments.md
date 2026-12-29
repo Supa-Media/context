@@ -42,6 +42,32 @@ A comment's continuation lines are indented four spaces. A closing fence may
 be indented by at most three, so no comment can end the block early.
 `comments.test.mjs` sabotage-tests this.
 
+## A tag asks, a reply answers, resolving accepts
+
+Decided by the owner, 2026-12-27 (SUPA-493): a comment uses the four messages of mail
+([note-mail-four-messages](./note-mail-four-messages.md)). Nothing is kept beside the thread: who owes what is read from
+its own lines every time (`packages/shared/src/commentAsks.cjs`), by the gateway, the app and the bots' work lists alike.
+
+| In a comment | Is |
+| --- | --- |
+| A tag, `@name` | An Ask: they owe its writer an answer. Two tags are two asks |
+| A reply by whoever was asked | An Answer. It waits with whoever asked |
+| Whoever asked replying again with no tag | The same Ask again, to the same ones |
+| Resolving, or a plain "thanks", by whoever asked | An Accept |
+| Anything that tags nobody | An Update. Nobody owes anything, and no bot wakes |
+
+Only whoever asked resolves a thread that holds an ask; agents are refused at the door (`commentPeople.js`) and the app
+shows them no Resolve (`mayResolve` in `files/comments/askState.ts`). A workspace owner may resolve any thread in the app,
+so one whose asker has gone is never stuck. A thread a person began that asks nobody is not a bot's to resolve either. Every
+place a thread is drawn says what it waits on (`askLine`), and a new comment that tags nobody says so before it is sent. A
+sheet's cell comments tell nobody and are left as they were.
+
+Escape closes what is on top: the `@` list, then the reply or the comment, and what was typed stays until the comment
+itself is closed. A card or sheet that goes with the keyboard in it gives the cursor back to the note (`comments/focus.ts`);
+after a finger it does not, or the phone's keyboard would come up.
+
+Letting anyone resolve would put away answers their asker never saw: `commentAsks.test.mjs` and `askState.test.ts`.
+
 ## Deleting is the one edit that removes
 
 Dev2 asked for a way to delete comments on 2026-09-29. A deleted comment's

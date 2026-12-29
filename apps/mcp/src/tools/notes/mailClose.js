@@ -9,6 +9,9 @@
  * when, and `where` the answer went if it went somewhere else (a note path or a link), so a close is never silence.
  * Nothing is written to the note and nobody is woken: a close replaces the acknowledgement a bot would otherwise send.
  *
+ * With every message one of four (`fourMessages.js`), an ask the bot owes there is answered "can't" with the reason
+ * instead, in its own thread, so whoever asked hears it; the rest leaves its queue as before.
+ *
  * Only a connection bound as a bot closes, and only that bot's own items (`mail/boundBot.js`), in a note it may read.
  *
  * A pinned lifecycle step (`CONTEXT_LIFECYCLE_PINNED = "on"`, `workspaceStore/lifecycleAsks.js`) is never closed: the
@@ -17,6 +20,9 @@
  */
 
 import mail from "../../../../../packages/shared/src/mail.cjs";
+import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
+import { conversationSides } from "../../../../../packages/shared/src/texShared/mailConversation.cjs";
+import { fourMessagesOn, mineOf } from "./fourMessages.js";
 import { toolError, toolText } from "../results.js";
 import { withActivityHint } from "../../live/activityHint.js";
 import { toolReadNote } from "./read.js";
@@ -29,7 +35,7 @@ const { mailName } = mail;
 /** Whether `args.mail` asks for a close. */
 export const isMailClose = (request) => request !== null && typeof request === "object" && request.close !== undefined;
 
-export async function toolCloseMail(store, scope, rules, overrides, args) {
+export async function toolCloseMail(store, scope, rules, overrides, args, { send = null } = {}) {
   const request = args.mail;
   if (request.close !== true) return toolError("mail.close is true, to close what waits for you here without replying");
   const extra = ["join", "text", "to", "kind", "used", "reply_to", "read_only", "device", "wait"].find((key) => request[key] !== undefined);
@@ -53,16 +59,33 @@ export async function toolCloseMail(store, scope, rules, overrides, args) {
   if (speaking.error) return toolError(`refused: ${speaking.error}, then close again`);
   const bot = speaking.bot?.bot;
   if (typeof bot !== "string" || bot === "") return toolError("refused: say which bot is closing with mail.as");
+  const answered = send === null || !fourMessagesOn(store.env) ? 0 : await answerOwed(store, { path, text: parsed.body, bot, request, send });
+  if (answered?.isError) return answered;
   if (typeof store.objectBots?.close !== "function") return toolError("this workspace can't close mail yet: answer in the note instead");
   const answer = await store.objectBots.close(bot, path, { where: request.where?.trim() ?? null, reason: request.reason?.trim() ?? null });
   if (answer === null) return toolError("the workspace could not be reached. Wait a moment, then close again");
   const pinned = Array.isArray(answer.pinned) ? answer.pinned : [];
   if (answer.closed === 0 && pinned.length > 0) return toolError(`refused: ${pinnedWords(pinned, path)}`);
   const kept = pinned.length > 0 ? ` ${pinnedWords(pinned, path)}` : "";
+  if (answered > 0) return withActivityHint(toolText(`mail: answered ${answered === 1 ? "1 ask" : `${answered} asks`} in ${path} with "can't" for ${bot}, and whoever asked is told.${kept}`), { as: bot });
   if (answer.closed === 0) return withActivityHint(toolText(`mail: nothing waits for ${bot} in ${path}, so there was nothing to close`), { as: bot });
   const where = request.where === undefined ? "" : `; the answer went to ${request.where.trim()}`;
   // Signed as the bot that closed, so the agents-active row is that bot (`live/activityBot.js` `as`).
   return withActivityHint(toolText(`mail: closed ${answer.closed === 1 ? "1 item" : `${answer.closed} items`} for ${bot} in ${path} without replying${where}. Nobody was told, and nothing was written to the note.${kept}`), { as: bot });
+}
+
+/** Each ask `bot` owes in this note answered "can't", one line each: how many, or the refusal that stopped it. */
+async function answerOwed(store, { path, text, bot, request, send }) {
+  const { events } = mail.parseMail(text);
+  const mine = await mineOf(store, { from: bot, names: [], bot, sides: conversationSides(events, path), asSeat: null });
+  let count = 0;
+  for (const thread of mailThreads.threadsOf(events, Date.now(), path)) {
+    if (thread.state !== "waiting" || thread.answer !== null || !(await mine(thread.waitingOn))) continue;
+    const sent = await send({ path, mail: { close: thread.id, ...(request.reason === undefined ? {} : { reason: request.reason }), ...(request.where === undefined ? {} : { where: request.where }), as: bot, used: 0 } });
+    if (sent?.isError) return sent;
+    count += 1;
+  }
+  return count;
 }
 
 /** What a close leaves pinned: each step named, and the one thing that clears it. */

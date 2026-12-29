@@ -56,13 +56,15 @@ const STATEMENTS = [
      id TEXT PRIMARY KEY, note_id TEXT NOT NULL, chat TEXT NOT NULL, topic TEXT NOT NULL, opened_by TEXT NOT NULL,
      state TEXT NOT NULL, waiting_on TEXT, since INTEGER, closes_at INTEGER, last_at INTEGER NOT NULL,
      last_from TEXT NOT NULL, excerpt TEXT NOT NULL, count INTEGER NOT NULL, closed_by TEXT, reason TEXT,
-     archived TEXT
+     archived TEXT, answer TEXT
    ) WITHOUT ROWID`,
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_chat ON ws_mail_threads (chat, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_note ON ws_mail_threads (note_id, state, last_at DESC, id DESC)",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waiting ON ws_mail_threads (waiting_on, note_id, since) WHERE state = 'waiting'",
   // The waits still open on a name, for Asks: those with no end, then those that end after now (`waits.js`).
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_waits ON ws_mail_threads (waiting_on, closes_at, note_id, since, last_at, archived) WHERE state = 'waiting'",
+  // The waits by who opened the thread, for the asks a bot made (`asks/finishedAsks.js`).
+  "CREATE INDEX IF NOT EXISTS ws_mail_threads_asked ON ws_mail_threads (opened_by) WHERE state = 'waiting'",
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_archived ON ws_mail_threads (archived) WHERE archived IS NOT NULL",
   // Which archive copies a note's threads moved to, so those a reader may not see are never in their counts.
   "CREATE INDEX IF NOT EXISTS ws_mail_threads_copies ON ws_mail_threads (note_id, archived) WHERE archived IS NOT NULL",
@@ -125,6 +127,8 @@ export function ensureMailRows(sql) {
   if (made.has(sql)) return;
   for (const statement of STATEMENTS) sql.exec(statement);
   const columnsOf = (table) => sql.exec(`SELECT name FROM pragma_table_info('${table}')`).toArray().map((column) => column.name);
+  // `answer`: what the Answer a thread waits to have accepted said, "done" or "cant" (SUPA-493); null on any other.
+  if (!columnsOf("ws_mail_threads").includes("answer")) sql.exec("ALTER TABLE ws_mail_threads ADD COLUMN answer TEXT");
   const columns = columnsOf("ws_mail_notes");
   if (!columns.includes("gone")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN gone TEXT");
   if (!columns.includes("grouped")) sql.exec("ALTER TABLE ws_mail_notes ADD COLUMN grouped TEXT");

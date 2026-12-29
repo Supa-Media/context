@@ -9,6 +9,7 @@
  */
 
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
+import { askedOnce } from "./askedOnce.js";
 import { botCommentItems } from "./serveComments.js";
 import { markUrgent } from "./mailUrgency.js";
 import { botCursor, parseCursor } from "./botCursor.js";
@@ -60,6 +61,13 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
       : () => cursors.newSince(name, base, sees) || botCommentItems(store, bot, sees).some((item) => Number(item.at) > start);
     ({ held } = await cursors.hold(ready, waitMs));
   }
+  // From here nothing waits and no note changes, so where a note is and the org chart are each looked up once.
+  return askedOnce(store.sql, () => answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }));
+}
+
+/** The check-in's answer, once anything it was held for is there. Never waits (`askedOnce.js`). */
+function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after, previousAt, held }) {
+  const inbox = store.areaRoutines.inbox;
   // Asks whose bot is offline or was replaced move to a same-owner bot before this check reads them (`botHandover.js`).
   try {
     store.areaRoutines.handover?.sweep();
@@ -68,7 +76,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   }
   // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
   const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
-  // A project it holds that waits on another bot is handed to that bot, never parked (`projectHandoff.js`, SUPA-473).
+  // A project it holds is never parked on another bot or a person with a mailbox (`projectHandoff.js`, SUPA-473).
   const handTo = block?.project === true ? refusedFor(store, bot, block.on) : null;
   const blocked = block === null || handTo !== null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];
@@ -76,7 +84,7 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
-  if (fields.work === true) markHolders(store, name, items);
+  if (fields.work === true) markHolders(store, name, items, sees);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { keep: fields.keepNotices === true }) ?? [];
   const cursor = cursors.cursor(name);
@@ -134,11 +142,28 @@ export async function serveBotCheck(store, fields, sees, { now = Date.now, wait,
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
-export function markHolders(store, name, items) {
+export function markHolders(store, name, items, sees = () => false) {
   const holder = store.projectStalls?.holder;
-  if (typeof holder !== "function") return;
+  // Executing a step can require seeing only the sheet. Inherit priority solely from a visible front note.
+  const priorities = new Map();
   for (const item of items) {
     if (!item?.lifecycle || typeof item.note !== "string") continue;
+    const front = item.note.replace(/([/.])lifecycle\.csv$/, (_, sep) => sep === "/" ? "/about.md" : ".md");
+    if (front !== item.note && !priorities.has(front)) {
+      priorities.set(front, null);
+      try {
+        if (sees(front) === true) {
+          const row = store.facts?.props?.({ paths: [front] }, sees)?.props?.[0];
+          const value = row?.path === front && !row.sealed && JSON.parse(row.props)?.properties?.priority;
+          if (typeof value === "string" && /^p[0-4]$/i.test(value.trim())) priorities.set(front, value.trim().toUpperCase());
+        }
+      } catch {
+        // Missing metadata must never hide the task.
+      }
+    }
+    if (priorities.get(front)) item.lifecycle.priority = priorities.get(front);
+    // A graph step can have its own executor. The project itself stays with the builder.
+    if (item.lifecycle.stepAssigned || typeof holder !== "function") continue;
     try {
       const found = holder(name, item.note);
       if (found !== null) Object.assign(item, { assignee: found.assignee, holds: found.holds });

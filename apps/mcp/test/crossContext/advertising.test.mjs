@@ -6,7 +6,7 @@
  * Split out of crossContext.test.mjs; see fixtures.mjs for the shared harness.
  */
 
-import { fullToolList } from "../fullToolList.mjs";
+import { fullToolList, V2_LIST_NAMES } from "../fullToolList.mjs";
 import {
   callTool,
   createWorkerCtx,
@@ -40,8 +40,8 @@ export async function runCrossContextAdvertisingChecks(check, harness) {
   const v2Tools = JSON.parse(await listResponse.text())?.result?.tools || [];
   await settle();
   check(
-    "each of the six v2 tools advertises the argument",
-    v2Tools.length === 6 && v2Tools.every((tool) => tool.inputSchema?.properties?.context)
+    "each v2 tool advertises the argument",
+    v2Tools.length === V2_LIST_NAMES.length && v2Tools.every((tool) => tool.inputSchema?.properties?.context)
   );
   // The full list (`fullToolList.mjs`) for the checks about every tool: the
   // older names are the ones the addressing sentence is written for.

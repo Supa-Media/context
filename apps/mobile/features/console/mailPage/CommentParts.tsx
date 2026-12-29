@@ -74,6 +74,7 @@ export function CommentBox({
   onSubmit,
   onKeyPress,
   size,
+  touch = false,
   inputTestID,
   sendTestID,
   inputRef,
@@ -89,6 +90,8 @@ export function CommentBox({
   onKeyPress?: (key: string) => void;
   /** The words' size where the box is drawn; on a phone it is raised to 16px so the browser does not zoom (`fieldFont.ts`). */
   size: number;
+  /** A phone: a 44pt key. */
+  touch?: boolean;
   inputTestID: string;
   sendTestID: string;
   /** The box itself, for a caller that puts the cursor back in it (after an @ pick, or Reply). */
@@ -99,7 +102,7 @@ export function CommentBox({
   const [focused, setFocused] = useState(false);
   const fieldFont = useFieldFont(size);
   return (
-    <View style={[styles.box, focused && styles.boxFocused]}>
+    <View style={[styles.box, touch && styles.boxTouch, focused && styles.boxFocused]}>
       <TextInput
         {...(inputRef === undefined ? {} : { ref: inputRef })}
         value={value}
@@ -116,8 +119,8 @@ export function CommentBox({
         blurOnSubmit={false}
         testID={inputTestID}
       />
-      <Pressable onPress={() => canSend && onSend()} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" style={[styles.send, !canSend && styles.sendOff]} testID={sendTestID}>
-        <Icon name="arrowUp" size={16} color={canSend ? colors.surface : colors.muted} />
+      <Pressable onPress={() => canSend && onSend()} disabled={!canSend} accessibilityRole="button" accessibilityLabel="Send" style={[styles.send, touch && styles.sendTouch, !canSend && styles.sendOff]} testID={sendTestID}>
+        <Icon name="arrowUp" size={16} color={canSend ? colors.primaryLabel : colors.muted} />
       </Pressable>
     </View>
   );
@@ -186,9 +189,11 @@ const makeStyles = (colors: Colors) =>
     words: { fontSize: pointerType.ui, lineHeight: 21, color: colors.text },
     mention: { color: colors.text, fontWeight: "600" },
     box: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 42, paddingLeft: space.x3, paddingRight: 4, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+    boxTouch: { minHeight: 52 },
     boxFocused: { borderColor: colors.accent },
     input: { flex: 1, minWidth: 0, paddingVertical: space.x2, color: colors.text, outlineStyle: "none" } as never,
-    send: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.accent },
+    send: { width: 32, height: 32, borderRadius: radii.tile, alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryFill },
+    sendTouch: { width: 44, height: 44, borderRadius: radii.pill },
     // At rest the key is a quiet outline with a muted arrow; it fills only when there is something to send (never a faded disc).
     sendOff: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.lineStrong },
     picks: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" },
