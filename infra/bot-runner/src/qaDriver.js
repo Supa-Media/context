@@ -4,6 +4,7 @@
  * GITHUB_STANDIN with dummy credentials only.
  */
 import { InjectSecrets } from "./egress.js";
+import { objectIdOf } from "./objectPlace.js";
 
 /** Constant-time comparison of two per-run QA secrets. */
 function qaSecretMatches(given, expected) {
@@ -46,8 +47,7 @@ export async function qaGithubCall(request, env) {
   const cacheEnabled = typeof body.cacheEnabled === "boolean" ? body.cacheEnabled : env.GITHUB_READ_CACHE === "1";
   if (!env.GITHUB_STANDIN) return qaJson({ error: "standin_missing" }, 403);
   // A deterministic valid Durable Object id for this preview's single QA runner object.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("qa-preview"));
-  const runnerKey = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const runnerKey = objectIdOf(env, "qa-preview");
   const props = {
     host: "api.github.com",
     header: "authorization",
