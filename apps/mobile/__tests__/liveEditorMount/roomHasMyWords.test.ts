@@ -64,3 +64,10 @@ test.each([
 test("the room has the first of two typed lines, under a line somebody else changed: the second goes in once", () => {
   expect(bind("a!\none", "a\none\ntwo", "a\n").room).toBe("a!\none\ntwo");
 });
+
+test("the room already has my words with somebody else's word after them: they are not put in twice", () => {
+  expect(bind("# Trip\ncall Sam now", "# Trip\ncall Sam ", "# Trip\ncall ")).toEqual({
+    room: "# Trip\ncall Sam now",
+    screen: "# Trip\ncall Sam now",
+  });
+});

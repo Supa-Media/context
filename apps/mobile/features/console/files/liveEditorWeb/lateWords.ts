@@ -59,8 +59,10 @@ export function withLateWords(given: {
   }
   /*
     The arriving text has moved on from the last one both sides had, so it may already hold some of what was typed
-    since: a room this page filled, then changed by somebody else. The part of each typed insert it holds, as a whole
-    line, counts as agreed, so it is not put in again. A word counts as there only where it was typed: one that only shows up later in somebody else's new words is still put in (Bug Basher's and Torvalds's reviews of context#2059); the rest is merged.
+    since: a room this page filled, then changed by somebody else. What each typed insert it holds, where it was
+    typed, counts as agreed, so it is not put in again. A word counts as there only where it was typed: one that only
+    shows up later in somebody else's new words is still put in (Bug Basher's and Torvalds's reviews of context#2059);
+    the rest is merged.
   */
   const base = heldSince(since, shown, incoming);
   if (base === shown) return null;
@@ -74,10 +76,10 @@ const ENDS_TRIED = 200;
 
 /**
  * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had where it was
- * typed: from the start of its line, over as many lines as it runs, to the rest of its last line, it is `incoming`'s
- * text from the start of a line a few lines under the same line as here, or at the same line number, and its line may
- * go on past the last of it. A match anywhere
- * else in the note doesn't count, nor a single character.
+ * typed: from the start of its line, over as many lines as it runs, it is `incoming`'s text from the start of a line
+ * a few lines under the same line as here, or at the same line number. All of the insert counts when all of it is
+ * there, with the line going on past it or not; a shorter start counts only where the rest of its line follows as it
+ * was. A match anywhere else in the note doesn't count, nor a one-character start of a longer insert.
  */
 function heldSince(since: string, shown: string, incoming: string): string {
   const starts = [0];
@@ -104,13 +106,19 @@ function heldSince(since: string, shown: string, incoming: string): string {
       if (!near && j !== lineNo) return;
       let same = 0;
       while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
+      /*
+        The whole insert is already there where it was typed, and the line goes on past it: somebody added to it, or
+        went on from the word it ends (failures/data-integrity review of 76527ceb). None of it is put in again.
+      */
+      if (same === typed.length && edit.text.length > held && edit.text.trim() !== "") {
+        held = edit.text.length;
+        return;
+      }
       let tries = 0;
       for (let k = same - head.length; k > held && tries < ENDS_TRIED; k -= 1, tries += 1) {
         const after = from + head.length + k;
         const rest = incoming.slice(after, after + tail.length + 1);
-        // All of it, with the line going on past it: somebody added to the end of it.
-        const addedTo = k === edit.text.length && tail === "" && /^[^\p{L}\p{N}\n]/u.test(incoming.slice(after, after + 1));
-        if (rest !== tail && rest !== `${tail}\n` && !addedTo) continue;
+        if (rest !== tail && rest !== `${tail}\n`) continue;
         const part = edit.text.slice(0, k);
         if ((k > 1 || k === edit.text.length) && part.trim() !== "") held = k;
         break;

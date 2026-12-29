@@ -144,3 +144,17 @@ describe("your own words already in what arrives, after somebody else's change (
     expect(late("# Trip\ncall Sam", "# Trip\nhi\ncall Sam")).toBe("# Trip\nhi\ncall Sam");
   });
 });
+
+describe("your own words already in what arrives, and the same line goes on after them (failures/data-integrity review of 76527ceb)", () => {
+  const late = (shown: string, incoming: string, since: string) => withLateWords({ shown, incoming, own: ["# Trip\n"], agreed: since })?.text ?? incoming;
+  test("a word typed mid-line, with somebody else's change later on that line", () => {
+    expect(late("# Trip\ncall Sam today", "# Trip\ncall Sam today!", "# Trip\ncall today")).toBe("# Trip\ncall Sam today!");
+  });
+  test("typed words ending with a space, and somebody else's word right after them", () => {
+    expect(late("# Trip\ncall Sam ", "# Trip\ncall Sam now", "# Trip\ncall ")).toBe("# Trip\ncall Sam now");
+  });
+  test("a typed word that is the start of somebody else's word is kept once, as their word", () => {
+    expect(late("# Trip\ncall Sam", "# Trip\ncall Samantha", "# Trip\n")).toBe("# Trip\ncall Samantha");
+    expect(late("# Trip\ncall Sam", "# Trip\ncall Samantha", "# Trip\ncall ")).toBe("# Trip\ncall Samantha");
+  });
+});
