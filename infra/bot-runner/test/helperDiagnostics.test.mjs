@@ -34,7 +34,7 @@ function sandbox(t) {
   writeFileSync(join(dir, "context-work.mjs"), fix(readFileSync(new URL("../src/work.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "personFirst.mjs"), readFileSync(new URL("../src/personFirst.mjs", import.meta.url), "utf8"));
   // SUPA-317: work.mjs counts light helpers through budget.mjs and the box's lock script, installed beside it.
-  for (const file of ["budget.mjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "threadSteps.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
+  for (const file of ["budget.mjs", "worktrees.mjs", "helperWorktrees.cjs", "heavy-lock.sh", "steers.mjs", "coordinatorLedger.mjs", "keepBusy.mjs", "blockers.mjs", "workHints.mjs", "threads.mjs", "scrub.mjs", "oomVictims.mjs", "threadRecords.mjs", "threadMore.mjs", "codexUsage.mjs", "threadSteps.mjs", "waits.mjs", "threadWaits.mjs", "threadMessages.mjs", "peopleNote.mjs"]) writeFileSync(join(dir, file), readFileSync(new URL("../src/" + file, import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperPool.mjs"), fix(readFileSync(new URL("../src/helperPool.mjs", import.meta.url), "utf8")));
   writeFileSync(join(dir, "managedHelperNote.mjs"), readFileSync(new URL("../src/managedHelperNote.mjs", import.meta.url), "utf8"));
   writeFileSync(join(dir, "helperMessages.mjs"), readFileSync(new URL("../src/helperMessages.mjs", import.meta.url), "utf8"));
@@ -336,4 +336,34 @@ test("the harness stops helpers 5 minutes before the model's 2-hour stop, and a 
     assert.match(harnesses[id].command(7200), /timeout --kill-after=30 7200 /);
   }
   assert.match(harnesses["claude-code"].command(20), /POOL_DEADLINE_MS=\$\(\( \(\$\(date \+%s\) \+ 20 - 2\) \* 1000/);
+});
+
+test("worktree telemetry keeps only bounded lifecycle values across repeated reads", () => {
+  const sample = { limit: 2, started: 2, running: 0, peak: 2, failed: 1, details: [
+    { group: 1, worktreeCwd: "group", worktreeCleanup: "failed" },
+    { group: 2, worktreeCwd: "/private/path", worktreeCleanup: "raw command output" },
+  ] };
+  const result = helperCounts(helperCounts(sample));
+  assert.deepEqual(result.details, [sample.details[0], { group: 2 }]);
+});
+
+test("cleanup transcripts keep refusal codes without disclosing private repository names", () => {
+  const cleanup = { repo: "private-project-fox", check: "locked", repoIndex: 0 };
+  const failure = { group: 1, reason: "worktree", detail: "worktree-cleanup", cleanup };
+  const helpers = { limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [failure] };
+  const note = transcriptMarkdown({ botName: "Worker", harness: "claude-code", model: "m", startedAt: 0, endedAt: 60000,
+    exit: 0, asks: [], events: [], diagnostics: { modelExit: 0, helpers } });
+  assert.match(note, /worktree-cleanup: locked/);
+  assert.doesNotMatch(note, /private-project-fox/);
+  assert.deepEqual(helperCounts(helpers).failures[0].cleanup, { repoIndex: 0, check: "locked" });
+});
+
+test("a cache stop in a failed CLI's stderr gives its coordinator a recovery note without raw diagnostics", async t => {
+  const { helperOutcome } = await pool(t);
+  const stderr = "403 box_cache_stop: extra details";
+  const stop = helperOutcome({ code: 1, stderr, report: "saved edits" });
+  assert.equal(stop.reason, "cache-stop");
+  assert.match(stop.report, /smaller context.*saved edits/s);
+  assert.doesNotMatch(stop.report, /extra details/);
+  assert.equal(helperOutcome({ code: 0, sawResult: true, report: "box_cache_stop" }).status, "done");
 });

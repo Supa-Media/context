@@ -34,13 +34,16 @@ export interface UnsentCreate {
    * its row drawn instead of this one's, or `null` once a handful in a row
    * were taken (that is not a stale listing, and the refusal is shown).
    */
-  retarget: () => string | null;
+  retarget: () => string | null | Promise<string | null>;
   /**
    * What to say instead of the server's answer to a create refused as missing:
    * that is a folder this person may not add to, which the server rightly
    * answers exactly as an absent file.
    */
   refusal: () => Error;
+  /** Its first save is out, carrying `sent` (SUPA-391): reopened meanwhile, it shows those words. */
+  sending?: boolean;
+  sent?: string;
 }
 
 export type UnsentCreates = Map<string, UnsentCreate>;

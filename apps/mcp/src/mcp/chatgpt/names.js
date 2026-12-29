@@ -58,7 +58,7 @@ const PHRASES = [
   [" leave: the one name to leave as.", ""],
   // Nor do `create_note` and `update_note` save part of a note: no section, comment, edits, insert or replace.
   ["save that part back with write_note's section or edits, never as the whole note", "it is no good for saving, so read the whole note before you change it"],
-  ["The whole note, or with section the section's new text. Required unless comment or edits is passed instead.", "The whole note."],
+  ["The whole note, or with section the section's new text. Required unless properties, comment or edits is passed instead.", "The whole note."],
   ["Save that part with section (the heading you read) or edits ([{ old, new }]), or read the whole note (without outline, section or lines) and save from that.", READ_WHOLE],
   ['To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading. To change part of it, save that part with section (the heading you read) or edits ([{ old, new }]). If you really mean to replace the whole note, call it again with replace: "whole".', KEEP_MOST],
   ["pass the matching visibility argument", "change that line to match, or leave it out"],

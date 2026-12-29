@@ -64,7 +64,7 @@ function stateOf(text: string): EditorState {
 
 describe("the fence offer", () => {
   test("a fresh fence offers every block the editor draws", () => {
-    expect(choicesAt("Intro\n\n```|").map((c) => c.label)).toEqual(["csv", "form", "list", "mermaid", "html-preview"]);
+    expect(choicesAt("Intro\n\n```|").map((c) => c.label)).toEqual(["csv", "form", "list", "mermaid", "html-preview", "html-block"]);
   });
 
   test("a word already typed is still offered (the list filters it)", () => {

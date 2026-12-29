@@ -24,7 +24,7 @@ export interface BoardHost {
   /** The notes the rows came from, for the columns nothing is in yet. */
   readonly notes: readonly ListNote[];
   /** Whether a card can be moved at all. */
-  readonly canMove: boolean;
+  canMove(path: string): boolean;
   /** A card's face: its title, progress and values, as the list draws them. */
   drawCard(row: ListRow): HTMLElement;
   /** A card was dropped on a column; `null` is the unset column. */
@@ -58,6 +58,9 @@ export function boardColumns(rows: readonly ListRow[], notes: readonly ListNote[
 }
 
 export function drawBoard(rows: readonly ListRow[], config: ListConfig, host: BoardHost): HTMLElement {
+  // A fresh paint can show a different note under the same path.
+  // Accept only drags that began on this exact rendering of the board.
+  const drag: { path: string | null } = { path: null };
   const key = config.group ?? "status";
   const board = el("div", "cm-lp-board");
   board.setAttribute("role", "list");
@@ -69,34 +72,38 @@ export function drawBoard(rows: readonly ListRow[], config: ListConfig, host: Bo
     const head = el("div", "cm-lp-board-head", groupLabel(key, column));
     head.append(el("span", "cm-lp-list-group-count", String(cards.length)));
     const body = el("div", "cm-lp-board-cards");
-    for (const row of cards) body.append(card(row, host));
+    for (const row of cards) body.append(card(row, host, drag));
     if (cards.length === 0) body.append(el("div", "cm-lp-board-empty", "Nothing here"));
     lane.append(head, body);
-    if (host.canMove) acceptDrops(lane, column, host);
+    acceptDrops(lane, column, host, drag);
     board.append(lane);
   }
   return board;
 }
 
-function card(row: ListRow, host: BoardHost): HTMLElement {
+function card(row: ListRow, host: BoardHost, drag: { path: string | null }): HTMLElement {
   const face = host.drawCard(row);
   face.classList.add("cm-lp-board-card");
-  if (host.canMove) {
+  if (host.canMove(row.path)) {
     face.draggable = true;
     face.addEventListener("dragstart", (event) => {
+      drag.path = row.path;
       event.dataTransfer?.setData(DRAG_TYPE, row.path);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
       face.classList.add("cm-lp-board-dragging");
     });
-    face.addEventListener("dragend", () => face.classList.remove("cm-lp-board-dragging"));
+    face.addEventListener("dragend", () => {
+      drag.path = null;
+      face.classList.remove("cm-lp-board-dragging");
+    });
   }
   return face;
 }
 
-function acceptDrops(lane: HTMLElement, column: string, host: BoardHost): void {
+function acceptDrops(lane: HTMLElement, column: string, host: BoardHost, drag: { path: string | null }): void {
   const carries = (event: DragEvent) => event.dataTransfer?.types.includes(DRAG_TYPE) === true;
   lane.addEventListener("dragover", (event) => {
-    if (!carries(event)) return;
+    if (!drag.path || !carries(event)) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     lane.classList.add("cm-lp-board-over");
@@ -107,7 +114,8 @@ function acceptDrops(lane: HTMLElement, column: string, host: BoardHost): void {
   lane.addEventListener("drop", (event) => {
     lane.classList.remove("cm-lp-board-over");
     const path = event.dataTransfer?.getData(DRAG_TYPE);
-    if (!path) return;
+    if (!path || path !== drag.path || !host.canMove(path)) return;
+    drag.path = null;
     event.preventDefault();
     host.move(path, column === "" ? null : column);
   });

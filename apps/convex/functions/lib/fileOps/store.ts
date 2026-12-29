@@ -86,6 +86,8 @@ export function underHiddenRoot(path: string): boolean {
  * stub.
  */
 export interface FileStore extends ScaffoldStore {
+  oneRead?(outer: FileStore): FileStore;
+  noteIdAt?(path: string): Promise<string | null>;
   /** A single level, including implied folder prefixes, on indexed stores. */
   listLevel?: ScaffoldStore["list"];
   delete(

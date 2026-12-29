@@ -191,6 +191,10 @@ test("an admin assistant may test and switch the person's other bots, never itse
   assert.equal((await w.run(publish(base, 0))).version, 1);
   w.state.bots = ["pip"];
   const card = { mine: true };
+  for (const op of ["logins-status", "logins-approve", "logins-withdraw", "restart", "wake"]) {
+    assert.equal(await assistantMaySwitch({ op, bot: "workhorse" }, w.store, session, card), true);
+    assert.equal(await assistantMaySwitch({ op, bot: "pip" }, w.store, session, card), false);
+  }
   assert.equal(await assistantMaySwitch({ op: "test", bot: "workhorse", harness: "claude-code", model: "x" }, w.store, session, card), true);
   assert.equal(await assistantMaySwitch({ op: "switch", bot: "workhorse", testId: "t", revision: "r" }, w.store, session, card), true);
   assert.equal(await assistantMaySwitch({ op: "switch", bot: "pip", testId: "t", revision: "r" }, w.store, session, card), false);

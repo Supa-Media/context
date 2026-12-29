@@ -12,6 +12,7 @@ import { MAX_SIGNAL_TRIES, SIGNAL_RETRY_MS, postTexSignal } from "./lib/texCheck
 const urgency = v.union(v.literal("emergency"), v.literal("asked"), v.literal("fyi"));
 
 export const texSignal = v.union(
+  v.object({ signal: v.literal("gmailConnected"), userId: v.string(), at: v.number() }),
   v.object({ signal: v.literal("mail"), userId: v.string(), timeZone: v.string() }),
   v.object({ signal: v.literal("attention"), userId: v.string(), urgency, timeZone: v.string() }),
   v.object({ signal: v.literal("dream"), userId: v.string(), timeZone: v.string() }),
@@ -25,6 +26,10 @@ export const sendSignal = internalAction({
   returns: v.null(),
   handler: async (ctx, { signal, attempt }) => {
     const answer = await postTexSignal(signal);
+    // The signup phone can still be registering. Redeliver the same event briefly, never a new timestamp.
+    if (signal.signal === "gmailConnected" && answer?.status === "ignored" && attempt < MAX_SIGNAL_TRIES) {
+      await ctx.scheduler.runAfter(attempt * 1500, internal.functions.texCheckIns.sendSignal, { signal, attempt: attempt + 1 });
+    }
     if (answer !== null) return null;
     if (attempt < MAX_SIGNAL_TRIES) {
       await ctx.scheduler.runAfter(SIGNAL_RETRY_MS, internal.functions.texCheckIns.sendSignal, { signal, attempt: attempt + 1 });

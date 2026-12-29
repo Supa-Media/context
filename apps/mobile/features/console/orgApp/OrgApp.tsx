@@ -37,14 +37,17 @@ import { usePublish, type Publishing } from "./usePublish";
 import { counted } from "./readingWords";
 import { useKeepDraft } from "./useKeepDraft";
 
-export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgRoute; compact: boolean; host?: FolderPageHost; listings?: Listings; onOpen?: (path: string) => void }) {
+export function OrgApp({ route, compact, host: given, listings, onOpen }: { route: OrgRoute; compact: boolean; host?: FolderPageHost; listings?: Listings; onOpen?: (path: string) => void }) {
   const context = useMemo(() => ({ id: route.workspaceId, slug: route.slug ?? "", ...(route.role === undefined ? {} : { role: route.role }) }), [route.workspaceId, route.slug, route.role]);
+  // The route and the file browser can change workspace on different renders.
+  const host = given?.workspaceId === context.id ? given : undefined;
   const data = useOrgData(context, host, listings);
   const publishing = usePublish(context, data);
   const mail = usePositionMail(context);
   const mailRoute = useMailRoute();
   const place = usePlace();
   const [now] = useState(() => Date.now());
+  const saveProperties = host?.source.setProperties;
   const styles = useThemedStyles(makeStyles);
   // A phone has its own way to the Projects over the app, whatever came of the read.
   const over = compact ? <PhoneWorkTop /> : null;
@@ -80,6 +83,7 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       {...(data.replay === undefined ? {} : { replay: data.replay })}
       holders={data.holders}
       projects={data.projects}
+      {...(host?.source.queryNotes === undefined ? {} : { projectSource: host.source })}
       readProjects={data.readProjects}
       reading={data.reading}
       metricNames={data.metricNames}
@@ -88,6 +92,14 @@ export function OrgApp({ route, compact, host, listings, onOpen }: { route: OrgR
       address={route.address ?? ORG_HOME}
       go={route.go ?? (() => undefined)}
       canEdit={host?.source.setProperties !== undefined && (route.role === "owner" || route.role === "editor")}
+      spending={data.live?.spending ?? null}
+      canChangeSpending={route.role === "owner" && host?.source.setProperties !== undefined}
+      saveSpending={saveProperties === undefined || route.role !== "owner" ? undefined : async (dollars) => {
+        // A workspace with no bots/about.md yet gets one: the notes folder does not make that file for every workspace.
+        const why = await saveProperties("bots/about.md", [["daily_total", dollars === null ? null : String(dollars)]], { create: true }).catch(() => "That change could not be saved.");
+        if (why === null) await data.reload().catch(() => undefined);
+        return why;
+      }}
       compact={compact}
       now={data.live?.at ?? now}
       mail={async (seat, text) => {

@@ -239,7 +239,8 @@ function translateFetch(call, app = {}) {
   // reads notes only, so an `email:` id, a keyword or a `texts:` chat its own
   // search handed out is translated as for everybody (2026-10-28: ChatGPT's
   // fetch of the `email:` id search returned was refused as an invalid id).
-  if (isChatGpt(app) && open.args === undefined && !routedId(call.id.trim())) {
+  const emptyQuery = Object.hasOwn(call.args ?? {}, "query") && leftEmpty("query", call.args.query);
+  if (isChatGpt(app) && open.args === undefined && !emptyQuery && !routedId(call.id.trim())) {
     return { name: "fetch", arguments: { id: call.id }, action: "note" };
   }
   const a = open.args ?? {};
@@ -350,8 +351,9 @@ function translateFetch(call, app = {}) {
   }
 
   // A folder: named with a trailing slash, or without one. Empty is everything.
+  if (emptyQuery) return { error: "A folder query must be an object." };
   const prefix = id.replace(/\/+$/, "");
-  return target(label, a, { name: "list_notes", action: "list", fixed: prefix === "" ? {} : { prefix } });
+  return target(label, a, { name: "list_notes", action: "list", copy: ["query"], fixed: prefix === "" ? {} : { prefix } });
 }
 
 module.exports = { translateSearch, translateFetch };

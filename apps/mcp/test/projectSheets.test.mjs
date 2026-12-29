@@ -370,3 +370,32 @@ test("a sheet saved after the List was read is held at its new save, so the read
   assert.equal(now.etag, after.etag);
   assert.notEqual(after.text, before.text);
 });
+
+test("projection preserves invalid input as unavailable and retains only failure counts", () => {
+  for (const text of ['id,step,state,link\nb,Build,done,"PR\nq,QA,waiting,', "id,state,state\na,done,waiting", "id,state\na,done,blocked"]) {
+    assert.equal(drawnSheet(text), "");
+  }
+  assert.equal(drawnSheet("id,state,check_run\na,failed,private-marker · fails 3"), "id,state,check_failures\na,failed,3\n");
+});
+
+test("projection distinguishes empty lines from invalid rows with hidden content", () => {
+  assert.equal(drawnSheet("id,step,state,link,prompt\na,Test,done,https://example.org,\n,,,,missing"), "");
+  assert.equal(drawnSheet("id,step,state,check_run\n,,,\na,Test,waiting,"),"id,step,state,check_failures\na,Test,waiting,0\n");
+});
+
+test("nameless rows remain visible to the List without authorizing completion", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,link\r\na,Build,done,https://example.org\r\n\r\n,Review,waiting,\r\n";
+  const projection = drawnSheet(raw);
+  assert.match(projection, /,Review,waiting,/);
+  assert.equal(diagnoseProject({status: "finished"}, projection).state, "unavailable");
+});
+
+test("project index carries workflow facts without instructions or check receipts", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,type,assignee,blocked_by,depends_on,estimate_min,evidence,instructions\na,Compose,done,work,builder,,,20,demo.wav,internal\nb,Review,blocked,review,subagent:producer,Studio offline,a,20, [check: fails 2],internal";
+  const projection = drawnSheet(raw);
+  assert.doesNotMatch(projection, /internal|check:/);
+  const d = diagnoseProject({}, projection);
+  assert.deepEqual([d.percent, d.reason, d.owner], [50, "Studio offline", "subagent:producer"]);
+});

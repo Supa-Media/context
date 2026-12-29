@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { codexTokens, sessionCounts, usedSince } from "./codexUsage.mjs";
 import { midTurnOn, midTurnSettings } from "./midTurnPeople.mjs";
 import { addUsage, changes, noUsage, turnOutcome } from "./coordinatorWake.mjs";
 
@@ -82,23 +83,9 @@ function rolloutOf(sessions, id) {
   return walk(sessions, 0);
 }
 
-/** The session's tokens so far and its last request's, from its saved file: a turn's own events only have the total. */
+/** The counts in a session's file, or null when it can't be read: the turn's own event then says them. */
 function countsOf(file) {
-  let info = null;
-  try {
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      if (!line.includes('"token_count"')) continue;
-      try { info = JSON.parse(line).payload?.info ?? info; } catch { /* a line cut short */ }
-    }
-  } catch { /* no file */ }
-  return info;
-}
-
-/** Codex's counts as ours: its input count includes the cached part. */
-function usageOf(counts) {
-  const n = (key) => Math.max(0, Number(counts?.[key]) || 0);
-  const cached = n("cached_input_tokens"), written = n("cache_write_input_tokens");
-  return { input_tokens: Math.max(0, n("input_tokens") - cached - written), output_tokens: n("output_tokens"), cache_creation_input_tokens: written, cache_read_input_tokens: cached };
+  try { return sessionCounts(readFileSync(file, "utf8")); } catch { return null; }
 }
 
 const CODEX_LIMIT = /usage.limit|quota|rate.limit|too many requests|\b429\b/i;
@@ -119,10 +106,8 @@ export function codexOutcome({ stdout = "", code = null, cut = false }, counts, 
     if (row?.type === "turn.completed") done = row;
     if (row?.type === "turn.failed") error = String(row.error?.message ?? "failed");
   }
-  const total = usageOf(counts?.total_token_usage ?? done?.usage);
-  // A resumed session's total goes on from where it was; one that is smaller is a new count.
-  const same = before && Object.keys(total).every((key) => total[key] >= (Number(before[key]) || 0));
-  const usage = Object.fromEntries(Object.entries(total).map(([key, value]) => [key, value - (same ? Number(before[key]) || 0 : 0)]));
+  const total = codexTokens(counts?.total_token_usage ?? done?.usage);
+  const usage = usedSince(total, before);
   return {
     ok: !cut && code === 0 && done !== null && !error, cut, acted, limited: CODEX_LIMIT.test(error), error, sessionId, calls, changed,
     context: Math.max(0, Number(counts?.last_token_usage?.input_tokens) || 0), text: error || text, usage: addUsage(noUsage(), usage), total,

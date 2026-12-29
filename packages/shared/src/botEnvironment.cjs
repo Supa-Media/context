@@ -30,7 +30,7 @@
  * Pure and dependency-free: the gateway, the runner and the app load it.
  */
 
-const { scrubSecrets } = require("./botTranscript.cjs");
+const { scrubSecrets } = require("./botScrub.cjs");
 
 const NETWORKS = Object.freeze(["none", "allowlist", "full"]);
 const DEFAULT_NETWORK = "allowlist";
@@ -78,7 +78,27 @@ const RESERVED_KEYS = new Set([
   "NODE_OPTIONS",
   "BASH_ENV",
   "ENV",
+  "HELPER_WORKTREES",
+  "HELPER_WORKTREE",
+  "HELPER_WORKTREE_BASE",
+  "HELPER_WORKTREE_MAX_MIB",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ]);
+/**
+ * Environment keys the run itself needs to control: everything reserved plus the git config/exec keys
+ * that could point git at a hook or program; benign author/committer variables stay settable.
+ */
+const DANGEROUS_GIT_KEYS = new Set(["GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_EXTERNAL_DIFF"]);
+function reservedVariable(key) {
+  if (typeof key !== "string") return false;
+  // Existing environments use NOSYSTEM to skip machine defaults. It supplies no config path or command.
+  return RESERVED_KEYS.has(key) || (key.startsWith("GIT_CONFIG_") && key !== "GIT_CONFIG_NOSYSTEM") || key.startsWith("GIT_SSH") || DANGEROUS_GIT_KEYS.has(key);
+}
 /** Headers a network secret may not set: they would change where a request goes or how it is framed. */
 const HEADER = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/;
 const FORBIDDEN_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "trailer", "keep-alive", "proxy-authorization", "cookie"]);
@@ -88,7 +108,7 @@ const DEFAULT_SCHEME = "Bearer";
 
 /** Whether `key` may name one of an environment's variables. */
 function validVariableKey(key) {
-  return typeof key === "string" && VARIABLE_KEY.test(key) && !RESERVED_KEYS.has(key);
+  return typeof key === "string" && VARIABLE_KEY.test(key) && !reservedVariable(key);
 }
 
 /** Whether `name` may name an environment. */
@@ -296,7 +316,7 @@ function parseEnvironment(markdown, named) {
     const at = line.indexOf("=");
     const key = at === -1 ? line : line.slice(0, at).trim();
     if (at === -1 || !VARIABLE_KEY.test(key)) return { error: `variables: ${key.slice(0, 60)} isn't a name like NODE_ENV (capitals, digits, _)` };
-    if (RESERVED_KEYS.has(key)) return { error: `variables: ${key} is set by the run itself` };
+    if (reservedVariable(key)) return { error: `variables: ${key} is set by the run itself` };
     const value = unquote(line.slice(at + 1));
     if (value.length > MAX_VALUE || /[\0\n]/.test(value)) return { error: `variables: ${key}'s value is one line of up to ${MAX_VALUE} characters` };
     if (secretShaped(key, value)) return { error: `variables: ${key} looks like a secret. Save it as a network secret for its host instead, so the bot never sees it` };

@@ -26,6 +26,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Token usage at the MCP boundary](./observability/token-usage.md) (2026-10-08)
 - [MCP calls have speed budgets, judged from production's own timings](./observability/mcp-speed-budgets.md) (2026-11-03)
 - [Every request and every workspace object call is counted by who made it](./observability/call-counts.md) (2026-11-06)
+- [What each project's bot runs use is counted](./observability/project-cost.md) (2026-12-27)
+- [All the bots share one daily total](./observability/bots-daily-total.md) (2026-12-28)
 - [The app logs how long everything takes](./observability/app-timings.md) (2026-12-24)
 - [Durable Object row reads are guarded by their query plans, not a 15-minute alert](./observability/row-read-scans.md) (2026-12-19)
 - [Nothing that answers somebody goes through every note](./observability/note-reads.md) (2026-12-26)
@@ -86,6 +88,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A live connection recovers on its own, and only the control plane says no
 - A shared note takes typing before its document arrives
 - A note that turns shared under the person typing keeps taking typing
+- A new note joins live sync at its first save (2026-12-24)
 - Words waiting to sync are shown, and never typed over (2026-12-24)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
@@ -500,6 +503,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Computers people lend, and when bots may use them](./app-and-console/computers.md) (2026-12-24)
 - [Each helper is a thread with a state](./app-and-console/bot-threads.md) (2026-12-23)
 - [An idle bot with work it can move is started again](./app-and-console/idle-bots.md) (2026-12-24)
+- [A project's checks are made by a seat's subagent](./app-and-console/seat-checks.md) (2026-12-27)
+- [A stuck bot's question is answered by its lead or a stand-in](./app-and-console/ask-lead.md) (2026-12-28)
 - [A project is always in one bot's inbox](./app-and-console/project-handoff.md) (2026-12-25)
 - [Every project is one row, copied from its notes](./app-and-console/one-projects-table.md) (2026-12-26)
 - [A notice that a bot stopped is sent by the mail's own rules](./app-and-console/bot-stop-notices.md) (2026-12-23)
@@ -521,7 +526,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Settings is one scrolling page, each row one line and one action](./app-and-console/settings-one-page.md#settings-is-one-scrolling-page-each-row-one-line-and-one-action-2026-11-12) (2026-11-12)
 - [Each unfinished feature has its own flag, and every flag expires](./app-and-console/feature-flags.md#each-unfinished-feature-has-its-own-flag-and-every-flag-expires-2026-11-08) (2026-11-08)
 - [Vault key use is launched, and the old switches are gone](./app-and-console/feature-flags.md#vault-key-use-is-launched-and-the-old-switches-are-gone-2026-11-08) (2026-11-08)
-- [An AI connection staff allowed can set a flag](./app-and-console/feature-flags.md#an-ai-connection-staff-allowed-can-set-a-flag-2026-12-25) (2026-12-25)
+- [Staff flag permissions through MCP](./app-and-console/feature-flags.md#staff-flag-permissions-through-mcp-2026-12-28) (2026-12-28)
 - [The phone's account sheet is its own sheet, not the file menu](./app-and-console/native-app-shell.md#the-phones-account-sheet-is-its-own-sheet-not-the-file-menu-2026-11-06)
 - The note count is measured, stamped, and allowed to be a floor
 - One runtime version, pinned, and native deps gated behind it
@@ -671,8 +676,10 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Moves between workspaces are read from the control plane, and an agent's move now leaves a row there](./app-and-console/live-map-history.md#moves-between-workspaces-are-read-from-the-control-plane-and-an-agents-move-now-leaves-a-row-there-2026-10-07)
 - [A replay is served from a history index in the context's own database](./app-and-console/live-map-history.md#a-replay-is-served-from-a-history-index-in-the-contexts-own-database-2026-10-09)
 - [A live mock runs on a workers.dev sandbox, handed its page by postMessage](./app-and-console/live-mocks.md)
+- [An author's HTML is drawn on the separate address with its scripts off](./app-and-console/html-blocks.md)
 - [The page names what it may frame](./app-and-console/live-mocks.md#the-page-names-what-it-may-frame-2026-12-24)
 - [A received note's mocks are drawn still](./app-and-console/live-mocks.md#a-received-notes-mocks-are-drawn-still-2026-12-24)
+- [A mock runs only when the reader presses Run](./app-and-console/live-mocks.md#a-mock-runs-only-when-the-reader-presses-run-2026-12-24)
 - [Mocks look like the app, at device sizes, and full screen covers the window](./app-and-console/live-mocks.md#mocks-look-like-the-app-at-device-sizes-and-full-screen-covers-the-window-2026-12-04)
 
 ## [Meetings](./meetings.md)
@@ -902,6 +909,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Per push, a real browser tests only the note editor](./testing/ci-pipelines.md)
 - [Mac jobs are decided on Linux](./testing/ci-pipelines.md)
 - [The fast checks run locally before a push](./testing/ci-pipelines.md)
+- [Bot machines leave full runs to GitHub](./testing/ci-pipelines.md)
 - [Required checks run on the merge queue's trial commit](./testing/ci-pipelines.md)
 - [The server runs a one-minute check](./testing/ci-pipelines.md)
 - [Test files share what they load](./testing/ci-pipelines.md)
@@ -928,9 +936,9 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - Queue and checkpoint code answers "can this get stuck forever?"
 - Auto-merge waits for no sign-off
 - Auto-merge turns itself on when a pull request is ready
+- Builders review their own code
 - The last approval marks it ready
 - Small, medium and large lanes (trial, Dec 24 to Dec 30, 2026)
-- Stack pull requests that build on each other
 
 ## [Routines](./routines.md)
 

@@ -45,3 +45,21 @@ test("a lifecycle sheet saved without by, at or link gets the missing columns", 
   const partial = withLifecycleColumns(PATH, parseSheet("id,step,state,link\nqa,QA,waiting,\n"));
   assert.deepEqual(partial.columns.map((c) => c.name), ["id", "step", "state", "link", "by", "at"]);
 });
+
+test("project graphs reject missing blockers, circular waits and premature completion", () => {
+  const sheet = [
+    "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "mix,Mix,work,builder,30,blocked,,Missing stems,clear,,",
+    "listen,Listen,review,@sam,5,pending,mix,,OK,,",
+  ].join("\n");
+  const inspect = text => lifecycleEvidenceProblem(PATH, sheet, text);
+  assert.equal(inspect(sheet), null);
+  assert.match(inspect(sheet.replace("Missing stems", "")), /blocked_by/);
+  assert.match(inspect(sheet.replace("pending", "Done")), /Invalid/);
+  assert.match(inspect(sheet.replace("blocked,,", "blocked,listen,")), /Circular/);
+  assert.match(inspect(sheet.replace("pending,mix", "active,mix")), /prerequisite/);
+  assert.match(inspect(sheet.replace("blocked,,Missing stems", "done,,")), /evidence/);
+  const done = sheet.replace("blocked,,Missing stems,clear,,", "done,,,clear,,evidence/mix.wav");
+  assert.equal(inspect(done), null);
+  assert.equal(withLifecycleColumnText(PATH, done), done);
+});

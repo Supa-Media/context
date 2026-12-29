@@ -21,6 +21,7 @@ import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
+import { addRun, cacheHours, projectDays, projectsOf, usedFor } from "./projectUse.js";
 import { awaySince } from "./serverWatch.js";
 import { turnStart } from "./texGiven.js";
 
@@ -51,6 +52,7 @@ export const MACHINE_OPS = Object.freeze({
   NOTES: "ws.machine.notes",
   LOGINS: "ws.machine.logins",
   UPTIME: "ws.machine.uptime",
+  PROJECT_DAYS: "ws.machine.projectDays",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -86,7 +88,7 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.payer ? { payer: whose.payer } : {}) } };
+  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry, cardId: whose.cardId, cardEtag: whose.cardEtag } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
 }
 
 /**
@@ -117,12 +119,13 @@ function assign(store, fields) {
   const there = node ? notNew(machines, fields) : null;
   if (there !== null) return there;
   const logins = loginsOf(fields, bot);
+  if (logins?.kept.flash && (!logins.kept.cardId || !logins.kept.cardEtag || !logins.kept.flashEntry || fields.wide)) return refused("bad_assign");
   const asked = bot !== null
     ? { chat: "bot", askerId: bot.ownerId, jobId: String(fields.jobId ?? "") }
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), ...(fields.wide ? { wide: fields.wide } : {}), logins: logins !== null, starting: true }
+    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), ...(fields.wide ? { wide: fields.wide } : {}), logins: logins !== null, ...(logins?.kept.flash ? { flashCard: logins.kept } : {}), starting: true }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
@@ -184,12 +187,36 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}) });
+  const projects = bot === null ? [] : projectsFor(store, fields);
+  const run = machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, resumed: !!frame.resumeSession, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}), ...(projects.length > 0 ? { projects } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
   }
+  // A longer piece of work goes on in further parts, which are the same run.
+  if (bot !== null && fields.part === 1) noteRun(store, run, bot.name);
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
+}
+
+/** The projects the run is for, by id. The start stands whatever happens to the look. */
+function projectsFor(store, fields) {
+  try {
+    return projectsOf(store.facts, fields.projects);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "run_projects_unread", reason: String(error?.name ?? "Error") }));
+    return [];
+  }
+}
+
+/** Counts the run for its projects, or a bot's own turn for the bot. The start stands whatever happens to the count. */
+function noteRun(store, run, name) {
+  try {
+    if (run.logins?.flash) return addRun(store.sql, run, store.machines.now(), run.logins.cardId);
+    const card = usedFor(run).part === "turn" ? (store.areaRoutines?.bots?.cardOfMail(name) ?? null) : null;
+    addRun(store.sql, run, store.machines.now(), card === null ? null : (store.rows.byPath(card.path)?.noteId ?? null));
+  } catch (error) {
+    console.log(JSON.stringify({ event: "project_run_uncounted", runId: run.runId, reason: String(error?.name ?? "Error") }));
+  }
 }
 
 /** A bot's own turn refused for want of a place never began, so its messages wait instead of being lost (`texGiven.js`). */
@@ -314,6 +341,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
       // A bot's own turn, by the grant its run holds, while that run goes (`machines/turnTools.js`).
       case MACHINE_OPS.TURN:
+        if (fields.execution === true) return Response.json({ ok: true, execution: store.machines.turnGiven(String(fields.grantHash ?? ""), true) });
         return Response.json({ ok: true, turn: store.machines.turnGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();
@@ -400,6 +428,10 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.UPTIME:
         // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
         return Response.json({ ok: true, days: store.serverWatch.days() });
+      case MACHINE_OPS.PROJECT_DAYS:
+        // What each project's bot runs used each day, for the same sync (`projectUse.js`).
+        if (fields.hourly === true) return Response.json({ ok: true, hours: cacheHours(store.sql) });
+        return Response.json({ ok: true, days: projectDays(store.sql) });
       case MACHINE_OPS.LOGINS:
         // A card names a person without the `@`, which a bot's name is read by.
         return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));

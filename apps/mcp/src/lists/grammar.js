@@ -47,7 +47,7 @@ export const MAX_LIMIT = 100;
 export const MAX_COLUMNS = 4;
 
 /** A property name: a letter, then letters, digits, `_` or `-`. */
-export const PROPERTY_NAME = /^[A-Za-z][\w-]*$/;
+export { PROPERTY_NAME } from "../../../../packages/sdk/setProperty.js";
 
 /** What one row stands for: a note, or a project (a folder or note with a status). */
 export const ROW_KINDS = new Set(["notes", "projects"]);

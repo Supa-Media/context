@@ -13,6 +13,9 @@ struct Held {
     /// not count: the old page is still there.
     committed: Option<Url>,
     listener: Option<Channel<Value>>,
+    generation: std::sync::Arc<()>,
+    capture: Option<String>,
+    dictation: Option<(String, Option<context_connection::Owner>)>,
     /// The two addresses open while a connect is in flight, and only then.
     authorize: Option<Url>,
     callback: Option<Url>,
@@ -54,6 +57,9 @@ impl Page {
             held.blank = true;
             return true;
         }
+        held.generation = Default::default();
+        held.capture = None;
+        held.dictation = None;
         held.committed = Some(url.clone());
         held.loaded = false;
         held.authorize.as_ref() == Some(url)
@@ -88,7 +94,11 @@ impl Page {
     }
 
     pub fn listen(&self, listener: Channel<Value>) {
-        self.held.lock().unwrap().listener = Some(listener);
+        let mut held = self.held.lock().unwrap();
+        held.generation = Default::default();
+        held.capture = None;
+        held.dictation = None;
+        held.listener = Some(listener);
     }
 
     /// The page to push to, when the page that is up may be told things. Called
@@ -98,6 +108,65 @@ impl Page {
         let held = self.held.lock().unwrap();
         let committed = held.committed.as_ref()?;
         origin::pinned_origin(committed, &self.live)?;
+        held.listener.clone()
+    }
+
+    pub fn generation(&self) -> std::sync::Arc<()> {
+        self.held.lock().unwrap().generation.clone()
+    }
+
+    pub fn bind_capture(&self, generation: &std::sync::Arc<()>, session: &str) {
+        let mut held = self.held.lock().unwrap();
+        if std::sync::Arc::ptr_eq(&held.generation, generation) {
+            held.capture = Some(format!("{session}-"));
+        }
+    }
+
+    pub fn owns_capture(&self, generation: &std::sync::Arc<()>, id: &str) -> bool {
+        let held = self.held.lock().unwrap();
+        std::sync::Arc::ptr_eq(&held.generation, generation)
+            && held.capture.as_deref().and_then(|s| s.strip_suffix('-')) == Some(id)
+    }
+
+    pub fn bind_dictation(
+        &self,
+        generation: &std::sync::Arc<()>,
+        id: &str,
+        owner: &Option<context_connection::Owner>,
+    ) {
+        let mut held = self.held.lock().unwrap();
+        if std::sync::Arc::ptr_eq(&held.generation, generation) {
+            held.dictation = Some((id.to_owned(), owner.clone()));
+        }
+    }
+
+    pub fn owns_dictation(
+        &self,
+        generation: &std::sync::Arc<()>,
+        id: &str,
+        owner: &Option<context_connection::Owner>,
+    ) -> bool {
+        let held = self.held.lock().unwrap();
+        std::sync::Arc::ptr_eq(&held.generation, generation)
+            && held
+                .dictation
+                .as_ref()
+                .is_some_and(|(bound, original)| bound == id && same_registration(original, owner))
+    }
+
+    pub fn invalidate_capture(&self) {
+        let mut held = self.held.lock().unwrap();
+        held.generation = Default::default();
+        held.capture = None;
+        held.dictation = None;
+    }
+
+    pub fn segment_listener(&self, id: &str) -> Option<Channel<Value>> {
+        let held = self.held.lock().unwrap();
+        origin::pinned_origin(held.committed.as_ref()?, &self.live)?;
+        if !id.starts_with(held.capture.as_deref()?) {
+            return None;
+        }
         held.listener.clone()
     }
 
@@ -136,6 +205,14 @@ impl Page {
     }
 }
 
+pub fn same_registration(
+    original: &Option<context_connection::Owner>,
+    now: &Option<context_connection::Owner>,
+) -> bool {
+    original == now
+        || matches!((original, now), (Some(first), Some(current)) if first.learned(current).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +242,47 @@ mod tests {
         assert!(page.listener().is_none());
         assert!(!page.commit(&url("https://context.lc.evil.example/console")));
         assert!(page.listener().is_none());
+    }
+
+    #[test]
+    fn a_new_listener_cannot_inherit_a_capture_even_when_start_is_in_flight() {
+        let page = Page::new(url("https://context.lc/console"));
+        assert!(page.commit(&url("https://context.lc/console")));
+        page.listen(heard().0);
+        let first = page.generation();
+        page.bind_capture(&first, "rec_a");
+        page.bind_dictation(&first, "rec_d", &None);
+        assert!(page.owns_dictation(&first, "rec_d", &None));
+        let owner = Some(context_connection::Owner::new(
+            "gateway",
+            "registration",
+            None,
+        ));
+        assert!(!page.owns_dictation(&first, "rec_d", &owner));
+        page.bind_dictation(&first, "rec_d", &owner);
+        assert!(!page.owns_dictation(&first, "rec_d", &None));
+        assert!(page.owns_dictation(&first, "rec_d", &owner));
+        let enriched = Some(context_connection::Owner::new(
+            "gateway",
+            "registration",
+            Some("a"),
+        ));
+        assert!(page.owns_dictation(&first, "rec_d", &enriched));
+        page.bind_dictation(&first, "rec_d", &enriched);
+        let other = Some(context_connection::Owner::new("gateway", "new", Some("a")));
+        assert!(!page.owns_dictation(&first, "rec_d", &other));
+        assert!(page.owns_capture(&first, "rec_a"));
+        assert!(page.segment_listener("rec_a-mic-0-s000").is_some());
+        assert!(page.segment_listener("rec_b-mic-0-s000").is_none());
+        page.listen(heard().0);
+        page.bind_capture(&first, "rec_a");
+        assert!(page.segment_listener("rec_a-mic-0-s000").is_none());
+        page.bind_dictation(&first, "rec_d", &None);
+        assert!(!page.owns_dictation(&page.generation(), "rec_d", &None));
+        assert!(!page.owns_capture(&page.generation(), "rec_a"));
+        page.bind_capture(&page.generation(), "rec_b");
+        page.invalidate_capture();
+        assert!(page.segment_listener("rec_b-mic-0-s000").is_none());
     }
 
     #[test]

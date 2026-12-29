@@ -36,6 +36,7 @@ import { rewriteReferencesAfterMove } from "./references.js";
 import { destinationRefusal } from "./destination.js";
 import { nameTwinRefusal } from "../../tree/twins.js";
 import { toolError, toolText, writePermissionError } from "../results.js";
+import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { startKeyedNoteMove } from "./queuedFolder.js";
 
 export async function toolMoveNote(store, scope, rules, overrides, sourceArg, destinationArg, expectedSourceEtag) {
@@ -45,6 +46,8 @@ export async function toolMoveNote(store, scope, rules, overrides, sourceArg, de
     return toolError("invalid path (source and destination must end in .md)");
   }
   if (source === destination) return toolText("source and destination are the same");
+  const capRefusal = botsTotalRefusal(store, [source, destination]);
+  if (capRefusal) return toolError(capRefusal);
   if (isPlumbing(source) || isPlumbing(destination)) return toolError("that path is reserved: pick another path outside Context's own files");
   // Both questions asked, then decided, so refusing a source this caller may
   // not see costs what refusing an absent one costs; on metadata, so no

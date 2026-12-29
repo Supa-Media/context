@@ -59,7 +59,7 @@ export class PersistenceMixin {
   async persist(this: MeetingsControllerShape, record: MeetingRecord): Promise<void> {
     const config = this.config;
     if (config === null) return;
-    const outcome = await saveMeeting(config.store, record, this.epoch);
+    const outcome = await saveMeeting(this.journalStores.get(record.session.id) ?? config.store, record, this.epoch);
     if (outcome.persisted) return;
     /*
       Idempotent on purpose. This runs on every write — which is every keystroke

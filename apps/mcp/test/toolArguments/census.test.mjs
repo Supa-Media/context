@@ -165,7 +165,10 @@ export async function runToolArgumentCensusChecks(check, harness) {
     sheet does not have and a value its type does not take, all or nothing.
   */
   const SHEET_ROWS = /^write_note\.rows\.(?:append\[\]|update\.match|update\.set|delete\.match)$/;
-  const exempt = (where) => V2_ARGS.test(where) || APP_ARGUMENTS.test(where) || SHEET_ROWS.test(where);
+  // Like sheet columns, these two maps use user-chosen property names.
+  // checkedQuery validates keys, operators, operands, direction and size.
+  const NOTE_PROPERTIES = /^list_notes\.query\.(?:where|sort)$/;
+  const exempt = (where) => V2_ARGS.test(where) || APP_ARGUMENTS.test(where) || SHEET_ROWS.test(where) || NOTE_PROPERTIES.test(where);
   const openNodes = walked.flatMap((entry) => entry.open).filter((where) => !exempt(where));
   const barePropertyNodes = walked.flatMap((entry) => entry.bare).filter((where) => !exempt(where));
   check(

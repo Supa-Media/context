@@ -20,6 +20,7 @@ import { withDeadline } from "./deadline";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { onSpooledAudioChange, spooledAudioCounts, type MeetingRecorder } from "../capture";
 import { newMeetingId } from "../ids";
+import { meetingKey } from "../keys";
 import { NOT_DURABLE_REASON, loadMeetings } from "../local";
 import { emptyAck, type MeetingRecord } from "../record";
 import { mayResume } from "../resume";
@@ -61,6 +62,8 @@ export class LifecycleMixin {
       return;
     }
 
+    this.journalStores.clear();
+    this.held += 1;
     this.config = { ...input };
     this.epoch = currentTypingEpoch();
     this.projections.clear();
@@ -81,8 +84,11 @@ export class LifecycleMixin {
 
     const held = this.held;
     const { records, unreadable } = await loadMeetings(input.store, input.workspaceId);
+    const durable = input.store.durable && !records.some(record =>
+      input.store.transient?.(meetingKey(input.workspaceId, record.session.id)));
     if (held !== this.held) return;
     for (const record of records) {
+      this.journalStores.set(record.session.id, input.store);
       this.projections.set(record.session.id, {
         session: record.session,
         runningSince: record.runningSince,
@@ -101,8 +107,8 @@ export class LifecycleMixin {
       records,
       live: records.find((record) => isLive(record.session.state)) ?? null,
       unreadable,
-      durable: input.store.durable,
-      durabilityReason: input.store.durable ? null : NOT_DURABLE_REASON,
+      durable,
+      durabilityReason: durable ? null : NOT_DURABLE_REASON,
       capture: input.recorder.capability,
     });
 
@@ -168,6 +174,7 @@ export class LifecycleMixin {
 
   /** Forget the configuration, for a sign-out or a context switch. */
   reset(this: MeetingsControllerShape): void {
+    this.journalStores.clear();
     this.held += 1;
     const activityMeetingId = this.snapshot.live?.session.id ?? null;
     this.deferredConfigure = null;
@@ -194,21 +201,14 @@ export class LifecycleMixin {
 
   /* ------------------------------- recording ------------------------------ */
 
-  /**
-   * Begin a meeting.
-   *
-   * The order is deliberate and is the one thing in this method that is not
-   * obvious: the record is created and written down **before** the recorder is
-   * asked to start. A recorder that refuses — a denied permission, a device
-   * already in use — then leaves a real session on screen that the person can
-   * type into, rather than nothing at all. The reference experience is a
-   * notepad first; a refused microphone must not cost somebody their notes.
-   */
+  /** Persist before opening the recorder so a refused microphone still leaves a notepad. */
   async start(this: MeetingsControllerShape, input: StartInput): Promise<string> {
     const config = this.require();
     const now = config.now?.() ?? Date.now();
     const at = new Date(now).toISOString();
+    const destination = input.destination ?? (input.continues ? null : config.defaultDestination?.() ?? null);
     const id = newMeetingId(config.randomBytes);
+    this.journalStores.set(id, config.store);
 
     const projection = seedProjection({
       id,
@@ -240,7 +240,7 @@ export class LifecycleMixin {
         follows two lines up. Finalize is minutes later and possibly a process
         later, by which time the sheet that asked is gone.
       */
-      destination: input.destination ?? null,
+      destination,
       ...(input.continues === undefined ? {} : { continues: input.continues }),
       acked: emptyAck(),
       runningSince: null,

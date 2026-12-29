@@ -16,8 +16,9 @@
  * until the manager names another in its note. The row goes when it does, when a helper takes the project, when the holder
  * has helpers again, or while nobody is free.
  *
- * On with project handoffs and the hourly look; `CONTEXT_SHARE_WORK=off` (or `0`, `false`, `no`) is the switch. What it
- * keeps: note paths, bot names, priorities and times. Never a word of a note.
+ * **Off by default** since 2026-12-27: a bot holds up to 4 projects and keeps each until it is finished, so being busy is no
+ * reason to move one (Seyi). `CONTEXT_SHARE_WORK=on` (or `1`, `true`, `yes`) turns it on, and it still needs project
+ * handoffs and the hourly look. What it keeps: note paths, bot names, priorities and times. Never a word of a note.
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
@@ -42,10 +43,10 @@ const SCHEMA = [
 ];
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** Whether the switch is on: everything but an explicit `off` (or `0`, `false`, `no`). */
+/** Whether the switch is on: only an explicit `on` (or `1`, `true`, `yes`). */
 export function shareWorkOn(env) {
   const value = typeof env?.CONTEXT_SHARE_WORK === "string" ? env.CONTEXT_SHARE_WORK.trim().toLowerCase() : "";
-  return !["off", "0", "false", "no"].includes(value);
+  return ["on", "1", "true", "yes"].includes(value);
 }
 
 /**

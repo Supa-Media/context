@@ -25,17 +25,20 @@ export function changedOwners(path, previous, next) {
   // A project's own sheet only: a template's placeholder owners and an archived sheet are left alone.
   if (projectOfLifecycle(path) === null || typeof next !== "string") return [];
   const after = parseSheet(next);
-  if (after.tooLarge || after.errors.length || !after.columns.some((column) => column.name === "owner")) return [];
+  const graph = after.columns.some(c => c.name === "assignee") && after.columns.some(c => c.name === "depends_on");
+  const field = graph ? "assignee" : "owner";
+  if (after.tooLarge || after.errors.length || !after.columns.some(c => c.name === field)) return [];
   const before = typeof previous === "string" ? parseSheet(previous) : null;
   const old = new Map((before?.rows ?? []).map((row) => [cell(row, "id"), row]));
   const changed = [];
   for (const row of after.rows) {
     if (CLOSED.has(cell(row, "state").toLowerCase())) continue;
-    const owner = cell(row, "owner");
+    const owner = cell(row, field);
+    if (graph && (!owner.startsWith("@") || cell(row, "state") === "cancelled")) continue;
     const names = namesIn(owner);
     if (names.length === 0) continue;
     const was = old.get(cell(row, "id"));
-    if (was && cell(was, "owner") === owner) continue;
+    if (was && cell(was, field) === owner && (!graph || !CLOSED.has(cell(was, "state")) && was.state !== "cancelled")) continue;
     changed.push({ id: cell(row, "id") || "(no id)", owner, names });
   }
   return changed;
@@ -53,6 +56,7 @@ export async function lifecycleOwnerProblem(path, previous, next, unreached) {
   const nobody = new Set(lost.map((name) => name.toLowerCase()));
   const bad = changed.filter((each) => each.names.every((name) => nobody.has(name.toLowerCase())));
   if (bad.length === 0) return null;
+  if (bad.some(row => row.owner.startsWith("@"))) return "nothing was written: no inbox for the named assignee on step " + bad[0].id;
   const said = bad.slice(0, 5).map((each) => `step ${each.id} (owner ${each.owner})`).join("; ");
   return `nothing was written: ${said} ${bad.length === 1 ? "has" : "have"} no inbox. A step's owner must be a bot with a card and mail here, or a person whose executive assistant has one, so its asks and replies reach someone. Name that bot or person in owner, or leave the step to the area's holder, then save again.`;
 }

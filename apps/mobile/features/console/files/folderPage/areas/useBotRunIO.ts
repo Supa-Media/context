@@ -6,6 +6,7 @@
  * Injectable: the page takes any `BotRunIO`, so a fixture or a test hands in its own.
  */
 
+import { botKey, botEnvironmentStatus, botEnvironmentDisconnect, botEnvironmentOpenRouterShare, botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart } from "@context/sdk/data";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
@@ -13,6 +14,7 @@ import { askMailGatewayFor } from "../../../mailPage/useMailNotes";
 import { MCP_ENDPOINT } from "../../../placeholderData";
 import { runPlaceOf, type RunComputer } from "./botComputers";
 import { computersReader } from "./botComputersIO";
+import { openRouterModelsOf, type OpenRouterModel } from "./openRouterModels";
 import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
 import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
@@ -35,6 +37,7 @@ export interface SetupAnswer {
   current?: RunSettings;
   active?: { harness: string; model: string };
   ok?: boolean;
+  openRouter?: { saved: boolean; recipients?: string[] };
   /** Account pool returned by environment-status. */
   signIns?: Array<{
     harness: string;
@@ -48,6 +51,7 @@ export type ManagedSetup = (body: Record<string, string>) => Promise<SetupAnswer
 
 export interface BotRunIO {
   managed?: ManagedSetup;
+  shareOpenRouter?(bot: string, environment: string, recipient: string, allow: boolean): Promise<boolean>;
   /** In-memory mail when the bot panel has no live workspace. */
   readonly mail?: { read(path: string): Promise<{ text: string; etag?: string }>; write(path: string, text: string, expectedEtag?: string): Promise<unknown> };
   /**
@@ -62,6 +66,8 @@ export interface BotRunIO {
   work?: (bot: string) => Promise<{ items: readonly WorkItem[] } | Refused | null>;
   /** Answers, approves, stops or restarts one item. */
   workAct?: (bot: string, id: string, act: WorkAct) => Promise<{ ok: true } | Refused>;
+  /** Every model an OpenRouter key can run the bot on, or null when the list couldn't be read. */
+  openRouterModels?: (bot: string) => Promise<readonly OpenRouterModel[] | null>;
   /** Drops the bot's kept workspace, so its next run starts from a fresh container. */
   wake(bot: string): Promise<{ ok: true } | Refused>;
   urgent(bot: string): Promise<{ sender: string; at: string; path: string } | Refused>;
@@ -118,6 +124,8 @@ export interface BotLogins {
   readonly byAll?: boolean;
   /** Taking it back takes back every bot's. */
   readonly backAll?: boolean;
+  /** Approval for this bot follows instruction edits by the owner's bots and connected AI clients. */
+  readonly keepInstructions?: boolean;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -186,7 +194,7 @@ export function runStatusOf(body: unknown): RunStatus | null {
     health: healthOf(run.health),
     workspace: workspaceOf(run.workspace),
   };
-  const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends) };
+  const sealed: RunKey = { saved: key.saved === true, billing: textOr(key.billing), ends: textOr(key.ends), ...(key.source === "environment" ? { source: "environment" } : {}) };
   const active=record(raw.active);
   const place = runPlaceOf(raw);
   return { on: true, run: now, key: sealed, ...(place === null ? {} : { place }), ...(typeof active?.harness==="string" && typeof active.model==="string"?{active:{harness:active.harness,model:active.model}}:{}), ...(raw.manual === true ? { manual: true as const } : {}) };
@@ -205,8 +213,17 @@ export function botRunIOOver(ask: Ask): BotRunIO {
   const call = (body: Record<string, unknown>) => ask(body).catch(() => null);
   const ok = (answer: { status: number; body: unknown } | null) => (answer?.status === 200 ? record(answer.body) : null);
   return {
+    shareOpenRouter: async (bot, environment, recipient, allow) => {
+      const answer = ok(await botEnvironmentOpenRouterShare.call(call, { bot, environment, recipient, allow }));
+      return answer?.ok === true && answer.allowed === allow;
+    },
     managed: async body => {
-      const answer = await call(body);
+      const scope = { bot: body.bot!, environment: body.environment! };
+      const answer = body.op === "restart" ? await botRestart.call(call, { bot: body.bot! })
+        : body.op === "environment-status" ? await botEnvironmentStatus.call(call, scope)
+        : body.op === "environment-disconnect" ? await botEnvironmentDisconnect.call(call, { ...scope, harness: body.harness!, ...(body.account === undefined ? {} : { account: body.account }) })
+        : body.op === "key" ? await botKey.call(call, { ...scope, billing: body.billing!, secret: body.secret! })
+        : await call(body);
       const data = ok(answer);
       if (body.harness === "antigravity" && body.op === "login-finish") {
         if (answer === null) return { error: "No response from Context. Check the sign-in status before trying again." };
@@ -232,6 +249,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       const answer = await call({ op: "work-act", bot, id, do: act.do, ...(act.do === "answer" ? { text: act.text } : {}) });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That didn't go through. Try again.");
     },
+    openRouterModels: async (bot) => openRouterModelsOf(ok(await call({ op: "openrouter-models", bot }))),
     raise: async (bot) => {
       const answer = await call({ op: "raise", bot });
       const body = ok(answer);
@@ -261,7 +279,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       return body?.ok === true ? { dropped: body.dropped === true } : refusalOf(answer, "That didn't start it fresh. Try again.");
     },
     key: async (bot, billing, secret) => {
-      const answer = await call({ op: "key", bot, billing, secret });
+      const answer = await botKey.call(call, { bot, billing, secret });
       const body = ok(answer);
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That key wasn't saved. Try again.");
     },
@@ -276,19 +294,19 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       return body?.ok === true ? { ends: textOr(body.ends) } : refusalOf(answer, "That code didn't work. Start again and paste the new one.");
     },
     logins: async (bot) => {
-      const answer = await call({ op: "logins-status", bot });
+      const answer = await botLoginsStatus.call(call, { bot });
       const body = ok(answer);
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}), ...(body.approved === true && body.keepInstructions === true ? { keepInstructions: true } : {}) };
     },
     loginsApprove: async (bot, version) => {
-      const answer = await call({ op: "logins-approve", bot, version });
+      const answer = await botLoginsApprove.call(call, { bot, version });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't approved. Try again.");
     },
     loginsWithdraw: async (bot) => {
-      const answer = await call({ op: "logins-withdraw", bot });
+      const answer = await botLoginsWithdraw.call(call, { bot });
       return ok(answer)?.ok === true ? { ok: true } : refusalOf(answer, "That wasn't taken back. Try again.");
     },
     secrets: async (bot, environment) => {
