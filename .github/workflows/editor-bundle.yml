@@ -65,6 +65,7 @@ jobs:
             apps/mobile/features/design/tokens/typeScale.ts
             apps/mobile/features/voice/**
             apps/mobile/package.json
+            packages/desktop-bridge/**
             packages/drawings/**
             packages/sdk/**
             packages/recordings/**
