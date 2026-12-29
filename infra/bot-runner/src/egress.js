@@ -17,9 +17,15 @@ import { objectById } from "../../../apps/mcp/src/objectPlace.js";
 export class InjectSecrets extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
+    const host = new URL(request.url).hostname.toLowerCase();
+    // A git write over github.com reaches this handler when github.com is a secret's host, so AllowHost's write
+    // invalidation never runs for it; clear the runner's cached answers and learned identities here too.
+    if (host === "github.com" && !["GET", "HEAD"].includes(request.method) && props.runnerKey) {
+      objectById(this.env.BOT_RUNNER_DO, props.runnerKey).invalidateGithub();
+    }
     const send = () => injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
       ? (authorized) => sendCodex(this.env, authorized)
-      : new URL(request.url).hostname.toLowerCase() === "api.github.com"
+      : host === "api.github.com"
         ? (authorized) => objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(authorized, props)
         : fetch);
     return guarded(request, props, name => objectOf(this.env, name), send, {

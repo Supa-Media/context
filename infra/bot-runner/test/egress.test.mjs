@@ -382,3 +382,26 @@ test("a skipped environment tells its person why", async () => {
   await runner.start();
   assert.match(values.get("lastError"), /environment note has a mistake/);
 });
+
+test("a git write through the github.com inject handler clears the runner's cached GitHub answers, a read does not", async (t) => {
+  let invalidated = 0;
+  const runner = { invalidateGithub: () => { invalidated += 1; return true; } };
+  const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: (id) => (id === "obj-1" ? runner : null) } };
+  t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  const entry = new InjectSecrets({ props: { host: "github.com", header: "Authorization", value: "Bearer fake-git", runnerKey: "obj-1" } }, env);
+  const headers = { Authorization: "Bearer placeholder" };
+  assert.equal((await entry.fetch(new Request("https://github.com/acme/app.git/info/refs?service=git-upload-pack", { headers }))).status, 200);
+  assert.equal(invalidated, 0, "reads leave cached answers alone");
+  assert.equal((await entry.fetch(new Request("https://github.com/acme/app.git/git-receive-pack", { method: "POST", body: "x", headers }))).status, 200);
+  assert.equal(invalidated, 1, "a push clears them before it goes out");
+});
+
+test("expired GitHub read cache entries are swept even when their key is never asked for again", async () => {
+  const state = createGithubState();
+  state.cache.set("old-key", { response: new Response("old"), expires: 1 });
+  const props = { state, runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const response = await githubFetch(new Request("https://api.github.com/repos/acme/app/issues/1"), props, async () => new Response("new"));
+  assert.equal(await response.text(), "new");
+  assert.equal(state.cache.has("old-key"), false);
+  assert.equal(state.cache.size, 1);
+});

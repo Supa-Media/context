@@ -32,7 +32,7 @@ import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { boxOf } from "./box.js";
 import { cacheStep, openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
-import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
+import { egressPlan, githubPropsOf, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
   itemsOf, leftoverCommand, loginScreenCommand, mcpConfigOf, parseExit, parseResult, pollCommand,
@@ -513,12 +513,8 @@ export class BotRunner extends DurableObject {
       const container = boxOf(this.ctx);
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(), {
-        runnerKey: this.ctx.id?.toString() ?? "",
-        runKey: String(generation ?? ""),
-        cacheEnabled: this.env.GITHUB_READ_CACHE === "1",
-        reserveMode: this.env.GITHUB_CALL_RESERVE === "on" ? "on" : this.env.GITHUB_CALL_RESERVE === "log" ? "log" : "off",
-      });
+      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(),
+        githubPropsOf(this.env, this.ctx.id?.toString() ?? "", generation));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -836,7 +832,8 @@ export class BotRunner extends DurableObject {
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
     if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run)));
+    const github = githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.generation);
+    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run), github));
     const failed = refreshFailed(answer, swap);
     log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
     if (!failed) await mark({ refreshTries: 0 });

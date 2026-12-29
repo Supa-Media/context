@@ -1,7 +1,14 @@
 const now = () => Date.now();
 
 export function createGithubState() {
-  return { cache: new Map(), counters: new Map(), budgets: new Map(), runs: new Map(), deployWorkflows: new Set(), commits: new Set(), checks: new Set() };
+  return { cache: new Map(), counters: new Map(), budgets: new Map(), runs: new Map(), deployWorkflows: new Set(), commits: new Set(), checks: new Set(), sweptAt: 0 };
+}
+
+/** Drops expired read-cache entries at most once a minute, so a key nobody asks for again does not stay for ever. */
+function sweepCache(state, at) {
+  if (at - (state.sweptAt ?? 0) < 60_000) return;
+  state.sweptAt = at;
+  for (const [key, item] of state.cache) if (!(item.expires > at)) state.cache.delete(key);
 }
 
 function resourceFor(url) {
@@ -121,6 +128,7 @@ export async function githubFetch(request, props, fetcher = fetch) {
   const cacheEnabled = props.cacheEnabled === true;
   const reserveMode = props.reserveMode;
   const ttl = cacheEnabled ? cacheTtl(request) : 0;
+  if (state.cache.size > 0) sweepCache(state, now());
   const cacheKey = `${props.runKey ?? ""}\n${url.href}\n${request.headers.get("accept") ?? ""}`;
   if (ttl > 0) {
     const item = state.cache.get(cacheKey);

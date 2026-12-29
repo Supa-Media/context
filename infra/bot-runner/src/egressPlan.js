@@ -77,15 +77,31 @@ export function egressPlan(run, count = null) {
 }
 
 /**
+ * The routing props the GitHub hosts' intercepts carry (`egress.js`): which runner object answers, which run's cache
+ * and reserve to use, and the allowance flags. Built the same way at a run's start, its refresh and a helper box's
+ * open and renewal so none of them replaces another with props that call into no runner.
+ */
+export function githubPropsOf(env, runnerKey, runKey = "") {
+  return {
+    runnerKey: runnerKey ?? "",
+    runKey: String(runKey ?? ""),
+    cacheEnabled: env?.GITHUB_READ_CACHE === "1",
+    reserveMode: env?.GITHUB_CALL_RESERVE === "on" ? "on" : env?.GITHUB_CALL_RESERVE === "log" ? "log" : "off",
+  };
+}
+
+/** One intercept with the GitHub routing props added on the GitHub hosts; any other host is left as it is. */
+export function withGithubProps(intercept, github = {}) {
+  return ["github.com", "api.github.com"].includes(intercept.host)
+    ? { ...intercept, props: { ...intercept.props, ...github } } : intercept;
+}
+
+/**
  * Registers the plan on `box` (`box.js`) before it starts. Hostnames first, in the plan's order, so each secret's host
  * is held by its own handler.
  */
 export function registerEgress(box, plan, github = {}) {
-  for (const intercept of plan.intercepts) {
-    const props = ["github.com", "api.github.com"].includes(intercept.host)
-      ? { ...intercept.props, ...github } : intercept.props;
-    box.route({ ...intercept, props });
-  }
+  for (const intercept of plan.intercepts) box.route(withGithubProps(intercept, github));
 }
 
 const refuse = () => new Response("Refused by the bot's environment.", { status: 403 });
