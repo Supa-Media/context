@@ -370,6 +370,7 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   const { response, secrets, kind } = answer;
   if (operation && reached && !response.ok) {
+    log({ ...where, kind, outcome: "upstream_refused", status: response.status });
     watch.cut();
     void response.body?.cancel().catch(() => {});
     return unconfirmed();

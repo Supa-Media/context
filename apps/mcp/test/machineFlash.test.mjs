@@ -189,6 +189,10 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   });
   assert.equal(refused.code, "charge_unconfirmed");
   assert.equal(refused.tries.length, 1);
+  const refusal = refused.lines.find((line) => line.includes("upstream_refused"));
+  assert.ok(refusal);
+  assert.equal(JSON.parse(refusal).status, 429);
+  assert.doesNotMatch(refusal, /private|SyntheticReference|fingerprint|authorization/i);
   assert.equal(issues.length, 1);
   assert.equal(issues[0].cause, "upstream");
   assert.equal(issues[0].http, 429);
