@@ -1,7 +1,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { createConvexGateway } from "../features/meetings/convexGateway";
-import { PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
+import { ERRORS, PROTOCOL_VERSION, type MeetingSession } from "../features/meetings/protocol";
 import { seedSession } from "../features/meetings/session";
 import { parseMeetingNote, renderMeetingNote } from "@context/meetings/note";
 
@@ -122,8 +122,13 @@ describe("a finalize that meets its own shorter note", () => {
     const path = first.notePath!;
     const stranger = renderMeetingNote({ ...whole(), id: "mtg_00000000000000000000", state: "complete", notePath: path, transcript: [] }, { now: "x" });
     store.notes.set(path, { text: stranger, version: 9 });
-    await gateway.finalize(null, whole());
+    await expect(gateway.finalize(null, whole())).rejects.toThrow();
+    const local = { ...whole(), notePath: path, state: "complete" as const };
+    await expect(gateway.heal!(null, local)).resolves.toBe(false);
+    expect(await gateway.checkpoint!(null, whole(), { path, title: local.title })).toBeNull();
     expect(store.notes.get(path)!.text).toBe(stranger);
+    store.notes.delete(path);
+    await expect(gateway.heal!(null, local)).resolves.toBe(false);
   });
 });
 
@@ -139,4 +144,36 @@ test("a stale Resume uses the clock in the latest version of the note", async ()
   const result = parseMeetingNote(store.notes.get(path)!.text);
   expect(result.frontmatter["duration-ms"]).toEqual("121000");
   expect(result.transcript?.match(/latest/g)).toHaveLength(1);
+});
+
+test("a moved note during conflict is parked instead of automatically recreated", async () => {
+  const store = bucket();
+  const read = store.readNote;
+  store.readNote = async input => {
+    store.notes.delete(input.path);
+    return read(input);
+  };
+  const { gateway } = writer(store);
+  await gateway.finalize(null, whole());
+  await expect(gateway.finalize(null, whole())).rejects.toMatchObject({ code: ERRORS.invalid });
+  expect(store.notes.size).toEqual(0);
+});
+
+test("type fields with inline comments still identify the original note", async () => {
+  const { gateway, store } = writer();
+  const early = { ...whole(), recordedMs: 30000, transcript: whole().transcript.slice(0, 1) };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  const annotated = store.notes.get(path)!.text.replace(/^type:.*$/gm, "$& # call");
+  store.notes.set(path, { text: annotated, version: 2 });
+  await gateway.finalize(null, whole());
+  expect(store.notes.get(path)!.text).toContain("ship it on Monday");
+});
+
+test("do not broaden ownership to ambiguous meeting IDs during recovery", async () => {
+  const { gateway, store } = writer();
+  const path = (await gateway.finalize(null, whole())).notePath!;
+  const edited = store.notes.get(path)!.text.replace(/^meeting-id:.*$/m, "$& # edited").replace("ship it on Monday", "");
+  store.notes.set(path, { text: edited, version: 2 });
+  expect(await gateway.heal!(null, { ...whole(), state: "complete", notePath: path })).toBe(false);
+  expect(store.notes.get(path)!.text).toBe(edited);
 });

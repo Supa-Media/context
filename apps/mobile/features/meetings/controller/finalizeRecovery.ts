@@ -1,3 +1,4 @@
+import { ERRORS } from "../protocol";
 /**
  * `MeetingsController`'s finalize/recovery and gateway-sync half: recovering
  * interrupted recordings and stuck finalizes at launch, discard/retry, and
@@ -177,6 +178,9 @@ export class FinalizeRecoveryMixin {
 
     for (const record of this.snapshot.records) {
       if (record.session.state !== "finalizing") continue;
+      // An invalid destination needs a deliberate retry. A deadline alone
+      // must never recreate a note somebody moved out of a shared folder.
+      if (record.rejection?.code === ERRORS.invalid) continue;
       /*
         A meeting whose audio is still on this device is not stuck, it is
         waiting — on a connection, not on a finalize that got lost. Failing it

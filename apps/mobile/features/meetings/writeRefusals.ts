@@ -32,6 +32,7 @@ export const MEETING_WRITE_SENTENCES = {
     "Your context will not take a meeting in that folder at this account's access level. Choose another folder and try again.",
   readOnly: "You can read that context but not write to it, so a meeting cannot land there.",
   notAMember: "You are not a member of the context this meeting is addressed to any more.",
+  unverifiedNote: "The original meeting note could not be verified. Check its location before retrying. A retry can create it again.",
   unwritable: "Your context could not write that note.",
   noReadableDate:
     "This meeting's start time is not a date this app can read, so it has no note to be filed under. Copy the note out from this screen.",
