@@ -240,6 +240,20 @@ A preview is the quick way to iterate on a code change: open the pull request as
 - Any production or staging data in a preview, including the `context-lc` site (a preview's `context-lc` workspace has storage of its own, and none of the site's notes).
 - A preview of a fork's pull request: forks never get secrets.
 
+## Preview runner (SUPA-432 route 2)
+
+Only a pull request carrying the `preview-runner` label gets a preview runner: a private Worker
+`context-bot-runner-pr<N>` plus its preview-only GitHub stand-in `context-standin-pr<N>`. It has no container,
+no cron, no public URL and no background bot features on; its config comes from main's `infra/bot-runner/wrangler.jsonc`
+template plus the pull request number and label only, never from the branch's config. The keyless Preview build
+(job `preview-build.yml`) bundles the runner from the branch head with no secrets and emits a manifest; main's
+`deploy-runner` job checks out main at a pinned SHA, validates the artifact against the manifest/file allowlist,
+and deploys it. `GITHUB_STANDIN` and `QA_DRIVER=1` are added only for a labelled pull request. The QA driver route
+`/__qa/githubCall` is reachable through a generated `PREVIEW_RUNNER` service binding on the emulators Worker, and
+needs the per-preview QA secret. The route fails closed with 403 when `GITHUB_STANDIN` is absent. Removing the
+label or closing the pull request deletes the runner, its Durable Object storage and the stand-in. The container
+intercept is not used and not tested on this route (no-container path only).
+
 ## Adding something to a preview
 
 Everything a preview creates is listed in `packages/sandbox/src/resources.mjs`. For each kind, it records how the kind is

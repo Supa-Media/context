@@ -38,6 +38,11 @@ on:
   push:
     branches: [main]
   delete:
+  # SUPA-432 route 2 teardown (T4): removing the preview-runner label deletes the preview runner at once, and
+  # closing a pull request deletes its preview and runner. The three default activity types stay listed so the
+  # workflow guard sees every pull request still checked; the job itself skips opened, synchronize and reopened.
+  pull_request:
+    types: [opened, synchronize, reopened, closed, unlabeled]
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
@@ -61,8 +66,9 @@ permissions:
 jobs:
   cleanup:
     name: Delete preview resources
-    # A deleted tag is not a branch, and has no preview.
-    if: ${{ github.event_name != 'delete' || github.event.ref_type == 'branch' }}
+    # A deleted tag is not a branch, and has no preview. A pull request event only acts on close or on removal of
+    # the preview-runner label; other pull request activity does nothing.
+    if: ${{ (github.event_name != 'delete' || github.event.ref_type == 'branch') && (github.event_name != 'pull_request' || github.event.action == 'closed' || (github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 30
@@ -79,7 +85,12 @@ jobs:
       INPUT_PR: ${{ inputs.pr }}
       OWNER: ${{ github.repository_owner }}
     steps:
+      # Always main, never the pull request's own code: this job holds the Cloudflare token and only deletes
+      # previews. On a pull_request event GitHub would otherwise check out the merge commit.
       - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
 
       - uses: pnpm/action-setup@v4
 
@@ -107,6 +118,21 @@ jobs:
       - name: Delete the requested preview
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.pr != '' }}
         run: node packages/sandbox/src/cleanup.mjs delete "$INPUT_PR"
+
+      # SUPA-432 route 2: removing the label tears down the preview runner and its stand-in right away.
+      - name: Delete the preview runner when its label is removed
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node infra/bot-runner/preview-config.mjs teardown --pr "$PR_NUMBER"
+
+      # A closed pull request's preview (including the preview runner) is deleted now, unless its deploy is still
+      # running; that run's own last step deletes it when it ends.
+      - name: Delete a closed pull request's preview
+        if: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node packages/sandbox/src/cleanup.mjs delete "$PR_NUMBER" --unless-deploying
 
       # Every preview whose pull request is closed, and a count of the live ones
       # against the ceiling. Runs after a merge, on the daily schedule, and on a

@@ -85,6 +85,7 @@ jobs:
       place: ${{ steps.place.outputs.place }}
       refresh_setup: ${{ steps.pr.outputs.refresh_setup }}
       clean_urls: ${{ steps.pr.outputs.clean_urls }}
+      runner: ${{ steps.pr.outputs.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
       BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -145,6 +146,12 @@ jobs:
             echo "clean_urls=off" >> "$GITHUB_OUTPUT"
           fi
           [ "${refresh:-}" = "true" ] && echo "refresh_setup=true" >> "$GITHUB_OUTPUT"
+          # SUPA-432 route 2: the preview runner exists only for a pull request carrying this label.
+          if gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.labels[].name' | grep -qxF 'preview-runner'; then
+            echo "runner=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "runner=no" >> "$GITHUB_OUTPUT"
+          fi
           echo "PR=$pr" >> "$GITHUB_ENV"
           git fetch --no-tags --quiet origin "$HEAD_SHA"
 
@@ -351,7 +358,8 @@ jobs:
       - name: Render the preview's wrangler configs
         env:
           PREVIEW_DENY_IDENTIFIERS: ${{ secrets.PREVIEW_DENY_IDENTIFIERS }}
-        run: node packages/sandbox/src/config.mjs render --pr "$PR" --subdomain "$WORKERS_DEV_SUBDOMAIN" --source-root .preview-branch
+          RUNNER_LABEL: ${{ needs.resolve.outputs.runner }}
+        run: node packages/sandbox/src/config.mjs render --pr "$PR" --subdomain "$WORKERS_DEV_SUBDOMAIN" --source-root .preview-branch --preview-runner "$RUNNER_LABEL"
 
       # Only a preview made while its gateway held Tex's chat, job and Lab job objects (the resolve job asked,
       # packages/sandbox/src/tex-home.mjs): it is deleted whole, its own Workers, Convex preview and buckets, and the
@@ -942,3 +950,98 @@ jobs:
           else
             gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F "body=@$body" > /dev/null
           fi
+
+  # SUPA-432 route 2: the preview runner, only for a pull request carrying `preview-runner`. It is its own job,
+  # separate from the privileged preview deploy above. It checks out main at a pinned SHA (github.sha) only, runs
+  # only main's scripts, never reads branch config for the runner, and validates the keyless build's artifact
+  # against an allowlist before deploying. The runner has no container, no secret except the preview-only QA
+  # driver secret, no GitHub, Claude or ChatGPT key.
+  deploy-runner:
+    name: Deploy preview runner ${{ needs.resolve.outputs.pr }}
+    needs: resolve
+    if: ${{ needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes' }}
+    runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
+    environment: preview
+    concurrency:
+      group: preview-runner-${{ needs.resolve.outputs.pr }}
+      cancel-in-progress: true
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      PR: ${{ needs.resolve.outputs.pr }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # Main at the workflow run's pinned default-branch commit: every script below is main's, never the branch's.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install main's tools without package scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-build
+          path: ${{ runner.temp }}/preview-build
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify the keyless runner artifact against main's allowlist
+        run: node infra/bot-runner/preview-config.mjs verify-artifact --dir "$RUNNER_TEMP/preview-build/runner"
+
+      - name: Render the preview runner and stand-in configs from main's template
+        run: |
+          set -euo pipefail
+          node infra/bot-runner/preview-config.mjs render-runner --pr "$PR" --labelled yes --template infra/bot-runner/wrangler.jsonc --out "$RUNNER_TEMP/runner.wrangler.json"
+          node infra/bot-runner/preview-config.mjs render-standin --pr "$PR" --template infra/preview-standin/wrangler.jsonc --out "$RUNNER_TEMP/standin.wrangler.json"
+
+      - name: Deploy the preview-only GitHub stand-in
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy infra/preview-standin/index.mjs --no-bundle --config "$RUNNER_TEMP/standin.wrangler.json" --name "context-standin-pr$PR" --message "Preview stand-in pr$PR $HEAD_SHA"
+
+      - name: Deploy the preview runner
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/cloudflare-retry.mjs -- pnpm --dir apps/mcp exec wrangler deploy "$RUNNER_TEMP/preview-build/runner/worker.js" --no-bundle --config "$RUNNER_TEMP/runner.wrangler.json" --name "context-bot-runner-pr$PR" --message "Preview runner pr$PR $HEAD_SHA"
+
+      - name: Generate and set the per-preview QA driver secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          printf '%s' "$secret" | pnpm --dir apps/mcp exec wrangler secret put QA_DRIVER_SECRET --config "$RUNNER_TEMP/runner.wrangler.json" --name "context-bot-runner-pr$PR"
+          mkdir -p "$RUNNER_TEMP/preview-runner-qa"
+          printf '%s' "$secret" > "$RUNNER_TEMP/preview-runner-qa/secret"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-runner-qa-pr${{ needs.resolve.outputs.pr }}
+          path: ${{ runner.temp }}/preview-runner-qa/
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Check the preview runner holds no GitHub, Claude, ChatGPT or Cloudflare-admin key
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/mcp exec wrangler secret list --format json --config "$RUNNER_TEMP/runner.wrangler.json" --name "context-bot-runner-pr$PR" \
+            | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const rows=JSON.parse(s);const names=rows.map(r=>r.name);const bad=names.filter(n=>!/^QA_DRIVER_SECRET$/.test(n));if(bad.length){console.error("unexpected preview runner secret names: "+bad.join(", "));process.exit(1);}console.log("preview runner secret list ok: "+names.length+" preview-only QA secret(s), no GitHub, Claude, ChatGPT or Cloudflare-admin key");});'

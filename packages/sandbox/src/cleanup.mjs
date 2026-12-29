@@ -40,6 +40,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
+import { deleteRunnerPreview } from "../../../infra/bot-runner/previewTeardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
@@ -248,6 +249,15 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
         log(`Worker ${name} was already gone`);
       }
     }
+  }
+  // SUPA-432 route 2: the preview runner and its stand-in exist only on a labelled pull request. Delete them
+  // too when present (and any Durable Object namespace or fallback container they left). A preview without them
+  // makes no extra call, so ordinary previews and their tests are unchanged.
+  const runnerNames = [`context-bot-runner-pr${n}`, `context-standin-pr${n}`];
+  const listed = await api.request("GET", `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`);
+  const scripts = Array.isArray(listed) ? listed : [];
+  if (scripts.some((script) => runnerNames.includes(script?.id ?? script))) {
+    await deleteRunnerPreview({ env, pr: n, api, log });
   }
   const workflowNames = new Set(PREVIEW_WORKFLOWS.map((base) => `${base}-pr${n}`));
   for (const workflow of await listAll(api, `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workflows`, "workflows")) {
