@@ -355,8 +355,10 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const helperOwn = JSON.parse(ownAgents).helper.prompt;
   const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, usageByModel: {}, models: {}, failures: [], details: [], toolFailures: [] };
   const marker = process.env.CHECKOUT_TRIAL;
+  const revoked = () => !!lstatSync(join(dir, "trial-" + marker + ".off"), {throwIfNoEntry:false});
+  const prepared = () => readFileSync(join(dir, "prepare"), "utf8") === "ok";
   const lease = () => {
-    if (!/^[a-f0-9-]{36}$/.test(marker)) return false;
+    if (!/^[a-f0-9-]{36}$/.test(marker) || revoked() || !prepared()) return false;
     const stamp = lstatSync(join(dir, "trial-" + marker), { throwIfNoEntry: false });
     const age = Date.now() - stamp?.mtimeMs;
     return !!stamp?.isFile() && age >= -1000 && age < 65000;
@@ -364,6 +366,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const trial = marker ? trialMonitor(process.env.HELPER_WORKTREE_BASE, stats, Number(process.env.CHECKOUT_UNTIL), lease) : null;
   const save = () => {
     try {
+      if (trial) stats.trialPulse = Date.now();
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
     } catch { trial?.block(); /* Never interrupt an active helper. */ }
@@ -372,7 +375,13 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   // Wait for the first successful Worker observation before allocating any isolated checkout.
   if (trial) {
     const end = Math.min(Date.now() + 90000, Number(process.env.CHECKOUT_UNTIL));
-    while (Date.now() < end && !existsSync(join(dir, "model-exit")) && !lease()) await sleep(250);
+    while (Date.now() < end && !existsSync(join(dir, "model-exit")) && !revoked()) {
+      if (existsSync(join(dir, "prepare"))) {
+        try { if (!prepared() || lease()) break; } catch { trial.block(); break; }
+      }
+      if (Date.now() - stats.trialPulse >= MEMORY_SAMPLE_MS) save();
+      await sleep(250);
+    }
     trial.allowed();
     save();
   }
@@ -391,7 +400,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const sampler = setInterval(() => {
     // First, while a helper the kernel ended a moment ago is the only thing that changed.
     nameKills();
-    if (trial && !trial.allowed()) save();
+    if (trial) { trial.allowed(); save(); }
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -521,7 +530,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
                   trial && space.root ? {
                     allowed: trial.allowed, block: trial.block,
-                    started: (child, pid) => { observation = trial.spawned(space, child, pid); },
+                    started: (child, pid) => { observation = trial.spawned(space, child, pid).then(save); },
                   } : null);
                 await observation;
                 if (trial && part.status !== "done") trial.block();
@@ -639,6 +648,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
+    if (trial) stats.trialClosed = true;
     save();
     // The last notes' ends, retries included, but never long enough to hold up the run's own end.
     let timer;

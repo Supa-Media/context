@@ -516,9 +516,9 @@ export class BotRunner extends DurableObject {
       if (trialUntil) {
         let ready = false;
         try {
-          const check = await container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
-            {user: BOT_USER, stdout:"ignore", stderr:"ignore"});
-          ready = await check.exitCode === 0;
+          const check = await within(container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
+            {user: BOT_USER, stdout:"ignore", stderr:"ignore"}).then(p => p.exitCode), 5000, "trial monitor");
+          ready = check === 0;
         } catch { /* A mismatched image does not implicate the model provider. */ }
         if (ready && Date.now() < trialUntil) {
           const { PROMPT, AGENTS } = orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true);
@@ -679,6 +679,8 @@ export class BotRunner extends DurableObject {
     const blind = neverReached(run, result);
     if (blind) await this.storage.put("coordinatorRestUntil", Date.now() + COORDINATOR_REST_MS);
     const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
+    if (run.trialUntil && (stopped || exit !== 0 || lastError || preparation !== "ok" ||
+        result.is_error || result.poolFailed || result.helpersAllFailed)) await revokeTrial(this.storage, container, run);
     await this.endRun(await this.read("who"), { run, kept, result });
     const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: stopped || blind });
     await this.#handoff(async () => {

@@ -76,18 +76,18 @@ import { recordTrial, trialSnapshot } from "../src/checkoutTrial.js";
 
 test("a probe must be fresh, valid and stored before renewal, with no recovery after a gap", async()=>{
   const id=crypto.randomUUID();
-  for(const trigger of ["invalid", "timeout", "failed", "end", "expiry","missing","drift"]){
+  for(const trigger of ["invalid", "timeout", "failed", "end", "expiry","missing","drift","stalled"]){
     let state={id, until:100000};
     const storage={get:async()=>state,put:async(k,v)=>{state=v;}};
     const calls=[];
     const box={exec:async cmd=>{calls.push(cmd[0]);return {exitCode:0}}};
     const run={countId:id};
     const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
-    const poll="executing\nhelpers "+JSON.stringify({trial});
+    const poll="executing\nhelpers "+JSON.stringify({trial,trialPulse:100});
     await recordTrial(storage,box,run,poll,false,100);
     assert.equal((await trialSnapshot(storage,101)).active,true);
     assert.deepEqual(calls,["node"]);
-    const next={invalid:"\nhelpers {",missing:"",failed:poll.replace("false","true"),drift:poll.replace('"done":2','"done":1')}[trigger]??poll;
+    const next={invalid:"\nhelpers {",missing:"",failed:poll.replace("false","true"),drift:poll.replace('"done":2','"done":1').replace('"trialPulse":100','"trialPulse":200')}[trigger]??poll;
     await recordTrial(storage,box,run,next,trigger==="end",({expiry:100000,timeout:70000})[trigger]??200);
     assert.equal((await trialSnapshot(storage,100001)).active,false);
     assert.ok(state.finished||state.blocked,trigger);
@@ -99,7 +99,7 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
 import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { helperAgentsOf } from "../src/scripts.js";
 
-for (const revoked of [false, true]) test(revoked ? "queued helpers cannot start after lease revocation" :
+for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
   "the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
   const base=mkdtempSync(join(tmpdir(),"trial-pool-"));
   t.after(()=>rmSync(base,{recursive:true,force:true}));
@@ -112,7 +112,7 @@ for (const revoked of [false, true]) test(revoked ? "queued helpers cannot start
   git("-C","repo","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","first","--allow-empty");
   const id=crypto.randomUUID();
   const light = join(base,"light-run");
-  if (revoked) {
+  if (mode==="revoked") {
     writeFileSync(light, '#!/bin/bash\nshift\nunlink "$HELPER_WORKTREE_BASE/trial-$CHECKOUT_TRIAL" 2>/dev/null || true\nexec "$@"\n');
   } else cpSync(join(lib,"heavy-lock.sh"),light);
   chmodSync(light,0o755);
@@ -123,6 +123,7 @@ for (const revoked of [false, true]) test(revoked ? "queued helpers cannot start
   t.after(()=>{ for(const key of Object.keys(settings)) if(before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; });
   Object.assign(process.env,settings);
   writeFileSync(join(base,"repos-ready"),"");
+  writeFileSync(join(base,"prepare"),mode==="setup"?"setup:1":"ok");
   const script=join(base,"fixture.cjs");
   writeFileSync(script,`
     const fs=require("node:fs");
@@ -146,7 +147,7 @@ for (const revoked of [false, true]) test(revoked ? "queued helpers cannot start
   writeFileSync(join(base,"trial-"+id),"");
   await job;
   const result=JSON.parse(readFileSync(join(base,"helper-stats.json")));
-  if (revoked) {
+  if (mode!=="normal") {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.launched,0);
     assert.equal(result.failed,2);
@@ -170,13 +171,13 @@ test("a new lease is created without following existing links and a known poll f
     return {exitCode:spawnSync(bin,args.map(s=>s.replace("/tmp/botrun/",dir+"/"))).status};
   }};
   const sample={launched:2,registered:2,concurrent:2,removed:0,done:0,blocked:false};
-  const poll=trial=>"executing\nhelpers "+JSON.stringify({trial});
+  const poll=(trial,trialPulse=100)=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
   await recordTrial(storage,box,run,poll(sample),false,100);
   assert.ok(existsSync(join(dir,"trial-"+id)));
   await revokeTrial(storage,box,run);
-  await recordTrial(storage,box,run,poll(sample),false,200);
+  await recordTrial(storage,box,run,poll(sample,200),false,200);
   assert.equal(existsSync(join(dir,"trial-"+id)),false);
-  await recordTrial(storage,box,run,poll({...sample,removed:2,done:2}),true,300);
+  await recordTrial(storage,box,run,poll({...sample,removed:2,done:2},300),true,300);
   assert.equal(state.proof.removed,2);
   assert.ok(state.blocked&&state.finished);
 });
@@ -192,11 +193,53 @@ test("a failed sample write revokes rather than refreshing the previous lease",a
   const commands=[];
   const box={exec:async cmd=>{commands.push(cmd[0]);return {exitCode:0}}};
   const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
-  const poll="executing\nhelpers "+JSON.stringify({trial});
-  await recordTrial(storage,box,{countId:id},poll,false,10);
+  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
+  await recordTrial(storage,box,{countId:id},poll(10),false,10);
   fail=true;
-  await recordTrial(storage,box,{countId:id},poll,false,30010);
-  await recordTrial(storage,box,{countId:id},poll,false,60010);
+  await recordTrial(storage,box,{countId:id},poll(30010),false,30010);
+  await recordTrial(storage,box,{countId:id},poll(60010),false,60010);
   assert.equal(state.blocked,true);
-  assert.deepEqual(commands,["node","unlink","unlink"]);
+  assert.deepEqual(commands,["node","bash","bash"]);
+});
+
+test("a storage outage before first admission cannot reopen the run after recovery", async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"outage-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const id=crypto.randomUUID();
+  let state={id,until:100000};
+  let offline=true;
+  const storage={get:async()=>state,put:async(k,v)=>{
+    if(offline) throw new Error("unavailable");
+    state=v;
+  }};
+  const box={exec:async ([bin,...args])=>{
+    const {spawnSync}=await import("node:child_process");
+    return {exitCode:spawnSync(bin,args.map(s=>s.replace("/tmp/botrun/",dir+"/"))).status};
+  }};
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
+  await recordTrial(storage,box,{countId:id},poll(30000),false,30000);
+  offline=false;
+  await recordTrial(storage,box,{countId:id},poll(60000),false,60000);
+  assert.equal((await trialSnapshot(storage,60001)).active,false);
+  assert.equal(state.blocked,true);
+  assert.equal(existsSync(join(dir,"trial-"+id)),false);
+});
+
+test("final supervisor evidence stays closed while the runner finishes other work",async()=>{
+  const id=crypto.randomUUID();
+  let state={id,until:500000};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const calls=[];
+  const box={exec:async cmd=>{calls.push(cmd[0]);return {exitCode:0}}};
+  const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
+  const poll="executing\nhelpers "+JSON.stringify({trial,trialPulse:1,trialClosed:true});
+  await recordTrial(storage,box,{countId:id},poll,false,30000);
+  assert.equal(state.blocked,false);
+  assert.equal((await trialSnapshot(storage,30001)).active,false);
+  await recordTrial(storage,box,{countId:id},poll,true,180000);
+  assert.equal(state.finished,true);
+  assert.equal(state.blocked,false);
+  assert.equal(state.proof.done,2);
+  assert.ok(!calls.includes("node"));
 });
