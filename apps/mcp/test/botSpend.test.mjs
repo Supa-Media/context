@@ -270,6 +270,7 @@ test("the total is the bots folder's own line, and a line that is no amount hold
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { helper_cache_floor: 50 } }) }]).helperCacheFloor(), 50);
+  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { agent_cache_floor: 50 } }) }]).agentCacheFloor(), 50);
   assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
   assert.equal(directory([], null).dailyTotal(), null, "no such note");
   for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
@@ -694,4 +695,23 @@ test("an unreadable cache setting after admission never undoes incurred spend", 
   await call.settle(0.01, split);
   await call.settle(0.01, split);
   assert.equal(w.usd(), 0.01);
+});
+
+test("the workspace agent floor covers standalone bots, coordinator turns and helpers independently", async () => {
+  for (const role of [{}, { kind: "helper", turn: { id: "coordinator" } }, { kind: "helper" }]) {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots.agentCacheFloor = () => 50;
+    w.store.machines.update(w.runId, role);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.ok(await call.begin());
+      await call.settle(0.01, { ...split, fresh: 60000, cacheRead: 40000 });
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    assert.deepEqual(w.store.machines.run(w.runId).cacheStop, { calls: 15, percent: 40 });
+    await assert.rejects(w.op("p").begin());
+    assert.equal(w.usd(), 0.15);
+  }
 });

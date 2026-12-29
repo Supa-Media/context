@@ -21,7 +21,7 @@ import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
 import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
-import { stopHelper } from "./helperCache.js";
+import { stopAgent } from "./helperCache.js";
 import { flashCharge } from "./flashCharge.js";
 import { botDayLimit } from "./texLimits.js";
 
@@ -163,8 +163,8 @@ export async function serveBotRows(store, op, fields, judge) {
   if (!isBotSpendOp(op)) return serveBotStores(store, op, fields, judge);
   const answer = serveBotSpend(store, op, fields, judge);
   if (op === BOT_SPEND_OPS.FLASH && answer.cacheStop) {
-    try { await stopHelper(store, fields.runId, answer.cacheStop); }
-    catch { console.log(JSON.stringify({ event: "helper_stop_undelivered", runId: fields.runId })); }
+    try { await stopAgent(store, fields.runId, answer.cacheStop); }
+    catch { console.log(JSON.stringify({ event: "agent_stop_undelivered", runId: fields.runId })); }
   }
   return answer;
 }
