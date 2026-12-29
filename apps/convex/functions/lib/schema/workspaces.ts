@@ -166,6 +166,8 @@ export const workspaceTables = {
      * is which folder the first offer points at.
      */
     meetingsFolder: v.optional(v.string()),
+    /** Eligible for the new personal layout only until the first binding or an owner decision. */
+    meetingsSetupPending: v.optional(v.boolean()),
     /**
      * What this workspace draws in its mark, when its owner has chosen
      * something better than the first letter of its slug.

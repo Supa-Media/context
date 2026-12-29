@@ -60,6 +60,7 @@ export async function setMeetingsFolderHandler(
 
   await ctx.db.patch(args.workspaceId, {
     meetingsFolder: folder ?? undefined,
+    meetingsSetupPending: undefined,
     updatedAt: Date.now(),
   });
 
