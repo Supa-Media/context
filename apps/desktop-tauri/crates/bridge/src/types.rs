@@ -9,6 +9,8 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Capabilities {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub local_speech: bool,
     /// The Mac's own audio. Needs a signed build.
     pub system_audio: bool,
     pub mic: bool,
@@ -24,6 +26,10 @@ pub struct Capabilities {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartCaptureRequest {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub receipts: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub local_speech: bool,
     /// Already checked by [`is_meeting_id`].
     pub session_id: String,
     pub mic: bool,
@@ -450,6 +456,15 @@ pub struct SpellingCheck {
 ///
 /// The id is put into a request path and sent with this machine's grant, so
 /// whoever picks the id picks the endpoint. Checked before any service sees it.
+pub fn is_recording_id(value: &str) -> bool {
+    value.strip_prefix("rec_").is_some_and(|id| {
+        id.len() == 32
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    })
+}
+
 pub fn is_meeting_id(value: &str) -> bool {
     value.strip_prefix("mtg_").is_some_and(|id| {
         id.len() == 20

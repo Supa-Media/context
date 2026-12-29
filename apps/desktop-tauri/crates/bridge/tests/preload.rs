@@ -25,8 +25,12 @@ let push;
 const page = { location: { origin: "https://console.test", pathname: "/console" }, setTimeout };
 page.window = page.top = page;
 page.__TAURI_INTERNALS__ = {
-  invoke: async (command, args) =>
-    command === "bridge" ? { ok: true, value: asked[args.channel] ?? null } : null,
+  invoke: async (command, args) => {
+    if (args.channel === "context:console-capture-start" && (!args.payload.localSpeech || !args.payload.receipts)) {
+      throw Error("local capture flags were dropped");
+    }
+    return command === "bridge" ? { ok: true, value: asked[args.channel] ?? null } : null;
+  },
   transformCallback: (handler) => ((push = handler), 1),
 };
 const facts = {
@@ -39,7 +43,7 @@ const d = page.desktop;
 const meeting = "mtg_0123456789abcdefghjk";
 const asks = {
   "context:capabilities": () => d.capabilities(),
-  "context:console-capture-start": () => d.startCapture({ sessionId: meeting, mic: true, systemAudio: true }),
+  "context:console-capture-start": () => d.startCapture({ sessionId: meeting, mic: true, systemAudio: true, localSpeech: true, receipts: true }),
   "context:console-capture-stop": () => d.stopCapture(),
   "context:connection-get": () => d.connection.get(),
   "context:connection-pending-approval": () => d.connection.pendingApproval(),
@@ -142,6 +146,7 @@ fn every_field_reaches_the_page() {
     };
     let asked = json!({
         ch::CAPABILITIES: Capabilities {
+            local_speech: false,
             system_audio: true,
             mic: true,
             detection: true,

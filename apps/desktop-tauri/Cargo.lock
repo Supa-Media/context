@@ -751,25 +751,15 @@ name = "context-meetings"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "aws-lc-rs",
  "base64 0.22.1",
- "block2",
  "context-connection",
  "context-desktop-bridge",
  "context-outbox",
+ "context-recordings",
  "context-settings",
- "dispatch2",
  "getrandom 0.4.4",
  "libc",
  "log",
- "objc2",
- "objc2-av-foundation",
- "objc2-core-audio",
- "objc2-core-audio-types",
- "objc2-core-foundation",
- "objc2-core-media",
- "objc2-foundation",
- "objc2-screen-capture-kit",
  "reqwest",
  "rtrb",
  "serde",
@@ -778,7 +768,6 @@ dependencies = [
  "time",
  "tokio",
  "url",
- "wasapi",
 ]
 
 [[package]]
@@ -874,6 +863,29 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "context-recordings"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "block2",
+ "dispatch2",
+ "libc",
+ "log",
+ "objc2",
+ "objc2-av-foundation",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-core-media",
+ "objc2-foundation",
+ "objc2-screen-capture-kit",
+ "rtrb",
+ "serde",
+ "serde_json",
+ "wasapi",
 ]
 
 [[package]]

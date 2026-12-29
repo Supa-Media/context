@@ -16,6 +16,8 @@ use crate::protocol::{Attendee, MeetingSource};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenMeeting {
+    #[serde(default)]
+    pub local: bool,
     pub id: String,
     pub title: String,
     pub started_at: String,
@@ -62,21 +64,31 @@ impl Journal {
 
     /// A failed read is not proof that the previous ending was saved.
     /// Inspect the entry itself, including an unreadable file or dangling link.
-    pub fn vacant(&self) -> bool {
+    pub fn vacant(&self, local: bool) -> bool {
         self.ours()
-            && matches!(fs::symlink_metadata(&self.path), Err(error)
+            && matches!(fs::symlink_metadata(self.path_for(local)), Err(error)
             if error.kind() == std::io::ErrorKind::NotFound)
     }
 
-    /// The meeting a previous run never finished.
-    pub fn left_behind(&self) -> Option<OpenMeeting> {
+    // A previous binary knows only the cloud queue. It must not finalize a
+    // device meeting before the matching private audio has been recovered.
+    fn path_for(&self, local: bool) -> PathBuf {
+        if local {
+            self.path.with_file_name("device-meeting.json")
+        } else {
+            self.path.clone()
+        }
+    }
+
+    pub fn left_behind(&self, local: bool) -> Option<OpenMeeting> {
         self._lock.as_ref()?;
-        let text = fs::read(&self.path).ok()?;
+        let path = self.path_for(local);
+        let text = fs::read(&path).ok()?;
         match serde_json::from_slice(&text) {
             Ok(meeting) => Some(meeting),
             Err(error) => {
                 log::warn!("meeting_journal_unreadable {error}");
-                let _ = fs::rename(&self.path, self.path.with_extension("unreadable.json"));
+                let _ = fs::rename(&path, path.with_extension("unreadable.json"));
                 None
             }
         }
@@ -88,15 +100,15 @@ impl Journal {
         }
         if let Err(error) = serde_json::to_vec(meeting)
             .map_err(Into::into)
-            .and_then(|text| crate::spool::replace(&self.path, &text))
+            .and_then(|text| crate::spool::replace(&self.path_for(meeting.local), &text))
         {
             log::warn!("meeting_journal_not_written {error}");
         }
     }
 
-    pub fn clear(&self) {
+    pub fn clear(&self, local: bool) {
         if self._lock.is_some() {
-            let _ = fs::remove_file(&self.path);
+            let _ = fs::remove_file(self.path_for(local));
         }
     }
 }
