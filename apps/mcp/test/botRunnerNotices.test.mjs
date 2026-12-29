@@ -21,7 +21,7 @@ const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
 const CLOUD = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", daily_limit: "10" };
 const OWN = "bots/nora/ledger/mail/nora.md";
-const cardNote = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
+const cardNote = (holder, handle, mailName = handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nmail_name: ${mailName}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, parent = null) => ({ id, kind: "bot", actor, aliases: [], parent, areas: [], path: `organization/positions/${id}.md` });
 
 function sqlite() {
@@ -34,6 +34,7 @@ async function world({ seats = [], reportsTo = "Atlas" } = {}) {
   const base = createMemoryStore();
   await base.put("bots/nora/ledger/about.md", cardNote("Ledger", "ledger"));
   await base.put("bots/nora/atlas/about.md", cardNote("Atlas", "atlas"));
+  await base.put("bots/nora/big-wren/about.md", cardNote("Big Wren", "big-wren", "scout"));
   await base.put(OWN, "# Mail with Ledger\n");
   const folders = ["inbox", "bots"].map((prefix) => ({ prefix, visibility: "team" }));
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -118,6 +119,20 @@ test("a manager bot with no position is asked in the note between the two bots; 
   const person = await world({ reportsTo: "@omar" });
   assert.doesNotMatch((await person.pause()).logged, /pause_mail_failed/);
   assert.equal((await person.lines("bots/nora/ledger/mail/omar.md")).length, 1);
+});
+
+test("a manager named as people call it is found by its card, and asked by its mail name", async () => {
+  for (const reportsTo of ["Big Wren", "big-wren", "scout"]) {
+    const seated = await world({ reportsTo, seats: [seat("pos-2", "scout"), seat("pos-7", "ledger", "pos-2")] });
+    assert.match((await seated.pause()).logged, /"event":"pause_mail",/, reportsTo);
+    assert.equal((await seated.lines("inbox/mail/direct/pos-2--pos-7.md"))[0]?.to, "role:pos-2", reportsTo);
+    const seatless = await world({ reportsTo });
+    assert.match((await seatless.pause()).logged, /"event":"pause_mail",/, reportsTo);
+    assert.equal((await seatless.lines("inbox/mail/direct/bot-ledger--bot-scout.md"))[0]?.to, "scout", reportsTo);
+  }
+  const nobody = await world({ reportsTo: "../../Some One" });
+  assert.match((await nobody.pause()).logged, /pause_mail_failed.*no bot of that name has a card here/, "never a path of its own making");
+  assert.equal((await nobody.lines(OWN)).length, 1, "and the person is still told");
 });
 
 test("an alert reaches the person, and a second one while its thread is open joins that thread", async () => {
