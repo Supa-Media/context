@@ -294,3 +294,188 @@ describe("binding a live room with a nearby repeated line (CTO seat F1 review of
     });
   });
 });
+
+describe("seeded randomized property tests for the late-words delta merge (SUPA-455)", () => {
+  function rng(seed: number) {
+    let state = seed >>> 0;
+    return () => {
+      state = (state + 0x6d2b79f5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const wordsOf = (text: string): string[] => text.match(/[A-Za-z0-9]+/g) ?? [];
+  const countOf = (text: string, word: string): number => wordsOf(text).filter((w) => w === word).length;
+  const WORDS = ["alpha", "beta", "gamma", "delta", "pack", "book", "done", "old", "call", "the", "office"];
+
+  function safeBoundaries(text: string): number[] {
+    const out = new Set<number>([0, text.length]);
+    for (const m of text.matchAll(/\S+/g)) {
+      if (m.index !== undefined) {
+        out.add(m.index);
+        out.add(m.index + m[0].length);
+      }
+    }
+    for (const m of text.matchAll(/\n/g)) if (m.index !== undefined) out.add(m.index + 1);
+    return [...out].sort((a, b) => a - b);
+  }
+
+  function buildCase(seed: number) {
+    const rand = rng(seed);
+    const pick = <T,>(list: T[]): T => list[Math.floor(rand() * list.length)]!;
+    const lineCount = 3 + Math.floor(rand() * 5);
+    const lines: string[] = [];
+    for (let i = 0; i < lineCount; i += 1) {
+      if (i > 0 && rand() < 0.25) lines.push(lines[Math.floor(rand() * lines.length)]!);
+      else if (rand() < 0.2) lines.push("");
+      else {
+        const n = 1 + Math.floor(rand() * 4);
+        lines.push(Array.from({ length: n }, () => pick(WORDS)).join(" "));
+      }
+    }
+    const sep = rand() < 0.2 ? "\r\n" : "\n";
+    const base = lines.join(sep) + (rand() < 0.7 ? sep : "");
+    const typedKind = pick(["word", "word", "newline-word", "multi-line", "whitespace"]);
+    const tok = (k: number) => `ty${seed}w${k}`;
+    let typed = "";
+    if (typedKind === "word") typed = ` ${tok(1)} `;
+    else if (typedKind === "newline-word") typed = `\n${tok(1)}\n`;
+    else if (typedKind === "multi-line") typed = `\n${tok(1)}\n${tok(2)}\n`;
+    else typed = pick(["   ", "\n\n", " \n "]);
+    const bounds = safeBoundaries(base);
+    const typedAt = pick(bounds);
+    const shown = base.slice(0, typedAt) + typed + base.slice(typedAt);
+    const peerKind = pick(["insert", "replace", "delete-line", "append", "blank-line"]);
+    const ptok = `pe${seed}p1`;
+    let incoming = base;
+    if (peerKind === "insert") {
+      const near = bounds.filter((b) => Math.abs(b - typedAt) <= 6);
+      const at = near.length && rand() < 0.7 ? pick(near) : pick(bounds);
+      incoming = base.slice(0, at) + ` ${ptok} ` + base.slice(at);
+    } else if (peerKind === "replace") {
+      const matches = [...base.matchAll(/[A-Za-z0-9]+/g)];
+      const m = matches.length ? pick(matches) : null;
+      if (m && m.index !== undefined) incoming = base.slice(0, m.index) + ptok + base.slice(m.index + m[0].length);
+      else incoming = base + ` ${ptok}`;
+    } else if (peerKind === "delete-line") {
+      const at = base.indexOf(sep);
+      incoming = at === -1 ? base + ` ${ptok}` : sep + base.slice(at + sep.length);
+    } else if (peerKind === "append") {
+      incoming = `${base}${base.endsWith(sep) ? "" : sep}${ptok}${sep}`;
+    } else {
+      const at = pick(bounds);
+      incoming = base.slice(0, at) + sep + sep + base.slice(at);
+    }
+    if (incoming === base) incoming = `${base} ${ptok}`;
+    return { base, shown, incoming, typed, ptok, anchor: typedAt };
+  }
+
+  test("each typed word appears once and the arriving peer text is kept in order", () => {
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const { base, shown, incoming, typed, ptok } = buildCase(seed);
+      const answered = withLateWords({ shown, incoming, own: [base], agreed: base });
+      const result = answered?.text ?? incoming;
+      const typedWords = wordsOf(typed);
+      for (const w of typedWords) expect({ seed, w, n: countOf(result, w) }).toEqual({ seed, w, n: 1 });
+      expect({ seed, got: wordsOf(result).filter((w) => !typedWords.includes(w)) }).toEqual({ seed, got: wordsOf(incoming) });
+      expect({ seed, peer: countOf(result, ptok) }).toEqual({ seed, peer: countOf(incoming, ptok) });
+    }
+  });
+
+  test("with no known common text both versions are kept and no typed word is dropped", () => {
+    for (let seed = 201; seed <= 230; seed += 1) {
+      const { shown, incoming, typed, ptok } = buildCase(seed);
+      const answered = withLateWords({ shown, incoming, own: [] });
+      const result = answered?.text ?? incoming;
+      for (const w of wordsOf(typed)) expect(countOf(result, w)).toBe(1);
+      for (const w of new Set(wordsOf(incoming))) expect({ seed, w, n: countOf(result, w) > 0 }).toEqual({ seed, w, n: true });
+      if (countOf(incoming, ptok) > 0) expect(countOf(result, ptok)).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  test("binding a live room keeps each typed word once and every arriving word in order", () => {
+    function bind(roomText: string, mine: string, saved: string) {
+      const m = mount({ value: mine, editable: true, notePath: "inbox/trip.md" });
+      const view = viewIn(m.container);
+      const collab = new Compartment();
+      view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
+      const doc = new Y.Doc();
+      const text = doc.getText("note");
+      text.insert(0, roomText);
+      bindSharedDocument({
+        view: { current: view }, collab: { current: collab }, bound: { current: null }, bindIfWaiting: { current: null },
+        latestValue: { current: mine }, settledRef: { current: true }, reported: { current: [mine] }, savedText: { current: saved },
+        presence: { shared: { doc, text } } as never,
+      });
+      const both = { room: text.toString(), shown: view.state.doc.toString() };
+      m.unmount();
+      return both;
+    }
+    for (let seed = 301; seed <= 324; seed += 1) {
+      const { base, shown, incoming, typed } = buildCase(seed);
+      const joined = bind(incoming, shown, base);
+      const typedWords = wordsOf(typed);
+      for (const w of typedWords) expect({ seed, w, n: countOf(joined.room, w) }).toEqual({ seed, w, n: 1 });
+      expect({ seed, result: wordsOf(joined.room).filter((w) => !typedWords.includes(w)) }).toEqual({ seed, result: wordsOf(incoming) });
+      expect({ seed, shownRoom: joined.shown.replace(/\r\n/g, "\n") }).toEqual({ seed, shownRoom: joined.room.replace(/\r\n/g, "\n") });
+    }
+  });
+});
+
+describe("adversarial cases for the deterministic delta rule (SUPA-455)", () => {
+  const wordsOf = (text: string): string[] => text.match(/[A-Za-z0-9]+/g) ?? [];
+  const countOf = (text: string, word: string): number => wordsOf(text).filter((w) => w === word).length;
+  function check(shown: string, incoming: string, typedWords: string[], base?: string) {
+    const answered = withLateWords({ shown, incoming, own: [base ?? ""], ...(base === undefined ? {} : { agreed: base }) });
+    const result = answered?.text ?? incoming;
+    for (const w of typedWords) expect({ w, n: countOf(result, w) }).toEqual({ w, n: 1 });
+    expect({ got: wordsOf(result).filter((w) => !typedWords.includes(w)) }).toEqual({
+      got: wordsOf(incoming).filter((w) => !typedWords.includes(w)),
+    });
+    return result;
+  }
+
+  test("blank-line neighbour and the same word elsewhere do not swallow a typed word", () => {
+    const base = "# Trip\n\npack\nbook done\n";
+    expect(check("# Trip\n\npack tydone\nbook done\n", "# Trip!\n\npack\nbook done\n", ["tydone"], base)).toBe(
+      "# Trip!\n\npack tydone\nbook done\n",
+    );
+  });
+
+  test("repeated identical lines and a peer's edit on one line", () => {
+    const base = "pack\npack\n";
+    expect(check("pack typack\npack\n", "pack\npack other\n", ["typack"], base)).toBe("pack typack\npack other\n");
+  });
+
+  test("peer edits before, on and after the caret lock", () => {
+    const base = "# Trip\ncall old office\n";
+    const shown = "# Trip\ncall tylock old office\n";
+    expect(check(shown, "# Trip\ncalled tylock old office\n", ["tylock"], base)).toBe("# Trip\ncalled tylock old office\n");
+    expect(check(shown, shown, ["tylock"], base)).toBe(shown);
+    expect(check(shown, "# Trip\ncall tylock old office team\n", ["tylock"], base)).toBe("# Trip\ncall tylock old office team\n");
+  });
+
+  test("multi-line insert over a peer's edited line above", () => {
+    const base = "# Trip\nold\n";
+    expect(check("# Trip\nold\ntym1\ntym2\n", "# Trip\nolder\ntym1\ntym2\n", ["tym1", "tym2"], base)).toBe(
+      "# Trip\nolder\ntym1\ntym2\n",
+    );
+  });
+
+  test("CRLF arrives and the typed word is kept once", () => {
+    const base = "# Trip\r\none two\r\n";
+    expect(check("# Trip\r\none two tycrlf\r\n", "# Trip\r\none two\r\npeer\r\n", ["tycrlf"], base)).toBe(
+      "# Trip\none two tycrlf\npeer\n",
+    );
+    const already = check("# Trip\r\none two tycrlf\r\n", "# Trip\r\none two tycrlf\r\npeer\r\n", ["tycrlf"], base);
+    expect(wordsOf(already)).toEqual(["Trip", "one", "two", "tycrlf", "peer"]);
+  });
+
+  test("whitespace-only insert adds no word and loses no peer word", () => {
+    const base = "# Trip\none two";
+    const result = check("# Trip\none   two", "# Trip\none two\npeer", [], base);
+    expect(wordsOf(result)).toEqual(["Trip", "one", "two", "peer"]);
+  });
+});

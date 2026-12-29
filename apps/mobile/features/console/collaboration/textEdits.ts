@@ -2,7 +2,7 @@ import type * as Y from "yjs";
 
 export type TextEdit = { kind: "insert"; at: number; text: string } | { kind: "delete"; at: number; count: number };
 
-type Step = { kind: "equal" | "insert" | "delete"; text: string };
+export type Step = { kind: "equal" | "insert" | "delete"; text: string };
 
 /**
  * The search costs the square of the edit, in time and in memory: two inserts
@@ -17,7 +17,7 @@ function linesOf(points: string[]): string[] {
 }
 
 /** Myers' shortest edit script between two lists of tokens, or `null` when it is longer than `limit`. */
-function shortestScript(fromPoints: string[], toPoints: string[], limit: number): Step[] | null {
+export function shortestScript(fromPoints: string[], toPoints: string[], limit: number): Step[] | null {
   const n = fromPoints.length;
   const m = toPoints.length;
   const max = Math.min(n + m, limit);
