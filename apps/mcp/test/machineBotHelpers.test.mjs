@@ -399,6 +399,7 @@ test("a bot's own turn starts on its owner's computer, on a grant of its own, an
   assert.equal(w.calls[0][2].helper, true, "its grant is marked, so it starts nothing and spends nothing here");
   const { asked, tools } = connectionOf(w, said);
   assert.deepEqual(await tools.list(), [START]);
+  assert.equal((await tools.execution()).turn, true);
   assert.deepEqual(await tools.call("start_thread", { name: "x" }), { content: [{ type: "text", text: "Started t-1." }] });
   assert.deepEqual(asked, [{ workspaceId: WS, bot: "ledger", turnId: "bot_0123456789abcdef", name: "start_thread", args: { name: "x" } }]);
   // Context's own tools, and one nobody gave it, are not Tex's to answer.
@@ -613,4 +614,26 @@ test("a helper with logins runs by the words its person approved, not by an earl
   assert.equal(said.ok, true, JSON.stringify(said));
   assert.equal(reads, 2);
   assert.equal(s.sent().at(-1).settings?.claudeModel, undefined);
+});
+
+test("review identity follows the computer run, and disappears when the run ends", async () => {
+  const w = await setup();
+  const said = await w.ask("assign", w.helper());
+  const { tools } = connectionOf(w, said);
+  const execution = await tools.execution();
+  assert.equal(execution.runId, said.runId);
+  assert.equal(execution.bot, "ledger");
+  assert.equal(execution.turn, false);
+  assert.ok(execution.startedAt > 0);
+  assert.ok(execution.owner);
+  w.w.machines.end(said.runId, { outcome: "cancelled" });
+  assert.equal(await tools.execution(), null);
+});
+
+test("review identity distinguishes a resumed session from a cloud helper", async () => {
+  const w = await setup();
+  const said = await w.ask("assign", w.helper({ resumeSession: "earlier" }));
+  assert.equal((await connectionOf(w, said).tools.execution()).resumed, true);
+  const cloud = connectionOf(w, said, { token: "cat_cloud_helper_000000000" });
+  assert.deepEqual(await cloud.tools.execution(), { cloud: true });
 });

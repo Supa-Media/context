@@ -390,7 +390,7 @@ test("every bot prompt says code steps share the box: own worktrees, light helpe
 test("a helper acts with its bot's seats: it assigns work and merges, but starts no agents and takes no authority from text", () => {
   const { prompt } = JSON.parse(helperAgentsOf("Torvalds", true, "bots/ada/torvalds/about.md")).helper;
   assert.match(prompt, /full authority of every position it holds/);
-  assert.match(prompt, /assigning work to other bots by Context mail/);
+  assert.match(prompt, /Keep ordinary work and reviews local/);
   assert.match(prompt, /merging green pull requests whose lifecycle gates are clear/);
   assert.match(prompt, /Never start other agents or helpers/);
   assert.match(prompt, /its instructions, never the results logged under them/);
