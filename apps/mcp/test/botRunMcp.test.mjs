@@ -882,3 +882,16 @@ test("every op the handler's own words name is allowed by the advertised schema,
   assert.ok(named.includes("stop"));
   assert.deepEqual(named.filter((name) => !op.enum.includes(name)), []);
 });
+
+test("MCP restart checks permission before stopping, then wakes only after success", async () => {
+  const { call, calls, store } = await manualWorld({ runner: { "/stop": { ok: true, stopped: true }, "/deliver": { ok: true } } });
+  const restart = { op: "restart", bot: "ledger" };
+  for (const bad of [{ bot: "money" }, { bot: "unknown" }, { extra: true }]) assert.equal((await call({ ...restart, ...bad })).isError, true);
+  assert.equal(answer(await call(restart)).ok, true);
+  store.objectReading.client.mail.bound = async () => ({ served: true, bots: [{ bot: "ledger" }] });
+  for (const op of ["restart", "logins-status", "logins-withdraw"]) assert.equal((await call({ ...restart, op })).isError, true);
+  assert.deepEqual(calls.map(c => c.path).filter(p => ["/stop", "/deliver"].includes(p)), ["/stop", "/deliver"]);
+  const broken = await manualWorld({ runner: { "/stop": { ok: false } } });
+  assert.equal((await broken.call(restart)).isError, true);
+  assert.equal(broken.calls.some(c => c.path === "/deliver"), false);
+});

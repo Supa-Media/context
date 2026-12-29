@@ -261,6 +261,7 @@ function entryOf(note: OpenNote, now: number, previous?: MirrorEntry): MirrorEnt
     path: note.path,
     etag: note.etag,
     rawEtag: note.rawEtag ?? note.etag,
+    ...(note.noteId ? { noteId: note.noteId } : {}),
     size: utf8Length(note.text),
     ...(previous?.updatedAt !== undefined ? { updatedAt: previous.updatedAt } : {}),
     visibility: note.visibility,
@@ -271,6 +272,15 @@ function entryOf(note: OpenNote, now: number, previous?: MirrorEntry): MirrorEnt
     body: true,
     syncedAt: now,
   };
+}
+
+/**
+ * A note no listing named yet is now here. Neither a list like the last nor what changed since it would say when the
+ * note is lost, so the next list is whole, and read.
+ */
+function leaveUnnamed(index: MirrorIndex): void {
+  delete index.said;
+  delete index.changes;
 }
 
 /**
@@ -300,8 +310,7 @@ export function putMirroredNotes(
     for (const note of notes) {
       if (!index.entries.has(note.path)) {
         if (options.listedOnly === true) continue;
-        // A note no listing named yet: a list like the last would not say when it is lost, so the next is read.
-        delete index.said;
+        leaveUnnamed(index);
       }
       const placed = await placeBody(
         store,
@@ -393,6 +402,7 @@ function noteOf(entry: MirrorEntry, text: string): OpenNote {
     path: entry.path,
     text,
     etag: entry.etag,
+    ...(entry.noteId ? { noteId: entry.noteId } : {}),
     ...(entry.rawEtag === undefined ? {} : { rawEtag: entry.rawEtag }),
     visibility: entry.visibility,
     inherited: entry.inherited,
@@ -579,8 +589,7 @@ export function adoptCachedNotes(
       });
       if (!written) return false;
       index.entries.set(note.path, entryOf(note, copy.cachedAt));
-      // As in `putMirroredNotes`: no list has named it, so the next is read.
-      delete index.said;
+      leaveUnnamed(index);
       adopted = true;
     }
     return adopted;

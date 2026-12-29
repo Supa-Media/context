@@ -176,6 +176,7 @@ export function ProjectLifecycle({
       noInbox={unknown}
       onOpen={onOpen}
       onEdit={() => onEdit(shown.path)}
+      onHistory={from === null && steps[0]?.depends_on !== undefined ? () => onEdit(own.replace(/lifecycle\.csv$/, "activity.csv")) : undefined}
       onApprove={(step, approver) =>
         void change((text) => approveStep(text, step.id, approver, lifecycleAt(new Date())), "Couldn't approve", "Already approved, or the step has moved on.")
       }
@@ -245,6 +246,7 @@ export function LifecycleStatus({
   noInbox = [],
   onOpen,
   onEdit,
+  onHistory,
   onApprove,
   onStart,
   onSkip,
@@ -266,6 +268,7 @@ export function LifecycleStatus({
   noInbox?: readonly NoInbox[];
   onOpen: (path: string) => void;
   onEdit?: () => void;
+  onHistory?: (() => void) | undefined;
   onApprove?: (step: LifecycleStep, approver: string) => void;
   onStart?: () => void;
   onSkip?: StepActions["onSkip"];
@@ -303,6 +306,7 @@ export function LifecycleStatus({
           </Text>
           <Text variant="meta" style={styles.later}>{`${done} of ${total} done`}</Text>
         </View>
+        {onHistory && <TextLink label="History" onPress={onHistory} testID="lifecycle-history" />}
         {onEdit === undefined ? null : <TextLink label="Edit lifecycle" onPress={onEdit} testID="lifecycle-edit" />}
       </View>
       {/* The step track (call 1, picked 2026-12-08): every step in a row, done ones crossed out, the open one with its mark. */}
@@ -375,7 +379,7 @@ export function LifecycleStatus({
             phone={phone}
             now={clock}
             paused={paused !== null}
-            actions={open.has(step.id) ? actions : null}
+            actions={open.has(step.id) || (step.depends_on !== undefined && step.state === "blocked" && !paused) ? actions : null}
           />
         );
       })}
@@ -411,21 +415,22 @@ function StepLine({
   const closed = isClosedStep(step);
   const failed = step.state === "failed";
   const later = !closed && !current;
-  const who = step.state === "done" ? step.by : current ? whoHasIt(step) : "";
+  const graph = step.depends_on !== undefined;
+  const who = graph ? assigneeName(step.owner) : step.state === "done" ? step.by : current ? whoHasIt(step) : "";
   const due = paused ? null : dueWords(step, now);
   return (
     <View style={styles.step} testID={`lifecycle-step-${step.id}`}>
       <Pressable onPress={onToggle} role="button" accessibilityLabel={failed ? `${step.step}, failed` : undefined} accessibilityState={{ expanded }} aria-expanded={expanded} style={[styles.line, phone && styles.lineTap]}>
         {step.state === "blocked" || failed ? (
           <StatusWords tone="blocked" numberOfLines={failed ? 2 : 1} style={styles.blockedName} testID={`lifecycle-step-${step.id}-${step.state}`}>
-            {failed ? `${step.step} failed` : step.step}
+            {failed ? `${step.step} failed` : step.blocked_by ? `${step.step} · ${step.blocked_by}` : step.step}
           </StatusWords>
         ) : null}
         {failed ? null : (
           <Text
             variant="meta"
             numberOfLines={1}
-            accessibilityLabel={`${step.step}, ${STATE_WORD[step.state === "waiting" && current ? "active" : step.state]}`}
+            accessibilityLabel={`${step.step}, ${STATE_WORD[step.state === "waiting" && current && !graph ? "active" : step.state]}`}
             style={[styles.words, current && styles.open, later && styles.later, step.state === "skipped" && styles.later, step.state === "done" && styles.done]}
           >
             {step.state === "blocked" ? "" : step.step}
@@ -451,14 +456,16 @@ function StepLine({
             {shortAt(step.at)}
           </Text>
         ) : null}
-        {step.state === "skipped" || step.state === "parked" || step.state === "historical" ? (
+        {step.state === "skipped" || step.state === "parked" || step.state === "historical" || step.state === "cancelled" ? (
           <Text variant="meta" style={styles.when} testID={step.state === "parked" ? `lifecycle-step-${step.id}-parked` : undefined}>
-            {step.state === "parked" ? "Parked" : step.state === "historical" ? "Historical exception" : "Skipped"}
+            {step.state === "parked" ? "Parked" : step.state === "historical" ? "Historical exception" : step.state === "cancelled" ? "Cancelled" : "Skipped"}
           </Text>
         ) : null}
       </Pressable>
       {expanded ? (
         <View style={styles.details} testID={`lifecycle-details-${step.id}`}>
+          {graph && <Detail label="Assignee" words={who} />}
+          {graph && <Detail label="Depends on" words={step.depends_on ?? ""} />}
           <Detail label="Done when" words={step.doneWhen} />
           {paused || failed || externalHold(step) !== "" || step.state === "historical" || step.approvers.length === 0 ? null : <Detail label="Approvers" words={`${step.approvers.join(", ")} · getting them is ${step.owner === "" ? "the owner" : step.owner}'s job`} />}
           {current ? <Detail label="Waiting on" words={externalHold(step)} /> : null}
@@ -466,17 +473,19 @@ function StepLine({
           <Detail label="Self-review" words={step.selfReview?.join(", ") ?? ""} />
           {failed ? (
             <>
-              <Detail label="Back with" words={repairOwner(step) || "No builder assigned"} />
+              <Detail label="Back with" words={graph ? "Builder" : repairOwner(step) || "No builder assigned"} />
               <Detail label="Failure" words={reasonOf(step)} />
             </>
           ) : null}
           {step.state === "historical" ? <Detail label="Reason" words={step.note} /> : null}
           <Detail label="Template" words={step.template} file={linkedFile(step.template)} onOpen={onOpen} />
-          <Detail label="Prompt for agents" words={step.prompt} />
-          {step.state === "skipped" || step.state === "blocked" || step.state === "parked" ? (
-            <Detail label={step.state === "skipped" ? "Why skipped" : step.state === "parked" ? "Why parked" : "Blocked by"} words={reasonOf(step)} />
+          <Detail label={graph ? "Instructions" : "Prompt for agents"} words={step.prompt} />
+          {(!graph && step.state === "skipped") || step.state === "blocked" || step.state === "parked" ? (
+            <Detail label={step.state === "skipped" ? "Why skipped" : step.state === "parked" ? "Why parked" : "Blocked by"} words={graph ? step.note : reasonOf(step)} />
           ) : null}
-          {(step.state === "skipped" || step.state === "blocked" || step.state === "parked") && step.note === "" ? null : (
+          {graph ? (
+            <Detail label="Evidence" words={step.link} file={linkedFile(step.link)} onOpen={onOpen} />
+          ) : (step.state === "skipped" || step.state === "blocked" || step.state === "parked") && step.note === "" ? null : (
             <Detail label={step.id === "brief" ? "Brief" : "Link"} words={step.link} file={linkedFile(step.link)} onOpen={onOpen} />
           )}
           {actions === null || failed || step.state === "parked" ? null : <StepActionsRow step={step} actions={actions} phone={phone} />}
@@ -573,6 +582,14 @@ function Detail({ label, words, file = null, onOpen }: { label: string; words: s
   );
 }
 
+function assigneeName(value: string): string {
+  if (value === "builder") return "Builder";
+  const match = /^(subagent|position):(.+)$/.exec(value);
+  if (!match) return value;
+  const role = match[2]!.replace(/-/g, " ").replace(/^(cto|sre|qa|ux)$/i, word => word.toUpperCase());
+  return match[1] === "subagent" ? role + " subagent" : role;
+}
+
 /** Who has the open step: its approvers with a tick on those who said yes, else its owner. */
 function whoHasIt(step: LifecycleStep): string {
   if (externalHold(step) !== "") return externalHold(step);
@@ -582,7 +599,7 @@ function whoHasIt(step: LifecycleStep): string {
 }
 
 /** The state a screen reader hears after a step's name, now that no mark draws it. */
-const STATE_WORD: Record<LifecycleStep["state"], string> = { waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked", parked: "parked", failed: "failed", historical: "historical exception" };
+const STATE_WORD: Record<LifecycleStep["state"], string> = { pending: "pending", ready: "ready", cancelled: "cancelled", waiting: "not yet", active: "open", done: "done", skipped: "skipped", blocked: "blocked", parked: "parked", failed: "failed", historical: "historical exception" };
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({

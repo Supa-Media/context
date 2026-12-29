@@ -1,3 +1,4 @@
+import { lengthInFrontMatter } from "../transcript/model";
 import { Platform, View } from "react-native";
 import { noteGutterFor } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
@@ -74,6 +75,7 @@ export function noteDocument(view: NoteView) {
     encryption,
     presence,
     bodyOnly,
+    recordingHere,
     body,
     editable, typingSoon,
     collaborativeChange,
@@ -582,6 +584,7 @@ export function noteDocument(view: NoteView) {
           folderLists={folderLists}
           commenter={commenter}
           commentModerator={commentModerator}
+          meetingLength={recordingHere ? "So far" : bodyOnly ? lengthInFrontMatter(frontmatter) : null}
           onSignInToComment={onSignInToComment}
           texInNote={texInNote?.host ?? null}
         />

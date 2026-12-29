@@ -6,14 +6,15 @@
  *
  * SABOTAGE: leave Numbers pressable with Areas off, or let the search keep the Escape that should shut it, and these fail.
  */
-import { afterEach, beforeEach, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { ORG_HOME, type OrgAddress } from "../features/console/orgApp/orgAddress";
 import { OrgSide } from "../features/console/orgApp/OrgSide";
 import { forgetOrgDrafts } from "../features/console/orgApp/draft";
 import { OrgUiContext, useOrgUi, type OrgUi } from "../features/console/orgApp/orgUi";
-import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, companyReading } from "../features/e2e/orgAppCompany";
+import { COMPANY, COMPANY_HOLDERS, COMPANY_LIVE, COMPANY_NOW, COMPANY_PROJECTS, companyReading } from "../features/e2e/orgAppCompany";
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,7 +25,7 @@ let ui: OrgUi;
 function Side({ start, compact }: { start: Partial<OrgAddress>; compact: boolean }) {
   const [address, go] = useState<OrgAddress>({ ...ORG_HOME, ...start });
   ui = useOrgUi({
-    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
+    model: COMPANY, live: COMPANY_LIVE, holders: COMPANY_HOLDERS, projects: COMPANY_PROJECTS, reading: companyReading, metricNames: [], workspace: { id: "ws", name: "Lumio" }, me: null,
     address, go, canEdit: true, compact, now: COMPANY_NOW,
   });
   return createElement(OrgUiContext.Provider, { value: ui }, createElement(OrgSide));
@@ -62,16 +63,35 @@ test("with the areas off their numbers can't be asked for, and everybody is show
   expect(ui.show.waiting).toBe(true);
 });
 
-test("the office has nothing to show more of, and a phone's list already has everybody", async () => {
+test("project names wait for Projects, and with Projects on everybody is shown", async () => {
+  await draw();
+  expect([box("projects"), box("titles"), box("unheld")]).toEqual([["false", false], ["false", true], ["false", false]]);
+  await press("org-show-titles");
+  expect(ui.show.titles).toBe(false);
+  await press("org-show-projects");
+  expect([box("projects"), box("titles"), box("unheld")]).toEqual([["true", false], ["false", false], ["true", true]]);
+  await press("org-show-titles");
+  expect(ui.show.titles).toBe(true);
+});
+
+test("the office has nothing to show more of, and a phone's list offers what a computer's does", async () => {
   await draw({ view: "office" });
   expect(find("org-show-areas")).toBeNull();
   act(() => root.unmount());
   root = createRoot(host);
   await draw({}, true);
   expect(find("org-show-areas")).not.toBeNull();
-  expect(find("org-show-unheld")).toBeNull();
-  await press("org-side-office");
-  expect([ui.view, ui.deep]).toEqual(["office", true]);
+  expect(find("org-show-unheld")).not.toBeNull();
+});
+
+test("on a phone the list is a page over the chart, and Back or a team picked in it goes back", async () => {
+  await draw({}, true);
+  act(() => ui.setListing(true));
+  await press("org-back");
+  expect(ui.listing).toBe(false);
+  act(() => ui.setListing(true));
+  await press("org-team-pos-13");
+  expect([ui.listing, ui.team?.id]).toEqual([false, "pos-13"]);
 });
 
 test("a team is a position with people under it, and what needs a look is in the picked one", async () => {

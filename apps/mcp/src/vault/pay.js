@@ -33,7 +33,7 @@ import { recordChange } from "../activity/record.js";
 import { actorMayUse, belongsTo } from "./access.js";
 import { cardLabel } from "./card.js";
 import { changeMeta, readMeta } from "./entries.js";
-import { CHECK_SHOP, PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, needsFlag, payFlagOn, sameAsk } from "./groupPay.js";
+import { CHECK_SHOP, PAY_TRACE_MS, REFUSED_YES, askedInChat, countAnswer, isGroupTurn, namedOwn, sameAsk } from "./groupPay.js";
 import { USED_LATELY, usedLately, withUse } from "./payUsed.js";
 
 import { VAULT_PAY } from "../../../../packages/shared/src/texContract/asks.cjs";
@@ -122,9 +122,6 @@ export async function payAllowed(store, { entryId, meta, host, total, asks = nul
   const askedIn = askedInChat(meta, actor);
   const chat = askedIn?.chat ?? null;
   const texted = Array.isArray(asks?.asked);
-  if (askedIn !== null && needsFlag(meta, actor, texted) && !payFlagOn(actor)) {
-    return { allowed: false, message: `${SAY}"I can't use that card in a group chat yet. ${CHECK_SHOP}"` };
-  }
   if (typeof total !== "string" || payTotal(total) !== total) return { allowed: false, message: "Pass total: the checkout's total as the page shows it, like $131.50." };
   const which = { clientId, userId, host, total, chat, payment, now };
   const yes = yesFor(meta, which);
@@ -240,7 +237,6 @@ export async function grantPay(store, record, { userId, now = Date.now() }) {
   const refuse = (reason, text) => (group ? (countAnswer(texted, reason), { ok: false, plain: true, text }) : { ok: false, text: "That card is gone, or no longer yours to use." });
   if (group && !namedOwn(asker)) return refuse("wrong_person", REFUSED_YES.closed);
   if (meta === null || meta.type !== "card" || !actorMayUse(meta, asker)) return refuse("card_taken_back", record.actor.chatCard === true ? REFUSED_YES.chatCard : REFUSED_YES.card);
-  if (group && needsFlag(meta, asker, texted) && !payFlagOn(store.actor)) return refuse("off", REFUSED_YES.closed);
   // One question gives one yes: its id is kept beside the yes, spent or not, until the question itself would have expired.
   const askId = typeof record.id === "string" ? record.id : null;
   let repeated = false;

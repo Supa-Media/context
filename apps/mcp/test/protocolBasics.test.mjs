@@ -3,7 +3,7 @@ import { fullToolList, V2_LIST_NAMES } from "./fullToolList.mjs";
 
 /*
   The FULL list (`shape: "v1"`), which is what the checks below were written
-  against. `tools/list` over HTTP now answers the six v2 tools
+  against. `tools/list` over HTTP now answers the v2 tools
   (docs/decisions/gateway-protocol/six-tools.md), so the filters these checks
   are about (read-only, tier, plugins, masking) are read off the same function
   `tools/list` calls, for the same session, with the older shape asked for.
@@ -129,8 +129,8 @@ export async function runProtocolBasicsChecks() {
   );
   check("notification → 202", noteRes.status === 202);
   const tools = await rpc("priv-token", "tools/list");
-  // What a client is offered: the six v2 tools, for a writing connection.
-  check("tools/list offers exactly the six v2 tools", JSON.stringify(namesOf(tools.result?.tools ?? [])) === JSON.stringify(V2_NAMES));
+  // What a client is offered: the v2 tools, for a writing connection.
+  check("tools/list offers exactly the v2 tools", JSON.stringify(namesOf(tools.result?.tools ?? [])) === JSON.stringify(V2_NAMES));
   // Claude's directory reads annotations.title even when a top-level title
   // exists. Check the HTTP response, which is what its scanner receives.
   check(
@@ -198,7 +198,8 @@ export async function runProtocolBasicsChecks() {
   // 76 with `manage_username`, the person changing their own username from their own chat with Tex (`tools/username.js`).
   // 77 with `asks`, the asks waiting on someone with facts to sort them by (`tools/asks.js`).
   // 78 with `mail_pins`, the chats a person pinned in Agent Mail (`tools/mailPins.js`).
-  check("78 tools listed", fullTools.result?.tools.length === 78);
+  // 79 with `convert_pages`, the owner's pass that turns pages into notes (`tools/convertPages.js`).
+  check("79 tools listed", fullTools.result?.tools.length === 79);
   check(
     "Folder lists have an explicit read-only server evaluator",
     fullTools.result?.tools?.find((tool) => tool.name === "evaluate_lists")?.annotations?.readOnlyHint === true,
@@ -310,7 +311,7 @@ export async function runProtocolBasicsChecks() {
   const listWithFormsOff = await fullListFor("priv-token");
   check(
     "a Context plugin turned off takes its tools out of the listing",
-    listWithFormsOff.length === 74 &&
+    listWithFormsOff.length === 75 &&
       listWithFormsOff.some((tool) => tool.name === "submit_form") === false
   );
   check(
@@ -369,12 +370,12 @@ export async function runProtocolBasicsChecks() {
   await contextStore.put(enablementKey, "{ half a file");
   check(
     "a settings file that does not parse leaves every tool where it was",
-    (await fullListFor("priv-token")).length === 78
+    (await fullListFor("priv-token")).length === 79
   );
   await contextStore.delete(enablementKey);
   check(
     "and removing the file restores the full listing",
-    (await fullListFor("priv-token")).length === 78
+    (await fullListFor("priv-token")).length === 79
   );
   check("set_visibility tool is discoverable", fullTools.result?.tools.some((tool) => tool.name === "set_visibility"));
   check(

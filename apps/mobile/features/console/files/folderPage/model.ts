@@ -42,7 +42,7 @@ import { comparePriority, priorityOf, type Priority } from "./taskProps";
  * shows with no switch) and its tasks as columns (Board). Notes and List were
  * one view drawn twice until the owner merged them, 2026-10-14.
  */
-export type FolderPageView = "list" | "board" | "chart" | "bots" | "lanes";
+export type FolderPageView = "list" | "board" | "chart" | "bots" | "lanes" | "areas";
 
 /** Where a new front note is written, when a folder has none. */
 export const NEW_FRONT_NOTE: string = FRONT_NOTES[0]!;
@@ -70,6 +70,8 @@ export interface FolderSummary {
 }
 
 export interface FolderItem extends FolderSummary {
+  /** Read-only progress from the project's own visible lifecycle. */
+  readonly projectWork?: { clocks?: readonly import("./projects/projectActivity").StepClock[]; stage: string; diagnosis: import("@context/sdk").ProjectDiagnosis };
   /** The listing entry: a folder's path, or a note's. */
   readonly path: string;
   readonly kind: "folder" | "note";

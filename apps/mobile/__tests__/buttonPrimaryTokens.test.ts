@@ -8,6 +8,7 @@
 import { describe, expect, test } from "@jest/globals";
 import { darkColors, lightColors } from "../features/design/tokens/colors";
 import { commentStyles } from "../features/console/files/comments/styles";
+import { mockPinStyles } from "../features/console/files/mockFrame/styles";
 
 describe("primary button tokens", () => {
   test("the primary fill is never the accent", () => {
@@ -30,5 +31,15 @@ describe("primary button tokens", () => {
     const rule = css.split("\n").find((line) => line.includes(".cm-cmt-primary {")) ?? "";
     expect(rule).toContain(darkColors.primaryFill);
     expect(rule).not.toContain("#8A9BF2");
+  });
+
+  test("the mock Run button takes the primary fill on dark and light, never the accent", () => {
+    for (const c of [darkColors, lightColors]) {
+      const css = mockPinStyles(c, undefined);
+      const at = css.indexOf(".cm-lp-mock-run {");
+      const rule = css.slice(at, css.indexOf("}", at));
+      expect(rule).toContain(`background: ${c.primaryFill}; color: ${c.primaryLabel};`);
+      expect(rule).not.toContain("#8A9BF2");
+    }
   });
 });

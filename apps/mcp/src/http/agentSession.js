@@ -21,6 +21,6 @@ export async function confirmOwnFolder(session, env, { client = workspaceClient 
 }
 
 /** `resolvePresentedSession` for a call to the agents' tools. Same refusals. */
-export async function resolveAgentSession(request, { slug, controlPlane, env }) {
-  return await confirmOwnFolder(await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug, controlPlane, ownFolder: true }), env);
+export async function resolveAgentSession(request, { slug, controlPlane, env, seatRun = false }) {
+  return await confirmOwnFolder(await resolvePresentedSession(request, { pathToken: null, path: "/mcp", slug, controlPlane, ownFolder: true, seatRun }), env);
 }

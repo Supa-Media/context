@@ -97,6 +97,19 @@ const ALSO_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\] )?\\[also: (${POSIT
 /** An ask that is an approval, after its topic and other positions (if any) at the start of its text. */
 const APPROVAL_TAG = "[approval]";
 const APPROVAL_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\](?: |$))?(?:\\[also: ${POSITION}(?:, ${POSITION})*\\](?: |$))?\\[approval\\](?: |$)`);
+/**
+ * An Answer (SUPA-493, `docs/decisions/note-mail-four-messages.md`): the reply that settles what its writer was asked, with what came of it. It
+ * is part of the text, first in it, for the same reason a topic is. `[accepted]` on an `[ack]` line accepts one answer
+ * in a thread where somebody else still owes theirs.
+ */
+const ANSWER_TAGS = { done: "[answer]", cant: "[answer: can't]" };
+const ANSWER_RE = /^\[answer(: can't)?\](?: |$)/;
+const ACCEPTED_TAG = "[accepted]";
+/**
+ * An ask to a person where their `@handle` can't be the line's reader (a group, a question back in a bot's own note):
+ * the line goes to everyone and starts, after its topic, with who owes the answer: `[asks @seyi]`.
+ */
+const ASKS_RE = new RegExp(`^(?:\\[topic: [^\\]\\n]{1,80}\\](?: |$))?\\[asks (${PERSON})\\](?: |$)`);
 /** The most positions one line may name besides its `to`. */
 const MAX_ALSO = 8;
 const LINE_RE = new RegExp(
@@ -161,6 +174,11 @@ function parseMail(text) {
       const also = match[4] || !match[5].startsWith("role:") ? [] : alsoOf(match[9], match[5]);
       if (also.length) last.also = also;
       if (!match[4] && approvalOf(match[9])) last.approval = true;
+      const answer = match[4] || last.mailKind !== "note" || last.replyTo === null ? null : answerOf(match[9]);
+      if (answer !== null) last.answer = answer;
+      if (last.mailKind === "ack" && match[9].startsWith(ACCEPTED_TAG)) last.accepted = true;
+      const asks = last.mailKind === "ask" && last.to === EVERYONE ? asksOf(match[9]) : null;
+      if (asks !== null) last.asks = asks;
       events.push(last);
       continue;
     }
@@ -208,6 +226,25 @@ function alsoOf(text, to = null) {
   const out = [];
   for (const address of match[1].split(", ")) if (address !== to && !out.includes(address) && out.length < MAX_ALSO) out.push(address);
   return out;
+}
+
+/** What an Answer's text says came of it: "done", "cant", or null for a line that is no Answer. */
+function answerOf(text) {
+  const found = ANSWER_RE.exec(String(text ?? ""));
+  return found === null ? null : found[1] ? "cant" : "done";
+}
+
+/** The person an ask to everyone is on (`[asks @seyi]`), or null. */
+function asksOf(text) {
+  return ASKS_RE.exec(String(text ?? ""))?.[1] ?? null;
+}
+
+/** A message's own words, without the tag that makes it an Answer or an Accept. */
+function withoutAnswerTag(text) {
+  const words = String(text ?? "");
+  if (words.startsWith(ACCEPTED_TAG)) return words.slice(ACCEPTED_TAG.length).trimStart();
+  const found = ANSWER_RE.exec(words);
+  return found === null ? words : words.slice(found[0].length);
 }
 
 /** Whether a message's text says it is an approval. */
@@ -358,8 +395,16 @@ function appendMail(text, entry) {
     // Likewise the approval tag: it goes on an ask, and only `approval` puts it there.
     if (approvalOf(formatted)) return { error: "mail.text may not start with [approval]; pass mail.approval: true" };
     if (entry?.approval === true && mailKind !== "ask") return { error: 'mail.approval goes with kind "ask"' };
-    const topic = entry?.approval === true ? (TOPIC_RE.exec(formatted)?.[0] ?? "") : null;
-    const marked = topic === null ? formatted : `${topic}${topic === "" || topic.endsWith(" ") ? "" : " "}${APPROVAL_TAG} ${formatted.slice(topic.length)}`.trimEnd();
+    // An answer's tag settles an ask, so only `answer` writes it, on a plain reply.
+    if (answerOf(formatted) !== null || formatted.startsWith(ACCEPTED_TAG)) return { error: 'mail.text may not start with [answer] or [accepted]; send kind "answer" or "accept"' };
+    const tagged = entry?.answer !== undefined ? ANSWER_TAGS[entry.answer] : entry?.accepted === true ? ACCEPTED_TAG : null;
+    if (tagged === undefined || (entry?.answer !== undefined && (mailKind !== "note" || !entry?.replyTo)) || (entry?.accepted === true && mailKind !== "ack")) return { error: "an answer is a reply to an ask, done or can't" };
+    if (asksOf(formatted) !== null) return { error: "mail.text may not start with [asks …]; name who you ask in mail.to" };
+    if (entry?.asks !== undefined && (mailKind !== "ask" || to !== EVERYONE || !new RegExp(`^${PERSON}$`).test(entry.asks))) return { error: "mail.asks names a person, on an ask" };
+    const headed = entry?.approval === true || entry?.asks !== undefined;
+    const lead = [...(entry?.asks !== undefined ? [`[asks ${entry.asks}]`] : []), ...(entry?.approval === true ? [APPROVAL_TAG] : [])].join(" ");
+    const topic = headed ? (TOPIC_RE.exec(formatted)?.[0] ?? "") : null;
+    const marked = tagged !== null ? `${tagged} ${formatted}` : topic === null ? formatted : `${topic}${topic === "" || topic.endsWith(" ") ? "" : " "}${lead} ${formatted.slice(topic.length)}`.trimEnd();
     const named = withAlso(marked, entry?.also, to);
     if (named.error) return { error: named.error };
     const body = named.body;
@@ -557,6 +602,9 @@ module.exports = {
   threadIdOf,
   topicOf,
   alsoOf,
+  answerOf,
+  asksOf,
+  withoutAnswerTag,
   approvalOf,
   MAX_ALSO,
   MAIL_INFO,

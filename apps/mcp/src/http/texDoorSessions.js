@@ -12,7 +12,8 @@
  * decrypted only in the gateway at request time (CLAUDE.md non-negotiable 1), so every request still opens its own
  * binding, from the workspace's object or the control plane, as before. What is kept of a session is only the fields
  * `normalizeSession` reads (`keptSession`): ids, roles, slugs, scopes, granted names, flags, display names and the
- * texter's identity. No token, no secret, no key; a field the control plane adds later is dropped, not kept.
+ * texter's identity. No token, no secret, no key. An answer with a field this file does not know is not kept at all: every
+ * call then asks again. A kept session is always the whole answer, never part of one.
  *
  * `session.js` says no cross-request cache, and this is the one exception, kept as narrow as it can be:
  *
@@ -43,14 +44,15 @@ export const DOOR_SESSION_TTL_MS = 60 * 1000;
 /** How many tokens are kept at once, the least recently used dropped first. */
 export const DOOR_SESSION_MAX = 256;
 
-/** A session's fields `normalizeSession` reads (`sessionPayload.js`), and of each covered workspace; nothing else. */
+/** A session's fields `normalizeSession` reads (`sessionPayload.js`), and of each covered workspace. Any other field: not kept. */
 const SESSION_FIELDS = [
   "grantId", "clientId", "clientName", "actorUserId", "scopes", "workspaces", "defaultWorkspaceId", "expiresAt",
-  "toolsListedAt", "flags", "helper", "texChatId", "texTaggerId", "texTaggerStaff", "texterIdentity", "texLivePersona", "texStagingChat", "texLabChat",
+  "toolsListedAt", "flags", "helper", "seatRun", "texChatId", "texTaggerId", "texTaggerStaff", "texterIdentity", "texLivePersona", "texStagingChat", "texLabChat",
 ];
 const WORKSPACE_FIELDS = ["workspaceId", "slug", "aliases", "role", "kind", "grantedNames", "setupOnly", "homeOnly", "chatHome", "askerOwn", "people", "roomRoles", "askerRole"];
 
-const pick = (from, names) => Object.fromEntries(names.filter((name) => Object.hasOwn(from, name)).map((name) => [name, from[name]]));
+/** Whether every field `from` holds is one of `names`; a field set to undefined is no field. */
+const knows = (from, names) => Object.keys(from).every((name) => names.includes(name) || from[name] === undefined);
 
 /** A deep copy, or null when the answer is not plain data (then it is not kept). */
 function copyOf(value) {
@@ -61,11 +63,11 @@ function copyOf(value) {
   }
 }
 
-/** What is kept of a session payload: only what the session is built from, copied. Null when it cannot be. */
+/** What is kept of a session payload: a copy of the whole of it, or null when it holds anything not listed above. */
 export function keptSession(payload) {
-  if (!Array.isArray(payload?.workspaces)) return null;
-  const workspaces = payload.workspaces.map((entry) => (entry !== null && typeof entry === "object" ? pick(entry, WORKSPACE_FIELDS) : entry));
-  return copyOf({ ...pick(payload, SESSION_FIELDS), workspaces });
+  if (!Array.isArray(payload?.workspaces) || !knows(payload, SESSION_FIELDS)) return null;
+  if (payload.workspaces.some((entry) => entry !== null && typeof entry === "object" && !knows(entry, WORKSPACE_FIELDS))) return null;
+  return copyOf(payload);
 }
 
 /** Whose answers the door keeps: Tex's own clients, with a grant to forget them by. */

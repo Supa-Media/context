@@ -1,4 +1,4 @@
-import { act, type ReactElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,12 +36,10 @@ import { createRoot } from "react-dom/client";
 /* eslint-disable @typescript-eslint/no-require-imports */
 export const { MeetingsListScreen } =
   require("../../features/meetings/MeetingsListScreen") as typeof import("../../features/meetings/MeetingsListScreen");
-export const { LiveMeetingScreen } =
-  require("../../features/meetings/LiveMeetingScreen") as typeof import("../../features/meetings/LiveMeetingScreen");
-export const { MeetingNoteScreen } =
-  require("../../features/meetings/MeetingNoteScreen") as typeof import("../../features/meetings/MeetingNoteScreen");
-export const { RecordingBar } =
-  require("../../features/meetings/components/RecordingBar") as typeof import("../../features/meetings/components/RecordingBar");
+const { MeetingPage } =
+  require("../../features/meetings/page/MeetingPage") as typeof import("../../features/meetings/page/MeetingPage");
+export const { FloatingRecordingPill } =
+  require("../../features/meetings/components/RecordingPill") as typeof import("../../features/meetings/components/RecordingPill");
 export const { meetings } =
   require("../../features/meetings/controller") as typeof import("../../features/meetings/controller");
 export const { fakeGateway } =
@@ -72,6 +70,14 @@ export const { currentEpoch } =
 
 /* -------------------------------------------------------------------------- */
 
+/** The notes a page asked to become, which is what its route would open. */
+export const becameNote: string[] = [];
+
+/** The meeting's page as a phone's route draws it. */
+export function OnPage({ meetingId, wide }: { meetingId: string; wide?: boolean }) {
+  return createElement(MeetingPage, { meetingId, wide, onBack: () => {}, onNote: (href: string) => becameNote.push(href) });
+}
+
 export interface Mounted {
   container: HTMLElement;
   unmount: () => void;
@@ -99,6 +105,17 @@ export function press(container: HTMLElement, testId: string): void {
   act(() => {
     target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
+}
+
+/** Open the page's ••• and press one thing in it; the menu is drawn over the page, not in it. */
+export function choose(container: HTMLElement, testId: string): void {
+  press(container, "meeting-actions");
+  press(document.body, testId);
+}
+
+/** What the page says became of a meeting that ended, or nothing where it has nothing to say. */
+export function said(container: HTMLElement): string {
+  return container.querySelector('[data-testid="meeting-landing"]')?.textContent ?? "";
 }
 
 export function has(container: HTMLElement, testId: string): boolean {

@@ -13,9 +13,9 @@ import { barRoomFor } from "./barRoom";
 */
 
 /** Over the bar of tabs. */
-export function FootFade() {
+export function FootFade({ over = 0 }: { /** What else stands over the bar. */ over?: number }) {
   const { ground } = useColors();
-  const height = barRoomFor(useSafeAreaInsets().bottom);
+  const height = barRoomFor(useSafeAreaInsets().bottom) + over;
   return <View aria-hidden pointerEvents="none" style={[styles.foot, { height }, gradient(`linear-gradient(to bottom, ${ground}00 0px, ${ground} 24px)`)]} />;
 }
 

@@ -41,6 +41,7 @@ type ConflictsAndDraftsDeps =
     | "saveTimers"
     | "setNotice"
     | "setSelectedPath"
+    | "unsentCreates"
   >
   & Pick<OfflineQueueValues, "offlineRef">
   & Pick<NoteReadsValues, "conflictRef">
@@ -52,7 +53,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
   const {
     autosave, collaborationPaths, conflictRef, dispatch, editorRef, offlineRef, openNote,
     performSave, readNote, refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice,
-    setSelectedPath, workspaceId,
+    setSelectedPath, workspaceId, unsentCreates,
   } = deps;
 
   /**
@@ -284,7 +285,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
   }, [autosave]);
 
   const discard = useCallback(() => {
-    const path = editorRef.current.path;
+    const { path, onDevice } = editorRef.current;
     if (path !== null) {
       offlineRef.current.dropQueued(path);
       offlineRef.current.forgetDraft(path);
@@ -293,6 +294,13 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
     // because the note is `clean` by the time the timer comes due. Cancelling
     // is what makes that a decision rather than a coincidence of ordering.
     autosave.cancel();
+    // A note only this device held has nothing to go back to: it closes, and its row goes.
+    if (onDevice === true && path !== null) {
+      unsentCreates.current.delete(path);
+      setSelectedPath(null);
+      dispatch({ type: "closed" });
+      return;
+    }
     dispatch({ type: "discarded" });
   }, [autosave]);
 

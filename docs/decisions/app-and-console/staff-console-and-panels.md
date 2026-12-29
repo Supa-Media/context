@@ -343,7 +343,7 @@ menu as a bottom sheet. The place the missing keys would land is the bar, on the
 day it stops being full.
 
 **Highlight is the fourth marker chord, ⌘⇧H** (SUPA-341, 2026-12-24, on for
-the web with `notes.editor-ux-web`, off in the iPhone app). `==words==` was drawn and had no
+the web, off in the iPhone app). `==words==` was drawn and had no
 control. It is now in the right-click menu, on the chord, and on the phone's bar
 over a selection and behind Aa. ⌘⇧H is a browser chord too (Home in Safari and
 in Chrome on a Mac, History in Firefox), so the editor takes it only while the

@@ -2,7 +2,8 @@
  * The org chart's structure, read from the notes and nothing else (Dev, 2026-12-20: "keep the notes as the source of
  * truth for the org chart structure, we should not be duplicating state"). Every reader of the chart, the gateway's
  * (`organizationFiles.js`) and the workspace object's (`workspaceStore/orgChart.js`), runs this one function over the
- * position notes' and area notes' front matter, so the two can never disagree and nothing is published or stored.
+ * position notes' and area notes' front matter, so the two can never disagree and nothing is published. The object keeps
+ * its answer as tables that change with the notes (`workspaceStore/orgTables.js`).
  *
  * A position is `organization/positions/<slug>/about.md` (a flat `<slug>.md` is still read until it moves, and loses
  * to its folder): `kind` (bot or human), `actor`, `reports_to`, `title`, and under CONTEXT_ORG_CORE a permanent `pos:`

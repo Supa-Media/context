@@ -17,13 +17,16 @@ const pushed: string[] = [];
 /** Mutable, so a test can put the router somewhere and see what a screen does there. */
 let mockPathname = "/";
 jest.mock("expo-router", () => {
-  const { createElement: h } = require("react") as typeof import("react");
+  const { createElement: h, useEffect } = require("react") as typeof import("react");
   return {
+    // One page is mounted at a time, so it is always the one in front.
+    useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
     Stack: () => null,
     Slot: () => null,
     Link: ({ children }: { children?: unknown }) => h("div", null, children as never),
     useRouter: () => ({
       replace: () => {},
+      canGoBack: () => true,
       push: (href: string) => pushed.push(href),
       back: () => {},
     }),
@@ -34,9 +37,8 @@ jest.mock("expo-router", () => {
 });
 
 import {
-  MeetingNoteScreen,
+  OnPage,
   MeetingsListScreen,
-  LiveMeetingScreen,
   configure,
   continuationFromRecord,
   emptyAck,
@@ -79,15 +81,15 @@ describe("the list says what it knows and no more", () => {
     });
     const mounted = mount(createElement(MeetingsListScreen));
     expect(has(mounted.container, "meetings-loading")).toBe(true);
-    expect(has(mounted.container, "meetings-empty")).toBe(false);
+    expect(has(mounted.container, "meetings-none")).toBe(false);
     mounted.unmount();
   });
 
   test("an account with nothing recorded gets the empty state, once it is known", async () => {
     await configure();
     const mounted = mount(createElement(MeetingsListScreen));
-    expect(has(mounted.container, "meetings-empty")).toBe(true);
-    expect(mounted.container.textContent).toContain("your own bucket");
+    expect(has(mounted.container, "meetings-none")).toBe(true);
+    expect(mounted.container.textContent).toContain("No meetings yet");
     mounted.unmount();
   });
 
@@ -171,7 +173,7 @@ describe("the list says what it knows and no more", () => {
     const mounted = mount(createElement(MeetingsListScreen));
     expect(mounted.container.textContent).toContain("Waiting to send");
     expect(mounted.container.textContent).toContain("Refused by the context");
-    expect(has(mounted.container, "meetings-empty")).toBe(false);
+    expect(has(mounted.container, "meetings-none")).toBe(false);
 
     /*
       And the two really are in the states this test is named for, rather than
@@ -246,19 +248,18 @@ describe("the list says what it knows and no more", () => {
 
     const mounted = mount(createElement(MeetingsListScreen));
     expect(meetings.getSnapshot().unreadable).toBe(0);
-    expect(has(mounted.container, "meetings-empty")).toBe(false);
+    expect(has(mounted.container, "meetings-none")).toBe(false);
     expect(mounted.container.textContent).toContain("The one with no date");
     mounted.unmount();
   });
 
-  test("a meeting whose note is not in the bucket is marked a draft", async () => {
+  test("a meeting still recording says so in its row, where a filed one says its to-dos", async () => {
     await configure();
     await act(async () => {
       await meetings.start({ title: "Reboot Camp" });
     });
     const mounted = mount(createElement(MeetingsListScreen));
-    expect(mounted.container.textContent).toContain("Reboot Camp");
-    expect(mounted.container.textContent).toContain("Draft");
+    expect(field(mounted.container, "meetings-row").textContent).toMatch(/^Reboot Camp.*Recording$/);
     mounted.unmount();
   });
 });
@@ -276,7 +277,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
       id = await meetings.start({ title: "Reboot Camp" });
     });
 
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
     const pad = mounted.container.querySelector("textarea") as HTMLTextAreaElement;
 
     act(() => {
@@ -321,9 +322,9 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       second = await meetings.continueMeeting({ continues, title: "Reboot Camp", destination: null });
     });
-    const resumed = mount(createElement(LiveMeetingScreen, { meetingId: second! }));
+    const resumed = mount(createElement(OnPage, { meetingId: second! }));
     expect(resumed.container.querySelector('[data-testid="meeting-clock"]')).not.toBeNull();
-    expect(resumed.container.querySelector('[data-testid="meeting-started-at"]')).toBeNull();
+    expect(field(resumed.container, "meeting-facts").textContent).toBe("");
     resumed.unmount();
 
     await act(async () => {
@@ -333,21 +334,20 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       fresh = await meetings.start({ title: "Something else" });
     });
-    const plain = mount(createElement(LiveMeetingScreen, { meetingId: fresh }));
-    expect(plain.container.querySelector('[data-testid="meeting-started-at"]')).not.toBeNull();
+    const plain = mount(createElement(OnPage, { meetingId: fresh }));
+    expect(field(plain.container, "meeting-facts").textContent).toMatch(/^Today, /);
     plain.unmount();
   });
 
-  test("the transcript is a chip, not a column", async () => {
-    // The mockup reduces it to a status chip precisely so nothing about it can
-    // compete with the caret. A word count and a state, and none of the words
-    // anybody said.
+  test("the transcript is folded, and says only that there is one", async () => {
+    // Words arriving beside somebody typing are a second thing moving on a
+    // page whose promise is that nothing does. One press shows them.
     const { recorder } = await configure();
     let id = "";
     await act(async () => {
       id = await meetings.start({ title: "Reboot Camp" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     act(() => {
       (recorder as ReturnType<typeof fakeRecorder>).emit(
@@ -356,7 +356,9 @@ describe("the live screen is a notepad with a recorder attached", () => {
     });
 
     expect(mounted.container.textContent).not.toContain("a sentence somebody said out loud");
-    expect(mounted.container.textContent).toContain("Transcribing");
+    expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptSo far");
+    press(mounted.container, "meeting-transcript-toggle");
+    expect(field(mounted.container, "meeting-transcript").textContent).toContain("a sentence somebody said out loud");
     mounted.unmount();
   });
 
@@ -371,17 +373,16 @@ describe("the live screen is a notepad with a recorder attached", () => {
    * for a whole day the only place an empty transcript announced itself was the
    * empty transcript.
    *
-   * The chip outranks "Listening", which is the point — a meeting that is not
-   * being transcribed must not go on claiming that it is.
+   * Nothing is said while all is well, so a line here is news.
    */
-  test("a notice from the recorder replaces the transcript chip", async () => {
+  test("a notice from the recorder is said over the notes", async () => {
     const { recorder } = await configure();
     let id = "";
     await act(async () => {
       id = await meetings.start({ title: "Reboot Camp" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("Listening");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(has(mounted.container, "meeting-transcript-chip")).toBe(false);
 
     const refused =
       "This meeting is not being transcribed — the gateway would not accept the audio. Your notes and the meeting still land in your bucket.";
@@ -389,8 +390,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
       (recorder as ReturnType<typeof fakeRecorder>).fail({ recoverable: false, message: refused });
     });
 
-    expect(mounted.container.textContent).toContain("not being transcribed");
-    expect(mounted.container.textContent).not.toContain("Listening");
+    expect(field(mounted.container, "meeting-transcript-chip").textContent).toContain("not being transcribed");
     mounted.unmount();
   });
 
@@ -414,7 +414,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       id = await meetings.start({ title: "Reboot Camp" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     act(() => {
       recorder.fail({
@@ -441,7 +441,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       id = await meetings.start({ title: "Reboot Camp" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     press(mounted.container, "meeting-end");
     await act(async () => {
@@ -480,7 +480,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       id = await meetings.start({ title: "Slow to stop" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     const release = recorder.holdStop();
     let ending: Promise<void> = Promise.resolve();
@@ -521,7 +521,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
       The wait still exists and is still worth having: the finalize composes
       the note from the transcript this session holds, so a segment arriving
       after it is a note missing the end of the meeting. It happens *after* the
-      fold now, behind `MeetingNoteScreen` and the sentence that screen already
+      fold now, behind `OnPage` and the sentence that screen already
       has for it.
 
       Held open on purpose, because a drain that resolves on the next tick
@@ -554,12 +554,11 @@ describe("the live screen is a notepad with a recorder attached", () => {
     expect(meetings.getSnapshot().ending).toBeNull();
 
     /*
-      And the screen says what is actually outstanding. Before this it had one
-      sentence for a meeting with no note — "waiting to reach your context" —
-      which describes a network problem the person does not have.
+      And the page says it is being written up, never "waiting to reach your
+      context", which describes a network problem the person does not have.
     */
-    const mounted = mount(createElement(MeetingNoteScreen, { meetingId: id }));
-    expect(mounted.container.textContent).toContain("turning the last of the audio into words");
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    expect(mounted.container.textContent).toContain("Writing the summary…");
     expect(mounted.container.textContent).not.toContain("Waiting to reach your context");
     expect(has(mounted.container, "meeting-ending")).toBe(false);
     mounted.unmount();
@@ -620,7 +619,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       id = await meetings.start({ title: "New meeting" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     typeInto(field<HTMLInputElement>(mounted.container, "meeting-title"), "Pricing, round two");
     expect(meetings.getSnapshot().records[0]?.session.title).toBe("Pricing, round two");
@@ -659,16 +658,17 @@ describe("the live screen is a notepad with a recorder attached", () => {
     await act(async () => {
       id = await meetings.start({ title: "Two equalizers" });
     });
-    const mounted = mount(createElement(LiveMeetingScreen, { meetingId: id }));
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     expect(mounted.container.querySelectorAll('[data-testid="meeting-level"]')).toHaveLength(1);
-    expect(field<HTMLElement>(mounted.container, "meeting-pause-mark").children).toHaveLength(2);
+    const bars = () => field(mounted.container, "meeting-pause").querySelector("[aria-hidden]") ?? field(mounted.container, "meeting-pause").firstElementChild!;
+    expect(bars().children).toHaveLength(2);
 
-    // And paused it is a triangle: one box, no children at all.
+    // And paused it is the word.
     await act(async () => {
       await meetings.pause();
     });
-    expect(field<HTMLElement>(mounted.container, "meeting-pause-mark").children).toHaveLength(0);
+    expect(field(mounted.container, "meeting-pause").textContent).toBe("Resume");
     expect(mounted.container.querySelectorAll('[data-testid="meeting-level"]')).toHaveLength(1);
     mounted.unmount();
   });
@@ -676,7 +676,7 @@ describe("the live screen is a notepad with a recorder attached", () => {
   test("a meeting this device does not hold says so rather than drawing an empty note", async () => {
     await configure();
     const mounted = mount(
-      createElement(LiveMeetingScreen, { meetingId: "mtg_aaaaaaaaaaaaaaaaaaaa" }),
+      createElement(OnPage, { meetingId: "mtg_aaaaaaaaaaaaaaaaaaaa" }),
     );
     expect(has(mounted.container, "meeting-missing")).toBe(true);
     mounted.unmount();

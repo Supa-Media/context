@@ -106,6 +106,7 @@ export interface OpenNote {
   etag: string;
   /** Provider object version used by the offline mirror's freshness check. */
   rawEtag?: string;
+  noteId?: string;
   visibility: Visibility;
   inherited: Visibility;
   exception: boolean;

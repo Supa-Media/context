@@ -222,3 +222,36 @@ test("the gateway's own chart reads front matter in one ask of the object, and o
   down.store.objectFacts = async () => { throw new Error("busy"); };
   assert.deepEqual(await organizationFiles({ store: down.store, session: down.session, markdownReads: true }), expected);
 });
+
+// SUPA-476: the Organization page opened every area's page to draw the chart. Sabotage, confirmed: `seen` made always true
+// → the hidden area shows; `tables` ignored in `organizationFiles` → a vote's reading stops opening the pages.
+test("a call that only shows the chart takes the areas from the object's table, judged again here", async () => {
+  const extra = { "areas/sealed/about.md": "---\nposition: reviewer\nmetrics: Backlog\n---" };
+  const plain = fixture(extra);
+  const expected = await organizationFiles({ store: plain.store, session: plain.session });
+  assert.deepEqual(expected.positions.find(({ id }) => id === "reviewer").areas, ["product", "sealed"]);
+  const table = {
+    served: true,
+    areasRoot: "areas",
+    areas: [
+      { area: "product", path: "areas/product/about.md", position: "reviewer", metrics: ["Cycle time", "Quality"] },
+      { area: "hidden", path: "areas/hidden/about.md", position: "reviewer", metrics: ["Hidden metric"] },
+    ],
+    unread: ["areas/sealed/about.md"],
+  };
+  const read = async (answer, options) => {
+    const made = fixture(extra);
+    const asked = [];
+    made.store.objectFacts = async (ask) => (asked.push(ask.ask), ask.ask === "orgAreas" ? answer() : null);
+    return { chart: await organizationFiles({ store: made.store, session: made.session, ...options }), asked, opened: made.opened.filter((path) => path.startsWith("areas/")), listed: made.listed };
+  };
+  const shown = await read(() => table, { tables: true });
+  assert.deepEqual(shown.chart, expected);
+  assert.deepEqual(new Set(shown.opened), new Set(["areas/sealed/about.md"]), "only the page the table can't answer for is opened");
+  assert.deepEqual(shown.listed, [root], "the areas folder is not listed");
+  // Not served, or failing: read as before. So is a call that decides by the chart.
+  assert.deepEqual((await read(() => null, { tables: true })).chart, expected);
+  assert.deepEqual((await read(() => { throw new Error("busy"); }, { tables: true })).chart, expected);
+  const deciding = await read(() => table, {});
+  assert.deepEqual([deciding.chart, deciding.asked], [expected, []]);
+});

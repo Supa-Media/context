@@ -107,6 +107,21 @@ async function signedIn() {
 
 const submit = api.functions.feedback.submitFeedback;
 
+describe("report account binding", () => {
+  test("checks account binding before delivery", async () => {
+    const { t, nora, as } = await signedIn();
+    const other = await createUser(t, "other@example.invalid");
+    delete process.env.FEEDBACK_SENTRY_DSN;
+    await expect(as.action(submit, report({ authorAccountId: other }) as never)).rejects.toThrow(/FEEDBACK_ACCOUNT_MISMATCH/);
+    expect(sent).toHaveLength(0);
+    const receipts = await t.run(async (ctx) => await ctx.db.query("feedbackReceipts").collect());
+    expect(receipts).toHaveLength(0);
+    process.env.FEEDBACK_SENTRY_DSN = DSN;
+    await expect(as.action(submit, report({ authorAccountId: nora }) as never)).resolves.toHaveProperty("eventId");
+    await expect(as.action(submit, report() as never)).resolves.toHaveProperty("eventId");
+  });
+});
+
 describe("what a report may contain", () => {
   test("a cleaned route passes; a note path, a handle or a query does not", () => {
     expect(isCleanRoute("/")).toBe(true);

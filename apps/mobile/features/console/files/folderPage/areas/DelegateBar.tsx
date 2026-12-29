@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { PressRow } from "../../../../design/components/Button";
+import { ListGroup, ListRow } from "../../../../design/components/ListRow";
 import { Icon } from "../../../../design/components/Icon";
 import { Menu } from "../../../../design/components/Menu";
 import { useMenuAnchor } from "../../../../design/components/menuAnchor";
@@ -60,7 +61,7 @@ export function seatItems(state: SeatState, field: SeatField): MenuItem<string>[
   ];
 }
 
-export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceOf: (who: string) => Face; compact?: boolean }) {
+export function DelegateBar({ io, faceOf, compact = false, rows = false }: { rows?: boolean; io: SeatIO; faceOf: (who: string) => Face; compact?: boolean }) {
   const styles = useThemedStyles(makeStyles);
   const [state, setState] = useState<SeatState | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -78,13 +79,12 @@ export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceO
     if ("error" in answer) setProblem(answer.error);
     else setState(answer);
   };
+  const fields = SEAT_FIELDS.map(({ field, label }) => (
+    <SeatDrop key={field} rows={rows} compact={compact} field={field} label={label} state={state} faceOf={faceOf} onChoose={(bot) => void choose(field, bot)} />
+  ));
   return (
-    <View style={styles.bar} testID="delegate-bar">
-      <View style={styles.pairs}>
-        {SEAT_FIELDS.map(({ field, label }) => (
-          <SeatDrop key={field} compact={compact} field={field} label={label} state={state} faceOf={faceOf} onChoose={(bot) => void choose(field, bot)} />
-        ))}
-      </View>
+    <View style={rows ? undefined : styles.bar} testID="delegate-bar">
+      {rows ? <ListGroup>{fields}</ListGroup> : <View style={styles.pairs}>{fields}</View>}
       {problem === null ? null : (
         <Text variant="treeMeta" role="alert" style={styles.problem} testID="delegate-bar-problem">
           {problem}
@@ -94,13 +94,20 @@ export function DelegateBar({ io, faceOf, compact = false }: { io: SeatIO; faceO
   );
 }
 
-function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact: boolean; field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
+function SeatDrop({ rows, compact, field, label, state, faceOf, onChoose }: { rows: boolean; compact: boolean; field: SeatField; label: string; state: SeatState; faceOf: (who: string) => Face; onChoose: (bot: string) => void }) {
   const styles = useThemedStyles(makeStyles);
   const trigger = useMenuAnchor();
   const [at, setAt] = useState<Anchor | null>(null);
   const value = (field === "seat" ? state.seat : state.dead_letter) ?? "";
   return (
-    <View style={styles.pair}>
+    <View style={rows ? undefined : styles.pair}>
+      {rows ? (
+        <View ref={trigger.ref}>
+          <ListRow icon={field === "seat" ? "person" : "mail"} title={label} side={value || "None"}
+            testID={`delegate-bar-${field}`} onPress={() => trigger.measure(setAt)} />
+        </View>
+      ) : <>
+
       <Text variant="treeMeta" style={[styles.key, compact && styles.keyPhone]}>
         {label}
       </Text>
@@ -122,6 +129,7 @@ function SeatDrop({ compact, field, label, state, faceOf, onChoose }: { compact:
           <Icon name="chevronDown" size={12} />
         </PressRow>
       </View>
+      </>}
       {at !== null ? (
         <Menu<string>
           items={seatItems(state, field)}

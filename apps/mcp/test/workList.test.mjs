@@ -377,3 +377,36 @@ test("the date is read from a page's front matter as written, quoted or not", as
     assert.equal(project.later, true, written);
   }
 });
+
+test("visible project priorities refresh lifecycle work without replacing claims or clearing holds", async () => {
+  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const priorities = new Map([["projects/a/about.md", "p2"], ["projects/b.md", "P0"], ["projects/hidden/about.md", "P1"], ["projects/bad/about.md", "P0 words"]]);
+  const reads = [];
+  const store = { facts: { props({ paths }, sees) {
+    paths = paths.filter(sees);
+    reads.push(...paths);
+    return { props: paths.map(path => ({ path, props: JSON.stringify({ properties: { priority: priorities.get(path) } }) })) };
+  } } };
+  const page = (options = {}, taskBlocks = []) => {
+    const items = ["a/lifecycle", "b.lifecycle", "hidden/lifecycle", "bad/lifecycle"].map((path, i) => ({
+      kind: "doc", note: "projects/" + path + ".csv", thread: "lifecycle:art",
+      lifecycle: { step: "art", roles: ["owner"], stepAssigned: i === 1 }
+    }));
+    markHolders(store, "worker", items, path => typeof path === "string" && path !== "projects/hidden/about.md");
+    return read({ items, taskBlocks, cursor: 1 }, options).then(parse);
+  };
+  const first = await page();
+  const find = (result, path) => result.tasks.find(t => t.note === "projects/" + path + ".csv");
+  const before = find(first, "a/lifecycle");
+  assert.equal(before.priority, "P2");
+  assert.equal(find(first, "b.lifecycle").priority, "P0");
+  assert.equal(find(first, "hidden/lifecycle").priority, undefined);
+  assert.equal(find(first, "bad/lifecycle").priority, undefined);
+  assert.ok(!reads.includes("projects/hidden/about.md"));
+  priorities.set("projects/a/about.md", "P1");
+  const second = await page({ workSnapshot: first.snapshot });
+  assert.equal(find(second, "a/lifecycle").priority, "P1");
+  assert.equal(find(second, "a/lifecycle").version, before.version);
+  const blocked = await page({}, [{ task: before.id, version: before.version, owner: "person", due: Date.now() + 1e5 }]);
+  assert.equal(find(blocked, "a/lifecycle").disposition, "waiting");
+});

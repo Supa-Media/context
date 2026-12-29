@@ -328,10 +328,9 @@ export const oauthTables = {
     pathTokenRoute: v.optional(v.string()),
     /** Retired, never read or written: a bot's binding is kept in its workspace's object (`apps/mcp/src/workspaceStore/mailBots.js`). */
     bots: v.optional(v.array(v.object({ workspaceId: v.id("workspaces"), bot: v.string(), name: v.string() }))),
-    /**
-     * When this connection's own person, as staff, let it set feature flags (`lib/flagConnections.ts`). Absent: it may
-     * not. On the grant so the yes ends with the connection and never covers another one.
-     */
+    /** Explicit Stop on this connection. Missing on old grants, where Stop only left an audit entry. */
+    flagChangesStopped: v.optional(v.boolean()),
+    /** Explicit Allow, including approvals made before staff write access became the default. */
     maySetFlags: v.optional(v.object({ at: v.number() })),
     createdAt: v.number(),
     revokedAt: v.optional(v.number()),
@@ -354,6 +353,7 @@ export const oauthTables = {
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_previous_refresh_token", ["previousHashedRefreshToken"])
     .index("by_path_token_seen", ["pathTokenSeenAt"])
+    .index("by_user_status_client", ["userId", "status", "clientId"])
     .index("by_may_set_flags", ["maySetFlags.at"]),
 
   /**
@@ -371,6 +371,20 @@ export const oauthTables = {
     grantId: v.id("oauthGrants"),
     hashedAccessToken: v.string(),
     expiresAt: v.number(),
+    /**
+     * A seat run's bounded token (SUPA-254, `lib/controlPlane/seatRunGrants.ts`): a texting token that is never the
+     * grant's own and never an earlier one, resolved only as a session that reads what the team can open in this one
+     * shared workspace and answers these asks on this note. `earlierTextsToken` never takes a row that has it.
+     */
+    seatRun: v.optional(
+      v.object({
+        workspaceId: v.id("workspaces"),
+        path: v.string(),
+        mailboxId: v.string(),
+        asks: v.array(v.object({ at: v.string(), from: v.string(), writer: v.optional(v.id("users")), attempt: v.optional(v.number()) })),
+        person: v.optional(v.array(v.string())),
+      }),
+    ),
   })
     .index("by_access_token", ["hashedAccessToken"])
     .index("by_grant", ["grantId"]),

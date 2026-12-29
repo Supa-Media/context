@@ -89,6 +89,7 @@ describe("reading a folder's notes for a list", () => {
     await put([{ path: "1-projects/a.md", text: "---\nstatus: done\n---\n", etag: "e2" }]);
     const source = await mirroredListNotes(store, "private", WS, "1-projects", false);
     expect(source!.notes[0].properties.status).toBe("done");
+    expect(source!.notes[0].rawEtag).toBe("e2");
   });
 
   test("a workspace with nothing on the device answers null, not an empty list", async () => {

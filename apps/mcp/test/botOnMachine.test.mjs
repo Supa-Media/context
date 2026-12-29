@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { appStore } from "./botAppWorld.mjs";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { runLines } from "../src/botRunner/cardLines.js";
 import { BOT_COMPUTER_OP, botComputers } from "../src/botRunner/machineRun.js";
@@ -22,11 +23,8 @@ import { serveMachineCall } from "../src/workspaceStore/serveMachines.js";
 import botPresence from "../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import featureFlags from "../../../packages/shared/src/texShared/flags.cjs";
-import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { durableSqlite } from "./durableSqlite.mjs";
-import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 import { FACTS, fakeSocket, keyPair, protocol } from "./machineWorld.mjs";
-import { withServedTree } from "./servedTree.mjs";
 import { COMPUTER, ENV, MAIL_TEXT, MINUTE, NEW, SECRET, TOKEN, WS, running, world } from "./botOnMachineWorld.mjs";
 
 test("the card's word: computer is a place of its own, never Cloudflare, and names any computer or one id", () => {
@@ -417,19 +415,15 @@ test("the end of a computer run whose own grant isn't known leaves a live cloud 
   assert.equal(w.row(), null);
 });
 
-test("with the feature off for its person, a card that names a computer starts nothing and keeps no grant", async () => {
-  // What a person who isn't staff holds with nothing set in the console: this feature is on for staff alone.
+test("a person who isn't staff, with nothing set in the console, has their bot start on their computer", async () => {
   const anyone = Object.entries(featureFlags.FLAGS).filter(([, flag]) => flag.defaultOn === true).map(([id]) => id);
-  for (const flags of [[], anyone]) await startsNothing(world({ flags }));
+  for (const flags of [[], anyone]) {
+    const w = world({ flags });
+    const server = await w.connect(await w.add("mch_nora", "user_nora"));
+    await w.deliver();
+    assert.equal(w.assigns(server).length, 1);
+  }
 });
-
-async function startsNothing(w) {
-  const server = await w.connect(await w.add("mch_nora", "user_nora"));
-  await w.deliver();
-  assert.equal(w.assigns(server).length, 0);
-  assert.equal(w.row().reason, "notOn");
-  assert.equal(w.calls.ended.length, w.calls.minted.length);
-}
 
 test("a run the computer refuses ends its grant, writes no transcript and waits; stop cancels the run on the machine", async () => {
   const { w, server, assign } = await running();
@@ -523,17 +517,6 @@ test("a Cloudflare bot and a self-hosted bot are delivered exactly as before", a
 });
 
 /** The app route's store: a memory store holding the bot's card, read as its person. */
-async function appStore(cardText) {
-  const base = createMemoryStore();
-  await base.put("bots/nora/ledger/about.md", cardText);
-  const store = withPrivacyAuthority(withServedTree(base), { rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "bots", visibility: "team" }], notes: [] }, setAccess: async () => ({ ok: true, version: 2 }) });
-  store.actor = { workspaceId: WS, workspaceKind: "shared", role: "owner", name: "@nora", userId: "user_nora" };
-  const served = store.treeFacts;
-  store.treeFacts = async (request) => (request.ask === "jobs" ? { served: true, jobs: { areas: "areas" }, roots: ["areas"] } : served(request));
-  store.treeEntries = async () => (await base.list({})).objects;
-  return store;
-}
-
 test("an idle bot's status names the computer its card chose, and has no name for any or for one that is gone", async () => {
   const chosen = async (computer) => {
     const w = world({ cards: { ledger: { path: "bots/nora/ledger/about.md", slug: "ledger", ownerFolder: "nora", props: { ...COMPUTER, computer } } } });
@@ -601,6 +584,32 @@ test("the app's status, wake and stop for a computer bot come from its workspace
   assert.equal(status, 409);
   assert.match(refusal.message, /owner's own connection/);
   assert.equal((await runAct({ op: "status", bot: "ledger" }, store, session, ENV, { consoleDoor: true, computers: async () => null }))[1], 409);
+});
+
+test("the real workspace object's own alarm looks at a server kept for every bot, and at no other computer", async () => {
+  const { sql, transact } = durableSqlite();
+  const alarms = [];
+  const state = {
+    id: { toString: () => "object-server-watch" },
+    storage: { sql, transactionSync: transact, sync: async () => {}, getAlarm: async () => null, setAlarm: async (at) => void alarms.push(at) },
+    waitUntil: () => {},
+    getWebSockets: () => [],
+    acceptWebSocket: () => {},
+    setWebSocketAutoResponse() {},
+  };
+  const object = new WorkspaceStore(state, { WORKSPACE_STORE: {} });
+  const store = object.ready();
+  store.rows.pinWorkspace(WS);
+  const keys = await keyPair();
+  store.machines.add({ id: "mch_box", name: "Server", os: "linux", ownerId: "user_nora", publicKey: keys.publicKey, service: true });
+  await object.alarm();
+  assert.deepEqual(store.serverWatch.days(), []);
+  store.machines.seen("mch_box", { facts: { ...NEW, sizedRuns: true, environments: true } });
+  store.machines.set("mch_box", { bots: "workspace", dedicated: true });
+  store.due.touch("serverwatch");
+  await object.alarm();
+  assert.deepEqual(store.serverWatch.days().map(({ minutes, up }) => [minutes, up]), [[5, 5]]);
+  assert.ok(store.due.held().serverwatch > Date.now(), "and it looks again on its own");
 });
 
 test("in the real workspace object, a bot's run is never handed to Tex, and its call answers only for a bot's own person", async () => {

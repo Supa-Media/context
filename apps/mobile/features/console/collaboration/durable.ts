@@ -7,6 +7,7 @@ import { DRAFT_WAIT_MS, documentIdOf, draftFromLegacy, holdsDocument, isSnapshot
 import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
+import { captureQueuedRecovery } from "./queuedRecovery";
 import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
@@ -78,7 +79,7 @@ export interface CollaborationTransport {
    * refused, so the shared cache replaces it once rather than on every call.
    */
   mint: (rejected?: string) => Promise<string>;
-  request: (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string } }) => Promise<CollaborationResponse>;
+  request: (token: string, body: { path: string; documentId?: string; update?: string; replacement?: { expectedEtag: string; text: string; unseen?: boolean } }) => Promise<CollaborationResponse>;
 }
 
 export interface DurableControllerOptions {
@@ -388,6 +389,17 @@ export class DurableCollaborationController {
       this.readyState = false;
       // An offline draft from an earlier visit goes on taking typing.
       this.armDraft(true);
+      let matched: Awaited<ReturnType<typeof captureQueuedRecovery>>;
+      try {
+        matched = await captureQueuedRecovery(this.store, this.options.workspaceId, this.options.path, () => this.record.recovery);
+      } catch {
+        matched = undefined;
+      }
+      if (!this.stopped && matched !== undefined && this.record.recovery === matched.recovery) {
+        this.record.recovery = { ...matched.recovery, adopt: matched.adopt };
+        await this.persist();
+      }
+      if (this.stopped) return;
       if (this.options.online?.() === false) this.emit("offline");
       else await this.replaceRecovery();
       this.scheduleRepair();
@@ -630,7 +642,11 @@ export class DurableCollaborationController {
       }
       const response = await this.send({
         path: this.options.path,
-        replacement: { expectedEtag: expectedBaseEtag, text },
+        replacement: {
+          expectedEtag: expectedBaseEtag,
+          text,
+          ...(recovery.offline === true && recovery.adopt === undefined ? { unseen: true } : {}),
+        },
       });
       if (this.stopped || this.statusState === "revoked") return;
       if (response.documentId !== documentId) {

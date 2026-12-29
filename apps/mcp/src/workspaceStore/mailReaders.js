@@ -86,7 +86,7 @@ export function readersOf(store, note, names, now = Date.now()) {
 export function waitingFor(store, rawBot, sees) {
   const bot = mailJoinName(String(rawBot ?? ""));
   if (bot === "" || store.areaRoutines?.inbox === undefined) return { served: false };
-  const own = store.areaRoutines.inbox.counts(sees).find((each) => each.bot === bot) ?? { count: 0, unread: 0 };
+  const own = store.areaRoutines.inbox.counts(sees, bot).find((each) => each.bot === bot) ?? { count: 0, unread: 0 };
   let comments = 0;
   try {
     comments = botCommentItems(store, bot, sees).length;

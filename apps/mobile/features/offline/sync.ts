@@ -1,7 +1,11 @@
+import { rememberTried, sameNote } from "./lostSend";
 import { folderOpWaits, isFolderOp } from "./outboxPaths";
 import {
   drainUnits,
+  find,
   findOp,
+  freeUntitledPath,
+  isUntitledCreate,
   markConflict,
   markFailed,
   markOpConflict,
@@ -10,6 +14,7 @@ import {
   markRejected,
   opsOf,
   rebaseOp,
+  retargetCreate,
   settle,
   settleOp,
   type OpKind,
@@ -19,6 +24,7 @@ import {
 } from "./outbox";
 import type { ConflictCheck, FileError } from "../console/files/types";
 import { isBlankNewNote } from "./blankNewNote";
+import { isUntouchedLink, LINKED_UNTOUCHED_MS } from "./linkedCreate";
 
 /**
  * Emptying the queue into the bucket.
@@ -68,6 +74,10 @@ export type WriteOutcome =
   | { kind: "written"; etag: string; conflictCheck: ConflictCheck }
   /** The note moved on. `currentEtag` absent means it was deleted. */
   | { kind: "conflict"; currentEtag?: string; message: string }
+  /** A link's new note was already made by an earlier send of this press (`linkedCreate.ts`). */
+  | { kind: "repeated" }
+  /** A link's new note could not be settled now. Kept and sent again, however many times it takes. */
+  | { kind: "later"; message: string }
   /** Refused for a reason retrying will not change. */
   | { kind: "rejected"; code: string; message: string }
   /** Something went wrong that might not next time. */
@@ -113,18 +123,21 @@ const TRANSIENT_CODES: ReadonlySet<string> = new Set([
  */
 export type OpOutcome =
   | { kind: "done"; etag?: string; to?: string }
-  | Exclude<WriteOutcome, { kind: "written" }>;
+  | Exclude<WriteOutcome, { kind: "written" | "repeated" | "later" }>;
 
 export function classifyOpFailure(error: FileError): OpOutcome {
   const outcome = classifyWriteFailure(error);
-  // `classifyWriteFailure` never answers `written`; the narrowing is for the compiler.
-  return outcome.kind === "written" ? { kind: "done" } : outcome;
+  // An op never answers a link's codes, nor `written`; the narrowing is for the compiler.
+  if (outcome.kind === "written" || outcome.kind === "repeated") return { kind: "done" };
+  return outcome.kind === "later" ? { kind: "failed", message: outcome.message } : outcome;
 }
 
 export function classifyWriteFailure(error: FileError): WriteOutcome {
   if (error.code === "CONFLICT") {
     return { kind: "conflict", currentEtag: error.currentEtag, message: error.message };
   }
+  if (error.code === "LINKED_REPEAT") return { kind: "repeated" };
+  if (error.code === "LINKED_RETRY") return { kind: "later", message: error.message };
   // The note moved away from this name while the edit waited (a queued folder
   // move): parked as a conflict with no current version, like a note deleted
   // meanwhile, so the edit is kept for the person to place, never retried
@@ -140,6 +153,12 @@ export function classifyWriteFailure(error: FileError): WriteOutcome {
 
 export interface DrainDeps {
   write: (write: PendingWrite) => Promise<WriteOutcome>;
+  /**
+   * What is stored at a path now, or `null` when nothing this person can read
+   * is. Lets a new note whose generated name is taken move to the next one;
+   * without it, the refusal is parked for a person. Rejects when unknown.
+   */
+  stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** Leave writes owned by another persistence protocol queued. */
   shouldWrite?: (write: PendingWrite) => boolean;
   /**
@@ -154,6 +173,11 @@ export interface DrainDeps {
    * they are, never dropped.
    */
   op?: (op: PendingOp) => Promise<OpOutcome>;
+  /**
+   * The note at a path now, read with the person's ordinary access; `null` when there is none for them. A throw means
+   * it cannot be told yet. Asked only after a link's press answers `repeated`.
+   */
+  read?: (path: string) => Promise<{ text: string; etag: string } | null>;
   /** Called after each op the bucket accepted, so the device's copy can follow it. */
   onOpDone?: (done: OpSent) => void;
   now: () => number;
@@ -186,6 +210,8 @@ export interface Sent {
    * but only an op asked about the same version, which this is how to tell.
    */
   sentBaseEtag: string | null;
+  /** What was written. */
+  text?: string;
 }
 
 /** One op that reached the bucket. */
@@ -207,6 +233,10 @@ export interface DrainReport {
   sent: Sent[];
   conflicted: string[];
   rejected: string[];
+  /** New notes that took the next free name. The other lists use the new one. */
+  moved: { from: string; to: string }[];
+  /** A link's presses that left the queue with nothing sent or saved (a repeat, or too old to send). */
+  dropped?: { writes: { path: string; sentUpdatedAt: number }[]; ops: string[] };
   /** Ops, by id. Separate from the edits, whose lists are paths. */
   ops: { done: OpSent[]; conflicted: string[]; rejected: string[] };
   /** Stopped before the end because a write failed in a way that may recover. */
@@ -217,12 +247,59 @@ export const EMPTY_REPORT: DrainReport = {
   sent: [],
   conflicted: [],
   rejected: [],
+  moved: [],
   ops: { done: [], conflicted: [], rejected: [] },
   stoppedEarly: false,
 };
 
 const EXHAUSTED_MESSAGE =
   "This has failed to reach your bucket several times. It is still here — try it again, or open the note and copy what you need.";
+
+/** How many taken names one drain steps a new note past before parking it. */
+const NAMES_TRIED = 20;
+
+/**
+ * Send a queued write. A new note nobody named is never put to a person when
+ * its name is taken: it takes the next free one, as it does online. Unless
+ * what is stored there is this very note, from a send whose answer was lost.
+ */
+async function sendWrite(
+  outbox: Outbox,
+  first: PendingWrite,
+  deps: DrainDeps,
+): Promise<{ outbox: Outbox; write: PendingWrite; outcome: WriteOutcome | null }> {
+  let current = outbox;
+  let write = first;
+  for (let tries = 0; ; tries += 1) {
+    const outcome = await deps.write(write);
+    // The account changed mid-request: stop, with nothing counted and nothing more asked.
+    if (outcome.kind !== "written" && deps.maySend?.() === false) return { outbox: current, write, outcome: null };
+    if (outcome.kind !== "conflict" || write.pressedAt !== undefined || !isUntitledCreate(write) || deps.stored === undefined) {
+      return { outbox: current, write, outcome };
+    }
+    let found: { text: string; etag: string } | null;
+    try {
+      found = await deps.stored(write.path);
+    } catch {
+      return { outbox: current, write, outcome: { kind: "failed", message: outcome.message } };
+    }
+    if (deps.maySend?.() === false) return { outbox: current, write, outcome: null };
+    if (found !== null && sameNote(found.text, write.text)) {
+      return { outbox: current, write, outcome: { kind: "written", etag: found.etag, conflictCheck: "read-compare" } };
+    }
+    const stored = found;
+    if (stored !== null && write.tried?.some((text) => sameNote(stored.text, text))) {
+      // Our own earlier words, with more typed since: an ordinary edit of it.
+      write = { ...write, baseEtag: stored.etag, state: "pending", tried: undefined };
+      current = { ...current, writes: current.writes.map((one) => (one.path === write.path ? write : one)) };
+      continue;
+    }
+    if (tries >= NAMES_TRIED) return { outbox: current, write, outcome };
+    const to = freeUntitledPath(current, write.path);
+    current = retargetCreate(current, write.path, to);
+    write = find(current, to)!;
+  }
+}
 
 export async function drainOutbox(
   outbox: Outbox,
@@ -233,7 +310,17 @@ export async function drainOutbox(
   const conflicted: string[] = [];
   const rejected: string[] = [];
   const ops: DrainReport["ops"] = { done: [], conflicted: [], rejected: [] };
+  const moved: DrainReport["moved"] = [];
   let stoppedEarly = false;
+  const dropped = { writes: [] as { path: string; sentUpdatedAt: number }[], ops: [] as string[] };
+  /** A link's press leaves with nothing saved; `withOp` takes what was waiting behind it too. */
+  const drop = (write: PendingWrite, withOp: PendingOp | undefined) => {
+    current = settle(current, write.path);
+    dropped.writes.push({ path: write.path, sentUpdatedAt: write.updatedAt });
+    if (withOp === undefined) return;
+    current = settleOp(current, withOp.id);
+    dropped.ops.push(withOp.id);
+  };
 
   /*
     Snapshotted before the loop: `current` is replaced on every step, and
@@ -253,16 +340,33 @@ export async function drainOutbox(
       break;
     }
     let held = false;
-    const write = unit.write;
+    let write = unit.write;
     if (write !== undefined) {
       if (deps.shouldWrite !== undefined && !deps.shouldWrite(write)) continue;
       // A new note nobody wrote in is not sent; leaving it drops it (`blankNewNote.ts`).
       if (write.baseEtag === null && isBlankNewNote(write.path, write.text)) continue;
-      if (write.state !== "pending") {
+      // A new note parked for its name before it could move is sent again.
+      const parkedName = write.state === "conflicted" && isUntitledCreate(write) && deps.stored !== undefined;
+      if (write.state !== "pending" && !parkedName) {
         held = true;
       } else {
-        const outcome = await deps.write(write);
-        if (outcome.kind !== "written" && deps.maySend?.() === false) {
+        let sending = write;
+        // Checked before every send of a link's press: an old one is dropped if untouched, else it is an ordinary save.
+        if (write.pressedAt !== undefined && deps.now() - write.queuedAt >= LINKED_UNTOUCHED_MS) {
+          if (isUntouchedLink(write.path, write.text)) {
+            drop(write, unit.op);
+            continue;
+          }
+          const { pressedAt: _old, ...ordinary } = write;
+          sending = ordinary;
+        }
+        const asked: string = sending.path;
+        const step = await sendWrite(current, sending, deps);
+        current = step.outbox;
+        write = step.write;
+        const outcome = step.outcome;
+        if (write.path !== asked) moved.push({ from: asked, to: write.path });
+        if (outcome === null) {
           stoppedEarly = true;
           break;
         }
@@ -275,6 +379,7 @@ export async function drainOutbox(
             conflictCheck: outcome.conflictCheck,
             sentUpdatedAt: write.updatedAt,
             sentBaseEtag: write.baseEtag,
+            text: write.text,
           });
           deps.onWritten?.({
             path: write.path,
@@ -291,6 +396,41 @@ export async function drainOutbox(
           if (op !== undefined && (op.baseEtag === null || op.baseEtag === write.baseEtag)) {
             current = rebaseOp(current, op.id, outcome.etag);
           }
+        } else if (outcome.kind === "repeated") {
+          // The note was made by an earlier send. What is there now decides what is left to do.
+          let there: { text: string; etag: string } | null;
+          try {
+            there = deps.read === undefined ? null : await deps.read(write.path);
+          } catch {
+            current = markFailed(current, write.path, "Waiting to check that note.");
+            held = true;
+            continue;
+          }
+          if (deps.maySend?.() === false) {
+            stoppedEarly = true;
+            break;
+          }
+          if (!isUntouchedLink(write.path, write.text) && there?.text !== write.text) {
+            // Typed words the note does not hold are kept, and offered as any conflict is.
+            current = markConflict(current, write.path, {
+              currentEtag: there?.etag,
+              message: "A file already exists at that path. Reload to see it.",
+              now: deps.now(),
+            });
+            conflicted.push(write.path);
+            held = true;
+          } else {
+            const op = unit.op === undefined ? undefined : findOp(current, unit.op.id);
+            // A rename or delete behind it goes only to the untouched note, at the version just read.
+            const acts = op !== undefined && there !== null && there.text === write.text;
+            drop(write, acts ? undefined : op);
+            if (op !== undefined && there !== null && acts) current = rebaseOp(current, op.id, there.etag);
+          }
+        } else if (outcome.kind === "later") {
+          // Not counted towards giving up; the note's queued op is held back in this pass.
+          const at = write.path;
+          current = { ...current, writes: current.writes.map((one) => (one.path === at ? { ...one, lastError: outcome.message } : one)) };
+          held = true;
         } else if (outcome.kind === "conflict") {
           current = markConflict(current, write.path, {
             currentEtag: outcome.currentEtag,
@@ -324,6 +464,12 @@ export async function drainOutbox(
             rejected.push(write.path);
           } else {
             current = markFailed(current, write.path, outcome.message);
+            if (write.baseEtag === null) {
+              current = {
+                ...current,
+                writes: current.writes.map((one) => (one.path === write!.path ? { ...one, tried: rememberTried(one.tried, write!.text) } : one)),
+              };
+            }
           }
           // Stops either way: whatever this write ran into is almost certainly
           // still happening to the entries behind it.
@@ -422,7 +568,8 @@ export async function drainOutbox(
     break;
   }
 
-  return { outbox: current, report: { sent, conflicted, rejected, ops, stoppedEarly } };
+  const left = dropped.writes.length === 0 ? {} : { dropped };
+  return { outbox: current, report: { sent, conflicted, rejected, moved, ops, stoppedEarly, ...left } };
 }
 
 const ORPHANED_MESSAGE =

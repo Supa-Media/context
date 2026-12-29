@@ -41,6 +41,7 @@ import {
 import {
   hasScope,
   participatesInForms,
+  SCOPE_READ,
   SCOPE_WRITE,
   SessionRefusal,
   StorageUnavailable,
@@ -58,6 +59,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
+import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
 import { NoteCapReached, asRelocation } from "../store/noteCap.js";
@@ -337,6 +339,9 @@ function groupTurn(session, sandbox) {
  * open a turn, which only narrows what its calls may share (`texTurn.js`).
  */
 export async function callTexAction(params, store, session, door = {}) {
+  // A seat run's bounded token makes no action of Tex's but a model call (`seatRun.js`).
+  const seatRefused = seatRunActionRefusal(session, params?.name);
+  if (seatRefused !== null) return toolError(seatRefused);
   if (helperOfClient(session?.actorClientId) !== null && params?.name !== "tex_turn") return toolError("A bot's helper can't do this. Leave it to the bot.");
   if (params?.name === "tex_state") return (await import("./texState.js")).toolTexState(store, params.arguments, session);
   if (params?.name === "vault_type") return (await import("./vaultType.js")).toolVaultType(store, params.arguments, { session });
@@ -377,8 +382,15 @@ export async function callTexAction(params, store, session, door = {}) {
 
 /** Run one tool call for this session, enforcing scope. Shared by both eras. */
 export async function callToolForSession(params, store, session, options = {}) {
-  const { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
+  let { error, params: call, v2 } = options.legacy ? { params, v2: null } : translateV2Params(params, store); // v2 → the existing call, before any gate
   if (error) return toolError(error);
+  // A seat run's bounded token reads notes and writes its one answer, before anything else is looked at (`seatRun.js`).
+  {
+    const seatRefused = seatRunRefusal(session, call);
+    if (seatRefused !== null) return inWordsOf(v2, toolError(seatRefused));
+  }
+  // A seat run's answer is an ack, so the ask stays open on the person's list (`seatRun.js` `asSeatAck`).
+  call = asSeatAck(session, call);
   if (call?.name === "project_authority" && !authorityPreviewEnabled(store)) return toolError("unknown tool: project_authority");
   // A Lab test chat's turn (`labSandbox/policy.js`): a tool that is not a read is done in the test chat, refused or
   // recorded there, and never runs here; a read of a note the test chat wrote is answered from it.
@@ -394,7 +406,11 @@ export async function callToolForSession(params, store, session, options = {}) {
     if (stubbed !== null) return groupTurn(session, sandbox) ? await sandboxNamedAlike(canonicalToolName(call?.name), call?.arguments, stubbed, sandbox) : stubbed;
   }
   // A job part on the person's computer never reaches outside, by either the v2 name or the tool it translated to.
-  if (machineRunRefuses(session, canonicalToolName(params?.name)) || machineRunRefuses(session, canonicalToolName(call?.name))) return toolError(MACHINE_RUN_REFUSAL);
+  const refusedName = [params?.name, call?.name].map(canonicalToolName).find((name) => machineRunRefuses(session, name));
+  if (refusedName !== undefined) {
+    console.log(JSON.stringify({ event: "machine_run_refused", tool: refusedName, why: "refused" }));
+    return toolError(MACHINE_RUN_REFUSAL);
+  }
   // Tex's own machine tools, never listed: Tex's texting clients only, answered here and never routed (`machines/texTools.js`).
   const texMachines = await texMachineCall(call?.name, call?.arguments, store, session, sandbox);
   if (texMachines !== null) return texMachines;
@@ -646,6 +662,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     return placeAnswerEtags(result, workspaceNameOf((result?.isError ? sourceTarget : destinationTarget).session));
   }
 
+  const noteQuery = params?.name === "list_notes" && args?.query !== undefined;
+  if (noteQuery && !hasScope(target, SCOPE_READ)) return toolError("A folder query needs read access.");
   // Enforced here as well as filtered in `toolsForSession`: the listing is a
   // courtesy, this is the control. A client that remembers a tool name from a
   // wider grant, or simply guesses one, gets refused.
@@ -753,11 +771,11 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Each sheet the call saves is handed to the workspace's object for form wakes, marked when Tex wrote it as its own
   // edit (`forms/wakeFeed.js`); the store itself when wakes are off.
   const writingStore = formWatchedStore(targetStore, { env: targetStore?.env ?? store?.env, session: target, tool: params?.name });
-  // `data_sync` acts for the person the call was routed to, so it gets that session and no other: a caller's own `options.session`
-  // never reaches it, and the routed target wins for owner actions including urgent mail (`tools/dispatch.js`).
+  // Data sync, owner actions and note versions use the routed target, never the caller's original session.
   const dispatchOptions = ["data_sync", "manage_members", "manage_username", "set_area", "write_note", "project_authority", "asks"].includes(params?.name) ? { ...options, session: target }
+    : params?.name === "read_note" || params?.name === "fetch" ? { ...options, readWorkspace: workspaceNameOf(target) }
     // A check-in's asks that a standing rule or their age settles are closed behind it, as the routed session (`asks/ruleRun.js`).
-    : params?.name === "orient" ? { ...options, noticeFlags: session, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
+    : params?.name === "orient" ? { ...options, onAsks: (answer, by) => settleAsksOfCheck(targetStore, target, answer, by) } : options;
   const dispatch = async () => await callTool(params?.name, args, writingStore, target.scope, dispatchOptions);
   // The bound bots the identity hint and waiting line read after the answer, asked while the call runs (`mail/waiting.js`).
   if (options.appLinks) prefetchBoundBots(canonicalToolName(params?.name), args, targetStore, session);
@@ -802,7 +820,8 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // An MCP client's write or read names the note's app link, in the workspace the call reached (`notes/appLink.js`).
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
   if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });
-  return placeAnswerEtags(result, workspaceNameOf(target));
+  // A structured page has no receipt header. Keep literal etag phrases in the JSON intact.
+  return noteQuery ? result : placeAnswerEtags(result, workspaceNameOf(target));
 }
 
 /** `@slug` of a routed session, or null where it has none. */

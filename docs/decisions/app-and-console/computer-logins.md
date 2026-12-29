@@ -10,28 +10,56 @@ decrypted in the gateway, at request time, and is never on a device. The compute
 certain websites to `POST /machines/out` (any method), and Context adds the login, sends the request on and streams the answer
 back (`apps/mcp/src/http/loginOut.js`). The assignment names those websites and nothing more (`logins`).
 
-It is off for everyone (`bots.computer-logins`), and is nothing without `bots.dedicated-computers`.
-It stays off until Bug Basher has passed it in writing.
+It is on for everyone, with no switch, since 2026-12-26: Seyi turned it on for everyone, Bug Basher passed it in writing
+the same day, and bots on the shared server have worked this way since. It was behind `bots.computer-logins` until then.
 
 ## Who may use one
 
-- **Only the person who saved it, on their own computer, for their own bots.** The computer must be marked as kept for its
+- **The bots of the person who saved it, and any bot here whose card names that person's environment**
+  ([workspace-environments](./workspace-environments.md), 2026-12-26; only their own bots until then). The computer must be marked as kept for its
   owner's bots, which only that owner can do in the app. A server that gives each run its own box may be kept for every bot
-  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there still
-  gets its own person's logins alone. In a shared workspace a colleague's login for an environment of the
-  same name is neither named nor opened.
+  of the workspace instead ([server-boxes](./server-boxes.md#a-server-for-every-bot-of-its-workspace)): each run there gets
+  the logins of the one environment its card names. A colleague's login for an environment of the same name is neither named
+  nor opened, unless the card says it is theirs.
+- **Only on a Linux computer.** Nobody has used a real login on a person's own Mac yet, so a bot that needs one doesn't
+  start there and says it needs secrets (`machineRoom.js` `takesLogins`). A bot whose environment has no login runs on a
+  Mac as before. The rule goes once somebody has tried it on a real Mac.
 - **Only from the version they approved.** The person approves a bot's card and environment, setup script included, as one
   hash of the exact text. A changed one starts nothing on that computer, with or without a login, until they approve it
-  again. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. So
-  the approval is taken from the app's own session alone. A server that boxes each run asks for it whatever the switches
-  say: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
+  again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. Through MCP,
+  an unbound owner or their explicitly delegated admin can use `bot_run` with `logins-status`, review the card
+  and environment, then send that exact `version` to `logins-approve`. An assistant cannot approve or wake itself.
+  MCP grants access for that card alone. Use `logins-withdraw` for individual access. Shared approvals stay in
+  the app. Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
+  `status` for the result. Tex threads use `work-act` instead. A server that boxes each run is asked again as
+  the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
+- **On their own server, one approval covers all of their bots.** Seyi (as Dev2), 2026-12-26, "I hate that I have to approve
+  each move", and yes to "Use one approval for all your bots on bot-dev, even when a bot or an AI on your account changes a
+  bot's card?" It holds on a server kept for bots that is that person's own, for every bot of theirs in the environment, new
+  ones too, while the environment note is word for word what they approved. A laptop, and a colleague's server, still ask
+  for each bot. What it gives up was said on the card: their bots and connected AIs save as them, so a card one of those
+  changes runs there without being seen.
+- **Environments approved this way are one circle.** A bot of theirs may change its card from one to another, as it may add a
+  bot to either, so approve only environments whose bots may reach each other's logins. One not approved this way still asks.
+- **It stops at a card anybody else had a hand in.** The workspace object keeps, for every note, who saved it
+  (`workspaceStore/noteSavers.js`), as each write lands. A save counts as the person's own only from an AI client or a bot
+  they connected (`store/ownSave.js`). A save from the app doesn't count, even theirs: two people typing in one open note
+  share their words, so the app of one can save what the other typed, and nothing in the save tells them apart. Nor does a
+  group chat's, a synced table's, Tex's own (its texts, jobs, routines and other scheduled runs, which act on what others can write), one with no name, one written in two steps from the gateway, one that finished somebody
+  else's half-done save, or a card that was moved, renamed or brought back. That bot then waits for its person's Approve on its page, which
+  settles the card as they were shown it and nothing saved after. For a minute after that press only the exact words
+  start, so a start that read an earlier card gets nothing from it. What was saved before the object began to keep this is
+  not known, and the first press covers it.
+- **A run already going keeps its logins when its card changes**, under either approval; a changed environment that is
+  approved again ends them. **Taking it back takes back every bot's**, because the card may be unreadable and with it the
+  environment. `apps/mcp/test/oneApproval.test.mjs` holds all of this.
 - **The approval says what it lets a bot do, and can be taken back.** The bot's panel has a Logins row, for its own person
-  alone and only while this is on. It names every website a run may use a login for, says a run may do there whatever the
+  alone. It names every website a run may use a login for, says a run may do there whatever the
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
   two. Taking it back stops new runs there and ends the logins of one going now;
-  only the person can, in the app, and it works with the switch off or the card gone
+  only the person can, in the app, and it works with the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
   environment waits. A server kept for every bot is the exception: each run there is in its own box.
@@ -53,6 +81,10 @@ event stream ends with an error event, and an answer of a known length comes up 
 their own (`forwarder/pieces.rs`, from runner 0.3.1), and one without that end is an error to the program. **Stop ends the
 logins itself:** from that moment the run gets no login, whether or not its computer ever answers that it stopped.
 
+When one of these checks doesn't answer, it is made twice more, after 1 and 3 seconds, before the request is refused as
+busy (2026-12-26). git never asks again by itself, so a workspace too busy for a few seconds left runs without a
+repository. Nothing has gone to the website by then, and a request the object already took is never sent.
+
 ## Where a login may go, and what comes back
 
 - The exact website it was saved for, over https, and nowhere a redirect points: redirects are handed back.
@@ -73,6 +105,23 @@ that repeats the sign-in; to be tried on the real ChatGPT before this is switche
 of course would never arrive. A user's id or email in an answer isn't looked for, and would reach the computer. A bot stays on one
 sign-in until OpenAI says its plan is used up, because a conversation holds parts only its own account can read. The rest of the
 account (its conversations, settings, apps and plugins) is refused.
+
+**A request ChatGPT refuses for being one too many waits in Context** (`codexSignIn.js`) for as long as `retry-after` asks, about a
+minute, and is sent again, up to three times. Codex itself tries five times and then ends its run: on 2026-12-26 that ended six of
+nine runs of one bot. It was refused before it ran, so nothing is done twice. A used-up plan is not waited for.
+
+**One line per ChatGPT account for new turns** (`infra/bot-runner/src/codexLine.js`, 2026-12-26). ChatGPT starts only a few new
+turns a minute on an account and refuses the rest with `turn_rate_limit_exceeded`; a turn that has started is never refused. The
+account's own transport object holds the requests that start a turn and sends them in order: bots take turns, and one refusal stops the line for as long as ChatGPT asks. A bot's own turn has minutes and a
+helper has hours, so own turns go before every bot's helpers, two for each one of the rest. An agent that Codex starts inside a turn
+is one of the rest, and so is every request from a cloud box, which doesn't say whose it is. It never sends more than ChatGPT takes. After 170
+seconds a request is handed the refusal, its conversation keeps its place, and the gateway doesn't wait again. The line is in
+memory only and is no way round the limit: more turns than ChatGPT starts still means a second account or fewer turns.
+
+**Codex's own headers go with every request**, from a cloud bot's box and a computer alike (`codexTransport.js`): `session-id`,
+`thread-id`, `x-codex-*` and `x-openai-*`. ChatGPT finds what it has already read of a conversation by them. Until 2026-12-26 a cloud
+box's were left behind, and 2 to 5% of its input came from ChatGPT's memory of the conversation, against 90 to 95% for the same bot,
+model and Codex version on a computer. Dropping one is a cost no test of an answer shows, so `codexTransport.test.mjs` names them.
 
 **Turning sign-ins off reaches computers too.** With `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off`, no new run is offered an
 environment's Claude or ChatGPT sign-in and a run already going gets none for its next request. Saved keys go on working.
@@ -99,7 +148,8 @@ there (`BOT_GITHUB_ON`) and never given its key.
   a megabyte on a developer's machine, so a clone of a gigabyte or more should be tried before it is relied on.
 
 **Nothing that passes is kept.** No address, header, body or answer is written or logged: only ids, which kind of login, how it
-ended and the website's status. The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
+ended, the website's status and, for a model's answer, the model's name from our own list and its token counts
+([bot-run-usage](./bot-run-usage.md)). The gateway's own request logging is off (`invocation_logs = false`), and the address travels in
 a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 ## What it does not do
@@ -112,3 +162,57 @@ a header with "token" in its name, which Cloudflare leaves out of its logs.
 
 Reversing any of this fails `loginRuns.test.mjs`, `loginOut.test.mjs`, `loginCodex.test.mjs` or `loginGithub.test.mjs`; each check there was broken on purpose and seen to
 fail.
+
+### DeepSeek Flash through OpenRouter on a dedicated computer
+
+A computer can run the Messages CLI with a bot's own OpenRouter billing. The
+gateway fixes the upstream to OpenRouter, DeepSeek Flash and the same private
+provider order used in Cloudflare. The machine runs the tool with its normal
+local forwarder. It receives no provider credential. Only the gateway contacts
+the provider. The owner's shared subscription is never a fallback.
+
+Use a named environment, the Claude Code harness, OpenRouter billing and
+`deepseek/deepseek-v4.1-flash-1214`. A legacy Flash card must likewise use
+OpenRouter. The owner approves the exact card and environment in Logins.
+Changing the card, including its pause state, changes that approval. Starting
+a turn or helper requires a dedicated machine with forwarding. A missing
+billing setup or unsupported model cannot use the machine's subscription.
+
+Each paid answer keeps the existing run, project and duplicate-count guards.
+Record observed model confirmation separately from the requested model.
+Use OpenRouter's reported charge, otherwise mark the higher pinned rate as
+an estimate. A token-count request does not represent a model answer.
+
+### Deploying and withdrawing computer Flash
+
+Deploy the workspace first, then the gateway. Keep cards paused until both run
+the new code. Confirm both versions, then approve the final card on a
+dedicated, forwarding computer. Run one capped request and verify the
+provider, model and spend before enabling ordinary work. A missing usage
+report is an incomplete answer. Reconcile uncounted or unwritten charges
+against provider records before resuming.
+
+Before rolling either service back, pause every computer Flash card,
+withdraw its login approval and drain all outstanding runs and helpers.
+Verify no live assignments remain. Older gateways do not understand
+the stored provider marker and could use the environment's Claude login.
+Do not reapprove or resume these cards on older releases.
+
+### Accounting for an interrupted server request
+
+Only Messages calls start a charge. After the gateway validates the saved
+provider, the workspace transaction checks the current grant, card ID,
+owner, approved version, card revision and both posted spending limits.
+The limits count settled amounts. There is no cross-bot reservation.
+Each operation is identified by workspace, run and nonce. It keeps the
+original card and project attribution even if the card is later renamed.
+
+The workspace records a pending operation before dispatch. Pending and
+ambiguous entries prevent another paid dispatch for that card. A failed
+admission never permits a provider call. Reconcile outstanding entries in
+ws_flash_charges by run and nonce against provider records before retrying.
+Only a known pre-dispatch refusal can cancel a pending operation.
+Settlement posts the receipt, both totals and project usage together.
+A lost acknowledgement retries settlement once, never the model request.
+Withdrawal still preserves the charge. A fresh approval and deadline check
+precedes release of the final event or the buffered response.

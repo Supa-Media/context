@@ -96,7 +96,7 @@ export function fakeOutbox(api: MailApi, now: () => number, first: Outgoing[] = 
   const online = async () => {
     for (const each of rows.filter((row) => row.problem === null && row.landed === undefined && !going.has(row.id))) {
       going.add(each.id);
-      const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text }) : api.reply({ thread: each.thread, text: each.text }));
+      const sent = await (each.thread === null ? api.start({ chat: each.chat, topic: each.topic, text: each.text, asks: each.asks }) : api.reply({ thread: each.thread, text: each.text, to: each.to, update: each.update }));
       going.delete(each.id);
       change(each.id, sent.ok ? { landed: { thread: sent.thread, chat: sent.chat } } : { problem: sent.problem });
     }

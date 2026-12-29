@@ -37,7 +37,7 @@ export const STEER_MAX = 300;
 /** What every steer item and every surfaced steer says, so no reader takes it for a message still owed a reply. */
 export const STEER_NOTICE = "Already answered by the reply slot: act on this directive, do NOT reply to the person again.";
 
-const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const SAFE_MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 /** The only session id shape ever put in a shell command: Claude's session ids and Codex's thread ids are UUIDs. */
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

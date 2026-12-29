@@ -337,3 +337,56 @@ test("a project moved to archive/ with an open step leaves its owner's queue, by
     assert.equal(inbox.check("steve-jobs").length, 0, `${how}: the archived project's row is gone`);
   }
 });
+
+test("graph routes a builder, delegate and position independently, respecting holds and closure", { skip }, () => {
+  const { save, properties, inbox } = world();
+  const project = "projects/inbox-steps/about.md";
+  properties.set(project, { builder: "Workhorse" });
+  properties.set("organization/positions/designer/about.md", { actor: "Urkel" });
+  const csv = [
+    "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "mix,Mix,work,builder,30,ready,,,clear,,",
+    "listen,Listen,review,subagent:cto,5,failed,mix,,OK,,",
+    "venue,Venue,decision,@ada,5,pending,,,signed,,",
+    "art,Art,work,position:designer,20,pending,,,approved,,",
+    "book,Book,work,@ada,5,blocked,,missing budget,paid,,",
+  ].join("\n");
+  save(csv);
+  assert.deepEqual(keys(inbox.check("workhorse")), ["lifecycle:book", "lifecycle:mix"]);
+  assert.deepEqual(keys(inbox.check("urkel")), ["lifecycle:art"]);
+  assert.deepEqual(keys(inbox.check("grok-bot")), ["lifecycle:venue"]);
+  properties.set(project, { status: "finished", builder: "Workhorse" });
+  save(csv);
+  assert.deepEqual(keys(inbox.check("workhorse")), []);
+  assert.deepEqual(keys(inbox.check("urkel")), []);
+});
+
+test("an existing review request never dispatches a duplicate", () => {
+  const [review] = lifecycleSteps("id,step,assignee,depends_on,type,state,blocked_by,evidence\na,Check,subagent:cto,,review,waiting,,", "Ava");
+  assert.match(review.prompt, /Check the existing request/);
+});
+
+test("named graph assignments stay executable in the runner without transferring the project", { skip }, async () => {
+  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { save, properties, watch, inbox } = world();
+  properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
+  const store = { projectStalls: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  async function task(bot) {
+    const items = watch.describe(bot, inbox.check(bot));
+    markHolders(store, bot, items);
+    const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 1, previousAt: null }) } },
+      bot, async () => ({ content: [] }), NOW, async () => [{ bot, name: bot }], { work: true });
+    return JSON.parse(answer.content[0].text).tasks[0];
+  }
+  save([
+    "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "art,Art,work,Urkel,10,ready,,,saved,,",
+    "ask,Ask,decision,@ada,5,pending,,,signed,,",
+    "book,Book,work,builder,5,blocked,,missing budget,paid,,",
+  ].join("\n"));
+  assert.equal((await task("urkel")).disposition, "actionable");
+  assert.equal((await task("grok-bot")).disposition, "review");
+  assert.equal((await task("workhorse")).disposition, "actionable");
+  save(sheet("art,Art,blocking,Urkel,,,active,,,,"));
+  assert.equal((await task("urkel")).disposition, "waiting");
+});

@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
 import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
+import { baseName } from "../console/files/paths";
+import type { NoteQueryInput } from "@context/sdk";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { PageSlide } from "../design/components/PageSlide";
@@ -61,8 +63,9 @@ const param = (name: string) => (typeof window === "undefined" ? null : new URLS
  * lists these: Ada's own Mac lent to her bots, a server lent to every bot and offline, and Lin's laptop lent to none.
  * `&logins=ask|changed|approved`: its environment's logins reach that computer, and Ada's approval is asked for, asked for
  * again, or given (docs/decisions/app-and-console/computer-logins.md); `none|many` asks with no saved login, or eight;
- * `bare` asks for a bot with no environment; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
+ * `lins` asks for a bot on Lin's environment, `bare` for one with none; `checking|unread` never answers, or can't be read; `moved` refuses the first Approve.
  * `server` asks for a server somebody else runs, kept for every bot (server-boxes.md).
+ * `all` asks once for all of Ada's bots, on her own server, and `others` again for a card somebody else changed since.
  * `&computers=none`: the workspace has no computers at all, so the list is "Any with room" and one line saying so.
  */
 const COMPUTERS: RunComputer[] = [
@@ -71,7 +74,7 @@ const COMPUTERS: RunComputer[] = [
   { id: "m-laptop", name: "Lin's laptop", state: "online", bots: "none", canBots: true, mine: false },
 ];
 const computerRun = (): Record<string, Record<string, string>> =>
-  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: "web-app" }) } };
+  param("computer") === null ? {} : { capabilities: { runs_on: "computer", computer: param("computer") === "running" ? "m-studio" : "any", harness: "claude-code", model: "claude-sonnet-5-5", billing: "subscription", plan: "max-20x", daily_limit: "10", ...(param("logins") === null || param("logins") === "bare" ? {} : { environment: param("logins") === "lins" ? "lin/web-app" : "web-app" }) } };
 
 /** Ada's approval of Capabilities' logins, kept in memory. */
 function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdraw"> {
@@ -80,9 +83,10 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
   const REPOS = ["example-org/web", "example-org/shared", "example-org/customer-billing-and-invoices", "example-org/warehouse-inventory-synchronisation", "example-org/mobile-app-release-automation", "example-organisation-research/monthly-reporting-pipeline", "example-org/design-system", "example-org/internal-developer-documentation"];
   const many = [...HOSTS, "api.openai.com", "api.cloudflare.com", "sentry.example", "docs.example", "calendar.example", "warehouse.internal.example"];
   const at = new Date(2026, 11, 25, 14, 15).getTime();
-  let given: number | null = which === "approved" || which === "changed" ? at : null;
+  const every = which === "all" || which === "others";
+  let given: number | null = which === "approved" || which === "changed" || which === "others" ? at : null;
   let approved = which === "approved";
-  let changed: "card" | null = which === "changed" ? "card" : null;
+  let changed: "card" | "others" | null = which === "changed" ? "card" : which === "others" ? "others" : null;
   let moved = which !== "moved";
   const set = (to: boolean) => async () => {
     if (to && !moved) {
@@ -96,7 +100,7 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
     logins: async () => {
       if (which === "checking") return new Promise(() => undefined);
       if (which === "unread") return { error: "Check your connection, then try again." };
-      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", approvedAt: given, environment: which === "bare" ? null : "web-app", hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
+      return { version: "a".repeat(64), approved, changed, theirServer: which === "server", ...(every ? { all: true, byAll: given !== null, backAll: given !== null } : {}), approvedAt: given, environment: which === "bare" ? null : which === "lins" ? "lin/web-app" : "web-app", ...(which === "lins" ? { environmentOwner: "@lin" } : {}), hosts: which === "none" || which === "bare" ? [] : which === "many" ? many : HOSTS, repos: which === "bare" ? [] : which === "many" ? REPOS : REPOS.slice(0, 2) };
     },
     loginsApprove: set(true),
     loginsWithdraw: set(false),
@@ -146,6 +150,7 @@ const TEX_FIRST = param("tex") === "first" || param("tex") === "only";
 const PLACES: Record<string, Record<string, string>> = {
   architect: { system: "tex", harness: "claude-code", runs_on: "computer", computer: "ada-mac" },
   pipeline: { system: "tex", harness: "pi", runs_on: "" },
+  ...(param("theirs") === null ? {} : { socials: { system: "tex", harness: "pi", runs_on: "" } }),
 };
 
 /**
@@ -191,6 +196,12 @@ const run = (state: "idle" | "running" | "paused", spentUsd: number, tokensIn: n
   run: { state, spentUsd, raisedUsd: 0, tokensIn, tokensOut, runsToday: 6, lastRunAt: null, lastError: null, health, workspace: keptAt === null ? { kept: false, at: null } : { kept: true, at: keptAt } },
   key: { saved: ends !== null, billing: null, ends },
 });
+/** `?theirs=paused|needs|unread`: the day of Socials, Lin's bot, as a teammate's gateway answers it: nothing of its sign-ins. */
+function theirsNow(): RunStatus {
+  const which = param("theirs");
+  const { manual: _, ...rest } = run(which === "paused" ? "paused" : "idle", which === "paused" ? 5.1 : 0.4, 300_000, 40_000, null, which === "needs" ? HEALTH["no-sign-in"] : { ok: true }) as Extract<RunStatus, { on: true }>;
+  return which === "unread" ? { ...rest, run: { ...rest.run, state: "off", unread: true } } : rest;
+}
 /** The gateway offers no Wake now for a bot on a computer. */
 const noWake = (status: RunStatus): RunStatus => {
   const { manual: _, ...rest } = status as RunStatus & { manual?: true };
@@ -202,7 +213,7 @@ const STATUS = (): Record<string, RunStatus> => ({
   architect: run(param("chats") === "seed" ? "running" : "idle", 4.2, 1_200_000, 80_000, "x7Qa", HEALTH[param("health") ?? ""] ?? { ok: true }, Date.now() - 2 * HOUR),
   pipeline: run("idle", 3.1, 2_100_000, 150_000, "k2Lm", param("needs") === "off" ? { ok: true } : HEALTH.stuck),
   finance: run("running", 0.85, 250_000, 15_000, "d9Zt"),
-  socials: run("idle", 0.4, 300_000, 40_000, "s3Pw"),
+  socials: theirsNow(),
   ...(param("computer") === "idle" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: null, chosen: param("computers") === "studio" ? { id: "m-studio", name: "Studio Mac" } : { id: "any", name: null } } } as RunStatus } : {}),
   ...(param("computer") === "waiting" ? { capabilities: { ...noWake(run("idle", 0, 0, 0, null)), place: { computer: null, waiting: { since: Date.now() - 12 * 60_000, ...(param("logins") === null ? {} : { reason: "loginApproval" }) } } } as RunStatus } : {}),
   ...(param("computer") === "running" ? { capabilities: { ...noWake(run("running", 0, 0, 0, null)), place: { computer: { id: "m-studio", name: "Studio Mac" }, waiting: null } } as RunStatus } : {}),
@@ -313,6 +324,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
 ];
 
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
+const directory = param("directory");
 const LISTING: FolderListing = { path: "bots", folderDefault: "team", entries: CARDS.map(([slug]) => entry("folder", `bots/${slug}`, slug)), truncated: false, manifestUsable: true };
 
 /** The reader's own bots, as `/files/seat` lists them (`live/seatRoute.js`); `?seat=off` draws the page with the seat off. */
@@ -323,7 +335,21 @@ const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) 
  * too, with its own bots' cards, so a bot pressed there opens the Bots page's real panel.
  */
 export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
-  const [notes, setNotes] = useState(() => NOTES(cards));
+  const [notes, setNotes] = useState(() => {
+    if (!directory) return NOTES(cards);
+    const bots: FixtureCard[] = [
+      ["scout", "Scout", "@ada", "mail", false],
+      ["muse", "Muse", "@lin", "mail", false], ["arlo", "Arlo", "@lin", "mail", false],
+      ["bug-basher", "Bug Basher", "@ada", "mail", false], ["forge", "Forge", "@ada", "mail", false],
+      ["torvalds", "Torvalds", "@ada", "mail", false], ["urkel", "Urkel", "@ada", "mail", false],
+      ["workhorse", "Workhorse", "@ada", "mail", false],
+    ];
+    return NOTES(bots).filter(note => note.path === "areas/about.md" || note.path.endsWith("/about.md") && !!note.properties.bot).map(note => {
+      if (!note.properties.bot || note.path === "bots/scout/about.md") return note;
+      const owner = String(note.properties.belongs_to).slice(1);
+      return { ...note, path: note.path.replace("bots/", "bots/" + owner + "/"), properties: { ...note.properties, runs_on: "cloudflare" } };
+    }).filter(note => !["first", "empty"].includes(directory) || !note.path.startsWith("bots/ada/"));
+  });
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
   const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, ...chatSeed() }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
@@ -366,13 +392,21 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
     return {
       // No workspace: the panels read and write through what this fixture hands them, never a gateway it has not got.
       workspaceId: "",
-      tasks: { io: { create }, say: () => {}, refresh: () => {} },
+      botsByOwner: !!directory,
+      botOwnerHandle: "ada",
+      tasks: { io: { create, makeFolder: async () => {} }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),
       ...(TEX_FIRST ? { botsOnTex: { tex: true } } : {}),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
+        queryNotes: async ({ folder }: NoteQueryInput) => {
+          if (directory === "waiting") return new Promise(() => {});
+          if (directory === "error") throw new Error("Offline");
+          const rows = notes.filter(note => note.path.startsWith(folder + "/") && /^[^/]+\/about\.md$/.test(note.path.slice(folder.length + 1)));
+          return { kind: "noteQuery", rows: rows.map(row => ({ ...row, noteId: row.path })), nextCursor: null };
+        },
         load: async () => ({ notes, complete: true }),
         readBody: async (path: string) => (bodies[path] === undefined ? null : { text: bodies[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
@@ -413,6 +447,10 @@ export function BotsPageFixture() {
 export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixtureHost>) {
   const colors = useColors();
   const { width } = useWindowDimensions();
+  const [path, setPath] = useState(directory && ["owner", "empty", "waiting", "error"].includes(directory) ? "bots/ada" : directory === "other" ? "bots/lin" : "bots");
+  const listing = directory ? {
+    ...LISTING, path, entries: path === "bots" ? (directory === "first" ? ["lin", "scout"] : ["ada", "lin", "scout"]).map(name => entry("folder", "bots/" + name, name)) : [],
+  } : LISTING;
   return (
     // A page of the console's, as `DocumentSurface` draws one, so a chat pushed over it on a phone brings it back.
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
@@ -420,7 +458,7 @@ export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixt
         <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
           <View style={styles.inner}>
             <BotLookupsScope lookups={lookups}>
-              <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+              <FolderView entry={entry("folder", path, baseName(path))} listing={listing} canSetVisibility contextLabel="@supa" onSelect={directory ? setPath : () => {}} page={host} />
             </BotLookupsScope>
           </View>
         </ScrollView>

@@ -205,10 +205,10 @@ export function phoneAlertWatch(sql, { store, enabled, arm, now = Date.now }) {
       if (queued) arm();
     },
 
-    /** A comment reached a person (`commentTags.js`): `reason` is `mention`, or `following` for one who wrote in the thread. */
+    /** A comment reached a person (`commentTags.js`): `reason` is `mention`, `answer` to what they asked, or `following` for one who wrote in the thread. */
     commented({ who, noteId, thread, at, reason, wrote }) {
       if (!enabled() || typeof who !== "string" || !who.startsWith("@")) return;
-      const kind = reason === "mention" ? "mention" : reason === "following" && wrote === true ? "reply" : null;
+      const kind = reason === "mention" ? "mention" : reason === "answer" || (reason === "following" && wrote === true) ? "reply" : null;
       if (kind !== null && queue({ ref: `c:${noteId}:${thread}:${at}`, who, kind, noteId, thread, at })) arm();
     },
 

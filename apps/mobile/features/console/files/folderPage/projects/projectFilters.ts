@@ -166,12 +166,6 @@ export function daysBetween(ms: number, now: number): number {
   return Math.max(0, Math.round((startOfDay(now) - startOfDay(ms)) / DAY));
 }
 
-/** The Updated column's word: "today", else "Nd" (the mock's "3d"). */
-export function shortAgo(ms: number, now: number): string {
-  const days = daysBetween(ms, now);
-  return days === 0 ? "today" : `${days}d`;
-}
-
 /** Words a folder name keeps in capitals. */
 const CAPITALS = new Set(["ai", "api", "ci", "cli", "csv", "mcp", "pr", "ui", "ux", "url", "ios"]);
 

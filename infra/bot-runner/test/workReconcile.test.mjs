@@ -158,13 +158,15 @@ test("settling a comment is saved in Context, and nothing else is; a save that f
 });
 
 // SUPA-473. Sabotage, confirmed: `handedOver` not called in the first catch → the block reads as recorded.
-test("a held project the gateway won't block on another bot keeps its claim, and the bot is told who to pass it to", async (t) => {
+for (const words of [
+  "Keep it: a project you hold can't be blocked on another bot. Have a fresh subagent do it.",
+  "Hand it over: a project you hold can't be blocked on a person with a mailbox. In its about.md set assignee: nora.",
+]) test(`a held project's refused block keeps its claim, and the bot is told what to do instead (${words.slice(0, 7)})`, async (t) => {
   const { correctiveHint } = await import("../src/work.mjs");
   const dir = mkdtempSync(join(tmpdir(), "context-work-handoff-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const name of ["inbox", "taken"]) mkdirSync(join(dir, name));
   writeFileSync(join(dir, "inbox", "1.json"), JSON.stringify({ type: "wake" }));
-  const words = "Hand it over: a project you hold can't be blocked on another bot. In its about.md set assignee: checker.";
   const task = { id: "a".repeat(24), version: "b".repeat(24), kind: "project", note: "projects/p/about.md", disposition: "actionable", holds: true };
   const call = async ({ block }) => {
     if (block) throw Object.assign(Error("Check-in unavailable"), { detail: words });
@@ -173,6 +175,6 @@ test("a held project the gateway won't block on another bot keeps its claim, and
   await work(dir, call, ["start"]);
   const [{ claim }] = await work(dir, call, ["list"]);
   await work(dir, call, ["claim", claim]);
-  await assert.rejects(work(dir, call, ["blocked", claim, "checker", "The review is done", "2027-01-15", "waiting on its review"]), (error) => correctiveHint(error) === words);
+  await assert.rejects(work(dir, call, ["blocked", claim, "bot", "checker", "2027-01-15", "waiting on its review"]), (error) => correctiveHint(error) === words);
   assert.equal(JSON.parse(readFileSync(join(dir, "tasks.json"), "utf8")).jobs[claim].status, "claimed");
 });

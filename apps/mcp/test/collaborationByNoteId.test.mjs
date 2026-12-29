@@ -97,7 +97,7 @@ function editOf(snapshot, text) {
   return Buffer.from(Y.encodeStateAsUpdate(doc, since)).toString("base64");
 }
 
-const session = (scope) => ({ scope, scopes: ["context:read", "context:write"], grantedGroups: new Set() });
+const session = (scope, role = "editor") => ({ scope, role, scopes: ["context:read", "context:write"], grantedGroups: new Set() });
 
 function post(store, who, body) {
   const request = new Request("https://gateway.invalid/collaboration", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -140,4 +140,25 @@ test("a plain read of a name a note moved away from finds nothing there", async 
   const response = await post(store, session("team"), { path: "team/plan.md" });
 
   assert.equal(response.status, 404);
+});
+
+test("a decoy path and the cap note's document id cannot bypass the owner-only cap guard", async () => {
+  const store = keyedStore([{ prefix: "team", vis: "team" }, { prefix: "bots", vis: "team" }]);
+  const OTHER = "0190a000-0000-7000-8000-0000000000c2";
+  const seedAs = (path, text, noteId) => {
+    const key = `notes/${noteId}.md`;
+    store.rows.set(path, { key, noteId });
+    store.objects.set(key, { etag: "e0", text });
+  };
+  seedAs("team/decoy.md", "# Decoy\n", OTHER);
+  seedAs("bots/about.md", "---\ndaily_total: 30\n---\n# Bots\n", NOTE);
+  const opened = await readDocument(store, "bots/about.md");
+  const update = editOf(opened.update, "---\ndaily_total: 999\n---\n# Bots\n");
+  const refused = await post(store, session("team", "editor"), { path: "team/decoy.md", documentId: opened.documentId, update });
+  assert.equal(refused.status, 403);
+  assert.equal((await refused.json()).code, "OWNER_ONLY");
+  assert.equal(store.objects.get(`notes/${NOTE}.md`).text, "---\ndaily_total: 30\n---\n# Bots\n");
+  const allowed = await post(store, session("team", "owner"), { path: "team/decoy.md", documentId: opened.documentId, update });
+  assert.equal(allowed.status, 200);
+  assert.equal(store.objects.get(`notes/${NOTE}.md`).text, "---\ndaily_total: 999\n---\n# Bots\n");
 });

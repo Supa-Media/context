@@ -1,6 +1,8 @@
+import { linkedSending } from "../linkedCreate";
 import {
   clearDraft,
   clearNote,
+  putOutbox,
   getDraft,
   getListing,
   getNote,
@@ -25,12 +27,15 @@ import { deviceFirst } from "../deviceFirst";
 import { keptServerTree, serverTree } from "../serverTree";
 import type { KeyValueStore } from "../memory";
 import {
+  answerLinked,
   claimedPaths,
+  linkedSlot,
   counts,
   discard,
   dropOp as dropOpFrom,
   enqueue,
   find,
+  isUntitledCreate,
   forceMine,
   opsOf,
   overrideOp as overrideOpIn,
@@ -50,6 +55,7 @@ import {
   type OutboxCounts,
 } from "../outbox";
 import { beforeFolderMoves } from "../outboxPaths";
+import { draftsWithWords, holdsWords, neverStoredDrafts, NameTaken } from "../keptNew";
 import { devicePicture, keepPicture, sendPendingPictures } from "../devicePictures";
 import { keptTypingIn } from "../../console/collaboration/record";
 import { noteAnswered } from "../../console/collaboration/replacedNote";
@@ -61,6 +67,9 @@ import { maySend } from "../filed";
 import { FILED_SCOPE, filedAncestor, filedRoot } from "../mirrorFiled";
 import { newOpId } from "./reconcile";
 import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./contract";
+
+/** The workspace a waiting draft was typed in, which may not be the one open when it is written. */
+const draftHome = new WeakMap<Draft, string>();
 
 /** Everything the object below closes over, from the render that builds it. */
 export interface OfflineNotesInputs {
@@ -138,6 +147,12 @@ export function buildOfflineNotesApi({
     crash costs is `PERSIST_DEBOUNCE_MS` of typing.
   */
   const writeDraftDown = (draft: Draft): void => {
+    // One note waits at a time: another note's words are written now rather than replaced (SUPA-391).
+    const waiting = draftPending.current;
+    if (waiting !== null && waiting.path !== draft.path && typing()) {
+      void putDraft(store, draftHome.get(waiting) ?? workspace, waiting).catch(() => {});
+    }
+    draftHome.set(draft, workspace);
     draftPending.current = draft;
     if (draftTimer.current !== null) return;
     draftTimer.current = setTimeout(() => {
@@ -284,6 +299,13 @@ export function buildOfflineNotesApi({
         .catch(() => {});
     },
 
+    keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
+    draftPaths: async () => {
+      if (workspaceId === null || !maySend(store)) return [];
+      const drafts = await draftsWithWords(store, workspace);
+      const waiting = draftPending.current === null ? [] : [draftPending.current.path];
+      return [...drafts.map((draft) => draft.path), ...waiting, ...outboxRef.current.writes.map((write) => write.path)];
+    },
     savedDraft: async (path) => (workspaceId === null ? null : getDraft(store, workspace, path)),
     // Filed under a clearance, as the record is; a record that cannot be read is the controller's to report.
     keptTyping: async (path) => {
@@ -296,6 +318,19 @@ export function buildOfflineNotesApi({
     rememberDraft: (draft) => {
       if (workspaceId === null) return;
       writeDraftDown(draft);
+    },
+    storeDraft: async (draft) => {
+      // Refused rather than skipped: the caller removes the other copy once this answers.
+      const cannot = "This device can't keep a draft right now.";
+      if (workspaceId === null) throw new Error(cannot);
+      // Looked at first: a name with other words is taken whether or not this device may write.
+      const there = await getDraft(store, workspace, draft.path);
+      const queued = find(outboxRef.current, draft.path);
+      if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
+        throw new NameTaken("Other words are kept under that name.");
+      }
+      if (!typing()) throw new Error(cannot);
+      await putDraft(store, workspace, draft);
     },
     forgetDraft: (path) => {
       if (workspaceId === null) return;
@@ -347,6 +382,27 @@ export function buildOfflineNotesApi({
         }),
         false,
       ),
+    holdLinked: async (save) => {
+      const path = serverPathOf(outboxRef.current, save.path);
+      const slot = linkedSlot(outboxRef.current, path);
+      const pressedAt = slot.pressedAt ?? Date.now();
+      // With no queue loaded, or other words waiting under this name, there is nowhere to keep it: it is only sent.
+      if (!slot.free || !ready || workspaceId === null || !typing()) return pressedAt;
+      linkedSending.add(pressedAt);
+      const next = enqueue(outboxRef.current, { path, text: save.text, baseEtag: null, pressedAt, now: Date.now() });
+      commit(next, true);
+      // On the device before it is sent. A store that refuses keeps the queue in memory, as for any save.
+      await putOutbox(store, next).catch(() => {});
+      return pressedAt;
+    },
+    releaseLinked: (pressedAt, how) => {
+      linkedSending.delete(pressedAt);
+      // Another workspace is open now: its queue is on the device, and the next pass there settles it as a repeat.
+      if (outboxRef.current.workspaceId !== workspaceId) return;
+      // Committed even when nothing changed, so a press kept for later is drawn as waiting.
+      const next = how === "keep" ? outboxRef.current : answerLinked(outboxRef.current, pressedAt, how === "discard" ? null : how);
+      commit({ ...next }, true);
+    },
     // The three below all take work *out* of the queue or change what it will
     // do, so they are written through rather than debounced.
     dropQueued: (path) =>
@@ -355,7 +411,8 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       const path = serverPathOf(outboxRef.current, adoption.path);
       const queued = find(outboxRef.current, path);
-      if (queued !== undefined && queued.text === adoption.text && queued.baseEtag === adoption.baseEtag) {
+      // The same words are on the server now, whichever version the queue based them on.
+      if (queued !== undefined && queued.baseEtag !== null && queued.text === adoption.text) {
         commit(discard(outboxRef.current, path), true);
       }
       void (async () => {
@@ -372,10 +429,12 @@ export function buildOfflineNotesApi({
 
     serverPathOf: (path) => serverPathOf(outboxRef.current, path),
     localPathOf: (path) => localPathOf(outboxRef.current, path),
-    landedQueued: (path, etag) => {
+    landedQueued: (path, etag, created) => {
       const current = outboxRef.current;
       const server = serverPathOf(current, path);
       const write = find(current, server);
+      // A save of the stored note says nothing about a new one waiting under its name.
+      if (!created && write !== undefined && isUntitledCreate(write)) return;
       let next = settle(current, server);
       const op = opsOf(next).find((one) => one.path === server);
       if (write !== undefined && op !== undefined && (op.baseEtag === null || op.baseEtag === write.baseEtag)) {

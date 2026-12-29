@@ -16,7 +16,6 @@ import { FACTS, machineWorld, protocol } from "./machineWorld.mjs";
 const ORIGIN = "https://mcp.example.test";
 const NODE_FACTS = { ...FACTS, botRuns: true, turnRuns: true, helperRuns: true, messageAcks: true, runChecks: true };
 const GROUP = "a".repeat(64);
-const ON = ["bots.own-computers"];
 
 function fakeControlPlane(machines) {
   const grants = new Map();
@@ -40,7 +39,7 @@ function fakeControlPlane(machines) {
 }
 
 function session(fields = {}) {
-  const made = { actorClientId: "context_texts", actorUserId: "user_owner", scopes: ["context:read", "context:write", "context:private"], flags: ON, workspaceId: "ws_a", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "owner", kind: "personal" }], ...fields };
+  const made = { actorClientId: "context_texts", actorUserId: "user_owner", scopes: ["context:read", "context:write", "context:private"], workspaceId: "ws_a", workspaces: [{ workspaceId: "ws_a", slug: "nora", role: "owner", kind: "personal" }], ...fields };
   Object.defineProperty(made, "accessToken", { value: "cat_parent_token_000000", enumerable: false });
   return made;
 }
@@ -126,30 +125,18 @@ test("a body cannot say its work is a bot's, nor pick a tool the runner has no d
   assert.equal(controlPlane.grants.size, 0);
 });
 
-test("with the flag off nothing new is reachable, and a job is as it was", async () => {
-  const { server, controlPlane, ask, turn, helper } = await setup();
-  for (const flags of [[], undefined, ["some.other"]]) {
-    const off = session({ flags });
-    for (const body of [turn(), helper()]) assert.deepEqual(await ask("/agent/machine/assign", body, off), { ok: false, code: "notOn" });
-    assert.deepEqual(await ask("/agent/machine/status", { workspaceId: "ws_a", runId: `run_${"0".repeat(24)}` }, off), { ok: false, code: "notOn" });
-  }
-  assert.equal(controlPlane.grants.size, 0);
-  // The same job, the flag off and on: the same frame, answer, read and delivery, with none of the new fields.
-  const shapes = [];
-  for (const flags of [[], ON]) {
-    const who = session({ flags });
-    const answer = await ask("/agent/machine/assign", { workspaceId: "ws_a", machineId: "mch_1", jobId: "job_1", part: 1, tool: "claude", folder: "/srv/code", permission: "edits", brief: "Fix it.", doneWhen: "" }, who);
-    const frame = server.last();
-    const deliver = await ask("/agent/machine/deliver", { workspaceId: "ws_a", runId: answer.runId, messageId: "m1", text: "also this" }, who);
-    const message = server.last();
-    const { run } = await ask("/agent/machine/run", { workspaceId: "ws_a", runId: answer.runId }, who);
-    const cancel = await ask("/agent/machine/cancel", { workspaceId: "ws_a", runId: answer.runId }, who);
-    shapes.push([answer, frame, deliver, message, run, cancel].map((held) => Object.keys(held).sort()));
-    assert.deepEqual([deliver, cancel], [{ ok: true }, { ok: true }]);
-  }
-  assert.deepEqual(shapes[0], shapes[1]);
-  assert.deepEqual(shapes[0][0], ["deadline", "ok", "powers", "runId"]);
-  for (const key of ["kind", "forBot", "system", "ack"]) for (const held of shapes[0]) assert.equal(held.includes(key), key === "kind" && held.includes("messageId"), key);
+test("a job's frame, answer, read and delivery carry none of the fields a turn or a helper adds", async () => {
+  const { server, ask } = await setup();
+  const answer = await ask("/agent/machine/assign", { workspaceId: "ws_a", machineId: "mch_1", jobId: "job_1", part: 1, tool: "claude", folder: "/srv/code", permission: "edits", brief: "Fix it.", doneWhen: "" });
+  const frame = server.last();
+  const deliver = await ask("/agent/machine/deliver", { workspaceId: "ws_a", runId: answer.runId, messageId: "m1", text: "also this" });
+  const message = server.last();
+  const { run } = await ask("/agent/machine/run", { workspaceId: "ws_a", runId: answer.runId });
+  const cancel = await ask("/agent/machine/cancel", { workspaceId: "ws_a", runId: answer.runId });
+  assert.deepEqual([deliver, cancel], [{ ok: true }, { ok: true }]);
+  const shapes = [answer, frame, deliver, message, run, cancel].map((held) => Object.keys(held).sort());
+  assert.deepEqual(shapes[0], ["deadline", "ok", "powers", "runId"]);
+  for (const key of ["kind", "forBot", "system", "ack"]) for (const held of shapes) assert.equal(held.includes(key), key === "kind" && held.includes("messageId"), key);
 });
 
 test("a runner that does not say it takes them is sent nothing it would choke on", async () => {

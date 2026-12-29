@@ -96,6 +96,18 @@ test("open_project writes the front note with its fields, id and lifecycle", asy
   assert.doesNotMatch(said, /project: no /);
 });
 
+test("a builder no mail reaches is not made its holder, and the answer says so", async () => {
+  const { store, objects, overrides } = memoryStore();
+  store.objectBots = { lifecycleUnreached: async (names) => names.filter((name) => name === "Outside Session") };
+  const said = textOf(await open(store, overrides, { slug: "gate", title: "Gate", priority: "P2", builder: "Outside Session" }));
+  const note = objects.get("projects/gate/about.md").text;
+  assert.match(note, /^builder: Outside Session$/m);
+  assert.doesNotMatch(note, /^assignee:/m);
+  assert.match(said, /No assignee was set: Outside Session has no mailbox here/);
+  assert.doesNotMatch(textOf(await open(store, overrides, { slug: "gate-two", title: "Gate two", priority: "P2", builder: "Wren" })), /No assignee/);
+  assert.match(objects.get("projects/gate-two/about.md").text, /^assignee: Wren$/m);
+});
+
 test("open_project never overwrites a project already there", async () => {
   const { store, objects, overrides } = memoryStore();
   await open(store, overrides, { slug: "gate", title: "Gate", priority: "P2", builder: "Wren" });

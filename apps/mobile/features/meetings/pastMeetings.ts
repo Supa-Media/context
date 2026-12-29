@@ -1,3 +1,4 @@
+import { meetingPeople } from "@context/meetings/filter";
 import { isMeetingNotePath } from "@context/meetings/paths";
 
 import type { ListNote, PropertyValue } from "../console/files/listBlock/model";
@@ -33,6 +34,10 @@ export interface PastMeeting {
   readonly duration: string | null;
   /** The folder it is filed in, named the way the tree names it: last segment, no sort number. */
   readonly folder: string;
+  /** Who the note says was there. */
+  readonly people: readonly string[];
+  /** Its to-dos, where the server counted them. */
+  readonly tasks: { readonly open: number; readonly done: number } | null;
 }
 
 const DATED_NAME = /(\d{4}-\d{2}-\d{2})/;
@@ -57,6 +62,11 @@ export function folderLabel(path: string): string {
   return last.replace(/^\d+-/, "");
 }
 
+/** Whether where a note is kept and what its file is called say it is a meeting, without its text. */
+export function namedAsMeeting(path: string): boolean {
+  return isMeetingNotePath(path) || (MEETINGS_FOLDER_NAME.test(path) && DATED_NAME.test(fileName(path)));
+}
+
 /** A title from the file name, for a note whose heading the facts have not read: `2026-10-12-charisma-seyi-380xy9bq.md` → `charisma seyi 380xy9bq`. */
 function titleFromName(path: string): string {
   return fileName(path)
@@ -74,9 +84,7 @@ export function meetingsFromNotes(
   for (const note of notes) {
     if (!note.path.endsWith(".md")) continue;
     const typed = text(note.properties.type).toLowerCase() === "meeting";
-    const named =
-      isMeetingNotePath(note.path) ||
-      (MEETINGS_FOLDER_NAME.test(note.path) && DATED_NAME.test(fileName(note.path)));
+    const named = namedAsMeeting(note.path);
     if (!typed && !named) continue;
     const started = text(note.properties.started);
     const filed = DATED_NAME.exec(fileName(note.path))?.[1] ?? "";
@@ -88,6 +96,8 @@ export function meetingsFromNotes(
       when: started || filed,
       duration: text(note.properties.duration) || null,
       folder: folderLabel(note.path),
+      people: meetingPeople(note.properties.attendees as string | readonly string[] | undefined),
+      tasks: note.tasks ?? null,
     });
   }
   return out;
@@ -132,5 +142,5 @@ export function pastWhenLabel(when: string, now: number, locale?: string): strin
   if (at >= today - DAY_MS) return "Yesterday";
   if (at >= today - 6 * DAY_MS) return DAYS[date.getDay()];
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return sameYear ? `${date.getDate()} ${MONTHS[date.getMonth()]}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+  return sameYear ? `${MONTHS[date.getMonth()]} ${date.getDate()}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }

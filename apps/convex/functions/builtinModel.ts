@@ -79,6 +79,7 @@ import { PINNED_CONTEXT_SLUG } from "@context/shared";
 import { CONSOLE_CLIENT_ID } from "./agentGrant";
 import { resolveGrantByAccessTokenHandler } from "./lib/controlPlane/session";
 import { resolveLiveGrant } from "./lib/controlPlane/liveGrants";
+import { resolveSeatRunGrant } from "./lib/controlPlane/seatRunGrants";
 
 /** The clients that may spend the built-in model. Nothing else, whatever its plan. */
 const BUILTIN_CLIENTS: ReadonlySet<string> = new Set([
@@ -114,10 +115,17 @@ async function chargedWorkspace(
   expectedWorkspaceId: string | null,
   tryIt = false,
   noteRun = false,
-): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; feature?: typeof BOT_RUN_FEATURE; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
+): Promise<{ workspaceId: Id<"workspaces">; chat: boolean; seat?: boolean; feature?: typeof BOT_RUN_FEATURE; group?: { groupId: Id<"textGroups">; who: UsageWho } } | { refused: "not_texts" } | null> {
   const turn = await resolveTurn(ctx, hashedAccessToken, expectedWorkspaceId);
   if (turn === null) return null;
-  if (BUILTIN_CLIENTS.has(turn.clientId)) return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  if (BUILTIN_CLIENTS.has(turn.clientId)) {
+    // A seat run (SUPA-254) acts in the shared workspace, but its model calls are the person's own Tex answering for
+    // them, so they count on the person's personal workspace, where their texting grant lives, not on the shared
+    // workspace's daily cap (Torvalds's review of #1796).
+    const seat = await resolveSeatRunGrant(ctx, hashedAccessToken);
+    if (seat !== null) return { workspaceId: seat.grant.workspaceId, chat: true, seat: true };
+    return { workspaceId: turn.workspaceId, chat: turn.clientId === TEXTS_CLIENT_ID };
+  }
   // A group chat's turn is charged to the chat's sponsor, who brought Tex in: their personal workspace's plan, cap and
   // meter (`mintGroupGrant`). Its cost is also recorded against the person who tagged Tex (`recordBuiltinUsage`).
   if (turn.clientId === TEXTS_GROUP_CLIENT_ID) {
@@ -213,7 +221,8 @@ export const startBuiltinTurn = internalMutation({
     const now = Date.now();
     // Already counted with its start: allowed, and no second count (`remaining` is not read for a round).
     if (args.round === true && (await countedRun(ctx, args.hashedAccessToken, now))) return { allowed: true as const, remaining: 0 };
-    const verdict = await countTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, now, { background: args.background === true && charged.chat });
+    // A seat run (SUPA-254) is held to its own daily limit per person, never the person's own cap (Torvalds's review of #1796).
+    const verdict = await countTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, now, { background: args.background === true && charged.chat, seat: charged.seat === true });
     if (verdict.allowed && !(await countedRun(ctx, args.hashedAccessToken, now))) await markCounted(ctx, args.hashedAccessToken, now);
     return verdict;
   },
@@ -253,7 +262,7 @@ export const recordBuiltinUsage = internalMutation({
     const charged = await chargedWorkspace(ctx, args.hashedAccessToken, args.expectedWorkspaceId, args.tryIt === true, args.noteRun === true);
     if (charged === null || "refused" in charged) return false;
     const now = Date.now();
-    const costMicroUsd = await recordTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, { ...args, background: args.background === true && charged.chat }, GLM_MODEL, now);
+    const costMicroUsd = await recordTurn(ctx, charged.feature ?? BUILTIN_FEATURE, charged.workspaceId, { ...args, background: (args.background === true && charged.chat) || charged.seat === true }, GLM_MODEL, now);
     if (charged.group !== undefined) await recordGroupUsage(ctx, charged.group.groupId, charged.group.who, costMicroUsd, now);
     return true;
   },

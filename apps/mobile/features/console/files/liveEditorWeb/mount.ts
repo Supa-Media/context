@@ -29,6 +29,7 @@ import { propertySlot } from "./propertySlot";
 import { starterAskSlot } from "./starterAskSlot";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
+import { noteTranscript } from "../transcript/extension";
 import { popover } from "../comments/popover";
 import { commentMargin } from "../comments/margin";
 import { seltool } from "../comments/seltool";
@@ -42,6 +43,7 @@ import { reachOf } from "./reach";
 import { DIAGRAM_FRAME_PATH } from "../livePreview/diagram";
 import { parseOpening } from "../livePreview/parseOpening";
 import { configuredSandboxOrigin, readMockFile, type MockHost } from "../mockFrame/host";
+import { configuredStillOrigin } from "../mockFrame/still";
 import { spelling } from "../spelling/extension";
 import { getSpelling } from "../spelling/store";
 import { followShowMarkdown } from "./showMarkdown";
@@ -181,9 +183,10 @@ export function mountEditor({
         typingSoon,
         editableCompartment: editableCompartment.current,
         handlers: bridged,
-        // Absent when this surface has nowhere to navigate to; the extension
-        // is then not installed at all and links are plain text.
-        links: onOpenNote === undefined ? undefined : links,
+        // An editable surface with nowhere to navigate to has none of this. A
+        // page only being read keeps its web links, and draws a link to a
+        // note as plain text (`NoteLinkContext.closed`).
+        links: onOpenNote === undefined && editable ? undefined : links,
         forms,
         /*
           Images. Passed unconditionally: the ref is the thing that is empty
@@ -196,6 +199,8 @@ export function mountEditor({
         diagrams: { frameUrl: DIAGRAM_FRAME_PATH },
         // Live mocks, on the sandbox Worker this build names; none named, a still preview (`mockFrame/host.ts`).
         ...mockOption(links),
+        // An author's HTML, scripts off, on the same Worker (`mockFrame/still.ts`).
+        ...stillOption(),
         showMarkdown: getSpelling().showMarkdown,
         ...(onImageProblem === undefined ? {} : { reportImage: onImageProblem }),
         /*
@@ -265,6 +270,8 @@ export function mountEditor({
       commentSheet({ placement: "viewport" }),
       // Mail at the note's end, folded to one line; signed like comments (files/mail/).
       noteMail(),
+      // A meeting's transcript, folded to one row (files/transcript/).
+      noteTranscript(),
       // Tex in this note: its button and host, reconfigured when a host appears or goes (comments/tex/).
       texHost.current.of(texInNoteExtension(() => handlers.current.texInNote)),
       // Folder lists. The iOS guest asks its host for the same notes over the
@@ -404,4 +411,10 @@ export function mountEditor({
 function mockOption(links: { current: NoteLinkContext }): { mocks?: MockHost } {
   const origin = configuredSandboxOrigin();
   return origin === null ? {} : { mocks: { origin, notePath: () => links.current.path, read: readMockFile } };
+}
+
+/** Where `html-block` fences are drawn, or nothing when the build names no address for them. */
+function stillOption(): { stillOrigin?: string } {
+  const origin = configuredStillOrigin();
+  return origin === null ? {} : { stillOrigin: origin };
 }

@@ -12,12 +12,14 @@
 import { helperLimitOf, DEFAULT_HELPER_LIMIT } from "../../../packages/shared/src/botRunner.cjs";
 import { parseModelClasses } from "../../../packages/shared/src/modelClasses.cjs";
 import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+import helperWorktrees from "./helperWorktrees.cjs";
 import { RUN_SECONDS } from "./ledger.js";
 import { CLOUDFLARE_CA } from "./egressPlan.js";
 
 const { repoOf, validVariableKey } = botEnvironment;
 
 import { codexFailure } from "./codexFailure.js";
+import { codexTokens } from "./codexUsage.mjs";
 import { streamUsage } from "./streamUsage.js";
 import { BOX_UI } from "./browser.js";
 import { HOME, RUN_DIR, SYSTEM_BUNDLE } from "./container.js";
@@ -33,11 +35,11 @@ import { HUMAN_ACTIVE, HUMAN_INBOX, STEERS, humanReplySlotOn } from "./humanRepl
 export { promptOf, googlePrompt, helperAgentsOf } from "./prompts.js";
 
 // Use one normalized capacity for the prompt, ledger, and process supervisor.
-export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true) {
+export function orchestrationEnv(adapter, who, run, unified, scope = null, personFirst = true, helperWorktrees = true) {
   const botName = run.botName ?? who.botName;
   const cardPath = run.cardPath ?? "";
   const helperLimit = helperLimitOf(run.helperLimit) ?? DEFAULT_HELPER_LIMIT;
-  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst });
+  const standing = run.coordinator === true ? coordinatorPromptOf({ bot: who.bot, botName: botName ?? who.bot, cardPath, helperLimit, harness: run.harness }) : adapter.prompt({ bot: who.bot, unified, helperLimit, botName, cardPath, scope, personFirst, helperWorktrees });
   // A run started for the work its bot already has says why, and how to unblock each kind of it (`wakePrompt.js`).
   const woken = scope ? "" : wakePromptOf(run.wakePlan);
   return {
@@ -62,7 +64,7 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
     RUN_URGENT_EXTRA: run.urgentExtra === true ? "1" : "0",
     // The rows a timed wake named: `work.mjs` lists the waiting ones too, for this run to unblock.
     RUN_WOKEN: woken ? wokenIn(run.wakePlan) : "",
-    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst),
+    AGENTS: helperAgentsOf(botName, unified, cardPath, personFirst, helperWorktrees),
   };
 }
 
@@ -71,6 +73,11 @@ export function orchestrationEnv(adapter, who, run, unified, scope = null, perso
  * In the bot's home, so it is part of the kept workspace, and outside ~/work, so no repository's files are read there.
  */
 export const COORDINATOR_HOME = `${HOME}/.coordinator`;
+
+/** SUPA-501's prompt wording follows the same switch as the runner: on unless the Worker variable is "0" or "off". */
+export function helperWorktreesOn(value) {
+  return !helperWorktrees.worktreesOff(value);
+}
 
 /**
  * The run's RESTART_RETRY (`work.mjs` `RESTART_RETRY_DELAYS_MS`), from the Worker's variable of the same name: on
@@ -89,6 +96,16 @@ export function restartRetryOf(value) {
 export function helperClassesOf(worker, run) {
   if (restartRetryOf(worker?.HELPER_CLASSES) === "0") return "0";
   return run?.helperClasses === false ? "0" : "1";
+}
+
+/**
+ * SUPA-501's checkout cap: the runner Worker's HELPER_WORKTREE_MAX_MIB when it is a positive whole number of MiB, or
+ * undefined for the box's own default (2048). A value from an environment's variables never reaches the box
+ * (`botEnvironment.cjs` reserves the HELPER_WORKTREE* keys).
+ */
+export function helperWorktreeMaxMiBOf(worker) {
+  const parsed = helperWorktrees.parseMaxMiB(worker?.HELPER_WORKTREE_MAX_MIB);
+  return parsed === null ? undefined : String(parsed);
 }
 
 const INBOX = `${RUN_DIR}/inbox`;
@@ -183,6 +200,8 @@ export const PREPARE = [
   `    timeout ${CLONE_SECONDS} git clone --depth 1 --quiet "https://github.com/$repo.git" "$dir" >> ${RUN_DIR}/setup.log 2>&1 || prepared="repos"`,
   "  fi",
   'done <<< "${REPOS:-}"',
+  // Code helpers wait for this marker before they get a worktree (`helperPool.mjs`); setup runs after the clones.
+  `: > ${RUN_DIR}/repos-ready`,
   'if [ -n "${SETUP:-}" ]; then',
   `  printf '%s\\n' "\${SETUP:-}" > ${RUN_DIR}/setup.sh`,
   `  (cd "$HOME/work" && timeout --kill-after=10 ${SETUP_SECONDS} bash ${RUN_DIR}/setup.sh < /dev/null >> ${RUN_DIR}/setup.log 2>&1)`,
@@ -235,10 +254,20 @@ export function runEnvOf(run, extra, worker) {
     HELPER_MEMORY_LIMIT: restartRetryOf(worker?.HELPER_MEMORY_LIMIT),
     // Whether a coordinator's threads may message each other (`threadMessages.mjs`), on unless "0" or "off".
     THREAD_MESSAGES: restartRetryOf(worker?.THREAD_MESSAGES),
+    // Whether a coordinator's turn is told of a person who writes during it (`midTurnPeople.mjs`), on unless "0" or "off".
+    MID_TURN_PEOPLE: restartRetryOf(worker?.MID_TURN_PEOPLE),
     // Whether a coordinator's old threads are kept and can be reopened (`threadRecords.mjs`), on unless "0" or "off".
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
+    // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
+    HELPER_WORKTREES: helperWorktrees.worktreesOff(worker?.HELPER_WORKTREES) ? "0" : "1",
+    HELPER_WORKTREE_BASE: `${HOME}/work`,
+    ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".
     KEEP_BUSY: restartRetryOf(worker?.KEEP_BUSY),
+    // Whether a running thread can be given more, and keeps a project's asks (`threadMore.mjs`), on unless "0" or "off".
+    THREAD_MORE: restartRetryOf(worker?.THREAD_MORE),
+    // Whether a coordinator's thread may end to wait for GitHub (`waits.mjs`), on unless "0" or "off", or the signals are.
+    THREAD_WAITS: restartRetryOf(worker?.COORDINATOR_SIGNALS) === "0" ? "0" : restartRetryOf(worker?.THREAD_WAITS),
     REPOS: repos.join("\n"),
     SETUP: typeof environment?.setup === "string" ? environment.setup : "",
     ...adapter.env,
@@ -418,35 +447,50 @@ export function pollCommand(progress = false) {
  * out-of-memory kills, and the largest single helper's resident memory, all in bytes (SUPA-241).
  */
 export function resultCommand(cgroup = "/sys/fs/cgroup") {
-  const read = `const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
+  // The Worker is bundled with keep_names, so a function sent by its source can call esbuild's `__name`, which the box lacks.
+  const read = `const __name=(target)=>target;const classify=(${codexFailure.toString()});const read=p=>{try{return require("fs").readFileSync(p,"utf8").trim()}catch{return ""}};const events=read("${RUN_DIR}/out.jsonl").split("\\n").map(l=>{try{return JSON.parse(l)}catch{return null}});const o=events.filter(r=>r&&(r.type==="result"||r.type==="turn.completed"||r.type==="turn.failed")).pop()??{};` +
     `const code=read("${RUN_DIR}/model-exit"),stage=read("${RUN_DIR}/inbox-stage"),reason=read("${RUN_DIR}/inbox-error");` +
-    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=(${streamUsage.toString()})(o,events);const usageByModel={...(stats.usageByModel??{"":stats.usage})};const own=typeof o.model==="string"?o.model:"";const others=usageByModel[own]??{};usageByModel[own]=Object.fromEntries(["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"].map(k=>[k,(Number(usage[k])||0)+(Number(others[k])||0)]));for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
+    `let stats={};try{stats=JSON.parse(read("${RUN_DIR}/helper-stats.json"))??{}}catch{}const usage=o.type==="turn.completed"?(${codexTokens.toString()})(o.usage):(${streamUsage.toString()})(o,events);const usageByModel={...(stats.usageByModel??{"":stats.usage})};const own=typeof o.model==="string"?o.model:"";const others=usageByModel[own]??{};usageByModel[own]=Object.fromEntries(["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"].map(k=>[k,(Number(usage[k])||0)+(Number(others[k])||0)]));for(const key of ["input_tokens","output_tokens","cache_creation_input_tokens","cache_read_input_tokens"]){const count=stats.usage?.[key];if(Number.isSafeInteger(count)&&count>0)usage[key]=(Number(usage[key])||0)+count;}` +
     `const bytes=v=>/^[0-9]{1,15}$/.test(v)?Number(v):undefined;const oom=/^oom_kill ([0-9]{1,9})$/m.exec(read("${cgroup}/memory.events"));const killedNames=()=>{try{const names=[];for(const l of require("child_process").execFileSync("dmesg",{encoding:"utf8",timeout:3000,stdio:["ignore","pipe","ignore"]}).split("\\n")){const m=/Killed process [0-9]+ \\(([A-Za-z0-9_.:-]{1,16})\\)/.exec(l);if(m)names.push(m[1])}return names.length?names.slice(-8):undefined}catch{return undefined}};const kib=Number.isSafeInteger(stats.helperRssPeakKiB)?stats.helperRssPeakKiB:undefined;` +
     `const memory={peak:bytes(read("${cgroup}/memory.peak")),max:bytes(read("${cgroup}/memory.max")),oomKills:oom?Number(oom[1]):undefined,oomKilled:killedNames(),oomVictims:Array.isArray(stats.oomVictims)?stats.oomVictims:undefined,helperPeak:kib!==undefined?kib*1024:undefined};` +
     `const failure=(${terminalFailure.toString()})(o,events,classify,()=>read("${RUN_DIR}/err.log"));` +
-    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
+    `console.log(JSON.stringify({memory:Object.values(memory).some(v=>v!==undefined)?memory:undefined,poolFailed:require("fs").existsSync("${RUN_DIR}/pool-failed")||undefined,modelExit:/^[0-9]{1,3}$/.test(code)?Number(code):undefined,inboxStage:["start","end"].includes(stage)?stage:undefined,inboxCode:/^(locked|timeout|changed|unavailable|invalid|network|http-[45][0-9]{2})$/.test(reason)?reason:undefined,usage:Object.keys(usage).length?usage:null,usageByModel,helpers:stats.started!==undefined?[stats.started,stats.peak,stats.failed]:undefined,helpersAllFailed:stats.allFailed===true||undefined,codexFailure:failure?.code,codexCause:failure?.cause,limited:(o.limited===true||(typeof o.result==="string"&&/\\b(hit|reached) your (weekly |daily |session |5-hour |usage )?limit\\b/i.test(o.result))||(typeof o.error==="string"&&/quota|resource.?exhausted|rate.?limit|\\b429\\b/i.test(o.error)))||undefined,subtype:o.subtype??null,is_error:o.is_error===true||o.type==="turn.failed",num_turns:o.num_turns??null,outRows:events.filter(Boolean).length,outTypes:[...new Set(events.filter(Boolean).map(r=>[r.type,r.subtype].filter(v=>typeof v==="string"&&/^[a-z_.]{1,30}$/.test(v)).join("/")))].slice(0,8),outBytes:read("${RUN_DIR}/out.jsonl").length,outKeys:events.filter(Boolean).length<=3?[...new Set(events.filter(Boolean).flatMap(r=>Object.keys(r)))].filter(k=>/^[a-z_]{1,30}$/.test(k)).slice(0,12):undefined,errBytes:read("${RUN_DIR}/err.log").length,errClass:classify(read("${RUN_DIR}/err.log").slice(-2000))}))`;
   return ["bash", "-c", `node -e '${read.replaceAll("'", "'\\''")}' 2>/dev/null || echo '{}'`];
 }
 
-// Runs only inside the container. Never return error text or tool output.
+/**
+ * Why Codex's last turn failed, as `{ code, cause }` from a fixed list. A coordinator's run ends with a row of its own
+ * after that turn's (`coordinator.mjs`), which says whether the turn was cut off for running out of time (`cut`); `cause`
+ * is then what Codex last ran into while it lasted. Runs only inside the container. Never return error text or tool output.
+ */
 function terminalFailure(end, events, classify, stderr) {
-  if (end.type !== "turn.failed") return;
-  const fallback = classify(end.error?.message ?? end.error);
+  const loop = end.type === "result" && typeof end.codexTurn === "string";
+  if (end.type !== "turn.failed" && !loop) return;
   const generic = new Set(["empty", "other", "unspecified"]);
-  if (!generic.has(fallback)) return fallback;
-  for (let i = events.lastIndexOf(end) - 1; i >= 0; i--) {
-    const event = events[i];
-    if (typeof event?.type === "string" && event.type.startsWith("turn.")) break;
-    if (event?.type !== "error") continue;
-    const code = classify(event.message ?? event.error?.message);
-    if (!generic.has(code) && code !== "retry") return code;
-  }
+  const met = () => {
+    for (let i = events.lastIndexOf(end) - 1, first = true; i >= 0; i--) {
+      const event = events[i];
+      if (typeof event?.type === "string" && event.type.startsWith("turn.")) {
+        // The turn's own last row comes before a loop's.
+        if (!(end.codexTurn === "failed" && first && event.type === "turn.failed")) return;
+        first = false;
+      }
+      if (event?.type !== "error") continue;
+      const code = classify(event.message ?? event.error?.message);
+      if (!generic.has(code) && code !== "retry") return code;
+    }
+  };
+  if (end.codexTurn === "cut") return { code: "cut", cause: met() };
+  const fallback = classify(end.error?.message ?? end.error);
+  if (!generic.has(fallback)) return { code: fallback };
+  const code = met();
+  if (code) return { code };
   for (const line of stderr().slice(-16384).split("\n").reverse()) {
     if (!/\bERROR\b/i.test(line)) continue;
     const code = classify(line);
-    if (!generic.has(code)) return code;
+    if (!generic.has(code)) return { code };
   }
-  return fallback;
+  return { code: fallback };
 }
 
 /** JSON lines back to items; anything unreadable is dropped. */

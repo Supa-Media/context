@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Modal } from "react-native";
-import { LiveMeetingScreen } from "../../meetings/LiveMeetingScreen";
-import { RecordingBar } from "../../meetings/components/RecordingBar";
+import { FloatingRecordingPill } from "../../meetings/components/RecordingPill";
+import { MeetingPage } from "../../meetings/MeetingViewsEntry";
 import { meetingElapsedMs, meetings } from "../../meetings/controller";
 import { isLive } from "../../meetings/session";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
@@ -15,10 +15,10 @@ import { HOME_MEETINGS_WORKSPACE, HOME_MEETING_MS } from "./homeMeetings";
  * transcribed and every key typed into the notes, re-renders this and not the
  * whole homepage.
  *
- * A pointer layout shows the meeting in the console's right panel and needs
+ * A pointer layout shows the meeting where a note would be and needs
  * nothing here but the stop. A phone has no panel, so it gets what the app's
- * `/meetings/<id>` route draws — `LiveMeetingScreen` over the page and the
- * floating `RecordingBar` when that is folded away — and the note opens in the
+ * `/meetings/<id>` route draws — `MeetingPage` over the page and the
+ * recording pill when that is folded away — and the note opens in the
  * tree once it has been written.
  */
 export function HomeMeetingHost({
@@ -67,9 +67,9 @@ export function HomeMeetingHost({
   if (!phone) return null;
   return (
     <>
-      {showing ? null : <RecordingBar onOpen={show} />}
+      {showing ? null : <FloatingRecordingPill onOpen={show} />}
       <Modal aria-label="Meeting" visible={showing} animationType="slide" onRequestClose={() => show(null)}>
-        {shown === null ? null : <LiveMeetingScreen meetingId={shown} onClose={() => show(null)} />}
+        {shown === null ? null : <MeetingPage meetingId={shown} onBack={() => show(null)} onNote={(_href, path) => openNote(path)} />}
       </Modal>
     </>
   );

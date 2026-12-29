@@ -38,6 +38,9 @@
  * item when `waiting_on` is cleared in the sheet, by them or by the one it waited on. A name that reaches no inbox is not
  * honoured: the step stays with its owner and the name is kept as "has no inbox", so work is never hidden.
  *
+ * **Can't** (SUPA-493): a step whose state is `can't` reads as blocked, and is on the bot holding the project, as role
+ * `cant`, to give on, until its state is another. With no such bot, or when that is its owner, it stays with its owner.
+ *
  * **Parked steps** (Steve Jobs, t_hjjd, 2026-12-09): a step whose state is `parked` is on hold on purpose, its reason in
  * the `link` column. It asks nobody, so it never pins, and it holds the steps after it: while it is the first open step,
  * nothing in the sheet is open (`currentSteps`). Its row goes when the sheet is saved parked, and the steps come back
@@ -48,13 +51,18 @@ import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
-import { isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
-import { isNotePath, withoutTextExtension } from "../../../../packages/shared/src/fileKinds.cjs";
+import { isCantLifecycleState, isHistoricalBrief, normalizeLifecycleState, splitLifecycleApprovers } from "../../../../packages/shared/src/lifecycleCells.cjs";
 import { DEFAULT_PROJECT_ROOTS, projectPlace } from "../projects/projectPaths.js";
+import { graphAsks, graphStep } from "../projects/graphSteps.js";
+import { positionHolderBot } from "./positionRoutines.js";
+import { isFinished, assigneeOf } from "./ownedProjects.js";
+import { seatActorAt } from "./orgChart.js";
+import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../projects/seatSteps.js";
 import { propsOf } from "./commentReach.js";
+import { personNamed, plainName, sameName } from "./personNamed.js";
 import { delegateOfPrincipal, texAssists } from "./principals.js";
 import { keepOwnSteps } from "./ownSteps.js";
-import { parseDue } from "./projectSteps.js";
+import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
 import { darkRelay, relayLine, RELAY_THREAD } from "./darkRelay.js";
@@ -79,39 +87,15 @@ export function lifecycleProjectParked(facts, path) {
 export const STALE_PER_SWEEP = 10;
 /** Steps one sheet is read for at most. */
 const MAX_STEPS = 60;
-const SCHEMA = [
-  // Each sheet read here: its row's etag when it was read, so a sweep knows which saves it has not seen.
-  "CREATE TABLE IF NOT EXISTS ws_lifecycle_files (note_id TEXT PRIMARY KEY, path TEXT NOT NULL, etag TEXT, at INTEGER NOT NULL)",
-  // One row per sheet, step and bot it waits on: what the check-in line says. `roles` and `via` are comma lists.
-  "CREATE TABLE IF NOT EXISTS ws_lifecycle_asks (note_id TEXT NOT NULL, step TEXT NOT NULL, bot TEXT NOT NULL, path TEXT NOT NULL, project TEXT NOT NULL, step_name TEXT NOT NULL, roles TEXT NOT NULL, via TEXT NOT NULL DEFAULT '', due INTEGER, since INTEGER NOT NULL, PRIMARY KEY (note_id, step, bot))",
-  // A name an open step waits on that reaches no inbox.
-  "CREATE TABLE IF NOT EXISTS ws_lifecycle_unknown (note_id TEXT NOT NULL, step TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, step_name TEXT NOT NULL, PRIMARY KEY (note_id, step, name))",
-];
-/** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
-const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''"];
-/** The longest `done when` or `prompt` kept for the unblock note. */
-export const NOTE_WORDS = 240;
-
-function addNoteColumns(sql) {
-  const have = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_asks)")).map((column) => column.name));
-  for (const column of NOTE_COLUMNS) {
-    if (!have.has(column.split(" ")[0])) sql.exec(`ALTER TABLE ws_lifecycle_asks ADD COLUMN ${column}`);
-  }
-  // The rules a sheet was last read under ("pinned" or ""): a sheet read under the other is read again by the sweep,
-  // so turning the flag on or off reaches every sheet without waiting for its next save.
-  const files = new Set(all(sql.exec("PRAGMA table_info(ws_lifecycle_files)")).map((column) => column.name));
-  if (!files.has("mode")) sql.exec("ALTER TABLE ws_lifecycle_files ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
-}
-
+import { SCHEMA, addNoteColumns, NOTE_WORDS } from "./lifecycleAskSchema.js";
+export { NOTE_WORDS };
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const closed = (step) => step.state === "done" || step.state === "skipped" || step.state === "historical";
 export const isFailedVerification = (step) => step.type === "verification" && step.state === "failed";
 const responsibleOwner = (step) => isFailedVerification(step) && step.builder ? step.builder : step.owner;
 /** On hold on purpose (`parked`): asks nobody and holds the steps after it. */
 const parked = (step) => step.state === "parked";
-/** "Seyi", "@seyi", "seyi" and "Bug Basher (until a QA bot exists)" as one plain name. */
-export const plainName = (words) => String(words ?? "").trim().replace(/\s*\([^)]*\)\s*$/, "").replace(/^@+/, "").replace(/\s+/g, " ").trim();
-const sameName = (a, b) => plainName(a) !== "" && plainName(a).toLowerCase() === plainName(b).toLowerCase();
+export { plainName };
 const namesIn = (cell) => String(cell ?? "").split(";").map((each) => each.trim()).filter((each) => each !== "");
 const headOf = (cells) => cells.map((cell) => String(cell).trim().toLowerCase().replace(/:[a-z]+$/, ""));
 const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -120,7 +104,7 @@ const escape = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * The steps a lifecycle.csv holds, as the app reads them (`lifecycle.ts` `parseLifecycle`): `[{id, step, type, owner,
  * builder, approvers, fyi, selfReview, approved, state, due, at}]`, rows with no id or step left out.
  */
-export function lifecycleSteps(text) {
+export function lifecycleSteps(text, builder = "builder", position = slug => "position:" + slug) {
   const { records } = parseCsvRecords(String(text ?? ""));
   if (records.length === 0) return [];
   const head = headOf(records[0].cells);
@@ -128,6 +112,7 @@ export function lifecycleSteps(text) {
     const at = head.indexOf(name);
     return at < 0 ? "" : String(cells[at] ?? "").trim();
   };
+  const graph = head.includes("assignee") && head.includes("depends_on");
   const steps = [];
   for (const { cells } of records.slice(1)) {
     const id = col(cells, "id");
@@ -151,11 +136,13 @@ export function lifecycleSteps(text) {
       // "X approved" in `link`.
       approved: state === "historical" ? [] : approvers.filter((who) => listed.some((each) => sameName(each, who)) || new RegExp(`${escape(plainName(who))}\\s+approved`, "i").test(link)),
       state,
+      ...(isCantLifecycleState(col(cells, "state")) ? { cant: true } : {}),
       due: col(cells, "due"),
       at: col(cells, "at"),
       doneWhen: col(cells, "done when"),
-      prompt: col(cells, "prompt"),
+      prompt: seatStepPrompt(col(cells, "type")) ?? col(cells, "prompt"),
       waitingOn: col(cells, "waiting_on"),
+      ...(graph ? graphStep(name => col(cells, name), builder, position) : {}),
     });
     if (steps.length >= MAX_STEPS) break;
   }
@@ -172,15 +159,19 @@ export function shortWords(words, max = NOTE_WORDS) {
 }
 
 /**
- * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner
- * doing the step, or for an approver their approval; the one unblocking action comes from the step's `prompt` (what
- * to do) and its `done when` (what moving it takes), with the sheet edit that clears it.
+ * A pinned step's unblock note (`describe`): `{waitsOn, action, doneWhen, blocked}`. What it waits on is the owner doing
+ * the step, or for an approver their approval; the action comes from its `prompt`, with the sheet edit that clears it.
  */
 export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, roles = [], via = []) {
   const ownerName = plainName(owner) || "its owner";
   const blocked = state === "blocked";
   const approver = !roles.includes("owner") && roles.includes("approve");
   const who = via.length > 0 ? via.join(" and ") : null;
+  if (prompt?.startsWith("Resolve blocker: ") || prompt?.startsWith("Project step: ")) {
+    const action = blocked ? prompt : (state === "failed" ? "Fix the failed result. " : "") + prompt.slice(14) + " Record evidence and update state.";
+    return { waitsOn: ownerName + " for " + quotedStep(stepName), action, blocked: blocked || state === "failed", doneWhen: shortWords(doneWhen) };
+  }
+  if (roles.includes("owner") && runsSeatCheck(prompt)) return seatStepNote({ step, stepName: quotedStep(stepName), ownerName, state, doneWhen: shortWords(doneWhen) });
   if (state === "failed" && roles.includes("owner")) {
     return {
       waitsOn: `${ownerName} to fix ${quotedStep(stepName)}`,
@@ -188,6 +179,10 @@ export function unblockNote({ step, stepName, owner, state, doneWhen, prompt }, 
       doneWhen: shortWords(doneWhen),
       blocked: true,
     };
+  }
+  if (roles.includes("cant")) {
+    const action = `read why in the ${step} row, then set its owner to whoever should do it, or change what it asks, and its state back to active`;
+    return { waitsOn: `you, as ${ownerName} can't do ${quotedStep(stepName)}`, action, doneWhen: shortWords(doneWhen), blocked: false };
   }
   if (roles.includes("waiting")) {
     return {
@@ -221,6 +216,7 @@ const quotedStep = (name) => `"${String(name ?? "")}"`;
  * step holds everything after it: none when the first open step is parked, and a verification run stops at one.
  */
 export function currentSteps(steps) {
+  if (steps[0]?.assignee) return graphAsks(steps);
   const first = steps.findIndex((step) => !closed(step));
   if (first < 0 || parked(steps[first])) return [];
   if (steps[first].type !== "verification") return [steps[first]];
@@ -280,18 +276,17 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  *
  * @param {any} sql
  * @param {{rows: any, facts: any, inbox: () => any, bots: () => any, areasRoot: () => string | null,
- *   projectsRoot?: () => string | null, enabled?: () => boolean, now?: () => number}} deps
+ *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
-export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, dark = null, now = Date.now }) {
-  for (const statement of SCHEMA) sql.exec(statement);
+export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, changed = () => {}, now = Date.now }) {
+  for (const statement of [...SCHEMA, ASKS_BY_SHEET]) sql.exec(statement);
   addNoteColumns(sql);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`). `v3`: a due
-  // that names its zone is read in it, so due times stored five hours late are corrected.
-  const modeNow = () => `routing-v3:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
+  // Re-read sheets at v5 to distinguish direct step assignments from legacy project-level routing.
+  const modeNow = () => `routing-v5:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();
@@ -307,22 +302,10 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     return typeof mail === "string" && mail !== "" && mail !== "tex" ? mail : null;
   }
 
-  /** The person a name is, as `@handle`: a person card by handle, or one whose `name:` or `aka:` says it. */
-  function personOf(name) {
-    const root = areasRoot();
-    if (typeof root !== "string" || root === "") return null;
-    const handle = plainName(name).toLowerCase();
-    if (/^[a-z0-9][a-z0-9._-]{0,63}$/.test(handle) && propsOf(facts, `${root}/people/${handle}.md`)?.kind === "person") return `@${handle}`;
-    const cards = typeof rows?.filesUnder === "function" ? rows.filesUnder(`${root}/people/`).slice(0, 200) : [];
-    for (const card of cards) {
-      if (typeof card?.path !== "string" || !isNotePath(card.path)) continue;
-      const props = propsOf(facts, card.path);
-      if (props?.kind !== "person") continue;
-      const said = [props.name, ...(Array.isArray(props.aka) ? props.aka : [props.aka])].filter((each) => typeof each === "string");
-      if (said.some((each) => sameName(each, name))) return `@${withoutTextExtension(card.path.slice(root.length + "/people/".length)).toLowerCase()}`;
-    }
-    return null;
-  }
+  const personOf = (name) => personNamed({ facts, rows, areasRoot }, name);
+
+  /** The note a sheet's project is: its folder's `about.md`, or the one note beside the sheet. */
+  const aboutOf = (sheetPath) => (sheetPath.endsWith(`/${LIFECYCLE_FILE}`) ? `${sheetPath.slice(0, -LIFECYCLE_FILE.length)}about.md` : `${sheetPath.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`);
 
   /** Whose inbox a name reaches: `{bot, via}` (via: the person it is for), or null. */
   function inboxOf(name) {
@@ -346,8 +329,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
    */
   function areaHolderOf(sheetPath) {
     if (typeof sheetPath !== "string") return null;
-    const note = sheetPath.endsWith(`/${LIFECYCLE_FILE}`) ? `${sheetPath.slice(0, -LIFECYCLE_FILE.length)}about.md` : `${sheetPath.slice(0, -(LIFECYCLE_FILE.length + 1))}.md`;
-    const said = propsOf(facts, note)?.area;
+    const said = propsOf(facts, aboutOf(sheetPath))?.area;
     const root = areasRoot();
     if (typeof said !== "string" || typeof root !== "string" || root === "") return null;
     const area = said.trim().replace(/^\/+|\/+$/g, "").replace(/\/about\.md$/i, "");
@@ -409,7 +391,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     if (noteId === null) return { watched: false };
     const at = now();
     const projectParked = retired || lifecycleProjectParked(facts, path);
-    const steps = projectParked ? [] : lifecycleSteps(text);
+    const props = text.includes("assignee") && text.includes("depends_on") ? propsOf(facts, aboutOf(path)) : null;
+    const builder = assigneeOf({ assignee: props?.builder }) ?? assigneeOf(props) ?? "";
+    const steps = projectParked || isFinished(props?.status) ? [] : lifecycleSteps(text, builder, slug => {
+      const note = "organization/positions/" + slug + "/about.md";
+      const properties = propsOf(facts, note);
+      return positionHolderBot(JSON.stringify({ properties }), () => seatActorAt(sql, note)) || properties?.holder;
+    });
     const wanted = new Map();
     const unknown = [];
     const own = [];
@@ -419,6 +407,11 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       else own.push({ step: step.id, person, due: parseDue(step.due) });
     };
     for (const step of currentSteps(steps)) {
+      const holder = step.cant ? holderOf(aboutOf(project.path)) : null;
+      if (holder !== null && !namesIn(responsibleOwner(step)).some((owner) => (botOf(plainName(owner)) ?? mailJoinName(plainName(owner))) === holder)) {
+        wanted.set(`${step.id}\u0000${holder}`, { step, bot: holder, roles: new Set(["cant"]), via: new Set() });
+        continue;
+      }
       // `waiting_on` (flagged): the step waits on that one bot or person alone, not on its owner or approvers.
       const blockedOn = waitingOnOn() ? plainName(step.waitingOn) : "";
       const externalHold = blockedOn !== "" && !namesIn(responsibleOwner(step)).some((owner) => sameName(blockedOn, owner));
@@ -494,8 +487,10 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       // A managed bot may already have read this assignment while blocked. Reissue it when
       // the step becomes actionable, even if the same owner and due date remain in place.
       const newlyActionable = held !== undefined && (
+        (each.step.assignee && held.state !== each.step.state && ["ready", "pending", "failed", "blocked"].includes(each.step.state)) ||
         (held.state !== "active" && each.step.state === "active") ||
         (held.roles !== "waiting" && roles === "waiting") ||
+        (held.roles !== "cant" && roles === "cant") ||
         (held.state !== "failed" && isFailedVerification(each.step))
       );
       const resumed = newlyActionable && queue?.states?.managed?.(each.bot);
@@ -509,7 +504,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned",
         noteId,
         each.step.id,
         each.bot,
@@ -524,6 +519,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         each.step.state,
         shortWords(each.step.doneWhen),
         shortWords(each.step.prompt),
+        each.step.assignee && each.step.owner !== each.step.builder ? 1 : 0,
       );
     }
     sql.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
@@ -538,6 +534,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       at,
       retired ? "project-archived" : projectParked ? "project-parked" : modeNow(),
     );
+    changed(project.path); // In the same run its open steps are written: the project's row reads them (`projectIndex.js`).
     if (added + dropped + unknown.length > 0) console.log(JSON.stringify({ event: "lifecycle_asks", noteId, open: wanted.size, added, dropped, unknown: unknown.length }));
     return { watched: true, open: wanted.size, added, dropped, unknown: unknown.length };
   }
@@ -632,7 +629,9 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         const roles = String(held.roles).split(",").filter(Boolean);
         const via = String(held.via).split(",").filter(Boolean);
         const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since) };
-        if (held.state === "blocked" || held.state === "failed" || roles.includes("waiting")) {
+        // A handover can show a row addressed to someone else. Preserve its ordinary holder check.
+        if (held.step_assigned === 1 && held.bot === name) lifecycle.stepAssigned = true;
+        if (!roles.includes("cant") && (held.state === "blocked" || held.state === "failed" || roles.includes("waiting"))) {
           lifecycle.state = held.state;
           lifecycle.owner = held.owner;
           lifecycle.doneWhen = held.done_when;

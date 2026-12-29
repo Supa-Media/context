@@ -50,7 +50,8 @@ export function usePointer(input: PointerInput): Hauled | null {
 
     const down = (e: PointerEvent) => {
       const target = e.target as Element;
-      if (e.button !== 0 || target.closest("[data-still]") !== null) return;
+      // A finger that comes down on one of the cards' own small buttons may still be about to drag the paper.
+      if (e.button !== 0 || target.closest(e.pointerType === "touch" ? '[data-still="tools"]' : "[data-still]") !== null) return;
       if (e.pointerType === "touch") {
         fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (fingers.size > 1) {

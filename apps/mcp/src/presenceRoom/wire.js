@@ -4,6 +4,8 @@
  * of what it answers with.
  */
 
+import { COLLABORATION_PROTOCOL_VERSION } from "../presence.js";
+
 /**
  * How long one authorized socket may stay open.
  *
@@ -61,4 +63,34 @@ export function markSamePerson(members, sockets, accountKey) {
     if (held && held.accountKey === accountKey && typeof held.id === "string") mine.add(held.id);
   }
   return members.map((member) => (mine.has(member.id) ? { ...member, me: true } : member));
+}
+
+/** Whether this socket is a live-sync window. */
+export function onLiveSync(attachment) {
+  return attachment?.collaborationVersion === COLLABORATION_PROTOCOL_VERSION;
+}
+
+/**
+ * A member as one socket is told about it, for the election that socket runs.
+ *
+ * A window on the old way of saving picks one writer from the members marked
+ * `w`, and the one picked writes for everybody. The room never relays that
+ * window's typing to a live-sync one (`broadcast` in `presenceRoom.js`), so a
+ * live-sync window can't write those words and is not offered as the writer:
+ * picked, it left them on one screen, marked saved and stored nowhere
+ * (SUPA-383). What the room accepts is unchanged, since that is read off the
+ * socket. A live-sync window is told the plain answer: it holds no election.
+ */
+export function electable(member, memberIsLive, readerIsLive) {
+  return memberIsLive && !readerIsLive ? { ...member, w: false } : member;
+}
+
+/** The roster as a socket on the old way of saving is shown it. See `electable`. */
+export function rosterForOldWay(members, sockets) {
+  const live = new Set();
+  for (const ws of sockets) {
+    const held = ws.deserializeAttachment();
+    if (onLiveSync(held)) live.add(held.id);
+  }
+  return members.map((member) => electable(member, live.has(member.id), false));
 }

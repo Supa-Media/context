@@ -1,3 +1,8 @@
+import { isDrawingPath } from "../../../../../packages/drawings/src/excalidraw.js";
+import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+import { parsePlacedEtag } from "../etagPlace.js";
+import { noteWriteTarget } from "../../../../../packages/sdk/identity.js";
+import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
  * `write_note` for part of a note: one section replaced, added to at its end
  * or start, the note's body added to at its end or start (`insert` with no
@@ -68,19 +73,35 @@ export async function toolWriteNotePart(store, scope, rules, overrides, args, op
   const opened = read.opened;
   if (!opened || typeof opened.text !== "string") return toolError("this note cannot be changed in parts: write it whole.");
   if (opened.encrypted) return toolError("an encrypted note is changed whole: read it and write the whole note.");
-  if (/^kind: drawing$/m.test(read.content?.[0]?.text ?? "")) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
+  if (isDrawingPath(args.path)) return toolError("a drawing has no sections: open it in the app to change it, then try again.");
   const current = /^etag: (\S+)$/m.exec(read.content?.[0]?.text ?? "")?.[1];
   const before = opened.text;
-  const built = args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
+  if (args.properties !== undefined && (!current || bareVersion(args.expected_etag) !== bareVersion(current))) {
+    return toolError("conflict: read the note again and pass its current expected_etag.");
+  }
+  if (args.properties !== undefined) {
+    const selected = parsePlacedEtag(args.expected_etag)?.noteId;
+    const target = propertyEdit.sameNote(selected, opened.noteId) && await noteWriteTarget(store, args.path, selected);
+    if (!target) return toolError("conflict: read the note again and pass its complete expected_etag.");
+    store = target;
+  }
+  if (args.properties !== undefined && store.capabilities?.conditionalWrite !== true) {
+    return toolError("this storage does not support conditional writes. Open the note to edit it.");
+  }
+  const built = args.properties !== undefined
+    ? propertyEdit.apply(before, args.properties.map(({ key, value }) => [key, value]))
+    : args.edits !== undefined ? applyEdits(before, args) : addsToBody(args) ? insertIntoBody(before, args) : replaceSection(before, args, current);
   if (built.error) return toolError(built.error);
   if (built.text === before) return toolError("nothing would change: the note already says that. Nothing was written; read it again before you change it.");
   const commentsBefore = (before.match(COMMENT_ANCHOR) ?? []).length;
   if ((built.text.match(COMMENT_ANCHOR) ?? []).length < commentsBefore) {
     return toolError("refused: this would take out a comment's anchor (<!--c:…-->) and leave its thread hanging. Nothing was written; keep the markers, or resolve the comment first.");
   }
-  const { section, insert, edits, expected_etag: _read, expected_part_hash: _hash, ...rest } = args;
-  const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, options);
+  const { section, insert, edits, properties, expected_etag: _read, expected_part_hash: _hash, ...rest } = args;
+  const save = properties === undefined ? options : { ...options, selectedPath: args.path };
+  const written = await toolWriteNote(store, scope, rules, overrides, { ...rest, content: built.text, expected_etag: current }, save);
   if (written.isError && /^conflict/.test(written.content?.[0]?.text ?? "")) {
+    if (properties !== undefined) return toolError("conflict: the save could not be confirmed. Read the note again before retrying.");
     // Somebody saved between the read above and this write. The conflict answer carries the whole note; this is a part.
     return toolError("conflict: the note changed while this was being saved. Nothing was written; call it again.");
   }
@@ -93,6 +114,17 @@ function addsToBody(args) {
 }
 
 function checkShape(args) {
+  if (args.properties !== undefined) {
+    if (Object.keys(args).some((key) => !["properties", "path", "expected_etag", "context", "mailbox"].includes(key))) {
+      return "properties takes only a note path and its expected_etag. Leave out content and other edits.";
+    }
+    if (!isNotePath(args.path) || !args.expected_etag) return "properties needs a Markdown note and its expected_etag.";
+    if (!Array.isArray(args.properties) || !args.properties.length || args.properties.length > propertyEdit.schema.maxItems ||
+        args.properties.some((entry) => !entry || typeof entry.key !== "string" || entry.value === undefined)) {
+      return "properties takes a list of key and value pairs.";
+    }
+    return null;
+  }
   if (args.section !== undefined && args.edits !== undefined && args.insert !== undefined) {
     return "edits take no insert: pass section with insert, or edits (with section to look only there), not all three.";
   }
