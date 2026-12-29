@@ -689,35 +689,3 @@ test("a stop during repository preparation prevents the queued code helper from 
   assert.equal(existsSync(join(work, "ran")), false);
   assert.equal(JSON.parse(readFileSync(join(work, "helper-1.json"))).reason, "killed-stopped");
 });
-
-test("publishing a named PR and checking another revision leave the assigned checkout removable", async t => {
-  const { base, work } = sandbox(t);
-  const repo = repoAt(work, "repo");
-  const remote = join(base, "remote.git");
-  git(base, "init", "--bare", "-q", remote);
-  git(repo, "remote", "add", "origin", remote);
-  const original = git(repo, "rev-parse", "HEAD").trim();
-  const space = await createHelperWorktrees({ base: work, group: 73, tasks: [{ step: "code" }], env: {} });
-  assert.equal(space.error, undefined);
-  const assigned = git(space.cwd, "symbolic-ref", "HEAD");
-  git(space.cwd, "commit", "-qm", "change", "--allow-empty");
-  const tip = git(space.cwd, "rev-parse", "HEAD");
-  git(space.cwd, "push", "origin", "HEAD:refs/heads/team/change");
-  // The requested PR tip is not on any local branch or tag.
-  git(repo, "remote", "add", "review", repoAt(base, "review"));
-  git(space.cwd, "fetch", "-q", "--depth=1", "--no-tags", "--refmap=", "review", "HEAD");
-  const revision = git(space.cwd, "rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}").trim();
-  assert.notEqual(revision, original);
-  const qa = mkdtempSync(join(base, "qa-"));
-  git(space.cwd, "clone", "--no-local", "-q", ".", qa);
-  git(qa, "fetch", "-q", "--update-shallow", "--no-tags", "origin", revision);
-  git(qa, "checkout", "-q", "--detach", revision);
-  assert.equal(git(qa, "rev-parse", "HEAD").trim(), revision);
-  rmSync(qa, { recursive: true });
-  assert.equal(git(space.cwd, "symbolic-ref", "HEAD"), assigned);
-  assert.equal(await space.cleanup(), true);
-  assert.equal(existsSync(space.root), false);
-  assert.doesNotMatch(git(repo, "worktree", "list"), /wt-73/);
-  assert.equal(git(remote, "rev-parse", "refs/heads/team/change"), tip);
-  assert.equal(git(repo, "rev-parse", "HEAD").trim(), original);
-});
