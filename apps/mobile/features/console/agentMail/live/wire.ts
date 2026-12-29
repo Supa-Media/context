@@ -279,10 +279,12 @@ export class Wire {
         overdue: each.overdue === true,
         approval: each.approval === true,
         source: each.source === "comment" || each.source === "review" ? each.source : "mail",
+        ...(Array.isArray(each.escalation) && each.escalation.length > 1 && each.escalation.every((name: unknown) => word(name) !== null)
+          ? { escalation: each.escalation as string[], escalatedToMe: each.escalatedToMe === true } : {}),
         settles: each.source !== "review" && !(key ?? "").startsWith("lifecycle:"),
       };
     };
-    return { ...page, you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
+    return { ...page, ...(count(answer.escalationIn) > 0 ? { escalationIn: count(answer.escalationIn) } : {}), you: list(answer.you, row), directs: list(answer.directs, row), team: list(answer.team, row), later: list(answer.later, row), counts: { you: count(counts.you), directs: count(counts.directs), team: count(counts.team), closed_new: count(counts.closed_new) } };
   }
 
   closed(value: unknown): ClosedPage {

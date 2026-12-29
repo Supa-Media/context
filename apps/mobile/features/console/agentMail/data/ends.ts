@@ -35,6 +35,7 @@ export const endsOfOpen = (thread: OneThread | null): Ends | null => (thread?.ma
 
 export function endsOfAsk(ask: AskRow, me: string): Ends | null {
   if (ask.settles === false) return null;
+  if (ask.escalatedToMe && !ask.approval) return "done";
   // One answered waits on whoever asked, who alone accepts it.
   if (ask.waiting_on !== me) return ask.answer === undefined && ask.from === me && ask.thread !== null ? "take_back" : null;
   if (ask.answer !== undefined) return "accept";
