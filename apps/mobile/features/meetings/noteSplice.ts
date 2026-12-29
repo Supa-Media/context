@@ -5,7 +5,7 @@
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
 import { missingMeetingPart } from "@context/meetings/missingPart";
-import type { MeetingPart } from "@context/meetings/note";
+import { parseMeetingNote, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
@@ -107,10 +107,13 @@ export function createNoteSplicer(options: {
     how: { status: string; checkpoint?: MeetingCheckpoint | null },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
+    assertOwnTranscript(session);
     return spliceInto(
       workspaceId,
       path,
       (text) => {
+        const note = parseMeetingNote(text);
+        if (note.frontmatter.type !== "meeting" || note.frontmatter["meeting-id"] !== session.id) return null;
         const part = missingMeetingPart(text, session, { status: how.status });
         if (part !== null && how.status === "complete") {
           console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
@@ -128,6 +131,7 @@ export function createNoteSplicer(options: {
         if (was === undefined || was === session.title) return text;
         return text.replace(`\n# ${was}\n`, `\n# ${session.title}\n`);
       },
+      session.id,
     );
   }
 
@@ -165,8 +169,8 @@ export function createNoteSplicer(options: {
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    await completeInto(workspaceId, path, live, { status: live.state, checkpoint: { path, title } });
-    return { path, title };
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: { path, title } });
+    return landed === null ? null : { path: landed, title };
   }
 
   /**
@@ -180,6 +184,7 @@ export function createNoteSplicer(options: {
     partFor: (text: string) => MeetingPart | null,
     spliceOptions: { seam?: boolean; status?: string } = {},
     before: (text: string) => string = (text) => text,
+    sessionId?: string,
   ): Promise<string | null> {
     const readNote = options.readNote!;
     for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
@@ -192,7 +197,10 @@ export function createNoteSplicer(options: {
       }
       if (current.encrypted === true || current.readOnly === true) return null;
       const part = partFor(current.text);
-      if (part === null) return null;
+      if (part === null) {
+        const facts = sessionId ? parseMeetingNote(current.text).frontmatter : null;
+        return facts?.type === "meeting" && facts["meeting-id"] === sessionId ? current.path : null;
+      }
       if (continuesMeetingNote(current.text, part)) return current.path;
 
       const text = continueMeetingNote(before(current.text), part, { now: now(), ...spliceOptions });

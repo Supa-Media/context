@@ -122,8 +122,13 @@ describe("a finalize that meets its own shorter note", () => {
     const path = first.notePath!;
     const stranger = renderMeetingNote({ ...whole(), id: "mtg_00000000000000000000", state: "complete", notePath: path, transcript: [] }, { now: "x" });
     store.notes.set(path, { text: stranger, version: 9 });
-    await gateway.finalize(null, whole());
+    await expect(gateway.finalize(null, whole())).rejects.toThrow();
+    const local = { ...whole(), notePath: path, state: "complete" as const };
+    await expect(gateway.heal!(null, local)).rejects.toThrow();
+    expect(await gateway.checkpoint!(null, whole(), { path, title: local.title })).toBeNull();
     expect(store.notes.get(path)!.text).toBe(stranger);
+    store.notes.delete(path);
+    await expect(gateway.heal!(null, local)).rejects.toThrow();
   });
 });
 

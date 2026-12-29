@@ -268,7 +268,8 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             if (session.notePath === null) return;
             const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
             if (workspaceId === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noWorkspaceYet);
-            await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+            const verified = await completeInto(workspaceId, session.notePath, session, { status: "complete" });
+            if (verified === null) throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
           },
 
     async finalize(
@@ -425,8 +426,11 @@ export function createConvexGateway(options: ConvexGatewayOptions): MeetingsGate
             But the note may hold fewer minutes than this device does, so
             what it lacks is spliced in first (`completeInto`).
           */
-          await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
-          return finalAck(session, path);
+          const landed = await completeInto(workspaceId, path, written(session, path), { status: "complete", checkpoint });
+          if (landed === null && options.readNote !== undefined) {
+            throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+          }
+          return finalAck(session, landed ?? path);
         }
         throw asGatewayError(error);
       }
