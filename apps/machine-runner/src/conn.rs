@@ -263,7 +263,12 @@ async fn session_inner<L: Link>(
         Asked::Goodbye(reason) => return Ok(Stop::Goodbye(reason)),
     };
     send(link, &machine.hello(machine_id, &nonce).await?).await?;
-    send(link, &RunnerMsg::Status(machine.status().await)).await?;
+    // The gateway may close right after a welcome (for example a reconnect with keepRuns []). A failed initial
+    // status must not return before the welcome already queued on the link is read and applied; the loop below
+    // reads it and then ends on the closed link.
+    if let Err(e) = send(link, &RunnerMsg::Status(machine.status().await)).await {
+        eprintln!("initial status not sent: {e:#}");
+    }
     on_state("online");
     eprintln!("connected");
 

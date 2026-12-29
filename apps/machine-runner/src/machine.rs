@@ -190,10 +190,11 @@ impl Machine {
         self.health_allowed.store(allowed, Ordering::Relaxed);
     }
 
-    /// Take a health sample now only when the runner's own flag and the current connection's capability are both on.
-    /// The tick runs every 30 seconds while connected.
+    /// Take a health sample now only when the current connection's capability and the runner's own flag are both on.
+    /// The tick runs every 30 seconds while connected. Check the connection flag first, so a legacy connection does
+    /// not read local.json on every tick.
     pub async fn tick_health(&self) {
-        if !self.health_enabled() || !self.health_allowed() {
+        if !self.health_allowed() || !self.health_enabled() {
             return;
         }
         self.health.lock().await.sample(now_ms());
@@ -256,7 +257,7 @@ impl Machine {
             } else {
                 None
             },
-            health_v1: if self.health_enabled() && self.health_allowed() {
+            health_v1: if self.health_allowed() && self.health_enabled() {
                 self.health.lock().await.latest()
             } else {
                 None
@@ -277,9 +278,6 @@ impl Machine {
             ServerMsg::Welcome(w) => {
                 let allowed = w.health_status_v1 == Some(true);
                 self.set_health_grant(allowed);
-                if allowed {
-                    self.tick_health().await;
-                }
                 let mut m = self.state.machine();
                 if m.machine_id != w.machine_id || w.name.as_ref().is_some_and(|n| *n != m.name) {
                     m.machine_id = w.machine_id.clone();
@@ -290,6 +288,11 @@ impl Machine {
                 }
                 self.set_rules(w.rules).await;
                 self.keep_only(&w.keep_runs).await;
+                // Take the first sample after the welcome has applied its keep-list, so a slow collector never
+                // delays forgetting runs on reconnect.
+                if allowed {
+                    self.tick_health().await;
+                }
             }
             ServerMsg::Rules(r) => self.set_rules(r.rules).await,
             ServerMsg::Assign(a) => self.assign(*a).await,
