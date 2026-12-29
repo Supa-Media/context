@@ -61,7 +61,7 @@ const supervisorReasons = new Set([
   "tool-failed", "lease-missing", "lease-revoked", "lease-expired", "lease-invalid", "lease-read",
   "prepare-failed", "prepare-missing", "stats-write", "registration-missing", "registration-lost",
   "duplicate-root", "registration-probe", "root-remains", "registration-remains", "cleanup-probe",
-  "admission-socket", "admission-pid", "admission-cwd", "admission-probe", "helper-json",
+  "admitted-no-output", "admission-socket", "admission-pid", "admission-cwd", "admission-probe", "helper-json",
   "helper-event", "helper-error", "helper-result", "tool-id", "tool-unmatched", "spawn-failed",
   "helper-killed", "helper-exit", "helper-empty", "helper-unfinished", "supervisor-blocked",
 ]);

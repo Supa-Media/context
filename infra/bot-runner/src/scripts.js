@@ -465,8 +465,13 @@ export function trialResult(stats, events) {
   }
   proof.blocked = stats.trial.blocked !== false;
   const success = end?.type === "result" && end.subtype === "success" && end.is_error === false &&
-    stats.running === 0 && stats.failed === 0 && Array.isArray(stats.toolFailures) && stats.toolFailures.length === 0 &&
-    Array.isArray(rows) && rows.length === stats.started && !proof.blocked &&
+    (stats.pendingOutside ?? 0) === 0 && stats.running === 0 && stats.failed === 0 && Array.isArray(stats.toolFailures) && Array.isArray(rows) &&
+    stats.toolFailures.every(failure => Number.isSafeInteger(failure?.outsideCheckout) &&
+      Number.isSafeInteger(failure.outsidePart) && failure.outsidePart > 0 &&
+      rows.some(row => row?.group === failure.outsideCheckout && failure.outsidePart <= (row.parts ?? 1) &&
+        (!row.worktreeCwd || (Number.isSafeInteger(row.firstCheckoutPart) &&
+          row.firstCheckoutPart <= (row.parts ?? 1) && failure.outsidePart < row.firstCheckoutPart)))) &&
+    rows.length === stats.started && !proof.blocked &&
     rows.every(row => row?.status === "done" && Number.isSafeInteger(row.trialSuccessfulParts) &&
       row.trialSuccessfulParts > 0 && row.trialSuccessfulParts === (row.parts === undefined ? 1 : row.parts)) &&
     code.length === proof.done && new Set(code.map(row => row.group)).size === code.length &&
