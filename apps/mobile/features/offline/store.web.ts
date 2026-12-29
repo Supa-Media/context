@@ -1,5 +1,5 @@
 import { getDesktopBridge, offlineStoreOf } from "@context/desktop-bridge";
-import { filedStore } from "./filed";
+import { filedStore, parseFiled } from "./filed";
 import { memoryStore, type KeyValueStore } from "./memory";
 import { isKept, nativeCopy, type NativeCopy } from "./nativeCopy";
 
@@ -85,6 +85,12 @@ function canWrite(): boolean {
  */
 let fallback: KeyValueStore | null = null;
 
+// A fresh quota probe can succeed while this tab still holds unsent meeting
+// journals. Expose them through the same account-filtered device view so both
+// workspace recovery and an explicit sign-out can find them.
+const meetingKey = (key: string) => parseFiled(key)?.key.startsWith("context.lc.meetings\u001f") === true;
+const tabMeeting = (key: string) => fallback && meetingKey(key) ? fallback.get(key) : null;
+
 /**
  * The desktop app's second copy of unsent typing (`nativeCopy.ts`), or `null`
  * in a browser and in a shell that keeps none. One for the life of the tab.
@@ -115,7 +121,7 @@ function deviceStore(): KeyValueStore {
     get: async (key) => {
       if (copy !== null && isKept(key)) await copy.ready();
       try {
-        return storage.getItem(key) ?? copy?.heldBack.get(key) ?? null;
+        return storage.getItem(key) ?? copy?.heldBack.get(key) ?? tabMeeting(key);
       } catch {
         // A read that throws is a read that found nothing we can trust. The
         // caller's "nothing cached" branch is the honest one.
@@ -124,7 +130,7 @@ function deviceStore(): KeyValueStore {
     },
     getOrThrow: async (key) => {
       if (copy !== null && isKept(key)) await copy.ready();
-      return storage.getItem(key) ?? copy?.heldBack.get(key) ?? null;
+      return storage.getItem(key) ?? copy?.heldBack.get(key) ?? tabMeeting(key);
     },
     set: async (key, value) => {
       // Deliberately unguarded — see the file comment. A quota failure has to
@@ -132,8 +138,10 @@ function deviceStore(): KeyValueStore {
       // down anywhere".
       storage.setItem(key, value);
       changed(key);
+      if (meetingKey(key)) await fallback?.remove(key);
     },
     remove: async (key) => {
+      if (meetingKey(key)) await fallback?.remove(key);
       try {
         storage.removeItem(key);
       } catch {
@@ -154,7 +162,8 @@ function deviceStore(): KeyValueStore {
         const key = storage.key(index);
         if (key !== null) found.push(key);
       }
-      return found;
+      if (fallback) found.push(...(await fallback.keys()).filter(meetingKey));
+      return [...new Set(found)];
     },
   };
 }

@@ -55,8 +55,7 @@ export class LifecycleMixin {
     }
     this.deferredConfigure = null;
     if (this.config?.workspaceId === input.workspaceId) {
-      const store = this.config.store.durable ? this.config.store : input.store;
-      this.config = { ...input, store, recorder: this.retainedRecorder(input.recorder) };
+      this.config = { ...input, recorder: this.retainedRecorder(input.recorder) };
       const canContinue = input.gateway.canContinue === true;
       if (this.snapshot.canContinue !== canContinue) this.set({ ...this.snapshot, canContinue });
       return;

@@ -28,6 +28,7 @@ test("a recovered store takes new journals while the earlier draft stays bound t
   releaseRecordingLease(id);
   await settle();
   expect(await memory.keys()).toEqual([]);
+  await remount(disk);
   const next = await controller.start({ title: "Second" });
   await settle();
   expect((await disk.keys()).some(key => key.endsWith(next))).toBe(true);
