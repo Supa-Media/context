@@ -523,12 +523,13 @@ export async function saveTranscript(body, { store, session, card }, { controlPl
 }
 
 /**
- * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`. Never the owner twice. Null when there is none to tell.
+ * The bot manager who also hears of a pause (SUPA-313): the card's `reports_to`, a mail name or the name
+ * people use (`Mr Beast`; `noticeToManager` finds its card). Never the owner twice. Null when there is none to tell.
  */
 export function pauseManager(card, owner) {
   const raw = card?.props?.reports_to;
   const name = typeof raw === "string" ? raw.trim().replace(/^@/, "").toLowerCase() : "";
-  return HANDLE.test(name) && name !== owner ? name : null;
+  return name !== "" && name.length <= 80 && name !== owner ? name : null;
 }
 
 /** Cloud bot cards with no `daily_limit`, for a person to follow up. Reads only; changes no card. */
