@@ -21,6 +21,7 @@
  * `texReported` and `texReports`, what the gateway was told the box spent. No credential: the box's grants are the hashes that name them.
  */
 import { boxOf } from "./box.js";
+import { openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
 import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
@@ -324,7 +325,9 @@ async function open(runner, who, log) {
   if (adapter === null || typeof run.grant !== "string" || !run.env || typeof run.env !== "object") return { why: "tool", again: false };
   run.coordinator = true;
   run.countId = crypto.randomUUID();
-  const plan = egressPlan(run, countOf(who, run, "helper"));
+  const count = countOf(who, run, "helper");
+  await openCache(storage, count);
+  const plan = egressPlan(run, count);
   const env = runEnvOf(run, {
     ...gitEnvOf(run.gitIdentity), PATH, HOME, MODEL: run.model, MCP_CONFIG: mcpConfigOf(run.mcpUrl),
     ...orchestrationEnv(adapter, who, run, true, null, true, helperWorktreesOn(worker.HELPER_WORKTREES)),
@@ -352,7 +355,7 @@ async function open(runner, who, log) {
   const box = {
     ...(await storage.get("texBox")), state: "open", openedAt: now, idleAt: now,
     run: {
-      coordinator: true, countId: run.countId, startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
+      coordinator: true, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
       backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true,
       environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true,
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan),

@@ -697,3 +697,13 @@ test("an unreadable cache setting after admission never undoes incurred spend", 
   await call.settle(0.01, split);
   assert.equal(w.usd(), 0.01);
 });
+
+test("only a box launch asks for the agent cache floor, independently of daily spend", async () => {
+  const w = await spendWorld();
+  const owner = { owner: "@nora", bot: "ledger" };
+  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
+  assert.equal((await botSpentHere(w.env, WS, owner)).agentCacheFloor, undefined);
+  assert.equal((await botSpentHere(w.env, WS, { ...owner, box: true })).agentCacheFloor, "50");
+  w.store.areaRoutines.bots.agentCacheFloor = () => { throw new Error("unavailable"); };
+  assert.equal((await botSpentHere(w.env, WS, { ...owner, box: true })).usd, 0);
+});

@@ -9,20 +9,19 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { sendCodex } from "./codexTransport.js";
-import { counting, WORK_HEADER } from "./answerCount.js";
+import { guarded } from "./boxCache.js";
 import { objectOf } from "./objectPlace.js";
 import { allowFetch, injectFetch } from "./egressPlan.js";
 
 export class InjectSecrets extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
-    const response = await injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
+    const send = () => injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
       ? (authorized) => sendCodex(this.env, authorized) : fetch);
-    if (!props.count) return response;
-    return counting(response, {
-      count: props.count, header: request.headers.get(WORK_HEADER), later: (work) => this.ctx.waitUntil(work), log: (fields) => console.log(JSON.stringify({ worker: "bot-runner", ...fields })),
+    return guarded(request, props, name => objectOf(this.env, name), send, {
+      later: (work) => this.ctx.waitUntil(work), log: (fields) => console.log(JSON.stringify({ worker: "bot-runner", ...fields })),
       // A box of helpers for a bot on Tex tells its own object what it spent (`texHelpers.js` `charged`).
-      ...(props.count.part === "turn" ? { keep: async (answer) => await objectOf(this.env, `${props.count.workspaceId}:${props.count.bot}`).answered(answer) } : {}),
+      ...(props.count?.part === "turn" ? { keep: async (answer) => await objectOf(this.env, `${props.count.workspaceId}:${props.count.bot}`).answered(answer) } : {}),
       tell: async (report) => (await (await this.env.GATEWAY.fetch(new Request("https://gateway/runner/use", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(report) }))).json()).ok === true,
     });
   }

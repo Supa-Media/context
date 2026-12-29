@@ -154,7 +154,12 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   const onTex = fields.own !== true && cardOnOurModels({ props: held.props });
   const total = onTex || fields.total === true ? totalToday(store, now) : null;
   const spentOut = onTex && total !== null && total.leftUsd <= 0;
-  return { served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
+  let agentCacheFloor;
+  if (fields.own === true && fields.box === true) {
+    try { agentCacheFloor = store.areaRoutines?.bots?.agentCacheFloor?.(); }
+    catch { /* A cache setting is optional and cannot block access to the spend ledger. */ }
+  }
+  return { ...(agentCacheFloor == null ? {} : { agentCacheFloor }), served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
 }
 
 /** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */

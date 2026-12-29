@@ -601,3 +601,10 @@ test("a one-run checkout trial requires the bound identity and an explicit manag
       .map(c => ({ card: { ...card, props: { ...props, ...c } } })),
   ]) assert.equal(await trialFor({ ...input, ...change }, expected), null);
 });
+
+test("a box receives its owner's cache floor on a subscription too, never a value in the launch request", async () => {
+  const { deps } = harness();
+  deps.botSpent = async () => ({ usd: 0, limitUsd: 10, agentCacheFloor: 50 });
+  const response = await serveRunnerGate(start({ agentCacheFloor: 25 }), env, deps);
+  assert.equal((await response.json()).run.agentCacheFloor, 50);
+});
