@@ -749,6 +749,7 @@ export class WorkspaceStore {
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
       arm: () => this.armFor("acceptwait"),
+      healthOn: () => this.env?.CONTEXT_HEALTH_REPORTING === "on",
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);

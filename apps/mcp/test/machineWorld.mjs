@@ -63,20 +63,21 @@ export async function keyPair() {
 
 export const FACTS = { os: "linux", arch: "x86_64", memoryMb: 8192, cores: 4, tools: [{ name: "claude", installed: true, signedIn: true }] };
 
-export function machineWorld({ workspaceId = "ws_a", clock = { at: 1_793_770_000_000 } } = {}) {
+export function machineWorld({ workspaceId = "ws_a", clock = { at: 1_793_770_000_000 }, healthOn = () => false } = {}) {
   const sql = sqlite();
   const accepted = [];
   const events = [];
   const state = { acceptWebSocket: (ws) => accepted.push(ws), getWebSockets: () => accepted.filter((ws) => ws.readyState === 1) };
   const now = () => clock.at;
   const machines = workspaceMachines(sql, { now });
-  const sockets = machineSockets(state, sql, machines, { now, pair: () => [fakeSocket(), fakeSocket()], upgraded: (client) => ({ status: 101, webSocket: client }), notify: (event) => void events.push(event) });
-  const store = { machines, machineSockets: sockets };
+  const sockets = machineSockets(state, sql, machines, { now, healthOn, pair: () => [fakeSocket(), fakeSocket()], upgraded: (client) => ({ status: 101, webSocket: client }), notify: (event) => void events.push(event) });
+  const store = { machines, machineSockets: sockets, now };
   const call = async (op, fields) => await (await serveMachineCall(store, op, fields)).json();
 
   const world = {
     workspaceId,
     clock,
+    now,
     /** The object's SQLite itself, for a test that writes a row as an older build left it. */
     sql,
     machines,

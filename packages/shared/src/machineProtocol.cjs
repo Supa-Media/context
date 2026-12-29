@@ -37,7 +37,7 @@ const KNOWN = new Set([
 
 function resolve(node) {
   if (!node.$ref) return node;
-  const match = /^#\/\$defs\/([A-Za-z]+)$/.exec(node.$ref);
+  const match = /^#\/\$defs\/([A-Za-z0-9_]+)$/.exec(node.$ref);
   if (!match || !schema.$defs[match[1]]) throw new Error(`machineProtocol: unknown $ref ${node.$ref}`);
   return schema.$defs[match[1]];
 }

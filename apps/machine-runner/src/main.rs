@@ -16,6 +16,7 @@ mod facts;
 mod failures;
 mod forwarder;
 mod guard;
+mod health;
 mod hook;
 mod idle;
 mod install;

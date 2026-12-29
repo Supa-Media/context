@@ -13,6 +13,43 @@ fn machine(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
     )
 }
 
+/// Health reporting needs the runner's own flag, the current connection's welcome capability, and a sample.
+#[tokio::test]
+async fn health_v1_needs_both_flags_and_the_connection_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": true}"#).unwrap();
+    let (m, _out) = machine(dir.path());
+    m.tick_health().await;
+    assert!(
+        m.status().await.health_v1.is_none(),
+        "the runner flag alone sends nothing without the welcome capability"
+    );
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: Some(true),
+    }))
+    .await;
+    assert!(m.status().await.health_v1.is_some());
+    // A welcome from an older server, without the field, turns the permission off.
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: None,
+    }))
+    .await;
+    assert!(m.status().await.health_v1.is_none());
+    // The runner's own flag off sends nothing even after a capable welcome.
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": false}"#).unwrap();
+    m.set_health_grant(true);
+    m.tick_health().await;
+    assert!(m.status().await.health_v1.is_none());
+}
+
 /// A limit only stops new work: a run already going is not cancelled when
 /// the rule turns to `away` or `never` under it.
 #[tokio::test]
