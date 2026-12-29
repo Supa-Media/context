@@ -32,6 +32,31 @@ export function isSignupChannel(raw: unknown): raw is SignupChannel {
   return typeof raw === "string" && (SIGNUP_CHANNELS as readonly string[]).includes(raw);
 }
 
+/** Which site a person signed up or signed in from: `context` for context.lc, `tex` for tex.lc. */
+export const SIGNUP_SITES = ["context", "tex"] as const;
+export type SignupSite = (typeof SIGNUP_SITES)[number];
+
+export function isSignupSite(raw: unknown): raw is SignupSite {
+  return typeof raw === "string" && (SIGNUP_SITES as readonly string[]).includes(raw);
+}
+
+const SITE_HOSTS: Record<string, SignupSite> = {
+  "context.lc": "context",
+  "www.context.lc": "context",
+  "staging.context.lc": "context",
+  "tex.lc": "tex",
+  "www.tex.lc": "tex",
+  "tex-staging.context.lc": "tex",
+};
+
+/** The site a hostname or a stored site value names, or `undefined` for anything else. */
+export function signupSiteOf(raw: unknown): SignupSite | undefined {
+  if (isSignupSite(raw)) return raw;
+  if (typeof raw !== "string") return undefined;
+  const host = raw.trim().toLowerCase().replace(/:\d+$/, "");
+  return SITE_HOSTS[host];
+}
+
 export type FirstTouch = {
   /** The referrer's origin, `https://www.google.com`; absent for no referrer. */
   referrer?: string;

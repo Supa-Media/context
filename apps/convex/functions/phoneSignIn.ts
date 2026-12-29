@@ -15,7 +15,7 @@ import { scheduleXConversion } from "./xConversions";
 import { scheduleMetaConversion } from "./metaConversions";
 import { WAITLIST_JOINS_PER_HOUR } from "./waitlist";
 import { scheduleSignupChannel } from "./signupChannels";
-import { adCampaignValidator, firstTouchValidator, signUpOrigin } from "./lib/waitlistCampaign";
+import { adCampaignValidator, firstTouchValidator, signUpOrigin, signupSiteValidator } from "./lib/waitlistCampaign";
 import { waitlistConversionId } from "./lib/xConversion";
 import { phoneSignInPaused } from "./lib/emailProof";
 import { APP_REVIEW_PHONE } from "./lib/reviewerAccount";
@@ -97,7 +97,7 @@ type Reserved = typeof reservedValidator.type;
 async function joinWaitlist(
   ctx: MutationCtx,
   phone: string,
-  origin: { landing?: string; campaign?: unknown; touch?: unknown },
+  origin: { landing?: string; campaign?: unknown; touch?: unknown; site?: unknown },
 ): Promise<Reserved> {
   const existing = await ctx.db
     .query("waitlist")
@@ -121,12 +121,30 @@ async function joinWaitlist(
   return { status: "joined", conversionId: waitlistConversionId(id), receipt };
 }
 
+/** Keep an admitted phone's first web touch until the account it signs up to is made. First touch wins. */
+async function rememberPhoneOrigin(ctx: MutationCtx, phone: string, origin: { touch?: unknown; site?: unknown }): Promise<void> {
+  const { touch, site } = signUpOrigin(origin);
+  if (touch === undefined && site === undefined) return;
+  const existing = await ctx.db
+    .query("phoneSignupOrigins")
+    .withIndex("by_phone", (q) => q.eq("phone", phone))
+    .first();
+  if (existing === null) {
+    await ctx.db.insert("phoneSignupOrigins", { phone, at: Date.now(), ...(touch === undefined ? {} : { touch }), ...(site === undefined ? {} : { site }) });
+    return;
+  }
+  const patch: { touch?: typeof touch; site?: typeof site } = {};
+  if (existing.touch === undefined && touch !== undefined) patch.touch = touch;
+  if (existing.site === undefined && site !== undefined) patch.site = site;
+  if (patch.touch !== undefined || patch.site !== undefined) await ctx.db.patch(existing._id, patch);
+}
+
 /**
  * Whether `phone` may be texted a sign-in code, spending one send when it
  * may. A phone that may not joins the waitlist instead, and is texted nothing.
  */
 export const reserveSend = internalMutation({
-  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator) },
+  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(signupSiteValidator) },
   returns: reservedValidator,
   handler: async (ctx, { phone, ...origin }): Promise<Reserved> => {
     if (!(await tryConsumeRateLimit(ctx, { key: "phoneSignIn.lookup", limit: LOOKUPS_PER_HOUR, windowMs: WINDOW_MS }))) {
@@ -136,6 +154,9 @@ export const reserveSend = internalMutation({
     if (holder === null && !(await isPhoneAdmitted(ctx.db, phone))) {
       return await joinWaitlist(ctx, phone, origin);
     }
+    // A new account made from an admitted phone keeps this visit's first web touch, even if it is
+    // made by texting Tex rather than entering the code here.
+    if (holder === null) await rememberPhoneOrigin(ctx, phone, origin);
     // Paused by "This wasn't me": no text is spent on it.
     if (holder !== null && (await phoneSignInPaused(ctx, holder))) return { status: "paused" };
     if (!(await tryConsumeRateLimit(ctx, { key: `phoneCheck.sendTo:${phone}`, limit: SEND_PER_PHONE, windowMs: WINDOW_MS }))) {
@@ -219,7 +240,7 @@ export const spendCheck = internalMutation({
 export const start = action({
   // `landing` is the page the person saw and `campaign` the ad that sent
   // them; both are kept only if they join.
-  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator) },
+  args: { phone: v.string(), landing: v.optional(v.string()), campaign: v.optional(adCampaignValidator), touch: v.optional(firstTouchValidator), site: v.optional(signupSiteValidator) },
   returns: v.object({
     status: startStatus,
     phone: v.optional(v.string()),
@@ -240,6 +261,7 @@ export const start = action({
         ...(args.landing === undefined ? {} : { landing: args.landing }),
         ...(args.campaign === undefined ? {} : { campaign: args.campaign }),
         ...(args.touch === undefined ? {} : { touch: args.touch }),
+        ...(args.site === undefined ? {} : { site: args.site }),
       });
     } catch (error) {
       if (error instanceof ConvexError && (error.data as { code?: string }).code === "RATE_LIMITED") {

@@ -7,7 +7,7 @@ import { ConvexError } from "convex/values";
 import { api } from "@context/convex/_generated/api";
 import { adClickId } from "./adClickId";
 import { adCampaign } from "./adCampaign";
-import { firstTouch } from "./firstTouch";
+import { firstTouch, signupSite } from "./firstTouch";
 import { landingPage } from "./landingPage";
 import { reportWaitlistSignUp } from "./xPixel";
 import { metaBrowserIds } from "./metaBrowserIds";
@@ -117,6 +117,7 @@ export function useEmailSignIn(options: {
       const landing = landingPage();
       const campaign = adCampaign();
       const touch = firstTouch();
+      const site = signupSite();
       const { status, conversionId } = await enter({
         email: normalized,
         source: options.source,
@@ -124,6 +125,7 @@ export function useEmailSignIn(options: {
         ...(landing === undefined ? {} : { landing }),
         ...(campaign === undefined ? {} : { campaign }),
         ...(touch === undefined ? {} : { touch }),
+        ...(site === undefined ? {} : { site }),
         ...metaBrowserIds(),
         // Never reported to an ad network from inside the app (`waitlist.enter`).
         ...(Platform.OS === "web" ? {} : { app: "native" as const }),

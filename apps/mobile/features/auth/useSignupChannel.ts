@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { firstTouch, firstTouchSent, markFirstTouchSent } from "./firstTouch";
+import { firstTouch, firstTouchSent, markFirstTouchSent, signupSite } from "./firstTouch";
 
 /**
  * Tells the server, once per device after signing in, the first touch this
@@ -22,7 +22,8 @@ export function useSignupChannel({ enabled = true }: { enabled?: boolean } = {})
     if (!enabled || firstTouchSent()) return;
     const touch = firstTouch();
     if (touch === undefined) return;
-    send({ touch }).then(markFirstTouchSent, () => {
+    const site = signupSite();
+    send({ touch, ...(site === undefined ? {} : { site }) }).then(markFirstTouchSent, () => {
       // Tried again on the next open.
     });
   }, [send, enabled]);

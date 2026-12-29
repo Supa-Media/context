@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { adCampaignOf, firstTouchOf, landingPageOf } from "@context/shared";
+import { adCampaignOf, firstTouchOf, isSignupSite, landingPageOf } from "@context/shared";
 
 /**
  * Where a waitlist sign-up came from: the landing page it saw and the ad that
@@ -33,14 +33,19 @@ export const firstTouchValidator = v.object({
   path: field,
 });
 
+/** Which site a sign-up or sign-in came from: `context` for context.lc, `tex` for tex.lc. */
+export const signupSiteValidator = v.union(v.literal("context"), v.literal("tex"));
+
 /** The fields a new row records about where it came from, cleaned. */
-export function signUpOrigin(args: { landing?: string; campaign?: unknown; touch?: unknown }) {
+export function signUpOrigin(args: { landing?: string; campaign?: unknown; touch?: unknown; site?: unknown }) {
   const landing = landingPageOf(args.landing);
   const campaign = adCampaignOf(args.campaign);
   const touch = firstTouchOf(args.touch);
+  const site = isSignupSite(args.site) ? args.site : undefined;
   return {
     ...(landing === undefined ? {} : { landing }),
     ...(campaign === undefined ? {} : { campaign }),
     ...(touch === undefined ? {} : { touch }),
+    ...(site === undefined ? {} : { site }),
   };
 }

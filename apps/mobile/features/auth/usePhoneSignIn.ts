@@ -7,7 +7,7 @@ import { OTP_LENGTH } from "./CodeBoxes";
 import { CODE_FAILED, startError, type StartStatus } from "./phoneSignIn";
 import { phoneEnding } from "../signInLink/signInLink";
 import { adCampaign } from "./adCampaign";
-import { firstTouch } from "./firstTouch";
+import { firstTouch, signupSite } from "./firstTouch";
 import { landingPage } from "./landingPage";
 import { reportMetaLead } from "./metaPixel";
 import { reportWaitlistSignUp } from "./xPixel";
@@ -58,6 +58,7 @@ export function usePhoneSignIn(options: {
       const landing = landingPage();
       const campaign = adCampaign();
       const touch = firstTouch();
+      const site = signupSite();
       // A link Tex texted asks again by its token, so the page never holds the number.
       const result = (
         link !== null
@@ -67,6 +68,7 @@ export function usePhoneSignIn(options: {
               ...(landing === undefined ? {} : { landing }),
               ...(campaign === undefined ? {} : { campaign }),
               ...(touch === undefined ? {} : { touch }),
+              ...(site === undefined ? {} : { site }),
             })
       ) as { status: StartStatus; phone?: string; conversionId?: string };
       const outcome = ["sent", "joined", "already", "unavailable", "invalid_phone", "too_many", "paused", "failed"].includes(result.status) ? result.status : "failed";

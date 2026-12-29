@@ -32,6 +32,7 @@ jest.mock("convex/react", () => ({
 jest.mock("@context/convex/_generated/api", () => ({ api: { functions: { signupChannels: { fromApp: "fromApp" } } } }));
 jest.mock("../features/auth/firstTouch", () => ({
   firstTouch: () => ({ ref: "workhorse-test", path: "/" }),
+  signupSite: () => "context",
   firstTouchSent: () => mockWasSent,
   markFirstTouchSent: () => {
     mockMarked += 1;
@@ -61,7 +62,7 @@ beforeEach(() => {
 describe("a new account's first touch", () => {
   test("with a session it is sent, ref and all, and the device is marked", async () => {
     await run(true);
-    expect(mockSent).toEqual([{ touch: { ref: "workhorse-test", path: "/" } }]);
+    expect(mockSent).toEqual([{ touch: { ref: "workhorse-test", path: "/" }, site: "context" }]);
     expect(mockMarked).toBe(1);
   });
 
