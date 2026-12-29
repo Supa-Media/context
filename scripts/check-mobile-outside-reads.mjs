@@ -54,7 +54,7 @@ const CALL = /(?<![\w$.])(?:path\.)?(?:join|resolve)\(\s*(__dirname|import\.meta
 // import runs too. A path handed to readFileSync is read as text and stops there.
 const IMPORT = /(?:\bfrom\s*|(?:^|\n)\s*import\s*|\brequire\(\s*|\bimport\(\s*|\bjest\.(?:mock|requireActual)\(\s*)["'](\.{1,2}\/[^"'\n]+)["']/g;
 
-// A workspace package imported by name: `from "@context/obsidian-runtime"`, `import("@context/recordings/recorder")`,
+// A workspace package imported by name: `from "@context/obsidian-runtime"`, `import("@context/meetings/recorder")`,
 // `require(...)`, `jest.mock(...)`. The first two segments are the package name; the rest is a path inside it.
 const BARE = /(?:\bfrom\s*|(?:^|\n)\s*import\s*|\brequire\(\s*|\bimport\(\s*|\bjest\.(?:mock|requireActual)\(\s*)["'](@context\/[\w.-]+)(?:\/[^"'\n]*)?["']/g;
 
@@ -236,7 +236,7 @@ export function selfTest() {
     ['import { a } from "../features/x";', []],
     ['import { x } from "@context/obsidian-runtime";', ["packages/obsidian-runtime/**"]],
     ['const fake = await import("@context/desktop-bridge/fake");', ["packages/desktop-bridge/**"]],
-    ['jest.mock("@context/recordings/recorder", () => ({}));', ["packages/recordings/**"]],
+    ['jest.mock("@context/meetings/recorder", () => ({}));', ["packages/meetings/**"]],
     ['import { api } from "@context/convex/_generated/api";', ["apps/convex/**"]],
   ];
   for (const [source, expected] of cases) {

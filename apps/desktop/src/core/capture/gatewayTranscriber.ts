@@ -22,7 +22,7 @@
  * inside the rotation, seconds of every twenty were never recorded while the
  * offsets went on claiming the chunks were contiguous. `MAX_INFLIGHT_CHUNKS`
  * bounds how many may be outstanding, and at the bound a chunk is dropped
- * rather than queued — see `@context/recordings/chunks` for that argument, which
+ * rather than queued — see `@context/meetings/chunks` for that argument, which
  * is shared with both mobile recorders.
  *
  * **A refusal that will not change is not retried.** A gateway that has no
@@ -37,7 +37,7 @@
  * — which is what makes a re-send free rather than a doubled transcript.
  */
 
-import { MAX_INFLIGHT_CHUNKS, chunkIdFor, segmentIdFor } from "@context/recordings/chunks";
+import { MAX_INFLIGHT_CHUNKS, chunkIdFor, segmentIdFor } from "@context/meetings/chunks";
 import { DRAIN_INTERVAL_MS } from "../sync/drain.ts";
 import type { TranscriptSegment } from "../contract.ts";
 import type { AudioFrame } from "./recorder.ts";

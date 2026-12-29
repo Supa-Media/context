@@ -504,7 +504,6 @@ export function check(root = ROOT) {
   // One job, several packages: each suite is gated by its own package's scope.
   assertMultiScopedJob(readFileSync(join(root, ".github/workflows/mcp.yml"), "utf8"), "packages", ".github/workflows/mcp.yml", {
     decryptor: { packages: ["@supa-media/context-encryption-decryptor"], runs: "packages/encryption-decryptor" },
-    recordings: { packages: ["@context/recordings"], runs: "packages/recordings" },
     meetings: { packages: ["@context/meetings"], runs: "packages/meetings" },
     obsidian: { packages: ["@context/obsidian-runtime"], runs: "packages/obsidian-runtime" },
     communications: { packages: ["@context/communications"], runs: "packages/communications" },

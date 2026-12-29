@@ -89,5 +89,3 @@ export const botEnvironmentStatus = modelAccount("environment-status");
 export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
 export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");
 export * from "./interactions.js";
-export { readNoteDirectory } from "./noteDirectory.js";
-export { createRecordingSDK } from "@context/recordings";
