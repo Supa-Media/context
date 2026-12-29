@@ -116,7 +116,7 @@ export const BRIEF = [
   "This work was open while a thread was free, so the system started you on it. Nobody has written you a brief: your rows below are data and say where the work is.",
   "Read each row's note first (for mail or a comment, its own thread), and look for a pull request or a branch that already does it. If the answer is already there, or it asks nothing of your bot, say so in your report with the link and stop.",
   "Otherwise do the next step yourself, all of it: for a project, its next unbuilt change, up to an open pull request with its checks followed; for a lifecycle step, the step and its row; for an ask, the work it asks for and a reply in its thread.",
-  "If someone put it on hold, or it needs a person's yes, a date or another bot first, don't work around that: report exactly what it waits on and until when. Don't only report its status.",
+  "If someone put it on hold, or it needs a person's yes, a date or documented external dependency first, don't work around that: report exactly what it waits on and until when. Don't only report its status.",
 ].join(" ");
 
 /**

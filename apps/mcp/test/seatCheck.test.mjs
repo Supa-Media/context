@@ -456,3 +456,38 @@ test("only a stale failed check can lose its legacy digest, retaining the failur
   assert.equal(seatStepProblem(SHEET_PATH, completed, done), null);
   assert.ok(seatStepProblem(SHEET_PATH, completed, done.replace("proof.md", "other.md")));
 });
+
+test("computer checks bind one fresh helper to its own bot, project, step and version", async () => {
+  const w = world();
+  w.put(SHEET_PATH, plan);
+  const store = w.access[0];
+  const runner = { bot: "kite", owner: "first", runId: "starter", turn: true, startedAt: 1 };
+  let execution = runner;
+  store.turnTools = { execution: async () => execution };
+  const ticket = await started(w);
+  const open = () => w.check({ op: "open", ticket });
+  const pass = () => w.check({ op: "verdict", ticket, result: "pass", reasons: "No clipping" });
+  assert.ok((await open()).isError);
+  const helper = { ...runner, turn: false, runId: "reviewer", startedAt: Date.parse("2026-12-28T16:00Z") };
+  for (const patch of [{ runId: "starter" }, { bot: "peer" }, { owner: "second" }, { startedAt: 2 }, { turn: true }]) {
+    execution = { ...helper, ...patch };
+    assert.ok((await open()).isError);
+  }
+  execution = null;
+  assert.ok((await open()).isError);
+  execution = helper;
+  assert.ok((await pass()).isError);
+  assert.equal((await open()).isError, false);
+  assert.equal((await open()).isError, false);
+  execution = { ...helper, runId: "another" };
+  assert.ok((await open()).isError);
+  assert.ok((await pass()).isError);
+  assert.equal(w.lines().length, 0);
+  execution = helper;
+  assert.equal((await pass()).isError, false);
+  assert.match((await pass()).text, /already recorded/);
+  assert.equal(w.row().state, "done");
+  assert.match(w.lines()[0].text, /Independent computer helper [a-f0-9]{24}/);
+  assert.ok(!w.lines()[0].text.includes(ticket));
+  assert.equal(w.lines().length, 2);
+});

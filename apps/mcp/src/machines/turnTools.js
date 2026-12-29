@@ -49,6 +49,11 @@ async function turnOf(env, session) {
 export function attachTurnTools(store, session, env) {
   if (helperOfClient(session?.actorClientId) === null) return;
   store.turnTools = {
+    async execution() {
+      const answer = await call(env, session.workspaceId, "ws.machine.turn", { grantHash: await sha256Hex(session.accessToken), execution: true });
+      if (answer?.ok !== true || answer.execution === undefined) throw new Error("run unread");
+      return answer.execution;
+    },
     // A list that can't be told is Context's own tools: the turn still answers, and reads its list again.
     list: async () => (await turnOf(env, session).catch(() => null))?.tools ?? [],
     async call(name, args) {

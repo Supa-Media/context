@@ -341,6 +341,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
       // A bot's own turn, by the grant its run holds, while that run goes (`machines/turnTools.js`).
       case MACHINE_OPS.TURN:
+        if (fields.execution === true) return Response.json({ ok: true, execution: store.machines.turnGiven(String(fields.grantHash ?? ""), true) });
         return Response.json({ ok: true, turn: store.machines.turnGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();

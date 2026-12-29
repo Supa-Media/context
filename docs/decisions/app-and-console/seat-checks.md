@@ -25,8 +25,13 @@ had to approve, for as long as that bot was busy, paused or out of money.
 - **An ordinary save can't mark such a row `done`,** or change the version a passed one names or give one another type (`seatStepProblem`,
   asked in `tools/notes/write.js`). `skipped` with the reason is always open: that is how a person's yes, or a step that doesn't
   apply, is recorded. The app's own editor, which is people, is not held to this.
-- **What it is not.** It is not a security boundary. A subagent writes with its bot's own login, so a bot that set out to
-  forge a verdict could, by answering its own ticket. It stops steps passed by hand or by habit, and leaves a record.
+- **Separate computer runs.** The gateway looks up the live run from the caller's grant. A check started
+  there requires a new helper of the same owner and bot, started after ticket issuance. The first open
+  binds the sheet digest to that helper using the sheet revision. Only that run can finish. If it exits,
+  start a replacement check. The verdict records pseudonyms for the starter and reviewer. The starter
+  can be a coordinator, so these identifiers alone cannot establish who authored the work.
+- **Limits.** Older tickets and clients without computer run identity still rely on the independent
+  reviewer instruction. This workflow check is separate from permissions.
   Permissions never depend on this verdict. Access changes follow the [sensitive self-review process](../repository-and-review.md#builders-review-their-own-code).
 - **Rejected:** a table of checks (the sheet already holds everything a person looks at); letting the bot write the
   subagent's instructions (it would word its own exam); waiting for the seat's real holder (the reason for all this).
