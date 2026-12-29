@@ -21,7 +21,9 @@ export async function claudeConnected(store, bot) {
 
 /** `{ok, removed}`, or `{error}` with nothing removed. `props` is the bot's card, whose person the caller checked. */
 export async function disconnectClaude(store, env, { bot, props }) {
-  const environment = validName(props?.environment) ? props.environment : null;
+  // Read the name as a run does (trimmed, lower-case), so "Web" finds the same environment as "web".
+  const name = typeof props?.environment === "string" ? props.environment.trim().toLowerCase() : null;
+  const environment = validName(name) ? name : null;
   const shared = environment !== null && environmentSignInsOn(env) ? await healthyEnvironmentAccounts(store, environment, "claude-code") : 0;
   if (shared === 0) return { error: "Nothing was removed: this bot's environment has no Claude sign-in ready to take over. Save one there first." };
   const removed = await removeClaudeSignIn(store, bot);
