@@ -13,7 +13,7 @@
 
 import { linkCounts, linkState, meaningOf, moveReplay, readFrom, recordOf } from "../moves/linkReplay.js";
 import { codeRanges } from "../links.js";
-import { indexableText } from "../encryption/format.js";
+import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { bumpState, flagNote, rowsPast, stateOf } from "./moveLog.js";
 import { aboveIn, editBetween, editOfBytes } from "./noteEdit.js";
 
@@ -157,6 +157,12 @@ export function recordAfterSave({ held, before, after, tip, coming, elsewhere })
   return kept ? record : recordOf(new Map([...now.keys()].map((key) => [key, linkState(record, key)])), 0, tip);
 }
 
+/** What a note's record becomes when its text is decrypted: every link it holds is left alone (`linkState`). */
+function recordAfterUnseal(text, tip) {
+  const now = linkCounts(text);
+  return recordOf(new Map([...now.keys()].map((key) => [key, { mark: true }])), 0, tip);
+}
+
 /** The save step over one object's `sql`. `coming()` says whether a change of the control plane's is on its way. */
 export function linkNumbers(sql, { coming = () => false } = {}) {
   let replayed = null;
@@ -171,7 +177,8 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
     const held = readRecord(sql, key);
     const gap = coming();
     if (tip === stateOf(sql, "base") && held.rev === 0 && !gap) return;
-    const text = (body) => indexableText(new TextDecoder().decode(body));
+    const raw = (body) => new TextDecoder().decode(body);
+    const text = (body) => indexableText(raw(body));
     const save = {
       held, tip, coming: gap,
       elsewhere: (link, state) => {
@@ -180,7 +187,12 @@ export function linkNumbers(sql, { coming = () => false } = {}) {
       },
     };
     const edit = old === null ? null : editOfBytes(old, bytes);
-    const record = (edit === null ? null : recordAfterEdit({ ...save, edit })) ?? recordAfterSave({ ...save, before: old === null ? null : text(old.whole()), after: text(bytes) });
+    // A note that was encrypted when it moved, and is decrypted later: its links were written somewhere the
+    // ciphertext never recorded, so none is counted as written at the decryption. Leave them all alone.
+    const unsealed = old !== null && isEncryptedNote(raw(old.whole())) && !isEncryptedNote(raw(bytes));
+    const record = unsealed
+      ? recordAfterUnseal(text(bytes), tip)
+      : (edit === null ? null : recordAfterEdit({ ...save, edit })) ?? recordAfterSave({ ...save, before: old === null ? null : text(old.whole()), after: text(bytes) });
     const same = record.saved === held.saved && record.flag === held.flag && record.links.size === held.links.size && [...record.links].every(([link, state]) => held.links.get(link) === state);
     if (same) return;
     writeRecord(sql, key, record, held);

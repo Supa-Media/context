@@ -57,7 +57,7 @@ Now something does.
 - A workspace whose notes are not served from its object keeps the older repair. So does one whose gateway does not know
   the call yet, as in the minutes between the two halves of a deploy, and a move made before its log began. Any other
   failed answer is tried again.
-- A note encrypted when it moved and decrypted later has its links counted as written at the decryption.
+- A note encrypted when it moved and decrypted later has its links left alone, not counted as written at the decryption.
 - A link broken before this is not repaired. The notes already in the archive are a separate step, with its own approval.
 - Link texts and paths stay in the object. The control plane stores none, and both log counts only.
 

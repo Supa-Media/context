@@ -490,6 +490,27 @@ test("a sealed note, and one that may be, is read whole", () => {
   }
 });
 
+test("a note encrypted when it moved and decrypted later has its links left alone, not counted as written then", async () => {
+  const w = await world({
+    "projects/a/n.md": "[in](./k.md)\n",
+    "projects/a/k.md": "K\n",
+    "projects/c/k.md": "not the one\n",
+    "projects/d/keep.md": "D\n",
+  });
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  // An encrypted note has no shared editing history, so it is written straight to the object's notes.
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  await saveText("projects/a/n.md", sealed);
+  await w.move("projects/a/n.md", "projects/c/n.md");
+  // Decrypted later, in the folder it moved to while nobody could read its links.
+  await saveText("projects/c/n.md", "[in](./k.md)\n");
+  assert.deepEqual(w.marks("projects/c/n.md"), ["./k.md"], "decrypted links are left alone, not numbered at the decryption");
+  // Moving it again does not point them at whatever stands where they were decrypted.
+  await w.move("projects/c/n.md", "projects/d/n.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/d/n.md")), "[in](./k.md)\n");
+});
+
 test("a save whose links cannot be numbered lands, and its links are left alone", async () => {
   const w = await world(base);
   await w.move("projects/a", "archive/projects/a");
