@@ -93,10 +93,8 @@ export async function runServerSource(deps) {
     if (wrote !== null) return wrote.result;
   }
   const context = { deps, client, reader, folder, store: opened.store, now };
-  let usage;
-  const totals = () => (usage ??= client.machines.projectDays().catch(() => null));
-  const projects = await writeProjects({ ...context, totals });
-  const cache = await writeCache({ ...context, totals });
+  const projects = await writeProjects(context);
+  const cache = await writeCache(context);
   const issues = [projects && PROJECT_FILE + ": " + projects.said, cache && CACHE_FILE + ": " + cache.said].filter(Boolean);
   return issues.length === 0 ? { outcome: "ok", rows: merged.rows, path } : { outcome: "partial", rows: merged.rows, path, said: FILE + " is up to date, but " + issues.join(" ") };
 }
@@ -141,12 +139,12 @@ const botIn = ({ row }) => {
 };
 
 /** The projects' sheet, where there is one: null when it is written or not there, or why it was not. */
-async function writeProjects({ deps, client, reader, folder, store, now, totals }) {
+async function writeProjects({ deps, client, reader, folder, store, now }) {
   const path = `${folder}/${PROJECT_FILE}`;
   const row = await sheetRowAt(client, reader, path, "");
   if (row.missing) return null;
   if (row.result) return row.result;
-  const answer = await totals();
+  const answer = await client.machines.projectDays().catch(() => null);
   if (answer?.ok !== true) return failed("Context couldn't read what each project used just now; it will try again within the hour.");
   const sheet = await readSheet(store, row.row.key, path);
   if (sheet.result) return sheet.result;
@@ -166,13 +164,15 @@ async function writeProjects({ deps, client, reader, folder, store, now, totals 
 }
 
 /** Only publish finished hours. Replaying a sync replaces the same UTC row even after a missed run. */
-async function writeCache({ deps, client, reader, folder, store, now, totals }) {
+async function writeCache({ deps, client, reader, folder, store, now }) {
   const path = folder + "/" + CACHE_FILE;
   const row = await sheetRowAt(client, reader, path, "");
   if (row.missing) return null;
   if (row.result) return row.result;
-  const answer = await totals();
-  if (!answer?.ok || !Array.isArray(answer.hours)) return failed("Hourly usage is unavailable. Context will retry within the hour.");
+  const answer = await client.machines.cacheHours().catch(() => null);
+  if (!answer?.ok) return failed("The workspace did not answer the hourly request.");
+  if (answer.hours === null) return failed("The workspace could not read its hourly counters.");
+  if (!Array.isArray(answer.hours)) return failed("The workspace does not yet serve hourly counts.");
   const sheet = await readSheet(store, row.row.key, path);
   if (sheet.result) return sheet.result;
   const incoming = answer.hours.filter(({ hour }) => hour + 3600000 <= now).map(({ hour, fresh, cached }) => ({

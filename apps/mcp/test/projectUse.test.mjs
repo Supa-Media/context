@@ -109,7 +109,7 @@ test("a bot's own turn is counted as a turn", async () => {
 test("an unavailable hourly counter leaves the daily record intact", () => {
   const { sql } = durableSqlite();
   const broken = { exec(query, ...values) {
-    if (query.includes("ws_project_use_hours")) throw new Error("unavailable");
+    if (query.includes("ws_project_use_hours") || values.includes("ws_project_use_hours")) throw new Error("unavailable");
     return sql.exec(query, ...values);
   } };
   addUse(broken, { projects: [], part: "helper", ...tokens }, 100, NOW);

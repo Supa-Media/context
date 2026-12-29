@@ -359,14 +359,21 @@ test("the hourly cache sheet counts closed hours once across projects, with writ
   const { object, bucket } = w.alice;
   const sql = durableSqlite().sql;
   const real = object.store.sql;
-  object.store.sql = new Proxy(real, { get: (target, name) => name === "exec" ? (text, ...values) =>
-    (text.includes("ws_project_use") ? sql : target).exec(text, ...values) : target[name] });
+  object.store.sql = new Proxy(real, { get: (target, name) => name === "exec" ? (text, ...values) => {
+    if (text.includes("ws_project_use ")) throw new Error("daily storage unavailable");
+    const hourly = text.includes("ws_project_use_hours") || values.includes("ws_project_use_hours");
+    return (hourly ? sql : target).exec(text, ...values);
+  } : target[name] });
   const id = noteId(53);
   const key = "files/" + id + ".csv";
   object.store.rows.put([{ id: "f-cache", path: "data/bots/cache-hours.csv", kind: "file", at: 5, storageKey: key, noteId: id, etag: "e-c" }]);
   await bucket.put(key, "hour:date,new_tokens:number,cached_tokens:number\n");
   const hour = Math.floor(w.clock.now / 3600000) * 3600000;
   const add = (at, part) => addUse(sql, { projects: ["A-1", "A-2"], part, fresh: 10, cacheWrite: 5, cacheRead: 85, output: 7 }, 100, at);
+  // An empty workspace has no hours yet. Reading never needs the daily project table.
+  const first = await arm(w, w.alice, "data/bots/about.md");
+  assert.equal(first.body.last?.outcome, "ok");
+  w.clock.now += 2 * MINUTE;
   add(hour - 1, "helper");
   add(hour - 2, "turn");
   add(hour, "turn");

@@ -14,6 +14,7 @@
  * It keeps project names, days and counts, and decides nothing: a bot that names the wrong project only miscounts it.
  */
 
+import { hasTable } from "./hasTable.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 
 const { spendDay } = botRunner;
@@ -49,7 +50,7 @@ function countInput(sql, now, tokens) {
 
 export function cacheHours(sql) {
   try {
-    sql.exec(HOURS);
+    if (!hasTable(sql, "ws_project_use_hours")) return [];
     // full-scan-ok: at most 35 days of hourly totals, read by the hourly server sync.
     return sql.exec("SELECT hour, fresh, cached FROM ws_project_use_hours ORDER BY hour").toArray();
   } catch {

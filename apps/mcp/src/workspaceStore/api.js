@@ -374,7 +374,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
     // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
-    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}), cacheHours: async () => await ask("ws.machine.projectDays", { hourly: true }) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },
