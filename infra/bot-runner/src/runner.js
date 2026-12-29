@@ -474,6 +474,7 @@ export class BotRunner extends DurableObject {
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
+      if (trialUntil) await revokeTrial(this.storage, null, run, "eligibility-failed");
       // Never started: a secret in the container's environment is one the bot could print.
       log({ event: "secret_in_env" });
       await this.endRun(who, null, run);
@@ -526,13 +527,16 @@ export class BotRunner extends DurableObject {
         if (ready && Date.now() < trialUntil) {
           const { PROMPT, AGENTS } = orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true);
           Object.assign(env, { PROMPT, AGENTS, HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
-        } else await revokeTrial(this.storage, container, run);
+        } else await revokeTrial(this.storage, container, run, ready ? "expired" : "image-incompatible");
       }
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
       if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
     } catch {
+      if (trialUntil) await revokeTrial(this.storage, null, run, ({
+        eligibility:"eligibility-failed", openWorkspace:"open-failed", authenticate:"auth-failed"
+      })[stage] ?? "launch-failed");
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
@@ -585,7 +589,7 @@ export class BotRunner extends DurableObject {
           log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
         }
       } catch {
-        if (run.trialUntil) await revokeTrial(this.storage, container, run);
+        if (run.trialUntil) await revokeTrial(this.storage, container, run, "poll-failed");
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
@@ -653,6 +657,14 @@ export class BotRunner extends DurableObject {
       outTypes: Array.isArray(result.outTypes) ? result.outTypes.filter((t) => typeof t === "string" && /^[a-z_./]{0,61}$/.test(t)).slice(0, 8) : null });
     const prepared = prepareErrorOf(preparation);
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
+    if (run.trialUntil) {
+      const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
+      const lastError = stopped || exit === null ? "stopped" : errorOf(exit, result) ?? prepared ?? run.note ?? null;
+      // Preserve early failures for the session. Success still waits for final shutdown.
+      await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result }, Date.now(), true);
+      const observed = await trialSnapshot(this.storage).catch(() => null);
+      if (observed?.id === run.countId && observed.reason) diagnostics.trialReason = observed.reason;
+    }
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
     await this.transcript(await this.read("who"), run, exit, diagnostics);

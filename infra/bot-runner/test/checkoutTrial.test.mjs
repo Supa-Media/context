@@ -157,11 +157,13 @@ for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"
   if (["limit","missing","conflict"].includes(mode)) {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.removed,2);
+    assert.equal(result.trialReason,"helper-result");
     return;
   }
   if (mode!=="normal") {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.launched,0);
+    assert.equal(result.trialReason,mode==="setup"?"prepare-failed":"lease-missing");
     assert.equal(result.failed,2);
     return;
   }
@@ -317,4 +319,58 @@ test("a final pulse must advance past the latest open observation", async()=>{
     await recordTrial(storage,box,{countId:id},poll(pulse,true),true,2010);
     assert.equal(state.blocked,pulse<=2000);
   }
+});
+
+test("the first supervisor stop survives later revocation, with no free-form output", async()=>{
+  const { revokeTrial }=await import("../src/checkoutTrial.js");
+  for(const [trigger,expected] of [["command","tool-failed"],["expiry","expired"],["lease","lease-missing"],["private/path","supervisor-blocked"]]){
+    const stats={toolFailures:trigger==="command"?[{errorMessage:"private/path"}]:[]};
+    const monitor=trialMonitor("/tmp",stats,trigger==="expiry"?1:Date.now()+60000,()=>trigger!=="lease");
+    if(trigger==="private/path")monitor.block(trigger);
+    assert.equal(monitor.allowed(),false);
+    monitor.block("cleanup-error");
+    assert.equal(stats.trialReason,expected);
+    const id=crypto.randomUUID();
+    let state={id,until:100000,reservedAt:1};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    const sample={...stats,trialId:id,trialPulse:100};
+    await recordTrial(storage,box,{countId:id},"helpers "+JSON.stringify(sample),false,100);
+    await revokeTrial(storage,box,{countId:id},"poll-failed");
+    const snap=await trialSnapshot(storage,200);
+    assert.equal(snap.reason,expected);
+    assert.ok(!JSON.stringify(snap).includes("private"));
+  }
+});
+
+test("worker reports the precise first failing check and filters untrusted evidence",async()=>{
+  const id=crypto.randomUUID();
+  const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  const sample={trial,trialId:id,trialPulse:100};
+  for(const [change,reason] of [
+    [{trialPulse:99},"pulse-not-advanced"],[{trialPulse:2000},"pulse-future"],
+    [{trialId:"bad"},"sample-identity"],[{trial:null},"sample-invalid"],
+    [{trial:{...trial,blocked:true},trialReason:"private/path"},"supervisor-blocked"],
+    [null,"sample-missing"],["broken","sample-malformed"],[{},"lease-renew-failed"]
+  ]){
+    let state={id,until:100000,reservedAt:1,pulse:99,proof:trial};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:1})};
+    const poll=change===null?"":"helpers "+(typeof change==="string"?change:JSON.stringify({...sample,...change}));
+    await recordTrial(storage,box,{countId:id},poll,false,100);
+    const snap=await trialSnapshot(storage,100);
+    assert.equal(snap.blocked,true);
+    assert.equal(snap.reason,reason);
+    assert.ok(!JSON.stringify(state).includes("private"));
+  }
+});
+
+test("the saved session retains only a known stop reason", async()=>{
+  const {transcriptMarkdown}=await import("../../../packages/shared/src/botTranscript.cjs");
+  const note = trialReason => transcriptMarkdown({botName:"Worker",harness:"claude-code",model:"m",
+    startedAt:0,endedAt:60000,exit:0,asks:[],events:[],diagnostics:{trialReason}});
+  for (const code of ["branch-changed","pulse-not-advanced","helper-result","no-overlap"])
+    assert.match(note(code),new RegExp("Worktree check stopped: "+code));
+  assert.doesNotMatch(note("private/path"),/private|Worktree check stopped/);
+  assert.doesNotMatch(note("private-name"),/private|Worktree check stopped/);
 });

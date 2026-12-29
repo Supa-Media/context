@@ -156,13 +156,13 @@ async function execute(command, input, children, usage, stats, save, model, deta
   });
   if (admission && child.pid) {
     const socket = child.stdio[3];
-    socket.on("error", admission.block);
+    socket.on("error", () => admission.block("admission-socket"));
     socket.once("data", data => {
       const pid = Number(data.toString().trim());
       try {
         if (!Number.isSafeInteger(pid) || pid <= 0 || !admission.allowed() ||
             (process.platform === "linux" && realpathSync("/proc/" + pid + "/cwd") !== realpathSync(cwd))) {
-          admission.block();
+          admission.block(!Number.isSafeInteger(pid) || pid <= 0 ? "admission-pid" : "admission-cwd");
           socket.end("stop\n");
           return;
         }
@@ -170,7 +170,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
         child.stdout.once("data", () => admission.started(child, pid));
         socket.end("go\n");
       } catch {
-        admission.block();
+        admission.block("admission-probe");
         socket.destroy();
       }
     });
@@ -237,7 +237,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
   idleWatch?.unref?.();
   const tools = new Map();
   // Each invocation, including a resumed thread, must end in one explicit success.
-  const rejectTrial = () => { if (stats.trial) stats.trial.blocked = true; };
+  const rejectTrial = reason => helperWorktrees.blockTrial(stats, reason);
   let report,
     lastText,
     sawResult = false,
@@ -249,7 +249,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
       try {
         event = JSON.parse(line);
       } catch {
-        if (line.trim()) rejectTrial();
+        if (line.trim()) rejectTrial("helper-json");
         continue;
       }
       if (stats.trial) {
@@ -260,21 +260,21 @@ async function execute(command, input, children, usage, stats, save, model, deta
             ["turn.completed", "turn.failed", "error"].includes(event.type) ||
             /^error/.test(event.subtype) || failed(event) || failed(event.item) || failed(event.result) ||
             (event.type === "result" && (event.subtype !== "success" || event.is_error !== false)))
-          rejectTrial();
+          rejectTrial(sawResult || !event?.type ? "helper-event" : event.type === "result" ? "helper-result" : "helper-error");
       }
       answered = false;
       if (event?.type === "system" && event.subtype === "background_tasks_changed" && Array.isArray(event.tasks))
         waiting = event.tasks.filter((task) => task?.ambient !== true).length;
       if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
-          if (typeof part.id !== "string" || !part.id || tools.has(part.id)) rejectTrial();
+          if (typeof part.id !== "string" || !part.id || tools.has(part.id)) rejectTrial("tool-id");
           detail.toolCalls++;
           if (typeof part.id === "string") tools.set(part.id, { command: part.input?.command, name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
         }
       }
       if (event?.type === "user" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content) {
-          if (stats.trial && part?.type === "tool_result" && (part.is_error || !tools.has(part.tool_use_id))) rejectTrial();
+          if (stats.trial && part?.type === "tool_result" && (part.is_error || !tools.has(part.tool_use_id))) rejectTrial(part.is_error ? "tool-failed" : "tool-unmatched");
           if (part?.type !== "tool_result" || !tools.has(part.tool_use_id)) continue;
           const { command, ...tool } = tools.get(part.tool_use_id);
           tools.delete(part.tool_use_id);
@@ -324,7 +324,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError, ...child.atStop });
     if (stats.trial) {
       if (!answered || !sawResult || waiting || tools.size || code !== 0 || signal || spawnError ||
-          child.killedBy || outcome.status !== "done" || stats.trial.blocked) rejectTrial();
+          child.killedBy || outcome.status !== "done" || stats.trial.blocked) rejectTrial(spawnError ? "spawn-failed" : child.killedBy || signal ? "helper-killed" :
+          code !== 0 ? "helper-exit" : waiting || tools.size ? "helper-unfinished" : "helper-empty");
       else detail.trialSuccessfulParts = (detail.trialSuccessfulParts ?? 0) + 1;
     }
     // Counted, so the run's log shows how often a finished helper had to be ended.
@@ -384,10 +385,15 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const revoked = () => !!lstatSync(join(dir, "trial-" + marker + ".off"), {throwIfNoEntry:false});
   const prepared = () => readFileSync(join(dir, "prepare"), "utf8") === "ok";
   const lease = () => {
-    if (!/^[a-f0-9-]{36}$/.test(marker) || revoked() || !prepared()) return false;
+    const deny = reason => { trial.block(reason); return false; };
+    if (!/^[a-f0-9-]{36}$/.test(marker)) return deny("lease-invalid");
+    if (revoked()) return deny("lease-revoked");
+    if (!existsSync(join(dir, "prepare"))) return deny("prepare-missing");
+    if (!prepared()) return deny("prepare-failed");
     const stamp = lstatSync(join(dir, "trial-" + marker), { throwIfNoEntry: false });
     const age = Date.now() - stamp?.mtimeMs;
-    return !!stamp?.isFile() && age >= -1000 && age < 65000;
+    if (!stamp?.isFile()) return false;
+    return (age >= -1000 && age < 65000) || deny("lease-expired");
   };
   const trial = marker ? trialMonitor(process.env.HELPER_WORKTREE_BASE, stats, Number(process.env.CHECKOUT_UNTIL), lease) : null;
   const save = () => {
@@ -395,7 +401,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
       if (trial) { stats.trialPulse = Date.now(); stats.trialId = marker; }
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
-    } catch { trial?.block(); /* Never interrupt an active helper. */ }
+    } catch { trial?.block("stats-write"); /* Never interrupt an active helper. */ }
   };
   save();
   // Wait for the first successful Worker observation before allocating any isolated checkout.
@@ -403,7 +409,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     const end = Math.min(Date.now() + 90000, Number(process.env.CHECKOUT_UNTIL));
     while (Date.now() < end && !existsSync(join(dir, "model-exit")) && !revoked()) {
       if (existsSync(join(dir, "prepare"))) {
-        try { if (!prepared() || lease()) break; } catch { trial.block(); break; }
+        try { if (!prepared() || lease()) break; } catch { trial.block("lease-read"); break; }
       }
       if (Date.now() - stats.trialPulse >= MEMORY_SAMPLE_MS) save();
       await sleep(250);
@@ -506,7 +512,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             : "";
           let observation;
           const setupFailure = (made) => {
-            trial?.block();
+            trial?.block(made.cleanupFailure?.check ?? made.error);
             if (made.cleanupFailure) detail.worktreeCleanup = "failed";
             return { status: "failed", reason: "worktree", detail: made.error,
               ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };
@@ -559,7 +565,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                     started: (child, pid) => { observation = trial.spawned(space, child, pid).then(save); },
                   } : null);
                 await observation;
-                if (trial && part.status !== "done") trial.block();
+                if (trial && part.status !== "done") trial.block("helper-failed");
                 return part;
               };
               const earlier = [];
@@ -608,14 +614,14 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             const pending = takeMore(dir, group).flatMap((each) => each.tasks.map((task) => task.claim));
             if (pending.length) result.left = [...new Set([...(result.left ?? []), ...pending])];
           }
-          if (trial && result.status !== "done") trial.block();
+          if (trial && result.status !== "done") trial.block("helper-failed");
           if (typeof space.cleanup === "function") {
             let cleaned = false;
             let error = null;
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
             if (trial && space.root) {
-              if (!cleaned) trial.block();
+              if (!cleaned) trial.block(space.cleanup.failure?.check ?? "cleanup-error");
               await trial.finished(space, cleaned && result.status === "done");
               trial.allowed();
             }

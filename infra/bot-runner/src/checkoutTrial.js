@@ -1,3 +1,4 @@
+import policy from "./helperWorktrees.cjs";
 import { within } from "./within.js";
 
 // The reservation is durable before launch. A restart, failed start or absent evidence never
@@ -29,13 +30,32 @@ export function publicTrial(raw) {
 const options = {user:"1000:1000", stdout:"ignore", stderr:"ignore"};
 const runMarker = (container, cmd) => within(container.exec(cmd, options).then(child => child.exitCode), 5000, "trial marker");
 const markerOf = run => "/tmp/botrun/trial-" + run.countId;
-export async function revokeTrial(storage, container, run) {
+const workerReasons = new Set([
+  "previously-blocked", "revoked", "poll-failed", "storage-failed", "identity-mismatch", "closed-changed",
+  "sample-invalid", "sample-missing", "sample-malformed", "sample-identity", "sample-regressed",
+  "pulse-missing", "pulse-before-start", "pulse-future", "pulse-stale", "pulse-not-advanced",
+  "observation-gap", "exit-without-close", "cleanup-mismatch", "completion-mismatch",
+  "lease-create-failed", "lease-renew-failed", "marker-timeout-or-error", "image-incompatible",
+  "launch-failed", "open-failed", "auth-failed", "eligibility-failed", "container-stopped",
+  "terminal-incomplete", "terminal-stale", "runner-exit", "terminal-setup", "runner-stopped",
+  "runner-error", "model-exit", "model-result", "pool-failed", "model-limit", "inbox-failed",
+  "helper-counts", "terminal-proof", "no-overlap", "terminal-identity", "terminal-pulse"
+]);
+const reasonOf = value => workerReasons.has(value) ? value : policy.supervisorReason(value);
+function firstStop(state, reason) {
+  if (state?.blocked) return state.reason ? reasonOf(state.reason) : "previously-blocked";
+  const code = reasonOf(reason);
+  console.log(JSON.stringify({event:"checkout_trial_blocked", reason:code}));
+  return code;
+}
+export async function revokeTrial(storage, container, run, reason = "revoked") {
   await Promise.allSettled([
     (async () => {
       const state = await storage.get("checkoutTrial");
-      if (state?.id === run.countId) await storage.put("checkoutTrial", {...state, blocked:true});
+      const code = firstStop(state, reason);
+      if (state?.id === run.countId) await storage.put("checkoutTrial", {...state, blocked:true, reason:code});
     })(),
-    revokeMarker(container, run),
+    container && revokeMarker(container, run),
   ]);
 }
 
@@ -43,38 +63,48 @@ export async function recordTrial(storage, container, run, poll, ended, now = Da
   try {
     await updateTrial(storage, container, run, poll, ended, now);
   } catch {
-    await revokeTrial(storage, container, run);
+    console.log(JSON.stringify({event:"checkout_trial_storage_failed"}));
+    await revokeTrial(storage, container, run, "storage-failed");
   }
 }
 
 async function updateTrial(storage, container, run, poll, ended, now) {
   const old = await storage.get("checkoutTrial");
-  if (!old || old.id !== run.countId || old.finished) return revokeTrial(storage, container, run);
-  let proof = null, pulse = null, closed = false;
+  if (!old || old.id !== run.countId || old.finished) return revokeTrial(storage, container, run, "identity-mismatch");
+  let proof = null, pulse = null, closed = false, issue = "sample-missing";
   try {
     const line = poll.split("\n").find(value => value.startsWith("helpers "));
     if (line) {
       const sample = JSON.parse(line.slice(8));
-      if (sample.trialId === run.countId) proof = publicTrial(sample.trial);
+      if (sample.trialId === run.countId) {
+        proof = publicTrial(sample.trial);
+        issue = !proof ? "sample-invalid" : proof.blocked ? policy.supervisorReason(sample.trialReason) : null;
+      } else issue = "sample-identity";
       closed = sample.trialClosed === true;
       if (Number.isSafeInteger(sample.trialPulse)) pulse = sample.trialPulse;
     }
     if (!line && !old.proof && !ended && now < old.until) return;
-  } catch { /* Invalid evidence never authorizes a launch. */ }
+  } catch { issue = "sample-malformed"; }
   if (old.closed) {
     if (!closed || !proof || pulse !== old.pulse || !sameProof(proof, old.proof) || now >= old.until)
-      return revokeTrial(storage, container, run);
+      return revokeTrial(storage, container, run, "closed-changed");
     if (ended) await storage.put("checkoutTrial", {...old, exitSeen:true});
     return;
   }
   const regressed = proof && old.proof && ["launched", "registered", "concurrent", "removed", "done"]
     .some(key => proof[key] < old.proof[key]);
-  const stale = pulse === null || pulse < old.reservedAt || pulse > now + 1000 || now - pulse > 300000 ||
-    (!closed && now - pulse > 20000) || (old.pulse != null && pulse <= old.pulse);
-  const blocked = stale || old.blocked || !proof || proof.blocked || regressed || now >= old.until ||
-    (old.observedAt && now - old.observedAt > 65000) ||
-    (ended && !closed) || (closed && (proof.registered !== proof.removed || proof.launched !== proof.done));
+  const reason = issue ?? (
+    pulse === null ? "pulse-missing" : pulse < old.reservedAt ? "pulse-before-start" :
+    pulse > now + 1000 ? "pulse-future" : now - pulse > (closed ? 300000 : 20000) ? "pulse-stale" :
+    old.pulse != null && pulse <= old.pulse ? "pulse-not-advanced" :
+    regressed ? "sample-regressed" : now >= old.until ? "expired" :
+    old.observedAt && now - old.observedAt > 65000 ? "observation-gap" :
+    ended && !closed ? "exit-without-close" :
+    closed && proof.registered !== proof.removed ? "cleanup-mismatch" :
+    closed && proof.launched !== proof.done ? "completion-mismatch" : null);
+  const blocked = old.blocked || !!reason;
   const state = {...old, closed, pulse, observedAt: now, proof: regressed ? old.proof : proof ?? old.proof ?? null, blocked: !!blocked, exitSeen: ended};
+  if (blocked) state.reason = firstStop(old, reason);
   await storage.put("checkoutTrial", state);
   if (closed || ended || blocked) return revokeMarker(container, run);
   // Never recreate a marker lost after admission or modify an existing file on first use.
@@ -88,7 +118,10 @@ async function updateTrial(storage, container, run, poll, ended, now) {
       fs.lutimesSync(file,now,now);
     }
   `, markerOf(run), old.proof ? "renew" : "create"];
-  if (await runMarker(container, cmd) !== 0) await revokeTrial(storage, container, run);
+  try {
+    if (await runMarker(container, cmd) !== 0)
+      await revokeTrial(storage, container, run, old.proof ? "lease-renew-failed" : "lease-create-failed");
+  } catch { await revokeTrial(storage, container, run, "marker-timeout-or-error"); }
 }
 
 async function revokeMarker(container, run) {
@@ -102,7 +135,7 @@ export async function trialSnapshot(storage, now = Date.now()) {
   const proof = publicTrial(state.proof);
   const active = !!proof && !state.closed && !state.finished && !state.blocked && now < state.until && now - state.observedAt <= 65000;
   return { id:state.id, until:state.until, observedAt:state.observedAt ?? null, active,
-    closed:state.closed === true, finished:state.finished === true, blocked:state.blocked === true, proof };
+    closed:state.closed === true, finished:state.finished === true, blocked:state.blocked === true, ...(state.blocked ? {reason:reasonOf(state.reason)} : {}), proof };
 }
 
 function sameProof(a,b) {
@@ -111,27 +144,29 @@ function sameProof(a,b) {
 
 // The poll observes process exit before the runner reads the model's result. Only this
 // final cross-check can publish success. A missing result or an unobserved overlap fails closed.
-export async function finishTrial(storage, container, run, terminal, now = Date.now()) {
+export async function finishTrial(storage, container, run, terminal, now = Date.now(), preview = false) {
   try {
     const state = await storage.get("checkoutTrial");
     const proof = publicTrial(state?.proof);
     const { exit, preparation, stopped, lastError, result } = terminal;
     const final = result?.trialResult;
     const counts = result?.helpers;
-    if (state?.id === run.countId && state.closed === true && state.exitSeen === true &&
-        state.blocked === false && now < state.until && state.pulse >= state.reservedAt &&
-        now - state.pulse <= 300000 && proof && !proof.blocked && proof.concurrent >= 2 &&
-        proof.launched === proof.done && exit === 0 && preparation === "ok" &&
-        stopped === false && lastError === null && result?.modelExit === 0 &&
-        result.subtype === "success" && result.is_error === false && !result.poolFailed &&
-        !result.helpersAllFailed && !result.limited && !result.inboxStage && !result.inboxCode &&
-        Array.isArray(counts) && counts.length === 3 && counts.every(Number.isSafeInteger) &&
-        counts[0] >= proof.done && counts[1] >= proof.concurrent && counts[1] <= counts[0] && counts[2] === 0 &&
-        final?.success === true && final.id === state.id && final.pulse === state.pulse &&
-        sameProof(proof, publicTrial(final.proof))) {
-      await storage.put("checkoutTrial", {...state, finished:true});
-      return;
-    }
-  } catch { /* An unreadable terminal record does not establish success. */ }
-  await revokeTrial(storage, container, run);
+    const reason =
+      state?.id !== run.countId ? "identity-mismatch" : state.blocked !== false ? "revoked" :
+      state.closed !== true || state.exitSeen !== true ? "terminal-incomplete" :
+      !(now < state.until && state.pulse >= state.reservedAt && now - state.pulse <= 300000) ? "terminal-stale" :
+      !proof || proof.blocked || proof.launched !== proof.done ? "terminal-proof" :
+      stopped !== false ? "runner-stopped" : preparation !== "ok" ? "terminal-setup" :
+      exit !== 0 ? "runner-exit" : result?.modelExit !== 0 ? "model-exit" :
+      result.limited ? "model-limit" : result.inboxStage || result.inboxCode ? "inbox-failed" :
+      result.poolFailed || result.helpersAllFailed ? "pool-failed" :
+      result.subtype !== "success" || result.is_error !== false ? "model-result" :
+      lastError !== null ? "runner-error" : proof.concurrent < 2 ? "no-overlap" :
+      !Array.isArray(counts) || counts.length !== 3 || !counts.every(Number.isSafeInteger) ||
+        !(counts[0] >= proof.done && counts[1] >= proof.concurrent && counts[1] <= counts[0] && counts[2] === 0) ? "helper-counts" :
+      final?.success !== true || !sameProof(proof, publicTrial(final.proof)) ? "terminal-proof" :
+      final.id !== state.id ? "terminal-identity" : final.pulse !== state.pulse ? "terminal-pulse" : null;
+    if (reason) return revokeTrial(storage, container, run, reason);
+    if (!preview) await storage.put("checkoutTrial", {...state, finished:true});
+  } catch { await revokeTrial(storage, container, run, "storage-failed"); }
 }

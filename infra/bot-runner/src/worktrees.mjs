@@ -432,12 +432,15 @@ export function trialMonitor(base, stats, until, visible) {
   const proof = stats.trial = { launched: 0, registered: 0, concurrent: 0, removed: 0, done: 0, blocked: false };
   const live = new Map();
   const registered = new Set();
-  const block = () => { proof.blocked = true; };
+  const block = reason => sharedWorktrees.blockTrial(stats, reason);
   const allowed = () => {
     try {
-      if (!Number.isSafeInteger(until) || Date.now() >= until || stats.failed || stats.snapshotErrors ||
-          stats.toolFailures.length || !visible()) block();
-    } catch { block(); }
+      if (!Number.isSafeInteger(until) || Date.now() >= until) block("expired");
+      else if (stats.failed) block("helper-failed");
+      else if (stats.snapshotErrors) block("snapshot-error");
+      else if (stats.toolFailures.length) block("tool-failed");
+      else if (!visible()) block("lease-missing");
+    } catch { block("lease-read"); }
     return !proof.blocked;
   };
   const listed = async (space, present) => {
@@ -460,30 +463,32 @@ export function trialMonitor(base, stats, until, visible) {
       live.set(space, { child, pid });
       child.once("exit", () => { if (live.get(space)?.child === child) live.delete(space); });
       const sample = [...live];
-      if (!await listed(space, true)) return block();
+      if (!await listed(space, true)) return block("registration-missing");
       registered.add(space);
       proof.registered = registered.size;
       const roots = new Set();
       for (const [other, proc] of sample) {
         if (!running(proc) || !registered.has(other)) continue;
         if (other !== space && !await listed(other, true)) {
-          if (running(proc)) return block();
+          if (running(proc)) return block("registration-lost");
           continue;
         }
         const root = realpathSync(other.root);
-        if (roots.has(root)) return block();
+        if (roots.has(root)) return block("duplicate-root");
         roots.add(root);
       }
       if (sample.every(([,proc]) => running(proc))) proof.concurrent = Math.max(proof.concurrent, roots.size);
-    } catch { block(); }
+    } catch { block("registration-probe"); }
   };
   const finished = async (space, success) => {
     try {
-      if (!registered.has(space) || lstatSync(space.root, {throwIfNoEntry:false}) || !await listed(space, false)) return block();
+      if (!registered.has(space)) return block("registration-missing");
+      if (lstatSync(space.root, {throwIfNoEntry:false})) return block("root-remains");
+      if (!await listed(space, false)) return block("registration-remains");
       proof.removed++;
       if (success) proof.done++;
-      else block();
-    } catch { block(); }
+      else block("helper-failed");
+    } catch { block("cleanup-probe"); }
   };
   return { allowed, block, spawned, finished };
 }
