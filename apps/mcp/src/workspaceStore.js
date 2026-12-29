@@ -515,7 +515,7 @@ export class WorkspaceStore {
       return sent;
     });
     store.tellTexAgain = tellBot;
-    store.texBatch = texBatchHere(store, { tell: tellBot, arm: () => this.armFor("texbatch") });
+    store.texBatch = texBatchHere(store, { runnerCards, getGate: () => this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate, tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
