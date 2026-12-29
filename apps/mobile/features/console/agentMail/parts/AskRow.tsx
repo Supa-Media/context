@@ -5,7 +5,7 @@
  * ask is settled without leaving the list. A row can also be picked, to close several at once (`AskFoot.tsx`).
  */
 
-import { interactionOf } from "@context/sdk";
+import { interactionOf } from "@context/sdk/data";
 import { memo, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { pageOnComputer } from "../../../app/density";
