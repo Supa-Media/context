@@ -55,7 +55,7 @@ import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
 import { mailAskRefusal } from "../../asks/askPolicy.js";
 import { appSigner, isPersonConnection, personThreadRefusal, withSentLine } from "./mailPerson.js";
 import { archivedReply } from "./mailArchived.js";
-import { ASKS_PERSON, ESCALATION, AS_SEAT, FOUR_KINDS, REPLIED_TO, fourMessagesOn, personNamed, planLine } from "./fourMessages.js";
+import { ASKS_PERSON, ESCALATION, resolutionOf, AS_SEAT, FOUR_KINDS, REPLIED_TO, fourMessagesOn, personNamed, planLine } from "./fourMessages.js";
 import { mailGuard } from "./mailGuard.js";
 import { FROM_CONTEXT, humanLine } from "./humanLine.js";
 import { AS_IS, MORE, SETTLES, moreMail, stageMore, withLanded } from "./moreLines.js";
@@ -463,7 +463,10 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
       const own = speakingBot === null && helper === null && typeof store.actor?.userId === "string" && store.actor.clientId !== TEXTS_GROUP_CLIENT_ID;
       const planning = { events, path, from, names: own ? speakersOf(store) : [], bot: helper ? helper.bot : (speakingBot?.bot ?? null), person };
       plans = planning;
-      const plan = four ? await planLine(store, { ...planning, kind: passedKind, mailKind, text: request.text, to, named: asked !== undefined, replyTo, cant: request.cant === true || request.decline === true, closing: ownKind && mailKind === "close", escalation: args.mail[ESCALATION] === true, asksPerson, asSeat: args[AS_SEAT] ?? null, repliedTo: args[REPLIED_TO] ?? null }) : null;
+      // Internal only. Recheck on every write retry, including a concurrent answer.
+      const turn = args.mail[ESCALATION];
+      const resolution = turn && ownKind && mailKind === "close" ? resolutionOf(events, path, args.mail.close, turn) : null;
+      const plan = resolution ?? (four ? await planLine(store, { ...planning, kind: passedKind, mailKind, text: request.text, to, named: asked !== undefined, replyTo, cant: request.cant === true || request.decline === true, closing: ownKind && mailKind === "close", asksPerson, asSeat: args[AS_SEAT] ?? null, repliedTo: args[REPLIED_TO] ?? null }) : null);
       if (plan?.error) return toolError(plan.error);
       if (plan !== null) {
         mailKind = plan.mailKind;

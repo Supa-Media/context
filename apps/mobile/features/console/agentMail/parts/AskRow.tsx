@@ -86,7 +86,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const detail = interaction.stale ? interaction.body.replace(/^none\b[\s:—.-]*/i, "") : accepting ? askedWords(ask, people) : where;
   const due = late ? dueWords(ask.due_at!, now) : "";
   const chain = ask.escalation ? `Escalated · ${ask.escalation.join(" → ")}` : null;
-  const words = chain ?? (back !== null ? backWords(back, now) : [due, mine ? detail : owesWords(ask, me, people)].filter(Boolean).join(" · "));
+  const words = back !== null ? [backWords(back, now), chain].filter(Boolean).join(" · ") : chain ?? [due, mine ? detail : owesWords(ask, me, people)].filter(Boolean).join(" · ");
   const said = chain && !mine ? owesWords(ask, me, people) : note?.words ?? null;
   const time = back === null ? rowTime(ask.since, now) : look.compact || narrow ? "" : backDay(back, now);
   const ends = endsOfAsk(ask, me);

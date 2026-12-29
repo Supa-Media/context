@@ -65,7 +65,7 @@ export function overdueIn(sql, noteIds, now, off = "[]") {
  * Whether a wait's own ask was closed while its thread stayed open for somebody else (`asks/closeAsks.js`): the same
  * thread holds a settled ask of the same debtor, made when the wait was or since. Asked again, the wait is newer.
  */
-function settledIn(ctx, waits) {
+export function settledIn(ctx, waits) {
   if (waits.length === 0) return () => false;
   const { sql, reader } = ctx;
   const shortOf = ({ id, noteId }) => threadKeyOf(id)?.id ?? id.slice(noteId.length + 1);

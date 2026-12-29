@@ -312,8 +312,8 @@ export async function closeAsks(store, session, { asks, reason, cant = false, ac
     // A reached lead signs their own resolution. Leave sibling turns intact.
     if (said.escalatedToMe && !said.approval && !cant && !byRule && !quiet && !wakeAsker) {
       if (said.source === "comment" && said.comment !== null) return { comment: { thread: said.comment, text: words }, told: true };
-      if (!said.live || said.owing.some(ask => !batch.has(ask))) return {};
-      return { mail: { close: said.thread, reason: words, [ESCALATION]: true }, told: true, wake: true };
+      if (!said.live || !said.turn || said.owing.some(ask => !batch.has(ask))) return {};
+      return { mail: { close: said.thread, reason: words, [ESCALATION]: said.turn }, told: true, wake: true };
     }
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";

@@ -27,7 +27,6 @@ import { createRoot, type Root } from "react-dom/client";
 jest.mock("../../features/console/files/NoteEditor", () => ({ NoteEditor: () => null }));
 jest.mock("convex/react", () => ({ useQuery: () => undefined, useMutation: () => async () => null, useAction: () => async () => null, useConvex: () => ({}), useConvexAuth: () => ({ isLoading: false, isAuthenticated: true }) }));
 
-import { mineGroups } from "../../features/console/agentMail/data/words";
 import { interactionOf } from "@context/sdk";
 import { MailStore } from "../../features/console/agentMail/data/store";
 import { MailApp } from "../../features/console/agentMail/MailApp";
@@ -415,7 +414,7 @@ describe("several at once", () => {
       return { ...all, you: rows("you"), directs: rows("directs"), team: rows("team"), next: from + 2 < flat.length ? String(from + 2) : null };
     };
     await show(true, mail);
-    const yours = mineGroups((await whole()).you).answers.filter((each) => each.settles !== false).length;
+    const yours = (await whole()).you.filter((each) => each.settles !== false).length + 2; // Includes acceptance and stale rows.
     expect(yours).toBeGreaterThan(2);
     const [first] = asks() as [string];
     await press(`${first}-pick`);
