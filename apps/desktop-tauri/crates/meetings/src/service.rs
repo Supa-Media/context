@@ -457,6 +457,7 @@ impl Service {
     /// to the log.
     fn why(error: BeginError) -> &'static str {
         match error {
+            BeginError::JournalUnavailable => notices::JOURNAL_UNAVAILABLE,
             BeginError::MicrophoneRefused => notices::MICROPHONE_PERMISSION,
             BeginError::AlreadyRecording => notices::ALREADY_RECORDING,
             BeginError::NotConsented => notices::CAPTURE_FAILED,

@@ -42,7 +42,10 @@ fn a_full_disk_keeps_the_meeting_for_the_next_launch() {
     service.end_meeting();
     let journal = folder.path().join("open-meeting.json");
     let pending = fs::read(&journal).unwrap();
-    assert!(service.record_now(None).is_err());
+    assert_eq!(
+        service.record_now(None),
+        Err(context_meetings::notices::JOURNAL_UNAVAILABLE)
+    );
     assert_eq!(fs::read(&journal).unwrap(), pending);
     drop(service);
     eventually("the next launch", || {
@@ -164,7 +167,10 @@ fn an_unreadable_journal_is_not_an_empty_slot() {
     } = bench();
     let path = folder.path().join("open-meeting.json");
     fs::create_dir(&path).unwrap();
-    assert!(service.record_now(None).is_err());
+    assert_eq!(
+        service.record_now(None),
+        Err(context_meetings::notices::JOURNAL_UNAVAILABLE)
+    );
     assert!(!service.recording());
     assert!(path.is_dir());
     fs::remove_dir(&path).unwrap();
