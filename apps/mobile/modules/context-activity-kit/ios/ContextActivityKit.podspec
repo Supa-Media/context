@@ -17,6 +17,6 @@ Pod::Spec.new do |s|
   s.source         = { :git => "https://github.com/Supa-Media/context.git" }
   s.static_framework = true
   s.dependency "ExpoModulesCore"
-  s.frameworks     = "ActivityKit", "WidgetKit", "Speech", "AVFoundation"
+  s.frameworks     = "ActivityKit", "WidgetKit"
   s.source_files   = "**/*.{h,m,mm,swift}"
 end

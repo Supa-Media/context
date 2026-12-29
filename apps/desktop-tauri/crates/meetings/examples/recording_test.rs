@@ -12,10 +12,10 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use context_meetings::audio::{
+use context_recordings::audio::{
     supported, system_backend, AudioBackend, AudioFrame, OpenInput, Recorder, RecorderEvent, Timing,
 };
-use context_meetings::permissions::{ensure_microphone, SystemPermissions};
+use context_recordings::permissions::{ensure_microphone, SystemPermissions};
 use context_meetings::protocol::Channel;
 
 struct Options {
@@ -62,7 +62,7 @@ impl AudioBackend for OlderMac {
     fn open(&self, channel: Channel) -> Result<OpenInput, String> {
         #[cfg(target_os = "macos")]
         if channel == Channel::System {
-            return context_meetings::audio::screen_capture::open();
+            return context_recordings::audio::screen_capture::open();
         }
         self.0.open(channel)
     }

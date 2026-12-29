@@ -12,12 +12,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use context_connection::{Credential, Owner};
-use context_meetings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
+use context_recordings::audio::{AudioBackend, Health, InputDevice, OpenInput, Timing};
 use context_meetings::controller::Deps;
 use context_meetings::gateway::{
     Gateway, Http, HttpReply, MeetingQueue, QueueStatus, Standing, WriteKind,
 };
-use context_meetings::permissions::{PermissionStatus, Permissions};
+use context_recordings::permissions::{PermissionStatus, Permissions};
 use context_meetings::protocol::{Channel, MeetingDevice};
 use context_meetings::transcribe::Patience;
 use context_meetings::Event;

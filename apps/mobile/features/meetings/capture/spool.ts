@@ -8,7 +8,7 @@ import {
   type ChunkPlacement,
   type SpoolSource,
   type SpooledChunk,
-} from "./spoolShared";
+} from "@context/recordings/spoolShared";
 import { encodeBase64 } from "@context/recordings/wav";
 
 export {
@@ -19,7 +19,7 @@ export {
   type ChunkPlacement,
   type SpoolSource,
   type SpooledChunk,
-} from "./spoolShared";
+} from "@context/recordings/spoolShared";
 
 /**
  * AUDIO THAT HAS NOT REACHED THE TRANSCRIBER YET, KEPT ON THIS DEVICE UNTIL IT HAS.

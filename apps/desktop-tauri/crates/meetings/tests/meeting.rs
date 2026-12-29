@@ -8,7 +8,7 @@ use std::time::Duration;
 use context_desktop_bridge::calendar::upcoming_from;
 use context_meetings::controller::{Begin, BeginError, Controller};
 use context_meetings::gateway::{Standing, WriteKind};
-use context_meetings::permissions::PermissionStatus;
+use context_recordings::permissions::PermissionStatus;
 use context_meetings::protocol::{new_meeting_id, Channel, MeetingSource, MeetingState};
 use context_meetings::{notices, Event};
 use serde_json::json;

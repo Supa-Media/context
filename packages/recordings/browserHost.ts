@@ -17,6 +17,7 @@ export interface BrowserJournal extends Pick<RecordingHost,
   save(recording: Recording, slice: Omit<SavedAudio, "localHandle">, audio: Blob): Promise<string>;
   read(chunk: AudioChunk): Promise<Blob>;
   finish(recording: Recording): Promise<void>;
+  interrupted?(id: string): void;
   discard(recording: Recording): Promise<void>;
 }
 
@@ -162,14 +163,17 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
         async stop() {
           rotate(false);
           release();
-          await flush();
-          if (store.isCurrent()) await store.finish({ ...recording, durationMs: elapsed, capture: "stopped" });
+          try {
+            await flush();
+            if (store.isCurrent()) await store.finish({ ...recording, durationMs: elapsed, capture: "stopped" });
+          } finally { store.interrupted?.(recording.id); }
         },
         async discard() {
           slices = [];
           release();
           await Promise.allSettled([...writes]);
-          if (store.isCurrent()) await store.discard(recording);
+          try { if (store.isCurrent()) await store.discard(recording); }
+          finally { store.interrupted?.(recording.id); }
         },
       };
     },

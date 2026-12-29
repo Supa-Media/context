@@ -1,51 +1,128 @@
 # Recording SDK
 
-Use `createRecordingSDK` from `@context/sdk` with a recording host bound to one
-signed-in account and workspace. The core has no runtime dependencies. Apps
-own the association between a recording ID and a document. Capture never
-requires a meeting, calendar event, or open editor.
+Use the platform entry point to get capture, private audio storage, local
+recognition, transcript receipts and recovery. Each app associates recording IDs
+with its own documents. A calendar, a Meetings page and a widget are optional.
 
-## Browser voice note
+## Expo and browser
 
-The browser entry point is TypeScript source for a bundler like Metro.
-Supply the app's private audio journal and transcript writer.
+Create one service per signed-in workspace. Bind the scope to a specific
+sign-in generation. Invalidate the old service on sign-out, even if the same
+person immediately signs in again.
 
 ```ts
-import { createRecordingSDK } from "@context/sdk";
-import { createBrowserHost, type BrowserJournal } from "@context/recordings/browser";
+import { createExpoRecordings } from "@context/recordings/expo";
 
-export function voiceNotes(journal: BrowserJournal) {
-  const recordings = createRecordingSDK(createBrowserHost(journal));
-  return {
-    recover: () => recordings.recover(),
-    async record() {
-      const session = await recordings.start({
-        sources: ["microphone"],
-        locale: navigator.language,
-        transcription: { mode: "local-only" },
-      });
-      return session;
-    },
-  };
-}
+const scope = {
+  ownerId: account.id,
+  workspaceId: workspace.id,
+  isCurrent: () => currentSession() === session && currentWorkspace() === workspace,
+};
+const recordings = await createExpoRecordings(scope);
+await recordings.recover();
+
+// In the Record button handler
+const take = await recordings.start({
+  sources: ["microphone"],
+  locale: "en-US",
+  transcription: { mode: "local-only" },
+});
+const unsubscribe = take.subscribe(event => {
+  if (event.type === "saved") showWords(event.segments);
+  if (event.type === "warning") showWarning(event.reason);
+});
 ```
 
-Create the service on sign-in. Call `recover()` on startup and when connectivity
-returns. Call `record()` from a user gesture. Subscribe to the returned session
-for state, warnings and transcript events. Device engines that report partial
-text can publish it immediately. The browser emits final text per slice.
-Call `stop()` to flush local capture. Keep listening for `saved` and `state`
-until transcription completes or needs retry. Unsubscribe when the view closes.
+On web, import `createBrowserRecordings` from `@context/recordings/browser`
+and use `const recordings = createBrowserRecordings(scope)`. Both services
+support the same session methods. No storage callbacks are required.
 
-The browser can capture microphone, shared system audio, separate microphone
-and system channels, or one mixed stream. A share requires a browser chooser.
-The installed speech pack follows the browser language and Whisper detects the
-spoken language. Locale is passed to hosts as a preference. Serve the worklet
-from `apps/mobile/public/assets` and the pinned speech files created by
-`scripts/build-meeting-speech.mjs` on the app origin. Background preparation uses
-the shell service worker. A cold offline client can still record.
+Call `take.stop()` to flush capture. A stop result of `pending` means the
+microphone is closed and recognition is still running. Keep listening until
+the state becomes complete or blocked, then unsubscribe. Read persisted text
+with `await recordings.transcript(take.id)`. Use `take.discard()` for explicit
+cancellation. Call `recover()` again after a network or model failure. It
+never opens a microphone. Preserve the ID in your app when recording begins.
 
-## Host contract
+The SDK retains audio until the corresponding transcript is durable by
+default. For voice-only capture use `transcription: { mode: "off" }`. After
+startup recovery, retained clips are available via
+`readBase64({ recordingId, source: "microphone", sequence: 0 })`. Sequence
+numbers start at zero. Storage uses app-private files on Expo and IndexedDB
+on web. Apps sharing an origin or app container share its security boundary.
+
+Cloud fallback requires `{ mode: "local-first", consentId }` and a scope with
+`canUpload` and `cloud`. The SDK passes base64 audio, chunk and recording to
+that callback. The app owns the network destination and consent. A failed
+local-only recording stays local.
+
+### Expo setup
+
+Install this workspace package and the Expo peers in its package manifest.
+Use a native build with the ContextRecordings Expo module. Configure microphone
+and speech usage descriptions and audio background mode for iOS. Configure
+Android microphone and foreground service permissions for background capture.
+Expo autolinks the Swift module independently of ActivityKit. Existing Context
+binaries can still use the former speech selectors during rollout.
+
+iOS reads the growing WAV at three-second boundaries and protects it with a
+hard link when available. A storage warning means crash recovery may be
+limited. Android rotates finished AAC files and needs a cloud adapter for
+transcription. An unfinished Android clip can be lost on termination.
+
+### Browser setup
+
+Serve the worklet under `apps/mobile/public/assets` and the speech files
+built by `scripts/build-meeting-speech.mjs` from the app origin. The shell
+service worker caches model files. A cold offline client can still record.
+The browser supports a microphone, a shared system stream or a mix. It saves
+100 ms PCM checkpoints when AudioWorklet is available. Each complete encoded
+slice replaces its checkpoints in one transaction. Web Locks prevent a second
+tab from recovering active speech on supported browsers. A crash can lose
+samples the device or browser has yet to persist.
+
+## Desktop Rust
+
+Add `context-recordings` as a Cargo path dependency on
+`packages/recordings/desktop`. Use a private, exclusively owned directory for
+each account and workspace. Supply a stable key from the platform keychain.
+The SDK implements microphone permission requests, native inputs, resampling,
+chunk rotation, encrypted files and recovery of incomplete tails.
+
+```rust
+use context_recordings::capture::{Capture, Event};
+use context_recordings::protocol::Channel;
+use std::sync::Arc;
+
+let mut recorder = Capture::new(&workspace_audio_dir, key_from_keychain);
+let (tx, rx) = std::sync::mpsc::channel();
+recorder.start(&fresh_id, &[Channel::Mic], Arc::new(move |event| {
+    let _ = tx.send(event);
+}))?;
+```
+
+Start on a worker thread. Inspect the returned channels when requesting system
+audio. Deliver `Event::Saved(piece)` to a worker, read with
+`recorder.queue.read(&piece)`, and call `recorder.queue.done(&piece)` only
+after durable delivery. Surface `Event::StorageError` and input loss to the
+user. On relaunch, enumerate `queue.recordings()` and `queue.waiting(id)`.
+On Mac, `local::available`, `local::authorize` and `local::decode` wrap the
+shared Apple recognizer. The Rust interface leaves the transcript destination
+and delivery acknowledgment to the host.
+
+## Existing Meetings clients
+
+The phone and browser use the SDK's storage implementations with their existing
+account bindings and formats. The Rust client uses the SDK recorder and queue
+with its original metadata and keychain. Existing pending audio stays in place.
+Meetings owns UI, consent, session coordination and note writes. The Mac page
+bridge still needs a durable editor receipt for live page delivery.
+
+## Custom hosts
+
+Use `createRecordingSDK(host)` from `@context/sdk` for a custom platform, or
+`createBrowserHost(journal)` to substitute a browser journal.
+
 
 - Scope storage, consent and all writes to the original owner and workspace.
   `isCurrent()` must include the sign-in generation. On sign-out stop capture,
@@ -72,14 +149,3 @@ the shell service worker. A cold offline client can still record.
 - Browser `finish` closes capture. It may run while writes of recognized text
   are pending. On a retry use the existing recording and chunk IDs. Recovery
   never opens a microphone.
-
-## Existing clients
-
-Meetings uses the shared chunk identifiers, recorder state machine, PCM/WAV
-helpers, browser input graph, audio slices, checkpoint tap, speech worker,
-fallback rules and delivery functions. Its legacy recorder API retains the
-existing journal formats, system sharing UI and transcript serialization.
-Native microphone drivers, the Mac bridge, Apple recognition and storage
-adapters stay with the platform clients. A separate native client supplies
-a `RecordingHost`. The Mac bridge still needs a durable editor receipt for
-live page delivery.

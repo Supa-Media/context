@@ -62,9 +62,10 @@ const mockFileClass = class MockFile {
   create(): void {
     mockFiles.set(this.uri, new Uint8Array());
   }
-  write(bytes: Uint8Array): void {
+  textSync() { return Buffer.from(mockFiles.get(this.uri) as Uint8Array).toString(); }
+  write(bytes: Uint8Array | string): void {
     if (mockRefuseWrite) throw new Error("No space left on device.");
-    mockFiles.set(this.uri, bytes);
+    mockFiles.set(this.uri, typeof bytes === "string" ? Buffer.from(bytes) : bytes);
     mockWriteHook?.();
   }
   move(destination: { uri: string }): void {
@@ -414,4 +415,49 @@ test.each([true, false])("recover only the unwritten iPhone tail, cursor advance
     expect(mockFiles.get(tail.key)).toEqual(wavFile(audio.slice(96000), format));
     expect([...mockFiles.keys()].some(key => key.endsWith(".active"))).toBe(false);
   } finally { setCurrentAccount(null); }
+});
+
+jest.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+jest.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "sha256" },
+  digestStringAsync: async () => "a".repeat(64),
+  randomUUID: () => "00000000-0000-4000-8000-000000000001",
+}));
+jest.mock("@context/recordings/expo/apple", () => ({
+  linkWav: jest.requireMock<typeof import("../features/meetings/capture/appleSpeech")>(
+    "../features/meetings/capture/appleSpeech").linkWav,
+  speechHost: () => ({ authorizeSpeech: async () => true, recognizeMeeting: async () => "spoken" }),
+}));
+jest.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  getRecordingPermissionsAsync: async () => ({ granted: true }),
+  setAudioModeAsync: async () => {},
+  AudioModule: { AudioRecorder: class {
+    uri = "file:///cache/ExpoAudio/recording-test.wav";
+    addListener() { return { remove() {} }; }
+    async prepareToRecordAsync() {
+      mockFiles.set(this.uri, jest.requireActual<typeof import("@context/recordings/wav")>("@context/recordings/wav").wavFile(new Uint8Array(112000),
+        { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 }));
+    }
+    record() {}
+    async stop() {}
+    release() {}
+  } },
+}));
+
+test("the Expo SDK persists text from the final half second with no app journal", async () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createExpoRecordings } = require("@context/recordings/expo") as typeof import("@context/recordings/expo");
+  const scope = { ownerId: "owner", workspaceId: "space", isCurrent: () => true };
+  const first = await createExpoRecordings(scope);
+  const session = await first.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+  const complete = new Promise<void>(resolve => session.subscribe(event => {
+    if (event.type === "state" && event.recording.transcription === "complete") resolve();
+  }));
+  expect((await session.stop()).durationMs).toEqual(3500);
+  await complete;
+  const reopened = await createExpoRecordings(scope);
+  expect((await reopened.transcript(session.id)).map(s => [s.text, s.endMs])).toEqual([["spoken", 3000], ["spoken", 3500]]);
+  expect(await reopened.recover()).toEqual([]);
+  expect([...mockFiles.keys()].some(key => key.endsWith(".localwav") || key.endsWith(".active"))).toBe(false);
 });

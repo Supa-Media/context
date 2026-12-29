@@ -476,7 +476,7 @@ impl Service {
 
     /// Start a meeting this app files itself.
     fn begin_here(&self, episode: String, subject: Subject) -> Result<(), &'static str> {
-        let local = crate::local::available() && crate::local::authorize();
+        let local = context_recordings::local::available() && context_recordings::local::authorize();
         let plan = self.plan(local);
         if plan.channels.is_empty() {
             return Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN));
@@ -528,7 +528,7 @@ impl Service {
         // An explicit Record in the page can run entirely on this Mac.
         // Machine approval still gates cloud and automatic/tray recording.
         if local { self.check_blocklist()?; } else { self.allowed()?; }
-        if local && !crate::local::authorize() {
+        if local && !context_recordings::local::authorize() {
             return Err("Allow Speech Recognition for Context in System Settings, then press Record again.");
         }
         let mut plan = self.plan(local);

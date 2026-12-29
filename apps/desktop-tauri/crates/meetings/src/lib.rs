@@ -12,18 +12,16 @@
 //! - Audio is on disk only until its words are safe, and only sealed.
 //! - Logs carry ids and counts, never a word from a meeting.
 
-pub mod audio;
+use context_recordings::audio;
 pub mod collect;
 pub mod consent;
 pub mod controller;
 pub mod desktop;
 pub mod detect;
 mod evidence;
-mod local;
 pub mod gateway;
 pub mod journal;
 pub mod notices;
-pub mod permissions;
 pub mod protocol;
 mod refusal;
 mod request;

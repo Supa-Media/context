@@ -37,7 +37,7 @@ export interface RecorderInternals {
   chunkStartedAtMs: number;
   pcmFormat: PcmFormat | null;
   pcmRead: number;
-  activeWav?: import("../spoolShared").ActiveWav;
+  activeWav?: import("@context/recordings/spoolShared").ActiveWav;
   interrupted: boolean;
   interruptedAtMs: number;
   sessionWarning: RecorderError | null;

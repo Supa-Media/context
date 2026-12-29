@@ -114,3 +114,10 @@ export function byMeetingThenIndex(a: SpooledChunk, b: SpooledChunk): number {
   if (a.meetingId !== b.meetingId) return a.meetingId < b.meetingId ? -1 : 1;
   return a.index - b.index;
 }
+
+export interface SpoolScope {
+  currentAccount(): string | null;
+  currentTypingEpoch(): number;
+  homeOf(id: string | null): string | null;
+  isMeetingId(id: string): boolean;
+}

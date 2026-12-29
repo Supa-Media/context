@@ -16,8 +16,8 @@ import {
 } from "../spool";
 import type { RecorderInternals } from "./internals";
 import { CHUNK_FAILED, CHUNK_KEPT, NO_SPEECH } from "./messages";
-import { CHUNK_MIME, type Payload } from "./recordingFormat";
-import { discard } from "./recordingFiles";
+import { CHUNK_MIME, type Payload } from "@context/recordings/expo/recordingFormat";
+import { discard } from "@context/recordings/expo/recordingFiles";
 
 /**
  * The send half of the phone recorder: into the spool, out to the transcriber,

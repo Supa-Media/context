@@ -1,9 +1,28 @@
 import { AudioModule } from "expo-audio";
 import type { RecordingStatus } from "expo-audio";
-import type { RecorderInternals } from "./internals";
+import type { AudioRecorder } from "expo-audio";
+import type { PcmFormat } from "../wav";
+import type { ActiveWav, AudioSpool } from "../spoolShared";
 import { ANDROID_RECORDING_OPTIONS, PCM_RECORDING_OPTIONS } from "./recordingFormat";
-import { audioSpool } from "../spool";
 import { discard } from "./recordingFiles";
+
+export interface DeviceState {
+  continuous: boolean;
+  device: AudioRecorder | null;
+  statusSubscription: { remove(): void } | null;
+  pcmFormat: PcmFormat | null;
+  pcmRead: number;
+  activeWav?: ActiveWav;
+  inFlightUris: Set<string>;
+  account: string | null;
+  sessionKey: string;
+  localOnly: boolean;
+  epoch: number;
+  chunkIndex: number;
+  chunkStartOffsetMs: number;
+  chunkStartedAtMs: number;
+  sessionWarning: { recoverable: boolean; message: string } | null;
+}
 
 /**
  * Opening, starting and putting back the microphone. Moved out of
@@ -11,8 +30,8 @@ import { discard } from "./recordingFiles";
  * `interruptions.ts`'s question, not the device's.
  */
 export function createDevice(
-  rec: RecorderInternals,
-  deps: { onStatus(status: RecordingStatus): void },
+  rec: DeviceState,
+  deps: { audioSpool(): AudioSpool | null; onStatus(status: RecordingStatus): void },
 ) {
   const { onStatus } = deps;
 
@@ -97,7 +116,7 @@ export function createDevice(
     if (!(rec.continuous && active.isRecording)) {
       await active.prepareToRecordAsync();
       if (rec.continuous && active.uri && rec.account) {
-        const spool = audioSpool();
+        const spool = deps.audioSpool();
         if (spool?.protectWav) {
           rec.activeWav = spool.protectWav(active.uri, {
             meetingId: rec.sessionKey, account: rec.account, localOnly: rec.localOnly,

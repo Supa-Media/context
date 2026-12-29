@@ -1,8 +1,7 @@
 import { Directory, File } from "expo-file-system";
-import { currentTypingEpoch } from "../../../offline/epoch";
 import type { ActiveWav, AudioSpool, ChunkPlacement } from "../spoolShared";
-import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "@context/recordings/wav";
-import { SEGMENT_MS } from "@context/recordings/chunks";
+import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "../wav";
+import { SEGMENT_MS } from "../chunks.js";
 import { readRange } from "./recordingFiles";
 
 const pattern = /^(\d+)_(\d+)_(\d+)_(local|cloud)\.active$/;
@@ -35,11 +34,10 @@ export function protect(dir: Directory, source: string, p: ChunkPlacement, live:
   };
 }
 
-export function recover(dir: Directory, file: File, account: string, spool: AudioSpool): void {
+export function recover(dir: Directory, file: File, account: string, spool: AudioSpool, epoch: number): void {
   const match = pattern.exec(file.name);
   if (!match) return;
   const localOnly = match[4] === "local";
-  const epoch = currentTypingEpoch();
   let index = Number(match[1]), offsetMs = Number(match[2]);
   const size = file.size;
   if (size === 0) { file.delete(); return; }

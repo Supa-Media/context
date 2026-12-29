@@ -11,11 +11,11 @@ use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::audio::{Recorder, RecorderEvent, Timing};
+use context_recordings::audio::{Recorder, RecorderEvent, Timing};
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
-use crate::permissions::{ensure_microphone, Permissions};
+use context_recordings::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
     iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
     PROTOCOL_VERSION,
@@ -25,7 +25,7 @@ use crate::transcribe::{Courier, Heard, Patience};
 use crate::{Event, EventSink};
 
 pub struct Deps {
-    pub backend: Arc<dyn crate::audio::AudioBackend>,
+    pub backend: Arc<dyn context_recordings::audio::AudioBackend>,
     pub permissions: Arc<dyn Permissions>,
     pub gateway: Arc<dyn Gateway>,
     pub http: Arc<dyn Http>,
@@ -162,7 +162,7 @@ pub struct Controller {
 impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
         let journal = Journal::open(&deps.data_dir);
-        let spool = Spool::new(&deps.data_dir, journal.ours(), deps.audio_key.clone());
+        let spool = Spool::new(&deps.data_dir.join("meeting-audio"), journal.ours(), deps.audio_key.clone());
         Arc::new_cyclic(|me: &Weak<Self>| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
             courier: Courier::new(

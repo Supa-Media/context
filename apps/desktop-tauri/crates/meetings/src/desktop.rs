@@ -23,10 +23,11 @@ use tokio::runtime::Handle;
 use crate::consent::{episode_key, MeetingSettings};
 use crate::controller::Deps;
 use crate::gateway::{Gateway, Http, HttpReply, MeetingQueue, WriteKind};
-use crate::permissions::SystemPermissions;
+use context_recordings::permissions::SystemPermissions;
 use crate::protocol::{MeetingDevice, MeetingState, TranscriptSegment};
 use crate::service::{CaptureState, DetectionUpdate, Host, Service};
-use crate::{audio, collect, transcribe, Event};
+use context_recordings::audio;
+use crate::{collect, transcribe, Event};
 
 /// What the app gives the recorder.
 pub struct Parts {
@@ -129,7 +130,7 @@ impl Meetings {
     pub fn open(parts: Parts) -> Result<Arc<Self>, String> {
         // Trigger the OS-managed speech asset check before the first meeting.
         let _ = std::thread::Builder::new().name("meeting-speech-prepare".into())
-            .spawn(crate::local::available);
+            .spawn(context_recordings::local::available);
         let http = reqwest::Client::builder()
             // A bearer token goes to the address it was minted for.
             .redirect(reqwest::redirect::Policy::none())
@@ -304,7 +305,7 @@ impl CaptureService for Meetings {
     fn capabilities(&self) -> bridge::Capabilities {
         let here = self.service.capabilities();
         bridge::Capabilities {
-            local_speech: crate::local::available(),
+            local_speech: context_recordings::local::available(),
             system_audio: here.system_audio,
             mic: here.mic,
             detection: here.detection,

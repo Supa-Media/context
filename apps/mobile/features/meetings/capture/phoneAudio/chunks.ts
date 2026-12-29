@@ -15,8 +15,8 @@ import {
 } from "@context/recordings/wav";
 import type { RecorderInternals } from "./internals";
 import { CHUNK_FAILED, NO_TRANSCRIBER, SEND_BACKLOG } from "./messages";
-import { CHUNK_MIME, MAX_SLICE_MS } from "./recordingFormat";
-import { discard, readRange } from "./recordingFiles";
+import { CHUNK_MIME, MAX_SLICE_MS } from "@context/recordings/expo/recordingFormat";
+import { discard, readRange } from "@context/recordings/expo/recordingFiles";
 import type { Sender } from "./sender";
 
 /**

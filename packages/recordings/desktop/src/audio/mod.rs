@@ -184,7 +184,7 @@ impl Recorder {
         self.start_with_engine(channels, sink, false)
     }
 
-    pub(crate) fn start_with_engine(&self, channels: &[Channel], sink: RecorderSink, local: bool) -> Result<Vec<Channel>, String> {
+    pub fn start_with_engine(&self, channels: &[Channel], sink: RecorderSink, local: bool) -> Result<Vec<Channel>, String> {
         let mut running = self.running.lock().unwrap();
         if running.is_some() {
             return Err("recorder already started".into());

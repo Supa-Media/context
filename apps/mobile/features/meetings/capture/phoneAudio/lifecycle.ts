@@ -6,7 +6,7 @@ import { speechHost } from "../appleSpeech";
 import { blockedByConsent } from "../transcriber";
 import type { CaptureOptions, MeetingRecorder, RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
-import { configureAudioSession } from "./audioSession";
+import { configureAudioSession } from "@context/recordings/expo/audioSession";
 import {
   ALREADY_RECORDING,
   IOS_BACKGROUND_UNAVAILABLE,
@@ -15,7 +15,7 @@ import {
   requireSessionId,
 } from "./messages";
 import type { Chunks } from "./chunks";
-import type { Device } from "./device";
+import type { Device } from "@context/recordings/expo/device";
 import type { Rotation } from "./rotation";
 import type { Sender } from "./sender";
 

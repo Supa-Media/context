@@ -1,6 +1,6 @@
 # Local speech on Mac and iPhone
 
-The meeting page uses Apple Speech first when the installed native host reports on-device recognition for the current locale. The shared implementation is MeetingSpeech.swift in the iOS Expo module. The Tauri recorder links it on macOS. The host checks for the speech usage description before advertising support. A probe never asks for access. Record requests Apple speech permission and the recorder still needs microphone permission.
+The meeting page uses Apple Speech first when the installed native host reports on-device recognition for the current locale. The shared implementation is `packages/recordings/ios/MeetingSpeech.swift` in the recording SDK. The Tauri recorder links it on macOS. The host checks for the speech usage description before advertising support. A probe never asks for access. Record requests Apple speech permission and the recorder still needs microphone permission.
 
 With Xcode 26 and iOS or macOS 26, the host checks the current locale in the background when the meetings service or Expo module opens. Apple's AssetInventory installs the SpeechTranscriber assets on supported hardware. A capability check can retry after five minutes. There is no microphone request during setup. The OS controls availability and eviction. A first offline launch without an installed model cannot download one.
 

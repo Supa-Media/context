@@ -12,7 +12,7 @@ use std::time::Instant;
 use context_connection::Owner;
 use serde_json::{json, Value};
 
-use crate::audio::AudioFrame;
+use context_recordings::audio::AudioFrame;
 use crate::evidence::evidence_line;
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::notices;
@@ -363,7 +363,7 @@ impl Shared {
     /// Answers whether something still is.
     fn send_what_waits(self: &Arc<Self>) -> bool {
         let (mut left, mut blocked, mut held) = (false, false, 0);
-        for (session, about) in self.spool.meetings() {
+        for (session, about) in self.spool.recordings() {
             // The page has not said yet where this meeting belongs.
             if about.page && !about.addressed {
                 left = true;
@@ -467,7 +467,7 @@ impl Shared {
         let session = &*piece.session;
         let mut about = self.about(session);
         if about.local {
-            let Some(text) = crate::local::decode(data) else {
+            let Some(text) = context_recordings::local::decode(data) else {
                 (self.sink)(session, Heard::Notice(if kept { "Waiting for speech recognition on this Mac. Audio is saved here." } else { notices::CHUNK_FAILED }));
                 return Sent::Failed;
             };

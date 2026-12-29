@@ -2,7 +2,7 @@ use std::{env, path::PathBuf, process::Command};
 
 fn main() {
     if env::var("CARGO_CFG_TARGET_OS").unwrap() != "macos" { return; }
-    let src = "../../../mobile/modules/context-activity-kit/ios/MeetingSpeech.swift";
+    let src = "../ios/MeetingSpeech.swift";
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let arch = if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" { "arm64" } else { "x86_64" };
     println!("cargo:rerun-if-changed={src}");

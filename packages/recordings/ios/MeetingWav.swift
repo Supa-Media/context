@@ -12,8 +12,11 @@ enum MeetingWav {
           let documents = documentsRoot ?? fs.urls(for: .documentDirectory, in: .userDomainMask).first,
           from.resolvingSymlinksInPath().deletingLastPathComponent().path == cache.appendingPathComponent("ExpoAudio").resolvingSymlinksInPath().path,
           from.lastPathComponent.hasPrefix("recording-"), from.pathExtension == "wav",
-          to.deletingLastPathComponent().resolvingSymlinksInPath().deletingLastPathComponent().path == documents.appendingPathComponent("meeting-audio").resolvingSymlinksInPath().path,
           to.pathExtension == "active" else { return false }
+    let root = to.deletingLastPathComponent().resolvingSymlinksInPath().deletingLastPathComponent()
+    guard root.deletingLastPathComponent().path == documents.resolvingSymlinksInPath().path,
+          root.lastPathComponent == "meeting-audio" ||
+            root.lastPathComponent.range(of: "^recordings-[a-f0-9]{64}$", options: .regularExpression) != nil else { return false }
     do {
       try fs.linkItem(at: from, to: to)
       var link = to

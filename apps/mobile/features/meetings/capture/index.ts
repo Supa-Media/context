@@ -366,7 +366,7 @@ export {
   this door with `setTranscriber`, for the same reason. `spool.ts` has the rest.
 */
 export { setCaptureOffline } from "./connectivity";
-export { onSpoolChange as onSpooledAudioChange } from "./spoolShared";
+export { onSpoolChange as onSpooledAudioChange } from "@context/recordings/spoolShared";
 export {
   drainSpooledAudio,
   restoreSpooledAudio,
