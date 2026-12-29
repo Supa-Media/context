@@ -116,8 +116,6 @@ export interface NoteEditorProps {
   folderLists?: FolderListSource;
   /** The workspace's people, by name: what a sheet's person cells offer. Absent: whoever is in the note now. */
   people?: readonly string[];
-  /** Open the sheet with a removable ID filter for this row. */
-  sheetRow?: string;
   /**
    * The title renaming the file — see `fileBrowser/useLinkedTitle.ts`. Where
    * the caret is reported to, the line drawn under the title, and a request

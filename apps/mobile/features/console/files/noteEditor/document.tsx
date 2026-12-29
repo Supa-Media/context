@@ -113,7 +113,7 @@ export function noteDocument(view: NoteView) {
     texInNote,
     onImageProblem,
     folderLists,
-    people, sheetRow,
+    people,
     onTitleCaret,
     titleNote,
     chipHost,
@@ -369,7 +369,6 @@ export function noteDocument(view: NoteView) {
           */
           <View style={[{ width: "100%", alignSelf: "stretch" }, compact ? { paddingHorizontal: 16, paddingBottom: 96 } : { flex: 1, minHeight: 0 }]}>
           <SourceSheetView
-            key={sheetRow ?? ""} {...(sheetRow ? { sheetRow } : {})}
             fill={!compact}
             source={folderLists}
             {...(onOpenNote === undefined ? {} : { onOpenFolder: onOpenNote })}

@@ -26,7 +26,6 @@ export interface MailRowProps {
   /** A quiet bell before the time. */
   muted?: boolean;
   time: string;
-  hideTime?: boolean;
   on: boolean;
   quiet?: boolean;
   /** Whether everything in it is read: its title is bold until it is, as a chat's name is. An ask says neither. */
@@ -44,7 +43,7 @@ export interface MailRowProps {
   testID: string;
 }
 
-export function MailRow({ title, action, line, waiting = false, lines = 1, note = null, why = null, muted = false, time, hideTime, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
+export function MailRow({ title, action, line, waiting = false, lines = 1, note = null, why = null, muted = false, time, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -67,7 +66,7 @@ export function MailRow({ title, action, line, waiting = false, lines = 1, note 
         {note === null ? null : <Text numberOfLines={action ? 1 : 2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, !action && styles.why]}>{why}</Text></>}</Text>}
       </View>
       {muted ? <View style={styles.bell}><Icon name="bellOff" size={16} color={colors.muted} /></View> : null}
-      <Text style={[styles.muted, styles.time, { fontSize: look.meta, lineHeight: tall, ...(hideTime === undefined ? { marginRight: room } : { minWidth: room, textAlign: "right", opacity: hideTime ? 0 : 1 }) }]}>{time}</Text>
+      <Text style={[styles.muted, styles.time, { fontSize: look.meta, lineHeight: tall, marginRight: room }]}>{time}</Text>
     </PressRow>
   );
 }
