@@ -43,6 +43,8 @@ export interface ChunkPlacement {
 export interface AudioSpool {
   /** Browser storage has asynchronous commits and a key-only startup scan. */
   restore?(elsewhere?: ReadonlySet<string>): Promise<void>;
+  /** A signed-in browser's provisional 100 ms mono PCM, hidden from live drains. */
+  checkpoint?(placement: ChunkPlacement, part: number, pcm: Uint8Array, epoch: number): Promise<boolean>;
   written?(chunk: SpooledChunk): Promise<boolean>;
   /**
    * Keep a chunk. `null` when it could not be kept — the disk refused, the

@@ -85,3 +85,58 @@ test("cloud refusal before restore keeps local-only audio, sign-out still erases
   await restarted.restore!();
   expect(restarted.list()).toEqual([]);
 });
+
+test("a crash before rotation recovers one ordered, playable WAV and no duplicate after confirmation", async () => {
+  const db = new IDBFactory();
+  const writing = createDeviceSpool(db);
+  const tail = { ...place, account: currentAccount(), durationMs: 100 };
+  for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+    expect(await writing.checkpoint!(tail, index, new Uint8Array(3200).fill(index), currentTypingEpoch())).toBe(true);
+  }
+  expect(writing.list()).toEqual([]);
+  const recovered = createDeviceSpool(db);
+  await recovered.restore!(new Set([meetingId]));
+  expect(recovered.list()).toEqual([]);
+  await recovered.restore!();
+  expect(recovered.list()).toMatchObject([{ index: 4, offsetMs: 80000, durationMs: 1200,
+    browserFirst: true, localOnly: true, mimeType: "audio/wav" }]);
+  const chunk = recovered.list()[0]!;
+  const wav = Buffer.from(await recovered.read(chunk), "base64");
+  expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
+  expect(wav.readUInt32LE(24)).toBe(16000);
+  expect(wav.readUInt32LE(40)).toBe(38400);
+  expect(wav[44 + 3200 * 10]).toBe(10);
+  await recovered.confirm(chunk);
+  const next = createDeviceSpool(db);
+  await next.restore!();
+  expect(next.list()).toEqual([]);
+});
+
+test("sealing one slice replaces its pending frames without deleting the next slice", async () => {
+  const db = new IDBFactory();
+  const spool = createDeviceSpool(db);
+  const tail = { ...place, account: currentAccount(), localOnly: true, browserFirst: true };
+  const frame = new Uint8Array(3200);
+  const epoch = currentTypingEpoch();
+  const writing = spool.checkpoint!(tail, 0, frame, epoch);
+  const full = spool.keep(tail, source, epoch)!;
+  const next = spool.checkpoint!({ ...tail, index: 5, offsetMs: 100000 }, 0, frame, epoch);
+  expect(await Promise.all([writing, spool.written!(full), next])).toEqual([true, true, true]);
+  const restored = createDeviceSpool(db);
+  await restored.restore!();
+  expect(restored.list()).toMatchObject([{ index: 4, mimeType: "audio/webm" }, { index: 5, durationMs: 100 }]);
+  await restored.forgetAll(currentAccount());
+  const last = createDeviceSpool(db);
+  await last.restore!();
+  expect(last.list()).toEqual([]);
+});
+
+test("a late frame cannot write into another account or a new session", async () => {
+  const db = new IDBFactory();
+  const spool = createDeviceSpool(db);
+  const frame = new Uint8Array(3200);
+  expect(await spool.checkpoint!({ ...place, account: "someone-else" }, 0, frame, currentTypingEpoch())).toBe(false);
+  expect(await spool.checkpoint!({ ...place, account: currentAccount() }, 0, frame, currentTypingEpoch() - 1)).toBe(false);
+  await spool.restore!();
+  expect(spool.list()).toEqual([]);
+});

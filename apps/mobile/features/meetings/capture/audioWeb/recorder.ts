@@ -1,3 +1,4 @@
+import { listenForCheckpoints } from "./checkpoint";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
 import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../level";
@@ -78,6 +79,10 @@ export function mediaRecorderRecorder(): MeetingRecorder {
   /** Identity of this capture session. Read once, at `start`, and never again. */
   let sessionKey = "";
   let chunkIndex = 0;
+  let activeIndex = 0;
+  let part = 0;
+  let disconnectTap: (() => void) | undefined;
+  let checkpointWarning = false;
   let epoch = currentTypingEpoch();
   let persist: CaptureOptions["persistTranscript"];
   let warnedAboutStorage = false;
@@ -142,9 +147,10 @@ export function mediaRecorderRecorder(): MeetingRecorder {
       // keep the previous recorder running and retry on the next tick.
       const previous = active;
       const collected = parts;
+      const index = activeIndex;
       const duration = local ? Math.max(1, Date.now() - chunkStartedAtMs) : SEGMENT_MS;
       openChunk();
-      if (previous) await seal(previous, collected, duration);
+      if (previous) await seal(previous, collected, duration, index);
     });
   }
 
@@ -160,9 +166,27 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     rotationTimer = setInterval(rotate, interval);
     if (local) document.addEventListener("visibilitychange", checkpoint);
     startLevelPolling();
+    const spool = visitor ? null : audioSpool();
+    if (!local || !spool?.checkpoint) return;
+    const account = currentAccount();
+    const session = sessionKey;
+    const started = epoch;
+    const warn = () => {
+      if (checkpointWarning || session !== sessionKey || started !== currentTypingEpoch()) return;
+      checkpointWarning = true;
+      report({ recoverable: true, message: "Faster crash recovery is unavailable. Keep this tab open until recording finishes." });
+    };
+    if (!graph || !stream) return warn();
+    disconnectTap = listenForCheckpoints(graph.context, stream, bytes => {
+      if (!active || state !== "recording" || session !== sessionKey || started !== currentTypingEpoch()) return;
+      const placement = { meetingId: session, account, index: activeIndex, offsetMs: chunkStartOffsetMs, durationMs: 100 };
+      void spool.checkpoint!(placement, part++, bytes, started).then(ok => { if (!ok) warn(); }, warn);
+    }, warn);
   }
 
   function stopRotation(): void {
+    disconnectTap?.();
+    disconnectTap = undefined;
     if (local) document.removeEventListener("visibilitychange", checkpoint);
     if (rotationTimer !== null) clearInterval(rotationTimer);
     rotationTimer = null;
@@ -239,6 +263,8 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     recorder.start();
     parts = collected;
     active = recorder;
+    activeIndex = local ? chunkIndex++ : chunkIndex;
+    part = 0;
     chunkStartedAtMs = Date.now();
   }
 
@@ -262,10 +288,10 @@ export function mediaRecorderRecorder(): MeetingRecorder {
 
     const collected = parts;
     parts = [];
-    await seal(recorder, collected, durationMs);
+    await seal(recorder, collected, durationMs, activeIndex);
   }
 
-  async function seal(recorder: MediaRecorder, collected: Blob[], durationMs: number): Promise<void> {
+  async function seal(recorder: MediaRecorder, collected: Blob[], durationMs: number, index: number): Promise<void> {
     const offsetMs = chunkStartOffsetMs;
     chunkStartOffsetMs += durationMs;
     const blob = await stopAndCollect(recorder, collected);
@@ -297,11 +323,11 @@ export function mediaRecorderRecorder(): MeetingRecorder {
       sameAccount();
       if (epoch !== currentTypingEpoch() || engine() === null) return;
       const kept = spool.keep(
-        { meetingId: sessionKey, index: chunkIndex, offsetMs, durationMs, ...(local ? { browserFirst: true, localOnly } : {}) },
+        { meetingId: sessionKey, index: local ? index : chunkIndex, offsetMs, durationMs, ...(local ? { browserFirst: true, localOnly } : {}) },
         { kind: "bytes", bytes, mimeType }, epoch,
       );
       if (kept !== null) {
-        chunkIndex += 1;
+        if (!local) chunkIndex += 1;
         void spool.written?.(kept).then((durable) => {
           if (!durable && !warnedAboutStorage && kept.meetingId === sessionKey && spool.list().includes(kept)) {
             warnedAboutStorage = true;
@@ -334,8 +360,8 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     // The browser's own answer, never our request: Safari accepts `audio/mp4`
     // and answers `audio/mp4`, Chrome answers webm/opus, and the service on the
     // other end names the upload from this.
-    dispatch(blob, mimeType, chunkIdFor(sessionKey, chunkIndex), offsetMs, durationMs);
-    chunkIndex += 1;
+    dispatch(blob, mimeType, chunkIdFor(sessionKey, local ? index : chunkIndex), offsetMs, durationMs);
+    if (!local) chunkIndex += 1;
   }
 
   /**
@@ -562,6 +588,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
       markCloud = options?.markCloud;
       localOnly = !cloudTranscriptionAllowed() || visitor;
       warnedAboutStorage = false;
+      checkpointWarning = false;
 
       /*
         THE PICKER GOES FIRST, AND BEFORE THE MICROPHONE PROMPT.

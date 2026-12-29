@@ -1,3 +1,5 @@
+import { scheduleSpeechPreload } from "./audioWeb/preload";
+import { browserSpeechSupported } from "./audioWeb/browserSpeech";
 import { capabilitiesFrom, getDesktopBridge, type DesktopBridge } from "@context/desktop-bridge";
 import { desktopRecorder } from "./desktop";
 import type { MeetingRecorder } from "./index";
@@ -143,7 +145,10 @@ export async function resolveRecorder(
 ): Promise<MeetingRecorder> {
   if (platform !== "web") return notesOnlyRecorder(platform);
   const bridge = getDesktopBridge();
-  if (bridge === null) return audioRecorder(platform);
+  if (bridge === null) {
+    if (browserSpeechSupported() && browserCanRecord()) scheduleSpeechPreload();
+    return audioRecorder(platform);
+  }
   return desktopRecorder(bridge, capabilitiesFrom(await askCapabilities(bridge)));
 }
 
