@@ -1,4 +1,3 @@
-import { scheduledEvent } from "./shellCalendar";
 import type { CalendarEvent } from "./protocol";
 import { getDesktopBridge } from "@context/desktop-bridge";
 import { useEffect, useRef } from "react";
@@ -11,7 +10,7 @@ import { meetingQuestion, overlayAction } from "./overlay";
 
 type MacPanel = (state: object) => Promise<unknown>;
 
-export function useMeetingOverlay(workspaceId: string | null, endpoint: string, start: () => void, join: (event: CalendarEvent) => void, snapshot: MeetingsSnapshot) {
+export function useMeetingOverlay(workspaceId: string | null, endpoint: string, start: () => void, join: (event: CalendarEvent, alreadyOpened: boolean) => void, snapshot: MeetingsSnapshot) {
   const panel = (getDesktopBridge() as { meetingPanel?: MacPanel } | null)?.meetingPanel;
   const enabled = !!panel && !!workspaceId && snapshot.status === "ready";
   const id = snapshot.live?.session.id ?? "";
@@ -52,8 +51,8 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
       const action = overlayAction(await panel(state), id);
       if (disposed || !action || (meetings.getSnapshot().live?.session.id ?? "") !== id) return;
       if (action.action === "start") {
-        const event = "event" in action && action.event ? scheduledEvent(action.event) : undefined;
-        if (event) now.current.join(event);
+        const event = "event" in action ? action.event : undefined;
+        if (event) now.current.join(event, true);
         else now.current.start();
       }
       if (action.action === "pause") await meetings.pause();

@@ -22,7 +22,9 @@ test("only the current widget controls the session and only a click can start", 
 });
 
 test("the Mac can join only the scheduled event named by a start click", () => {
-  expect(overlayAction({ id: "", action: "start", event: "call" }, "")).toEqual({ action: "start", event: "call" });
+  const event = { id: "call", title: "Review", startsAt: "now", endsAt: "later", attendees: [] };
+  expect(overlayAction({ id: "", action: "start", event }, "")).toEqual({ action: "start", event });
+  expect(overlayAction({ id: "", action: "start", event: "call" }, "")).toBeNull();
   expect(overlayAction({ id: "", action: "ask", text: "Hi" }, "")).toBeNull();
   expect(overlayAction({ id: "m", action: "stop" }, "m")).toEqual({ action: "stop" });
   expect(overlayAction({ id: "m", action: "ask", text: "a".repeat(4001) }, "m")).toBeNull();

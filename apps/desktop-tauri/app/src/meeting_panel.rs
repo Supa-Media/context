@@ -2,6 +2,8 @@
 //! Only the console generation that started a capture can drive its controls.
 use crate::{calendar, shell::Shell, window};
 use context_connection::{Owner, TokenSource};
+use context_desktop_bridge::calendar::Meeting;
+use context_meetings::protocol::iso;
 use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
 use std::sync::{Arc, Mutex};
@@ -24,11 +26,26 @@ static PANEL: Mutex<Option<Frame>> = Mutex::new(None);
 struct Start {
     owner: Option<Owner>,
     at: Instant,
-    event: Option<String>,
+    event: Option<Value>,
 }
 static START: Mutex<Option<Start>> = Mutex::new(None);
 
-pub fn start(shell: &Shell, event: Option<String>) {
+pub fn start(shell: &Shell, meeting: Option<Meeting>) {
+    // A sleeping page has no calendar cache. Join the validated URL here
+    // and carry this exact event across wake, without asking Google again.
+    let event = meeting.map(|m| {
+        if let Some(url) = &m.conference_url {
+            window::open_in_browser(url);
+        }
+        let attendees: Vec<_> = m
+            .attendees
+            .iter()
+            .map(|a| json!({"name":a.name,"email":a.email}))
+            .collect();
+        json!({"id":m.id,"title":m.title,"startsAt":iso(m.starts_at_ms),
+            "endsAt":iso(m.ends_at_ms),"attendees":attendees,
+            "conferenceUrl":m.conference_url.as_ref().map(|url|url.as_str())})
+    });
     *START.lock().unwrap() = Some(Start {
         owner: shell.connection.owner(),
         at: Instant::now(),
@@ -109,7 +126,8 @@ fn draw(shell: &Arc<Shell>) {
         .then(|| shell.services().capture.detection())
         .flatten()
         .and_then(|d| d.episode);
-    let mut data = json!({"watch":watch, "episode":detected, "scheduled":calendar::prompt(shell),
+    let scheduled = calendar::prompt(shell);
+    let mut data = json!({"watch":watch, "episode":detected, "scheduled":scheduled.as_ref().map(|m| &m.id),
         "recording":shell.recording()});
     if let Some(f) = held.as_ref() {
         if let Some(id) = f.state["capture"].as_str().filter(|s| !s.is_empty()) {
@@ -137,7 +155,13 @@ fn draw(shell: &Arc<Shell>) {
     let Ok(action) = parsed else { return };
     if action["action"] == "start" && !shell.recording() {
         drop(held);
-        start(shell, action["event"].as_str().map(str::to_owned));
+        if let Some(event) = action["event"].as_str() {
+            if let Some(meeting) = scheduled.filter(|m| m.id == event) {
+                start(shell, Some(meeting));
+            }
+        } else {
+            start(shell, None);
+        }
         return;
     }
     if let Some(f) = held.as_mut() {

@@ -93,7 +93,7 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
         .insert(meeting.id.clone());
     #[cfg(target_os = "macos")]
     if take_notes && !shell.recording() && !shell.flags.fake {
-        crate::meeting_panel::start(shell, Some(meeting.id));
+        crate::meeting_panel::start(shell, Some(meeting));
         return;
     }
     if let Some(call) = &meeting.conference_url {
@@ -107,7 +107,7 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
 pub fn record(shell: &Arc<Shell>, meeting: Option<Meeting>) {
     #[cfg(target_os = "macos")]
     if !shell.flags.fake {
-        crate::meeting_panel::start(shell, meeting.map(|m| m.id));
+        crate::meeting_panel::start(shell, meeting);
         return;
     }
     let shell = shell.clone();
@@ -130,9 +130,7 @@ pub fn end(shell: &Arc<Shell>) {
 }
 
 #[cfg(target_os = "macos")]
-pub fn prompt(shell: &Shell) -> Option<String> {
+pub fn prompt(shell: &Shell) -> Option<Meeting> {
     let held = shell.calendar.lock().unwrap();
-    held.upcoming
-        .nudge_due(now_ms(), &HashSet::new())
-        .map(|m| m.id.clone())
+    held.upcoming.nudge_due(now_ms(), &HashSet::new()).cloned()
 }

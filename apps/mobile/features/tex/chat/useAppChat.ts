@@ -181,6 +181,7 @@ export function useAppChat(options: {
 
   // Everything that depends on the scope: the poll, its timers, and the epoch.
   const scope = live ? `${workspaceId}\n${route}` : null;
+  const floating = options.floating;
 
   useEffect(() => {
     epoch.current += 1;
@@ -188,6 +189,7 @@ export function useAppChat(options: {
     typingSince.current = null;
     waitingNow.current = null;
     clearTimeout(giveUp.current);
+    const waitingFiles = parked.current;
     setState(scope === null ? EMPTY : startingState(scope));
     if (scope === null) {
       return () => {
@@ -217,7 +219,7 @@ export function useAppChat(options: {
       timer = undefined;
       if (stopped || mark !== epoch.current || inFlight) return;
       // Paused while hidden. The return listener restarts it.
-      if (!options.floating && typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (!floating && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       inFlight = true;
       const mine = ++listing.current;
       const readFrom = Date.now();
@@ -259,7 +261,7 @@ export function useAppChat(options: {
 
     return () => {
       stopped = true;
-      parked.current.clear();
+      waitingFiles.clear();
       epoch.current += 1;
       if (timer !== undefined) clearTimeout(timer);
       clearTimeout(giveUp.current);
@@ -268,7 +270,7 @@ export function useAppChat(options: {
       pictures.clear();
       dropPreviews();
     };
-  }, [scope]);
+  }, [scope, ask, pictures, floating]);
 
   /** One send of a pending line already on the page: pictures shrunk and encoded first, then the route. */
   const dispatchSend = useCallback(

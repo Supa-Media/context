@@ -41,10 +41,6 @@ export function setShellAskBefore(ms: number | null): void {
   tellShellUpcoming(lastMeetings);
 }
 
-export function scheduledEvent(id: string) {
-  return lastMeetings.find(meeting => meeting.id === id);
-}
-
 export function tellShellUpcoming(meetings: readonly CalendarEvent[]): void {
   lastMeetings = meetings;
   const askBeforeMs = askBefore;

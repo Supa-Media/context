@@ -1,3 +1,5 @@
+import type { CalendarEvent } from "./protocol";
+
 // The chat's "seen" selection is short. Keep the entire snapshot in a text
 // attachment, separate from the person's instructions, even for long calls.
 export function meetingQuestion(text: string, title: string, people: string[], transcript: string, interim: string) {
@@ -14,7 +16,17 @@ export function meetingQuestion(text: string, title: string, people: string[], t
 export function overlayAction(value: unknown, id: string) {
   if (!value || typeof value !== "object" || !("id" in value) || value.id !== id || !("action" in value)) return null;
   const { action } = value;
-  if (!id) return action === "start" ? { action, event: "event" in value && typeof value.event === "string" ? value.event : undefined } : null;
+  if (!id) {
+    if (action !== "start") return null;
+    if (!("event" in value) || value.event == null) return { action };
+    const event = value.event as Partial<CalendarEvent>;
+    if (typeof event.id !== "string" || typeof event.title !== "string" ||
+      typeof event.startsAt !== "string" || typeof event.endsAt !== "string" ||
+      !Array.isArray(event.attendees)) return null;
+    return { action, event: { id: event.id, title: event.title, startsAt: event.startsAt,
+      endsAt: event.endsAt, attendees: event.attendees,
+      ...(typeof event.conferenceUrl === "string" ? { conferenceUrl: event.conferenceUrl } : {}) } };
+  }
   if (action === "pause" || action === "resume" || action === "stop") return { action };
   if (action !== "ask" || !("text" in value) || typeof value.text !== "string") return null;
   const text = value.text.trim();
