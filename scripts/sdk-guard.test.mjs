@@ -122,3 +122,12 @@ test("model key MCP handoffs never carry billing or a pasted value", async () =>
   const ask = { ...input, harness: "openrouter" };
   assert.deepEqual(botEnvironmentDisconnect.mcp(ask).arguments.args.bot_run, { op: "environment-disconnect", ...scope, harness: "openrouter" });
 });
+
+test("SDK preserves explicit shared approval and withdrawal only", async () => {
+  const { botLoginsApprove, botLoginsWithdraw, botRestart } = await import("../packages/sdk/index.js");
+  const input = { bot: "builder", all: true };
+  assert.equal(botLoginsApprove.mcp({ ...input, version: "v" }).arguments.args.bot_run.all, true);
+  assert.equal(botLoginsWithdraw.mcp(input).arguments.args.bot_run.all, true);
+  assert.throws(() => botRestart.mcp(input), TypeError);
+  assert.throws(() => botLoginsWithdraw.mcp({ ...input, all: "true" }), TypeError);
+});

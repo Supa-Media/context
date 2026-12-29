@@ -87,8 +87,10 @@ interface BotControl<Input, AgentInput = Input, Body = Record<string, string>> {
   mcp(input: AgentInput): { name: "manage"; arguments: { action: "area"; args: { bot_run: Body } } };
 }
 export const botLoginsStatus: BotControl<{ bot: string }>;
-export const botLoginsApprove: BotControl<{ bot: string; version: string }>;
-export const botLoginsWithdraw: BotControl<{ bot: string }>;
+type WithdrawInput = { bot: string; all?: true };
+type ApproveInput = WithdrawInput & { version: string };
+export const botLoginsApprove: BotControl<ApproveInput, ApproveInput, ApproveInput & { op: "logins-approve" }>;
+export const botLoginsWithdraw: BotControl<WithdrawInput, WithdrawInput, WithdrawInput & { op: "logins-withdraw" }>;
 export const botRestart: BotControl<{ bot: string }>;
 type ModelAccount = { bot: string; environment: string };
 type ModelKeyTarget = { bot: string; environment?: string };
