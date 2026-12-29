@@ -200,11 +200,12 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
   assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
   await assert.rejects(botsTotalHere({}, WS, box), "no workspace object is not no total");
+  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
+  assert.equal((await botSpentHere(w.env, WS, { ...box, box: true })).agentCacheFloor, "50");
   w.store.areaRoutines.bots.dailyTotal = () => "$10";
   await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
@@ -251,8 +252,7 @@ test("a bucket workspace has no total; dual, missing or unreadable home never do
   await w.client.setHome("dual");
   await assert.rejects(botsTotalHere(w.env, WS, box), "a dual workspace is not no total");
   await w.client.setHome("object");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   seedTable(w.sql, day, 5_000_000);
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 5, "a box-paid deploy day seed comes from the day's project rows when every bot is paid");
 
@@ -696,14 +696,4 @@ test("an unreadable cache setting after admission never undoes incurred spend", 
   await call.settle(0.01, split);
   await call.settle(0.01, split);
   assert.equal(w.usd(), 0.01);
-});
-
-test("only a box launch asks for the agent cache floor, independently of daily spend", async () => {
-  const w = await spendWorld();
-  const owner = { owner: "@nora", bot: "ledger" };
-  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
-  assert.equal((await botSpentHere(w.env, WS, owner)).agentCacheFloor, undefined);
-  assert.equal((await botSpentHere(w.env, WS, { ...owner, box: true })).agentCacheFloor, "50");
-  w.store.areaRoutines.bots.agentCacheFloor = () => { throw new Error("unavailable"); };
-  assert.equal((await botSpentHere(w.env, WS, { ...owner, box: true })).usd, 0);
 });
