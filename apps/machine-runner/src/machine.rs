@@ -190,12 +190,18 @@ impl Machine {
         self.health_allowed.store(allowed, Ordering::Relaxed);
     }
 
-    /// Take a health sample now when the runner's own flag is on. The tick runs every 30 seconds while connected.
+    /// Take a health sample now only when the runner's own flag and the current connection's capability are both on.
+    /// The tick runs every 30 seconds while connected.
     pub async fn tick_health(&self) {
-        if !self.health_enabled() {
+        if !self.health_enabled() || !self.health_allowed() {
             return;
         }
         self.health.lock().await.sample(now_ms());
+    }
+
+    /// Forget the previous sample and counters, so a reconnect does not compare across the gap.
+    pub async fn reset_health_sampling(&self) {
+        self.health.lock().await.reset();
     }
 
     pub async fn status(&self) -> Status {
@@ -238,8 +244,18 @@ impl Machine {
             free_memory_mb: free,
             paused_until,
             tools: Some(tools),
-            load: crate::facts::load_average(),
-            free_disk_mb: crate::facts::free_disk_mb(),
+            // load, freeDiskMb and healthV1 are new fields: only a server that advertises healthStatusV1
+            // accepts them; an old strict server rejects every unknown field and would close the connection.
+            load: if self.health_allowed() {
+                crate::facts::load_average()
+            } else {
+                None
+            },
+            free_disk_mb: if self.health_allowed() {
+                crate::facts::free_disk_mb()
+            } else {
+                None
+            },
             health_v1: if self.health_enabled() && self.health_allowed() {
                 self.health.lock().await.latest()
             } else {
@@ -259,7 +275,11 @@ impl Machine {
         match msg {
             ServerMsg::Challenge(_) => {}
             ServerMsg::Welcome(w) => {
-                self.set_health_grant(w.health_status_v1 == Some(true));
+                let allowed = w.health_status_v1 == Some(true);
+                self.set_health_grant(allowed);
+                if allowed {
+                    self.tick_health().await;
+                }
                 let mut m = self.state.machine();
                 if m.machine_id != w.machine_id || w.name.as_ref().is_some_and(|n| *n != m.name) {
                     m.machine_id = w.machine_id.clone();

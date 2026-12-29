@@ -55,6 +55,11 @@ test("healthV1 validates the strict schema and keeps absent, null and zero disti
     "null readings are valid and distinct from zero"
   );
   assert.equal(parse(statusWith({ ...SAMPLE, cpuPercent: 0, processes: [] })).ok, true, "zero and an empty list are valid");
+  assert.equal(
+    parse(statusWith({ ...SAMPLE, processes: [{ pid: 1, name: "_", cpuPercent: 0, rssMiB: 0 }] })).ok,
+    true,
+    "an empty process comm sanitizes to an allowed underscore"
+  );
   const bad = [
     [statusWith({ ...SAMPLE, cpuPercent: 101 }), /above 100/],
     [statusWith({ ...SAMPLE, cpuPercent: -1 }), /below 0|required/],
@@ -105,6 +110,7 @@ test("healthView reports units, timestamps, availability and freshness", () => {
     { online: true, now }
   );
   assert.equal(unavailable.state, "fresh");
+  assert.equal(unavailable.available, false, "a fresh sample with no readings is not healthy data");
   assert.equal(unavailable.cpu.available, false);
   assert.equal(unavailable.cpu.percent, null);
   assert.equal(unavailable.memory.available, false);

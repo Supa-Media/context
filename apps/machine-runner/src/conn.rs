@@ -242,8 +242,10 @@ pub async fn session<L: Link>(
     // Permission to emit healthV1 belongs to this connection only: a new connection starts legacy until a welcome
     // advertises `healthStatusV1`, and a dropped connection leaves nothing behind.
     machine.set_health_grant(false);
+    machine.reset_health_sampling().await;
     let outcome = session_inner(machine, link, machine_id, out_rx, on_state).await;
     machine.set_health_grant(false);
+    machine.reset_health_sampling().await;
     outcome
 }
 
@@ -261,7 +263,6 @@ async fn session_inner<L: Link>(
         Asked::Goodbye(reason) => return Ok(Stop::Goodbye(reason)),
     };
     send(link, &machine.hello(machine_id, &nonce).await?).await?;
-    machine.tick_health().await;
     send(link, &RunnerMsg::Status(machine.status().await)).await?;
     on_state("online");
     eprintln!("connected");

@@ -112,6 +112,7 @@ export function healthView(health, { online, now }) {
             rssMiB: integerOrNull(item.rssMiB),
           })),
   };
+  const anyAvailable = cpuPercent !== null || memory.available || rootDisk.available || processes.available;
   return {
     state: "fresh",
     stale: false,
@@ -120,7 +121,7 @@ export function healthView(health, { online, now }) {
     receivedAtMs,
     sampleIntervalMs,
     units: { ...HEALTH_UNITS },
-    available: true,
+    available: anyAvailable,
     cpu: { available: cpuPercent !== null, percent: cpuPercent },
     memory,
     rootDisk,
