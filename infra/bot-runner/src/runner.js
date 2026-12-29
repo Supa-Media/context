@@ -18,6 +18,7 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
+import { claimTrial, recordTrial, trialSnapshot } from "./checkoutTrial.js";
 import { observe, sampleFor } from "./progress.js";
 import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
@@ -273,7 +274,11 @@ export class BotRunner extends DurableObject {
   }
 
   /** Bounded mid-run inspection of the active container (`live.js`). */
-  live() { return liveOf(this); }
+  async live() {
+    const snapshot = await liveOf(this);
+    const trial = await trialSnapshot(this.storage).catch(() => null);
+    return trial ? { ...snapshot, checkoutTrial: trial } : snapshot;
+  }
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
   async heal() {
@@ -452,6 +457,8 @@ export class BotRunner extends DurableObject {
     this.#phase = null;
     run.countId = crypto.randomUUID();
     const plan = egressPlan(run, countOf(who, run));
+    const trialUntil = this.env.HELPER_WORKTREES === "0" && unified && !scope && run.checkoutTrial
+      ? await claimTrial(this.storage, who, run.checkoutTrial, Date.now(), run.countId) : null;
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
       ...gitEnvOf(run.gitIdentity),
@@ -506,6 +513,13 @@ export class BotRunner extends DurableObject {
       });
       report(stage, "ok", adapter.authenticate ? "profile_ready" : "configured");
       stage = "execute";
+      if (trialUntil && Date.now() < trialUntil) {
+        const check = await container.exec(["grep", "-q", "trialMonitor", "/usr/local/lib/helperPool.mjs"],
+          {user: BOT_USER, stdout:"ignore", stderr:"ignore"});
+        if (await check.exitCode !== 0) throw Error("Trial monitor unavailable");
+        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true),
+          { HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
+      }
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
@@ -525,7 +539,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, countId: run.countId, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan), secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -551,6 +565,8 @@ export class BotRunner extends DurableObject {
         this.#box = boxWork(rawPoll);
         const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
+        if (run.trialUntil) await recordTrial(this.storage, container, run, rawPoll, exit !== null)
+          .catch(() => null);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
           if (status === "preparing") report("prepareEnvironment", "started", "preparing");

@@ -580,3 +580,24 @@ test("a card paid with an OpenRouter key runs its own model, with who may serve 
   assert.equal(JSON.parse(lines.findLast((line) => line.includes('"event":"start"'))).privateHosts, false);
   assert.throws(() => harnessInjection({ billing: "openrouter-key", token }, "z-ai/glm-5.4"));
 });
+
+test("a one-run checkout trial requires the bound identity and an explicit managed route within its window", async () => {
+  const { trialFor } = await import("../src/botRunner/gate.js");
+  const { sha256Hex } = await import("../src/controlPlane.js");
+  const session = { workspaceId: WS, workspaceSlug: "team" };
+  const body = { workspaceId: WS, bot: "ledger", owner: "@nora" };
+  const props = { ...CLOUD, system: "runner", only_my_computers: "on", checkout_trial: "a".repeat(32) };
+  const card = { props, mine: true, owner: "@nora", path: "bots/nora/ledger/about.md" };
+  const expected = await sha256Hex(JSON.stringify(["team", "nora", "ledger", card.path, props.checkout_trial]));
+  const now = Date.UTC(2026, 11, 29, 15);
+  const input = { session, body, card, unified: true, now };
+  assert.ok(await trialFor(input, expected));
+  assert.equal(await trialFor(input), null);
+  for (const change of [
+    { session: { ...session, workspaceId: "elsewhere" } }, { session: { ...session, workspaceSlug: "other" } },
+    { body: { ...body, bot: "another" } }, { body: { ...body, owner: "other" } }, { body: { ...body, helper: true } },
+    { card: { ...card, mine: false } }, { unified: false }, { now: now + 86400000 }, { now: NaN },
+    ...[{ checkout_trial: "" }, { runs_on: "computer" }, { system: "tex" }, { only_my_computers: "off" }]
+      .map(c => ({ card: { ...card, props: { ...props, ...c } } })),
+  ]) assert.equal(await trialFor({ ...input, ...change }, expected), null);
+});

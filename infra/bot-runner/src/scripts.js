@@ -260,6 +260,7 @@ export function runEnvOf(run, extra, worker) {
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
     HELPER_WORKTREES: helperWorktrees.worktreesOff(worker?.HELPER_WORKTREES) ? "0" : "1",
+    CHECKOUT_TRIAL: "", CHECKOUT_UNTIL: "",
     HELPER_WORKTREE_BASE: `${HOME}/work`,
     ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
     // Whether work a coordinator leaves is started for it, and a project goes straight on (`keepBusy.mjs`), on unless "0" or "off".

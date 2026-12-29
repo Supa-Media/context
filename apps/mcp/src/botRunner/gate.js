@@ -343,8 +343,11 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
   log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
+  const trial = hasRepos && !fellBack && backed === null && settings.harness === "claude-code"
+    ? await trialFor({ session, body, card, unified, now: Date.now() }) : null;
   return json({
     run: {
+      ...(trial ? { checkoutTrial: trial } : {}),
       // Decide again at launch so a queued batch follows a fleet switch or rollback.
       unified,
       // Which grant this is, for the runner to name when the run ends: the token's hash, never the token.
@@ -574,4 +577,22 @@ function log(fields) {
   } catch {
     // Logging never breaks the answer.
   }
+}
+
+// A single opt-in. Pin the authenticated workspace, validated owner, bot and card together with
+// a one-use marker. The public build contains no names. The marker alone grants nothing.
+const TRIAL_SCOPE = "205e241901270af2e886b80fa186de448631867be0a4acffaa00b10ea7e3f175";
+export async function trialFor({ session, body, card, unified, now }, scope = TRIAL_SCOPE) {
+  const p = card?.props;
+  const until = Date.UTC(2026, 11, 30, 12);
+  if (!Number.isSafeInteger(now) || now < until - 86400000 || now >= until ||
+      unified !== true || body.helper || !session.workspaceId || session.workspaceId !== body.workspaceId ||
+      !session.workspaceSlug || !body.bot || !body.owner || !card?.mine ||
+      p?.runs_on !== "cloudflare" || p.system !== "runner" || p.only_my_computers !== "on" ||
+      p.harness !== "claude-code" || typeof p.checkout_trial !== "string" || !/^[a-f0-9]{32}$/.test(p.checkout_trial)) return null;
+  const owner = body.owner.replace(/^@/, "").toLowerCase();
+  if (card.owner?.replace(/^@/, "") !== owner) return null;
+  const identity = [session.workspaceSlug, owner, body.bot, card.path, p.checkout_trial];
+  if (await sha256Hex(JSON.stringify(identity)) !== scope) return null;
+  return { workspaceId: session.workspaceId, owner, bot: body.bot, until };
 }

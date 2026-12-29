@@ -1,0 +1,144 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { claimTrial, publicTrial } from "../src/checkoutTrial.js";
+
+test("the reservation survives restart and fails closed on unavailable storage, expiry or identity drift", async () => {
+  const now = Date.UTC(2026,11,29,15);
+  const who = { workspaceId: "workspace", bot: "ledger", owner: "nora" };
+  const trial = { ...who, until: Date.UTC(2026,11,30,12) };
+  const map = new Map();
+  const storage = { transaction: async cb => cb({get: key => map.get(key), put: (k,v) => map.set(k,v)}) };
+  for (const other of [null, {}, {...trial, bot:"other"}, {...trial, workspaceId:"other"}, {...trial, owner:"other"}, {...trial, until:now}, {...trial, until:now+86400001}])
+    assert.equal(await claimTrial(storage,who,other,now), null);
+  assert.equal(await claimTrial({}, who, trial, now), null);
+  assert.equal(await claimTrial(storage,who,trial,now), trial.until);
+  assert.equal(await claimTrial({...storage},who,trial,now+1), null);
+});
+
+test("only bounded counters survive the runner boundary", () => {
+  const proof = { launched:2, registered:2, concurrent:2, removed:2, done:2, blocked:false };
+  assert.deepEqual(publicTrial({...proof, raw:"private"}), proof);
+  for(const change of [{removed:3},{registered:-1},{done:"yes"},{blocked:0},{concurrent:4}])
+    assert.equal(publicTrial({...proof,...change}),null);
+});
+
+import { createHelperWorktrees, trialMonitor } from "../src/worktrees.mjs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+test("two live children in different Git registrations are observed and removal is verified", async t => {
+  const base=mkdtempSync(join(tmpdir(),"trial-"));
+  t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const git=(...args)=>execFileSync("git",args,{cwd:base});
+  git("init","-q","repo");
+  git("-C","repo","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","first","--allow-empty");
+  const stats={toolFailures:[],failed:0};
+  const monitor=trialMonitor(base,stats,Date.now()+60000,()=>true);
+  const spaces=[];
+  for (const group of [1,2]) {
+    const space=await createHelperWorktrees({base,group,tasks:[{step:"code"}],env:{}});
+    const child=spawn(process.execPath,["-e","process.stdin.resume()"],{cwd:space.cwd});
+    t.after(()=>{ if(child.exitCode===null) child.kill(); });
+    await once(child,"spawn");
+    spaces.push({space,child});
+    await monitor.spawned(space,child);
+  }
+  assert.equal(stats.trial.concurrent,2);
+  for(const {space,child} of spaces){
+    const exit=once(child,"exit");
+    child.stdin.end();
+    await exit;
+    assert.equal(await space.cleanup(),true);
+    await monitor.finished(space,true);
+  }
+  assert.deepEqual(publicTrial(stats.trial),{launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false});
+});
+
+test("a missed lease, command failure or expiry permanently stops new trial launches",()=>{
+  for (const reason of ["lease","command","expiry","save","setup"]) {
+    let visible=true;
+    const stats={toolFailures:[],failed:0};
+    const monitor=trialMonitor("/tmp",stats,reason==="expiry"?Date.now()-1:Date.now()+60000,()=>visible);
+    if(reason==="lease") visible=false;
+    if(reason==="command") stats.toolFailures.push({});
+    if(reason==="save"||reason==="setup") monitor.block();
+    assert.equal(monitor.allowed(),false);
+    stats.toolFailures=[];
+    visible=true;
+    assert.equal(monitor.allowed(),false);
+  }
+});
+
+import { recordTrial, trialSnapshot } from "../src/checkoutTrial.js";
+
+test("a probe must be fresh, valid and stored before renewal, with no recovery after a gap", async()=>{
+  const id=crypto.randomUUID();
+  for(const trigger of ["invalid", "timeout", "failed", "end", "expiry","missing","drift"]){
+    let state={id, until:100000};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v;}};
+    const calls=[];
+    const box={exec:async cmd=>{calls.push(cmd[0]);return {exitCode:0}}};
+    const run={countId:id};
+    const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
+    const poll="executing\nhelpers "+JSON.stringify({trial});
+    await recordTrial(storage,box,run,poll,false,100);
+    assert.equal((await trialSnapshot(storage,101)).active,true);
+    assert.deepEqual(calls,["touch"]);
+    const next={invalid:"\nhelpers {",missing:"",failed:poll.replace("false","true"),drift:poll.replace('"done":2','"done":1')}[trigger]??poll;
+    await recordTrial(storage,box,run,next,trigger==="end",({expiry:100000,timeout:70000})[trigger]??200);
+    assert.equal((await trialSnapshot(storage,100001)).active,false);
+    assert.ok(state.finished||state.blocked,trigger);
+    await recordTrial(storage,box,run,poll,false,100002);
+    assert.equal(calls.filter(x=>x==="touch").length,1);
+  }
+});
+
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { helperAgentsOf } from "../src/scripts.js";
+
+test("the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
+  const base=mkdtempSync(join(tmpdir(),"trial-pool-"));
+  t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const lib=join(base,"lib");
+  cpSync(new URL("../src/",import.meta.url),lib,{recursive:true});
+  cpSync(join(lib,"work.mjs"),join(lib,"context-work.mjs"));
+  const {supervise}=await import(join(lib,"helperPool.mjs"));
+  const git=(...args)=>execFileSync("git",args,{cwd:base});
+  git("init","-q","repo");
+  git("-C","repo","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-qm","first","--allow-empty");
+  const id=crypto.randomUUID();
+  const settings={HELPER_WORKTREE_BASE:base, HELPER_WORKTREES:"1", CHECKOUT_TRIAL:id, CHECKOUT_UNTIL:String(Date.now()+60000),
+    AGENTS:helperAgentsOf("Bot",true,"c.md",true,true), REPOS:"", POOL_DEADLINE_MS:String(Date.now()+45000)};
+  const before={...process.env};
+  t.after(()=>{ for(const key of Object.keys(settings)) if(before[key]===undefined) delete process.env[key]; else process.env[key]=before[key]; });
+  Object.assign(process.env,settings);
+  writeFileSync(join(base,"repos-ready"),"");
+  const script=join(base,"fixture.cjs");
+  writeFileSync(script,`
+    const fs=require("node:fs");
+    const base=process.env.HELPER_WORKTREE_BASE;
+    fs.readFileSync(0,"utf8");
+    fs.writeFileSync(base+"/child-"+process.pid, process.cwd());
+    const timer=setInterval(()=>{
+      if(fs.readdirSync(base).filter(x=>x.startsWith("child-")).length!==2)return;
+      clearInterval(timer);
+      setTimeout(()=>console.log(JSON.stringify({type:"result",result:"done"})),500);
+    },50);
+  `);
+  const groups=new Map([1,2].map(group=>[group,[{claim:"x:"+group,kind:"task"}]]));
+  const snapshot=()=>{
+    if([1,2].every(i=>existsSync(join(base,"helper-"+i+".json")))) writeFileSync(join(base,"model-exit"),"");
+    return groups;
+  };
+  const job=supervise(base,snapshot,JSON.stringify(process.execPath)+" "+JSON.stringify(script),2,null);
+  assert.equal(existsSync(join(base,".helper-worktrees")),false);
+  writeFileSync(join(base,"trial-"+id),"");
+  await job;
+  const result=JSON.parse(readFileSync(join(base,"helper-stats.json")));
+  assert.deepEqual(result.trial,{launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false});
+  assert.equal(result.failed,0);
+  assert.doesNotMatch(git("-C","repo","worktree","list").toString(),/wt-[12]/);
+});

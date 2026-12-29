@@ -2,11 +2,11 @@
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
-import { createHelperWorktrees, isCodeHelper, worktreesEnabled } from "./worktrees.mjs";
+import { createHelperWorktrees, isCodeHelper, trialMonitor, worktreesEnabled } from "./worktrees.mjs";
 import helperWorktrees from "./helperWorktrees.cjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
@@ -134,7 +134,7 @@ function stop(child) {
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined, onSpawn = null) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
   const child = spawn(program, args, {
@@ -150,6 +150,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
+    onSpawn?.(child);
     if (cwd && extraEnv.HELPER_WORKTREE) {
       const cwdKind = cwd === extraEnv.HELPER_WORKTREE ? "group" : "checkout";
       detail.worktreeCwd = cwdKind;
@@ -328,13 +329,28 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const ownAgents = helperWorktrees.ownWorktreeAgents(agents);
   const helperOwn = JSON.parse(ownAgents).helper.prompt;
   const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, usageByModel: {}, models: {}, failures: [], details: [], toolFailures: [] };
+  const marker = process.env.CHECKOUT_TRIAL;
+  const lease = () => {
+    if (!/^[a-f0-9-]{36}$/.test(marker)) return false;
+    const stamp = lstatSync(join(dir, "trial-" + marker), { throwIfNoEntry: false });
+    const age = Date.now() - stamp?.mtimeMs;
+    return !!stamp?.isFile() && age >= -1000 && age < 65000;
+  };
+  const trial = marker ? trialMonitor(process.env.HELPER_WORKTREE_BASE, stats, Number(process.env.CHECKOUT_UNTIL), lease) : null;
   const save = () => {
     try {
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
-    } catch { /* reporting must not terminate active helpers */ }
+    } catch { trial?.block(); /* Never interrupt an active helper. */ }
   };
   save();
+  // Wait for the first successful Worker observation before allocating any isolated checkout.
+  if (trial) {
+    const end = Math.min(Date.now() + 90000, Number(process.env.CHECKOUT_UNTIL));
+    while (Date.now() < end && !existsSync(join(dir, "model-exit")) && !lease()) await sleep(250);
+    trial.allowed();
+    save();
+  }
   const board = threadBoard(dir);
   const records = threadRecords();
   stepsFolder(dir);
@@ -350,6 +366,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const sampler = setInterval(() => {
     // First, while a helper the kernel ended a moment ago is the only thing that changed.
     nameKills();
+    if (trial && !trial.allowed()) save();
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -427,7 +444,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           const worktreeRule = (each) => each.root
             ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Do not put clones in the worktree root. Use /tmp for scratch files. " + helperWorktrees.BRANCH_RULE + "\n"
             : "";
+          let observation;
           const setupFailure = (made) => {
+            trial?.block();
             if (made.cleanupFailure) detail.worktreeCleanup = "failed";
             return { status: "failed", reason: "worktree", detail: made.error,
               ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };
@@ -446,7 +465,15 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             result = await (async () => {
               const stopped = beforeSpawn();
               if (stopped !== null) return stopped;
+              if (trial && isCodeHelper(tasks) && !trial.allowed()) {
+                stats.started++;
+                return setupFailure({ error: "worktree-setup" });
+              }
               space = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks, env: process.env });
+              if (trial && isCodeHelper(tasks) && !space.error && !space.root) {
+                stats.started++;
+                return setupFailure({ error: "worktree-setup" });
+              }
               if (space.error) {
                 stats.started += 1;
                 save();
@@ -455,14 +482,22 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
                 : "") + worktreeRule(space);
-              const go = (words, extra, before) => {
+              const go = async (words, extra, before) => {
+                if (trial && space.root && !trial.allowed()) {
+                  if (!detail.parts) stats.started++;
+                  return setupFailure({ error: "worktree-setup" });
+                }
                 // Claude Code looks for --resume sessions under the cwd the helper will spawn in: its worktree when it
                 // has one, otherwise this process's shared working directory. A session written in a worktree must
                 // move back here when the thread is reopened with worktrees off or with a non-code task.
                 if (!placeClaudeSession(record.sessionId, space.cwd ?? process.cwd(), process.env)) {
                   console.log(JSON.stringify({ event: "claude_session_move_failed" }));
                 }
-                return execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
+                const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
+                  trial && space.root ? child => { observation = trial.spawned(space, child); } : null);
+                await observation;
+                if (trial && part.status !== "done") trial.block();
+                return part;
               };
               const earlier = [];
               const stoppedAgain = beforeSpawn();
@@ -486,7 +521,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                   if (!space.root && worktreesEnabled(process.env)) {
                     while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !interrupted()) await sleep(500);
                     if (interrupted()) return unfinished();
+                    if (trial && !trial.allowed()) return { ...unfinished(), ...setupFailure({ error: "worktree-setup" }) };
                     const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
+                    if (trial && !made.error && !made.root) return { ...unfinished(), ...setupFailure({ error: "worktree-setup" }) };
                     if (made.error) return { ...unfinished(), ...setupFailure(made) };
                     space = made;
                   }
@@ -508,11 +545,17 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             const pending = takeMore(dir, group).flatMap((each) => each.tasks.map((task) => task.claim));
             if (pending.length) result.left = [...new Set([...(result.left ?? []), ...pending])];
           }
+          if (trial && result.status !== "done") trial.block();
           if (typeof space.cleanup === "function") {
             let cleaned = false;
             let error = null;
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
+            if (trial && space.root) {
+              if (!cleaned) trial.block();
+              await trial.finished(space, cleaned && result.status === "done");
+              trial.allowed();
+            }
             if (space.root) detail.worktreeCleanup = cleaned ? "complete" : "failed";
             if (!cleaned) {
               const cleanup = space.cleanup.failure;
