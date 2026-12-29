@@ -146,7 +146,8 @@ export function markHolders(store, name, items) {
   const holder = store.projectStalls?.holder;
   if (typeof holder !== "function") return;
   for (const item of items) {
-    if (!item?.lifecycle || typeof item.note !== "string") continue;
+    // A graph step can have its own executor. The project itself stays with the builder.
+    if (!item?.lifecycle || item.lifecycle.stepAssigned || typeof item.note !== "string") continue;
     try {
       const found = holder(name, item.note);
       if (found !== null) Object.assign(item, { assignee: found.assignee, holds: found.holds });
