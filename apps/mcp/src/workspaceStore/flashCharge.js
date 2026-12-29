@@ -74,3 +74,9 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
     return { ...reply, status };
   });
 }
+
+/** Owner diagnostics only. Never expose dispatch identifiers or create the ledger for a read. */
+export function openFlashCharge(sql, cardId) {
+  if (!cardId || !sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ws_flash_charges'").toArray().length) return null;
+  return sql.exec(`SELECT status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray()[0]?.status ?? null;
+}

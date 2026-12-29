@@ -119,7 +119,7 @@ export function botStates(store, { now = Date.now } = {}) {
       const health = readHealth(JSON.parse(held?.health ?? "null"));
       const said = botSign({ props: card.props, health: tex?.until ? { ...health, running: { model: null, backup: false, until: tex.until } } : health, checkedAt: lastCheck(bot), tellWhy: told, now: at });
       // A run on Tex's system that a restart ended part way, which nothing will finish by itself.
-      const lost = said.word === undefined ? lostOn(store, card, at) : null;
+      const lost = !said.running && said.word === undefined ? lostOn(store, card, at) : null;
       const sign = lost === null ? said : { ...said, word: "stopped", ...(told ? { why: { kind: "stopped", since: lost.since } } : {}), until: lost.until };
       if (tex === null && !runsOnCloudflare(card.props) && !runsOnComputer(card.props)) return sign;
       const work = [...(tex?.work ?? []), ...JSON.parse(held?.work ?? "[]")].slice(0, MAX_WORK).filter((each) => {
