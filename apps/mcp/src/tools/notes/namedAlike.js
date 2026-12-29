@@ -9,6 +9,7 @@
 
 import { listVisibleNoteKeys } from "../../notes/visibleKeys.js";
 import { isTextFilePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+import { inheritReadMeta } from "./structuredRead.js";
 
 /** The header key the fact is given under. */
 export const NAMED_ALIKE = "named_alike";
@@ -53,7 +54,11 @@ export function withNamedAlike(result, names) {
   const all = [...new Set([...(held ? held[1].split(", ") : []), ...names])].sort().slice(0, MAX_ALIKE);
   const line = `${NAMED_ALIKE}: ${all.join(", ")}`;
   const text = `${held ? head.replace(held[0], line) : `${head}\n${line}`}${rest}`;
-  return { ...result, content: [{ ...first, text }, ...parts.slice(1)] };
+  const next = { ...result, content: [{ ...first, text }, ...parts.slice(1)] };
+  if (result && typeof result === "object" && "opened" in result) {
+    Object.defineProperty(next, "opened", { value: result.opened, enumerable: false });
+  }
+  return inheritReadMeta(result, next);
 }
 
 /** The path a `read_note` answer says it read (`path:` in its header), or null. */

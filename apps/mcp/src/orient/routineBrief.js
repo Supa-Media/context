@@ -16,6 +16,7 @@ import { factJobs, factProps } from "../tree/facts.js";
 import { canSee } from "../privacy/engine.js";
 import { areaAnswer } from "./area.js";
 import { botOfSeat } from "./areaWork.js";
+import { addDisplayLine, inheritReadMeta } from "../tools/notes/structuredRead.js";
 
 const { areaRoutineOf, areaRoutineWhen, mailOnlyText } = areaRoutines;
 const { knownModes } = areaBots;
@@ -83,6 +84,9 @@ export async function withRoutineBrief(result, store, scope, rules, overrides, p
   // In the note's own text part, after it: a client that shows only a result's first part (several do, Claude's
   // connector and Grok's among them, 2026-11-27) dropped a brief sent as a part of its own.
   const last = result.content.findLastIndex((part) => part?.type === "text" && typeof part.text === "string");
-  if (last === -1) return { ...result, content: [...result.content, { type: "text", text: brief }] };
-  return { ...result, content: result.content.map((part, at) => (at === last ? { ...part, text: `${part.text}${brief}` } : part)) };
+  const next = last === -1
+    ? { ...result, content: [...result.content, { type: "text", text: brief }] }
+    : { ...result, content: result.content.map((part, at) => (at === last ? { ...part, text: `${part.text}${brief}` } : part)) };
+  inheritReadMeta(result, next);
+  return addDisplayLine(next, "routine_brief", brief.replace(/^\n+/, ""));
 }

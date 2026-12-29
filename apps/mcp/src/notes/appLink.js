@@ -17,6 +17,7 @@
 
 import noteAppLink from "../../../../packages/shared/src/noteAppLink.cjs";
 import cleanUrlsModule from "../../../../packages/shared/src/cleanUrls.cjs";
+import { inheritReadMeta } from "../tools/notes/structuredRead.js";
 
 export const { appOriginOf, noteLinkUrl } = noteAppLink;
 const { consolePathWithoutIndex } = cleanUrlsModule;
@@ -64,5 +65,7 @@ export function withAppLink(name, args, result, { origin, slug, cleanUrls = fals
     const match = READ.exec(first.text);
     if (match) text = `${match[1]}\nlink: ${formatAppLink(origin, slug, match[2], cleanUrls)}${first.text.slice(match[1].length)}`;
   }
-  return text === null ? result : { ...result, content: [{ ...first, text }, ...result.content.slice(1)] };
+  if (text === null) return result;
+  const next = { ...result, content: [{ ...first, text }, ...result.content.slice(1)] };
+  return inheritReadMeta(result, next);
 }

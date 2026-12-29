@@ -20,6 +20,7 @@
 import { isChannelDayNotePath } from "../../../../../packages/communications/src/paths.js";
 import { PART_CHARS, approxTokens, renderOutline, sliceLines } from "../../notes/sections.js";
 import { answer, cuttable } from "./readPart.js";
+import { markPartialRead } from "./structuredRead.js";
 
 /** One `notes:` read's whole answer, across its notes. */
 export const BATCH_CHARS = 64_000;
@@ -43,20 +44,23 @@ export function capWhole(whole, budget = PART_CHARS) {
   const outline = sliceLines(outlineLines, 1, outlineLines.length, OUTLINE_CHARS);
   const outlineText = `${outline.text}${outline.next === null ? "" : "\n…(outline cut; outline: { depth: 1 } lists fewer headings)"}`;
   if (isChannelDayNotePath(path) || budget < PART_CHARS) {
-    return answer(
+    const guidance = `Read one: section: "<heading or msg-… anchor>", or lines: "<a>-<b>"; or full: true for all of it.`;
+    const result = answer(
       `${marked()}\npart: outline of ${total} lines; the note is ${size}, too long to read whole`,
-      `${outlineText}\n\nRead one: section: "<heading or msg-… anchor>", or lines: "<a>-<b>"; or full: true for all of it.`,
+      `${outlineText}\n\n${guidance}`,
       whole,
     );
+    return markPartialRead(result, { body: "", outline: outlineText, guidance });
   }
   const room = Math.max(4_000, budget - outlineText.length);
   const part = sliceLines(structure.lines, 1, total, room);
-  return answer(
+  const result = answer(
     `${marked()}\npart: lines ${part.start}-${part.end} of ${total}; the note is ${size}, so its outline and first part are shown\n` +
       `more: lines: "${part.next}-${total}" reads on, section: "<heading>" reads one part, full: true reads it whole`,
     `Outline:\n${outlineText}\n\n---\n\n${part.text}`,
     whole,
   );
+  return markPartialRead(result, { body: part.text, outline: outlineText });
 }
 
 /** A `notes:` read's answer, its notes sharing one budget. Each note's own cap still applies. */

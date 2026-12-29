@@ -301,6 +301,14 @@ const FLAGS = Object.freeze({
     expires: "2027-01-02",
     defaultOn: false,
   },
+  // SUPA-511: off ignores `structured` and returns the plain header-and-body text.
+  "mcp.fetch-structured-body": {
+    label: "Structured fetch body",
+    description: "fetch and read_note accept structured: true and return the note body separately from display metadata, with partial reads marked partial. Off returns the plain header-and-body text.",
+    added: "2026-12-29",
+    expires: "2027-01-05",
+    defaultOn: true,
+  },
 
 });
 

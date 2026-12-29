@@ -15,6 +15,7 @@ import { withChaosLines } from "../chaos/report.js";
 import { isConsoleActor } from "../live/presence.js";
 import { boundBotsHeld } from "./boundBot.js";
 import { flagOn } from "../flags.js";
+import { addDisplayLine } from "../tools/notes/structuredRead.js";
 
 /** The waiting count asked beside a read-only call too, not only its bound bots (`prefetchBoundBots`); `off` is the rollback. */
 export const WAITING_PREFETCH_FLAG = "mcp.waiting-prefetch";
@@ -99,14 +100,20 @@ export async function withWaitingLine(result, name, args, store) {
       earlyCounts.delete(args);
       const counted = await early;
       const line = counted === null ? null : waitingLine(counted.bot, counted.waiting);
-      return line ? withChaosLines(result, `\n${line}`) : result;
+      if (!line) return result;
+      const next = withChaosLines(result, `\n${line}`);
+      addDisplayLine(next, "waiting_line", line);
+      return next;
     }
     // Kept a minute per grant: this line rides on every answer (`boundBotsHeld`).
     const bots = await boundBotsHeld(store);
     const bot = await namedBotOf(bots, args, store);
     if (bot === null) return result;
     const line = waitingLine(bot, await store.objectMail.waiting(bot));
-    return line ? withChaosLines(result, `\n${line}`) : result;
+    if (!line) return result;
+    const next = withChaosLines(result, `\n${line}`);
+    addDisplayLine(next, "waiting_line", line);
+    return next;
   } catch {
     return result;
   }

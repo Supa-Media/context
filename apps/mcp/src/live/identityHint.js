@@ -10,6 +10,7 @@ import { unboundHint } from "./activityBot.js";
 import { activityHintOf } from "./activityHint.js";
 import { AGENT_ACTIVITY_TOOLS } from "./agentActivity.js";
 import { isConsoleActor } from "./presence.js";
+import { addDisplayLine } from "../tools/notes/structuredRead.js";
 
 /** The note a call is about, as far as its arguments say. */
 function pathOf(name, args) {
@@ -24,7 +25,10 @@ export async function withIdentityHint(result, name, args, store) {
   if (typeof activityHintOf(result)?.as === "string") return result;
   try {
     const line = await unboundHint(store, { path: pathOf(name, args) });
-    return line ? withChaosLines(result, line) : result;
+    if (!line) return result;
+    const next = withChaosLines(result, line);
+    addDisplayLine(next, "identity_hint", line);
+    return next;
   } catch {
     return result;
   }

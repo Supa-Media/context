@@ -136,3 +136,41 @@ without the current etag overwrites a save that landed meanwhile. `apps/mcp/test
   conflict.
 
 `apps/mcp/test/sectionReads.test.mjs`, `sectionWrites.test.mjs` and `sectionCap.test.mjs` fail if any of these is reversed; their headers record the sabotage runs.
+
+## An agent can fetch the note body separately from display metadata (SUPA-511)
+
+A note read mixes the note's own text with display lines the app adds around it: the header lines (`etag`, `path`,
+`visibility`, dates, comments/mail notices, embeds, attachments, mocks), `sync`, `named_alike`, the app `link`, `part`/
+`more`, the routine brief, the mail footer, the identity hint and the waiting line. Writing the whole answer back
+risks duplicating display lines or cutting note text. `read_note` (and v2 `fetch` of a note, through the shared
+translation in `packages/shared/src/texContract/v2SearchFetch.cjs`) takes an opt-in `structured: true` argument.
+
+- **Opt-in and default unchanged.** Without `structured: true` — or when the rollback flag `mcp.fetch-structured-body`
+  is off — the answer is byte-for-byte the plain header, blank line and body it has always been. The same privacy
+  check, read path, live collaboration text and refusal words run for both forms; a refusal is never wrapped in JSON,
+  so a caller without access gets the identical answer either way.
+- **The structured answer** is one JSON object in the tool's text content:
+  - `metadata`: the final header fields, same keys and values as the plain header text: placed `etag`, `path`,
+    `visibility`, dates, `trust`, `encryption`, `document_id`, `moved_from`, embeds/attachments/mocks, `comments`,
+    `mail`, `sync`, `named_alike`, `link`, and for parts/caps `part` and `more`. Header fields are read from the final
+    header text only (the part before the first blank line), never from note body text, so a note whose own words say
+    `mail:` or `# Run brief` cannot leak into metadata.
+  - `body`: the note text shown. For a whole read of an unencrypted note it is the stored (or collaboration) text
+    byte-for-byte. For an encrypted note it is the decrypted plaintext the read already returns, not the stored
+    ciphertext envelope (`metadata.encryption` marks it `v1`); encrypted notes are always read whole. For a
+    section, lines or capped read it is the fragment shown. For an outline-only read it is `""`. For a chat history
+    file (`kind: tex-history`, a person's own or a group page) it is the visible page shown: the untrusted-quotation
+    notice and the ledger JSON.
+  - `partial`: `false` for a whole read; `true` for any outline/section/lines read, a capped fetch (`readCapped.js`),
+    or a chat history page that names older entries left for another page (`view.older`), so a capped or paged answer
+    is never labelled whole. A group chat's history file read without `before`/`job` is its newest bounded view and
+    follows its `view.older` too, so a view with older entries left is marked partial as well. The etag keeps its
+    `;part` mark (and section hash), so a whole-note save from a partial etag is refused exactly as before.
+  - `display`: display lines appended after the body, omitted when none: `routine_brief`, `mail_footer`,
+    `identity_hint`, `waiting_line`; for capped/outline reads `outline` and `guidance` for the outline and reading
+    instructions that are not note text; and for a drawing `drawing` for its description and `guidance` for the
+    caution that the drawing is unchanged and cannot be overwritten with text.
+- **Round trip.** Saving `body` as `content` with `metadata.etag` as `expected_etag` leaves a whole-read unencrypted
+  note byte-identical in storage. For an encrypted note the save succeeds and the decrypted plaintext is identical,
+  but encryption uses a fresh IV/nonce, so the stored ciphertext bytes differ; this is the encrypted-note exception
+  and is not a lost round trip.

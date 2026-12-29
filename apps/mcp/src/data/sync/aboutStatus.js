@@ -15,6 +15,7 @@
 import { callDataSync, dataSyncStub } from "./object.js";
 import { frontMatterFields } from "./about.js";
 import { APPS, appNamed } from "../connect/apps.js";
+import { inheritReadMeta } from "../../tools/notes/structuredRead.js";
 
 /** The `source:` values whose `about.md` is a data source the sync object keeps (`about.js`, `runApp.js`, `runUsage.js`, `runMail.js`, `runServer.js`). */
 const SOURCE_KINDS = new Set(["url", "fetch", "usage", "mail", "server", ...Object.keys(APPS)]);
@@ -85,5 +86,6 @@ export async function withSyncLine(read, store, { waitMs = SYNC_LINE_WAIT_MS } =
   if (end < 0) return read;
   const text = `${first.text.slice(0, end)}\nsync: ${line}${first.text.slice(end)}`;
   const result = { ...read, content: [{ ...first, text }, ...rest] };
-  return Object.defineProperty(result, "opened", { value: read.opened, enumerable: false });
+  Object.defineProperty(result, "opened", { value: read.opened, enumerable: false });
+  return inheritReadMeta(read, result);
 }
