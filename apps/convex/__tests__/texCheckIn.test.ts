@@ -34,3 +34,15 @@ describe("a signal to Tex", () => {
     expect(await postTexSignal(MAIL, { env: { TEX_AGENT_ORIGIN: TEX, AGENT_WORKER_SECRET: SECRET }, fetcher: junk })).toBeNull();
   });
 });
+
+test("staging Gmail signals reach the isolated test phone, other signals keep their route", async () => {
+  const urls: string[] = [];
+  const fetcher: typeof fetch = async input => {
+    urls.push(String(input));
+    return Response.json({ status: "queued" });
+  };
+  const env = { APP_ENV: "staging", AGENT_WORKER_SECRET: SECRET, TEX_AGENT_ORIGIN: "https://context-agent-staging.example.workers.dev" };
+  await postTexSignal({ signal: "gmailConnected", userId: "u1", at: 123 }, { env, fetcher });
+  await postTexSignal(MAIL, { env, fetcher });
+  expect(urls).toEqual(["https://context-agent-fresh.example.workers.dev/jobs/signal", env.TEX_AGENT_ORIGIN + TEX_JOB_SIGNAL_PATH]);
+});
