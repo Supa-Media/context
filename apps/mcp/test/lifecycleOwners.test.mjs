@@ -127,3 +127,11 @@ test("an ask whose owner has no inbox is sent from the project's area holder, th
   save(sheet("mystery,Mystery,blocking,Claude Project,Urkel,,active,,,,"), "projects/loose/lifecycle.csv");
   assert.equal(sender("urkel", "lifecycle:mystery", "projects/loose/lifecycle.csv"), "hermes", "a project with no area falls back to Hermes");
 });
+
+test("graph assignees validate named inboxes without treating positions or subagents as people", async () => {
+  const csv = "id,step,type,assignee,state,depends_on,blocked_by,evidence\na,Song,work,builder,active,,,\nb,Review,review,subagent:cto,pending,a,,\nc,Book,decision,@ghost,pending,b,,\nd,Pay,decision,position:cfo,pending,c,,";
+  assert.deepEqual(changedOwners(PATH, null, csv), [{ id: "c", owner: "@ghost", names: ["ghost"] }]);
+  assert.match(await lifecycleOwnerProblem(PATH, null, csv, async names => names), /no inbox/);
+  assert.deepEqual(changedOwners(PATH, csv, csv), []);
+  assert.deepEqual(changedOwners(PATH, null, csv.replace("@ghost,pending", "@ghost,cancelled")), []);
+});

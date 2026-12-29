@@ -31,6 +31,7 @@
  * app's own read is judged as any read is.
  */
 
+import { reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 
@@ -40,9 +41,9 @@ export const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
 /** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */
 const KEPT_CHARS = 48_000;
 /** The shape of what is kept in `steps`: raised when it changes, so every row kept before is handed over again. */
-const KEPT_VERSION = 3;
+const KEPT_VERSION = 4;
 /** The columns the List draws from (the app's `parseLifecycle`): never `done when`, `prompt` or `template`. */
-const DRAWN = ["id", "step", "type", "owner", "builder", "waiting_on", "approvers", "fyi", "state", "by", "at", "link", "note", "due", "approved", "seat", "estimate_min", "block_reason", "depends_on"];
+const DRAWN = ["id", "step", "type", "owner", "builder", "waiting_on", "approvers", "fyi", "state", "by", "at", "link", "note", "due", "approved", "seat", "estimate_min", "block_reason", "depends_on", "assignee", "blocked_by", "evidence"];
 /** Stale sheets one check-in's sweep is handed at most, and rows it looks at to find them. */
 const STALE_PER_SWEEP = 10;
 const STALE_LOOKED_AT = 200;
@@ -91,6 +92,7 @@ export function drawnSheet(text) {
   if (rows.some(({ cells }) => !columns.some(([, at]) => cells[at]?.trim()))) return "";
   const lines = rows.map(({ cells }) => columns.map(([name, at]) => {
     const value = String(cells[at] ?? "").trim();
+    if (name === "evidence") return cellOf(reviewEvidence(value));
     return name === "check_failures" ? (/\bfails (\d{1,4})\b/.exec(value)?.[1] ?? "0") : cellOf(value);
   }).join(","));
   return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;

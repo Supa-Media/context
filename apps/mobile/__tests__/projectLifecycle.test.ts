@@ -195,3 +195,37 @@ describe("verification outcomes", () => {
     expect(parseLifecycle(text)[0]).toMatchObject({ approvers: ["Reviewer"], fyi: ["Bug Basher"] });
   });
 });
+
+describe("dependency-based project steps", () => {
+  const header = "id,step,type,assignee,estimate_min,state,depends_on,blocked_by,done_when,instructions,evidence";
+  const sheet = [
+    header,
+    "plan,Plan,work,builder,10,done,,,,,plan.md",
+    'publish,Publish,work,builder,5,pending,"plan,review",,,,',
+    "access,Access,decision,@Ada,5,blocked,,Missing permissions,,,",
+    "review,Review,review,subagent:cto,15,waiting,plan,,Tests pass,Inspect build,build.md",
+    "design,Design,decision,position:designer,5,active,plan,,,,",
+  ].join("\n");
+
+  it("surfaces independent steps before their dependents and preserves the proof", () => {
+    const steps = parseLifecycle(sheet);
+    expect(currentSteps(steps).map(s => s.id)).toEqual(["review", "design"]);
+    expect(steps[3]).toMatchObject({ owner: "subagent:cto", doneWhen: "Tests pass", prompt: "Inspect build", link: "build.md" });
+    expect(steps[2]?.note).toBe("Missing permissions");
+    expect(blockStep(sheet, "publish", "too early")).toBeNull();
+    const held = sheet.replace("5,pending,", "5,blocked,");
+    expect(parseLifecycle(unblockStep(held, "publish")!)[1]?.state).toBe("pending");
+    expect(parseLifecycle(startLifecycle(sheet)!).map(s => s.state)).toEqual(["ready", "pending", "blocked", "pending", "pending"]);
+  });
+
+  it("keeps edits in the original eleven columns and never claims a start", () => {
+    const blocked = blockStep(sheet, "review", "No preview")!;
+    expect(blocked.split("\n")[0]).toBe(header);
+    expect(parseLifecycle(blocked)[3]).toMatchObject({ state: "blocked", note: "No preview", link: "build.md" });
+    expect(parseLifecycle(unblockStep(blocked, "review")!)[3]).toMatchObject({ state: "ready", note: "" });
+    const skipped = skipStep(sheet, "review", "Ada", "Not needed", "now")!;
+    expect(skipped.split("\n")[0]).toBe(header);
+    expect(parseLifecycle(skipped)[1]?.state).toBe("ready");
+    expect(currentSteps(parseLifecycle(skipped)).map(s => s.id)).toEqual(["publish", "design"]);
+  });
+});

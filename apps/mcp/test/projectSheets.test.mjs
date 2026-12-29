@@ -390,3 +390,12 @@ test("nameless rows remain visible to the List without authorizing completion", 
   assert.match(projection, /,Review,waiting,/);
   assert.equal(diagnoseProject({status: "finished"}, projection).state, "unavailable");
 });
+
+test("project index carries workflow facts without instructions or check receipts", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,type,assignee,blocked_by,depends_on,estimate_min,evidence,instructions\na,Compose,done,work,builder,,,20,demo.wav,internal\nb,Review,blocked,review,subagent:producer,Studio offline,a,20, [check: fails 2],internal";
+  const projection = drawnSheet(raw);
+  assert.doesNotMatch(projection, /internal|check:/);
+  const d = diagnoseProject({}, projection);
+  assert.deepEqual([d.percent, d.reason, d.owner], [50, "Studio offline", "subagent:producer"]);
+});

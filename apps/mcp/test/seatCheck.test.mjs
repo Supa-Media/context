@@ -23,7 +23,7 @@ import { readSeatCheck, toolSeatCheck } from "../src/tools/notes/seatCheck.js";
 import { toolWriteSheetRows } from "../src/tools/notes/sheetRows.js";
 import { toolWriteNote } from "../src/tools/notes/write.js";
 import { translateV2Params } from "../src/tools/v2/translate.js";
-import { lifecycleSteps, unblockNote } from "../src/workspaceStore/lifecycleAsks.js";
+import { currentSteps, lifecycleSteps, unblockNote } from "../src/workspaceStore/lifecycleAsks.js";
 import { withServedTree } from "./servedTree.mjs";
 
 const HEAD = "id:text,step:text,type:text,seat:text,owner:text,done when:text,check:text,state:text,by:text,at:text,link:text";
@@ -404,4 +404,55 @@ test("the owner of a seat's step is told to run its check, never to set it done,
 test("a new project's copy keeps no check of the template's", () => {
   const copy = lifecycleCopy("id,step,type,seat,check_run\ncode-check,Code approved,subagent approval,cto,fails 2\n");
   assert.equal(parseSheet(copy).rows[0].check_run, "");
+});
+
+const plan = [
+  "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
+  "mix,Mix,work,builder,30,done,,,clear,,projects/gate/mix.md",
+  "venue,Venue,decision,@wren,5,pending,,Budget pending,signed,,",
+  "code-check,Listen,review,subagent:cto,10,pending,mix,,no clipping,test headphones,",
+  'show,Perform,work,position:producer,60,pending,"venue,code-check",,finished,,',
+].join("\n");
+
+test("graph steps queue independently and preserve the eleven columns on creation", () => {
+  const copy = parseSheet(lifecycleCopy(plan, { builder: "Wren" }));
+  assert.equal(copy.columns.length, 11);
+  assert.deepEqual(copy.rows.map(row => row.state), ["ready", "blocked", "pending", "pending"]);
+  assert.equal(copy.rows[0].evidence, "");
+  const steps = lifecycleSteps(plan, "Wren", () => "Blue");
+  const due = currentSteps(steps);
+  assert.deepEqual(due.map(row => row.id), ["venue", "code-check"]);
+  assert.deepEqual(due.map(row => row.owner), ["Wren", "Wren"]);
+  assert.equal(steps.at(-1).owner, "Blue");
+  assert.match(unblockNote({ ...due[0], stepName: "Venue" }, ["owner"]).action, /Budget pending/);
+  assert.match(unblockNote({ ...due[1], stepName: "Listen" }, ["owner"]).action, /seat_check/);
+});
+
+test("a graph review needs a fresh verdict and cannot start before dependencies", async () => {
+  const w = world();
+  w.put(SHEET_PATH, plan.replace(",done,", ",active,"));
+  assert.ok((await w.check({ op: "start", version: VERSION })).isError);
+  w.put(SHEET_PATH, plan);
+  assert.ok(seatStepProblem(SHEET_PATH, plan, plan.replace("10,pending", "10,done")));
+  const ticket = await started(w);
+  const open = await w.check({ op: "open", ticket });
+  assert.match(open.text, /no clipping/);
+  assert.match(open.text, /test headphones/);
+  const result = await w.check({ op: "verdict", ticket, result: "pass", reasons: "No clipping" });
+  assert.equal(result.isError, false);
+  assert.equal(w.row().state, "done");
+  assert.equal(w.row().evidence, VERSION);
+  assert.equal(Object.keys(w.row()).length, 11);
+});
+
+test("only a stale failed check can lose its legacy digest, retaining the failure count", () => {
+  const prior = "id,step,type,seat,done when,check,state,link,check_run\ncode-check,Listen,subagent approval,cto,no clipping,test headphones,failed,,ticket " + "a".repeat(64) + " · fails 2";
+  const migrated = plan.replace("10,pending", "10,failed").replace("headphones,", "headphones,[check: fails 2]");
+  assert.equal(seatStepProblem(SHEET_PATH, prior, migrated), null);
+  assert.ok(seatStepProblem(SHEET_PATH, prior, migrated.replace("fails 2", "fails 1")));
+  assert.ok(seatStepProblem(SHEET_PATH, prior.replace("failed", "active"), migrated.replace("failed", "active")));
+  const completed = prior.split(",failed,")[0] + ",done,proof.md,";
+  const done = migrated.replace("failed", "done").replace("[check: fails 2]", "proof.md");
+  assert.equal(seatStepProblem(SHEET_PATH, completed, done), null);
+  assert.ok(seatStepProblem(SHEET_PATH, completed, done.replace("proof.md", "other.md")));
 });

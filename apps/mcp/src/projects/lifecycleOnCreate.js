@@ -34,6 +34,7 @@ import { persistExactVisibility } from "../privacy/state.js";
 import { activityBot } from "../live/activityBot.js";
 import { DEFAULT_PROJECT_ROOTS, projectIdIn, projectPlace } from "./projectPaths.js";
 import { projectRootsOf } from "./projectIds.js";
+import { lifecycleGraph } from "./graphSteps.js";
 import { RUN_COLUMN } from "./seatSteps.js";
 
 export const LIFECYCLE_FILE = "lifecycle.csv";
@@ -112,6 +113,13 @@ export function lifecycleCopy(templateText, { owner = null, builder = null } = {
   if (id === undefined || step === undefined) return null;
   const rows = sheet.rows.filter((row) => String(row[id.name] ?? "").trim() !== "" && String(row[step.name] ?? "").trim() !== "");
   if (rows.length === 0) return null;
+  if (named("assignee") && named("depends_on") && named("evidence")) {
+    const plan = rows.map(row => ({ ...row, state: row.blocked_by ? "blocked" : "pending", evidence: "" }));
+    const { eligible, problem } = lifecycleGraph(plan);
+    if (problem) return null;
+    for (const row of plan) if (eligible.has(row.id)) row.state = "ready";
+    return serializeSheet({ columns: sheet.columns, rows: plan });
+  }
   const columns = [...sheet.columns];
   for (const name of STATE_COLUMNS) if (named(name) === undefined) columns.push({ name, type: "text" });
   const stateOf = (name) => columns.find((column) => plainName(column.name) === name).name;
