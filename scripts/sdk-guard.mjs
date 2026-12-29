@@ -22,10 +22,12 @@ const baseline = "scripts/sdk-legacy.json";
 export const legacy = JSON.parse(readFileSync(baseline, "utf8"));
 const consoleRoot = "apps/mobile/features/console/";
 const botClient = consoleRoot + "files/folderPage/areas/useBotRunIO.ts";
+const usagePoolsClient = consoleRoot + "settings/usagePoolsClient.ts";
 export const sdkBindings = [
   { ...propertyEdit, client: [consoleRoot + "files/listBlock/writeProperty.ts", "propertyEdit", "apply"] },
   { ...queryNotes, client: ["apps/mobile/features/offline/gatewayFolderNotes.ts", "queryNotes", "call"] },
   ...["botKey", "botEnvironmentStatus", "botEnvironmentDisconnect", "botEnvironmentOpenRouterShare", "botLoginsStatus", "botLoginsApprove", "botLoginsWithdraw", "botRestart"].map(symbol => ({ ...sdk[symbol], client: [botClient, symbol, "call"] })),
+  ...["usagePoolsList", "usagePoolsSet", "usagePoolsRead", "usagePoolsRemove", "usagePoolsRate", "usagePoolsPlan", "usagePoolsWhatIf", "usagePoolsApply", "usagePoolsClear", "usagePoolsKill"].map(symbol => ({ ...sdk[symbol], client: [usagePoolsClient, symbol, "call"] })),
 ];
 // This existing human-only step predates the SDK. New handoffs need both
 // a client binding here and the documented workaround in the capability list.

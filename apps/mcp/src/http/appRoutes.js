@@ -28,6 +28,7 @@ import { BOT_RUN_PATH } from "../botRunner/appRoute.js";
 import { handleBotRunDoor } from "../botOrder/doors.js";
 import { PROJECT_AUTHORITY_PATH, handleProjectAuthority } from "./projectAuthorityRoute.js";
 import { POSITION_MAIL_PATH, handlePositionMail } from "./positionMailRoute.js";
+import { USAGE_POOLS_PATH, handleUsagePools } from "./usagePoolsRoute.js";
 import { actorFor } from "../context/identity.js";
 
 /** Each takes `(request, store, session, path, env)`. */
@@ -54,6 +55,8 @@ export const APP_ROUTES = new Map([
   [PROJECT_AUTHORITY_PATH, handleProjectAuthority],
   // Mail to a bot's seat from its panel in the office, as the reader's own seat (`positionMailRoute.js`): POST.
   [POSITION_MAIL_PATH, handlePositionMail],
+  // The company's AI usage pools through the tool door (`usagePoolsRoute.js`, SUPA-240): POST, the console's client.
+  [USAGE_POOLS_PATH, handleUsagePools],
   // A bot's Run and Spend in its panel, the bot's own person (`botRunner/appRoute.js`; its run order, `botOrder/doors.js`): POST.
   [
     BOT_RUN_PATH,

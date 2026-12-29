@@ -1,4 +1,5 @@
 import { flagOn } from "../flags.js";
+import { orderForPlan, usageAssignmentFor } from "../usagePools/runnerPlan.js";
 /**
  * The gateway's side of a bot runner run (`projects/bot-runner`, SUPA-208), for the runner Worker alone: a named
  * entrypoint (`BotRunnerGate` in `index.js`) with no public URL, reached only through the runner's service binding.
@@ -298,13 +299,17 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   // The runner says `fallback: true` while the card's own harness rests after a failed or limited run: it moves to the
   // end, after the ranked fallbacks. Otherwise the card's own harness goes first, then the fallbacks in their order.
   // A runner that rests each sign-in by itself says `resting` instead (`signInSteps.js`).
-  const order = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  const carded = backups.length === 0 ? [primary] : body.fallback === true || !primaryReady ? [...backups, ...(primaryReady ? [primary] : [])] : [primary, ...backups];
+  // An applied usage plan re-orders that chain (SUPA-240, flag `finance.usage-pools`). Never on a refresh: a going run
+  // keeps the sign-in and model it started on.
+  const assignment = body.step === undefined ? await usageAssignmentFor({ store, session, readNote, bot: body.bot }) : null;
+  const planned = orderForPlan({ order: carded, primary, assignment, resting: body.fallback === true || !primaryReady });
   const environmentSignIns = environment !== null && environmentSignInsOn(env);
-  const chosen = await chooseSignIn({ order, primary, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null, environmentStore: vaultFor(store, environment?.payer),
+  const chosen = await chooseSignIn({ order: planned.order, primary: planned.primary, prefer: planned.prefer, primaryReady, ready, body, store, card, env, fetcher, environment: environmentSignIns ? environment.name : null, environmentStore: vaultFor(store, environment?.payer),
     openers: { openKey, openGoogle, openChatGPT, ownPresent, openEnvironmentKey, openEnvironmentChatGPT, openEnvironmentGoogle }, limitUsd, log });
   if (chosen.refused) return end(chosen.refused.reason, chosen.refused.extra);
   const { settings, adapter, credential, signIn, step, more } = chosen;
-  const fellBack = settings !== primary;
+  const fellBack = settings.harness !== primary.harness;
   // Any model OpenRouter lists, read live: who may serve it and at what price, or no run (`openRouterCatalog.js`).
   let offer = null;
   if (settings.billing === "openrouter-key") {
@@ -343,7 +348,7 @@ export async function serveRunnerGate(request, env, { controlPlane = createContr
   const environmentHealthyPeers = signIn === "environment" && credential.hasOtherHealthy === true;
   // What its person calls that sign-in (`accounts:` in the environment's note), for the runner's log and its kept days.
   const accountLabel = environment?.accounts?.[step] ?? null;
-  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
+  log({ event: "start", workspaceId: body.workspaceId, bot: body.bot, harness: settings.harness, fallback: fellBack, signIn, more, ...(environmentAccount ? { environmentAccount } : {}), ...(accountLabel ? { accountLabel } : {}), ...(planned.prefer ? { usagePool: assignment.pool } : {}), model: offer !== null && !isOpenRouterId(settings.model) ? null : settings.model, billing: settings.billing, ...(offer === null || body.step !== undefined ? {} : { privateHosts: offer.private }), environment: environment?.name ?? null, secrets: injected.secrets.length });
   const trial = hasRepos && !fellBack && backed === null && settings.harness === "claude-code"
     ? await trialFor({ session, body, card, unified, now: Date.now() }) : null;
   // Helpers and backups already read this with the day's spend. A standalone box keeps its own ledger.

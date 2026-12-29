@@ -66,6 +66,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  */
 const FLAGS = Object.freeze({
   "mobile.small-page-fixes": { label: "Small page fixes", description: "Show the empty Mail message and align the Notes and welcome card layouts. Off returns to the previous layouts.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
+  "finance.usage-pools": { guarded: true, label: "Usage pools", description: "Finance records company AI plans and what each bot should run on, and an applied plan re-orders a bot's own ranked harnesses at its next run. Off by default; the sheet's kill row also turns it off for one workspace.", added: "2026-12-26", expires: "2027-01-02", defaultOn: false },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
   "runner.helper-classes": { label: "Bot helper classes", description: "A bot's box counts helpers as light and gives heavy commands (builds, typechecks, full test runs, installs, exports) a few slots sized to its memory, so code steps are no longer capped at 3. Off: every helper counts the same and at most 3 code steps run at once.", added: "2026-12-23", expires: "2026-12-30", longLived: true, defaultOn: true },
   // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.

@@ -119,12 +119,16 @@ function nextAccountId(entries) {
  * Healthy (non-resting) live accounts for `(environment, harness)`, rotated deterministically by `bot` so bots
  * distribute across accounts while keeping sticky affinity until an account rests.
  */
-function orderedHealthy(entries, { environment, harness, bot = "", now = Date.now(), excludeAccounts = [], account: only = null }) {
+function orderedHealthy(entries, { environment, harness, bot = "", now = Date.now(), excludeAccounts = [], account: only = null, prefer = null }) {
   // A run that is going on renews the very account it started on, whether or not that one rests by now.
   if (only !== null) return latestByAccount(entries).filter(({ account, entry }) => live(entry) && account === only);
   const excluded = new Set(Array.isArray(excludeAccounts) ? excludeAccounts : []);
   const healthy = latestByAccount(entries).filter(({ account, entry }) => live(entry) && !restingAt(entry, now) && !excluded.has(account));
-  if (healthy.length <= 1 || typeof bot !== "string" || bot === "") return healthy;
+  if (healthy.length <= 1) return healthy;
+  // A usage plan's account goes first while it is healthy (SUPA-240); resting or gone, the usual order stands.
+  const preferred = healthy.find(({ account }) => account === prefer);
+  if (preferred) return [preferred, ...healthy.filter((each) => each !== preferred)];
+  if (typeof bot !== "string" || bot === "") return healthy;
   const start = hash32(`${environment}\n${harness}\n${bot}`) % healthy.length;
   return [...healthy.slice(start), ...healthy.slice(0, start)];
 }
@@ -393,9 +397,9 @@ export async function restEnvironmentAccount(store, environment, harness, accoun
  * Opens a healthy Claude sign-in from `environment`'s pool for one run: `{billing, token, account, hasOtherHealthy}`,
  * or null when no healthy account opens.
  */
-export async function openEnvironmentClaude(store, environment, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
+export async function openEnvironmentClaude(store, environment, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null, prefer = null } = {}) {
   const entries = await entriesOf(store, environment, "claude-code");
-  const candidates = orderedHealthy(entries, { environment, harness: "claude-code", bot, now, excludeAccounts, account: only });
+  const candidates = orderedHealthy(entries, { environment, harness: "claude-code", bot, now, excludeAccounts, account: only, prefer });
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
     const secret = await readSecret(...scope(store), entry.id);
@@ -424,9 +428,9 @@ const isRateLimitMessage = (message) => typeof message === "string" && /\b429\b|
  * the next healthy account in the pool when one cannot open. A 429 here is a busy minute and says nothing about the
  * plan, so the account rests that minute and no longer: it may be the only one every bot has.
  */
-export async function openEnvironmentCodex(store, environment, fetcher, report, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
+export async function openEnvironmentCodex(store, environment, fetcher, report, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null, prefer = null } = {}) {
   const entries = await entriesOf(store, environment, "codex");
-  const candidates = orderedHealthy(entries, { environment, harness: "codex", bot, now, excludeAccounts, account: only })
+  const candidates = orderedHealthy(entries, { environment, harness: "codex", bot, now, excludeAccounts, account: only, prefer })
     .filter(({ entry }) => entry.meta.codex?.environment === environment);
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
@@ -458,9 +462,9 @@ function servesModel(entry, model) {
  * `{billing, profile: {key, data}, account, hasOtherHealthy}`, or null when no healthy account matches.
  * Skips accounts whose saved quota snapshot shows all buckets exhausted (`remaining <= 0`).
  */
-export async function openEnvironmentAntigravity(store, environment, model, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null } = {}) {
+export async function openEnvironmentAntigravity(store, environment, model, { bot = "", now = Date.now(), excludeAccounts = [], account: only = null, prefer = null } = {}) {
   const entries = await entriesOf(store, environment, "antigravity");
-  const candidates = orderedHealthy(entries, { environment, harness: "antigravity", bot, now, excludeAccounts, account: only })
+  const candidates = orderedHealthy(entries, { environment, harness: "antigravity", bot, now, excludeAccounts, account: only, prefer })
     .filter(({ entry }) => servesModel(entry, model));
   for (let i = 0; i < candidates.length; i += 1) {
     const { account, entry } = candidates[i];
