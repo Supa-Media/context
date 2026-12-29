@@ -12,6 +12,7 @@
  */
 
 import { sha256 } from "../../../../../packages/shared/src/texContract/objectEtag.cjs";
+import seatMail from "../../../../../packages/shared/src/mail.cjs";
 
 const NOTE_KEY = /^notes\/([A-Za-z0-9-]{1,128})\.md$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,128}$/;
@@ -106,6 +107,21 @@ export function recordSeatSave(sql, key, change, marks, saver) {
     "INSERT INTO ws_tex_seat_marks (note_id, marks) VALUES (?, ?) ON CONFLICT(note_id) DO UPDATE SET marks = excluded.marks",
     noteId, JSON.stringify(current),
   );
+}
+
+/**
+ * One note save's mail lines recorded for a seat wake: reads the saved bytes, keeps the mail events, and records
+ * each new line with the save's saver. Never fails a write; anything that cannot be read or parsed records nothing.
+ */
+export function noteSeatSave(sql, key, change) {
+  if (typeof key !== "string" || !key.startsWith("notes/") || change?.changed !== true || !change.bytes) return;
+  try {
+    const text = new TextDecoder().decode(change.bytes);
+    const events = seatMail.parseMail(text).events.filter((event) => event.kind === "mail");
+    recordSeatSave(sql, key, change, events.map((line) => seatLineKey(text, line)), change.saver);
+  } catch {
+    // Recording who saved never fails a write.
+  }
 }
 
 /** A deleted note keeps no saver rows. */

@@ -121,8 +121,7 @@ import { projectFinishedHere } from "./workspaceStore/projectFinished.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
-import { forgetSeatNote, recordSeatSave, seatLineKey } from "./workspaceStore/asks/seatSavers.js";
-import seatMail from "../../../packages/shared/src/mail.cjs";
+import { forgetSeatNote, noteSeatSave } from "./workspaceStore/asks/seatSavers.js";
 import { ownerName, texStoreStub, texTimers } from "./texStore/wire.js";
 import { orphanKeysJob } from "./workspaceStore/orphanKeysJob.js";
 import { TEX_MAIL_ALARM } from "./mail/deliver.js";
@@ -269,15 +268,7 @@ export class WorkspaceStore {
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
         this.store?.personWake?.noted();
-        try {
-          if (typeof key === "string" && key.startsWith("notes/") && change?.changed === true && change.bytes) {
-            const text = new TextDecoder().decode(change.bytes);
-            const events = seatMail.parseMail(text).events.filter((event) => event.kind === "mail");
-            recordSeatSave(sql, key, change, events.map((line) => seatLineKey(text, line)), change.saver);
-          }
-        } catch {
-          // Recording who saved never fails a write.
-        }
+        noteSeatSave(sql, key, change);
         this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
         if (change?.changed === true && this.store) aboutSaved(this.store, key, change);
