@@ -10,6 +10,7 @@ import { audioSpool, claimChunk, memorySpool, releaseChunk, spoolChanged } from 
 import { blockedByConsent, cloudTranscriptionAllowed, resolveCloudTranscriber } from "./transcriber";
 import { captureOffline } from "./connectivity";
 import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "./level";
+import { publishPreview } from "./preview";
 import { talkTimeline } from "./talkTimeline";
 import { browserName } from "./browser";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "./callAudioMemory";
@@ -130,6 +131,9 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
       if (skipped) report({ recoverable: true, kind: "call-audio-skipped", message: callAudioSkipped(browserName()) });
       else if (!wants && caps.systemAudioNeedsPicker) report({ recoverable: true, kind: "call-audio-room", message: CALL_AUDIO_ROOM });
       detach = take.subscribe(event => {
+        if (event.type === "partial" && scope.isCurrent() && state === "recording") {
+          publishPreview(event.recordingId, event.text);
+        }
         if (event.type !== "warning") return;
         const lost = event.reason === "input-lost";
         report({ recoverable: !lost, message: lost ? MIC_LOST : event.reason === "storage" ? TAB_ONLY : NO_TRANSCRIBER });
@@ -144,6 +148,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
         if (result.transcription === "pending" && !caps.retainAudio) held = 1;
       } finally {
         state = "stopped";
+        publishPreview(take.id, "");
         publishRecorderLevel(null);
         publishRecorderSplit(null);
       }

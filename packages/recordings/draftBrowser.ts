@@ -1,7 +1,8 @@
 import { openSlice, stopAndCollect, toBase64 } from "./blob";
 import { browserCanRecord } from "./capabilities";
 import { listenForCheckpoints } from "./checkpoint";
-import { previewSpeech, recognizeDraft } from "./browserSpeech";
+import { livePreview } from "./livePreview";
+import { recognizeDraft } from "./browserSpeech";
 import { scheduleSpeechPreload } from "./preload";
 import type { DictationEngine, DictationOptions, DictationFailure } from "./dictation";
 
@@ -18,18 +19,15 @@ export function browserDraft(options: DictationOptions): DictationEngine {
       if (!available) return handlers.error("unsupported");
       if (active || options.busy?.()) return handlers.error("no-microphone");
       const gone = new AbortController();
-      const preview = new AbortController();
+      let preview: ReturnType<typeof livePreview> | undefined;
       let stream: MediaStream | undefined, context: AudioContext | undefined;
       let clip: ReturnType<typeof openSlice> | undefined;
       let detach: (() => void) | undefined, unwatch: (() => void) | undefined;
       let timer: ReturnType<typeof setTimeout>, started = 0, stopping = false;
-      let pending = false, frames = 0;
-      const recent: Int16Array[] = [];
       const current = () => active === run && !gone.signal.aborted;
       function release() {
-        preview.abort();
+        preview?.close();
         detach?.();
-        recent.length = 0;
         if (context) void context.close().catch(() => {});
         context = undefined;
         stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
@@ -54,21 +52,6 @@ export function browserDraft(options: DictationOptions): DictationEngine {
         if (!current()) return;
         cancel();
         handlers.error(reason);
-      }
-      function accept(bytes: Uint8Array) {
-        if (preview.signal.aborted) return;
-        recent.push(new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2));
-        if (recent.length > 200) recent.shift();
-        if (++frames < 12 || pending) return;
-        frames = 0;
-        const pcm = new Float32Array(recent.length * 1600);
-        let n = 0;
-        for (const frame of recent) for (const sample of frame) pcm[n++] = sample / 32768;
-        if (!pcm.some(x => Math.abs(x) > 0.001)) return;
-        pending = true;
-        void previewSpeech(pcm, preview.signal).then(text => {
-          if (!preview.signal.aborted && text.trim()) handlers.interim(text.trim());
-        }, () => preview.abort()).finally(() => { pending = false; });
       }
       async function finish() {
         if (!clip) { cancel(); handlers.ended(); return; }
@@ -121,7 +104,10 @@ export function browserDraft(options: DictationOptions): DictationEngine {
         clip.recorder.onerror = () => fail("no-microphone");
         for (const track of input.getAudioTracks()) track.onended = stop;
         timer = setTimeout(stop, 180000);
-        if (context) detach = listenForCheckpoints(context, input, accept, () => preview.abort());
+        preview = livePreview(input, navigator.language || "en-US", text => {
+          if (current() && !stopping) handlers.interim(text);
+        });
+        if (context) detach = listenForCheckpoints(context, input, preview.accept, () => {});
         options.status?.("listening");
       }
       void start().catch(error => fail(error?.name === "NotAllowedError" ? "denied" : "no-microphone"));

@@ -4,6 +4,7 @@
 
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
+import { publishPreview } from "../../features/meetings/capture/preview";
 
 /* -------------------------------------------------------------------------- */
 /*                                   mocks                                    */
@@ -359,6 +360,12 @@ describe("the live screen is a notepad with a recorder attached", () => {
     expect(field(mounted.container, "meeting-transcript-toggle").textContent).toBe("TranscriptThrough 0:02");
     press(mounted.container, "meeting-transcript-toggle");
     expect(field(mounted.container, "meeting-transcript").textContent).toContain("a sentence somebody said out loud");
+    act(() => publishPreview("another-meeting", "private guess"));
+    expect(mounted.container.textContent).not.toContain("private guess");
+    act(() => publishPreview(id, "live guess"));
+    expect(field(mounted.container, "meeting-transcript-preview").textContent).toBe("live guess");
+    act(() => publishPreview(id, ""));
+    expect(mounted.container.textContent).not.toContain("live guess");
     mounted.unmount();
   });
 

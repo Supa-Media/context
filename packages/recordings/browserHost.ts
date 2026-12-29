@@ -2,6 +2,7 @@ import type { RecordingScope } from "./storage";
 import type { AudioChunk, Recording, RecordingHost, SavedAudio, Source } from "./index.js";
 import { openSlice, stopAndCollect, toBase64 } from "./blob";
 import { buildGraph, shareSystemAudio, rmsDbfs, type AudioGraph } from "./capabilities";
+import { livePreview } from "./livePreview";
 import { listenForCheckpoints } from "./checkpoint";
 import { browserSpeechSupported, recognizeAudio, warmBrowserSpeech } from "./browserSpeech";
 import { preloadSpeechAssets, scheduleSpeechPreload, speechAssetsReady } from "./preload";
@@ -86,6 +87,7 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
           scope?.onInput?.("unshared");
         };
       }
+      const previews = new Set<ReturnType<typeof livePreview>>();
       let slices: ReturnType<typeof startSlice>[] = [];
       const track = (write: Promise<void>) => {
         writes.add(write);
@@ -107,6 +109,14 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
         started = performance.now();
         slices = inputs.map(startSlice);
         for (const [source, stream, context] of inputs) {
+          const preview = recording.policy.mode === "off" ? undefined :
+            livePreview(stream, recording.locale, text => {
+              if (store.isCurrent()) sink.partial(source, text);
+            });
+          if (preview) {
+            previews.add(preview);
+            stops.push(() => { previews.delete(preview); preview.close(); });
+          }
           if (!context) { sink.warning("storage"); continue; }
           stops.push(listenForCheckpoints(context, stream, bytes => {
             const live = slices.find(slice => slice.source === source);
@@ -116,6 +126,7 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
             track(ready.then(async () => {
               if (store.isCurrent()) await store.checkpoint(recording, position, part, bytes);
             }));
+            preview?.accept(bytes);
           }, () => sink.warning("storage")));
         }
         startMeter();
@@ -131,6 +142,7 @@ export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope)
         sequence++;
         slices = [];
         if (again && store.isCurrent()) {
+          for (const preview of previews) preview.boundary();
           try { slices = inputs.map(startSlice); }
           catch { release(); sink.warning("input-lost"); }
         } else {

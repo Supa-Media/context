@@ -30,6 +30,7 @@ const take = await recordings.start({
   transcription: { mode: "local-only" },
 });
 const unsubscribe = take.subscribe(event => {
+  if (event.type === "partial") replacePreview(event.source, event.text);
   if (event.type === "saved") showWords(event.segments);
   if (event.type === "warning") showWarning(event.reason);
 });
@@ -86,6 +87,15 @@ The browser supports a microphone, a shared system stream or a mix. It saves
 slice replaces its checkpoints in one transaction. Web Locks prevent a second
 tab from recovering active speech on supported browsers. A crash can lose
 samples the device or browser has yet to persist.
+
+Both web recording and message dictation automatically use an installed
+on-device language pack for temporary previews when supported. The SDK
+requires local processing and passes a clone of the capture track. It
+never asks the browser vendor to transcribe remotely. If previews are
+unavailable or stall, the SDK uses rolling Whisper previews when the local
+worker is free. An empty preview clears the current guess. Even a browser
+result marked final is temporary. Whisper transcribes the recorded audio
+independently. Only a failed final can trigger consented cloud fallback.
 
 ### Context desktop
 
@@ -199,8 +209,8 @@ Discard any preview on cancellation or error.
 Updated Apple builds use local speech directly from the microphone when
 available. Web Dictate captures with MediaRecorder and uses the same local
 Whisper worker and cached model as Meetings. It needs microphone access and
-MediaRecorder. No browser speech service is involved. Web Audio provides
-rolling previews of the latest 20 seconds. Stop transcribes the complete
+MediaRecorder. When native previews are unavailable, Web Audio provides
+rolling Whisper previews of the latest 20 seconds. Stop transcribes the complete
 clip including the last recorder event. Only local failures can reach the
 optional cloud adapter. Provide both `canUpload()` to check the current
 account's dictation permission and `toText(audio, signal)` to transcribe.
