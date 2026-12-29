@@ -5,7 +5,7 @@
  * file only sends, and reads the answer field by field so a malformed row is dropped rather than drawn.
  */
 import { postDataSync } from "../files/data/dataSync";
-import type { OrgLiveBot, OrgLivePosition, OrgLiveSnapshot, OrgLiveStatus } from "./officeModel";
+import type { OrgLiveBot, OrgLivePosition, OrgLiveSnapshot, OrgLiveSpending, OrgLiveStatus } from "./officeModel";
 import type { OrgReplay, ReplayBot, ReplayEvent } from "./officeReplay";
 
 export const ORG_LIVE_PATH = "/files/org-live";
@@ -73,16 +73,27 @@ function readMail(row: unknown): { from: string | null; to: string; at: number }
   return at === null ? null : { from: idOrNull(row.from), to: row.to, at };
 }
 
+function readSpending(value: unknown): OrgLiveSpending | { readonly unread: true } | null {
+  if (!isObject(value)) return null;
+  if (value.unread === true) return { unread: true };
+  const paidUsd = value.paidUsd;
+  if (typeof paidUsd !== "number" || !Number.isFinite(paidUsd) || paidUsd < 0) return null;
+  const totalUsd = value.totalUsd === null ? null : typeof value.totalUsd === "number" && Number.isFinite(value.totalUsd) && value.totalUsd >= 0 ? value.totalUsd : undefined;
+  return totalUsd === undefined ? null : { totalUsd, paidUsd };
+}
+
 /** The office now, from a served answer; null for no answer, one not served, or one without its time. */
 export function readOrgLive(body: unknown): OrgLiveSnapshot | null {
   if (!isObject(body) || body.served !== true) return null;
   const at = time(body.at);
   if (at === null || !Array.isArray(body.positions)) return null;
+  const spending = readSpending(body.spending);
   return {
     at,
     positions: body.positions.map(readPosition).filter((p): p is OrgLivePosition => p !== null),
     mail: Array.isArray(body.mail) ? body.mail.map(readMail).filter((m): m is NonNullable<ReturnType<typeof readMail>> => m !== null) : [],
     bots: Array.isArray(body.bots) ? body.bots.map(readLiveBot).filter((b): b is OrgLiveBot => b !== null) : [],
+    ...(spending === null ? {} : { spending }),
   };
 }
 

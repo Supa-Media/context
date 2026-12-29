@@ -75,7 +75,7 @@ No. It shares the server address in a file called \`.mcp.json\`. Each person sti
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ### Can I disconnect a tool later?
 
@@ -137,7 +137,7 @@ The second tool should find the note the first one saved. If it doesn't, check t
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it. One connection reaches every workspace your account belongs to.
-- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
 
 ## Questions
 
@@ -151,7 +151,7 @@ Yes. Create a shared workspace and invite people to it. Editors can change the t
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ### Can I disconnect a tool later?
 
@@ -188,7 +188,7 @@ Use the same address in each tool and sign in to the same Context account.
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
-- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
 - **Who sees what:** notes can be private, shared with your workspace's team, or shared with named people. A tool gets the access of the person who approved it, never more, and you choose whether it may read notes you marked private.
 
 ## Questions
@@ -209,7 +209,7 @@ Yes. Create a shared workspace and invite people to it. Editors can change the t
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ## Start
 

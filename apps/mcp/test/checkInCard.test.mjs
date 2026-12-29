@@ -144,4 +144,3 @@ test("each refusal is counted with its reason, and names no bot or note", { skip
   assert.deepEqual(counted.map((each) => each.reason), ["failed", "unserved", "left_out", "encrypted_or_mistaken", "not_visible"]);
   for (const each of counted) assert.deepEqual(Object.keys(each).sort(), ["event", "reason", "workspaceId"]);
 });
-

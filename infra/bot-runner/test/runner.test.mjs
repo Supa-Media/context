@@ -262,7 +262,7 @@ test("every bot prompt says pushes work through the App, and to try a step befor
     assert.ok(prompt.includes(GITHUB_ACCESS));
     assert.match(prompt, /permissions all false/);
     assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
-    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and how to pass it on");
+    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and keeps it");
   }
 });
 
@@ -291,9 +291,13 @@ test("a person's message is answered by the bot itself, and a helper gets only t
   assert.match(classic, /3\. Answer each ask from a person yourself, in its thread, before anything else/);
 });
 
-test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
+test("one holder: a bot keeps its projects, and stale assignees do not block owned steps", async () => {
   const { ONE_HOLDER } = await import("../src/prompts.js");
-  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner is a handoff/);
+  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner to take one gives it to you/);
+  assert.match(ONE_HOLDER, /never passes it to another bot/);
+  assert.match(ONE_HOLDER, /names a seat, not a bot\. Run write action seat_check/);
+  assert.match(ONE_HOLDER, /organization\/decisions\.csv first\. If neither answers it, run write action ask_lead/);
+  assert.doesNotMatch(ONE_HOLDER, /pass it in the same turn|goes to a verifier/);
   assert.match(ONE_HOLDER, /A stale assignee never blocks a check, review or closeout you were asked to do/);
   assert.match(ONE_HOLDER, /or a lifecycle step that names you as owner/);
   assert.match(ONE_HOLDER, /Do not grab unasked work held by someone else/);
@@ -312,6 +316,19 @@ test("one holder: a project goes to a bot, never to the person who owns it", asy
   assert.doesNotMatch(ONE_HOLDER, /passes the project to the owner only for Live/);
   assert.doesNotMatch(ONE_HOLDER, /one bot or person whose turn it is/);
   assert.doesNotMatch(ONE_HOLDER, /grok/i, "the rule names the seat, not the bot in it");
+});
+
+test("scoped Live checks reach coordinators, builders and independent helpers", async () => {
+  const { coordinatorPromptOf } = await import("../src/coordinatorPrompt.js");
+  const bot = { botName: "B", cardPath: "c.md", bot: "b", helperLimit: 2 };
+  for (const prompt of [coordinatorPromptOf(bot), promptOf(bot), promptOf({ ...bot, unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.doesNotMatch(prompt, /reads production for 1 hour/);
+    assert.match(prompt, /no default wait/i);
+    assert.match(prompt, /required windows, samples, pilots and holds/i);
+    assert.match(prompt, /keep it open if proof is missing/i);
+    assert.match(prompt, /estimate_min/);
+    assert.match(prompt, /only the seat verdict/i);
+  }
 });
 
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
@@ -341,15 +358,21 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
 });
 
 test("every bot prompt says code steps share the box: own worktrees, light helpers and heavy slots (SUPA-309, SUPA-317)", async () => {
-  const { BUILDS } = await import("../src/prompts.js");
-  const prompts = [
+  const { BUILDS, buildsOf } = await import("../src/prompts.js");
+  const unified = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
-    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
     JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+  ];
+  const classic = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
     JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
   ];
-  for (const prompt of prompts) {
+  for (const prompt of unified) {
     assert.equal(prompt.split(BUILDS).length, 2, "said once");
+    assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
+  }
+  for (const prompt of classic) {
+    assert.equal(prompt.split(buildsOf(false)).length, 2, "said once with self-made worktrees outside the pool");
     assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
   }
   assert.match(BUILDS, /own git worktree/);

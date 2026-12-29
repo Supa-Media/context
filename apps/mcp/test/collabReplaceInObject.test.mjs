@@ -146,6 +146,15 @@ test("a save hands back and copies each key once, where it ended: the document s
   assert.equal(await text(bucket, state.key), state.body);
 });
 
+test("an unseen save says so to the engine in the object", async () => {
+  const { routed, saved } = await started();
+  const save = (text, extra) => routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text, onlyCurrent: false, ...extra });
+  await save("# Plan\n\nSecond words.\nBring chairs\n");
+  const answer = await save("# Plan\n\nSecond words.\nBring chairs\n\n", { unseen: true });
+  assert.equal(answer?.served, true);
+  assert.equal(answer.result.text.split("Bring chairs").length, 3, JSON.stringify(answer.result.text));
+});
+
 test("a save from a version that has moved is a CONFLICT, and the note is unchanged", async () => {
   const { routed, client, saved } = await started();
   await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: saved.etag, text: "# Plan\n\nThird words.\n" });
@@ -448,4 +457,17 @@ test("a save that finishes one somebody else left half done is nobody's", async 
   store.puts.length = 0;
   await routed.replaceInObject({ path: PATH, key: KEY, noteId: NOTE_ID, expectedEtag: answer.result.etag, text: "# Plan\n\nThird words.\n" });
   assert.equal(store.puts.find(({ key }) => key === KEY).own, true);
+});
+
+test("a move while the engine prepares an edit leaves the stored body untouched", async () => {
+  const { store, saved, client } = await started();
+  const { serveInObject } = await import("../src/workspaceStore/collabReplace.js");
+  const before = await text(client.bodies, KEY);
+  const result = await serveInObject(store, { path: PATH, key: KEY, noteId: NOTE_ID }, async (engine, path) => {
+    const edit = await replaceText(engine, path, { expectedEtag: saved.etag, onlyCurrent: true, text: "# Updated" });
+    store.rows.put([{ id: "row-1", noteId: NOTE_ID, path: "moved.md", kind: "file", at: 5, storageKey: KEY }]);
+    return edit;
+  });
+  assert.equal(result.reason, "row_moved");
+  assert.equal(await text(client.bodies, KEY), before);
 });

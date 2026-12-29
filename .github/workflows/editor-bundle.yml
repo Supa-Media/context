@@ -66,6 +66,7 @@ jobs:
             apps/mobile/features/voice/**
             apps/mobile/package.json
             packages/drawings/**
+            packages/sdk/**
             packages/shared/**
             scripts/build-editor-bundle.mjs
             scripts/build-map-bundle.mjs

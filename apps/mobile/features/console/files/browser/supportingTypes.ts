@@ -167,3 +167,16 @@ export interface TrashedEditing {
    */
   keptOpen?: string | null;
 }
+
+/**
+ * What asking the server about a link's missing path answered, before a press makes a note there.
+ *
+ * `found` is a note at that path, or at the new path a move forwarded it to. `missing` is the server's own
+ * `FILE_NOT_FOUND`: no note is there for this reader, so making one is the link-makes-note behaviour. `failed` is
+ * every other way the read can end — refused, errored, timed out — which is never read as absent, so a failed check
+ * never writes an empty note at an old link's path.
+ */
+export type NotePathProbe =
+  | { kind: "found"; path: string }
+  | { kind: "missing" }
+  | { kind: "failed" };

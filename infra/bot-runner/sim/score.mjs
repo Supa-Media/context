@@ -6,6 +6,7 @@
  */
 import { neededFor } from "./bots.mjs";
 import { countsOf } from "./money.mjs";
+import { projectsOf } from "./projects.mjs";
 
 const MINUTE = 60_000;
 export const PARTS = Object.freeze({
@@ -76,7 +77,7 @@ export function scoreOf(world) {
   const finished = given.filter((task) => !threads.some((thread) => thread.task === task.id && thread.open));
   for (const task of given) {
     const stuck = threads.find((thread) => thread.task === task.id && thread.open);
-    if (stuck) gap("tasks", world.minute(task.sentAt), `the ${task.minutes}-minute task given to ${task.to} did not finish${stuck === task ? "" : `: its next step waits on ${stuck.to}`}`, 1);
+    if (stuck) gap("tasks", world.minute(task.sentAt), `the ${Math.round(task.minutes * 10) / 10}-minute task given to ${task.to} did not finish${stuck === task ? "" : `: its next step waits on ${stuck.to}`}`, 1);
   }
 
   const told = (stop) => context.notices.find((notice) => notice.bot === stop.host && notice.delivered && notice.at >= stop.at - 2 * MINUTE);
@@ -129,6 +130,8 @@ export function scoreOf(world) {
     pastLimit: world.pastLimit,
     flaws: world.flaws,
     counts: countsOf(world),
+    meter: [...world.meter.used],
+    projects: projectsOf(world),
     errors: world.errors,
   };
 }

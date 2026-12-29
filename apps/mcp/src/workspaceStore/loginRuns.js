@@ -19,6 +19,7 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { keptForAll, takesLogins } from "./machineRoom.js";
 import { verifyEd25519 } from "./machineSockets.js";
 import { noteSavers } from "./noteSavers.js";
+import { usedFor } from "./projectUse.js";
 
 const { machineOutSigningText } = protocol;
 
@@ -98,8 +99,8 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
      * two. One approval was for all of the person's bots, so where there is one, every yes of theirs goes with it. The
      * environment isn't asked for: a card that can't be read must not keep its logins.
      */
-    withdraw(ownerId, bot) {
-      if (anyAll(ownerId)) {
+    withdraw(ownerId, bot, single = false) {
+      if (!single && anyAll(ownerId)) {
         sql.exec("DELETE FROM ws_login_approvals_all WHERE owner = ?", ownerId);
         sql.exec("DELETE FROM ws_login_approvals WHERE owner = ?", ownerId);
       }
@@ -121,7 +122,7 @@ export function loginApprovals(sql, now, savers = noteSavers(sql, now), isMember
  * none from then on, though its row stays live until its computer says it is over: a computer may never say so.
  * `own`: the bot's own work and not a helper's. A bot's turn on Tex is kept as a helper with the turn it answers.
  */
-function standing(machines, { machineId, runId }) {
+export function standing(machines, { machineId, runId }) {
   const machine = machines.get(machineId);
   const run = machines.run(runId);
   const logins = run?.logins;
@@ -130,9 +131,12 @@ function standing(machines, { machineId, runId }) {
   if (!takesLogins(machine, logins.ownerId) || (!keptForAll(machine) && machine.loginEnvironment !== logins.environment)) return null;
   // One started under the one approval goes on when its card changes, as one approved word for word does; a changed environment, or the yes taken back, ends it.
   if (machines.logins.approved(logins.ownerId, logins.bot) !== logins.version && !machines.logins.allHere(machine, logins.ownerId, logins.wide)) return null;
+  // Flash authorization must end with membership even if the saved
+  // per-card approval record has not yet been withdrawn.
+  if (logins.flash && !machines.logins.isMember(logins.ownerId)) return null;
   // Another member's environment is theirs to lend only while they belong here.
   if (logins.payer !== undefined && !machines.logins.isMember(logins.payer)) return null;
-  return { ...logins, deadline: run.deadline, own: run.kind !== "helper" || run.turn !== undefined };
+  return { ...logins, deadline: run.deadline, use: usedFor(run), own: run.kind !== "helper" || run.turn !== undefined };
 }
 
 const refused = (code) => ({ ok: false, code });
@@ -182,8 +186,10 @@ export async function serveLogins(machines, fields, { userOf = () => null } = {}
     if (fields.wide !== undefined) machines.logins.savers.settle(fields.wide.note, fields.ownerId, fields.wide.etag);
     return { ok: true };
   }
-  if (fields.act === "withdraw") {
-    machines.logins.withdraw(fields.ownerId, fields.bot);
+  if (fields.act === "withdraw" || fields.act === "withdraw-one") {
+    const single = fields.act === "withdraw-one";
+    machines.logins.withdraw(fields.ownerId, fields.bot, single);
+    if (single && machines.logins.givenAll(fields.ownerId).any) return { ok: true, shared: true };
     return { ok: true };
   }
   return refused("bad_call");

@@ -429,12 +429,12 @@ checked is not a guard.**
      sandbox. Mark it ready only when the work is finished: `pnpm check`
      passes, and the branch was rebased on main once. After that, a follow-up
      is a new pull request, not another push.
-     Before marking it ready, run the self-review: fresh subagents check the
-     change against the code guide (`resources/engineering/code-guide.md` in
-     @supa) until none finds a serious one. Then add `Self-review: pass at
-     <commit>, <n> rounds`; CI checks the line. Only a change to a file that
-     decides who can see or do what also needs a second bot (CI names the file), and
-     there are no merge turns
+     Before marking it ready, follow the current review procedure in
+     `resources/engineering/code-guide.md` in @supa. Classify risk, run
+     the required passes and recheck only fixes and affected paths.
+     Then add `Self-review: pass at
+     <commit>, <n> rounds`; CI checks the same line for every reviewed
+     change, including access controls. There are no merge turns
      ([self-review](./docs/decisions/repository-and-review.md#builders-review-their-own-code)).
   2. Right after it is ready (opened finished, or marked ready), run `gh pr merge <n> --auto --squash` with your own
      credentials. Auto-merge is approved for agent pull requests. Never merge
@@ -464,6 +464,10 @@ checked is not a guard.**
   entry. A PR that adds an app route adds its line; one that opens the step to
   agents deletes its `cant` entry (decided by the owner, 2026-11-08; moved to
   the contract by the owner, 2026-11-29). Context's CI checks the list.
+  Add new user-facing operations through [@context/sdk](./packages/sdk/README.md).
+  Register the client and MCP action or documented handoff, and test both
+  paths. Run `pnpm sdk:report` to see what still uses the older paths.
+  Remove migrated entries from `scripts/sdk-legacy.json`. Never add to it.
 - **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
   Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
   new table, index, function or route not in `apps/convex/scope.json`

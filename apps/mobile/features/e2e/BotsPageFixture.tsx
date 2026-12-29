@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { FolderView } from "../console/files/FolderView";
 import type { FolderPageHost } from "../console/files/folderPage/FolderPage";
+import { baseName } from "../console/files/paths";
+import type { NoteQueryInput } from "@context/sdk";
 import type { ListNote } from "../console/files/listBlock/model";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { PageSlide } from "../design/components/PageSlide";
@@ -322,6 +324,7 @@ const NOTES = (cards: readonly FixtureCard[] = CARDS): ListNote[] => [
 ];
 
 const entry = (kind: "file" | "folder", path: string, name: string): FileEntry => ({ kind, path, name, visibility: "team", inherited: "team", exception: false, readOnly: false });
+const directory = param("directory");
 const LISTING: FolderListing = { path: "bots", folderDefault: "team", entries: CARDS.map(([slug]) => entry("folder", `bots/${slug}`, slug)), truncated: false, manifestUsable: true };
 
 /** The reader's own bots, as `/files/seat` lists them (`live/seatRoute.js`); `?seat=off` draws the page with the seat off. */
@@ -332,7 +335,21 @@ const MINE = CARDS.filter(([, , whose]) => whose === "@ada").map(([slug, name]) 
  * too, with its own bots' cards, so a bot pressed there opens the Bots page's real panel.
  */
 export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
-  const [notes, setNotes] = useState(() => NOTES(cards));
+  const [notes, setNotes] = useState(() => {
+    if (!directory) return NOTES(cards);
+    const bots: FixtureCard[] = [
+      ["scout", "Scout", "@ada", "mail", false],
+      ["muse", "Muse", "@lin", "mail", false], ["arlo", "Arlo", "@lin", "mail", false],
+      ["bug-basher", "Bug Basher", "@ada", "mail", false], ["forge", "Forge", "@ada", "mail", false],
+      ["torvalds", "Torvalds", "@ada", "mail", false], ["urkel", "Urkel", "@ada", "mail", false],
+      ["workhorse", "Workhorse", "@ada", "mail", false],
+    ];
+    return NOTES(bots).filter(note => note.path === "areas/about.md" || note.path.endsWith("/about.md") && !!note.properties.bot).map(note => {
+      if (!note.properties.bot || note.path === "bots/scout/about.md") return note;
+      const owner = String(note.properties.belongs_to).slice(1);
+      return { ...note, path: note.path.replace("bots/", "bots/" + owner + "/"), properties: { ...note.properties, runs_on: "cloudflare" } };
+    }).filter(note => !["first", "empty"].includes(directory) || !note.path.startsWith("bots/ada/"));
+  });
   // What "+ New environment" and Refresh write, in memory; read back like the fixture's own notes.
   const [bodies, setBodies] = useState<Record<string, string>>(() => ({ ...ENV_TEXT, ...chatSeed() }));
   const seatOn = typeof window === "undefined" || new URLSearchParams(window.location.search).get("seat") !== "off";
@@ -375,13 +392,21 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
     return {
       // No workspace: the panels read and write through what this fixture hands them, never a gateway it has not got.
       workspaceId: "",
-      tasks: { io: { create }, say: () => {}, refresh: () => {} },
+      botsByOwner: !!directory,
+      botOwnerHandle: "ada",
+      tasks: { io: { create, makeFolder: async () => {} }, say: () => {}, refresh: () => {} },
       seat: seatIO,
       ...(botRun === undefined ? {} : { botRun }),
       ...(TEX_FIRST ? { botsOnTex: { tex: true } } : {}),
       people: ["Ada", "Lin"],
       me: ["@ada"],
       source: {
+        queryNotes: async ({ folder }: NoteQueryInput) => {
+          if (directory === "waiting") return new Promise(() => {});
+          if (directory === "error") throw new Error("Offline");
+          const rows = notes.filter(note => note.path.startsWith(folder + "/") && /^[^/]+\/about\.md$/.test(note.path.slice(folder.length + 1)));
+          return { kind: "noteQuery", rows: rows.map(row => ({ ...row, noteId: row.path })), nextCursor: null };
+        },
         load: async () => ({ notes, complete: true }),
         readBody: async (path: string) => (bodies[path] === undefined ? null : { text: bodies[path], encrypted: false }),
         searchOwners: async () => ({ people: [{ value: "@ada", name: "Ada", isMe: true }, { value: "@lin", name: "Lin", isMe: false }], agents: [], truncated: false }),
@@ -422,6 +447,10 @@ export function BotsPageFixture() {
 export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixtureHost>) {
   const colors = useColors();
   const { width } = useWindowDimensions();
+  const [path, setPath] = useState(directory && ["owner", "empty", "waiting", "error"].includes(directory) ? "bots/ada" : directory === "other" ? "bots/lin" : "bots");
+  const listing = directory ? {
+    ...LISTING, path, entries: path === "bots" ? (directory === "first" ? ["lin", "scout"] : ["ada", "lin", "scout"]).map(name => entry("folder", "bots/" + name, name)) : [],
+  } : LISTING;
   return (
     // A page of the console's, as `DocumentSurface` draws one, so a chat pushed over it on a phone brings it back.
     <View style={[styles.page, { backgroundColor: colors.surface }]}>
@@ -429,7 +458,7 @@ export function BotsFixturePage({ host, lookups }: ReturnType<typeof useBotsFixt
         <ScrollView style={[styles.page, { backgroundColor: colors.surface }]} contentContainerStyle={{ padding: width < 700 ? 16 : 48 }}>
           <View style={styles.inner}>
             <BotLookupsScope lookups={lookups}>
-              <FolderView entry={entry("folder", "bots", "bots")} listing={LISTING} canSetVisibility contextLabel="@supa" onSelect={() => {}} page={host} />
+              <FolderView entry={entry("folder", path, baseName(path))} listing={listing} canSetVisibility contextLabel="@supa" onSelect={directory ? setPath : () => {}} page={host} />
             </BotLookupsScope>
           </View>
         </ScrollView>

@@ -31,6 +31,7 @@
  * app's own read is judged as any read is.
  */
 
+import { reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
 import { parseCsvRecords } from "../../../../packages/shared/src/sheetCsv.cjs";
 import { isEncryptedNote } from "../encryption/format.js";
 
@@ -40,9 +41,9 @@ export const FRONT_NOTES = ["about.md", "overview.md", "index.md", "README.md"];
 /** Characters one sheet keeps; past it the sheet is behind, and the app reads it. */
 const KEPT_CHARS = 48_000;
 /** The shape of what is kept in `steps`: raised when it changes, so every row kept before is handed over again. */
-const KEPT_VERSION = 2;
+const KEPT_VERSION = 4;
 /** The columns the List draws from (the app's `parseLifecycle`): never `done when`, `prompt` or `template`. */
-const DRAWN = ["id", "step", "type", "owner", "builder", "waiting_on", "approvers", "fyi", "state", "by", "at", "link", "note", "due", "approved"];
+const DRAWN = ["id", "step", "type", "owner", "builder", "waiting_on", "approvers", "fyi", "state", "by", "at", "link", "note", "due", "approved", "seat", "estimate_min", "block_reason", "depends_on", "assignee", "blocked_by", "evidence"];
 /** Stale sheets one check-in's sweep is handed at most, and rows it looks at to find them. */
 const STALE_PER_SWEEP = 10;
 const STALE_LOOKED_AT = 200;
@@ -77,12 +78,23 @@ const cellOf = (value) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""'
 
 /** A sheet as the List draws it: its rows as CSV, whole cells, only the `DRAWN` columns it has; "" when it has none. */
 export function drawnSheet(text) {
-  const { records } = parseCsvRecords(String(text ?? ""));
-  // A header may carry a type (`due:date`), and the first column of a name wins, as the app reads it.
+  const { records, unterminated } = parseCsvRecords(String(text ?? ""));
+  // Reject ambiguous input before projection can hide a malformed row.
   const head = (records[0]?.cells ?? []).map((cell) => cell.trim().toLowerCase().replace(/:[a-z]+$/, ""));
+  if (unterminated || new Set(head).size !== head.length || records.some(r => r.cells.length > head.length)) return "";
   const columns = DRAWN.map((name) => [name, head.indexOf(name)]).filter(([, at]) => at >= 0);
   if (columns.length === 0) return "";
-  const lines = records.slice(1).map(({ cells }) => columns.map(([, at]) => cellOf(String(cells[at] ?? "").trim())).join(","));
+  // Only expose a failure count. Never retain the check receipt.
+  if (head.includes("check_run")) columns.push(["check_failures", head.indexOf("check_run")]);
+  const rows = records.slice(1).filter(({ cells }) => cells.some(value => value.trim()));
+  // Keep nameless steps for the List. Diagnosis rejects those steps itself.
+  // A row containing only discarded cells would silently disappear, however.
+  if (rows.some(({ cells }) => !columns.some(([, at]) => cells[at]?.trim()))) return "";
+  const lines = rows.map(({ cells }) => columns.map(([name, at]) => {
+    const value = String(cells[at] ?? "").trim();
+    if (name === "evidence") return cellOf(reviewEvidence(value));
+    return name === "check_failures" ? (/\bfails (\d{1,4})\b/.exec(value)?.[1] ?? "0") : cellOf(value);
+  }).join(","));
   return `${[columns.map(([name]) => name).join(","), ...lines].join("\n")}\n`;
 }
 
@@ -202,12 +214,12 @@ export function projectSheets({ sql, now = Date.now }) {
     const found = new Map();
     for (const row of all(
       sql.exec(
-        "SELECT r.path AS path, r.etag AS etag, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
+        "SELECT r.path AS path, r.etag AS etag, r.size AS bytes, s.etag AS kept, s.steps AS steps, s.blank AS blank, s.sealed AS sealed FROM json_each(?) p JOIN ws_rows r ON r.path = p.value AND r.gone = 0 AND r.kind = 'file' LEFT JOIN ws_project_sheets s ON s.path = r.path ORDER BY r.at",
         JSON.stringify(paths),
       ),
     )) {
       const told = row.kept === row.etag && (Number(row.blank) === 1 || Number(row.sealed) === 1 || String(row.steps ?? "").startsWith(`{"version":${KEPT_VERSION},`));
-      found.set(row.path, { etag: row.etag, told });
+      found.set(row.path, { etag: row.etag, told, ...(row.bytes > 512 * 1024 ? { oversized: true } : {}) });
     }
     return found;
   }

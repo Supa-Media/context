@@ -21,6 +21,15 @@ test("a build that names no sandbox, or a bad one, allows none", () => {
   }
 });
 
+test("a preview's separate HTML block address is named beside the sandbox, once", () => {
+  const BLOCK = "https://context-emulators-pr1.example.workers.dev";
+  assert.equal(framePolicy(undefined, BLOCK), `${BASE} ${BLOCK}`);
+  assert.equal(framePolicy(SANDBOX, BLOCK), `${BASE} ${SANDBOX} ${BLOCK}`);
+  assert.equal(framePolicy(SANDBOX, SANDBOX), `${BASE} ${SANDBOX}`);
+  assert.equal(framePolicy(SANDBOX, "https://*.workers.dev"), `${BASE} ${SANDBOX}`);
+  assert.ok(withFramePolicy(read("apps/mobile/public/index.html"), undefined, BLOCK).includes(`content="${BASE} ${BLOCK}"`));
+});
+
 test("the shipped page takes it once, before its first script, style and link", () => {
   const page = withFramePolicy(read("apps/mobile/public/index.html"), SANDBOX);
   const at = page.indexOf(`<meta http-equiv="Content-Security-Policy" content="${BASE} ${SANDBOX}" />`);

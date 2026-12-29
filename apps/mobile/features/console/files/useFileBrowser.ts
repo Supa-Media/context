@@ -50,6 +50,7 @@ import { useVisibility } from "./fileBrowser/useVisibility";
 import { useShares } from "./fileBrowser/useShares";
 import { useShareScope } from "./fileBrowser/useShareScope";
 import { usePendingOps } from "./fileBrowser/usePendingOps";
+import { useOlderEdits } from "./fileBrowser/useOlderEdits";
 import { useLinkedTitle } from "./fileBrowser/useLinkedTitle";
 import { useFolderJobs } from "./fileBrowser/useFolderJobs";
 import { useFileBrowserValue } from "./fileBrowser/useFileBrowserValue";
@@ -110,7 +111,8 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withShares = { ...withVisibility, ...useShares(withVisibility) };
   const withShareScope = { ...withShares, ...useShareScope(withShares) };
   const withPendingOps = { ...withShareScope, ...usePendingOps(withShareScope) };
-  const withLinkedTitle = { ...withPendingOps, ...useLinkedTitle(withPendingOps) };
+  const withOlderEdits = { ...withPendingOps, ...useOlderEdits(withPendingOps) };
+  const withLinkedTitle = { ...withOlderEdits, ...useLinkedTitle(withOlderEdits) };
   // Built-in folders draw their job's icon, and folders move among their siblings.
   const withFolderJobs = { ...withLinkedTitle, ...useFolderJobs(withLinkedTitle) };
   // A top-level folder that still draws nothing is given an icon from its name, once.

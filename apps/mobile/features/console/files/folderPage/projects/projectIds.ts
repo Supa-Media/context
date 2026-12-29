@@ -70,3 +70,14 @@ export function projectListItems(
   // Drawn as the gateway read them: the front note alone speaks for its folder.
   return [...own, ...folderItems("", entries, outside).items.filter(isProjectItem)];
 }
+
+/** notes.query returns about.md for child folders. Older projects may
+ * instead use one of the other front notes in the authorized index. */
+export function withAlternateFronts(folder: string, notes: readonly ListNote[], indexed: readonly ListNote[]) {
+  const paths = new Set(notes.map(note => note.path));
+  return [...notes, ...indexed.filter(({path}) => {
+    const parent = parentPath(path);
+    return parentPath(parent) === folder && baseName(path) !== "about.md" && FRONT_NOTES.includes(baseName(path))
+      && !paths.has(path) && !paths.has(parent + "/about.md");
+  })];
+}

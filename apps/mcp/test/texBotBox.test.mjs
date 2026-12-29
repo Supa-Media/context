@@ -296,3 +296,12 @@ test("what a box spent is counted on the bot it names and its person, and one no
   assert.deepEqual(await ask({}, async () => { throw new Error("not counted"); }), { ok: false });
   for (const bad of [{ usd: -1 }, { usd: "5" }, { key: "" }, { key: undefined }]) assert.deepEqual(await ask(bad), { ok: false }, JSON.stringify(bad));
 });
+
+test("what one answer in a box used is handed on as it is said, for the bot it names, and one not counted says so", async () => {
+  const told = [];
+  const use = { part: "helper", run: "r:t-1", named: ["card-lookup"], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: 5 };
+  const ask = async (countUse) => (await serveRunnerGate(new Request("https://gate/runner/use", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "Nora", key: "use:1", use }) }), {}, { controlPlane: {}, countUse })).json();
+  assert.deepEqual(await ask(async (_env, ...rest) => { told.push(rest); }), { ok: true });
+  assert.deepEqual(told, [[WS, { owner: "@nora", bot: "ledger", key: "use:1", use }]]);
+  assert.deepEqual(await ask(async () => { throw new Error("not counted"); }), { ok: false });
+});

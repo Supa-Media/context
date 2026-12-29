@@ -21,8 +21,13 @@ export function listSink(current: () => FolderLists): Required<Omit<ExtrasSink, 
       const source = await current()?.load(folder, subfolders);
       return source == null ? null : wireListSource(source);
     },
-    onSetListProperty: (path, key, value) =>
-      current()?.setProperty?.(path, key, value) ?? Promise.resolve("This list can’t be changed here."),
+    onSetListProperty: (path, key, value, seen, projectId, displayedEtag, noteId) => {
+      const displayed = {
+        ...(seen !== null && { [key]: seen }),
+        ...(projectId !== undefined && { id: projectId }),
+      };
+      return current()?.setProperty?.(path, key, value, { displayedEtag, noteId }, displayed) ?? Promise.resolve("This list can’t be changed here.");
+    },
     onReadSheet: async (path) => (await current()?.readBody?.(path)) ?? null,
   };
 }

@@ -88,6 +88,7 @@ export async function requireDecisionAccess(input) {
 function activeGate(csv, step, decision) {
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
   if (active && isFailedVerification(active)) throw new Error("Failed verification requires repair");
+  if (active?.assignee && decisionRow(csv, step).policy === decision) return active;
   if (!active?.approvers.includes(decision) || active.approved.includes(decision))
     throw new Error("Missing explicit active lifecycle gate");
   return active;
@@ -106,12 +107,12 @@ export async function readDecisionStep({ store, session, project, step, decision
 }
 
 function decisionCells(csv, step) {
-  const { head, target } = decisionRow(csv, step);
+  const { head, target, policy } = decisionRow(csv, step);
   const read = (name) => target.cells[head.indexOf(name)];
   return {
     waiting: read("waiting_on") ?? "",
-    link: read("link"),
-    approved: read("approved").split(";"),
+    link: read(policy ? "evidence" : "link"),
+    approved: policy ? [] : read("approved").split(";"),
   };
 }
 
@@ -143,7 +144,7 @@ export async function decisionWriteback({ store, session, proposal, evidence, id
   const active = activeGate(csv, step, decision);
   const clearsWait = active.waitingOn === decision;
   const hasOtherApproval = active.approvers.some((name) => name !== decision && !active.approved.includes(name));
-  const owner = (clearsWait || !active.waitingOn) && !hasOtherApproval ? plainName(active.owner) : "";
+  const owner = !active.assignee && (clearsWait || !active.waitingOn) && !hasOtherApproval ? plainName(active.owner) : "";
   const next = decisionPatch({
     csv,
     step,

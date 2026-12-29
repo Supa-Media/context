@@ -155,6 +155,14 @@ describe("the app's save, gateway first", () => {
   }
   const args = { workspaceId: "ws1", path: "areas/plan.md", text: "# Plan\n", expectedEtag: "c2.doc.rev1" } as never;
 
+  test("a cell requires the current version on both the gateway and the fallback", async () => {
+    const { write, sent, convex } = writer({ slug: "alice", answers: [{ status: 409, body: { error: "not_object" } }] });
+    const strict = { workspaceId: "ws1", path: "a.md", text: "ok", expectedEtag: "c2.doc.r1", onlyCurrent: true, expectedNoteId: "row-a" };
+    await write(strict as never);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual(strict);
+    expect(convex).toEqual([strict]);
+  });
+
   test("the gateway saves it and the control plane is never asked", async () => {
     const { write, convex, sent } = writer({ slug: "alice", answers: [{ status: 200, body: WRITTEN }] });
     expect((await write(args)).etag).toBe(WRITTEN.etag);

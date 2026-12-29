@@ -76,7 +76,7 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   }
   // The bot records a blocker on one of its asks, named by the work key the gateway resolved (`askBlockers.js`).
   const block = fields.work === true && fields.block && typeof fields.block === "object" ? fields.block : null;
-  // A project it holds that waits on another bot is handed to that bot, never parked (`projectHandoff.js`, SUPA-473).
+  // A project it holds is never parked on another bot or a person with a mailbox (`projectHandoff.js`, SUPA-473).
   const handTo = block?.project === true ? refusedFor(store, bot, block.on) : null;
   const blocked = block === null || handTo !== null ? null : inbox.block(bot, { workKey: block.workKey ?? null, task: block.task, version: block.version, on: block.on, until: Number(block.until) }, now()) === true;
   const blocks = fields.work === true ? inbox.taskBlocks?.(bot, now()) ?? [] : [];

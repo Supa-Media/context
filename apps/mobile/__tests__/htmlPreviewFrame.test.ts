@@ -121,6 +121,11 @@ describe("the preview frame", () => {
     expect(frameFor(NOTE).getAttribute("title")).toBe("Rendered preview");
   });
 
+  test("is out of the Tab order, and still there for a screen reader", () => {
+    expect(frameFor(NOTE).getAttribute("tabindex")).toBe("-1");
+    expect(frameFor(NOTE).hasAttribute("inert")).toBe(false);
+  });
+
   test("a fence's height sets the frame's height, and nothing else sets one", () => {
     const sized = ["```html-preview height=202", "<div>x</div>", "```", "", "after"].join("\n");
     expect(frameFor(sized).style.height).toBe("202px");

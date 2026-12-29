@@ -1,7 +1,7 @@
 // SUPA-473: one thread keeps a project's asks. New ones are given to it while it works and done in the same conversation,
 // and a start takes the project's other rows along. Each test here fails when its rule is taken out.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { addToThread, nudgeThread, snapshotOf } from "../src/coordinatorLedger.mjs";
@@ -103,12 +103,17 @@ test("a thread goes on in the session it had, on each harness", (t) => {
   const open = (harness, more = {}) => threadRecords({ HOME: base, COORDINATOR_HOME: join(base, harness), COORDINATOR: "1", HELPER_HARNESS: harness, CODEX_HOME: join(base, "codex-home"), ...more }).open({ group: 1, model: "m", tasks: [task("a")] });
   const claude = open("claude-code");
   const { session } = readRecords(join(base, "claude-code")).threads[0];
-  assert.deepEqual(claude.next([task("b")]), { fresh: false, env: { HELPER_SESSION: "--resume " + session } });
+  assert.deepEqual(claude.next([task("b")]), { fresh: false, before: null, env: { HELPER_SESSION: "--resume " + session } });
   assert.deepEqual(readRecords(join(base, "claude-code")).threads[0].rows.map(({ thread }) => thread), ["t_a", "t_b"]);
   const codex = open("codex"), id = "0199aaaa-2222-7333-8444-555555555555";
-  assert.deepEqual(codex.next([]), { fresh: true, env: { HELPER_EPHEMERAL: "" } }, "one that never said its session starts from its report");
+  assert.deepEqual(codex.next([]), { fresh: true, before: null, env: { HELPER_EPHEMERAL: "" } }, "one that never said its session starts from its report");
   codex.session(id);
-  assert.deepEqual(codex.next([]), { fresh: false, env: { HELPER_EPHEMERAL: "", HELPER_RESUME: "resume", HELPER_SESSION: id } });
+  // What the session had used is handed over, since Codex's next count starts from there.
+  const day = join(base, "codex", "thread-sessions", "2027", "01", "02");
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, `rollout-2027-01-02T03-04-05-${id}.jsonl`), JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 1000, cached_input_tokens: 800, output_tokens: 20 } } } }) + "\n{cut");
+  const before = { input_tokens: 200, output_tokens: 20, cache_creation_input_tokens: 0, cache_read_input_tokens: 800 };
+  assert.deepEqual(codex.next([]), { fresh: false, before, env: { HELPER_EPHEMERAL: "", HELPER_RESUME: "resume", HELPER_SESSION: id } });
   assert.equal(open("claude-code", { THREAD_MORE: "0" }).next, null);
 });
 

@@ -1,0 +1,140 @@
+# Context SDK
+
+Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
+
+## Query a folder
+
+Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.
+
+```ts
+import { createDataClient } from "@context/sdk"
+
+const products = createDataClient(send).table("products")
+const options = {
+  where: { price: { lt: 50 }, status: "active" },
+  sort: { price: "asc" },
+  select: ["price", "status"],
+  limit: 10,
+} as const
+const page = await products.query(options)
+if (page.nextCursor) {
+  const next = await products.query({ ...options, cursor: page.nextCursor })
+}
+```
+
+For MCP, call `fetch` with these arguments. The SDK can build the same call with `queryNotes.mcp({ folder: "products", ...options })`.
+
+```json
+{
+  "id": "products/",
+  "args": {
+    "query": {
+      "where": { "price": { "lt": 50 }, "status": "active" },
+      "sort": { "price": "asc" },
+      "select": ["price", "status"],
+      "limit": 10
+    }
+  }
+}
+```
+
+Both return a page with `kind: "noteQuery"`, `rows` and `nextCursor`. Each row contains the workspace `noteId`, current `path` and `properties`. MCP returns the page in `structuredContent` and as JSON in the first text block. For an edit, read the full note by its ID and path and use the full etag. A page carries no save token. The older MCP interface takes `list_notes` with `prefix` and `query`. Omitting `query` on either transport preserves the original folder listing.
+
+### What counts as a row
+
+The folder path selects one level. `products/chair.md` and `products/desk/about.md` are rows. The folder's own `products/about.md` belongs to its parent. Deeper notes such as `products/desk/tasks.md` are outside this query. Each page checks access again. Encrypted notes have no searchable properties.
+
+### Values and ordering
+
+- Top-level properties follow `noteProperties`. Returned values are strings or string lists. No schema declaration or manual index is required.
+- Combine up to 12 fields with AND. A literal means `eq`. Operators are `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains` and `exists`. A range can use both `gte` and `lt`. Missing keys match only `exists: false`. Use `contains` for an exact list member or a substring. Text is case-sensitive.
+- Pass a JSON number for numeric comparisons. For example, `{ "price": { "lt": 50 } }` treats `"2"` as two and skips `"unknown"`. Numbers use JavaScript finite decimal precision. String comparisons are lexical, including ISO dates. Boolean equality compares the words `true` and `false`.
+- Sort by one property, ascending or descending. Decimal values sort numerically, then text sorts lexically, then lists and missing values come last. Ties and the default order use ascending note IDs.
+- Omit `select` for all properties or choose up to 32 keys. An empty array returns just the row metadata and empty properties.
+
+### Limits and changes
+
+A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the same query with `cursor` set to `nextCursor` until it is null. If the visible matches, paths, versions or query change, restart on `stale_cursor`. The cursor never grants access.
+
+Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
+
+### Read a Projects folder
+
+```ts
+import { queryNotes, queryProjects } from "@context/sdk"
+
+const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
+const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
+```
+
+Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
+
+The helper uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
+
+The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+
+## Edit a property
+
+```ts
+import { propertyEdit } from "@context/sdk"
+
+const changes = [["status", "done"]] as const
+const draft = propertyEdit.apply(markdown, changes) // check for .error before saving
+const tool = propertyEdit.mcp("projects/site/about.md", etag, changes)
+```
+
+List cells use the workspace note ID from the selected row. Pass it through every read, retry and conditional save. The path supplies the current location and permissions. A front matter `id` is editable data. A content version can match a different note. If the row lacks an ID or the note moved, refresh the list. MCP clients must pass the complete etag returned by the read, including the workspace and note ID.
+
+Both transports use the workspace Durable Object to check the ID, path and version together at commit. If it cannot serve the edit, the save stops. A conditional bucket write alone cannot make that guarantee. A single retry can preserve unrelated changes to the same collaborative document. Bulk folder commands, task moves, Undo and ordinary offline text edits keep their existing behavior. MCP clients can submit the following to the existing `write` tool after reading the full note.
+
+```json
+{
+  "action": "save",
+  "path": "projects/site/about.md",
+  "expected_etag": "<version from read>",
+  "args": { "properties": [{ "key": "status", "value": "done" }] }
+}
+```
+
+MCP can patch 1–32 top-level properties in one request. A list requires a full list replacement, including `[]` to empty one. Cell menus and board drops only change scalar values. Text, flat word lists and null (remove) use the same grammar in both clients. Re-read on conflict. Use Share for visibility and edit the page itself to publish a folder. IDs, automatic timestamps, encryption markers, commented or complex values, three-dot front matter endings, encrypted notes and patches mixed with other edits are refused. Structured edits require storage with conditional writes. Existing whole-note writes still work on older providers.
+
+A property patch changes only the requested fields. The app sends composed Markdown. Both app transports verify it with `propertyEdit.matchesCell(before, after)`, replaying one permitted scalar edit and comparing the complete result. An MCP request uses the supplied patch. A required signature or repair that would change other text stops the save. Edit that note directly.
+
+Selected changes advance the stored version and workspace metadata. They leave Markdown dates, blank project IDs, owners and position numbers alone. Ordinary whole-note saves keep their usual date and numbering rules.
+
+Markdown is authoritative. In a workspace Durable Object, a changed note and its SQLite properties and links commit together. When the tree path arrives after the body, the stored version remains stale until a read can resolve relative links. Saves over 1 MiB clear both cached records for lazy repair. Reads keep the existing visibility checks and size limits. No direct SQL edits, new database or folder migration are required. Folder queries use these facts directly. Folder schemas remain optional design work.
+
+## Add an operation
+
+1. Export the descriptor, its TypeScript types and the defined action. Use `defineAction` from `index.js`. The chart in `scripts/sdk.test.mjs` illustrates a route declaration. Its live migration is separate. Keep gateway descriptors loadable without package installation. Give the action a stable ID, input fields, path and MCP family, action and tool. A human-only step needs a handoff and a matching workaround in the [capability contract](../../docs/decisions/texting-assistant/capabilities.md).
+2. Wire the authenticated route and MCP handler to the same operation. Import the descriptor in the schema. Regenerate the catalog with `node scripts/tex-tool-catalog.mjs --write`. Call the SDK from the app. For a local draft, share the pure transform as in `propertyEdit.js`.
+3. Register the definition and client invocation in `scripts/sdk-guard.mjs`. Remove only the entries migrated from `scripts/sdk-legacy.json`. Shared transports may still serve older operations. Test matching results, denials and compatibility through both real paths.
+4. Run `pnpm sdk:report` (or `node scripts/sdk-guard.mjs --json`) and `pnpm check`. The merge check compares the legacy list and changed clients with the Git base.
+
+The report names SDK operations, human handoffs and remaining gateway entries. Legacy entries include routes, tool names, action selectors and write fields. They overlap, so a percentage would mislead. The guard checks registered routes, MCP actions, enumerated action/op selectors and the declared app calls. It flags new direct fetches, data-sync calls, common Convex calls and literal action requests in the app directories. Review custom wrappers, dynamic dispatch and local-only behavior by hand. A matching name alone cannot prove equivalent behavior.
+
+### Project workflows
+
+A project keeps its accountable builder in about.md. New lifecycle.csv sheets use
+the following header. Existing sequential sheets keep their original behavior.
+
+```csv
+id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence
+concept,Choose a concept,work,builder,20,ready,,,Concept recorded,Write a short brief,
+venue,Choose venue,work,builder,30,pending,concept,,Two available options,Compare quotes,
+budget,Approve spending,decision,@sam,5,pending,venue,,Written decision,Confirm the maximum,
+```
+
+List all prerequisite IDs in one comma-separated cell. Empty means independent.
+Done and explicitly skipped prerequisites release their dependents. Use stable IDs.
+Use pending or ready for unclaimed work, active only during execution, waiting for a
+request already sent, blocked with a specific obstacle in blocked_by, and failed
+for unmet criteria. Record evidence when done. A cancelled dependency stays closed
+and cannot authorize work. Keep a decision separate from the work it authorizes.
+Use review with subagent: followed by a position slug for an independent check.
+Delegate work through the builder. Finish upon evidenced delivery. Monitor operations separately.
+
+An authenticated gateway transition appends an event to activity.csv when visibility
+matches. It is a separate conditional save. Check for a missing event after a write
+failure. Unmeasured effort and unknown run IDs remain empty. Existing projects import
+as snapshots. Never treat time between events as measured active effort.

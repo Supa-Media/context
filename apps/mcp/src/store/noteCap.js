@@ -211,6 +211,16 @@ export function withNoteCap(store, cap, countNotes = null) {
       },
     },
   );
+  if (typeof store.createLinked === "function") {
+    wrapped.createLinked = async (fields) => {
+      // A full workspace still answers a repeat of a note it made: the object is told, and refuses only a new one.
+      if (counted === null) counted = await treeCount(countNotes);
+      const answer = await store.createLinked({ ...fields, ...(counted !== null && counted >= cap ? { atCap: true } : {}) });
+      if (answer?.outcome === "cap") throw new NoteCapReached(cap);
+      if (answer?.outcome === "created" && counted !== null) counted += 1;
+      return answer;
+    };
+  }
   if (typeof store.copy === "function") {
     wrapped.copy = async (source, destination, options) => {
       const creating = await admit(destination, options);
