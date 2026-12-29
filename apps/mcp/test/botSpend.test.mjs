@@ -644,34 +644,36 @@ test("Flash upgrades an existing pending charge and checks posted spend only at 
   assert.equal(openFlashCharge(w.sql, LEDGER), null);
 });
 
-test("a low-cache helper stops alone after settlement and remains stopped across retries", async () => {
-  const w = await flashWorld();
-  const sent = [];
-  w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
-  w.store.areaRoutines.bots.helperCacheFloor = () => "50";
-  const machine = w.store.machines;
-  machine.update(w.runId, { kind: "helper" });
-  const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
-  const late = w.op("z");
-  assert.equal(await late.begin(), true);
-  for (const letter of "abcdefghijklmno") {
-    const call = w.op(letter);
-    assert.equal(await call.begin(), true);
-    const usage = { ...split, fresh: 100000 };
-    await call.settle(0.01, usage);
-    await call.settle(0.01, usage);
-    if (letter !== "o") assert.equal(sent.length, 0);
-  }
-  assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
-  const stopped = machine.run(w.runId);
-  assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
-  assert.ok(stopped.stoppedAt);
-  assert.equal(machine.run(other.runId).stoppedAt, undefined);
-  await assert.rejects(w.op("p").begin());
-  await late.settle(0.02, split);
-  assert.equal(w.usd(), 0.17);
-  assert.equal(sent.length, 1);
-});
+for (const [scope, role] of [["helper", { kind: "helper" }], ["agent", {}], ["agent", { kind: "helper", turn: { id: "coordinator" } }], ["agent", { kind: "helper" }]]) {
+  test(`the ${scope} floor stops only the low-cache ${role.turn ? "coordinator" : role.kind ?? "standalone bot"} after settlement`, async () => {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots[scope + "CacheFloor"] = () => "50";
+    const machine = w.store.machines;
+    machine.update(w.runId, role);
+    const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
+    const late = w.op("z");
+    assert.equal(await late.begin(), true);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.equal(await call.begin(), true);
+      const usage = { ...split, fresh: 100000 };
+      await call.settle(0.01, usage);
+      await call.settle(0.01, usage);
+      if (letter !== "o") assert.equal(sent.length, 0);
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    const stopped = machine.run(w.runId);
+    assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
+    assert.ok(stopped.stoppedAt);
+    assert.equal(machine.run(other.runId).stoppedAt, undefined);
+    await assert.rejects(w.op("p").begin());
+    await late.settle(0.02, split);
+    assert.equal(w.usd(), 0.17);
+    assert.equal(sent.length, 1);
+  });
+}
 
 test("a bot turn cannot trip the helper stop even on a poor cache", async () => {
   const w = await flashWorld();
