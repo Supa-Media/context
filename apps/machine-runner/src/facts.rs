@@ -431,6 +431,4 @@ mod tests {
         assert!(!signed_in("codex", false, ""));
         assert!(!signed_in("codex", true, "Not logged in"));
     }
-
-
 }

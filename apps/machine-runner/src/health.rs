@@ -6,7 +6,6 @@
 use crate::protocol::{HealthMemory, HealthProcess, HealthRootDisk, HealthV1};
 use std::collections::HashMap;
 
-
 pub const HEALTH_SAMPLE_INTERVAL_MS: u64 = 30_000;
 pub const HEALTH_MAX_PROCESSES: usize = 10;
 /// Upper bound of `/proc` entries read in one sample, so a huge host stays bounded.
@@ -257,7 +256,11 @@ pub struct HealthPrior {
 }
 
 /// Build one `HealthV1` from a fresh raw sample and the previous sample. Pure, so tests feed fixtures.
-pub fn health_sample(now_ms: u64, raw: HealthRaw, prior: Option<&HealthPrior>) -> (HealthV1, HealthPrior) {
+pub fn health_sample(
+    now_ms: u64,
+    raw: HealthRaw,
+    prior: Option<&HealthPrior>,
+) -> (HealthV1, HealthPrior) {
     let HealthRaw {
         cpu,
         memory,
@@ -293,7 +296,9 @@ pub fn health_sample(now_ms: u64, raw: HealthRaw, prior: Option<&HealthPrior>) -
                 let cpu_percent = match (comparable, machine_ticks) {
                     (Some((_, prev_ticks)), Some(total)) if total > 0 => {
                         let delta = process.ticks.saturating_sub(prev_ticks);
-                        Some(round2((100.0 * delta as f64 / total as f64).clamp(0.0, 100.0)))
+                        Some(round2(
+                            (100.0 * delta as f64 / total as f64).clamp(0.0, 100.0),
+                        ))
                     }
                     _ => None,
                 };
@@ -401,16 +406,28 @@ impl HealthSampler {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn stat_line(pid: u32, comm: &str, utime: u64, stime: u64, start: u64, rss_pages: u64) -> String {
+    fn stat_line(
+        pid: u32,
+        comm: &str,
+        utime: u64,
+        stime: u64,
+        start: u64,
+        rss_pages: u64,
+    ) -> String {
         format!("{pid} ({comm}) S 1 1 1 0 0 0 0 0 0 0 {utime} {stime} 0 0 20 0 1 0 {start} 1000 {rss_pages}\n")
     }
 
-    fn sample_proc(pid: u32, name: &str, ticks: u64, start_time: u64, rss_pages: u64) -> ProcessSample {
+    fn sample_proc(
+        pid: u32,
+        name: &str,
+        ticks: u64,
+        start_time: u64,
+        rss_pages: u64,
+    ) -> ProcessSample {
         ProcessSample {
             pid,
             name: name.to_string(),
@@ -437,12 +454,23 @@ mod tests {
 
     #[test]
     fn cpu_counters_and_utilization() {
-        let a = parse_cpu_times("cpu  100 0 50 850 0 0 0 0 0 0\ncpu0 50 0 25 425 0 0 0 0\n").unwrap();
-        assert_eq!(a, CpuTimes { total: 1000, idle: 850 });
+        let a =
+            parse_cpu_times("cpu  100 0 50 850 0 0 0 0 0 0\ncpu0 50 0 25 425 0 0 0 0\n").unwrap();
+        assert_eq!(
+            a,
+            CpuTimes {
+                total: 1000,
+                idle: 850
+            }
+        );
         let b = parse_cpu_times("cpu 110 0 60 930 0 0 0 0\n").unwrap();
         assert_eq!(cpu_utilization(a, b), Some(20.0));
         assert_eq!(cpu_utilization(a, a), None, "zero delta is unavailable");
-        assert_eq!(cpu_utilization(b, a), None, "reset counters are unavailable");
+        assert_eq!(
+            cpu_utilization(b, a),
+            None,
+            "reset counters are unavailable"
+        );
         assert_eq!(parse_cpu_times("cpu 1 2 3"), None);
         assert_eq!(parse_cpu_times("intr 1 2"), None);
         assert_eq!(parse_cpu_times(""), None);
@@ -460,15 +488,32 @@ mod tests {
         assert_eq!(full.used_percent, Some(50.0));
         let fallback = memory_health("MemTotal: 4096000 kB\nMemFree: 1024000 kB\n");
         assert_eq!(
-            (fallback.total_mib, fallback.available_mib, fallback.used_percent),
+            (
+                fallback.total_mib,
+                fallback.available_mib,
+                fallback.used_percent
+            ),
             (Some(4000), Some(1000), Some(75.0))
         );
         let missing = memory_health("MemTotal: 4096000 kB\n");
-        assert_eq!((missing.total_mib, missing.available_mib, missing.used_percent), (Some(4000), None, None));
+        assert_eq!(
+            (
+                missing.total_mib,
+                missing.available_mib,
+                missing.used_percent
+            ),
+            (Some(4000), None, None)
+        );
         let none = memory_health("garbage");
-        assert_eq!((none.total_mib, none.available_mib, none.used_percent), (None, None, None));
+        assert_eq!(
+            (none.total_mib, none.available_mib, none.used_percent),
+            (None, None, None)
+        );
         let zero = memory_health("MemTotal: 0 kB\nMemAvailable: 0 kB\n");
-        assert_eq!((zero.total_mib, zero.available_mib, zero.used_percent), (None, Some(0), None));
+        assert_eq!(
+            (zero.total_mib, zero.available_mib, zero.used_percent),
+            (None, Some(0), None)
+        );
     }
 
     #[test]
@@ -484,10 +529,16 @@ mod tests {
         let full = disk_health_from_bytes(Some(10 * 1024 * 1024), Some(0));
         assert_eq!(full.used_percent, Some(100.0));
         let failed = disk_health_from_bytes(None, None);
-        assert_eq!((failed.total_mib, failed.available_mib, failed.used_percent), (None, None, None));
+        assert_eq!(
+            (failed.total_mib, failed.available_mib, failed.used_percent),
+            (None, None, None)
+        );
         assert_eq!(disk_health_from_bytes(Some(0), Some(0)).total_mib, None);
         let over = disk_health_from_bytes(Some(1024 * 1024), Some(9999 * 1024 * 1024));
-        assert_eq!((over.used_percent, over.available_mib), (Some(0.0), Some(1)));
+        assert_eq!(
+            (over.used_percent, over.available_mib),
+            (Some(0.0), Some(1))
+        );
     }
 
     #[test]
@@ -504,14 +555,20 @@ mod tests {
         assert_eq!(sanitize_process_name(""), "?");
         assert_eq!(sanitize_process_name(&"x".repeat(40)).len(), 32);
         assert_eq!(parse_process_stat("bad"), None);
-        assert_eq!(parse_process_stat("0 (zero) S 1 1 1 0 0 0 0 0 0 0 1 1 0 0 20 0 1 0 1 1000 0\n"), None);
+        assert_eq!(
+            parse_process_stat("0 (zero) S 1 1 1 0 0 0 0 0 0 0 1 1 0 0 20 0 1 0 1 1000 0\n"),
+            None
+        );
         assert_eq!(parse_process_stat("1234 (x) S 1 2"), None);
     }
 
     #[test]
     fn health_sample_ranks_processes_and_detects_pid_reuse() {
         let prior = HealthPrior {
-            cpu: Some(CpuTimes { total: 1000, idle: 500 }),
+            cpu: Some(CpuTimes {
+                total: 1000,
+                idle: 500,
+            }),
             processes: HashMap::from([
                 (1, (10u64, 10u64)),
                 (2, (20, 20)),
@@ -520,7 +577,10 @@ mod tests {
             ]),
         };
         let mut raw = empty_health_raw();
-        raw.cpu = Some(CpuTimes { total: 2000, idle: 1200 });
+        raw.cpu = Some(CpuTimes {
+            total: 2000,
+            idle: 1200,
+        });
         raw.memory = HealthMemory {
             total_mib: Some(8000),
             available_mib: Some(4000),
@@ -540,7 +600,9 @@ mod tests {
         assert_eq!(sample.cpu_percent, Some(30.0));
         let rows = sample.processes.unwrap();
         assert_eq!(
-            rows.iter().map(|row| (row.pid, row.cpu_percent, row.rss_mib)).collect::<Vec<_>>(),
+            rows.iter()
+                .map(|row| (row.pid, row.cpu_percent, row.rss_mib))
+                .collect::<Vec<_>>(),
             vec![
                 (2, Some(20.0), Some(2)),
                 (4, Some(10.0), Some(1)),
@@ -555,27 +617,51 @@ mod tests {
     #[test]
     fn health_sample_ties_and_bounds() {
         let prior = HealthPrior {
-            cpu: Some(CpuTimes { total: 100, idle: 50 }),
+            cpu: Some(CpuTimes {
+                total: 100,
+                idle: 50,
+            }),
             processes: HashMap::from([(7, (70, 0)), (6, (60, 0))]),
         };
         let mut raw = empty_health_raw();
-        raw.cpu = Some(CpuTimes { total: 200, idle: 100 });
+        raw.cpu = Some(CpuTimes {
+            total: 200,
+            idle: 100,
+        });
         raw.processes = Some(vec![
             sample_proc(7, "seven", 10, 70, 256),
             sample_proc(6, "six", 10, 60, 256),
         ]);
         let (sample, _) = health_sample(10, raw, Some(&prior));
         assert_eq!(
-            sample.processes.unwrap().iter().map(|row| row.pid).collect::<Vec<_>>(),
+            sample
+                .processes
+                .unwrap()
+                .iter()
+                .map(|row| row.pid)
+                .collect::<Vec<_>>(),
             vec![6, 7],
             "equal CPU and memory rank by pid"
         );
 
         let mut raw = empty_health_raw();
-        raw.processes = Some((10..22).map(|pid| sample_proc(pid, "worker", 1, 1, 256)).collect());
+        raw.processes = Some(
+            (10..22)
+                .map(|pid| sample_proc(pid, "worker", 1, 1, 256))
+                .collect(),
+        );
         let (sample, _) = health_sample(10, raw, None);
-        let pids: Vec<u32> = sample.processes.unwrap().iter().map(|row| row.pid).collect();
-        assert_eq!(pids, (10..20).collect::<Vec<_>>(), "bounded to ten, deterministic tie order");
+        let pids: Vec<u32> = sample
+            .processes
+            .unwrap()
+            .iter()
+            .map(|row| row.pid)
+            .collect();
+        assert_eq!(
+            pids,
+            (10..20).collect::<Vec<_>>(),
+            "bounded to ten, deterministic tie order"
+        );
     }
 
     #[test]
