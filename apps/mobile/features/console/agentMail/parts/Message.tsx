@@ -87,6 +87,8 @@ export function Message({
           </View>
         ) : message.unsent !== undefined ? (
           <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-unsent">{unsentWords(offline, message.unsent.tabOnly)}</Text>
+        ) : wait !== null && message.answer !== undefined ? (
+          <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-sent">{[message.answer === "cant" ? "You can’t do this" : at, wait].join(" · ")}</Text>
         ) : app !== null ? null : <Text style={[styles.muted, styles.sent, small]} testID="agent-mail-sent">{read ?? (sentNow === null ? at : `Sent just now to ${sentNow}`)}</Text>}
       </View>
     );
@@ -98,7 +100,7 @@ export function Message({
         {/* Always named (Dev, 2026-12-24): a chat with one bot still holds what others wrote in it. */}
         <MailFace party={from} size={20} />
         <Text style={[styles.name, { lineHeight: 18 }]}>{shownName(from)}</Text>
-        <Text style={[styles.muted, small]}>{[at, message.to_seat ? `to you as ${message.to_seat}` : null, message.comment_on ? `comment on ${message.comment_on}` : null].filter(Boolean).join(" · ")}</Text>
+        <Text style={[styles.muted, small]}>{[at, message.answer === "cant" ? "can’t do this" : null, message.to_seat ? `to you as ${message.to_seat}` : null, message.comment_on ? `comment on ${message.comment_on}` : null].filter(Boolean).join(" · ")}</Text>
       </View>
       {words}
       {wait !== null ? (
@@ -129,7 +131,7 @@ export function ClosedHere({ message, me, people, now, onOpenPage }: { message: 
   }
   return (
     <View role="article" style={styles.theirs} testID="agent-mail-closed-here">
-      <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 18 }, reason !== null && styles.meta]}>{`${closedWords({ closed_by: message.from, reason: null }, me, people)} · ${messageTime(message.at, now)}`}</Text>
+      <Text style={[styles.muted, { fontSize: look.meta, lineHeight: 18 }, reason !== null && styles.meta]}>{`${closedWords({ closed_by: message.from, reason: message.text.trim() }, me, people)} · ${messageTime(message.at, now)}`}</Text>
       {reason === null ? null : <MailWords text={reason} onOpenPage={onOpenPage} />}
     </View>
   );

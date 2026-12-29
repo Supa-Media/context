@@ -201,7 +201,7 @@ export async function texModelAction(args, session, { env = null, controlPlane =
   if (botRun && a.op !== "meter") {
     const over = await ownLimit(spend);
     if (over?.isError) return over;
-    if (over !== null) return a.op === "start" ? ok({ allowed: false, reason: BOT_OVER_OWN_LIMIT, until: over.until }) : overLimit("This bot reached its limit for today. Try again tomorrow, or raise the limit on its card.", BOT_OVER_OWN_LIMIT, over.until);
+    if (over !== null) return a.op === "start" ? ok({ allowed: false, reason: BOT_OVER_OWN_LIMIT, until: over.until }) : overLimit("This bot, or all the bots together, reached today's limit. Try again tomorrow, or have the limit raised.", BOT_OVER_OWN_LIMIT, over.until);
   }
   if (a.op === "start") return startAction(session, { purpose, controlPlane, background, now });
   // A night's rounds run on Tex's own keys (`nightlyHere.js`): here it only starts and meters.

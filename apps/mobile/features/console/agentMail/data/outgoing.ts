@@ -31,9 +31,10 @@ const messageOf = (mail: Outgoing, me: string): MessageRow => ({
 function rowWith<T extends ThreadRow>(row: T, mail: Outgoing, me: string): T {
   if (mail.problem !== null) return { ...row, refused: true };
   // Asked again: what they said before answers none of it.
-  const { progress: _said, ...held } = row;
-  const answers = row.waiting_on === me || row.state === "closed";
-  return { ...(held as T), ...(answers ? { state: "open" as const, waiting_on: null, since: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: excerptOf(mail.text), count: row.count + 1 };
+  const { progress: _said, answer: _answer, ...held } = row;
+  // An update moves nothing: what waits on the reader still does.
+  const answers = mail.update !== true && (row.waiting_on === me || row.state === "closed");
+  return { ...(mail.update === true ? row : (held as T)), ...(answers ? { state: "open" as const, waiting_on: null, since: null, ends: null } : {}), last_at: mail.at, last_from: me, last_app: null, excerpt: excerptOf(mail.text), count: row.count + 1 };
 }
 /** What a page held when a message was first drawn waiting: anything newer that says the same is that message, sent. */
 export interface Before {
@@ -106,7 +107,7 @@ export function withOutgoing(state: MailState, outgoing: readonly Outgoing[], me
     else if (each.thread === null) threads[each.chat] = list.open.rows === null ? { ...list, unsent: [...(list.unsent ?? []), own] } : { ...list, open: { ...list.open, rows: [own, ...list.open.rows] } };
     else if (list.open.rows !== null) threads[each.chat] = { ...list, open: { ...list.open, rows: list.open.rows.map((row) => (row.thread === each.thread ? rowWith(row, each, me) : row)) } };
 
-    if (each.problem === null && each.thread !== null && asks.sections !== null) {
+    if (each.problem === null && each.thread !== null && each.update !== true && asks.sections !== null) {
       const you = asks.sections.you.filter((ask) => ask.thread !== each.thread);
       const gone = asks.sections.you.length - you.length;
       if (gone > 0) asks = { ...asks, sections: { ...asks.sections, you }, counts: asks.counts === null ? null : { ...asks.counts, you: Math.max(0, asks.counts.you - gone) } };

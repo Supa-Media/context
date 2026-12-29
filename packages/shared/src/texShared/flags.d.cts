@@ -15,7 +15,7 @@ export interface FlagInfo {
   staff?: boolean;
   /** Only when Seyi explicitly asked to keep the flag past `MAX_FLAG_DAYS`. */
   longLived?: boolean;
-  /** Changes who can reach something, or can't be undone by setting it back: only a person sets it, in the console. */
+  /** MCP labels flags affecting access, money or irreversible behavior as sensitive. */
   guarded?: boolean;
 }
 

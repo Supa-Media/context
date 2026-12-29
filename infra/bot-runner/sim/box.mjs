@@ -248,7 +248,7 @@ export class Box {
     writeFileSync(this.path("mcp.json"), env.MCP_CONFIG);
     writeFileSync(this.path("prompt.txt"), env.PROMPT ?? "");
     if (env.UNIFIED_INBOX === "1") writeFileSync(this.path("continue"), "");
-    this.run = new Scope({ parent: this.scope, box: this, env: { ...env, HOME: this.host.home, ...(env.COORDINATOR_HOME ? { COORDINATOR_HOME: join(this.host.home, ".coordinator") } : {}) } });
+    this.run = new Scope({ parent: this.scope, box: this, env: { ...env, HOME: this.host.home, ...(env.HELPER_WORKTREE_BASE ? { HELPER_WORKTREE_BASE: join(this.host.home, "work") } : {}), ...(env.COORDINATOR_HOME ? { COORDINATOR_HOME: join(this.host.home, ".coordinator") } : {}) } });
     this.host.runs += 1;
     void runIn(this.run, () => this.#runScript(env)).catch((error) => (this.scope.alive ? this.world.broken(error) : null));
   }
@@ -258,7 +258,11 @@ export class Box {
     let code = 0;
     if (status === "pending") {
       for (const mark of ["preparing", "launched"]) writeFileSync(this.path(mark), "");
-      const prepared = this.world.clock.sleep(this.world.random.between(10, 40) * 1000).then(() => writeFileSync(this.path("prepare"), "ok"));
+      // PREPARE writes `repos-ready` after the clones, before setup and its final `prepare` marker (scripts.js).
+      const prepared = this.world.clock.sleep(this.world.random.between(10, 40) * 1000).then(() => {
+        writeFileSync(this.path("repos-ready"), "");
+        writeFileSync(this.path("prepare"), "ok");
+      });
       code = await this.#harness(env);
       await prepared;
       const ended = await Promise.race([this.work("end"), this.world.clock.sleep(105_000).then(() => ({ error: "timeout" }))]);

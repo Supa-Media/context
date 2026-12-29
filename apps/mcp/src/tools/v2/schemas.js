@@ -59,7 +59,7 @@ export function v2ToolDefinitions() {
       title: "Write",
       description:
         "Add to or change the person's notes. With no action, saves path with content (pass the etag you " +
-        "read as expected_etag); args section or edits change one part. Other actions: comment, mail, remember, answer, update_answer, " +
+        "read as expected_etag); args.section or args.edits change one part. Patch front matter with expected_etag and args.properties [{key,value}]. Other actions: comment, mail, remember, answer, update_answer, " +
         "retract_answer, vote, upload, save_session, report_problem. orient lists every action and its args.",
       inputSchema: {
         type: "object",
@@ -81,7 +81,7 @@ export function v2ToolDefinitions() {
         "Change where something lives or who sees it, in ways Context can undo: move, move_many, " +
         "move_folder, archive, visibility, folder_visibility, encrypt, suggest_destination, " +
         "website, share_link, revoke_link, vault_add, vault_share, vault_view, create_workspace, invite, join, layout, " +
-        "connect_google, connect, dream_now, fill_dates, project_ids, mail_archive, asks, mail_pins, data_sync, members, username, pair_device, tex_line, area. Ask the person before anything " +
+        "connect_google, connect, dream_now, fill_dates, project_ids, mail_archive, convert_pages, asks, mail_pins, data_sync, members, username, pair_device, tex_line, area. Ask the person before anything " +
         "that lets more people see something. orient lists every action and its args.",
       inputSchema: {
         type: "object",

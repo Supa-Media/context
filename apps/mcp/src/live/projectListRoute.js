@@ -198,7 +198,7 @@ export async function handleProjectList(request, store, session, now = Date.now(
     for (const row of answer.props) {
       // Sealed: its front matter is sealed too (no props), so it is left out, as a folder's sealed note is.
       if (!row || typeof row.path !== "string" || row.sealed === true || typeof row.props !== "string") continue;
-      notes.push({ path: row.path, ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props, ...(lifecycles.has(row.path) ? { lifecycle: lifecycles.get(row.path) } : {}) });
+      notes.push({ path: row.path, ...(row.noteId ? { noteId: row.noteId } : {}), ...(updated.has(row.path) ? { updatedAt: updated.get(row.path) } : {}), props: row.props, ...(lifecycles.has(row.path) ? { lifecycle: lifecycles.get(row.path) } : {}) });
     }
   }
   await checked;

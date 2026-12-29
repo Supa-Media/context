@@ -8,9 +8,11 @@ import { test } from "node:test";
 
 import mail from "../../../packages/shared/src/mail.cjs";
 import threads from "../../../packages/shared/src/texShared/mailThreads.cjs";
-import { isThanks } from "../src/tools/notes/fourMessages.js";
+import asksOfComments from "../../../packages/shared/src/commentAsks.cjs";
 import { groupNoteText } from "../src/mail/botGroups.js";
 import { actWorld } from "./mailActWorld.mjs";
+
+const { isThanks } = asksOfComments;
 
 const PAIR = "inbox/mail/direct/pos-1--pos-2.md";
 const BOTS = "inbox/mail/direct/pos-2--pos-3.md";

@@ -29,6 +29,7 @@ import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
+import { openFlashCharge, openFlashReceipt } from "./workspaceStore/flashCharge.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { signsOf } from "./workspaceStore/texSigns.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
@@ -39,6 +40,7 @@ import { MAC_OBJECT_PATH, macSockets } from "./workspaceStore/macSockets.js";
 import { workspaceMarks } from "./workspaceStore/marks.js";
 import { workspaceOpens } from "./workspaceStore/opens.js";
 import { workspaceHandles } from "./workspaceStore/handleCache.js";
+import { pageCopies } from "./workspaceStore/pageCopies.js";
 import { ACCESS_HOMES } from "./workspaceStore/access.js";
 import { workspaceAccess } from "./workspaceStore/accessRows.js";
 import { allOrNone, texObjects } from "./texStore/objects.js";
@@ -116,6 +118,7 @@ import { projectHandoffOn } from "./workspaceStore/projectHandoff.js";
 import { projectLadderHere } from "./workspaceStore/projectLadder.js";
 import { projectLimitsHere } from "./workspaceStore/projectLimits.js";
 import { shareWorkHere } from "./workspaceStore/shareWork.js";
+import { projectFinishedHere } from "./workspaceStore/projectFinished.js";
 import { projectHolders } from "./workspaceStore/projectHolders.js";
 import { moveLogLinks } from "./workspaceStore/moveLogCalls.js";
 import { texSeatWake, texSeatWakeOn } from "./workspaceStore/asks/texSeatWake.js";
@@ -229,6 +232,7 @@ export class WorkspaceStore {
     // Who saved each note, for the bots one approval covers (`workspaceStore/noteSavers.js`).
     const savers = noteSavers(sql, Date.now, (key) => objects.head(key)?.etag ?? null);
     const objects = texObjects(sql, {
+      project: (key, saved) => store.facts.projectBody(key, saved),
       together: allOrNone(this.state.storage),
       beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
@@ -260,6 +264,7 @@ export class WorkspaceStore {
         stalls?.noted(key, change);
         formRows?.noted(key, change);
         mailRows?.noted(key, change);
+        if (this.store && this.store.pageCopies.noted(this.store, key, change)) void this.store.mirrorSoon();
         // A save may open or answer an obligation, or land an ask a bot (or a person's assistant, SUPA-254) has not read.
         this.store?.due?.touch("obligations");
         this.store?.due?.touch("botwake");
@@ -275,7 +280,7 @@ export class WorkspaceStore {
         }
         this.store?.texSeatWake?.noted(key, change);
         // A project's `about.md`: its lifecycle asks and its holder (`workspaceStore/aboutSaved.js`).
-        if (change?.changed === true && this.store) aboutSaved(this.store, key);
+        if (change?.changed === true && this.store) aboutSaved(this.store, key, change);
       },
     });
     const rows = workspaceRows(sql);
@@ -308,6 +313,8 @@ export class WorkspaceStore {
       marks: workspaceMarks(sql),
       // Who each note and folder is open to, and the rules rendered from it (`workspaceStore/accessRows.js`).
       access,
+      // The originals of pages turned into notes, closed as their notes are (`workspaceStore/pageCopies.js`).
+      pageCopies: pageCopies(sql),
       // Share links with only their token's hash (`workspaceStore/shareTokens.js`).
       shareTokens: workspaceShareTokens(sql),
       // Every old link it keeps is findable from its hash alone (`workspaceStore/shareIndex.js`).
@@ -632,7 +639,7 @@ export class WorkspaceStore {
       ladderNow: () => (store.projectHandoff === true ? store.projectLadderNow?.() : null) ?? (() => []),
       seats: () => seatsFromNotes(sql),
       raisedNow: () => store.projectLimits?.raisedNow() ?? (() => null),
-      shared: (bot, sees, roomFor, at) => store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [],
+      shared: (bot, sees, roomFor, at) => [...(store.projectFinished?.rowsFor(bot, sees) ?? []), ...(store.shareWork?.rowsFor(bot, sees, roomFor, at) ?? [])],
       arm: () => this.armFor("stalls"),
     });
     store.projectStalls = stalls;
@@ -670,6 +677,7 @@ export class WorkspaceStore {
       enabled: () => this.env?.CONTEXT_LIFECYCLE_INBOX !== "off",
       pinned: () => this.env?.CONTEXT_LIFECYCLE_PINNED === "on",
       waitingOn: () => this.env?.CONTEXT_LIFECYCLE_WAITING_ON === "on",
+      holderOf: (about) => (store.projectHandoff === true ? stalls.heldBy(about) : null),
       // The project's row reads its open steps (`workspaceStore/projectIndex.js`).
       changed: (path) => store.facts.projectStepsNoted?.(path),
       // A step ask to a seat dark over 2 hours is relayed once to its manager; `LIFECYCLE_DARK_RELAY = "off"` is the rollback switch (SUPA-301).
@@ -685,6 +693,7 @@ export class WorkspaceStore {
       },
     });
     Object.assign(store, projectLadderHere(store));
+    store.projectFinished = projectFinishedHere(store);
     store.projectLimits = projectLimitsHere(store, { arm: () => this.armFor("projectlimits") });
     store.shareWork = shareWorkHere(store, { env: this.env, managed: unified, cardOf: runnerCards });
     mailRows = workspaceMailRows(sql, this.env, { objects, rows, transact: store.transact });
@@ -743,15 +752,14 @@ export class WorkspaceStore {
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
-    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
     this.store.macSockets = this.macs = macSockets(this.state, sql);
-    // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
-    // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
+    // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");
     this.store.botComputers = botComputers(sql, {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      flashStatus: (card, owner) => owner ? openFlashReceipt(sql, rows.byPath(card.path)?.noteId, owner) : openFlashCharge(sql, rows.byPath(card.path)?.noteId),
       cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),

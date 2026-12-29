@@ -18,6 +18,8 @@ export interface RefreshIO {
 }
 
 export interface RefreshDeps {
+  /** A directory batch verifies its original target again after each asynchronous thread read, including retries. */
+  verify?: () => Promise<boolean>;
   me: string;
   workspace?: string;
   /** Whether the reader's mail with this bot already exists. */
@@ -35,8 +37,10 @@ export async function refreshBot(bot: Bot, deps: RefreshDeps): Promise<{ at: str
       if (deps.io === undefined) return { error: "open" };
       for (let attempt = 0; ; attempt += 1) {
         const note = await deps.io.read(path);
+        if (deps.verify && !note.etag) return { error: "Missing mail version." };
         const next = withMail(note.text, deps.me, text);
         if ("error" in next) return { error: next.error };
+        if (deps.verify && !(await deps.verify())) return { error: "Bot changed." };
         try {
           await deps.io.write(path, next.text, note.etag);
           break;
@@ -47,6 +51,7 @@ export async function refreshBot(bot: Bot, deps: RefreshDeps): Promise<{ at: str
     } else {
       const note = firstMailNote(bot.name, deps.me, text);
       if ("error" in note) return { error: note.error };
+      if (deps.verify && !(await deps.verify())) return { error: "Bot changed." };
       await deps.create(path, note.text);
     }
     const at = new Date().toISOString();

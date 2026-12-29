@@ -109,6 +109,14 @@ export function isUntitled(path: string): boolean {
   return GENERATED.test(baseName(path));
 }
 
+/** The generated name after this one: `-2` after the bare date, then `-3`. */
+export function nextUntitledPath(path: string): string {
+  return path.replace(
+    /(untitled-\d{4}-\d{2}-\d{2})(?:-(\d+))?(?=(?:(?:\.excalidraw)?\.md|\.csv)?$)/i,
+    (_, stem: string, n?: string) => `${stem}-${n === undefined ? 2 : Number(n) + 1}`,
+  );
+}
+
 /**
  * The document's own title — its first ATX heading — or `null`. The rule is
  * shared with the control plane's rename (`linkedHeading.ts`), which rewrites

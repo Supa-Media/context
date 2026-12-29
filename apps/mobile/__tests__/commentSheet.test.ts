@@ -112,6 +112,13 @@ describe("the thread sheet", () => {
     expect(parseComments(view.state.doc.toString()).threads[0]!.status).toBe("resolved");
   });
 
+  test("who it waits on is said over the reply, and only whoever asked has Resolve", () => {
+    const { open, layer } = mount(NOTE.replace("eh, I don't really care", "@dev2 shall I soften it?").replace("```\n", "- 2026-09-27T07:32:00Z @dev2: Please.\n```\n"));
+    open("k7f2");
+    expect(layer().querySelector(".cm-cmt-waits")!.textContent).toBe("Waiting for @jon to accept the answer");
+    expect([...layer().querySelectorAll("button")].map((node) => node.textContent)).not.toContain("Resolve");
+  });
+
   test("the reply box has the margin's @ list, and a mention of someone who can't open the note never sends", () => {
     const people = [
       { handle: "@tess", name: "Tess", delegate: "Billy" },
@@ -135,6 +142,35 @@ describe("the thread sheet", () => {
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     [...layer().querySelectorAll("button")].find((node) => node.textContent === "Reply")!.click();
     expect(parseComments(view.state.doc.toString()).threads[0]!.events).toHaveLength(2);
+  });
+
+  test("Escape closes the @ list first, and the words stay", () => {
+    const host = { run: async function* () {}, runs: async () => [], note: () => null, people: () => [{ handle: "@tess", name: "Tess" }] };
+    const { open, layer } = mount(NOTE, { host });
+    open("k7f2");
+    const input = layer().querySelector("textarea")!;
+    input.value = "agreed, @";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(layer().querySelector<HTMLElement>(".cm-mention")!.hidden).toBe(true);
+    expect([layer().hidden, layer().querySelector("textarea")!.value]).toEqual([false, "agreed, @"]);
+  });
+
+  test("the keyboard goes back to the note when the sheet closes, by Close or by Resolve", async () => {
+    const { view, open, layer } = mount(NOTE);
+    const press = (label: string) => {
+      const key = [...layer().querySelectorAll("button")].find((node) => node.textContent === label || node.getAttribute("aria-label") === label)!;
+      key.focus();
+      key.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      key.click();
+    };
+    for (const label of ["Close", "Resolve"]) {
+      open("k7f2");
+      press(label);
+      await Promise.resolve();
+      expect(document.activeElement === view.contentDOM).toBe(true);
+      view.contentDOM.blur();
+    }
   });
 
   test("a note with a resolved thread draws no Show resolved line, only the words (Dev2, 2026-11-21 roast)", () => {

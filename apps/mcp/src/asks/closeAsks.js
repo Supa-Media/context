@@ -21,7 +21,8 @@
  *
  *   mail              a close line in the thread with the reason, and the bot that asked is woken once to read it. Where
  *                     somebody else still owes an answer in that thread, a quiet line instead, so theirs stays open
- *   a page's comment  a reply in that comment thread with the reason, left unresolved
+ *   a page's comment  a reply in that comment thread with the reason, left unresolved; the thread resolved where it is an
+ *                     answer waiting for whoever asked
  *   a line of a page  the receipt alone: nothing records who wrote the line, so there is nobody to tell
  *   a review, or a project's pinned step   refused: one needs a decision, the other clears as its sheet moves on
  *
@@ -137,10 +138,11 @@ export async function open(store, session, acting, { asIs = false } = {}) {
   // A bot's replies may each be signed for somebody else, so those go one by one.
   const commentAll = async (path, replies) =>
     await inOneSave(replies, async (some) => {
-      const [{ thread, text: words }, ...more] = some;
+      const [{ thread, text: words, resolve }, ...more] = some;
+      if (resolve === true) return { result: await toolCommentNote(...at, { path, comment: { action: "resolve", thread, ...(bot === null ? {} : { as: bot }) } }), at: null };
       const result = await toolCommentNote(...at, { path, comment: { action: "reply", thread, text: words, ...(bot === null ? {} : { as: bot }) }, ...(more.length === 0 ? {} : { [MORE]: more }) });
       return { result, at: null };
-    }, bot !== null);
+    }, bot !== null || replies.some((each) => each.resolve === true));
   return {
     acting,
     policy: (said, { op, reason }) => {
@@ -309,6 +311,7 @@ export async function closeAsks(store, session, { asks, reason, cant = false, ac
   const tell = (said, batch) => {
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";
+    if (said.source === "comment" && said.comment !== null && four) return { comment: said.accepts ? { thread: said.comment, resolve: true } : { thread: said.comment, text: cant ? `Can't: ${words}` : words }, told: true };
     if (said.source === "comment") return said.comment === null ? {} : { comment: { thread: said.comment, text: `${lead}: ${words}` }, told: true };
     if (!said.live) return {};
     if (four) return { mail: { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words, ...(cant || said.approval ? { cant: true } : {}) }, told: true };

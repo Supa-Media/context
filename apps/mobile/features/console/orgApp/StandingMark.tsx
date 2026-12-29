@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Path, Svg } from "react-native-svg";
 import { useColors } from "../../design/theme";
-import { RING_BOX, ringPath, TICK } from "./chart/ringGeometry";
+import { RING_BOX, ringPath, TICK } from "../../design/components/sketch/ringGeometry";
 import { Tape, toneOf } from "./chart/Tape";
 import type { OrgMetric } from "./model";
 import { along, standingOf, type Reading, type Standing } from "./readingWords";

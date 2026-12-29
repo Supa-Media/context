@@ -1,7 +1,8 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
+import { interactionOf } from "@context/sdk";
 import { baseName, displayName } from "../../files/paths";
-import type { AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
+import type { Answered, AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
 import { chatPlainText } from "../../../tex/chat/appChatMarkdown";
 
@@ -128,10 +129,22 @@ export function orderThreads(threads: readonly ThreadRow[], off: (thread: string
 export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
   [...asks].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.since.localeCompare(a.since));
 
-/** The reader's own: what their assistant left for them first, since it was sorted and only they can answer it. The server pages them the same way. */
-export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+/** Answers first, then sign-offs. Within each section keep the assistant's picks first.
+ * Keyboard focus and the list must use the same order. */
+export const mineGroups = (asks: readonly AskRow[]) => {
   const rows = orderAsks(asks);
-  return [...rows.filter((each) => each.looked != null), ...rows.filter((each) => each.looked == null)];
+  const answers: AskRow[] = [];
+  const accepts: AskRow[] = [];
+  const stale: AskRow[] = [];
+  for (const row of rows.sort((a, b) => Number(b.looked != null) - Number(a.looked != null))) {
+    const request = interactionOf(row);
+    (request.stale ? stale : request.next === "accept" ? accepts : answers).push(row);
+  }
+  return { answers, accepts, stale };
+};
+export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+  const { answers, accepts, stale } = mineGroups(asks);
+  return [...answers, ...accepts, ...stale];
 };
 
 /** What was put off, the first back first. */
@@ -149,8 +162,16 @@ export function questionOf(said: string): string {
   return last === undefined || last.length < 16 ? text : last;
 }
 
+/** "Marlow answered: the slip is clear", or "Marlow can’t do this: no crane until Friday". */
+const answeredWords = (name: string, answer: Answered, said: string): string => {
+  const words = chatPlainText(said).replace(/\s+/g, " ").trim();
+  return `${name === "someone" ? "Someone" : name} ${answer === "cant" ? "can’t do this" : "answered"}${words === "" ? "" : `: ${words}`}`;
+};
+
 /** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
-export const askedWords = ({ from, title, excerpt = "" }: AskRow, people: PeopleMap): string =>
+export const askedWords = ({ from, title, excerpt = "", answer, by, interaction }: AskRow, people: PeopleMap): string =>
+  answer !== undefined && by === "finished" ? `${nameOf(from, people).replace(/^someone$/, "Someone")} ${excerpt === "" ? "marked it done" : excerpt}` :
+  answer !== undefined ? answeredWords(nameOf(from, people), answer, interaction?.body || excerpt) :
   `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 
 /** Whoever is waited on has sent an update, and still owes the answer (Dev, 2026-12-24). */
@@ -160,16 +181,20 @@ function updatedWords(id: string, people: PeopleMap): string {
 }
 
 /** "Marlow owes Juniper an answer", for an ask on somebody else. */
-export function owesWords({ from, waiting_on, progress }: AskRow, me: string, people: PeopleMap): string {
+export function owesWords({ from, waiting_on, progress, answer }: AskRow, me: string, people: PeopleMap): string {
+  if (answer !== undefined) return acceptWords(waiting_on, people);
   if (progress === true) return updatedWords(waiting_on, people);
   if (from === "" || from === waiting_on || people[from] === undefined) return `Waiting on ${nameOf(waiting_on, people)}`;
   return `${nameOf(waiting_on, people)} owes ${from === me ? "you" : nameOf(from, people)} an answer`;
 }
 
+const acceptWords = (id: string, people: PeopleMap): string => `Waiting for ${nameOf(id, people)} to accept`;
+
 /** A thread's second line, and whether it is a wait (drawn with the waiting mark). */
 export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: boolean): { words: string; waiting: boolean } {
   if (row.refused === true) return { words: NOT_GONE, waiting: true };
   if (row.state === "closed") return { words: closedWords(row, me, people), waiting: false };
+  if (row.answer !== undefined && row.waiting_on !== null) return { words: row.waiting_on === me ? answeredWords(nameOf(row.last_from, people), row.answer, row.excerpt) : acceptWords(row.waiting_on, people), waiting: true };
   if (row.waiting_on === me) return { words: "Waiting on you", waiting: true };
   if (row.waiting_on !== null && row.progress === true) return { words: updatedWords(row.waiting_on, people), waiting: true };
   if (row.waiting_on !== null) return { words: `Waiting on ${nameOf(row.waiting_on, people)}`, waiting: true };
@@ -180,11 +205,14 @@ export function threadLine(row: ThreadRow, me: string, people: PeopleMap, two: b
 
 export function closedWords(row: Pick<ThreadRow, "closed_by" | "reason">, me: string, people: PeopleMap): string {
   if (row.closed_by === null) return "Done after a quiet day";
-  return `Marked done by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
+  const how = row.reason === null ? "Marked done" : TAKEN_BACK.test(row.reason) ? "Taken back" : row.reason === "Accepted" ? "Accepted" : "Marked done";
+  return `${how} by ${row.closed_by === me ? "you" : nameOf(row.closed_by, people)}`;
 }
+/** How the close of an ask its asker took back starts (`apps/mcp/src/workspaceStore/mailStanding.js`). */
+const TAKEN_BACK = /^Taken back(?:: |$)/;
 
 /** What a close line says for its reason, or null: with none given, the line is the word "closed" (`mailThread.js`). */
-export const closeReason = (text: string): string | null => (/^(closed)?$/i.test(text.trim()) ? null : text.trim());
+export const closeReason = (text: string): string | null => (/^(closed|accepted|taken back)?$/i.test(text.trim()) ? null : text.trim().replace(TAKEN_BACK, ""));
 
 /** A topic that was handed over: who has it, and the link to where, or null for any other close (`mailHand.js` writes it). */
 export function handedTo(text: string): { name: string; href: string | null } | null {
@@ -220,8 +248,9 @@ export function marked(text: string, q: string): { before: string; hit: string; 
 }
 
 /** Under a thread's last question: who it waits on and since when, or when it was answered. */
-export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "since" | "progress">, me: string, people: PeopleMap, now: number): string | null {
+export function tailWords(thread: Pick<ThreadRow, "state" | "waiting_on" | "since" | "progress" | "answer">, me: string, people: PeopleMap, now: number): string | null {
   if (thread.state === "closed" || thread.waiting_on === null) return null;
+  if (thread.answer !== undefined) return thread.waiting_on === me ? "Accept it, or ask again" : acceptWords(thread.waiting_on, people);
   if (thread.waiting_on !== me && thread.progress === true) return updatedWords(thread.waiting_on, people);
   const who = thread.waiting_on === me ? "you" : nameOf(thread.waiting_on, people);
   return `Waiting on ${who}${thread.since === null ? "" : ` since ${messageTime(thread.since, now)}`}`;

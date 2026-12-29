@@ -333,6 +333,50 @@ describe("the card's subtitle", () => {
   });
 });
 
+// SUPA-493: a tag asks, a reply answers, and whoever asked accepts it by resolving.
+describe("who the thread waits on", () => {
+  const ASKED = NOTE.replace("free", "<!--c:k7f2-->free<!--/c:k7f2-->") + '\n```comments\nk7f2 "free"\n- 2026-12-27T09:00:00Z @tess: @dev2 is it?\n- 2026-12-27T09:05:00Z @dev2: Yes.\n```\n';
+  const labels = (card: () => HTMLElement | null) => [...card()!.querySelectorAll("button")].map((each) => each.textContent);
+
+  test("whoever answered can't resolve it, and the card says who it waits for", () => {
+    const { view, card } = mount(ASKED);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    expect(card()!.textContent).toContain("Waiting for @tess to accept the answer");
+    expect(labels(card)).not.toContain("Resolve");
+  });
+
+  test("Escape closes the @ list first, and the words stay; the next one closes the card", () => {
+    const { view, card, input, type } = mount(ASKED);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const escape = () => input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    type("thanks @");
+    escape();
+    expect(card()!.querySelector<HTMLElement>(".cm-mention")!.hidden).toBe(true);
+    expect(input()!.value).toBe("thanks @");
+    escape();
+    expect(card()).toBeNull();
+  });
+
+  test("whoever asked can", () => {
+    const { view, card } = mount(ASKED, { author: "@tess" });
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    expect(card()!.textContent).toContain("@dev2 answered. Resolve it, or ask again.");
+    expect(labels(card)).toContain("Resolve");
+  });
+
+  test("a new comment that names nobody says nobody will answer, and naming somebody takes it back", () => {
+    const { card, select, chord, type } = mount(NOTE);
+    select(NOTE.indexOf("free"), NOTE.indexOf("free") + 4);
+    chord("m");
+    const line = () => card()!.querySelector<HTMLElement>(".cm-refusal")!;
+    expect(line().hidden).toBe(true);
+    type("is it?");
+    expect(line().textContent).toBe("No one is tagged, so no one will answer.");
+    type("@tess is it?");
+    expect(line().hidden).toBe(true);
+  });
+});
+
 // Dec 1 UI audit: on the homepage's demo at 1440, the card docked at the pane's foot sat over the page's words.
 describe("on the homepage's demo", () => {
   function placedCard(cast: "desk" | undefined) {

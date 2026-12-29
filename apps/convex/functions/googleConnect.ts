@@ -470,6 +470,14 @@ export const listGoogleConnections = query({
   handler: connections.listGoogleConnectionsHandler,
 });
 
+/** Wake a linked Tex signup after all requested products and AI access have settled. */
+async function gmailReady(ctx: ActionCtx, { workspaceId, boundBy: userId }: { workspaceId: Id<"workspaces">; boundBy: Id<"users"> }) {
+  const at = Date.now();
+  if (await ctx.runQuery(internal.functions.googleConnect.requirePersonalOwner, { workspaceId, userId, linkedOnly: true })) {
+    await ctx.scheduler.runAfter(0, internal.functions.texCheckIns.sendSignal, { signal: { signal: "gmailConnected", userId, at }, attempt: 1 });
+  }
+}
+
 /**
  * Exchange the code and write the connection. INTERNAL ACTION — decrypts.
  * Unreachable from any public function except by being scheduled.
@@ -535,6 +543,7 @@ export const exchangeAndBind = internalAction({
       accessTokenExpiresAt: tokens.expiresAt,
       historyId: await readCurrentGmailHistoryId(tokens.accessToken, tokens.scopes),
     });
+    await gmailReady(ctx, args);
     return null;
   },
 });
@@ -648,6 +657,7 @@ export const exchangeAndBindGoogle = internalAction({
       });
     }
 
+    if (args.products.includes("gmail")) await gmailReady(ctx, args);
     return null;
   },
 });

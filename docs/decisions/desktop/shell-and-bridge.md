@@ -252,9 +252,8 @@ window is a tape head, not a UI.
 `panel.css`, `panel.ts`; `src/renderer/notepad.html`, `notepad.css`,
 `notepad.ts`; `src/renderer/tokens.css`; `src/renderer/global.d.ts`;
 `src/preload/index.ts`. About 1,000 lines of UI and 500 lines of CSS, replaced
-by `features/meetings/` — which already has `LiveMeetingScreen`, `NotesPad`,
-`RecordingBar`, `Waveform`, `MeetingsListScreen`, `MeetingNoteScreen` and
-`DestinationSheet`, on both a phone and the web.
+by `features/meetings/` — which already had a live screen, a note
+screen, a list, a notes pad, a recording bar and a destination sheet, on both a phone and the web.
 
 `tokens.css` is the clearest argument for the whole change. Its own header says
 every value in it is transcribed by hand from

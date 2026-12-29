@@ -34,7 +34,7 @@ export interface ServerListIO {
 
 export interface FolderNotesPage {
   available: boolean;
-  notes: { path: string; updatedAt?: number; props: string; text?: string; lifecycle?: IndexedLifecycle }[];
+  notes: { path: string; updatedAt?: number; rawEtag?: string; noteId?: string; props: string; text?: string; lifecycle?: IndexedLifecycle }[];
   cursor: string | null;
   missing: string[];
   /** A level listing's lifecycle sheets with their words; absent from a server that does not carry them. */
@@ -65,15 +65,19 @@ export async function tableListNotes(io: ServerListIO, folder: string, subfolder
         inlineTags?: string[];
         heading?: string | null;
         lede?: string | null;
+        tasks?: { open: number; done: number };
       };
       notes.push({
         path: row.path,
         ...(row.updatedAt === undefined ? {} : { updatedAt: row.updatedAt }),
         properties: parsed.properties ?? {},
+        ...(row.noteId ? { noteId: row.noteId } : {}),
+        ...(row.rawEtag ? { rawEtag: row.rawEtag } : {}),
         ...(row.lifecycle === undefined ? {} : { lifecycle: row.lifecycle }),
         ...(Array.isArray(parsed.inlineTags) && parsed.inlineTags.length > 0 ? { inlineTags: parsed.inlineTags } : {}),
         heading: parsed.heading ?? null,
         lede: parsed.lede ?? null,
+        ...(parsed.tasks === undefined ? {} : { tasks: parsed.tasks }),
         ...(row.text === undefined ? {} : { text: row.text }),
       });
     }

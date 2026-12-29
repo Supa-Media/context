@@ -214,9 +214,11 @@ export function waitedWords(since, now = Date.now()) {
  */
 function lifecycleLine(item, now) {
   const { project, stepName, step, roles = [], via = [], since } = item.lifecycle;
-  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : "owner")).join(" and ");
+  const role = roles.map((each) => (each === "approve" ? "approve" : each === "waiting" ? "waiting on you" : each === "cant" ? "yours to give to somebody else" : "owner")).join(" and ");
   const forWhom = via.length > 0 ? ` for ${via.join(" and ")} (you are their executive assistant)` : "";
-  const how = roles.includes("waiting")
+  const how = roles.includes("cant")
+    ? "its owner can't do it and says why in the row: set its owner to whoever should, or change what it asks, and its state back to active"
+    : roles.includes("waiting")
     ? "the step's owner is blocked on you: do what it needs, then clear waiting_on in the sheet so it returns to the owner"
     : roles.includes("owner")
     ? "do the step, then set its state to done (by, at, link) in the sheet"
@@ -262,7 +264,7 @@ function commentLine(item, now, say) {
   const thread = typeof item.thread === "string" && item.thread !== "" ? item.thread : null;
   const words = typeof item.text === "string" && item.text !== "" ? `: ${quoted(item.text)}` : "";
   // Only Context's own words are said again in the caller's names: the comment's are its writer's.
-  const answer = thread === null ? "" : say(`\n  answer in the thread: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`);
+  const answer = thread === null ? "" : say(`\n  ${item.expects === "accept" ? "accept it with action: \"resolve\", or reply to ask again" : item.ask === false ? "nothing is owed; to say something" : "answer in the thread"}: write { action: "comment", path: ${quoted(item.note)}, args: { action: "reply", thread: ${quoted(thread)}, text } }`);
   // A mention of a person whose card names this bot as their delegate (`workspaceStore/commentRecipients.js`): the
   // bot answers or hands it on, and an item it leaves for 4 hours says so here; it is never sent past the bot.
   const via = typeof item.via === "string" && item.via !== "" ? ` for ${item.via} (you are their executive assistant)` : "";
@@ -270,7 +272,8 @@ function commentLine(item, now, say) {
   // Whose mention it is decides who answers: the delegate only when highly confident, else it hands it to the person.
   const delegated = via ? `\n  answer it yourself only when you are highly confident of what ${item.via} would say; otherwise reply in the thread that you have passed it to ${item.via}, and tell them` : "";
   const position = typeof item.position === "string" && item.position !== "" ? ` for role:${item.position} (a position you work)` : "";
-  return `- ${via ? "mentioned" : position ? "asked" : "tagged"} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
+  const what = item.expects === "accept" ? "answer to your ask" : item.ask === false ? "update" : via ? "mentioned" : position ? "asked" : "tagged";
+  return `- ${what} in a comment${via}${position}${sender}${at ? `, ${at}` : ""}${dueWords(item.due, now)}${overdue}: ${item.note}${thread === null ? "" : ` (thread ${thread})`}${words}${answer}${delegated}`;
 }
 
 /** The longest a check-in is held, in seconds (`workspaceStore/botCursor.js` `MAX_CHECK_WAIT_MS`). */

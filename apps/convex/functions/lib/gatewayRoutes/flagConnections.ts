@@ -1,6 +1,6 @@
 /**
  * `POST /gateway/flags` `{ accessToken, set?: { flag, to, why, read, override } }`: a staff member's own AI connection
- * reads the feature flags, or sets one where they allowed that connection to (`lib/flagConnections.ts`). The gateway
+ * reads the feature flags, or sets one if it has write access (`lib/flagConnections.ts`). The gateway
  * secret is checked by `gatewayRoute`; the person and the connection come from the token, never from the body.
  *
  * Always 200: `{ answer }`, null for anybody who may not ask.

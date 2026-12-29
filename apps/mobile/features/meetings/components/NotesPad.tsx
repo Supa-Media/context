@@ -1,5 +1,6 @@
-import { memo, useRef } from "react";
-import { StyleSheet, TextInput, type StyleProp, type TextStyle } from "react-native";
+import { memo, useImperativeHandle, useRef, type Ref } from "react";
+import { Platform, StyleSheet, TextInput, type StyleProp, type TextStyle } from "react-native";
+import { asDrawn, asMarkdown, continuedLine, drawnMark, toggledLine, type Edit, type LineMark } from "../page/lineMarks";
 import { fonts, layout, leading, pointerType as t } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
 
@@ -48,7 +49,9 @@ import { useColors, useThemedStyles, type Colors } from "../../design/theme";
  * WebView on a phone; putting one under a meeting's notepad would mean typing
  * into a WebView while the app is trying not to drop a frame. Plain text with a
  * monospace-free reading face is what a person actually wants at speed, and the
- * note is rendered properly everywhere it is read afterwards.
+ * note is rendered properly everywhere it is read afterwards. The one thing it
+ * draws is a list's own mark, a bullet for its dash (`asDrawn`): what is saved
+ * is still the Markdown.
  */
 export interface NotesPadProps {
   /** Seeds the control once. Later changes are ignored — see rule 1. */
@@ -64,7 +67,7 @@ export interface NotesPadProps {
    *
    * Merged *after* the pad's own style, so a caller overrides the geometry —
    * `flex: 1` and the reading margin are right for a control that is the whole
-   * screen and wrong for one inside a card on `MeetingNoteScreen`. The type
+   * screen and wrong for one inside a card on `MeetingPage`. The type
    * face, the size and the colours are not offered: the human's notes read the
    * same wherever they are typed.
    *
@@ -74,7 +77,19 @@ export interface NotesPadProps {
    * object literal in JSX.
    */
   style?: StyleProp<TextStyle>;
+  /**
+   * As tall as what is in it, for a page that scrolls as one (web only: an app
+   * keeps its own scroller, whose caret the keyboard is known to follow).
+   */
+  grows?: boolean;
+  /** Changes made for the person rather than typed: a list's mark, from the keys over the keyboard. */
+  controls?: Ref<NotesPadControls>;
   testID?: string;
+}
+
+export interface NotesPadControls {
+  mark(mark: LineMark): void;
+  focus(): void;
 }
 
 function NotesPadImpl({
@@ -84,6 +99,8 @@ function NotesPadImpl({
   editable = true,
   placeholder = "Type your notes…",
   style,
+  grows = false,
+  controls,
   testID,
 }: NotesPadProps) {
   const colors = useColors();
@@ -94,13 +111,73 @@ function NotesPadImpl({
     belt and braces — but the belt is what makes it impossible for a future
     caller to reintroduce the bug by passing `session.notes` straight through.
   */
-  const seed = useRef(initialValue).current;
+  const seed = useRef(asDrawn(initialValue)).current;
+
+  /*
+    Still uncontrolled. What is in the field and where the caret is are kept in
+    refs, so a list's mark can be put in without a render: the box is written
+    to directly, the way the person's own typing writes to it.
+  */
+  const box = useRef<TextInput | null>(null);
+  const text = useRef(seed);
+  const caret = useRef({ start: seed.length, end: seed.length });
+  /** Set while `put` writes, which the field reports back as if it had been typed. */
+  const putting = useRef(false);
+  /** Set while the browser steps back or forward: what it puts back was already drawn, and drawing it again ends the redo. */
+  const stepping = useRef(false);
+  const fit = () => {
+    if (!grows || Platform.OS !== "web") return;
+    const node = box.current as unknown as HTMLTextAreaElement | null;
+    if (node === null || node.style === undefined) return;
+    node.style.height = "auto";
+    node.style.height = `${node.scrollHeight}px`;
+  };
+  const put = (edit: Edit) => {
+    text.current = edit.text;
+    caret.current = { start: edit.caret, end: edit.caret };
+    if (Platform.OS === "web") {
+      const node = box.current as unknown as HTMLTextAreaElement | null;
+      if (node !== null) {
+        putting.current = true;
+        writeUndoably(node, edit.text);
+        putting.current = false;
+        node.setSelectionRange(edit.caret, edit.caret);
+      }
+    } else {
+      box.current?.setNativeProps({ text: edit.text, selection: { start: edit.caret, end: edit.caret } });
+    }
+    fit();
+    onChangeText(asMarkdown(edit.text));
+  };
+  useImperativeHandle(controls, () => ({
+    mark: (mark) => put(toggledLine(text.current, caret.current.start, mark)),
+    focus: () => box.current?.focus(),
+  }));
+  const typed = (next: string) => {
+    if (putting.current) return;
+    // Return at the end of a list's line starts the next one, as it does in a note.
+    const edit = stepping.current ? null : (continuedLine(text.current, next) ?? drawnMark(text.current, next));
+    if (edit !== null) return put(edit);
+    text.current = next;
+    fit();
+    onChangeText(asMarkdown(next));
+  };
 
   return (
     <TextInput
+      ref={(node) => {
+        box.current = node;
+        fit();
+      }}
       testID={testID}
       defaultValue={seed}
-      onChangeText={onChangeText}
+      onChange={(event) => {
+        stepping.current = /^history/.test((event.nativeEvent as { inputType?: string }).inputType ?? "");
+      }}
+      onChangeText={typed}
+      onSelectionChange={(event) => {
+        caret.current = event.nativeEvent.selection;
+      }}
       autoFocus={autoFocus}
       editable={editable}
       multiline
@@ -108,9 +185,9 @@ function NotesPadImpl({
       // this is a document, not a field.
       blurOnSubmit={false}
       textAlignVertical="top"
-      scrollEnabled
+      scrollEnabled={!grows || Platform.OS !== "web"}
       placeholder={placeholder}
-      placeholderTextColor={colors.heroDim}
+      placeholderTextColor={colors.muted}
       // Every one of these is off because this is prose somebody is taking down
       // at speed, in their own shorthand, with names and jargon in it.
       // Autocorrect rewriting a surname mid-meeting is the single most annoying
@@ -119,9 +196,28 @@ function NotesPadImpl({
       autoCapitalize="sentences"
       spellCheck={false}
       accessibilityLabel="Your notes for this meeting"
-      style={[styles.pad, style]}
+      style={[styles.pad, grows && Platform.OS === "web" && styles.grows, style]}
     />
   );
+}
+
+/**
+ * Put `next` in a browser's field as an edit of the person's own, so undo
+ * steps back over it and on to what they typed before. Writing `value` clears
+ * the whole history, and with it the way back to a sentence just deleted.
+ */
+function writeUndoably(node: HTMLTextAreaElement, next: string): void {
+  const was = node.value;
+  let from = 0;
+  while (from < was.length && from < next.length && was[from] === next[from]) from += 1;
+  let same = 0;
+  while (same < was.length - from && same < next.length - from && was[was.length - 1 - same] === next[next.length - 1 - same]) same += 1;
+  const words = next.slice(from, next.length - same);
+  if (node.ownerDocument.activeElement === node && typeof node.ownerDocument.execCommand === "function") {
+    node.setSelectionRange(from, was.length - same);
+    node.ownerDocument.execCommand(words === "" ? "delete" : "insertText", false, words);
+  }
+  if (node.value !== next) node.value = next;
 }
 
 /**
@@ -134,6 +230,8 @@ function NotesPadImpl({
 export const NotesPad = memo(NotesPadImpl);
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
+  // Its height is what `fit` measured: shared out among the page's rows, it would stay where it started.
+  grows: { flex: undefined, flexGrow: 0, flexShrink: 0, flexBasis: "auto" },
   pad: {
     flex: 1,
     // The reading measure every band on a note screen shares — the editor's own

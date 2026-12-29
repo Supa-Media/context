@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { replaceText } from "@context/collaboration";
 import { callTool } from "../src/tools/dispatch.js";
 import { shrinkRefusal } from "../src/tools/partialEtag.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
@@ -174,4 +175,44 @@ test("a part write to a note the caller cannot see is refused as a whole write w
   const read = await callTool("read_note", { path: "private/secret.md" }, store, "team");
   assert.equal(refused.isError, true);
   assert.deepEqual(refused, read);
+});
+
+function selectedVersion(store, path) {
+  store.capabilities.conditionalCreate = true;
+  Object.assign(store, {
+    noteIdAt: async () => "row-plan",
+    oneWrite: () => store,
+    replaceInObject: async (name, input) => ({ served: true, result: await replaceText(store, name, input) }),
+  });
+  return callTool("read_note", { path }, store, "team").then((read) => `@team/row-plan:${etagOf(read)}`);
+}
+
+test("structured front matter edits preserve the body, refuse stale versions, and apply all or none", async () => {
+  const path = "projects/plan.md";
+  const store = await storeWith({ [path]: "---\nkind: drawing\nowner: Mia\n---\n" + NOTE, "private/plan.md": NOTE });
+  const version = await selectedVersion(store, path);
+  const save = (properties, extra = {}) => callTool("write_note", { path, expected_etag: version, properties, ...extra }, store, "team");
+  const update = [{ key: "status", value: "active" }];
+  for (const extra of [{ content: "" }, { section: "Goals" }, { path: "private/plan.md" }, { share: "anyone" }, { expected_etag: "" }]) {
+    assert.equal((await save(update, extra)).isError, true);
+  }
+  for (const key of ["Visibility", "FOLDER", "bad key", "context_encryption", "context_encryption_key", "id", "pos", "modified"]) {
+    assert.equal((await save([...update, { key, value: "new" }])).isError, true);
+  }
+  const result = await save(update);
+  assert.notEqual(result.isError, true, text(result));
+  assert.match(text(await save([{ key: "status", value: "stale" }])), /conflict/);
+  const after = await bodyNow(store);
+  assert.match(after, /owner: Mia\nstatus: active\n---\n# Plan/);
+  assert.match(after, /<!--c:k7f2-->Friday/);
+});
+
+test("an ambiguous line break cannot turn a second property into part of a cell", async () => {
+  const path = "projects/plan.md";
+  const note = "---\nstatus: active\rowner: Maya\n---\n# Plan";
+  const store = await storeWith({ [path]: note });
+  const version = await selectedVersion(store, path);
+  const patch = { path, expected_etag: version, properties: [{ key: "status", value: "done" }] };
+  assert.equal((await callTool("write_note", patch, store, "team")).isError, true);
+  assert.equal(await bodyNow(store, path), note);
 });

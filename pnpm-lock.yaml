@@ -212,6 +212,9 @@ importers:
       '@context/obsidian-runtime':
         specifier: workspace:*
         version: link:../../packages/obsidian-runtime
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@context/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -704,6 +707,12 @@ importers:
         version: 5.9.3
 
   packages/sandbox: {}
+
+  packages/sdk:
+    dependencies:
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:

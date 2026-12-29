@@ -17,6 +17,7 @@ import {
   MAX_HELPER_LIMIT,
   DEFAULT_HELPER_LIMIT,
   helperLimitOf,
+  isOpenRouterId,
   batchMinutesOf,
   DEFAULT_MODEL,
   HARNESS_LABEL,
@@ -56,6 +57,7 @@ export interface RunNow {
 }
 export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
+  readonly source?: "environment";
   readonly saved: boolean;
   readonly billing: string | null;
   readonly ends: string | null;
@@ -81,6 +83,13 @@ export function runOfCard(props: Record<string, unknown> | null | undefined, app
   return said ? settings : { ...settings, harness: APP_HARNESS[app.trim().toLowerCase()] ?? settings.harness };
 }
 
+/** A server bot whose private model billing is handled by Context. */
+export function serverFlash(run: RunSettings): boolean {
+  return run.runsOn === "computer" && run.harness === "claude-code" &&
+    ((run.billing === "openrouter-key" && run.model === "deepseek/deepseek-v4.1-flash-1214") ||
+     (run.billing === "deepseek-key" && run.model === "deepseek-flash"));
+}
+
 /** The environment a card's `environment:` line names, or null for none or one that can't be (`botEnvironment.cjs`). */
 export function environmentOfCard(props: Record<string, unknown> | null | undefined): string | null {
   const named = cardEnvironment(props);
@@ -96,6 +105,7 @@ export const CLOUD_ONLY_WORDS = "Context runs Claude Code, Codex and Google Anti
 
 /** The billings that can pay for a model's provider. */
 export function billingsFor(model: string): Billing[] {
+  if (isOpenRouterId(model)) return ["openrouter-key"];
   return modelOf(model)?.provider === "deepseek" ? ["deepseek-key"] : ["subscription", "anthropic-key"];
 }
 
@@ -124,7 +134,7 @@ export function runEdit(run: RunSettings, patch: Partial<RunSettings>): { change
     next.model === run.model && unlistedCodex(run.model);
   if (next.harness === "codex" && (next.billing !== "subscription" || (!keepCodex && modelOf(next.model)?.provider !== "openai"))) return { error: "Choose a ChatGPT model in Harness." };
   if (next.harness === "antigravity" && (next.billing !== "subscription" || next.model !== run.model || run.harness !== next.harness)) return {error:"Test a Google model in Harness."};
-  if (next.harness !== "antigravity" && next.harness !== "codex" && modelOf(next.model)?.provider !== providerOf(next.billing)) next.model = DEFAULT_MODEL[providerOf(next.billing)];
+  if (next.harness !== "antigravity" && next.harness !== "codex" && (next.billing === "openrouter-key" ? !isOpenRouterId(next.model) : modelOf(next.model)?.provider !== providerOf(next.billing))) next.model = DEFAULT_MODEL[providerOf(next.billing)];
   if (next.billing !== "subscription") next.plan = null;
   if (!Number.isFinite(next.dailyLimit) || dollars(next.dailyLimit) === null) return { error: "A daily limit is dollars, more than $0 and up to $5000." };
   if (batchMinutesOf(next.batchMinutes) === null) return { error: BATCH_RANGE_WORDS };
@@ -168,10 +178,10 @@ export const computerOf = (run: RunSettings): string => (typeof run.computer ===
 export const runsOnNote = (runsOn: RunsOn, adding = false) =>
   runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : runsOn === "computer" ? "Runs on a computer its owner lends to bots, when one has room." : `Runs on your own machine with the runner. ${adding ? "You copy its setup prompt next." : "Setup below."}${adding ? "" : " No backup."}`;
 export const billingWords = (run: RunSettings) => run.harness === "antigravity" ? "Google subscription" : run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
-export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
+export const keyWords = (key: RunKey) => (key.saved && key.source === "environment" ? "From environment" : key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
-export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token" };
+export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token", "openrouter-key": "Pay per token" };
 
 /** The spend block's numbers and words. A raise adds to today's limit only; the card's limit is tomorrow's. */
 export function spendOf(run: RunSettings, now: RunNow) {

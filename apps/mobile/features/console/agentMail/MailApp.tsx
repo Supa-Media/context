@@ -15,15 +15,16 @@ import { useThemedStyles } from "../../design/theme";
 import type { GroupChange, AskRow, ChatRow, MailParty, MailView, SearchHit } from "./data/types";
 import { MAIL_HOME } from "../mailPage/mailAddress";
 import { wantThreadIn } from "../files/comments/wantedThread";
+import { addressed } from "./data/asking";
 import { useClosedAsks } from "./data/closed";
 import { useClosedShown } from "./data/closedShown";
-import { askOpen, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
-import { boxName, changedGroup, GROUP_LEAST, groupKey, nameProblem, newGroupName, newGroupOf, NO_GROUP, type NewGroup as Making } from "./data/groups";
+import { askOpen, openRequest, showingOf, type AskedPage, type OpenThread, type Place } from "./data/address";
+import { changedGroup, GROUP_LEAST, groupKey, nameProblem, newGroupName, newGroupOf, NO_GROUP, type NewGroup as Making } from "./data/groups";
 import { useKeptNewPress, type NewKind } from "./data/pressedNew";
 import { foundHeld } from "./data/foundHeld";
 import { waitingId } from "./data/outgoing";
 import type { Prompt } from "./data/prompts";
-import { pageName } from "./data/words";
+import { askedWords, pageName } from "./data/words";
 import { useDoublePress } from "./data/useDoublePress";
 import { useDoneFind } from "./data/useDoneFind";
 import { useDrafts } from "./data/useDrafts";
@@ -61,7 +62,8 @@ import { PagePane } from "./parts/PagePane";
 import { GroupDetails } from "./parts/GroupDetails";
 import { NewGroup } from "./parts/NewGroup";
 import { NO_DRAFT } from "./parts/Composer";
-import { ThreadPane, WriteBox } from "./parts/ThreadPane";
+import { StartBox } from "./parts/StartBox";
+import { ThreadPane } from "./parts/ThreadPane";
 import { TexPane } from "./parts/TexPane";
 import { AskRows, TopicRows } from "./parts/Topics";
 import { useAskActs } from "./parts/useAskActs";
@@ -120,7 +122,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
     see({ ...open!, ...landed });
   });
   const { people } = state;
-  const acts = useAskActs(store, state.asks, ports.now);
+  const acts = useAskActs(store, state.asks, ports.me, ports.now);
   const turns = useTurns(store, state.asks, ports.now);
   // Mail that waited lands under its note's key; once read back, the page follows it to the chat that note is part of.
   const readChat = open === null ? undefined : state.mail[open.thread]?.thread?.chat;
@@ -243,15 +245,13 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       setAsked({ ask: `page:${next.path}`, page: next });
     })(page);
   };
-  const openRule = (rule: PageLink) => {
-    see(null);
-    setAsked({ ask: "rule", page: rule });
-  };
+  const openRule = (rule: PageLink) => (see(null), setAsked({ ask: "rule", page: rule }));
   const hide = () => {
     lone.current = null;
+    // The keyboard goes back to the row a page was opened from.
+    if (given !== undefined) acts.backTo(given.ask);
     see(null);
   };
-
   // On a phone a chat holding one open thread opens on it: the list between would hold one row. With room for an
   // inbox a chat always opens on its topics, so one topic is never mistaken for the whole chat.
   useEffect(() => {
@@ -443,6 +443,8 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const back = <BackKey to="the list" onPress={() => go(null)} testID="agent-mail-to-list" />;
   const promptRows = prompts.rows(split, pressPrompt);
   const allClear = place?.kind === "asks" && promptRows === null && state.asks.sections !== null && Object.values(state.asks.sections).every((each) => each.length === 0);
+  const given = asked === null ? undefined : openRequest(Object.values(state.asks.sections ?? {}).flat(), asked);
+  const sheetRow = given?.interaction?.key?.match(/^lifecycle:(.+)$/)?.[1];
   const rowOpen = (rows: Parameters<typeof askOpen>[0]) => (asked === null ? (open?.thread ?? null) : askOpen(rows, asked));
   const topics =
     place?.kind === "closed" ? (
@@ -479,11 +481,10 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const startKey = chat === null ? "" : `chat:${chat}`;
   /** On a computer a chat leads with its own head in the column, and the box for a new topic waits for New topic. */
   const wideChat = !stacked && place?.kind === "chat";
-  const nothingYet = (threads?.open.rows?.length ?? 0) === 0 && (threads?.closedCount ?? 0) === 0;
   const started = draftOf(startKey);
-  const writes = !wideChat || writing === chat || nothingYet || started.words !== "" || (started.subject ?? "") !== "";
-  const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
   const inIt = newGroupOf(chat ?? "") !== null || group?.in === true ? parties.length + 1 : group !== undefined ? parties.length : null;
+  const writes = !wideChat || writing === chat || (!threads?.open.rows?.length && !threads?.closedCount) || started.words !== "" || (started.subject ?? "") !== "";
+  const toClosed = <ToClosed fresh={state.asks.counts?.closed_new ?? 0} onPress={() => go({ kind: "closed" })} />;
   const middleBar =
     place?.kind === "chat" ? (
       wideChat ? null : <ChatBar back={stacked ? back : null} parties={parties} title={titleOf(place.chat)} count={inIt} info={info} onInfo={toggleInfo} more={chatMore.more} muted={groupRow?.muted === true} status={compact ? status : null} />
@@ -509,30 +510,27 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
       </ScrollView>
       {place?.kind === "asks" || place?.kind === "chat" ? <AskFoot acts={acts} chat={place.kind === "chat" ? place.chat : null} /> : place?.kind === "closed" ? <ClosedFoot picks={picks} /> : null}
       {split || place?.kind !== "chat" || !writes ? null : (
-        <WriteBox>
-          <WriteBox.Composer
-            key={startKey}
-            subject
-            attach
-            focus={writing === place.chat}
-            draft={draftOf(startKey)}
-            onDraft={(draft) => setDraft(startKey, draft)}
-            placeholder={`Message ${titleOf(place.chat) === null ? namesOf(parties) : boxName(titleOf(place.chat)!, compact)}`}
-            label={`Message ${namesOf(parties, titleOf(place.chat))}`}
-            note={note}
-            onSend={async (draft) => {
-              const sent = await start(place.chat, draft.subject, draft.words);
-              if (!sent.ok) return sent.problem;
-              setDraft(startKey, NO_DRAFT);
-              // Sent: the box goes away until New topic asks for it again.
-              setWriting(null);
-              // The first message to someone makes their chat, under its own key.
-              if (sent.chat !== place.chat) setPlace({ ...place, chat: sent.chat });
-              showThread({ thread: sent.thread, chat: sent.chat, parties: place.parties });
-              return null;
-            }}
-          />
-        </WriteBox>
+        <StartBox
+          key={startKey}
+          parties={parties}
+          title={titleOf(place.chat)}
+          grouped={inIt !== null && group?.in !== false}
+          focus={writing === place.chat}
+          draft={started}
+          onDraft={(draft) => setDraft(startKey, draft)}
+          note={note}
+          onStart={async (draft, asks) => {
+            const sent = await start(place.chat, draft.subject, draft.words, asks);
+            if (!sent.ok) return sent.problem;
+            setDraft(startKey, NO_DRAFT);
+            // Sent: the box goes away until New topic asks for it again.
+            setWriting(null);
+            // The first message to someone makes their chat, under its own key.
+            if (sent.chat !== place.chat) setPlace({ ...place, chat: sent.chat });
+            showThread({ thread: sent.thread, chat: sent.chat, parties: place.parties });
+            return null;
+          }}
+        />
       )}
     </View>
   );
@@ -558,7 +556,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const finding = follow.finding === null ? null : <Finding finding={follow.finding} back={stacked ? back : null} onRetry={follow.retry} />;
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null ? (
-      <PagePane page={asked.page} Page={ports.Page} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
+      <PagePane page={sheetRow ? { ...asked.page, sheetRow } : asked.page} Page={ports.Page} accept={given?.by !== "finished" ? null : { words: `${askedWords(given, people)}. If it isn’t, set its status back.`, onAccept: () => (hide(), acts.endRow(given, "accept")) }} onBack={split ? null : hide} back={place?.kind === "closed" ? "Handled for you" : "Needs you"} onOpen={openPage((next) => setAsked({ ask: `page:${next.path}`, page: next }))} onFull={() => ports.openFull({ path: asked.page.path })} onClose={split ? hide : null} />
     ) : open === null ? null : (
       <ThreadPane
         key={open.thread}
@@ -586,14 +584,16 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
         onRetry={() => store.retryThread(open.thread)}
         onPage={(next) => (next === null ? setPage(null) : openPage(setPage)(next))}
         onFull={(each) => ports.openFull(each)}
-        onClose={() => (acts.markDone([open.thread], open.chat, chat), hide())}
+        grouped={groupRow?.group !== undefined || newGroupOf(open.chat) !== null || state.mail[open.thread]?.thread?.group !== undefined}
+        onClose={(how) => (acts.markDone([open.thread], open.chat, chat, how), hide())}
+        onCant={(why) => acts.cant(open.thread, open.chat, chat, why, hide)}
         menu={<OpenTopicMenu ports={ports} store={store} acts={acts} turns={turns} open={open} yours={yours} onGone={hide} />}
         chatMuted={groupRow?.muted === true}
         foot={split && chat === open.chat ? null : <AskFoot acts={acts} chat={open.chat} />}
         offline={ports.offline}
         onUnsent={(id, what) => (what === "group" ? toggleInfo() : onUnsent(id, what))}
-        onSend={waitingId(open.thread) !== null ? null : async (draft) => {
-          const sent = await reply(open.chat, open.thread, draft.words);
+        onSend={waitingId(open.thread) !== null ? null : async (draft, asked) => {
+          const sent = await reply(open.chat, open.thread, draft.words, asked === null ? undefined : addressed(asked));
           if (!sent.ok) return sent.problem;
           setDraft(threadKey, NO_DRAFT);
           setPage(null);

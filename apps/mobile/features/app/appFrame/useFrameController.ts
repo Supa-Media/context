@@ -442,7 +442,7 @@ export function useFrameController({
   /*
     Tell anything mounted *above* this frame how much floating chrome is lying
     along the bottom edge, so it can stack rather than land on top of it. The
-    only such thing today is the persistent recording bar, which is mounted at
+    only such thing today is the notice that a meeting was not filed, which is mounted at
     the root of `(app)` precisely so that it is visible on screens — like this
     one — that know nothing about meetings. See `bottomChrome.ts`; the condition
     is the same one the toolbar itself renders under, so a bar hidden by the

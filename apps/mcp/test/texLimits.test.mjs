@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { runAct } from "../src/botRunner/appRoute.js";
 import { serveTexBotMessage } from "../src/botRunner/texBots.js";
 import { addSpend, dayEnds } from "../src/workspaceStore/botSpend.js";
+import { addToTotal } from "../src/workspaceStore/botsTotal.js";
 import { texBatch } from "../src/workspaceStore/texBatch.js";
 import { MAX_EXTRA_RUNS, TEX_LIMIT_OP, botDayLimit, texLimits } from "../src/workspaceStore/texLimits.js";
 import { OTHER, PATH, WS, cardText, gateway, objectOf, quiet } from "./texBotsWorld.mjs";
@@ -76,6 +77,24 @@ test("at its limit nothing starts: its person hears once, and what came goes aft
   o.spend(5);
   await o.say(line(4, { from: "@ada" }));
   assert.equal(o.mails.length, 2, "another day is told again");
+});
+
+test("at all the bots' total nothing starts, whatever the bot has left; a bot on a computer's sign-in goes on", async (t) => {
+  const o = await office(t);
+  o.store.areaRoutines.bots.dailyTotal = () => 30;
+  addToTotal(o.store.sql, 30e6, NOON);
+  await o.say(line(1, { from: "@ada" }));
+  assert.deepEqual([o.told.length, o.waiting(), o.due()], [0, 1, dayEnds(NOON)]);
+  assert.match(o.mails[0].text, /all the bots together reached their \$30 total/);
+  await o.say(said(2));
+  assert.equal(o.told.length, 1, "a person's own line still starts a run");
+  o.store.areaRoutines.bots.dailyTotal = () => { throw new Error("unread"); };
+  assert.deepEqual(await o.ask({ act: "today" }), { ok: false });
+
+  const lent = await office(t, { lines: { harness: "claude-code", runs_on: "computer", billing: "subscription" } });
+  lent.store.areaRoutines.bots.dailyTotal = () => 30;
+  addToTotal(lent.store.sql, 30e6, NOON);
+  assert.equal((await lent.ask({ act: "today" })).over, false);
 });
 
 test("a wait that ends past the limit is kept, not lost and not tried every minute", async (t) => {

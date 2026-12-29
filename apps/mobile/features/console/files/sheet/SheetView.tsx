@@ -74,7 +74,7 @@ import {
   calcFor,
   cellOf,
   dropFromView,
-  EMPTY_VIEW,
+  EMPTY_VIEW, initialSheetView,
   moveSelection,
   problemLines,
   renameInView,
@@ -90,6 +90,7 @@ import {
 import { isComposing } from "../../../engine/composing";
 
 export type SheetViewProps = {
+  sheetRow?: string;
   path: string;
   text: string; // the file's current text
   readOnly: boolean;
@@ -130,7 +131,7 @@ function pressesButton(e: KeyboardEvent): boolean {
 
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
-export function SheetView({ path, text, readOnly: canNotEdit, people = [], visibility, say, compact = false, onChangeText, keptBy, fill = false, commenter = null, commentModerator = false, tex = null }: SheetViewProps): JSX.Element {
+export function SheetView({ path, sheetRow, text, readOnly: canNotEdit, people = [], visibility, say, compact = false, onChangeText, keptBy, fill = false, commenter = null, commentModerator = false, tex = null }: SheetViewProps): JSX.Element {
   const styles = useThemedStyles(makeStyles);
 
   const parsed = useMemo(() => parseSheet(text), [text]);
@@ -145,7 +146,7 @@ export function SheetView({ path, text, readOnly: canNotEdit, people = [], visib
   );
 
   // The view belongs to one file; a different path starts with none.
-  const [memory, setMemory] = useState<{ path: string; view: SheetViewState }>({ path, view: EMPTY_VIEW });
+  const [memory, setMemory] = useState<{ path: string; view: SheetViewState }>(() => ({ path, view: initialSheetView(sheet, sheetRow) }));
   const view = memory.path === path ? memory.view : EMPTY_VIEW;
   const updateView = (change: (v: SheetViewState) => SheetViewState) =>
     setMemory((m) => ({ path, view: change(m.path === path ? m.view : EMPTY_VIEW) }));

@@ -397,3 +397,13 @@ describe("the workspace a destination names", () => {
     expect(meetingWorkspaceId(contexts, "gone")).toBeNull();
   });
 });
+
+test("only an owned personal workspace can recover a pinned former username", () => {
+  const contexts = [
+    { slug: "new", kind: "personal", role: "owner", workspaceId: "self", aliases: ["old"] },
+    { slug: "team", kind: "shared", role: "owner", workspaceId: "team", aliases: ["other"] },
+  ] as const;
+  expect(meetingWorkspaceId(contexts, "old")).toBe("self");
+  expect(meetingWorkspaceId(contexts, "other")).toBeNull();
+  expect(meetingWorkspaceId(contexts.slice(1), null)).toBeNull();
+});
