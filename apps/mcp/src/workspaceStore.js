@@ -29,6 +29,7 @@ import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
+import { openFlashCharge } from "./workspaceStore/flashCharge.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { signsOf } from "./workspaceStore/texSigns.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
@@ -751,15 +752,14 @@ export class WorkspaceStore {
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
-    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
     this.store.macSockets = this.macs = macSockets(this.state, sql);
-    // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
-    // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
+    // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");
     this.store.botComputers = botComputers(sql, {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      flashStatus: (card) => openFlashCharge(sql, rows.byPath(card.path)?.noteId),
       cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),

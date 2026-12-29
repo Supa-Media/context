@@ -242,3 +242,12 @@ test("while its computer is away and Cloudflare answers, the box's word is shown
   assert.equal(put(), true);
   assert.deepEqual([w.see().running, w.see().work.map((each) => each.thread)], [true, [TEAM_THREAD]]);
 });
+
+test("an interrupted thread cannot override an active turn", () => {
+  const w = rows();
+  w.store.texGiven = { lostOn: () => ({ since: w.clock.at - 500, until: w.clock.at + 5000 }) };
+  assert.equal(w.see().word, "stopped");
+  w.signs.taken("new", w.given(w.TEAM), true);
+  assert.equal(w.see().running, true);
+  assert.equal(w.see().word, undefined);
+});

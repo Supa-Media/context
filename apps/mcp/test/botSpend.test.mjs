@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { savepoints } from "./durableSqlite.mjs";
+import { openFlashCharge } from "../src/workspaceStore/flashCharge.js";
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
@@ -553,11 +554,15 @@ test("Flash rejects changed bindings, honors both caps, and holds unresolved cha
   assert.equal(await w.op("c").begin(), true);
   await w.op("c").cancel();
   const pending = w.op("d");
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await pending.begin(), true);
   await pending.ambiguous();
+  assert.equal(openFlashCharge(w.sql, LEDGER), "ambiguous");
+  assert.equal(openFlashCharge(w.sql, MONEY), null);
   await assert.rejects(w.op("e").begin(), { code: "charge_unconfirmed" });
   assert.equal(w.sql.exec("SELECT status FROM ws_flash_charges WHERE bot = ? AND nonce = ?", LEDGER, "d".repeat(22)).toArray()[0].status, "ambiguous");
   await pending.settle(5, split);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await w.op("f").begin(), false);
 });
 
