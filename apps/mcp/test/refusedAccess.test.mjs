@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { flushMirror } from "../src/workspaceStore/mirrorFlush.js";
+import { world } from "./moveLinks.helpers.mjs";
 import { HELD, NEW, NORA, NOTE, object, OPEN } from "./pushedObject.mjs";
 
 const PLAN = "areas/plan.md";
@@ -317,3 +318,23 @@ for (const erasedFromTrash of [true, false]) {
     assert.equal(o.seen("areas/own/x.md"), erasedFromTrash ? "team" : "private");
   });
 }
+
+test("a kept word does not hold the move log's link repair behind", async () => {
+  const A = "projects/a/n.md";
+  const ARCHIVED = "archive/projects/a/n.md";
+  const T = "inbox/t.md";
+  const w = await world({ [A]: "[out](../../inbox/t.md)", [T]: "t" });
+  const t = w.idAt(T);
+  await w.move("projects/a", "archive/projects/a");
+  const answer = await w.client.write.access({ path: ARCHIVED, base: "private", actor: { role: "owner", userId: "u1" } });
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  await flushMirror(w.raw, async (_workspace, changes) => ({ applied: [], skipped: changes.map((change) => ({ seq: change.seq, reason: "stopped" })) }), () => {});
+  const EVER = Number.MAX_SAFE_INTEGER;
+  // The kept word stays in unseen (pushes lay it over), but it is not on its way to the control plane.
+  assert.equal(w.raw.mirror.unseen(EVER, { coming: true }).length, 0, "no access change is on its way to the control plane");
+  assert.equal(w.raw.mirror.unseen(EVER).length, 1, "the kept word still stands over pushes");
+  assert.notEqual((await w.client.links.waiting()).behind, true, "the repair is not held behind");
+  assert.deepEqual(await w.repair(), { done: true });
+  assert.deepEqual(w.opens(ARCHIVED), [t]);
+  assert.equal(w.stats().rows, 0, "the log emptied");
+});
