@@ -684,3 +684,17 @@ test("hourly performance replays by key and retains history without fabricating 
     assert.deepEqual(sheet.rows.map((r) => [r.hour, r.n, r.p95]), [[hour, "8", "610"]]);
   }
 });
+
+test("widening guest access during export withholds performance while other sheets finish", { skip }, async () => {
+  const hour = new Date(NOW - 3600000).toISOString();
+  const row = { id: hour + ":tap:all", hour, platform: "all", action: "tap", n: 8, samples: 4, hits: 2, p50: "300", p95: "610", frozen: 1, failed: 0 };
+  const w = await usageWorld({ exported: { ...EXPORT, performance: { rows: [row] } }, duringExport: async (context) => {
+    const client = workspaceClient(context.env, context.alice.pwid);
+    const guest = guestRules(USAGE_RULES);
+    await client.rules.put({ ...guest, notes: [...guest.notes, { path: "data/usage/performance.csv", visibility: "people:0123" }] }, "guest");
+  } });
+  const armed = await arm(w, w.alice, "data/usage/about.md");
+  assert.equal(armed.body.last.outcome, "partial");
+  assert.equal((await w.usage.sheet("performance")).rows.length, 0);
+  assert.ok((await w.usage.sheet("activity")).rows.length);
+});

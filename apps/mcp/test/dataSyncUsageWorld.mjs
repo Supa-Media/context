@@ -65,7 +65,7 @@ export const EXPORT = {
  * Alice's workspace with a usage source, its fourteen sheets owners only, and a sync object that reads `exported`.
  * `without` names sheets not made (the connector sheet is optional: a deployment that armed before it shipped).
  */
-export async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [] } = {}) {
+export async function usageWorld({ rules = USAGE_RULES, named = "alice", exported = EXPORT, without = [], duringExport } = {}) {
   const w = await world();
   w.env.USAGE_WORKSPACE = named;
   w.reads = [];
@@ -82,6 +82,7 @@ export async function usageWorld({ rules = USAGE_RULES, named = "alice", exporte
       w.toolReads.push(toolsSince);
       w.guestReads.push(guestChats);
       w.stretchReads.push(guestStretch);
+      await duringExport?.(w);
       return structuredClone(exported);
     },
     openStore: (answer) => new R2Store(w.buckets.get(answer.binding.workspaceId)),

@@ -23,7 +23,7 @@
  * word reaches a sheet: the export never carried one.
  */
 
-import { usageAppSheets } from "./usageAppSheets.js";
+import { usageAppSheets, writePerformance } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -568,10 +568,11 @@ async function runUsageOnce(deps) {
       absent.add(name);
       continue;
     }
-    if (row.result) return row.result;
+    if (row.result && name !== "performance") return row.result;
     rowOf[name] = row.row;
   }
-  const present = names.filter((name) => !absent.has(name));
+  const performance = !absent.has("performance");
+  const present = names.filter((name) => name !== "performance" && !absent.has(name));
 
   // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
@@ -610,7 +611,7 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(present.includes("performance") ? [true] : [])];
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(performance ? [true] : [])];
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
@@ -627,9 +628,6 @@ async function runUsageOnce(deps) {
   // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
   const staff = await testPersonIds(key, exported.staffPeople);
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
-  const supplied = exported.performance?.rows;
-  const hours = Array.isArray(supplied) && supplied.every((row) => row && USAGE_SHEETS.performance.columns.every(({ name }) => ["string", "number"].includes(typeof row[name]))) ? supplied : null;
-  rows.performance = Array.isArray(hours) ? hours.map((row) => Object.fromEntries(USAGE_SHEETS.performance.columns.map(({ name }) => [name, String(row[name] ?? "")]))) : [];
   rows.guestChats = guestChatRows(exported.guestChats);
   rows.guestStretch = guestStretchRows(exported.guestStretch, stretch);
   rows.toolCalls = toolCallRows(exported.toolCalls);
@@ -680,7 +678,12 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
-  if (present.includes("performance") && !Array.isArray(hours)) said.push("Performance timings unavailable or incomplete. Existing hours were retained.");
+  if (performance) {
+    const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
+      path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });
+    if (result.error) said.push(result.error);
+    else total += result.rows;
+  }
   for (const name of absent) if (name !== "performance") said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };

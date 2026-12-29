@@ -60,9 +60,12 @@ function aggregate(points: Point[] | string, now: number) {
     if (!action || typeof timestamp !== "string" || typeof platform !== "string" || !/^(web|web-phone|ios|android|desktop)$/.test(platform)) continue;
     if (state !== "ok" && state !== "failed" && state !== "stopped") continue;
     const at = Date.parse(timestamp.includes("T") ? timestamp : timestamp.replace(" ", "T") + "Z");
+    const numeric = (value: unknown) => typeof value === "number" || (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value));
+    if (!numeric(point.ms) || !numeric(point.weight)) return { error: "Malformed performance timing." };
     const ms = Number(point.ms);
     const weight = Number(point.weight);
-    if (!(at >= from - HOUR && at < until) || !Number.isSafeInteger(weight) || weight < 1 || point.ms == null || point.ms === "" || !Number.isFinite(ms) || ms < 0) continue;
+    if (at < from - HOUR || at >= until) continue;
+    if (!Number.isFinite(at) || !Number.isSafeInteger(weight) || weight < 1 || !Number.isFinite(ms) || ms < 0) return { error: "Malformed performance timing." };
     const hour = new Date(Math.floor(at / HOUR) * HOUR).toISOString();
     for (const label of [platform, "all"]) {
       const key = [hour, action, label].join(":");

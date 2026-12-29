@@ -68,3 +68,13 @@ reads as loaded when the blank began: that screen should mark itself busy, which
 Timing each screen by hand misses the one nobody thought of. Logging only answered calls hides the slowest, which are
 the ones the app gave up on. Sending an address in place of a name would put note titles in a dataset kept for months.
 Tests: `apps/mobile/__tests__/appTimings.test.ts`, `apps/mcp/test/appTimings.test.mjs`, `scripts/app-timings.test.mjs`.
+
+## Hourly performance (SUPA-524)
+
+The existing hourly usage source opts in when the owners-only performance.csv is present. It reads three complete UTC hours of app timings from Analytics Engine. The oldest supplies a baseline. The two newer hours overlap the next import by one hour. A row is identified by hour, action and platform. The all-platform rows are recomputed from observations. Never add them to the platform rows.
+
+The samples column counts observations. The n, hits, frozen and failed columns use sampling weights. The p50 and p95 columns report nearest-rank successful durations in milliseconds. A failed or stopped attempt misses the target. Leaving early is excluded. Empty hours have no reading. A partial read leaves the previous rows and reports the problem. The optional report is written last and checks both audiences again before writing.
+
+Tap measures the next frame callback. Reopen measures repeated content paths among the last 64 in the workspace. Opening a pane without a route change can escape measurement. Blank checks run while the web or desktop route remains mounted after 1.5 seconds. They check for the presence of text nodes or controls inside the route. No text, paths or fingerprints are sent. An app crash or a blank inside a functioning pane needs separate crash or visual testing.
+
+Release rows flag a new p95 threshold miss across consecutive hours with different single gateway versions and 20 successful samples per comparable action and platform in each hour. The gateway version is recorded on receipt and never exported. This cannot tell which client build caused a change. Leave blank and release rows out of the primary within-target rate.
