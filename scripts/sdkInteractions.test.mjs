@@ -13,6 +13,12 @@ test("same request, same expectation across media and participants", () => {
     ["Please answer yes or no: may we send it?", "approval"],
     ["Can you tell me when it shipped?", "response"],
     ["Press Sync now once", "work"],
+    ["Can you press Sync now and tell me what happens?", "work"],
+    ["Yes or no, may the assistant test this?", "approval"],
+    ["May the bot check the preview?", "approval"],
+    ["Four checks only a person can run. 1) Tell me what happens.", "work"],
+    ["What time can you meet to test the build?", "response"],
+    ["When can you run tests?", "response"],
     ["Any thoughts?", "response"],
   ]) for (const source of ["mail", "comment", "project", "lifecycle"]) {
     const value = interactionOf({ ask: "ob-1", topic, source, waiting_on: "@ada" });

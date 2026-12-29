@@ -17,6 +17,10 @@ export function expectedResponse(row) {
   if (row.approval === true || row.source === "review") return "approval";
   if (kinds.includes(row.expects)) return row.expects;
   const words = first(row.request, row.body, row.topic, row.excerpt).slice(0, 2048).toLowerCase();
+  // A direct request can be followed by explanatory questions or instructions.
+  if (/\b(?:yes or no[,:]?\s+may\s+|may (?:your|our|the|[\w’'-]+['’]s) (?:bot|assistant|team)\b)/.test(words)) return "approval";
+  if (/(?:^|[.!?:]\s+)(?:@[\w.-]+[,:]?\s+)?(?:can|could|would|will) you (?:please )?(?:press|click|run|try|verify|test|upload|send|build|fix|check|write|install|open|update)\b|^(?:please )?(?:press|click|tap)\b/.test(words)) return "work";
+  if (/^(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:checks|tests|tasks|steps)\b)[\s\S]*?\b1[.)]\s/.test(words)) return "work";
   if (/\b(?:may|can|could|shall) (?:i|we)\b|\b(?:do you approve|please approve|permission to|sign off on|authorize|allow us to)\b/.test(words)) return "approval";
   if (/\b(?:which|choose|pick|decide|whether|should we|should i)\b|\b(?:revive|reactivate|ship|launch|keep|enable|schedule)\b[^?\n]{0,100}\bor\b/.test(words)) return "decision";
   if (/\b(?:what|when|why|how|where|who|tell me)\b/.test(words)) return "response";
