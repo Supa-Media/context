@@ -337,3 +337,23 @@ test("the harness stops helpers 5 minutes before the model's 2-hour stop, and a 
   }
   assert.match(harnesses["claude-code"].command(20), /POOL_DEADLINE_MS=\$\(\( \(\$\(date \+%s\) \+ 20 - 2\) \* 1000/);
 });
+
+test("worktree telemetry keeps only bounded lifecycle values across repeated reads", () => {
+  const sample = { limit: 2, started: 2, running: 0, peak: 2, failed: 1, details: [
+    { group: 1, worktreeCwd: "group", worktreeCleanup: "failed" },
+    { group: 2, worktreeCwd: "/private/path", worktreeCleanup: "raw command output" },
+  ] };
+  const result = helperCounts(helperCounts(sample));
+  assert.deepEqual(result.details, [sample.details[0], { group: 2 }]);
+});
+
+test("cleanup transcripts keep refusal codes without disclosing private repository names", () => {
+  const cleanup = { repo: "private-project-fox", check: "locked", repoIndex: 0 };
+  const failure = { group: 1, reason: "worktree", detail: "worktree-cleanup", cleanup };
+  const helpers = { limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [failure] };
+  const note = transcriptMarkdown({ botName: "Worker", harness: "claude-code", model: "m", startedAt: 0, endedAt: 60000,
+    exit: 0, asks: [], events: [], diagnostics: { modelExit: 0, helpers } });
+  assert.match(note, /worktree-cleanup: locked/);
+  assert.doesNotMatch(note, /private-project-fox/);
+  assert.deepEqual(helperCounts(helpers).failures[0].cleanup, { repoIndex: 0, check: "locked" });
+});

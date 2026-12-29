@@ -10,7 +10,9 @@
  * a directory of their own, so a cloned repository named `wt-*` is never swept or mistaken for one. A worktree holds
  * `<root>/<repo>`; a single-repo helper starts inside it, a multi-repo helper at the `wt-<group>` root. The checkout's
  * size is capped when created (`HELPER_WORKTREE_MAX_MIB`, default 2048), and a setup failure or over-cap checkout fails
- * the helper cleanly with reason `worktree`. Stale roots block reuse. Cleanup failures report `worktree-cleanup`.
+ * the helper cleanly with reason `worktree`. Stale roots block reuse. Cleanup failures report `worktree-cleanup`,
+ * with a fixed sub-reason on `cleanup.failure` (`{ repoIndex?, check }`) naming the check that refused, never a path,
+ * file name or command output.
  * Roots and files are group-writable for Antigravity (`agy`, group `bot`);
  * only git's object/ref/log directories and the helper's own admin dir are shared writable, never hooks or config.
  * Git worktree operations on one repository are serialized in this process to avoid races between parallel helpers.
@@ -26,6 +28,7 @@ const execFile = promisify(execFileCallback);
 export const DEFAULT_MAX_MIB = sharedWorktrees.DEFAULT_MAX_MIB;
 export const MAX_WORKTREE_MIB = sharedWorktrees.MAX_WORKTREE_MIB;
 export const WORKTREE_DIR = ".helper-worktrees";
+export const CLEANUP_CHECKS = sharedWorktrees.CLEANUP_CHECKS;
 export const worktreeMaxMiB = sharedWorktrees.worktreeMaxMiB;
 export const worktreesEnabled = sharedWorktrees.worktreesEnabled;
 const GIT_TIMEOUT_MS = 30_000;
@@ -209,32 +212,54 @@ async function withHeadLock(admin, work) {
   }
 }
 
-async function removeCheckout({ base, root, rootId, repo, checkout, run, env }) {
+/**
+ * Remove one repository's checkout. Returns null on success, or the fixed sub-reason code that refused it:
+ * identity, worktree-list, unregistered, detached, branch-changed, locked, chmod, ref-format, admin-mismatch,
+ * head-lock, head-lock-io or remove-failed.
+ */
+async function removeCheckout({ base, root, rootId, repo, checkout, run, env, makeSharedWritable }) {
   const cwd = join(base, repo);
   const target = join(root, repo);
   const owned = () => directoryId(root) === rootId && directoryId(target) === checkout.id &&
     directoryId(checkout.admin) === checkout.adminId;
-  const registered = async () => {
+  const identityOk = () => {
+    try { return owned(); } catch { return false; }
+  };
+  const registration = async () => {
     const listed = await run(["worktree", "list", "--porcelain", "-z"], { cwd, env });
-    if (!listed.ok) return false;
-    const expectedPath = "worktree " + realpathSync(target);
+    if (!listed.ok) return "worktree-list";
+    let expectedPath;
+    try { expectedPath = "worktree " + realpathSync(target); } catch { return "identity"; }
     const entry = listed.stdout.split("\0\0").map((row) => row.split("\0"))
       .find(([path]) => path === expectedPath);
-    return entry?.includes("branch refs/heads/" + checkout.branch) &&
-      !entry.some((line) => /^locked(?: |$)/.test(line));
+    if (!entry) return "unregistered";
+    if (entry.some((line) => /^locked(?: |$)/.test(line))) return "locked";
+    if (entry.includes("branch refs/heads/" + checkout.branch)) return null;
+    return entry.some((line) => /^branch /.test(line)) ? "branch-changed" : "detached";
   };
   return withRepoLock(cwd, async () => {
-    if (!owned() || !(await registered()) || !owned()) return false;
-    if (!(await groupWritableOwned(target)) || !owned()) return false;
+    if (!identityOk()) return "identity";
+    const registered = await registration();
+    if (registered) return registered;
+    if (!identityOk()) return "identity";
+    if (!(await makeSharedWritable(target))) return "chmod";
+    if (!identityOk()) return "identity";
     const format = await run(["rev-parse", "--show-ref-format"], { cwd: target, env });
-    if (!format.ok || format.stdout.trim() !== "files") return false;
-    return withHeadLock(checkout.admin, async () => {
-      // A writer could have changed HEAD during the permission walk. Check again under its lock.
-      const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
-      if (!admin.ok || admin.stdout.trim() !== checkout.admin || !(await registered()) || !owned()) return false;
-      // A second --force would override a Git worktree lock.
-      return (await run(["worktree", "remove", "--force", target], { cwd, env })).ok;
-    });
+    if (!format.ok || format.stdout.trim() !== "files") return "ref-format";
+    try {
+      return await withHeadLock(checkout.admin, async () => {
+        // A writer could have changed HEAD during the permission walk. Check again under its lock.
+        const admin = await run(["rev-parse", "--absolute-git-dir"], { cwd: target, env });
+        if (!admin.ok || admin.stdout.trim() !== checkout.admin) return "admin-mismatch";
+        const again = await registration();
+        if (again) return again;
+        if (!identityOk()) return "identity";
+        // A second --force would override a Git worktree lock.
+        return (await run(["worktree", "remove", "--force", target], { cwd, env })).ok ? null : "remove-failed";
+      });
+    } catch (error) {
+      return error?.code === "EEXIST" ? "head-lock" : "head-lock-io";
+    }
   });
 }
 
@@ -242,9 +267,15 @@ async function removeCheckout({ base, root, rootId, repo, checkout, run, env }) 
  * Create a helper's worktrees. Returns `{ root, cwd, repos, cleanup }` or `{ error }`; disabled/non-code helpers get
  * `{ root: null, cwd: undefined, repos: [], cleanup: async () => {} }`.
  */
-export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = DEFAULT_FS, makeWritable = groupWritable, makeSharedWritable = groupWritableOwned } = {}) {
+export async function createHelperWorktrees({ base, group, tasks, env = process.env, run = runGit, du = directoryKiB, fs = DEFAULT_FS, makeWritable = groupWritable, makeSharedWritable = groupWritableOwned, makeCleanupWritable = groupWritableOwned } = {}) {
   const none = { root: null, cwd: undefined, repos: [], cleanup: async () => true };
-  const failed = (error) => ({ ...none, error });
+  const started = Date.now();
+  // Use the numeric helper group and repository position, never paths, branch names or Git output.
+  const groupId = Number.isSafeInteger(group) && group >= 0 ? group : null;
+  const failed = (error) => {
+    console.log(JSON.stringify({ event: "worktree_setup_failed", group: groupId, detail: error, elapsedMs: Date.now() - started }));
+    return { ...none, error };
+  };
   const baseDir = typeof base === "string" ? base : env.HELPER_WORKTREE_BASE;
   if (!worktreesEnabled({ ...env, HELPER_WORKTREE_BASE: baseDir })) return none;
   if (!isCodeHelper(tasks)) return none;
@@ -268,21 +299,45 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     // Never call cleanup on a directory whose creation we cannot prove.
     return failed(error.code === "EEXIST" ? "worktree-stale" : "worktree-setup");
   }
-  let completed = false, cleaning;
+  let completed = false, cleaning, failure = null, cleanup, attempt = 0;
+  let refusals = [];
+  const refuse = (repo, check) => {
+    refusals.push({ check, ...(repo === undefined ? {} : { repoIndex: repos.indexOf(repo) }) });
+    if (failure) return;
+    failure = refusals[0];
+    cleanup.failure = failure;
+  };
   const release = async () => {
+    failure = null;
+    cleanup.failure = null;
     for (const [repo, checkout] of branches) {
       if (checkout.removed) continue;
       try {
-        checkout.removed = await removeCheckout({ base: baseDir, root, rootId, repo, checkout, run, env });
+        const check = await removeCheckout({ base: baseDir, root, rootId, repo, checkout, run, env, makeSharedWritable: makeCleanupWritable });
+        if (check === null) checkout.removed = true;
+        else {
+          checkout.removed = false;
+          refuse(repo, check);
+        }
       } catch {
         // An unavailable or locked checkout must not prevent releasing independent siblings.
         checkout.removed = false;
+        refuse(repo, "cleanup-error");
       }
     }
     if ([...branches.values()].some((checkout) => !checkout.removed)) return false;
     // An incomplete add or an unexpected file must keep the group blocked for inspection.
-    if (directoryId(root) !== rootId) return false;
-    (fs.rmdirSync ?? rmdirSync)(root);
+    let sameRoot = false;
+    try { sameRoot = directoryId(root) === rootId; } catch {}
+    if (!sameRoot) {
+      refuse(undefined, "root-identity");
+      return false;
+    }
+    try { (fs.rmdirSync ?? rmdirSync)(root); }
+    catch (error) {
+      refuse(undefined, error?.code === "ENOTEMPTY" || error?.code === "EEXIST" ? "root-not-empty" : "root-rmdir");
+      return false;
+    }
     completed = true;
     for (const [repo, { branch, baseCommit }] of branches) {
       if (!baseCommit) continue;
@@ -301,16 +356,32 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
     branches.clear();
     return true;
   };
-  const cleanup = () => {
+  cleanup = () => {
     if (cleaning) return cleaning;
     if (completed) return Promise.resolve(true);
-    cleaning = release().catch(() => false).then((ok) => {
-      if (!ok) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group }));
+    const began = Date.now();
+    const checkouts = branches.size; // Successful release clears the map.
+    attempt++;
+    refusals = [];
+    cleaning = release().catch(() => {
+      refuse(undefined, "cleanup-error");
+      return false;
+    }).then((ok) => {
+      const removed = ok ? checkouts : [...branches.values()].filter(item => item.removed).length;
+      const event = ok ? "worktree_cleanup_complete" : "worktree_cleanup_failed";
+      const counts = { group, attempt, checkouts, removed, elapsedMs: Date.now() - began };
+      // Count the group once even when several repositories refused cleanup.
+      console.log(JSON.stringify({ event, ...counts, ...refusals[0], refused: refusals.length,
+        ...(refusals.length > 1 ? { additional: refusals.slice(1, 9) } : {}) }));
       return ok;
     }).finally(() => { cleaning = undefined; });
     return cleaning;
   };
-  const fail = async (detail) => ((await cleanup()) ? failed(detail) : failed("worktree-cleanup"));
+  cleanup.failure = null;
+  const fail = async (detail) => {
+    if (await cleanup()) return failed(detail);
+    return { ...failed("worktree-cleanup"), cleanupFailure: cleanup.failure };
+  };
   try {
     fs.chmodSync?.(root, 0o2775);
     if (!(await makeWritable(root))) return await fail("worktree-setup");
@@ -351,5 +422,6 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   if (kib === null) return await fail("worktree-unmeasured");
   if (kib > worktreeMaxMiB(env) * 1024) return await fail("worktree-disk-limit");
   const cwd = created.length === 1 ? join(root, created[0]) : root;
+  console.log(JSON.stringify({ event: "worktree_ready", group, checkouts: created.length, elapsedMs: Date.now() - started }));
   return { root, cwd, repos: created, cleanup };
 }

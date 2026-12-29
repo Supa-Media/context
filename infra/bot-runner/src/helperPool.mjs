@@ -150,6 +150,11 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
+    if (cwd && extraEnv.HELPER_WORKTREE) {
+      const cwdKind = cwd === extraEnv.HELPER_WORKTREE ? "group" : "checkout";
+      detail.worktreeCwd = cwdKind;
+      console.log(JSON.stringify({ event: "worktree_spawned", group: detail.group, cwdKind }));
+    }
     // A thread that goes on is still one thread.
     if (!detail.parts) stats.started++;
     stats.running++;
@@ -420,8 +425,13 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           shown = note;
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
           const worktreeRule = (each) => each.root
-            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
+            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Stay on your helper branch in each repository: do not change HEAD (no checkout, switch or detach), do not add extra worktrees or clones, and do not write scratch files in the worktree root; use /tmp for scratch files and for any alternate-head QA checkout, and remove that checkout when done.\n"
             : "";
+          const setupFailure = (made) => {
+            if (made.cleanupFailure) detail.worktreeCleanup = "failed";
+            return { status: "failed", reason: "worktree", detail: made.error,
+              ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };
+          };
           const helperFor = () => (space.root ? helper : helperOwn);
           // A helper that never spawns still counts as started once, so helperCounts keeps its failure.
           const beforeSpawn = () => {
@@ -440,7 +450,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               if (space.error) {
                 stats.started += 1;
                 save();
-                return { status: "failed", reason: "worktree", detail: space.error };
+                return setupFailure(space);
               }
               const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
@@ -477,7 +487,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                     while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !interrupted()) await sleep(500);
                     if (interrupted()) return unfinished();
                     const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
-                    if (made.error) return { ...unfinished(), status: "failed", reason: "worktree", detail: made.error };
+                    if (made.error) return { ...unfinished(), ...setupFailure(made) };
                     space = made;
                   }
                   moreRule = worktreeRule(space);
@@ -503,9 +513,12 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             let error = null;
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
+            if (space.root) detail.worktreeCleanup = cleaned ? "complete" : "failed";
             if (!cleaned) {
-              console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(error ? { name: String(error?.name ?? "Error").slice(0, 40) } : {}) }));
-              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup" };
+              const cleanup = space.cleanup.failure;
+              // Normal refusals are logged once by the checkout owner. Cover unexpected throws here.
+              if (error) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group, check: "cleanup-error" }));
+              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup", ...(cleanup ? { cleanup } : {}) };
             }
           }
           return result;
