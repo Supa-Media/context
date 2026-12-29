@@ -14,19 +14,25 @@ export function createDictation(options: DictationOptions = {}): DictationEngine
     options,
   );
   let active = native;
-  let stopping = false;
+  let draft: { stopping: boolean } | undefined;
   return {
     available: true, unavailable: "", requiresConsent: false,
     open(handlers) {
+      if (draft) return handlers.error("no-microphone");
+      const mine = { stopping: false };
+      draft = mine;
+      const done = () => { if (draft === mine) draft = undefined; };
+      const wrapped = { ...handlers, ended() { done(); handlers.ended(); },
+        error(reason: Parameters<typeof handlers.error>[0]) { done(); handlers.error(reason); } };
       active = native;
-      stopping = false;
-      native.open({ ...handlers, error(reason) {
-        if (stopping || reason !== "unsupported" || !browser.available) return handlers.error(reason);
+      native.open({ ...wrapped, error(reason) {
+        if (draft !== mine) return;
+        if (mine.stopping || reason !== "unsupported" || !browser.available) return wrapped.error(reason);
         active = browser;
-        browser.open(handlers);
+        browser.open(wrapped);
       } });
     },
-    finalize() { stopping = true; active.finalize(); },
-    abandon() { stopping = true; active.abandon(); },
+    finalize() { if (draft) draft.stopping = true; active.finalize(); },
+    abandon() { draft = undefined; active.abandon(); },
   };
 }

@@ -142,7 +142,7 @@ export function createBrowserSpool(
       for (const key of keys) {
         const row = parse(isMeetingId, key);
         if (row?.account !== account || elsewhere?.has(row.meetingId)) continue;
-        if (eligible && !eligible(row.meetingId, row.part !== undefined)) continue;
+        if (eligible && !eligible(row.meetingId)) continue;
         if (row.part === undefined) {
           held.set(row.key, row);
           continue;

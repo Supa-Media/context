@@ -41,6 +41,32 @@ export function indexedDocuments(name: string): Documents {
   };
 }
 
+// Without Web Locks, hold a connection to a separate, empty database
+// for the lifetime of this capture. No audio or journal is stored here.
+// A blocked delete proves another renderer still owns the unique ID.
+// A crashed renderer releases its connections without needing a heartbeat.
+function holdCapture(name: string): Promise<() => void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      resolve(() => { db.close(); indexedDB.deleteDatabase(name); });
+    };
+  });
+}
+
+function captureHeld(name: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const request = indexedDB.deleteDatabase(name);
+    // A previous probe may still be queued behind a frozen tab.
+    const timer = setTimeout(() => resolve(true), 1000);
+    const done = (held: boolean) => { clearTimeout(timer); resolve(held); };
+    request.onblocked = request.onerror = () => done(true);
+    request.onsuccess = () => done(false);
+  });
+}
+
 export function createBrowserStorage(scope: RecordingScope) {
   const name = "context.recordings.v1." + scopeKey(scope);
   const spool = scope.attachment?.spool ?? createBrowserSpool({
@@ -69,6 +95,7 @@ export function createBrowserStorage(scope: RecordingScope) {
           resolve();
         })).catch(reject);
       });
+      else if (!scope.attachment) releases.set(recording.id, await holdCapture(prefix + recording.id));
       try { await storage.begin(recording); }
       catch (error) { release(recording.id); throw error; }
     },
@@ -87,7 +114,11 @@ export function createBrowserStorage(scope: RecordingScope) {
       const held = (await locks?.query())?.held ?? [];
       const active = new Set(held.flatMap(lock =>
         lock.name?.startsWith(prefix) ? [lock.name.slice(prefix.length)] : []));
-      return storage.pending(active, keys, id => !!locks || keys.has("stop-" + id));
+      if (!locks) await Promise.all([...keys].map(async id => {
+        if (/^[a-f0-9-]{36}$/.test(id) && !keys.has("stop-" + id) &&
+            await captureHeld(prefix + id)) active.add(id);
+      }));
+      return storage.pending(active, keys);
     },
     async checkpoint(recording, position, part, bytes) {
       if (!spool.checkpoint) return;

@@ -63,7 +63,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: (spoken: Spoken, go
     clearTimeout(mine.timer);
     tell("typing");
     void (async () => {
-      if (!(await mine.ready)) return;
+      if (!(await mine.ready) || press !== mine) return;
       mine.timer = setTimeout(() => fail(mine, "unreachable"), TYPING_MS);
       try {
         const spoken = await recorder.finish();

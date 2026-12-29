@@ -26,7 +26,8 @@ test("unsealed speech recovers in the original workspace and a durable receipt p
   const next = createBrowserStorage(scope);
   // A second tab may not claim a still-growing checkpoint.
   expect(await next.pending()).toEqual([]);
-  await first.finish({ ...recording, capture: "stopped" });
+  // Simulate renderer death. Release resources without a stop receipt.
+  first.interrupted!(recording.id);
   const pending = await next.pending();
   expect(pending[0]?.chunks[0]?.endMs).toEqual(200);
   const recordingId = recording.id;

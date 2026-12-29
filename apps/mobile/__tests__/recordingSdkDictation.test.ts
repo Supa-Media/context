@@ -110,6 +110,7 @@ test("Stop before an unsupported Mac reply cannot start browser capture", async 
     const draft = handlers();
     sdk.open(draft);
     sdk.finalize();
+    const other = handlers(); sdk.open(other); expect(other.error).toHaveBeenCalledWith("no-microphone");
     await jest.advanceTimersByTimeAsync(1);
     expect(draft.error).toHaveBeenCalledWith("unsupported");
     expect(start).not.toHaveBeenCalled();
@@ -119,4 +120,17 @@ test("Stop before an unsupported Mac reply cannot start browser capture", async 
       else Reflect.deleteProperty(globalThis, key);
     });
   }
+});
+
+test("a discarded pending finish cannot consume the following press", async () => {
+  const finish = jest.fn(async () => null);
+  const recorder = phoneEngine({ async start() { return null; }, async drop() {}, finish }, async () => "");
+  recorder.open(handlers());
+  await jest.advanceTimersByTimeAsync(1);
+  recorder.finalize();
+  recorder.abandon();
+  recorder.open(handlers());
+  await jest.advanceTimersByTimeAsync(1);
+  expect(finish).not.toHaveBeenCalled();
+  recorder.abandon();
 });
