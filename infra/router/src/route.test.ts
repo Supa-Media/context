@@ -414,11 +414,21 @@ describe("route: a short link's card is an image, not a page", () => {
 });
 
 describe("route: where people guess sign-up is", () => {
-  it.each(["/signup", "/signup/", "/?page=signup", "/?page=signup&ref=invite"])(
+  it.each(["/signup", "/signup/", "/?page=signup"])(
     "%s moves to /login, where a new person signs up",
     (path) => {
       expect(at(`https://context.lc${path}`)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
       expect(at(`https://context.lc${path}`, SLACKBOT_UA)).toEqual({ kind: "redirect", location: "https://context.lc/login" });
+    },
+  );
+
+  it.each(["/signup?utm_source=search&utm_medium=organic&ref=campaign&token=secret", "/?page=signup&utm_source=search&utm_medium=organic&ref=campaign&token=secret"])(
+    "retains first-touch fields for %s without forwarding unrelated parameters",
+    (path) => {
+      expect(at(`https://context.lc${path}`)).toEqual({
+        kind: "redirect",
+        location: "https://context.lc/login?utm_source=search&utm_medium=organic&ref=campaign",
+      });
     },
   );
 

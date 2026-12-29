@@ -367,7 +367,16 @@ export function route(
   // `/signup` and `/?page=signup` are where people guess it is, and both drew
   // the site's "Nothing here" (Urkel's audit, 2026-12-01), so they move there.
   // To this host's `/login`, so a preview or staging keeps its own sign-in.
-  if (isSignupGuess(url)) return { kind: "redirect", location: `${url.origin}/login` };
+  if (isSignupGuess(url)) {
+    const login = new URL("/login", url.origin);
+    // Forward only the first-touch fields already read by the sign-in page.
+    // Do not forward arbitrary query parameters, which may contain private data.
+    for (const key of ["utm_source", "utm_medium", "ref"]) {
+      const value = url.searchParams.get(key);
+      if (value !== null) login.searchParams.set(key, value);
+    }
+    return { kind: "redirect", location: login.toString() };
+  }
 
   // The homepage, for an agent that asked for Markdown rather than HTML: the
   // primer, not an app whose words arrive with its JavaScript. A browser never
