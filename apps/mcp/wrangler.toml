@@ -170,11 +170,8 @@ CONTEXT_BATCH_READS = "on"
 # from it, "build" keeps it while today's grep still answers, anything else drops it and leaves saves as they were.
 # Built in production first, from December 24, 2026.
 CONTEXT_GREP_INDEX = "on"
-# SearchStore trigger outbox (SUPA-461); anything else drops it.
 CONTEXT_SEARCH_OUTBOX = "off"
-# Routes grep/word/meaning to SearchStore: "on" or @supa,@alice; off by default.
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
-# Switch-back catch-up: old-path unserved searches answer busy; off by default.
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
@@ -624,11 +621,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
-# SearchStore trigger outbox (SUPA-461); off by default.
 CONTEXT_SEARCH_OUTBOX = "off"
-# SearchStore routing; off by default.
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
-# Switch-back catch-up busy; off by default.
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
@@ -839,11 +833,8 @@ workers_dev = true
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
 # Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
-# SearchStore trigger outbox (SUPA-461); off by default.
 CONTEXT_SEARCH_OUTBOX = "off"
-# SearchStore routing; off by default.
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
-# Switch-back catch-up busy; off by default.
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
 # Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
