@@ -105,3 +105,13 @@ test("a bot's own turn is counted as a turn", async () => {
   assert.equal(typeof w.machines.run(said.runId).bot, "string");
   assert.deepEqual(projectDays(sql).map(({ project, part, runs }) => [project, part, runs]), [[`bot:id of bots/${w.machines.run(said.runId).bot}/about.md`, "turn", 1]]);
 });
+
+test("an unavailable hourly counter leaves the daily record intact", () => {
+  const { sql } = durableSqlite();
+  const broken = { exec(query, ...values) {
+    if (query.includes("ws_project_use_hours")) throw new Error("unavailable");
+    return sql.exec(query, ...values);
+  } };
+  addUse(broken, { projects: [], part: "helper", ...tokens }, 100, NOW);
+  assert.equal(projectDays(sql)[0].cached, 600);
+});

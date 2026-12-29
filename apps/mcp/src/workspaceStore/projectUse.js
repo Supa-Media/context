@@ -35,6 +35,24 @@ const MAX_TOKENS = 1_000_000_000;
 
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_use (day TEXT NOT NULL, project TEXT NOT NULL, part TEXT NOT NULL, runs INTEGER NOT NULL DEFAULT 0, answers REAL NOT NULL DEFAULT 0, fresh REAL NOT NULL DEFAULT 0, cache_write REAL NOT NULL DEFAULT 0, cache_read REAL NOT NULL DEFAULT 0, output REAL NOT NULL DEFAULT 0, micro_usd REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, project, part)) WITHOUT ROWID";
 
+const HOUR = 3600000;
+const HOURS = "CREATE TABLE IF NOT EXISTS ws_project_use_hours (hour INTEGER PRIMARY KEY, fresh INTEGER NOT NULL, cached INTEGER NOT NULL)";
+
+/** One count per answer before any project split. UTC hour starts distinguish the two fall-back hours. */
+function countInput(sql, now, tokens) {
+  const hour = Math.floor(now / HOUR) * HOUR;
+  sql.exec(HOURS);
+  sql.exec("INSERT INTO ws_project_use_hours (hour, fresh, cached) VALUES (?, ?, ?) ON CONFLICT (hour) DO UPDATE SET fresh = fresh + excluded.fresh, cached = cached + excluded.cached",
+    hour, tokens.fresh + tokens.cacheWrite, tokens.cacheRead);
+  sql.exec("DELETE FROM ws_project_use_hours WHERE hour < ?", hour - PROJECT_DAYS_KEPT * DAY_MS);
+}
+
+export function cacheHours(sql) {
+  sql.exec(HOURS);
+  // full-scan-ok: at most 35 days of hourly totals, read by the hourly server sync.
+  return sql.exec("SELECT hour, fresh, cached FROM ws_project_use_hours ORDER BY hour").toArray();
+}
+
 const once = (values) => [...new Set(values)].slice(0, MAX_PROJECTS);
 /** The ids kept on a run's row, or sent with a count. */
 const idsOf = (value) => (Array.isArray(value) ? once(value.filter((each) => each === UNNUMBERED || (typeof each === "string" && ID.test(each)))) : []);
@@ -72,6 +90,14 @@ function add(sql, now, { projects, part }, bot, { runs = 0, answers = 0, microUs
       "INSERT INTO ws_project_use (day, project, part, runs, answers, fresh, cache_write, cache_read, output, micro_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (day, project, part) DO UPDATE SET runs = runs + excluded.runs, answers = answers + excluded.answers, fresh = fresh + excluded.fresh, cache_write = cache_write + excluded.cache_write, cache_read = cache_read + excluded.cache_read, output = output + excluded.output, micro_usd = micro_usd + excluded.micro_usd",
       spendDay(now), project, part, runs, share(answers), ...COUNTS.map((name) => share(tokens[name])), share(microUsd),
     );
+  }
+  // Reporting must never hold up a receipt or change what the project was charged.
+  if (answers) {
+    try {
+      countInput(sql, now, tokens);
+    } catch {
+      console.warn(JSON.stringify({ event: "cache_hour_uncounted" }));
+    }
   }
 }
 
