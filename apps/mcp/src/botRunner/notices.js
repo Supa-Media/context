@@ -63,20 +63,21 @@ async function seatsBetween(store, bot, manager) {
   return { from: own[0].id, to: theirs[0].id };
 }
 
-/** What a person's handle looks like: a manager with no card is a person only when the name could be one. */
-const PERSON = /^[a-z0-9][a-z0-9-]{0,39}$/;
+/** What a handle or a mail name looks like: a manager with no card is a person only when the name could be one. */
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /**
  * The bot tells the `manager` its card reports to, a bot or a person. Null when it was written, else why not. A card may
  * name its manager by the name people use (`Mr Beast`), while seats and mail know a bot by its mail name
- * (`growth-lead`), so the manager's own card is read first. The name is looked up as the bot's person says it: of two
- * bots that share a name, theirs, and never another person's for signing with that name.
+ * (`growth-lead`), so the manager's own card is read first. The person's own bot of that
+ * name comes first, then the one bot with that mail name, then any one bot called it; two of those is a refusal.
  */
 export async function noticeToManager(to, card, bot, manager, words) {
   let theirs = null;
   let unread = null;
   try {
-    theirs = await botCardOf(listed(to.store), manager);
+    const store = listed(to.store);
+    theirs = (await botCardOf(store, manager, { owner: card.owner })) ?? (await botCardOf(store, manager, { byMail: NAME.test(manager) }));
   } catch (error) {
     unread = `manager not looked up: ${String(error?.message ?? "threw").slice(0, 200)}`;
   }
@@ -87,5 +88,5 @@ export async function noticeToManager(to, card, bot, manager, words) {
   if (unread !== null) return unread;
   const folder = folderOf(theirs?.path);
   if (folder !== null) return send(to, `${folder}/mail/${bot}.md`, { ...words, kind: "ask", to: name });
-  return PERSON.test(manager) ? noticeToPerson(to, card, manager, words) : "no bot of that name has a card here";
+  return NAME.test(manager) ? noticeToPerson(to, card, manager, words) : "no bot of that name has a card here";
 }

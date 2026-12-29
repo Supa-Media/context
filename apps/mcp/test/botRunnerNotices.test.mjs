@@ -151,6 +151,34 @@ test("of two people's bots that share a name, the paused bot's person's own is t
   assert.equal((await seatless.lines("inbox/mail/direct/bot-ledger--bot-scout.md"))[0]?.to, "scout");
 });
 
+test("a manager's exact mail name is that bot, though other people's bots are called by the same word", async () => {
+  // The person's own Big Wren signs `scout`, and Omar has a bot called Scout.
+  const own = async (options) => {
+    const made = await world({ reportsTo: "scout", ...options });
+    await made.base.put("bots/omar/scout/about.md", cardNote("Scout", "scout", "scout-omar", "omar"));
+    return made;
+  };
+  // Nora has no Muse; Omar's signs `muse` and Pia's `muse-pia`.
+  const others = async (options) => {
+    const made = await world({ reportsTo: "muse", ...options });
+    await made.base.put("bots/omar/muse/about.md", cardNote("Muse", "muse", "muse", "omar"));
+    await made.base.put("bots/pia/muse/about.md", cardNote("Muse", "muse", "muse-pia", "pia"));
+    return made;
+  };
+  for (const [make, mailName, other] of [[own, "scout", "scout-omar"], [others, "muse", "muse-pia"]]) {
+    const seated = await make({ seats: [seat("pos-2", other), seat("pos-3", mailName), seat("pos-7", "ledger", "pos-3")] });
+    assert.match((await seated.pause()).logged, /"event":"pause_mail",/, mailName);
+    assert.equal((await seated.lines("inbox/mail/direct/pos-3--pos-7.md")).length, 1, mailName);
+    const seatless = await make();
+    assert.match((await seatless.pause()).logged, /"event":"pause_mail",/, mailName);
+    assert.equal((await seatless.lines(`inbox/mail/direct/bot-ledger--bot-${mailName}.md`))[0]?.to, mailName);
+  }
+  const shared = await world({ reportsTo: "Big Finch" });
+  await shared.base.put("bots/omar/big-finch/about.md", cardNote("Big Finch", "big-finch", "big-finch", "omar"));
+  await shared.base.put("bots/pia/big-finch/about.md", cardNote("Big Finch", "big-finch", "big-finch-pia", "pia"));
+  assert.match((await shared.pause()).logged, /pause_mail_failed.*two bots answer to that name/, "a shared name is never guessed");
+});
+
 test("an alert reaches the person, and a second one while its thread is open joins that thread", async () => {
   const { alert, lines } = await world();
   for (let i = 0; i < 2; i += 1) {
