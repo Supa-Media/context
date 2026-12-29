@@ -4,6 +4,7 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").unwrap() != "macos" {
         return;
     }
+    println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     let src = "../ios/MeetingSpeech.swift";
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let arch = if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" {

@@ -50,6 +50,12 @@ fn intact_system_tail_survives_bad_mic_and_changes_of_owner() {
         .is_err());
     assert!(*world.gateway.0.lock().unwrap());
     *world.gateway.0.lock().unwrap() = false;
+    assert!(courier
+        .process_queue(&id, "next", "", |_| {
+            assert!(courier.shared.endings.try_lock().is_ok());
+            None
+        })
+        .is_err());
     let next = || {
         courier.process_queue(&id, "next", "", |bytes| {
             String::from_utf8(bytes.to_vec()).ok()

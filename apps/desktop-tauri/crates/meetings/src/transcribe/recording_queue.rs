@@ -138,10 +138,19 @@ impl Courier {
                     let Ok(data) = spool.read(piece) else {
                         continue;
                     };
-                    let Some(text) = decode(&data) else {
-                        continue;
-                    };
-                    if !authorized() {
+                    // System speech can wait on an OS service. Other sessions
+                    // must remain free to start or finish during that wait.
+                    drop(_ending);
+                    let text = decode(&data).ok_or_else(unavailable)?;
+                    let _ending = self.shared.endings.lock().unwrap();
+                    if self.shared.meeting(id, |m| m.open)
+                        || !authorized()
+                        || !spool
+                            .checked_queue(id, false)
+                            .map_err(|_| unavailable())?
+                            .is_some_and(|(now, pending)| now == about && pending.contains(piece))
+                        || spool.read(piece).map_err(|_| unavailable())? != data
+                    {
                         return Err(unavailable());
                     }
                     return Ok(json!({
