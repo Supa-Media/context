@@ -62,13 +62,22 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
     check();
     return data;
   }
+  async function readReceipt(key: string) {
+    const raw = await docs.get(key);
+    if (!raw) throw Error("Missing transcript receipt");
+    const value = JSON.parse(raw);
+    const segments: TranscriptSegment[] = Array.isArray(value) ? value : value?.segments;
+    if (!Array.isArray(segments)) throw Error("Invalid transcript receipt");
+    const endMs = segments.reduce((end, row) => Number.isFinite(row.endMs) ? Math.max(end, row.endMs) : end,
+      Number.isFinite(value.endMs) ? Number(value.endMs) : 0);
+    return { segments, endMs };
+  }
   async function transcript(id: string): Promise<TranscriptSegment[]> {
     check();
     const result: TranscriptSegment[] = [];
     for (const key of await docs.keys()) {
       if (!key.startsWith("text-" + id + "-") || key.endsWith(".part")) continue;
-      const data = await docs.get(key);
-      if (data) result.push(...JSON.parse(data));
+      result.push(...(await readReceipt(key)).segments);
     }
     check();
     return result.sort((a, b) => a.startMs - b.startMs);
@@ -151,9 +160,13 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
         const recording: Recording = JSON.parse(json);
         if (recording.id !== id || recording.ownerId !== ownerId || recording.workspaceId !== workspaceId) continue;
         const chunks = [];
-        const incomplete = recording.sources.some(source => interrupted.has(trackId(id, source)));
+        let incomplete = recording.sources.some(source => interrupted.has(trackId(id, source)));
         let durationMs = recording.durationMs;
         if (incomplete) for (const key of keys) {
+          if (key.startsWith("text-" + id + "-") && !key.endsWith(".part")) {
+            try { durationMs = Math.max(durationMs, (await readReceipt(key)).endMs); }
+            catch { /* Keep this recording blocked without preventing other recovery. */ }
+          }
           const prefix = "span-" + id + "-";
           if (key.startsWith(prefix) && /^\d{1,14}$/.test(key.slice(prefix.length))) {
             durationMs = Math.max(durationMs, Number(key.slice(prefix.length)));
@@ -163,7 +176,11 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
           check();
           const chunk = saved(row);
           durationMs = Math.max(durationMs, chunk.endMs);
-          if (keys.has(receipt(id + "-" + chunk.source + "-" + chunk.sequence))) {
+          const key = receipt(id + "-" + chunk.source + "-" + chunk.sequence);
+          if (keys.has(key)) {
+            try { await readReceipt(key); }
+            catch { incomplete = true; continue; }
+            check();
             if (recording.retention === "until-transcribed") await spool.confirm(row);
           } else chunks.push(chunk);
         }
@@ -180,7 +197,7 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
       live.delete(id);
       for (const source of recording.sources) await spool.forgetMeeting(trackId(id, source));
       for (const key of await docs.keys()) {
-        if (key === id || key === "stop-" + id || key.startsWith("span-" + id + "-") || key.startsWith("text-" + id + "-")) await docs.remove(key);
+        if (key === id || key === id + ".part" || key === "stop-" + id || key === "stop-" + id + ".part" || key.startsWith("span-" + id + "-") || key.startsWith("text-" + id + "-")) await docs.remove(key);
       }
     },
   };

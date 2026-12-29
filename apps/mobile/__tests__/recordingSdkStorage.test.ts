@@ -191,4 +191,14 @@ test.each([false, true])("recovery remains independent when a duration write fai
   expect(await store.transcript(recording.id)).toHaveLength(1);
   expect(files).toHaveLength(0);
   expect(await sdk.recover()).toMatchObject([{ id: recording.id, durationMs: 3000, transcription: "blocked" }]);
+  const span = "span-" + recording.id + "-3000";
+  docs.delete(span);
+  expect(await sdk.recover()).toMatchObject([{ durationMs: 3000, transcription: "blocked" }]);
+  const text = "text-" + recording.id + "-microphone-0";
+  docs.set(text, JSON.stringify({ segments: JSON.parse(docs.get(text)!), endMs: 3010 }));
+  expect(await store.transcript(recording.id)).toHaveLength(1);
+  expect(await sdk.recover()).toMatchObject([{ durationMs: 3010, transcription: "blocked" }]);
+  docs.set(span + ".part", "");
+  await store.discard(recording);
+  expect([...docs.keys()].some(key => key.includes(recording.id))).toBe(false);
 });

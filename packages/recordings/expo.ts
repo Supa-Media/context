@@ -35,7 +35,7 @@ function documents(root: string): Documents {
       part.move(file);
     },
     async remove(key) {
-      const file = entry(key);
+      const file = /^[a-z0-9-]+\.part$/.test(key) ? new File(dir, key) : entry(key);
       if (file.exists) file.delete();
     },
   };
