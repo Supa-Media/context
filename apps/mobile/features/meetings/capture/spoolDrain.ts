@@ -1,3 +1,4 @@
+import { deliverChunk } from "@context/recordings";
 import { ConvexError } from "convex/values";
 import { TRANSCRIPTION_CONSENT_REQUIRED } from "@context/shared";
 import { currentAccount } from "../../offline/account";
@@ -155,24 +156,22 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
         report.stoppedEarly = true;
         break;
       }
-      const { segments } = await transcriber.transcribe({
-        audioBase64,
-        mimeType: chunk.mimeType,
-        chunkId: chunk.chunkId,
-        offsetMs: chunk.offsetMs,
-        durationMs: chunk.durationMs,
+      const delivered = await deliverChunk({
+        current: () => deps.mine() && deps.owns(chunk.meetingId),
+        recognize: () => transcriber.transcribe({
+          audioBase64, mimeType: chunk.mimeType, chunkId: chunk.chunkId,
+          offsetMs: chunk.offsetMs, durationMs: chunk.durationMs,
+        }),
+        async commit({ segments }) {
+          await deps.deliver(chunk.meetingId, segments);
+          return true;
+        },
+        confirm: () => spool.confirm(chunk),
       });
-      /*
-        Checked again after the round trip, which may have spanned a sign-out:
-        words for a session that has ended are not delivered anywhere, and the
-        chunk is not confirmed — the sign-out has already taken it.
-      */
-      if (!deps.mine()) {
+      if (!delivered) {
         report.stoppedEarly = true;
         break;
       }
-      await deps.deliver(chunk.meetingId, segments);
-      await spool.confirm(chunk);
       refusals.delete(chunk.key);
       report.sent += 1;
     } catch (error) {

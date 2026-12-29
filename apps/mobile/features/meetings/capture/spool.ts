@@ -1,3 +1,4 @@
+import { createChunkClaims } from "@context/recordings";
 import { currentAccount, homeOf } from "../../offline/account";
 import { deviceSpool } from "./spoolDevice";
 import {
@@ -81,16 +82,14 @@ export {
   this process's requests and not about the files: a restart has no requests in
   flight, and everything on disk is then claimable again, which is right.
 */
-const claimed = new Set<string>();
+const claimed = createChunkClaims();
 
 export function claimChunk(chunk: SpooledChunk): boolean {
-  if (claimed.has(chunk.key)) return false;
-  claimed.add(chunk.key);
-  return true;
+  return claimed.claim(chunk.key);
 }
 
 export function releaseChunk(chunk: SpooledChunk): void {
-  claimed.delete(chunk.key);
+  claimed.release(chunk.key);
 }
 
 export function isClaimed(chunk: SpooledChunk): boolean {

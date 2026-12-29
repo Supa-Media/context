@@ -23,3 +23,12 @@ Mac writes an encrypted snapshot of each open channel on a 100 ms target interva
 On a signed-in iPhone the native module creates a hard link from the continuous WAV to an account-owned meeting directory before recording. The link follows writes even with JavaScript suspended. After each durable slice the app renames the link to record the next index, offset and byte cursor. Startup cleanup can unlink the cache name safely. Restore checks ownership, skips active files and uses complete PCM frames from the file size, since a crash can leave a stale WAV header. It checks for a completed slice if the process died before updating the cursor. Clean shutdown removes the link. Audio buffered by the OS before it reaches the file can still be lost. If linking fails the recorder reports reduced protection.
 
 There is one more boundary after recognition. On Mac an emitted segment and its page write are separate operations. Closing the page during delivery or while local recognition is stalled needs special attention. Native emission does not confirm durable storage in the page.
+
+## Shared recording SDK
+
+The recording runtime lives in `@context/recordings`. The public factory is
+exported from `@context/sdk`. The phone and web clients share the recognition,
+commit and confirmation ordering for live and recovered slices. Keep existing
+meeting IDs, segment IDs and file layouts stable for recordings made before
+the extraction. New hosts implement the recording contract described in
+[the recording package](../../../packages/recordings/README.md).

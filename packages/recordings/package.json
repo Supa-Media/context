@@ -1,0 +1,19 @@
+{
+  "name": "@context/recordings",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-platform recording sessions, local transcription and recovery",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": "./index.js",
+    "./browser": "./browser.ts",
+    "./wav": "./wav.ts",
+    "./chunks": "./chunks.js",
+    "./recorder": "./recorder.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

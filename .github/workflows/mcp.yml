@@ -63,6 +63,7 @@ jobs:
             packages/communications/**
             packages/drawings/**
             packages/meetings/**
+            packages/recordings/**
             packages/obsidian-runtime/**
 
       - uses: pnpm/action-setup@v4
@@ -142,6 +143,7 @@ jobs:
             packages/communications/**
             packages/drawings/**
             packages/meetings/**
+            packages/recordings/**
             packages/obsidian-runtime/**
 
       - uses: pnpm/action-setup@v4
@@ -220,6 +222,17 @@ jobs:
         if: ${{ !cancelled() && steps.decryptor.outputs.affected == 'true' }}
         working-directory: packages/encryption-decryptor
         run: node test/decrypt.test.mjs
+
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: recordings
+        with:
+          packages: "@context/recordings"
+          paths: ".github/workflows/mcp.yml"
+      - name: Test recording SDK
+        if: ${{ !cancelled() && steps.recordings.outputs.affected == 'true' }}
+        working-directory: packages/recordings
+        run: node --test test/*.test.mjs
 
       # ── Test Meetings Core ──
       - uses: ./.github/actions/ci-scope

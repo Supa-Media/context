@@ -10,15 +10,7 @@ import type { CaptureOptions } from "../index";
  * `audio.web.ts` for why this closed set exists at all.
  */
 
-/** What we ask for, best first. The browser's own answer is what gets sent. */
-export const WEB_MIME_CANDIDATES: readonly string[] = Object.freeze([
-  "audio/webm;codecs=opus",
-  "audio/webm",
-  "audio/mp4",
-]);
-
-/** Last resort, when the browser names no type at all for the blob it made. */
-export const FALLBACK_MIME = "audio/webm";
+export { FALLBACK_MIME, WEB_MIME_CANDIDATES } from "@context/recordings/browser";
 
 export const MIC_DENIED =
   "Context needs microphone access to hear this meeting. This one is a typed session; your notes still land in your bucket.";

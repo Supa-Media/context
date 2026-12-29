@@ -40,6 +40,7 @@
     "@context/drawings": "workspace:*",
     "@context/meetings": "workspace:*",
     "@context/obsidian-runtime": "workspace:*",
+    "@context/recordings": "workspace:*",
     "@context/sdk": "workspace:*",
     "@context/shared": "workspace:*",
     "@convex-dev/auth": "^0.0.96",

@@ -111,3 +111,5 @@ export function readNoteDirectory(
   }>,
   include?: (path: string, properties: DirectoryRow["properties"]) => boolean,
 ): Promise<{ rows: DirectoryRow[]; complete: boolean }>;
+export { createRecordingSDK } from "@context/recordings";
+export type { Recording, RecordingSDK, RecordingSession, RecordingEvent, RecordingHost, RecordingOptions, TranscriptSegment, TranscriptStore, CloudPolicy, Source } from "@context/recordings";

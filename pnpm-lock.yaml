@@ -212,6 +212,9 @@ importers:
       '@context/obsidian-runtime':
         specifier: workspace:*
         version: link:../../packages/obsidian-runtime
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../../packages/recordings
       '@context/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -695,7 +698,11 @@ importers:
 
   packages/encryption-decryptor: {}
 
-  packages/meetings: {}
+  packages/meetings:
+    dependencies:
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../recordings
 
   packages/native-typescript:
     devDependencies:
@@ -709,10 +716,15 @@ importers:
         specifier: ~5.9.2
         version: 5.9.3
 
+  packages/recordings: {}
+
   packages/sandbox: {}
 
   packages/sdk:
     dependencies:
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../recordings
       '@context/shared':
         specifier: workspace:*
         version: link:../shared

@@ -22,6 +22,9 @@
     "./filter": "./src/filter.js",
     "./tasks": "./src/tasks.js"
   },
+  "dependencies": {
+    "@context/recordings": "workspace:*"
+  },
   "scripts": {
     "test": "node test/test.mjs",
     "typecheck": "echo \"no typecheck (JSDoc-typed ESM, checked by consumers)\" && exit 0",

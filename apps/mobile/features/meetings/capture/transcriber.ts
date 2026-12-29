@@ -1,3 +1,4 @@
+import { localFirst } from "@context/recordings";
 import { recognizeBrowserChunk } from "./audioWeb/browserSpeech";
 import { captureOffline } from "./connectivity";
 import { currentTypingEpoch } from "../../offline/epoch";
@@ -415,18 +416,19 @@ export function browserTranscriber(localOnly: boolean, markCloud?: () => Promise
     async transcribe(input) {
       const account = currentAccount();
       const epoch = currentTypingEpoch();
-      try {
-        return await recognizeBrowserChunk(input);
-      } catch (error) {
-        const allowed = () => !localOnly && !captureOffline() &&
+      return localFirst({
+        local: () => recognizeBrowserChunk(input),
+        allowed: () => !localOnly && !!markCloud && !captureOffline() &&
           (typeof navigator === "undefined" || navigator.onLine !== false) &&
-          cloudTranscriptionAllowed() && epoch === currentTypingEpoch() && currentAccount() === account;
-        if (!allowed() || !markCloud || !resolveTranscriber()) throw error;
-        await markCloud();
-        const cloud = resolveTranscriber();
-        if (!allowed() || cloud?.transcribesAt !== "cloud") throw error;
-        return cloud.transcribe(input);
-      }
+          cloudTranscriptionAllowed() && epoch === currentTypingEpoch() && currentAccount() === account &&
+          resolveTranscriber()?.transcribesAt === "cloud",
+        beforeUpload: markCloud,
+        async cloud() {
+          const cloud = resolveTranscriber();
+          if (cloud?.transcribesAt !== "cloud") throw Error("Cloud transcription unavailable");
+          return cloud.transcribe(input);
+        },
+      });
     },
   };
 }

@@ -1,3 +1,5 @@
+import { deliverChunk } from "@context/recordings";
+import { currentTypingEpoch } from "../../../offline/epoch";
 import { currentAccount, OtherAccountError } from "../../../offline/account";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError } from "../index";
@@ -186,29 +188,29 @@ export function createSender(
   async function sendSpooled(chunk: SpooledChunk, inMemory: string | null): Promise<void> {
     const spool = audioSpool();
     if (spool === null) return;
+    const account = rec.account;
+    const epoch = rec.epoch;
     const audioBase64 = inMemory ?? (await spool.read(chunk));
     if (audioBase64.length === 0) return;
 
-    const transcriber = resolveTranscriber(rec.localOnly);
+    const transcriber = resolveTranscriber(chunk.localOnly || rec.localOnly);
     if (transcriber === null) return;
-
-    if (rec.account !== currentAccount()) throw new OtherAccountError();
-    const { segments, refusedSegments } = await transcriber.transcribe({
-      audioBase64,
-      mimeType: chunk.mimeType,
-      chunkId: chunk.chunkId,
-      offsetMs: chunk.offsetMs,
-      durationMs: chunk.durationMs,
+    if (account !== currentAccount()) throw new OtherAccountError();
+    await deliverChunk({
+      current: () => account === currentAccount() && epoch === currentTypingEpoch(),
+      recognize: () => transcriber.transcribe({
+        audioBase64, mimeType: chunk.mimeType, chunkId: chunk.chunkId,
+        offsetMs: chunk.offsetMs, durationMs: chunk.durationMs,
+      }),
+      async commit({ segments, refusedSegments }) {
+        if (chunk.meetingId !== rec.owner || rec.segmentListeners.size === 0) return false;
+        if (!segments.length && refusedSegments > 0) report({ recoverable: true, message: NO_SPEECH });
+        for (const segment of segments) emit(segment);
+        if (segments.length) await rec.persistTranscript?.();
+        return true;
+      },
+      confirm: () => spool.confirm(chunk),
     });
-    if (chunk.meetingId !== rec.owner || rec.segmentListeners.size === 0) return;
-    if (segments.length === 0 && refusedSegments > 0) {
-      spool.confirm(chunk);
-      report({ recoverable: true, message: NO_SPEECH });
-      return;
-    }
-    for (const segment of segments) emit(segment);
-    if (segments.length > 0) await rec.persistTranscript?.();
-    await spool.confirm(chunk);
   }
 
   return { canSendNow, keep, dispatch, drainSends };

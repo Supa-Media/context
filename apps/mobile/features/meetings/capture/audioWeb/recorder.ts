@@ -1,3 +1,4 @@
+import { deliverChunk } from "@context/recordings";
 import { listenForCheckpoints } from "./checkpoint";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
@@ -20,7 +21,7 @@ import { audioSpool, claimChunk, releaseChunk, spoolChanged, type SpooledChunk }
 import { captureOffline } from "../connectivity";
 import { currentTypingEpoch } from "../../../offline/epoch";
 import { currentAccount, sameAccountCheck } from "../../../offline/account";
-import { pickMimeType, stopAndCollect, toBase64 } from "./blob";
+import { openSlice, stopAndCollect, toBase64 } from "./blob";
 import { FALLBACK_MIME } from "./messages";
 import {
   ALREADY_RECORDING,
@@ -253,16 +254,9 @@ export function mediaRecorderRecorder(): MeetingRecorder {
   function openChunk(): void {
     const source = stream;
     if (source === null) return;
-    const collected: Blob[] = [];
-    const mimeType = pickMimeType();
-    const recorder =
-      mimeType === null ? new MediaRecorder(source) : new MediaRecorder(source, { mimeType });
-    recorder.ondataavailable = (event: BlobEvent) => {
-      if (event.data.size > 0) collected.push(event.data);
-    };
-    recorder.start();
-    parts = collected;
-    active = recorder;
+    const slice = openSlice(source);
+    parts = slice.parts;
+    active = slice.recorder;
     activeIndex = local ? chunkIndex++ : chunkIndex;
     part = 0;
     chunkStartedAtMs = Date.now();
@@ -415,25 +409,21 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     const transcriber = engine();
     if (transcriber === null) return;
 
-    sameAccount();
-    if (started !== currentTypingEpoch()) return;
-    const { segments, refusedSegments } = await transcriber.transcribe({
-      audioBase64,
-      mimeType,
-      chunkId,
-      offsetMs,
-      durationMs,
+    await deliverChunk({
+      current() {
+        sameAccount();
+        return owner === sessionKey && started === currentTypingEpoch();
+      },
+      recognize: () => transcriber.transcribe({ audioBase64, mimeType, chunkId, offsetMs, durationMs }),
+      async commit({ segments, refusedSegments }) {
+        if (segments.length && !segmentListeners.size) return false;
+        if (!segments.length && refusedSegments > 0) report({ recoverable: true, message: NO_SPEECH });
+        for (const segment of segments) emit(withSpeakerSide(segment));
+        if (kept && spool && segments.length) await persist?.();
+        return true;
+      },
+      confirm: () => { if (kept && spool) return spool.confirm(kept); },
     });
-    sameAccount();
-    if (owner !== sessionKey || started !== currentTypingEpoch() || (segments.length > 0 && !segmentListeners.size)) return;
-    if (segments.length === 0 && refusedSegments > 0) {
-      report({ recoverable: true, message: NO_SPEECH });
-    }
-    for (const segment of segments) emit(withSpeakerSide(segment));
-    if (kept && spool) {
-      if (segments.length > 0) await persist?.();
-      await spool.confirm(kept);
-    }
   }
 
   /**

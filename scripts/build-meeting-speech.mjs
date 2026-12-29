@@ -47,7 +47,7 @@ try {
       writeFileSync(dest + ".1", bytes.subarray(16 << 20));
     } else writeFileSync(dest, bytes);
   }
-  copyFileSync(join(root, "features/meetings/capture/audioWeb/whisper.worker.mjs"), join(out, "worker.js"));
+  copyFileSync(fileURLToPath(new URL("../packages/recordings/whisper.worker.mjs", import.meta.url)), join(out, "worker.js"));
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
