@@ -88,4 +88,3 @@ export const botKey = modelAccount("key");
 export const botEnvironmentStatus = modelAccount("environment-status");
 export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
 export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");
-export * from "./interactions.js";

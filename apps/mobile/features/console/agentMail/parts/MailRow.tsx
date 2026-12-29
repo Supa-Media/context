@@ -12,8 +12,6 @@ import { useMailLook } from "./look";
 
 export interface MailRowProps {
   title: string;
-  /** A personal request leads with its verb and wraps instead of truncating the question. */
-  action?: string;
   line: string;
   /** The line is drawn with the waiting mark. */
   waiting?: boolean;
@@ -43,7 +41,7 @@ export interface MailRowProps {
   testID: string;
 }
 
-export function MailRow({ title, action, line, waiting = false, lines = 1, note = null, why = null, muted = false, time, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
+export function MailRow({ title, line, waiting = false, lines = 1, note = null, why = null, muted = false, time, on, quiet = false, read, face, label, onPress, onIntent, narrow, room = 0, testID }: MailRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
@@ -57,13 +55,9 @@ export function MailRow({ title, action, line, waiting = false, lines = 1, note 
     <PressRow accessibilityLabel={label} onPress={onPress} onIntent={onIntent} selected={on} radius={close ? radii.card : radii.tile} style={[styles.row, narrow && styles.narrow, close && styles.close, close && narrow && styles.closeNarrow, close && look.compact && styles.closeTouch]} hoverStyle={styles.on} selectedStyle={styles.on} testID={testID}>
       {face === undefined ? null : <View style={styles.face}>{face}</View>}
       <View style={styles.words}>
-        {action ? (
-          <Text style={[styles.request, { fontSize: size, lineHeight: tall }]}><Text style={styles.title}>{action} · </Text>{title}</Text>
-        ) : (
-          <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, read !== undefined && (read ? styles.read : styles.unread), { fontSize: size, lineHeight: tall }]}>{title}</Text>
-        )}
-        {!line ? null : waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={lines} style={quietLine}>{line}</Text>}
-        {note === null ? null : <Text numberOfLines={action ? 1 : 2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, !action && styles.why]}>{why}</Text></>}</Text>}
+        <Text numberOfLines={1} style={[quiet ? styles.quiet : styles.title, read !== undefined && (read ? styles.read : styles.unread), { fontSize: size, lineHeight: tall }]}>{title}</Text>
+        {waiting ? <Waiting words={line} size={sub} /> : <Text numberOfLines={lines} style={quietLine}>{line}</Text>}
+        {note === null ? null : <Text numberOfLines={2} style={quietLine}>{note}{why === null ? null : <>: <Text style={[quietLine, styles.why]}>{why}</Text></>}</Text>}
       </View>
       {muted ? <View style={styles.bell}><Icon name="bellOff" size={16} color={colors.muted} /></View> : null}
       <Text style={[styles.muted, styles.time, { fontSize: look.meta, lineHeight: tall, marginRight: room }]}>{time}</Text>
@@ -81,7 +75,6 @@ const makeStyles = (colors: Colors) =>
     on: { backgroundColor: colors.surface3 },
     face: { marginTop: 3 },
     words: { flex: 1, minWidth: 0 },
-    request: { color: colors.text },
     title: { color: colors.text, fontWeight: "600" },
     quiet: { color: colors.text2 },
     read: { fontWeight: "400" },

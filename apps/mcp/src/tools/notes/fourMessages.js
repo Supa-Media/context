@@ -14,7 +14,6 @@
  * `planLine` says what a line is before any guard of `mail.js` runs, from the note's own lines and who the sender speaks
  * for. `null` leaves the line as it was sent. Off (`CONTEXT_FOUR_MESSAGES`), nothing here runs.
  */
-import { messageTypes, nextTurn } from "../../../../../packages/sdk/interactions.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import commentAsks from "../../../../../packages/shared/src/commentAsks.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
@@ -30,7 +29,7 @@ const { isThanks } = commentAsks;
 
 export { fourMessagesOn };
 /** The kinds only these rules take; off, `mail.js` refuses them. */
-export const FOUR_KINDS = Object.freeze(messageTypes.filter(kind => kind !== "ask"));
+export const FOUR_KINDS = Object.freeze(["answer", "accept", "update"]);
 /** `args[AS_SEAT]`: the position a reply by reference answers for (`mailPosition.js`), which its writer may only act for. */
 export const AS_SEAT = Symbol("as seat");
 /** `args[ASKS_PERSON]`: the `@handle` a bot's group line names (`mailBotGroup.js`), which can't be a line's reader. */
@@ -73,8 +72,7 @@ export async function planLine(store, { events, path, from, names, bot, person, 
   // What a person asked is theirs alone to accept: whoever writes for their position never does it for them.
   const askedBy = thread.askedBy ?? thread.from;
   const asker = live && (askedBy.startsWith("@") ? askedBy === from || names.includes(askedBy) : await mine(askedBy));
-  const turn = live ? nextTurn(answered ? "answer" : "ask", { from: askedBy, to: thread.waitingOn }) : null;
-  const owes = turn?.next === "answer" && (await mine(turn.who));
+  const owes = live && !answered && (await mine(thread.waitingOn));
   const stillOwes = owes || (live && (await owesBeside(events, thread, from, mine)));
   // A correction to their own answer is an answer again; a bot's plain word beside it moves nothing.
   const again = answered && (await mine(thread.answeredBy));

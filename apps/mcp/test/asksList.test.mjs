@@ -189,7 +189,6 @@ test("attack: a bot can't mark its own ask, and a hidden, missing, settled or re
   assert.equal(w.leave(LEE, [tent], {}, { sees: () => false }).results[0].outcome, "not_found");
   obligations(w.space.sql).open({ source: "review", noteId: `rv-${"a".repeat(64)}`, thread: "r1", position: "pos-1", owedBy: "pos-1", at: Date.parse(at(3)) });
   const review = w.list(ADA).you.find((ask) => ask.source === "review");
-  assert.equal(review.interaction.expects, "approval");
   assert.equal("looked" in review, false);
   obligations(w.space.sql).open({ source: "review", noteId: idOf(1), thread: "r2", position: "pos-1", owedBy: "pos-1", at: Date.parse(at(3)) });
   const onNote = `ob-${w.space.all("SELECT rowid AS ref FROM ws_obligations WHERE thread = 'r2'")[0].ref}`;

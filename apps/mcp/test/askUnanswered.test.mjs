@@ -44,11 +44,6 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (!String(url?.url ?? url).includes("gateway.ai.cloudflare.com")) return await realFetch(url, init);
   const words = JSON.stringify(JSON.parse(init.body).messages);
-  // The inbox also infers display labels. Only verdict calls participate in age judgments.
-  if (JSON.parse(init.body).tools?.some(t => t.name === "classify")) {
-    assert.equal(words.includes("Marked"), false);
-    return Response.json({ content: [] });
-  }
   seen.push(words);
   return new Response(JSON.stringify({ content: [{ type: "tool_use", id: "t", name: "verdict", input: answer(words) }] }), { status: 200 });
 };

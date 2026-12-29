@@ -33,7 +33,7 @@ function world({ enabled = true, orgCore = false } = {}) {
     inbox: () => inbox,
     isBot: (name) => ["workhorse", "grok bot"].includes(name.toLowerCase()),
     delegateOf: (handle) => ({ ada: "grok-bot", cal: "tex" })[handle] ?? null,
-    personOf: (name) => (name === "Ada Byron" ? "@ada" : name === "Kim" ? "@kim" : null),
+    personOf: (name) => (name === "Ada Byron" ? "@ada" : null),
     enabled: () => enabled,
     orgCore: () => orgCore,
     defer: (work) => work(),
@@ -120,14 +120,4 @@ test("a person named by their card's name, not their handle, reaches their assis
   save("p1", PATH, page("owner: linus"), true);
   save("p1", PATH, page("assignee: Ada Byron"));
   assert.equal(inbox.check("grok-bot").length, 1);
-});
-
-test("a named person without a delegate receives their project directly", { skip }, () => {
-  const { save, sql } = world({ orgCore: true });
-  const pending = () => sql.exec("SELECT owed_by FROM ws_obligations WHERE receipt IS NULL").toArray().map(r => r.owed_by);
-  save("p1", PATH, page("assignee: Kim"), true);
-  save("p1", PATH, page("assignee: Kim"));
-  assert.deepEqual(pending(), ["@kim"]);
-  save("p1", PATH, page("assignee: Nobody"));
-  assert.deepEqual(pending(), []);
 });

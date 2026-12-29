@@ -519,7 +519,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : later.has(key(t)) ? "next run" : undefined), priority: t.priority, due: t.due,
-      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread, expects: t.expects,
+      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
       deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
       project: t.project, decision: t.decision, authority: t.authority,

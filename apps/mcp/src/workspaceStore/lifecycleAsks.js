@@ -8,7 +8,7 @@
  *     done or skipped, and when it is a verification step, the verification steps right after it, side by side.
  *   - **Who.** A step waits on its owner while it is open, and on each approver not yet in its `approved` column.
  *   - **Names.** A bot's name reaches its card's mail name. A person (a card at `<areas>/people/<handle>.md`, matched by
- *     handle, `name:` or `aka:`) reaches their inbox and any delegate bot (`principals.js` `delegateOfPrincipal`), "for" them. A name
+ *     handle, `name:` or `aka:`) reaches their delegate bot (`principals.js` `delegateOfPrincipal`), "for" them. A name
  *     that reaches nobody is kept as "has no inbox", for orient's health and the project's Status.
  *   - **Rows.** One `doc` row per bot, project and step in the bots' queue (`botInbox.js`), thread key
  *     `lifecycle:<step id>`, due at the step's `due`. The queue never drops one for age or its size cap, and a bot's
@@ -60,8 +60,8 @@ import { seatActorAt } from "./orgChart.js";
 import { runsSeatCheck, seatStepNote, seatStepPrompt } from "../projects/seatSteps.js";
 import { propsOf } from "./commentReach.js";
 import { personNamed, plainName, sameName } from "./personNamed.js";
-import { delegateOfPrincipal } from "./principals.js";
-import { keepOwnSteps, STEP_REQUESTS, stepInteraction } from "./ownSteps.js";
+import { delegateOfPrincipal, texAssists } from "./principals.js";
+import { keepOwnSteps } from "./ownSteps.js";
 import { ASKS_BY_SHEET, parseDue } from "./projectSteps.js";
 import { obligationLog } from "./obligationLog.js";
 import { obligationId } from "./obligations.js";
@@ -279,14 +279,14 @@ export function projectOfLifecycle(path, roots = DEFAULT_PROJECT_ROOTS) {
  *   projectsRoot?: () => string | null, enabled?: () => boolean, changed?: (path: string) => void, now?: () => number}} deps
  */
 export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, projectsRoot = () => null, enabled = () => true, pinned = () => false, waitingOn = () => false, holderOf = () => null, dark = null, changed = () => {}, now = Date.now }) {
-  for (const statement of [...SCHEMA, ASKS_BY_SHEET, STEP_REQUESTS]) sql.exec(statement);
+  for (const statement of [...SCHEMA, ASKS_BY_SHEET]) sql.exec(statement);
   addNoteColumns(sql);
   // `dark` (`{seats, lastCheck, enabled}`) turns on the relay of an ask to a dark seat to its manager (`darkRelay.js`).
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // Backfill human step requests and typed runner tasks from open sheets.
-  const modeNow = () => `routing-v6:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
+  // Re-read sheets at v5 to distinguish direct step assignments from legacy project-level routing.
+  const modeNow = () => `routing-v5:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();
@@ -314,7 +314,13 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const person = personOf(name);
     if (person === null) return null;
     const delegate = delegateOfPrincipal({ bots: bots(), facts, areasRoot }, person);
-    return delegate === null ? null : { bot: delegate, via: plainName(name), person };
+    return delegate === null ? null : { bot: delegate, via: plainName(name) };
+  }
+
+  /** The person a name is when Tex is their assistant, so a step that waits on them is an ask on them; else null. */
+  function ownStepOf(name) {
+    const person = botOf(name) === null ? personOf(name) : null;
+    return person !== null && texAssists({ bots: bots(), facts, areasRoot }, person) ? person : null;
   }
 
   /**
@@ -395,12 +401,10 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
     const wanted = new Map();
     const unknown = [];
     const own = [];
-    const targetOf = (step, name, role) => {
-      const target = inboxOf(name);
-      const person = target === null ? personOf(name) : target.person;
-      if (person) own.push({ step, person, role });
-      else if (!target) unknown.push({ step, name });
-      return target;
+    const nobody = (step, name) => {
+      const person = ownStepOf(name);
+      if (person === null) unknown.push({ step, name });
+      else own.push({ step: step.id, person, due: parseDue(step.due) });
     };
     for (const step of currentSteps(steps)) {
       const holder = step.cant ? holderOf(aboutOf(project.path)) : null;
@@ -411,9 +415,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       // `waiting_on` (flagged): the step waits on that one bot or person alone, not on its owner or approvers.
       const blockedOn = waitingOnOn() ? plainName(step.waitingOn) : "";
       const externalHold = blockedOn !== "" && !namesIn(responsibleOwner(step)).some((owner) => sameName(blockedOn, owner));
-      const people = own.length;
-      const away = externalHold ? targetOf(step, blockedOn, "waiting") : null;
-      if (away === null && own.length > people) continue;
+      const away = externalHold ? inboxOf(blockedOn) : null;
+      if (externalHold && away === null) nobody(step, blockedOn);
       if (away !== null) {
         const key = `${step.id}\u0000${away.bot}`;
         const was = { step, bot: away.bot, roles: new Set(["waiting"]), via: new Set() };
@@ -422,8 +425,11 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         continue;
       }
       for (const { name, role } of waitsOn(step, { ownerOnlyWhenBlocked: pinnedOn() })) {
-        const reached = targetOf(step, name, role);
-        if (reached === null) continue;
+        const reached = inboxOf(name);
+        if (reached === null) {
+          nobody(step, name);
+          continue;
+        }
         const key = `${step.id}\u0000${reached.bot}`;
         const was = wanted.get(key) ?? { step, bot: reached.bot, roles: new Set(), via: new Set() };
         was.roles.add(role);
@@ -477,7 +483,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const dueAt = Number.isFinite(due) ? due : null;
       const roles = [...each.roles].join(",");
       const via = [...each.via].join(",");
-      const { key: thread, expects } = stepInteraction(noteId, each.step, roles, each.bot);
+      const thread = `${LIFECYCLE_THREAD}${each.step.id}`;
       // A managed bot may already have read this assignment while blocked. Reissue it when
       // the step becomes actionable, even if the same owner and due date remain in place.
       const newlyActionable = held !== undefined && (
@@ -498,7 +504,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned, expects) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned, expects = excluded.expects",
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned",
         noteId,
         each.step.id,
         each.bot,
@@ -514,7 +520,6 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         shortWords(each.step.doneWhen),
         shortWords(each.step.prompt),
         each.step.assignee && each.step.owner !== each.step.builder ? 1 : 0,
-        expects,
       );
     }
     sql.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
@@ -635,7 +640,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
           lifecycle.pinned = true;
           lifecycle.unblock = unblockNote({ step: held.step, stepName: held.step_name, owner: held.owner, state: held.state, doneWhen: held.done_when, prompt: held.prompt }, roles, via);
         }
-        return { ...item, lifecycle, ...(held.expects ? { expects: held.expects } : {}) };
+        return { ...item, lifecycle };
       });
     },
     /**
@@ -667,7 +672,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const found = [];
       for (const cell of Array.isArray(names) ? names.slice(0, 60) : []) {
         for (const name of namesIn(cell).map(plainName)) {
-          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null || personOf(name) !== null) continue;
+          if (name === "" || found.some((had) => sameName(had, name)) || inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           found.push(name);
         }
       }
@@ -679,7 +684,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       for (const each of all(sql.exec("SELECT * FROM ws_lifecycle_unknown ORDER BY path, step LIMIT 200"))) {
         if (rows.byNoteId?.(each.note_id)?.path !== each.path || !sees(each.path) || lifecycleProjectParked(facts, each.path)) continue;
         for (const name of namesIn(each.name)) {
-          if (inboxOf(name) !== null || personOf(name) !== null) continue;
+          if (inboxOf(name) !== null || ownStepOf(name) !== null) continue;
           if (found.some((had) => had.path === each.path && had.step === each.step && had.name === name)) continue;
           found.push({ path: each.path, step: each.step, stepName: each.step_name, name });
         }
