@@ -101,3 +101,13 @@ export function inboxCode(error) {
   if (error?.name === "SyntaxError" || ["Missing work snapshot", "Invalid task", "Invalid work page", "Incomplete work snapshot"].includes(error?.message)) return "invalid";
   return "unavailable";
 }
+
+export function prioritizeProjects(ordered, isUrgent, rank) {
+  // Only reorder project slots. Keep urgent and unrelated inbox rows in place.
+  // Stable sorting preserves existing deadline and step order for equal priorities.
+  const project = t => !isUrgent(t) && (t.kind === "project" ||
+    (t.kind === "doc" && t.step && /[/.]lifecycle\.csv$/.test(t.note)));
+  const projects = ordered.filter(project).sort((a, b) => rank(a) - rank(b));
+  let index = 0;
+  return ordered.map(t => project(t) ? projects[index++] : t);
+}

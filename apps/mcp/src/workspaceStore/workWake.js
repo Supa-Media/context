@@ -297,7 +297,7 @@ export async function workTasksNow(store, bot, card, at, { reader = handleReader
   const inbox = store.areaRoutines.inbox;
   const queued = inbox.list(bot, sees, at, true);
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
-  markHolders(store, bot, items);
+  markHolders(store, bot, items, sees);
   // The asks on whoever this bot assists are its to go through too, until it closes or leaves each one.
   let forPeople = [];
   if (store.mailRows) ({ items, forPeople } = listedOnce(store, bot, { sees: (row) => sees(row?.path) }, items, { now: at }));
