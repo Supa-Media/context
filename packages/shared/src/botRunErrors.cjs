@@ -79,6 +79,13 @@ function helperCounts(value) {
 }
 
 const failureReasons = new Set(["spawn", "killed-deadline", "killed-shutdown", "killed-idle", "killed-memory", "killed-stopped", "killed-done-grace", "signal", "exit", "no-result", "max-turns", "error", "empty-report", "supervisor", "worktree"]);
+// Fixed worktree cleanup refusal sub-reasons (`worktrees.mjs` cleanup.failure.check, mirrored from helperWorktrees.cjs).
+const CLEANUP_CHECKS = Object.freeze([
+  "identity", "worktree-list", "unregistered", "detached", "branch-changed", "locked", "chmod", "ref-format",
+  "admin-mismatch", "head-lock", "head-lock-io", "remove-failed", "cleanup-error",
+  "root-identity", "root-not-empty", "root-rmdir",
+]);
+const cleanupChecks = new Set(CLEANUP_CHECKS);
 const failureWords = {
   "spawn": "could not start",
   "killed-deadline": "stopped at the run's deadline",
@@ -118,6 +125,10 @@ function helperFailures(value, started) {
     if (Number.isSafeInteger(item.waiting) && item.waiting > 0 && item.waiting <= 100) failure.waiting = item.waiting;
     if (typeof item.stderr === "string" && item.stderr.trim()) failure.stderr = item.stderr.replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(-500);
     if (item.reason === "worktree" && typeof item.detail === "string" && /^worktree-[a-z-]{1,30}$/.test(item.detail)) failure.detail = item.detail;
+    if (item.reason === "worktree" && item.detail === "worktree-cleanup" && item.cleanup && typeof item.cleanup === "object") {
+      const repo = typeof item.cleanup.repo === "string" && /^[A-Za-z0-9._-]{1,40}$/.test(item.cleanup.repo) ? item.cleanup.repo : null;
+      if (cleanupChecks.has(item.cleanup.check)) failure.cleanup = { ...(repo ? {repo} : {}), check: item.cleanup.check };
+    }
     out.push(failure);
   }
   return started > 0 ? out.slice(0, started) : [];
@@ -126,7 +137,10 @@ function helperFailures(value, started) {
 /** One line a person can read for a failed helper: how it ended, never what it said. */
 function helperFailureLine(failure) {
   const parts = [failureWords[failure.reason] ?? "failed"];
-  if (failure.detail) parts[0] += ` (${failure.detail})`;
+  if (failure.detail) {
+    const sub = failure.cleanup?.check ? `: ${failure.cleanup.check}${failure.cleanup.repo ? " in " + failure.cleanup.repo : ""}` : "";
+    parts[0] += ` (${failure.detail}${sub})`;
+  }
   if (failure.exit !== undefined) parts.push("exit " + failure.exit);
   if (failure.signal) parts.push(failure.signal);
   if (failure.subtype) parts.push(failure.subtype);
@@ -244,4 +258,4 @@ function errorLines(run) {
   return lines.length ? ["## Errors", "", ...lines.map(line => "- " + line), ""] : [];
 }
 
-module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines, memoryLine, memoryOf };
+module.exports = { helperCounts, helperFailureLine, codexFailureWords, runDiagnostics, errorLines, memoryLine, memoryOf, CLEANUP_CHECKS };

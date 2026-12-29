@@ -420,7 +420,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           shown = note;
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
           const worktreeRule = (each) => each.root
-            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
+            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Stay on your helper branch in each repository: do not change HEAD (no checkout, switch or detach), do not add extra worktrees or clones, and do not write scratch files in the worktree root; use /tmp for scratch files and for any alternate-head QA checkout, and remove that checkout when done.\n"
             : "";
           const helperFor = () => (space.root ? helper : helperOwn);
           // A helper that never spawns still counts as started once, so helperCounts keeps its failure.
@@ -504,8 +504,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
             if (!cleaned) {
-              console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(error ? { name: String(error?.name ?? "Error").slice(0, 40) } : {}) }));
-              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup" };
+              const cleanup = space.cleanup.failure;
+              console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(cleanup ? { check: cleanup.check, ...(cleanup.repo ? { repo: cleanup.repo } : {}) } : {}), ...(error ? { name: String(error?.name ?? "Error").slice(0, 40) } : {}) }));
+              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup", ...(cleanup ? { cleanup } : {}) };
             }
           }
           return result;

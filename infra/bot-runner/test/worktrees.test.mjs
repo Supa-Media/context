@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  CLEANUP_CHECKS,
   WORKTREE_DIR,
   createHelperWorktrees,
   isCodeHelper,
@@ -297,6 +298,7 @@ test("a worktree that cannot be removed reports cleanup failure and blocks reuse
   assert.equal(space.error, undefined);
   failRemove = true;
   assert.equal(await space.cleanup(), false, "cleanup succeeds only when the root is gone");
+  assert.deepEqual(space.cleanup.failure, { check: "root-rmdir" });
   assert.equal(existsSync(space.root), true, "the root stays on disk for inspection");
   assert.equal(readdirSync(join(work, WORKTREE_DIR)).some((name) => name.startsWith("wt-x-5-")), false, "no quarantine rename");
   const blocked = await createHelperWorktrees({ base: work, group: 5, tasks: [{ step: "code" }], env: { HELPER_WORKTREE_BASE: work }, fs: customFs });
@@ -350,7 +352,10 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
   assert.equal(seen.cwd, join(realpathSync(work), WORKTREE_DIR, "wt-1", "context"));
   assert.equal(seen.wt, join(work, WORKTREE_DIR, "wt-1"));
   assert.match(seen.input, /Use the runner's worktree at \$HELPER_WORKTREE/);
+  assert.match(seen.input, /do not change HEAD/);
+  assert.match(seen.input, /use \/tmp for scratch files/);
   assert.match(JSON.parse(seen.agents).helper.prompt, /Use the runner's worktree at \$HELPER_WORKTREE/);
+  assert.match(JSON.parse(seen.agents).helper.prompt, /use \/tmp for scratch files/);
   assert.equal(existsSync(join(work, WORKTREE_DIR, "wt-1")), false, "worktree removed when the helper ends");
   assert.doesNotMatch(git(repo, "worktree", "list"), /wt-1/);
   assert.equal(JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8")).status, "done");
@@ -483,8 +488,11 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   const off = promptOf({ botName: "B", bot: "b", cardPath: "c.md", unified: true, helperWorktrees: false });
   assert.match(on, /\$HELPER_WORKTREE/);
   assert.doesNotMatch(on, /`git worktree add`/);
+  assert.match(on, /do not checkout, switch or detach another branch or commit/);
+  assert.match(on, /use \/tmp for scratch files/);
   assert.match(off, /`git worktree add`/);
   assert.doesNotMatch(off, /\$HELPER_WORKTREE/);
+  assert.doesNotMatch(off, /use \/tmp for scratch files/);
   const agentsOff = JSON.parse(helperAgentsOf("B", true, "c.md", true, false)).helper.prompt;
   assert.match(agentsOff, /Make your own git worktree/);
   assert.doesNotMatch(agentsOff, /\$HELPER_WORKTREE/);
@@ -495,7 +503,9 @@ test("the prompt wording follows the worktree rollback switch, and the runner fo
   assert.doesNotMatch(own, /\$HELPER_WORKTREE/);
   assert.match(own, /git worktree add/);
   assert.equal(WORKTREES_RUNNER.includes("$HELPER_WORKTREE"), true);
+  assert.equal(WORKTREES_RUNNER.includes("/tmp for scratch files"), true);
   assert.equal(WORKTREES_SELF.includes("git worktree add"), true);
+  assert.equal(WORKTREES_SELF.includes("/tmp"), false);
   const envOff = runEnvOf({}, orchestrationEnv(harnesses["claude-code"], { bot: "b" }, {}, true, null, true, false), { HELPER_WORKTREES: "0" });
   assert.equal(envOff.HELPER_WORKTREES, "0");
   assert.match(envOff.PROMPT, /`git worktree add`/);
@@ -529,7 +539,22 @@ test("worktree is a known helper failure reason in notes and run diagnostics", (
   assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /worktree-disk-limit/);
   const cleanup = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup" }] });
   assert.equal(cleanup.failures[0].detail, "worktree-cleanup");
+  assert.equal(cleanup.failures[0].cleanup, undefined);
   assert.match(botRunErrors.helperFailureLine(cleanup.failures[0]), /worktree-cleanup/);
+  // The cleanup sub-reason is allow-listed with a fixed check and a bounded repo name, and kept for telemetry.
+  const sub = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "context", check: "branch-changed" } }] });
+  assert.deepEqual(sub.failures[0].cleanup, { repo: "context", check: "branch-changed" });
+  assert.match(botRunErrors.helperFailureLine(sub.failures[0]), /worktree-cleanup: branch-changed in context/);
+  const root = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { check: "root-not-empty" } }] });
+  assert.deepEqual(root.failures[0].cleanup, { check: "root-not-empty" });
+  assert.match(botRunErrors.helperFailureLine(root.failures[0]), /worktree-cleanup: root-not-empty/);
+  const badRepo = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "../etc", check: "locked" } }] });
+  assert.deepEqual(badRepo.failures[0].cleanup, { check: "locked" });
+  const badCheck = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "worktree", group: 1, detail: "worktree-cleanup", cleanup: { repo: "context", check: "not-a-check" } }] });
+  assert.equal(badCheck.failures[0].cleanup, undefined);
+  const wrongReason = botRunErrors.helperCounts({ limit: 1, started: 1, running: 0, peak: 1, failed: 1, failures: [{ reason: "exit", group: 1, cleanup: { repo: "context", check: "locked" } }] });
+  assert.equal(wrongReason.failures[0].cleanup, undefined);
+  assert.deepEqual([...CLEANUP_CHECKS].sort(), [...botRunErrors.CLEANUP_CHECKS].sort(), "both allow-lists stay in step");
 });
 
 test("a worktree setup failure is recorded as reason worktree, not a supervisor crash", async (t) => {
@@ -589,6 +614,47 @@ test("a cleanup failure marks the helper failed with worktree-cleanup through th
   assert.equal(result.status, "failed");
   assert.equal(result.reason, "worktree");
   assert.equal(result.detail, "worktree-cleanup");
+  assert.deepEqual(result.cleanup, { check: "root-not-empty" });
+  const stats = JSON.parse(readFileSync(join(runDir, "helper-stats.json"), "utf8"));
+  assert.deepEqual(stats.failures[0].cleanup, { check: "root-not-empty" });
+  const counts = botRunErrors.helperCounts({ limit: 1, started: stats.started, running: 0, peak: stats.peak ?? 0, failed: stats.failed, failures: stats.failures });
+  assert.deepEqual(counts.failures[0].cleanup, { check: "root-not-empty" });
+  assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /could not set up or clean up its worktree \(worktree-cleanup: root-not-empty\)/);
+});
+
+test("a cleanup refusal through the pool carries the repo and check sub-reason", async (t) => {
+  const { work } = sandbox(t);
+  repoAt(work, "context");
+  const runDir = join(work, "run");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "repos-ready"), "");
+  const script = join(runDir, "helper.cjs");
+  writeFileSync(script, `require("node:fs").readFileSync(0, "utf8");
+    require("node:child_process").execFileSync("git", ["checkout", "-q", "-b", "bug-basher/other"], { cwd: process.cwd() });
+    console.log(JSON.stringify({ type: "result", result: "done" }));`);
+  const kept = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+  t.after(() => { for (const [key, value] of Object.entries(kept)) if (value === undefined) delete process.env[key]; else process.env[key] = value; });
+  Object.assign(process.env, { HELPER_WORKTREE_BASE: work, HELPER_WORKTREES: "1", AGENTS: JSON.stringify({ helper: { prompt: "fixture" } }) });
+  delete process.env.POOL_DEADLINE_MS;
+  delete process.env.HELPER_IDLE_TIMEOUT_SECONDS;
+  delete process.env.REPOS;
+  const lib = copyPool(work);
+  const { supervise } = await import(pathToFileURL(join(lib, "helperPool.mjs")).href);
+  const snapshot = () => {
+    if (existsSync(join(runDir, "helper-1.json"))) writeFileSync(join(runDir, "model-exit"), "0");
+    return new Map([[1, [{ claim: "a:v", kind: "task", note: "projects/p/about.md" }]]]);
+  };
+  await supervise(runDir, snapshot, `${JSON.stringify(process.execPath)} ${JSON.stringify(script)}`, 1, null);
+  const result = JSON.parse(readFileSync(join(runDir, "helper-1.json"), "utf8"));
+  assert.equal(result.status, "failed");
+  assert.equal(result.reason, "worktree");
+  assert.equal(result.detail, "worktree-cleanup");
+  assert.deepEqual(result.cleanup, { repo: "context", check: "branch-changed" });
+  const stats = JSON.parse(readFileSync(join(runDir, "helper-stats.json"), "utf8"));
+  assert.deepEqual(stats.failures[0].cleanup, { repo: "context", check: "branch-changed" });
+  const counts = botRunErrors.helperCounts({ limit: 1, started: stats.started, running: 0, peak: stats.peak ?? 0, failed: stats.failed, failures: stats.failures });
+  assert.deepEqual(counts.failures[0].cleanup, { repo: "context", check: "branch-changed" });
+  assert.match(botRunErrors.helperFailureLine(counts.failures[0]), /worktree-cleanup: branch-changed in context/);
 });
 
 test("with the rollback switch off, a code helper runs in the shared checkout with no worktree", async (t) => {
