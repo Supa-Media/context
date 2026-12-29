@@ -27,8 +27,8 @@ import type { SeatIO } from "./areas/DelegateBar";
 import type { BotsOnTex } from "./areas/TexFirst";
 import type { BotRunIO } from "./areas/useBotRunIO";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { FolderListSource, ListNote, PropertyValue } from "../listBlock/model";
-import { isProjectsFolder } from "./model";
+import type { FolderListSource, ListNote, ListSource, PropertyValue } from "../listBlock/model";
+import { isProjectsFolder, rowsAreProjects } from "./model";
 import { isServerRefusal } from "../browser";
 import { useBrowserCopy } from "../../../offline/browserCopy";
 import { ABOUT_NOTE } from "../paths";
@@ -48,6 +48,7 @@ import { drawSavedPage, keepOpenedPage } from "./savedPage";
 import type { TaskHost } from "./tasks/taskHost";
 import type { PeekEditing } from "./panel/peekEditing";
 import type { ProjectCommentsHost } from "./panel/ProjectComments";
+import type { LeadChartRead } from "./projects/useLeadChart";
 import type { ProjectLifecycleHost } from "./projects/LifecycleStatus";
 
 /** What a folder page is handed to read and change properties with. */
@@ -59,6 +60,9 @@ export interface FolderPageHost {
   readonly botRun?: BotRunIO;
   /** One kind of bot on the bots page (SUPA-367); absent for a visitor. */
   readonly botsOnTex?: BotsOnTex;
+  /** Supplied only from the signed-in membership, never an owner picker or a display name. */
+  readonly botOwnerHandle?: string | undefined;
+  readonly botsByOwner?: boolean | "pending";
   /** Keys what each viewer last picked; one workspace's folders are not another's. */
   readonly workspaceId: string;
   /** The workspace's people: the owners offered where there is no server to search (`FolderListSource.searchOwners`). */
@@ -94,6 +98,8 @@ export interface FolderPageHost {
   readonly comments?: ProjectCommentsHost;
   /** Each project's lifecycle.csv, read and approved (`projects/LifecycleStatus.tsx`). */
   readonly lifecycle?: ProjectLifecycleHost;
+  /** The workspace's org chart, for the Projects page's Leads and Areas (`projects/useLeadChart.ts`); absent, there is none. */
+  readonly leadChart?: LeadChartRead;
 }
 
 export interface FolderNotes {
@@ -104,6 +110,7 @@ export interface FolderNotes {
    * until it lands. The title and description come from it alone, so they
    * need not wait for every note the page's List and Board are drawn from.
    */
+  readonly directoryOnly?: boolean;
   readonly front: readonly ListNote[] | null;
   /** False while this device may still be missing some notes. */
   readonly complete: boolean;
@@ -192,11 +199,11 @@ function settle(notes: readonly ListNote[], chosen: Chosen): void {
   }
 }
 
-export { holdsFolder } from "./pageCache";
-
-export function useFolderNotes(host: FolderPageHost | undefined, folder: string): FolderNotes {
+export function useFolderNotes(host: FolderPageHost | undefined, folder: string, supplied?: readonly ListNote[]): FolderNotes {
   const source = host?.source;
   const scope = folder;
+  const skipRead = supplied !== undefined;
+  const provided = useMemo(() => supplied && { notes: supplied, complete: true }, [supplied]);
   /*
     Each read is filed under the folder it was for, and a folder with no read
     of its own yet draws what `pageCache` already holds for it: a page that
@@ -205,11 +212,11 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   */
   const [loadedFor, setLoaded] = useState<{ folder: string; source: FolderListSource | undefined; read: FolderRead } | null>(null);
   const [frontFor, setFront] = useState<{ folder: string; source: FolderListSource | undefined; notes: readonly ListNote[] } | null>(null);
-  const loaded =
+  const loaded: FolderRead | null = provided ?? (
     loadedFor !== null && loadedFor.folder === scope && loadedFor.source === source
       ? loadedFor.read
-      : (cachedFolder(source, scope) ?? null);
-  const front =
+      : (cachedFolder(source, scope) ?? null));
+  const front = skipRead ? null :
     frontFor !== null && frontFor.folder === scope && frontFor.source === source
       ? frontFor.notes
       : (cachedFront(source, scope) ?? null);
@@ -231,6 +238,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   useEffect(() => {
     alive.current = true;
     setProblem(null);
+    if (skipRead) {
+      setChosen(new Map());
+      return () => { alive.current = false; };
+    }
     if (source === undefined) return;
     let current = true;
     /*
@@ -238,7 +249,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       (owner, 2026-10-11): it waited on every note of the folder's parent,
       bodies and all, when it is one note read by name.
     */
-    if (scope !== "" && source.loadFront !== undefined) {
+    if (scope !== "" && source.loadFront !== undefined && !(rowsAreProjects(scope) && source.queryNotes)) {
       void readFronts(source, [scope])
         .then(() => {
           const notes = cachedFront(source, scope);
@@ -257,6 +268,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     */
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
+    let request = 0;
     let shown: FolderRead | undefined = cachedFolder(source, scope);
     // A complete list already drawn stays drawn; only a page with no complete list says it couldn't load.
     const giveUp = () => {
@@ -271,9 +283,10 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     };
     const read = (fresh: boolean) => {
       clearTimeout(timer);
+      const mine = ++request;
       void readFolder(source, scope, fresh)
         .then((result) => {
-          if (!current) return;
+          if (!current || mine !== request) return;
           if (!holdsAny(result, scope)) return again();
           if (!holdsFolder(result, scope)) {
             // Part of the folder: kept out when a complete list is drawn, and asked again until the rest lands.
@@ -298,8 +311,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
         })
         .catch((error: unknown) => {
           // What was kept is already gone, whether or not this page is still open (`pageCacheForget.ts` `orForget`).
-          if (!current) return;
-          if (isServerRefusal(error)) {
+          if (!current || mine !== request) return;
+          if (isServerRefusal(error) || (error instanceof Error && error.message === "folder_query_refused")) {
             shown = undefined;
             setLoaded({ folder: scope, source, read: { notes: [], complete: false } });
             return giveUp();
@@ -329,7 +342,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       clearTimeout(timer);
       stop?.();
     };
-  }, [source, scope, round, browserCopy, about]);
+  }, [source, scope, round, skipRead, browserCopy, about]);
 
   // What lands after the notes (sheets, words, outside projects) belongs in the copy too.
   useEffect(() => {
@@ -341,7 +354,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   // A project folder is drawn from its statuses, so its notes are fetched now
   // rather than whenever this device's background sync gets to them.
   useEffect(() => {
-    if (isProjectsFolder(folder)) source?.freshen?.(folder);
+    if (isProjectsFolder(folder) && !(rowsAreProjects(folder) && source?.queryNotes)) source?.freshen?.(folder);
   }, [source, folder]);
 
   useEffect(() => {
@@ -365,7 +378,8 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
         return next;
       });
       setPending((count) => count + 1);
-      const options = creates ? { create: true } : undefined;
+      const displayed = !creates && loaded?.directoryOnly ? loaded.notes.find(note => note.path === target && note.noteId) : undefined;
+      const options = creates ? { create: true } : displayed ? { noteId: displayed.noteId } : undefined;
       const write =
         changes.length === 1 && !Array.isArray(changes[0][1])
           ? setProperty(target, changes[0][0], changes[0][1] as string | null, options)
@@ -384,7 +398,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
       }
       return answer;
     },
-    [setProperty, setProperties, saved],
+    [setProperty, setProperties, saved, loaded],
   );
   const choose = useCallback(
     (target: string, key: string, value: string | null, creates: boolean) => chooseMany(target, [[key, value]], creates),
@@ -412,6 +426,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
   const retry = useCallback(() => setRound((count) => count + 1), []);
   return {
     notes,
+    directoryOnly: loaded?.directoryOnly,
     front,
     complete,
     settled,
@@ -428,3 +443,5 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string)
     loadAll,
   };
 }
+
+export { holdsFolder } from "./pageCache";

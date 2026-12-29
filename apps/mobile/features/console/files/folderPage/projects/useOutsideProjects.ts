@@ -43,6 +43,7 @@ export function useOutsideProjectsState(
       setNotes(NONE);
       return;
     }
+    setNotes(NONE);
     let live = true;
     let last = 0;
     let changes = 0;
@@ -87,7 +88,8 @@ export function useOutsideProjectsState(
     };
   }, [load, source]);
   const known = load === undefined || answered?.load === load;
+  const answeredNotes = answered?.load === load ? notes : NONE;
   // Until the read answers, a page drawn from its saved copy has the ones the copy held (`savedPage.ts`).
   const kept = browserCopy && !known ? cachedOutside(source) : undefined;
-  return kept === undefined ? { notes, known } : { notes: kept, known: true };
+  return kept === undefined ? { notes: answeredNotes, known } : { notes: kept, known: true };
 }

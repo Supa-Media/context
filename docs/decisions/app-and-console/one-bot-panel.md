@@ -4,17 +4,20 @@
 /mail page?"
 
 **What it is.** `agentMail/parts/BotDetails.tsx` draws a bot's panel beside its chat in Agent Mail, from the Bots page,
-on the bot's own page and in the office: its face and position, how it is doing (Now), what it runs on, the helpers it
-has at work, the agent and memory files of its position and of itself, then Settings, Limits and More settings. Each
+on the bot's own page and in the office: its face and position, how it is doing (Now), and three views shared across layouts. Each
 place says what it knows as a `BotView` (`agentMail/ports.ts`); none draws a panel of its own.
 
-- **The Bots page's Activity, Mail and Setup tabs are gone.** A bot's mail is in Agent Mail and its chat: a
-  Chat button beside Wake now opens the chat in the panel's place on a computer
-  ([rail-pages-and-panels](./rail-pages-and-panels.md)); a phone opens the chat first. What was in Setup is under More settings: how a bot outside Context is reached, where it works and its
-  caps, its routines, its scorecard, its backup bot and Refresh (`areas/BotMore.tsx`). Agent Mail draws the same rows,
-  and reads what they need only once More settings is open (`agentMail/live/LiveBotMore.tsx`).
-- **Helpers are listed, one row each**, the ended folded; this replaces the closed "2 helpers working · Helpers" line
-  of 2026-12-21. A press opens the helper's thread: the chat on the Bots page, its note beside the panel in Agent Mail.
+- **Overview** shows available spend, up to three recent items and the files for the bot and its position.
+  The computer status route reports placeholder zeros. For dedicated Flash the panel shows the daily cap and directs
+  the owner to OpenRouter for spend. It never claims a zero bill or offers the unsupported temporary raise.
+- **Settings** keeps the computer, environment, provider, model, limits and private setup together.
+  Changing a plan previews its consequences. Reselecting the same tool preserves existing billing.
+  The dedicated computer option requires a computer able to run bots and a named environment. Switching to
+  OpenRouter sets the Claude Code harness, DeepSeek Flash model and computer-only preference in one edit.
+  The gateway still checks the exact card, approval and machine before running anything.
+- **Work** puts open items first. Search includes finished work even while its rows are folded.
+  Only the bot's own person sees its private work list. A helper still opens its chat on the Bots page or
+  its note beside the panel in Agent Mail. Chat and pause actions stay above the views.
 - **The office adds two sections**, mail to the bot's position and its seats and powers (Dev2, 2026-12-16), which the
   other places do not know.
 - **A key's last characters are for the bot's own person.** Nobody else is shown the Keys row, in any place.

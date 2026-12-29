@@ -17,19 +17,6 @@ import { SideHead, SideRow } from "./SideRow";
 
 const FACE = 28;
 
-/** A phone opens on the list, so it says where the chart and the office are. */
-export function OpenWhole() {
-  const ui = useStillOrg();
-  const colors = useColors();
-  return (
-    <>
-      <SideHead>Look at</SideHead>
-      <SideRow lead={<AccessoryGlyph name="org" size={24} color={colors.accent} />} name="Chart" onPress={() => ui.setView("chart")} testID="org-side-chart" />
-      <SideRow lead={<Icon name="home" size={24} />} name="Office" onPress={() => ui.setView("office")} testID="org-side-office" />
-    </>
-  );
-}
-
 export function Teams() {
   const ui = useStillOrg();
   const { model, top, team } = ui;

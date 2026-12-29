@@ -7,6 +7,11 @@ import { createEmulators } from "./index.mjs";
 
 export default {
   async fetch(request, env) {
+    // SUPA-432 route 2: the preview-only driver route is reached through a binding generated only for a pull
+    // request carrying `preview-runner`. No checked-in config has PREVIEW_RUNNER.
+    if (env.PREVIEW_RUNNER && new URL(request.url).pathname === "/__qa/githubCall") {
+      return env.PREVIEW_RUNNER.fetch(request);
+    }
     const stub = env.EMULATORS.get(env.EMULATORS.idFromName("all"));
     return stub.fetch(request);
   },

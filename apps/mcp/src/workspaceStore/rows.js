@@ -14,8 +14,8 @@ import { botCardRowsReplaced } from "./botCards.js";
 import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
+import { lookedUp } from "./askedOnce.js";
 import { rowsWithin } from "./levelRows.js";
-import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
 export const IS_ABOUT = "substr(path, -9) = '/about.md'";
@@ -61,6 +61,7 @@ const SCHEMA = [
     own_fields TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS ws_rows_note ON ws_rows (note_id)`,
+  `CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_path ON ws_rows (path)`,
   // A move's case-twin check (`moveWrites.js` `twinsByCase`) and the job lookup (`treeOps.js` `jobsNow`) read these
   // instead of every row: at 30,000 rows each scan cost several ms on every move (2026-11-03).
@@ -297,6 +298,11 @@ export function workspaceRows(sql) {
   return {
     /** What changed in the tree since an app last asked (`treeChanges.js`), told of each row written here. The object sets it. */
     treeLog: null,
+    // Internal only, for a query split over the listing and the authorized facts.
+    queryStamp(judge) {
+      const clearance = judge.clearance;
+      return JSON.stringify([files.lastChange(), judge.accessVersion, clearance?.scope, [...(clearance?.names ?? [])]]);
+    },
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
      * older than the object's own write to it keeps the fields the object wrote (see `originate`).
@@ -398,7 +404,7 @@ export function workspaceRows(sql) {
     },
     /** The live row for a note id, or null. */
     byNoteId(noteId) {
-      const row = once(sql, "row by note", noteId, () => all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0]);
+      const row = lookedUp(sql, `note ${noteId}`, () => all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0]);
       return row ? rowOut(row) : null;
     },
     /** How many live file rows hold a note id. Above one, no single row is the note's (`serve.js` lookUp answers ambiguous). */
@@ -619,7 +625,7 @@ export function workspaceRows(sql) {
     },
     /** The live row at a path, or null. */
     byPath(path) {
-      const row = once(sql, "row by path", path, () => all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0]);
+      const row = all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0];
       return row ? rowOut(row) : null;
     },
     home() {

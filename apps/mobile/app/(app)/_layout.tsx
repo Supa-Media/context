@@ -6,7 +6,7 @@ import { useConvexAuth, useQueries, type RequestForQueries } from "convex/react"
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useColors } from "../../features/design/theme";
-import { RecordingBar } from "../../features/meetings/components/RecordingBar";
+import { FloatingRecordingPill } from "../../features/meetings/components/RecordingPill";
 import { StrandedBar } from "../../features/meetings/components/StrandedBar";
 import { FeedbackHost } from "../../features/feedback/FeedbackHost";
 import { useSignupChannel } from "../../features/auth/useSignupChannel";
@@ -36,6 +36,7 @@ import { useRememberedContexts } from "../../features/offline/useRememberedConte
 import { useForgetPagesSignedOut } from "../../features/offline/useForgetPagesSignedOut";
 import { useCardKey } from "../../features/cards/useCardKey";
 import { usePrefetchWorkspaceViews } from "../../features/console/files/prefetchWorkspaceViews";
+import { BusyPart, STARTING } from "../../features/observability/timing/busy";
 import { resolveProtectedRoute } from "../../features/auth/redirect";
 import { isNotAuthenticated } from "../../features/share/share";
 import { EMPTY_QUERY_SPEC } from "../../features/console/querySpec";
@@ -81,15 +82,15 @@ import {
  * onboarding on a cold load. It also never redirects away from `/welcome` or
  * `/invite` — those screens' own gates own that.
  *
- * ## The recording bar is mounted here, and this is the only place it is
+ * ## The recording pill is mounted here, and this is the only place it is
  *
  * A recording has to be visible from wherever somebody is — "a recording
  * session with no visible indicator is a bug, not a mode"
- * (`docs/decisions/meetings.md`) — and a bar mounted inside the meetings
+ * (`docs/decisions/meetings.md`) — and one mounted inside the meetings
  * navigator is visible only on meetings screens. Here it is above every route
  * in the section.
  *
- * It costs this layout nothing: the bar renders `null` while nothing is
+ * It costs this layout nothing: the pill renders `null` while nothing is
  * recording, and the recording lives in an external store rather than a
  * provider, so no context is added and no screen has to know the feature
  * exists. It is mounted **after** the `Stack` because later siblings paint over
@@ -100,7 +101,7 @@ import {
  * `useTranscriptionClient` is here for exactly the same reason, and it was not:
  * it lived in `useMeetingsSetup`, in the meetings navigator, which unmounts the
  * moment somebody leaves that section — so leaving mid-meeting switched
- * transcription off for the rest of it while the bar went on drawing a live
+ * transcription off for the rest of it while the pill went on drawing a live
  * timer. A recording that is visible from anywhere has to be *working* from
  * anywhere. See `features/meetings/useMeetings.ts`.
  *
@@ -275,7 +276,7 @@ export default function AppLayout() {
   }, [askBinding, ownId]);
   const bindingResults = useQueries(bindingSpec);
 
-  if (decision.action === "wait") return null;
+  if (decision.action === "wait") return <BusyPart id={STARTING} />;
   if (decision.action === "redirect") return <Redirect href={decision.href} />;
 
   /*
@@ -324,7 +325,7 @@ export default function AppLayout() {
     pathname,
     setupPending: results.mySetup === undefined,
   });
-  if (onboarding.action === "wait") return null;
+  if (onboarding.action === "wait") return <BusyPart id={STARTING} />;
   if (onboarding.action === "redirect") return <Redirect href={onboarding.href} />;
 
   const resume = resumeAtLogin({
@@ -355,14 +356,10 @@ export default function AppLayout() {
             contentStyle: { backgroundColor: colors.ground },
           }}
         />
-        <RecordingBar bottomInset={insets.bottom} />
+        <FloatingRecordingPill />
         {/*
-          Mounted beside the recording bar and *after* it, which is what orders
-          them: `zIndex` is only ever an ordering among siblings in
-          react-native-web. They never draw together — `StrandedBar` stands down
-          while anything is live — but the order is the guarantee rather than the
-          condition, for the reason `RecordingBar`'s header gives about two bars
-          in one 66pt of glass.
+          A meeting that could not be filed, at the bottom. It stands down while
+          one is recording, whose pill is at the top.
         */}
         <StrandedBar bottomInset={insets.bottom} />
         {/*

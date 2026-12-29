@@ -4,11 +4,11 @@
  * that opens no page carries none of it. The flag is written inline so Metro folds it (`../../../app/lazyView.tsx`).
  */
 
-import { pageCopySession } from "../../../offline/pageCopies";
+import { pageCopySession, pageCopySessionVersion } from "../../../offline/pageCopies";
 import type { FolderListSource } from "../listBlock/model";
 import { baseOf } from "./sourceBase";
 
-const sessions = new WeakMap<FolderListSource, ReturnType<typeof pageCopySession>>();
+const sessions = new WeakMap<FolderListSource, { readonly version: number; readonly session: ReturnType<typeof pageCopySession> }>();
 
 /**
  * The browser session `source` reads in, noted the first time a page of it is opened rather than when one is saved: a
@@ -16,11 +16,11 @@ const sessions = new WeakMap<FolderListSource, ReturnType<typeof pageCopySession
  */
 export function sessionOf(source: FolderListSource): ReturnType<typeof pageCopySession> {
   const base = baseOf(source);
-  let session = sessions.get(base);
-  if (session === undefined) {
-    session = pageCopySession();
-    sessions.set(base, session);
-  }
+  const version = pageCopySessionVersion();
+  const held = sessions.get(base);
+  if (held !== undefined && held.version === version) return held.session;
+  const session = pageCopySession();
+  sessions.set(base, { version, session });
   return session;
 }
 

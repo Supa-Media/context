@@ -21,12 +21,14 @@
  * `texReported` and `texReports`, what the gateway was told the box spent. No credential: the box's grants are the hashes that name them.
  */
 import { boxOf } from "./box.js";
+import { openCache } from "./boxCache.js";
+import { countOf } from "./answerCount.js";
 import { egressPlan, leaksSecret } from "./egressPlan.js";
 import { fallbackAsk, refreshAsk, restAfterRun, stepIn } from "./fallback.js";
 import { harnessOf, validateLaunch } from "./harnesses.js";
-import { charge, keepAliveMs, ledgerFor } from "./ledger.js";
-import { grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
-import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
+import { charge, keepAliveMs, ledgerFor, priceIn } from "./ledger.js";
+import { openRouterKeyIn, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
+import { BOT_USER, HOME, PATH, RUN_SECRETS, gitEnvOf, helperWorktreesOn, mcpConfigOf, orchestrationEnv, runEnvOf, trustCommand } from "./scripts.js";
 import {
   HELPER_TOOLS, assignCommand, costSoFar, finishCommand, hasPoolCommand, helperCommandOf, messageCommand, outcomeOf,
   poolCommand, readCommand, readOf, reapCommand, stopCommand,
@@ -60,7 +62,7 @@ const MAX_MESSAGES = 50;
 const MESSAGE_PART = 1900;
 const ROOT = "0:0";
 /** The gate's refusals that may pass by themselves; any other is an answer. */
-const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy"]);
+const PASSING_SKIPS = new Set(["no grant", "not bound", "repository unavailable", "workspace busy", "models unread", "no model"]);
 
 const decode = (buffer) => new TextDecoder().decode(buffer);
 const refusal = (error) => ({ ok: false, error });
@@ -280,7 +282,7 @@ async function sendReports(runner, who, log) {
   else await storage.delete("texReports");
 }
 
-const askStart = async (runner, who, ledger, extra) => runner.gateway("/runner/start", { ...who, ...ledger, inject: true, codex: true, helper: true, ...extra });
+const askStart = async (runner, who, ledger, extra) => runner.gateway("/runner/start", { ...who, ...ledger, inject: true, openRouter: true, codex: true, helper: true, ...extra });
 
 /** Ends the box's grants, by name. With none to name nothing is sent: that end would be every grant of the bot's. */
 async function endGrants(runner, who, box, log) {
@@ -322,14 +324,18 @@ async function open(runner, who, log) {
   const adapter = HELPER_TOOLS.includes(run.harness) ? harnessOf(run.harness) : null;
   if (adapter === null || typeof run.grant !== "string" || !run.env || typeof run.env !== "object") return { why: "tool", again: false };
   run.coordinator = true;
-  const plan = egressPlan(run);
+  run.countId = crypto.randomUUID();
+  const count = countOf(who, run, "helper");
+  await openCache(storage, count);
+  const plan = egressPlan(run, count);
   const env = runEnvOf(run, {
     ...gitEnvOf(run.gitIdentity), PATH, HOME, MODEL: run.model, MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-    ...orchestrationEnv(adapter, who, run, true),
+    ...orchestrationEnv(adapter, who, run, true, null, true, helperWorktreesOn(worker.HELPER_WORKTREES)),
     PROMPT: "", UNIFIED_INBOX: "0", HELPER_COMMAND: helperCommandOf(run.harness),
   }, worker);
   // Tex passes on what one helper needs to tell another.
   env.THREAD_MESSAGES = "0";
+  env.THREAD_WAITS = "0"; // Tex has no loop that would end a wait
   const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
   if (leaksSecret(env, secrets)) return { why: "secret-in-env", again: false };
   validateLaunch(adapter, { run, unified: true, env, secrets, log });
@@ -349,10 +355,10 @@ async function open(runner, who, log) {
   const box = {
     ...(await storage.get("texBox")), state: "open", openedAt: now, idleAt: now,
     run: {
-      coordinator: true, startedAt: now, secretsAt: now, model: run.model, harness: run.harness, grants: grantsOf(run),
+      coordinator: true, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), startedAt: now, secretsAt: now, model: run.model, price: priceIn(run), harness: run.harness, grants: grantsOf(run),
       backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true,
       environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true,
-      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))],
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan),
     },
   };
   await storage.put("texBox", box);
@@ -378,7 +384,7 @@ async function close(runner, who, box, log) {
 
 async function charged(runner, who, box, said, last = false) {
   if (said === null || !Object.keys(said.usageByModel).length) return;
-  const total = costSoFar(box.run.model, said.usageByModel);
+  const total = costSoFar(box.run.model, said.usageByModel, priceIn(box.run));
   await report(runner, who, box, total.usd, last);
   await spend(runner, who, { box: box.id, ...total });
 }
@@ -395,7 +401,7 @@ async function renew(runner, who, log) {
   await mark({ secretsAt: Date.now(), refreshTries: tries });
   const answer = await askStart(runner, who, { ...(await spend(runner, who)), pausedMailed: true }, refreshAsk(run));
   if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-  const swap = swapInjects(boxOf(runner.ctx), refreshedInjects(run, answer));
+  const swap = swapInjects(boxOf(runner.ctx), refreshedInjects(run, answer, countOf(who, run, "helper")));
   const failed = refreshFailed(answer, swap);
   if (!failed) await mark({ refreshTries: 0 });
   log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });

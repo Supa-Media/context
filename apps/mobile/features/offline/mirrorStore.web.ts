@@ -95,13 +95,8 @@ export function idbKeyValue(db: IDBDatabase): KeyValueStore {
     // Unguarded, for `store.web.ts`'s reason: a failed write has to reach the
     // caller, which for the mirror means a sync that stops and says so.
     set: (key, value) => write((store) => store.put(value, key)),
-    remove: async (key) => {
-      try {
-        await write((store) => store.delete(key));
-      } catch {
-        // Caught by the verification after every clear, where it is reported.
-      }
-    },
+    // A failed delete reaches the caller, like a failed write: every clear verifies and reports what is left.
+    remove: (key) => write((store) => store.delete(key)),
     // Unguarded too: every caller of `keys` is a clear or its verification.
     keys: async () => {
       const found = await settled(

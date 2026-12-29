@@ -23,10 +23,11 @@ let mockStore: PageCopyStore | null = null;
 jest.mock("../features/offline/browserCopy", () => ({ useBrowserCopy: () => mockOn }));
 jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockStore }));
 
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FolderView } from "../features/console/files/FolderView";
+import { PhoneFolderButtons } from "../features/console/home/PhoneFolderHead";
 import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
 import { cachedBody, cachedFolder, folderIsSaved, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { pageParts } from "../features/console/files/folderPage/pageParts";
@@ -56,7 +57,11 @@ function served(writes: Write[] = []) {
   const source: FolderListSource = {
     ...base.source,
     tabKey: "private:ws_test",
-    load: () => new Promise((resolve, reject) => waiting.push((answer) => (answer instanceof Error ? reject(answer) : resolve(answer)))),
+    load: (folder: string) => new Promise((resolve, reject) => waiting.push((answer) => {
+      if (answer instanceof Error) reject(answer);
+      else if (folder === "areas") resolve({ notes: [{ path: "areas/ops/about.md", properties: {}, updatedAt: 1 }], complete: true });
+      else resolve(answer);
+    })),
     readBody: async (path) => (bodies === "down" || BODIES[path] === undefined ? null : { text: BODIES[path]!, encrypted: false }),
     setLede: async () => null,
   };
@@ -76,7 +81,7 @@ function served(writes: Write[] = []) {
 
 const mounted: (() => void)[] = [];
 
-async function open(page: FolderPageHost, listing: FolderListing | "loading" = LISTING, folder = CAFE) {
+async function open(page: FolderPageHost, listing: FolderListing | "loading" = LISTING, folder = CAFE, phoneButtons?: ReactNode) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -92,6 +97,7 @@ async function open(page: FolderPageHost, listing: FolderListing | "loading" = L
             contextLabel: "@nora",
             onSelect: () => {},
             page,
+            ...(phoneButtons === undefined ? {} : { phoneButtons }),
           }),
         }),
       );
@@ -261,6 +267,32 @@ describe("a page opened before", () => {
     await view.draw(rows);
     await tick(1000);
     expect(view.find("folder-cached-copy")).toBeNull();
+  });
+
+  test("on a phone, saved rows hide the folder's New folder and actions until the listing lands", async () => {
+    windowOf(390, 844);
+    const phoneButtons = createElement(PhoneFolderButtons, { onNewFolder: () => {}, onActions: () => {} });
+    const folder = "resources/menus";
+    const rows: FolderListing = { ...LISTING, path: folder, entries: [entry("file", `${folder}/spring.md`)] };
+    const notes: ListNote[] = [{ path: `${folder}/spring.md`, properties: {}, updatedAt: 1 }];
+    const first = served();
+    const before = await open(first.page, rows, folder, phoneButtons);
+    await first.answer({ notes, complete: true });
+    await tick(KEEP_AFTER_MS * 2);
+    before.close();
+    forgetPageCache();
+    const server = served();
+    const view = await open(server.page, "loading", folder, phoneButtons);
+    expect(view.container.textContent).toContain("spring");
+    expect(view.find("phone-folder-new-folder")).toBeNull();
+    expect(view.find("phone-folder-actions")).toBeNull();
+    await server.answer({ notes, complete: true });
+    // The current notes are here, but the listing itself has not landed yet.
+    expect(view.find("phone-folder-new-folder")).toBeNull();
+    await view.draw(rows);
+    await tick(1000);
+    expect(view.find("phone-folder-new-folder")).not.toBeNull();
+    expect(view.find("phone-folder-actions")).not.toBeNull();
   });
 
   test("with the flag off nothing is kept or drawn", async () => {

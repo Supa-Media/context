@@ -152,6 +152,7 @@ describe("a managed run's helper: Seen once its hook handed a line over (SUPA-27
 describe("the bot's panel and a helper's thread", () => {
   test("the helpers at work are one row each, and the ended are folded", async () => {
     await openPanel();
+    await press(one("bot-tab-work"));
     expect(strip(one(`bot-panel-helper-${LIVE}`).textContent)).toBe("Draft pricing notesWorking · 12 min");
     expect(strip(one("bot-panel-helpers").textContent)).toContain("1 done earlier today");
     expect(all(`bot-panel-helper-${ENDED}`)).toHaveLength(0);
@@ -187,6 +188,7 @@ describe("the bot's panel and a helper's thread", () => {
 
   test("an ended helper's thread has no box, only when it ended", async () => {
     await openPanel();
+    await press(one("bot-tab-work"));
     await press(one("bot-panel-helpers-ended"));
     await press(one(`bot-panel-helper-${ENDED}`));
     await settle();

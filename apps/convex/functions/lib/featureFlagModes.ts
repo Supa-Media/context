@@ -1,6 +1,6 @@
 /**
  * Changing a flag's mode, from either place staff can: the console's Features tab (`functions/featureFlags.ts`) and an
- * AI connection they allowed (`lib/flagConnections.ts`). One path for both, so a change is audited and pushed to the
+ * AI connection with write access (`lib/flagConnections.ts`). One path for both, so a change is audited and pushed to the
  * people it touches the same way wherever it came from.
  */
 

@@ -55,15 +55,6 @@ const BOARDS = [
     ready: { desktop: "menu-item-resume-meeting", phone: "create-row-resume-meeting" },
   },
   {
-    name: "aside-panel",
-    query: "surface=aside",
-    // The panel only exists at a pointer width; a phone has no right panel.
-    only: ["desktop"],
-    steps: [`aside-tab-meetings`, `aside-meeting-row-mtg_7k2m9p4q8r3s6t1v5wxy`],
-    ready: "aside-meeting-resume",
-    closeUp: "aside-meetings",
-  },
-  {
     name: "meeting-page",
     query: "surface=page",
     ready: "meeting-resume",

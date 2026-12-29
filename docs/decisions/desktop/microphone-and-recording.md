@@ -120,7 +120,7 @@ permanently gave up on the meeting.
 The whole of it is three numbers in three files:
 
 ```
-packages/meetings/src/chunks.js   SEGMENT_MS        = 20_000   ← chunks rotate here
+packages/recordings/chunks.js   SEGMENT_MS        = 20_000   ← chunks rotate here
 core/sync/drain.ts                DRAIN_INTERVAL_MS = 30_000   ← the outbox drains here
 main/index.ts                     a session write waited for that timer
 ```
@@ -244,7 +244,7 @@ sentences already says what it means for the rest of the meeting.
 **And it is rendered.** `capture/desktop.ts` reports it once per change — the
 shell pushes state on every segment, so reporting it every time would rebuild
 the app's snapshot for a sentence that has not moved — the controller puts it on
-`captureError`, and `LiveMeetingScreen` draws it as the transcript chip, where it
+`captureError`, and `MeetingPage` draws it over the notes, where it
 outranks "Listening". A field nothing displays would repeat this defect one
 layer up, so the last link is a check of its own:
 `meetingsScreens.test.ts`'s *"a notice from the recorder replaces the transcript

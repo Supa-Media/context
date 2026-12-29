@@ -313,7 +313,7 @@ const GUIDE_CSS =
 
 export const GUIDES_TITLE = "Context guides: one set of notes for you, your team and your AI";
 export const GUIDES_DESCRIPTION =
-  "Guides to Context: connect Claude, ChatGPT and other AI tools to one set of shared notes, and stop explaining your project again.";
+  "Guides to Context: connect Claude and other AI tools to one set of shared notes, and stop explaining your project again.";
 
 const GUIDES_URL = `${ORIGIN}${GUIDES_PATH}`;
 

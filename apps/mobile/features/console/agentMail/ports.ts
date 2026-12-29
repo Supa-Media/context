@@ -57,7 +57,9 @@ export interface BotView {
   /** The sessions it started for deep work, each with a thread of its own. */
   helpers?: readonly Helper[];
   /** What a bot on Tex's system is working on, with its own heading (`areas/TexBotView.tsx`). */
-  work?: ReactNode;
+  work?: (preview: boolean) => ReactNode;
+  /** Only when the current engine reports metered usage. */
+  spend?: ReactNode;
   /** How that bot runs, in place of Settings and Limits. */
   settings?: ReactNode;
   /** The position's files, then the bot's own. */

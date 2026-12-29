@@ -23,7 +23,7 @@ export const projectsNamed = (topic) => (typeof topic === "string" ? [...new Set
 
 /**
  * `(threadId) => [ids] | null` for one reader: the finished projects the thread was about, or null while its work is not
- * over. The workspace's projects are read once, and only when a topic names one.
+ * over. Only the projects its topic names are read, each once: a check-in read every project to tell of a few (SUPA-476).
  *
  * @param {any} store the workspace object's store
  * @param {(path: string) => boolean} sees
@@ -31,13 +31,23 @@ export const projectsNamed = (topic) => (typeof topic === "string" ? [...new Set
 export function finishedWork(store, sees) {
   const { sql, facts } = store;
   const ended = new Map();
-  let projects = null;
+  /** Every project, where the index could not look one up by its id and the whole list was read instead. */
+  let every = null;
+
+  /** The project that holds `id`, as `projectList` lists it, or undefined. */
+  function projectOf(id) {
+    if (every === null) {
+      const { projects = [], index } = facts.projectList?.({ index: "serve", sheets: false, ids: [id] }, sees) ?? {};
+      if (index?.answered === "index") return projects.at(-1);
+      every = new Map(projects.map((project) => [project.id, project]));
+    }
+    return every.get(id);
+  }
 
   /** When a finished project's sheet was last saved; null for one that is open, unknown or unreadable. */
   function endedAt(id) {
     if (ended.has(id)) return ended.get(id);
-    projects ??= new Map((facts.projectList?.({ index: "serve", sheets: false }, sees)?.projects ?? []).map((project) => [project.id, project]));
-    const { path, updatedAt } = projects.get(id) ?? {};
+    const { path, updatedAt } = projectOf(id) ?? {};
     let at = null;
     try {
       const props = path === undefined ? null : facts.props({ paths: [path] }, sees).props?.[0]?.props;

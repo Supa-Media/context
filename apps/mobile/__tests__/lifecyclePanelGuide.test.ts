@@ -226,3 +226,14 @@ describe("explicit lifecycle exceptions", () => {
     expect(csv(historical.replace("projects/example/release.md", ""), live)[0]?.state).toBe("waiting");
   });
 });
+
+test("shows a blocker alongside an independent review and its evidence", async () => {
+  const box = await draw(parseLifecycle([
+    "id,step,type,assignee,estimate_min,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "access,Access,decision,@Ada,5,blocked,,Missing permissions,,,",
+    "review,Review,review,subagent:cto,10,waiting,,,Tests pass,Check build,build.md",
+  ].join("\n")));
+  expect(box.textContent).toContain("Missing permissions");
+  expect(box.querySelector('[data-testid="lifecycle-details-review"]')?.textContent).toContain("Evidence build.md");
+  expect(box.textContent).toContain("CTO");
+});

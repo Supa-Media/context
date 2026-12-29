@@ -57,6 +57,7 @@ jobs:
             apps/mobile/features/console/settings/rows/settingsDrawings.ts
             apps/mobile/features/design/components/icons/**
             apps/mobile/features/design/components/quietIcons.ts
+            apps/mobile/features/design/focusModality.ts
             apps/mobile/features/design/tokens/colors.ts
             apps/mobile/features/design/tokens/landingColors.ts
             apps/mobile/features/design/tokens/motion.ts
@@ -64,7 +65,10 @@ jobs:
             apps/mobile/features/design/tokens/typeScale.ts
             apps/mobile/features/voice/**
             apps/mobile/package.json
+            packages/desktop-bridge/**
             packages/drawings/**
+            packages/sdk/**
+            packages/recordings/**
             packages/shared/**
             scripts/build-editor-bundle.mjs
             scripts/build-map-bundle.mjs

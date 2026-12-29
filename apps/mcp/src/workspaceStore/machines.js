@@ -39,14 +39,14 @@
  *     its tools that admits, the `@work` folder). The machines that would
  *     admit the bot now, by id; empty when none would. Any means any the
  *     bot's owner owns: a colleague's is picked only when it is named,
- *     and never with `onlyOwn` (the card's `only_my_computers`). Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
+ *     and with `onlyOwn` (the card's `only_my_computers`) never, but for a server kept for every bot here. Across the wire it is `ws.machine.forBot` (`serveMachines.js`).
  *
  *   botMachineOrder(rows, botOwnerId, busy?) → rows, the bot owner's own first, then the least busy (pure).
  */
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { loginApprovals, LOGIN_VERSION } from "./loginRuns.js";
-import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, countsTime, dedicatedTo, fitsMemory, heldByMemoryAlone, keptForAll, keptOf, mayKeep, pairedByService, pausesWhole, takesLogins, worksAsOwn } from "./machineRoom.js";
 
 export { dedicatedTo };
 
@@ -216,7 +216,7 @@ export function machinesForBot(machines, online, rawBot, want = {}) {
   const picked = [];
   for (const machine of botMachineOrder(machines.list(), bot.ownerId, (id) => machines.liveRuns(id).length)) {
     if (named !== null && machine.id !== named) continue;
-    if ((named === null || want.onlyOwn === true) && machine.ownerId !== bot.ownerId) continue;
+    if (named === null ? machine.ownerId !== bot.ownerId : want.onlyOwn === true && !worksAsOwn(machine, bot.ownerId)) continue;
     const tools = want.tool === undefined || want.tool === null ? machine.tools : [want.tool];
     const tool = tools.find((candidate) => machines.admit(machine.id, { bot, tool: candidate, folder: want.folder ?? WORK_FOLDER, dedicated: want.dedicated === true, kind: want.kind, weight: want.weight, ...loginAsk(want) }, online(machine.id) === true) === null);
     if (tool !== undefined) picked.push({ id: machine.id, name: machine.name, ownerId: machine.ownerId, tool });
@@ -230,7 +230,7 @@ export function rulesOf(machine, at = Date.now()) {
     folders: machine.folders,
     tools: machine.tools,
     // Today's raise rides on the day's limit: the runner's copy is a ceiling, and the next rules it gets drop it.
-    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at) },
+    limits: { ...machine.limits, dayMs: dayLimitOf(machine, at), pauseNearPlanLimit: pausesWhole(machine) },
     computerUse: machine.computerUse,
     ...(machine.trustedRepos.length > 0 ? { trustedRepos: machine.trustedRepos } : {}),
     // Only to a runner that says it enforces it: an older one refuses a field it does not know, and with it the whole frame.
@@ -358,7 +358,7 @@ export const MAIL_ONLY_OFFLINE_MS = 15 * 60 * 1000;
 export function workspaceMachines(sql, deps = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   const now = deps.now ?? (() => Date.now());
-  const logins = loginApprovals(sql, now, deps.savers);
+  const logins = loginApprovals(sql, now, deps.savers, deps.isMember);
 
   const get = (id) => {
     if (typeof id !== "string" || !ID.test(id)) return null;
@@ -395,9 +395,11 @@ export function workspaceMachines(sql, deps = {}) {
     /** Whether a run here, live or ended, was handed the grant with this hash: written before the runner is sent it. */
     grantGiven: (hash) => all(sql.exec("SELECT 1 AS yes FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? LIMIT 1", hash)).length > 0,
     /** The bot's own turn the run holding this grant is, `{bot, id, tools}`; null for any other run, and once it has ended. */
-    turnGiven(hash) {
+    turnGiven(hash, execution = false) {
       const [held] = all(sql.exec("SELECT row FROM ws_machine_runs WHERE json_extract(row, '$.grantHash') = ? AND state != 'ended' LIMIT 1", hash));
-      const { bot, turn } = held === undefined ? {} : JSON.parse(held.row);
+      if (execution && !held && !this.grantGiven(hash)) return { cloud: true };
+      const { bot, turn, kind, runId, startedAt, grantOwner, resumed } = held === undefined ? {} : JSON.parse(held.row);
+      if (execution) return kind === "helper" && bot ? { bot, runId, startedAt, owner: grantOwner, turn: !!turn, resumed: !!resumed } : null;
       return turn === undefined ? null : { bot, id: turn.id, tools: turn.tools };
     },
     runsOfJob: (jobId) => (typeof jobId === "string" && ID.test(jobId) ? all(sql.exec("SELECT row, state FROM ws_machine_runs WHERE job = ?", jobId)).map(runOf) : []),
@@ -547,8 +549,8 @@ export function workspaceMachines(sql, deps = {}) {
         if (bot === null || machine.bots === "none" || (machine.bots === "mine" && !own)) return { code: "botsNotAllowed" };
         // A run that leans on the computer's own sign-ins, or on a longer grant, goes nowhere else (`machineRunGate.js`).
         if (ask.dedicated === true && !dedicatedTo(machine, bot.ownerId)) return { code: "needsSecrets" };
-        // Logins are used on a computer kept for this person's bots and nowhere else, whatever was asked.
-        if (ask.logins === true && (!dedicatedTo(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
+        // Logins are used on a Linux computer kept for this person's bots and nowhere else, whatever was asked.
+        if (ask.logins === true && (!takesLogins(machine, bot.ownerId) || !LOGIN_VERSION.test(ask.version ?? "") || typeof ask.environment !== "string")) return { code: "needsSecrets" };
         // On a kept computer a bot runs only as its owner approved it, card and environment both, logins or none:
         // somebody else's edit of either starts nothing there (one approval for all of their bots stops at such an edit too). A server that boxes each run starts nothing where no `version` was said; a look may come before it is known.
         if ((ask.version !== undefined || (ask.starting === true && boxesRuns(machine))) && machine.dedicated === true && !logins.covers(machine, bot, ask)) return { code: "loginApproval" };
@@ -566,7 +568,7 @@ export function workspaceMachines(sql, deps = {}) {
       if (!online) return { code: "offline" };
       if (isBot && (!pairedByService(machine) || machine.facts?.botRuns !== true || (ask.logins === true && machine.facts?.loginForwarder !== true))) return { code: "runnerTooOld" };
       if (machine.status && machine.status.ready === false) return { code: "not_ready" };
-      if (machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
+      if (pausesWhole(machine) && machine.pausedUntil !== null && machine.pausedUntil > now()) return { code: "plan_limit", until: machine.pausedUntil };
       if (!machine.tools.includes(ask.tool)) return { code: "tool" };
       // Somebody else's bot is held to a folder of its own, which only Claude Code can be (`machine-runner/src/confine.rs`).
       if (isBot && !own && ask.tool !== "claude") return { code: "tool" };
@@ -648,10 +650,9 @@ export function workspaceMachines(sql, deps = {}) {
       const found = all(sql.exec("SELECT id, state, row, at FROM ws_machine_asks WHERE machine = ? AND chat = ? AND asker = ? AND job = ? AND at > ? ORDER BY at DESC LIMIT 1", machineId, fields.chat, fields.askerId, fields.jobId, now() - ASK_KEPT_MS))[0];
       if (found) return { ...JSON.parse(found.row), id: found.id, state: found.state };
       const id = `ask_${Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-      const row = { machineId, chat: fields.chat, askerId: fields.askerId, jobId: fields.jobId, title: typeof fields.title === "string" ? fields.title.slice(0, 200) : null, chatName: typeof fields.chatName === "string" ? fields.chatName.slice(0, 100) : null, ...(typeof fields.chatKey === "string" && /^[0-9a-f]{64}$/.test(fields.chatKey) ? { chatKey: fields.chatKey } : {}), askedAt: now() };
+      const row = { machineId, chat: fields.chat, askerId: fields.askerId, jobId: fields.jobId, title: typeof fields.title === "string" ? fields.title.slice(0, 200) : null, chatName: typeof fields.chatName === "string" ? fields.chatName.slice(0, 100) : null, askedAt: now() };
       sql.exec("INSERT INTO ws_machine_asks (id, machine, chat, asker, job, state, row, at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)", id, machineId, fields.chat, fields.askerId, fields.jobId, JSON.stringify(row), now());
-      // `fresh`: made just now, so the chat is asked once (`machines/groupAsk.js`), never at each look.
-      return { ...row, id, state: "pending", fresh: true };
+      return { ...row, id, state: "pending" };
     },
 
     /** Whether the owner said yes to this job, chat and asker on a machine, within the day. */

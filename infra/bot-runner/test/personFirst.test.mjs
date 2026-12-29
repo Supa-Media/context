@@ -350,7 +350,7 @@ test("the orchestrator gives its routine's checks to a helper and keeps the deci
   const helper = JSON.parse(AGENTS).helper.prompt;
   assert.ok(helper.includes(HELPER_AUTHORITY));
   assert.match(helper, /merging green pull requests whose lifecycle gates are clear/);
-  assert.match(helper, /assigning work to other bots by Context mail/);
+  assert.match(helper, /Keep ordinary work and reviews local/);
   assert.match(helper, /Never hand those steps back to the orchestrator as reserved/);
   assert.match(helper, /goes back in your report as a decision to make, not a refusal/);
   assert.doesNotMatch(helper, /Never delegate further/);

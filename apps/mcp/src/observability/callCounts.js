@@ -179,6 +179,34 @@ export function countHeavyStatements(env, objectId, op, heavy) {
   }
 }
 
+/**
+ * The calls whose every lookup is named, one in this many. A bot's check-in read 20,300 rows on 2026-12-26 and no
+ * statement of it reached `HEAVY_ROWS`, so half of them had no name (SUPA-476).
+ */
+const LOOKUPS_ONE_IN = new Map([["ws.bots.check", 10]]);
+export const namesLookups = (op, random = Math.random) => LOOKUPS_ONE_IN.has(op) && random() * LOOKUPS_ONE_IN.get(op) < 1;
+
+/**
+ * One point a lookup of a call `namesLookups` picked: `lookup`, the op and the statement's code shape; doubles = [1, rows, runs].
+ * Indexed as `lookup:<object id>`: Analytics Engine samples by index, and under the object's own a busy one's few lookup
+ * points were dropped with its many cost points (2 left after ten minutes of check-ins, 2026-12-26).
+ */
+export function countLookups(env, objectId, op, lookups) {
+  try {
+    const dataset = env?.CALL_COUNTS;
+    if (!dataset || typeof dataset.writeDataPoint !== "function" || !Array.isArray(lookups)) return;
+    for (const { shape, rows, runs } of lookups) {
+      dataset.writeDataPoint({
+        indexes: [`lookup:${typeof objectId === "string" ? objectId.slice(0, 88) : "unknown"}`],
+        blobs: ["lookup", typeof op === "string" && OP.test(op) ? op : "other", typeof shape === "string" ? shape.slice(0, 160) : "unknown"],
+        doubles: [1, byteCount(rows), byteCount(runs)],
+      });
+    }
+  } catch {
+    // Counting never fails a call.
+  }
+}
+
 const LABEL = /^[a-z][a-zA-Z0-9:._-]{0,47}$/;
 
 /** A byte count as a non-negative whole number: anything else is 0, and a size past what a double holds exactly is capped. */

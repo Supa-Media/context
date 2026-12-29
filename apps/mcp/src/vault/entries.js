@@ -129,8 +129,17 @@ export async function readSecret(store, keys, workspaceId, id) {
   return openPart(keys, { workspaceId, entryId: id, part: "secret" }, record.secret);
 }
 
+/** Never pair old billing with a new secret during a concurrent edit. */
+export async function checkedSecret(store, keys, workspaceId, id, accepts) {
+  const record = isEntryId(id) ? await readRecord(store, id) : null;
+  if (!record) return null;
+  const meta = await openPart(keys, { workspaceId, entryId: id, part: "meta" }, record.meta);
+  if (!accepts(meta)) return null;
+  return openPart(keys, { workspaceId, entryId: id, part: "secret" }, record.secret);
+}
+
 /** Every entry's id and meta that opens here. Never opens a secret. */
-export async function listMeta(store, keys, workspaceId) {
+export async function listMeta(store, keys, workspaceId, { requireComplete = false } = {}) {
   const found = [];
   let cursor;
   do {
@@ -138,11 +147,14 @@ export async function listMeta(store, keys, workspaceId) {
     for (const object of page?.objects ?? []) {
       const match = /^(v[0-9a-f]{24})\.json$/.exec(object.key.slice(VAULT_PREFIX.length));
       if (match) found.push(match[1]);
-      if (found.length >= MAX_ENTRIES) break;
+      if (requireComplete && found.length > MAX_ENTRIES) throw new Error("Vault list incomplete");
+      if (!requireComplete && found.length >= MAX_ENTRIES) break;
     }
+    if (requireComplete && page?.truncated && found.length >= MAX_ENTRIES) throw new Error("Vault list incomplete");
     cursor = page?.truncated && found.length < MAX_ENTRIES ? page.cursor : undefined;
   } while (cursor);
   const metas = await Promise.all(found.map(async (id) => ({ id, meta: await readMeta(store, keys, workspaceId, id) })));
+  if (requireComplete && metas.some(({ meta }) => meta === null)) throw new Error("Unreadable vault metadata");
   return metas.filter((entry) => entry.meta !== null);
 }
 

@@ -1,3 +1,4 @@
+import { lengthInFrontMatter } from "../transcript/model";
 import { Platform, View } from "react-native";
 import { noteGutterFor } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
@@ -73,6 +74,7 @@ export function noteDocument(view: NoteView) {
     encryption,
     presence,
     bodyOnly,
+    recordingHere,
     body,
     editable, typingSoon,
     collaborativeChange,
@@ -111,7 +113,7 @@ export function noteDocument(view: NoteView) {
     texInNote,
     onImageProblem,
     folderLists,
-    people,
+    people, sheetRow,
     onTitleCaret,
     titleNote,
     chipHost,
@@ -367,6 +369,7 @@ export function noteDocument(view: NoteView) {
           */
           <View style={[{ width: "100%", alignSelf: "stretch" }, compact ? { paddingHorizontal: 16, paddingBottom: 96 } : { flex: 1, minHeight: 0 }]}>
           <SourceSheetView
+            key={sheetRow ?? ""} {...(sheetRow ? { sheetRow } : {})}
             fill={!compact}
             source={folderLists}
             {...(onOpenNote === undefined ? {} : { onOpenFolder: onOpenNote })}
@@ -580,6 +583,7 @@ export function noteDocument(view: NoteView) {
           folderLists={folderLists}
           commenter={commenter}
           commentModerator={commentModerator}
+          meetingLength={recordingHere ? "So far" : bodyOnly ? lengthInFrontMatter(frontmatter) : null}
           onSignInToComment={onSignInToComment}
           texInNote={texInNote?.host ?? null}
         />

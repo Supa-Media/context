@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { changedFiles, isDirectRun, reachesSuite } from "./precheck-tests.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const CONVEX_TYPECHECK = ["exec", "convex", "typecheck"];
+export const CONVEX_TYPECHECK = ["--dir", "apps/convex", "exec", "tsc", "--project", "tsconfig.json"];
 
 /** Whether `changed` can change what the Convex typecheck reads. */
 export function needsConvexTypecheck(root, changed) {

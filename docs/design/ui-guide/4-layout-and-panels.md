@@ -26,6 +26,12 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 - A folder page and a note page share the head. A page never has its own back button on desktop; the explorer and the path do that.
 - Lists fit beside a side panel (#431). A board beside a panel scrolls sideways and cuts at a column edge, never through a card (A-H21).
 
+## A meeting's note (Dev, 2026-12-27)
+
+- A meeting is the note page with four additions and no others: one quiet line under the title (when · how long · who) in place of its property chips; the transcript folded to a row at the end, a chevron, "Transcript" and its length; a row at the foot; and the recording pill on every other page.
+- **The foot row** is the last thing on the page, a hairline over it, as wide as the text. Recording: the sound, the clock, Pause, and End as the main action. Paused: "Paused" and an outlined Resume. Ended: the length, "Ended" and an outlined Resume. On a phone it stays above the keyboard.
+- **The recording pill** is at the top of every page while a meeting records and is not the page itself: a dot, the time and "Recording", amber and "Paused" when held, and the time alone where the bar is short. It is the one dot that marks a state, because a recording is a thing somebody must never miss. A press goes back to the meeting.
+
 ## Side panels
 
 - A thing opened from a list (a project, a task, a person) opens in the side panel, with Expand (to a full page), New tab and Close at its top.

@@ -29,6 +29,10 @@ export function withChaosLines(result, text) {
   if (!text || !result || result.isError || !Array.isArray(result.content)) return result;
   const first = result.content[0];
   if (!first || first.type !== "text" || typeof first.text !== "string") return result;
+  // A folder page is JSON. Keep bot and mailbox notices in their own blocks.
+  if (result.structuredContent?.kind === "noteQuery") {
+    return { ...result, content: [...result.content, { type: "text", text: text.trimStart() }] };
+  }
   const content = [{ ...first, text: `${first.text}\n${text}` }, ...result.content.slice(1)];
   const next = { ...result, content };
   // Keep whatever the handler hid on the result (`live/activityHint.js`).

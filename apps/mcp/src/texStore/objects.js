@@ -124,7 +124,7 @@ export const allOrNone = (storage) => (work) => storage.transactionSync(work);
  * The objects over one Durable Object's `sql`.
  *
  * @param {{exec: (query: string, ...binds: unknown[]) => {toArray(): object[]}}} sql
- * @param {{now?: () => number, guard?: () => void, tables?: {objects: string, chunks: string}, onPut?: (key: string, change: {created: boolean, changed: boolean}) => void}} [options] `guard` runs
+ * @param {{now?: () => number, guard?: () => void, tables?: {objects: string, chunks: string}, project?: (key: string, saved: {body: Uint8Array, etag: string} | null) => void, onPut?: (key: string, change: {created: boolean, changed: boolean}) => void}} [options] `guard` runs
  *   synchronously right before every write, and throws to stop it: an object
  *   that has moved (`move.js`) keeps no write. `tables` names the two tables,
  *   so a workspace object can keep its person's Tex notes (`TEX_TABLES`) apart
@@ -132,10 +132,11 @@ export const allOrNone = (storage) => (work) => storage.transactionSync(work);
  *   `onPut` is told of every put that landed: whether the key is new, and whether its bytes changed (a workspace
  *   object counts its notes created and edited with it, `observability/callCounts.js`), with the etag and the bytes
  *   that landed, in the same synchronous step as the write, so what a listener writes commits with the note. It never
- *   stops a write. `onDelete` is told of every key a `delete` removed, the same way.
- *   `together` runs one save's row changes so that all of them land or none does (`allOrNone`).
+ *   stops a write. `onDelete` is told of every key a `delete` removed, the same way. `beforePut` is told of new bytes
+ *   about to replace the old, which it may still read, whole or a stored piece at a time (`linkNumbers.js`).
+ *   `together` runs one save's row changes, `beforePut`'s too, so that all of them land or none does (`allOrNone`).
  */
-export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, onPut = null, onDelete = null, together = (work) => work() } = {}) {
+export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEFAULT_TABLES, project = null, onPut = null, onDelete = null, beforePut = null, together = (work) => work() } = {}) {
   if (!TABLE.test(tables?.objects ?? "") || !TABLE.test(tables?.chunks ?? "") || tables.objects === tables.chunks) throw new TypeError("not a pair of table names");
   for (const statement of schemaFor(tables)) sql.exec(statement);
   const O = tables.objects;
@@ -158,6 +159,9 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     const end = Number.isFinite(range.length) ? offset + range.length : size;
     return whole.slice(offset, end);
   }
+
+  /** One stored piece of a body, so a long note is read without holding all of it. */
+  const pieceOf = (key, n) => bytesOf(rows(sql.exec(`SELECT data FROM ${C} WHERE key = ? AND n = ?`, key, n))[0].data);
 
   function remove(key) {
     sql.exec(`DELETE FROM ${C} WHERE key = ?`, key);
@@ -203,7 +207,18 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     // the check above and these writes cannot interleave with another put.
     guard();
     const uploaded = now();
-    together(() => store(key, bytes, { etag, uploaded, contentType, custom }));
+    together(() => {
+      if (typeof beforePut === "function" && existing?.etag !== etag) {
+        try {
+          beforePut(key, bytes, existing === null ? null : { size: Number(existing.size), pieces: Number(existing.chunks), piece: (n) => pieceOf(key, n), whole: () => bodyOf(existing) });
+        } catch {
+          // What a listener keeps never fails a write.
+        }
+      }
+      store(key, bytes, { etag, uploaded, contentType, custom });
+      // Unlike best-effort listeners, projection errors must roll back the object as well.
+      if (project && existing?.etag !== etag) project(key, { body: bytes, etag });
+    });
     if (typeof onPut === "function") {
       try {
         onPut(key, { created: existing === null, changed: existing === null || existing.etag !== etag, etag, bytes, ...(typeof options.saver === "string" ? { saver: options.saver, ...(options.own === true ? { own: true } : {}) } : {}) });
@@ -261,7 +276,9 @@ export function texObjects(sql, { now = Date.now, guard = () => {}, tables = DEF
     delete(keys) {
       guard();
       for (const key of Array.isArray(keys) ? keys : [keys]) {
-        remove(checkKey(key));
+        checkKey(key);
+        if (project) together(() => { remove(key); project(key, null); });
+        else remove(key);
         if (typeof onDelete === "function") {
           try {
             onDelete(key);

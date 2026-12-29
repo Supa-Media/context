@@ -182,3 +182,11 @@ answers any of them in full. `test/searchFetchActions.test.mjs` sends each
 row's example call through `v2SearchFetch.cjs` with every argument the row
 names, fails on a route that no row names, and fails when a tool's line stops
 naming one of its actions.
+
+## `send_to_human` is a seventh name (the owner, 2026-12-27)
+
+The one exception to six. A bot's mail to a person has to start with the creed, and the owner asked for that to be "encoded
+into the tool name": an action inside `write` is chosen, and its message written, before its arguments are read. It is
+`write mail` with two fields in front, translated the same way (`v2Translate.cjs`), so it decides no authority of its own.
+An app whose list predates it sends the same fields in `write mail`. The reasoning is in
+[four messages](../note-mail-four-messages.md#a-bot-writes-out-the-creed-before-it-mails-a-person).

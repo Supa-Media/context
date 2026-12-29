@@ -53,6 +53,7 @@ test("the bot starts while setup runs, and the run ends after setup finishes", {
   assert.equal(exit, "0", "the run finished");
   assert.equal(readFileSync(seen, "utf8").trim(), "starting", "the bot started before setup finished");
   assert.ok(Date.now() - started >= 3000, "the run waited for setup");
+  assert.ok(existsSync(join(RUN, "repos-ready")), "the repository marker is written before setup finishes");
   assert.ok(existsSync(join(RUN, "prepare")), "setup's outcome was written");
   assert.equal(readFileSync(join(RUN, "prepare"), "utf8"), "ok");
 });

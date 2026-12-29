@@ -354,10 +354,10 @@ export function FolderRow({
         The sync mark leads the trailing marks, before the exception pip.
 
         **It is not an exception mark, and it does not dilute that slot's one
-        claim** (see `pip` below): it is a different shape — a ring, or a ringed
-        disc — saying a different thing, and it is transient where the pip is a
-        standing fact. It leads because it is the one of the two a person may
-        have to act on.
+        claim** (see `pip` below): it is a different shape — a ring, or the
+        guide's red ring with an "i" — saying a different thing, and it is
+        transient where the pip is a standing fact. It leads because it is the
+        one of the two a person may have to act on.
       */}
       {trail !== undefined ? trail : extra === undefined ? null : <RowExtraTrail extra={extra} />}
       {sync === null ? null : <SyncMarkDot mark={sync} />}

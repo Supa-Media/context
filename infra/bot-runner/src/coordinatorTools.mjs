@@ -11,18 +11,18 @@ import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { canAdd } from "./coordinatorLedger.mjs";
 import { projectOf } from "./keepBusy.mjs";
-import { MAX_ROWS, mayJoin } from "./threadMore.mjs";
+import { MAX_ROWS, isLoose, mayJoin } from "./threadMore.mjs";
 import { closedFor, currentOf, findRecords, readRecords, recordsOn } from "./threadRecords.mjs";
 import { WAITS_ON, WHICH, overAlready } from "./blockers.mjs";
 
 const text = (description) => ({ type: "string", description });
 const THREAD = text("The thread's id, such as t-3.");
 const SIZE = { type: "string", enum: ["small", "medium", "large"], description: "small, medium or large: how capable a model the work needs." };
-const APART = { type: "string", enum: ["independent_review", "different_code", "cannot_wait"], description: "Only to give rows of a project another thread is on, or some of a project's rows, a thread of their own, and why: independent_review (the thread that did the work can't also judge it), different_code (it changes none of the same files), cannot_wait (it is due before that thread could be through)." };
+const APART = { type: "string", enum: ["independent_review", "different_code", "cannot_wait"], description: "Only to give rows a thread of their own, apart from the thread on their project or on other small asks, and why: independent_review (the thread that did the work can't also judge it), different_code (it changes none of the same files), cannot_wait (it is due before that thread could be through)." };
 const tool = (name, description, properties, required) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false } });
 
 export const TOOLS = [
-  tool("start_thread", "Start a thread on a batch of related work. Pass the keys of all the work rows it covers, copied exactly; leave keys out for a task that has no row. Rows of a project that a thread is already on go to that thread instead, and a project's other open rows come along.",
+  tool("start_thread", "Start a thread on a batch of related work. Pass the keys of all the work rows it covers, copied exactly; leave keys out for a task that has no row. Rows of a project that a thread is already on go to that thread instead, small asks about no project share one, and a project's other open rows come along.",
     { name: text("What a person would call the task, a few words."), description: text("One sentence saying what it is about, for finding this thread again later."), brief: text("What done looks like, what is known, limits, and where to reply."), size: SIZE, keys: { type: "array", items: { type: "string" }, description: "Work row keys." }, apart: APART }, ["name", "description", "brief", "size"]),
   tool("add_to_thread", "Give a running thread more to do, with the work rows it covers. It does this in the same conversation once it is through with what it is on, so it is never stopped for it.",
     { thread: THREAD, message: text("What to do, and where to reply."), keys: { type: "array", items: { type: "string" }, description: "Work row keys, copied exactly." } }, ["thread", "message"]),
@@ -49,7 +49,7 @@ const NOT_KEPT = "Old threads aren't kept for this bot right now. Start a new on
 
 /** What a thread started again after a memory stop is told, so it does not run the same thing into the same limit. */
 const memoryNote = (thread) => thread?.stopped
-  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. What it left uncommitted may still be in its worktree.`
+  ? `\n\nThe last attempt was stopped by the box. ${thread.stopped} Don't start with that same command: run what it covers in smaller parts, one at a time (one package, a few test files), stop servers and browsers you no longer need first, and leave the whole of it to the pull request's checks if it can't be split. Check its branch or pull request; files left uncommitted may be gone.`
   : "";
 
 /** An old thread as a search shows it. */
@@ -90,6 +90,12 @@ export async function callTool(name, args, { dir, env = process.env, work = (lis
     }
     const own = keys.filter((key) => !given.has(key));
     if (!own.length) return { ok: true, text: said.join(" ") };
+    // Small asks started one by one share a thread too: told to bundle them, bots still gave 3 in 5 helpers a single ask.
+    const small = !given.size && args.size === "small" && own.every((key) => rows.has(key) && mayJoin(rows.get(key)) && isLoose(rows.get(key)));
+    const shared = small && now.threads.find((t) => !t.ended && t.takes >= own.length);
+    if (shared && (await work(["add", shared.id, `${args.name}: ${args.brief}`, ...own])).ok) {
+      return { ok: true, text: `Given to ${shared.id}, which is on other small asks and does ${own.length === 1 ? "this one" : "these"} next. To give it a thread of its own, say why in apart.` };
+    }
     const projects = new Set(own.map((key) => projectOf(rows.get(key)?.note)).filter(Boolean));
     const along = [...rows.values()].filter((row) => !own.includes(row.key) && row.disposition === "actionable" && mayJoin(row) && !row.onIt && !row.with && projects.has(projectOf(row.note)))
       .map((row) => row.key).slice(0, Math.max(0, MAX_ROWS - own.length));

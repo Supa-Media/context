@@ -8,7 +8,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { callTool } from "../src/coordinatorTools.mjs";
 import { harnesses } from "../src/harnesses.js";
 import { orchestrationEnv, runEnvOf } from "../src/scripts.js";
-import { KEEP_MS, MAX_RECORDS, closedFor, currentOf, earlierThreads, findRecords, have, pack, readRecords, recordsOn, threadRecords, unpackLine } from "../src/threadRecords.mjs";
+import { KEEP_MS, MAX_RECORDS, closedFor, currentOf, earlierThreads, findRecords, have, pack, placeClaudeSession, readRecords, recordsOn, threadRecords, unpackLine } from "../src/threadRecords.mjs";
 
 const NOW = Date.UTC(2027, 0, 12, 14);
 function home(t, harness = "claude-code") {
@@ -45,6 +45,26 @@ test("a new thread names its session, and a reopened one resumes it under a new 
   const third = run(env, [{ name: "Card lookup", brief: "Again", resume: "t-2" }]);
   assert.match(third.env.HELPER_SESSION, /^--session-id /);
   assert.notEqual(third.sessionId, first.sessionId);
+});
+
+test("the record wrapper exposes the session UUID, not just the Codex setter method", (t) => {
+  const env = home(t);
+  const record = threadRecords(env, () => NOW).open({ group: 1, model: "m", tasks: [{ name: "Code" }] });
+  const { session } = readRecords(env.COORDINATOR_HOME).threads.at(-1);
+  assert.equal(typeof record.session, "function", "session(id) remains the Codex setter");
+  assert.equal(record.sessionId, session, "the Claude resume path uses the UUID");
+  assert.match(record.sessionId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+});
+
+test("a resumed Claude session follows its helper into the new worktree cwd", (t) => {
+  const env = home(t);
+  const first = run(env, [{ name: "Code" }]);
+  const oldFile = talk(env, first.sessionId);
+  assert.equal(placeClaudeSession(first.sessionId, "/home/bot/work/.helper-worktrees/wt-2/context", env), true);
+  assert.equal(existsSync(oldFile), false);
+  const cwd = "-home-bot-work--helper-worktrees-wt-2-context";
+  assert.equal(existsSync(join(env.HOME, ".claude/projects", cwd, first.sessionId + ".jsonl")), true);
+  assert.equal(closedFor({ harness: "claude-code", session: first.sessionId }, env), null);
 });
 
 test("the shipped commands take the session as the harness wants it, and are as before without one", () => {

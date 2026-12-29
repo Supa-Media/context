@@ -107,7 +107,7 @@ const PROPS_CONCURRENCY = 4;
  * @param {object} store
  * @param {string[]} paths
  * @param {{ throws?: boolean }} [options]
- * @returns {Promise<Map<string, { sealed: boolean, props: { properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number } | null }> | null>}
+ * @returns {Promise<Map<string, { sealed: boolean, props: { properties: Record<string, unknown>, inlineTags: string[], heading: string | null, lede: string | null, lines?: number, tasks?: { open: number, done: number } } | null }> | null>}
  */
 export async function factProps(store, paths, { throws = false } = {}) {
   if (typeof store?.treeFacts !== "function") return null;
@@ -158,6 +158,7 @@ function parsedProps(text) {
       heading: typeof value.heading === "string" ? value.heading : null,
       lede: typeof value.lede === "string" ? value.lede : null,
       ...(Number.isFinite(value.lines) ? { lines: value.lines } : {}),
+      ...(Number.isFinite(value.tasks?.open) && Number.isFinite(value.tasks?.done) ? { tasks: { open: value.tasks.open, done: value.tasks.done } } : {}),
     };
   } catch {
     return null;

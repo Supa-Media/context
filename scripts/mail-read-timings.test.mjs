@@ -32,6 +32,8 @@ test("what a person did has a row of its own, and only the act's name and number
   const act = (more = {}) => ({ timestamp: from, source: { event: "mail_act", act: "reply", status: 200, ms: 900, ...more } });
   assert.deepEqual(actOf(act({ path: "projects/a.md" })), { act: "reply", ms: 900, served: true, parts: {} });
   assert.deepEqual(actOf(act({ parts: { write: 700, open: "5", path: 3 } })).parts, { write: 700 });
+  // The step-1 laps: the object's lookup on its own, and a write's second round when it met another's change (SUPA-430).
+  assert.deepEqual(actOf(act({ parts: { query: 40, find: 12, write: 300, write_again: 280 } })).parts, { query: 40, find: 12, write: 300, write_again: 280 });
   assert.deepEqual(actOf({ ...act(), source: JSON.stringify(act({ status: 503 }).source) }), { act: "reply", ms: 900, served: false, parts: {} });
   for (const other of [event(), act({ act: "projects/a.md" }), act({ ms: "9" }), {}]) assert.equal(actOf(other), null);
   const rows = table([lineOf(event())], { from, to: from + 600_000 }, stepOf(10), [actOf(act()), actOf(act({ act: "seen", ms: 30 }))]).split("\n").slice(2);

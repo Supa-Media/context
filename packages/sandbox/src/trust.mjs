@@ -32,6 +32,8 @@ export const DEPLOY_FILE = "deploy-preview.yml";
 export const FULL_CHECKS_FILE = "full-checks.yml";
 export const DATA_JOB = "deploy";
 export const DATA_PATH = ".preview-branch";
+/** SUPA-432 route 2: its own runner deploy job, pinned to main, never touching the branch checkout. */
+export const RUNNER_JOB = "deploy-runner";
 
 /** Secret names no preview Worker may be given, whatever they are called there. */
 export const NEVER_ON_PREVIEW = [
@@ -173,7 +175,7 @@ const DATA_STEPS = [
   },
   {
     what: "main's config renderer",
-    ok: (step) => /run: node packages\/sandbox\/src\/config\.mjs render .* --source-root \.preview-branch\s*$/m.test(step) && !/run: \|/.test(step),
+    ok: (step) => /run: node packages\/sandbox\/src\/config\.mjs render .* --source-root \.preview-branch(?:\s+--preview-runner\s+(?:"[^"]*"|'[^']*'|\S+))?\s*$/m.test(step) && !/run: \|/.test(step),
   },
 ];
 
@@ -213,6 +215,23 @@ export function workflowProblems(name, text, byHand = new Set()) {
     const branchCode = onBranches || checkouts.length > 0;
     const jobText = job.lines.map(strip).join("\n");
     if (!branchCode || !SECRET.test(jobText)) continue;
+    // SUPA-432 route 2 (brief 2c, T1): the runner deploy job is its own job, on main pinned by SHA, with one
+    // checkout and no reference to the branch checkout at all. It runs only main's scripts and branch artifacts
+    // are validated as data by main's script.
+    if (name === DEPLOY_FILE && job.name === RUNNER_JOB && !onBranches && !jobText.includes(DATA_PATH)) {
+      const checkoutSteps = jobSteps.filter((step) => /uses:\s*actions\/checkout@/.test(step));
+      const pinned = checkoutSteps.length === 1 && /^\s+ref:\s*["']?\$\{\{\s*github\.sha\s*\}\}["']?\s*$/m.test(checkoutSteps[0]) && /persist-credentials:\s*false/.test(checkoutSteps[0]);
+      if (!pinned) problems.push(`${name} ${job.name}: the runner deploy job must have exactly one checkout of main pinned by github.sha with no credential`);
+      continue;
+    }
+    // SUPA-432 route 2 teardown: preview-cleanup listens to pull_request only for close and label removal, and
+    // checks out main explicitly (never the merge commit) so its keys only meet main's scripts.
+    if (name === "preview-cleanup.yml") {
+      const checkoutSteps = jobSteps.filter((step) => /uses:\s*actions\/checkout@/.test(step));
+      const mainOnly = checkoutSteps.length === 1 && /^\s+ref:\s*main\s*$/m.test(checkoutSteps[0]) && /persist-credentials:\s*false/.test(checkoutSteps[0]);
+      if (!mainOnly) problems.push(`${name} ${job.name}: preview-cleanup must check out main explicitly with no credential`);
+      continue;
+    }
     // A checkout of a commit main already holds, by sha, proven before any other step runs.
     const firstRun = jobSteps.find((step) => /^\s+(?:- )?run:/m.test(step));
     if (!onBranches && checkouts.length > 0 && firstRun && /git fetch --no-tags --quiet origin main/.test(firstRun) && /git merge-base --is-ancestor "\$\w+" FETCH_HEAD/.test(firstRun)) continue;

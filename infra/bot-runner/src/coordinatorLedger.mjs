@@ -9,8 +9,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { keepBusyOn, threadOn } from "./keepBusy.mjs";
 import { messagesOf } from "./threadMessages.mjs";
-import { MAX_ROWS, giveMore, openMore } from "./threadMore.mjs";
+import { MAX_ROWS, SMALL_MINUTES, SMALL_ROWS, giveMore, isLoose, openMore } from "./threadMore.mjs";
 import { earlierThreads, readRecords, recordsOn } from "./threadRecords.mjs";
+import { overOf } from "./threadWaits.mjs";
+import { waitOf, waitText } from "./waits.mjs";
 
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
 const keyOf = (task) => task.id + ":" + task.version;
@@ -134,6 +136,14 @@ export function stoppedFor({ memoryMiB, running }) {
   return `${held}, while running "${words(running.command, 120)}"${inside}${Number.isFinite(running.mib) ? ` (${gib(running.mib)})` : ""}.`;
 }
 
+/** `waits`, in words, while an ended thread waits for GitHub; `waited` with how it went once that is over. */
+function waitedOn(dir, group, listed, result) {
+  const wait = result?.status === "done" ? waitOf(listed?.waits?.kind, listed?.waits?.which) : null;
+  if (!wait) return {};
+  const over = overOf(dir, group);
+  return over === null ? { waits: waitText(wait) } : { waited: { on: waitText(wait), over } };
+}
+
 /**
  * Every thread the coordinator has not settled: working ones, and ended ones with their report. States are the pool's
  * where it says one; `ended` is the result file's, so a thread is never shown as working after it stopped.
@@ -160,6 +170,7 @@ export function openThreads(dir, state, now = Date.now()) {
         ...(job.description ? { description: job.description } : {}),
         ...(result?.reason ? { reason: String(result.reason).slice(0, 40) } : {}),
         ...(result?.reason === "killed-memory" ? { stopped: stoppedFor(result) } : {}),
+        ...waitedOn(dir, job.group, listed, result),
         ...(typeof result?.report === "string" ? { report: result.report } : {}),
       });
     }
@@ -190,6 +201,10 @@ export function snapshotOf(dir, state, { rows, people, limit, late, room = null,
     if (!job || t.disposition !== "actionable" || t.state === "accepted" || state.jobs[keyOf(t)]?.status === "claimed") continue;
     const thread = threads.find((each) => each.id === "t-" + job.group && !each.ended);
     if (thread) (thread.news ??= []).push(keyOf(t));
+  }
+  // A thread just started on small asks about no project has room for others like them (`coordinatorTools.mjs`).
+  if (canAdd()) for (const t of threads) {
+    if (!t.ended && t.size === "small" && t.keys.length < SMALL_ROWS && (t.minutes ?? 0) < SMALL_MINUTES && t.keys.every((claim) => isLoose(state.jobs[claim].route))) t.takes = SMALL_ROWS - t.keys.length;
   }
   const running = threads.filter((t) => !t.ended).length;
   // The old thread that last worked on a row, so a follow-up can go back to the one that knows it.

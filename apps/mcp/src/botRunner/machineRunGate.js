@@ -15,17 +15,16 @@
  * a line of mail), a system prompt, the bot's run grant, and the model's name when the card names one. Never a model
  * key, a vault secret, a network secret, an environment sign-in or a repository token (non-negotiable 1: "never on a
  * device"). The model is the computer's own signed-in Claude Code or Codex. A computer its owner keeps for their own
- * bots (`dedicated`, behind `bots.dedicated-computers`) takes a bot that needs those all the same, still sent none of
- * them: it uses what that computer is signed in to, and is told what it was not given. With `bots.computer-logins` on, the
+ * bots (`dedicated`) takes a bot that needs those all the same, still sent none of
+ * them: it uses what that computer is signed in to, and is told what it was not given. The
  * websites this person saved a login for are named to that computer, and Context adds each login to the run's requests
- * itself (`http/loginOut.js`, computer-logins.md); then the run needs its person's yes to this very card and environment.
+ * itself (`http/loginOut.js`, computer-logins.md), so the run needs its person's yes to this very card and environment.
  */
 
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
 import botPresence from "../../../../packages/shared/src/botPresence.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { createControlPlane } from "../controlPlane.js";
-import { computerLoginsOn, dedicatedOn, ownComputersOn } from "../machines/ownComputers.js";
 import { attachLinkCalls } from "../http/routing.js";
 import { bindBot } from "../mail/boundBot.js";
 import { resolveSession, storeForSession } from "../session.js";
@@ -35,7 +34,7 @@ import { listMeta } from "../vault/entries.js";
 import { runnerCard } from "./cards.js";
 import { boxOf, some } from "./boxEnvironment.js";
 import { loginsFor, readForLogins } from "./computerLogins.js";
-import { environmentOf } from "./environment.js";
+import { keyOf } from "./workspaceEnvironments.js";
 import { gitIdentityOf } from "./github.js";
 import { openForBot, saveTranscript } from "./gate.js";
 import { heldForTex } from "./onTex.js";
@@ -71,6 +70,7 @@ const oneLine = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().
  */
 export async function environmentNeedsSecrets(store, environment, { list = listMeta } = {}) {
   if (environment === null) return false;
+  if (environment.flash) return true;
   if (Array.isArray(environment.repos) && environment.repos.length > 0) return true;
   const entries = await list(store, store?.encryptionKey, store?.actor?.workspaceId);
   return entries.some(({ meta }) => meta?.runnerNetwork?.environment === environment.name || meta?.runnerEnvironment?.environment === environment.name);
@@ -115,11 +115,11 @@ export function githubWords(repos, logins, author) {
  * What a bot is told on a computer kept for its person's bots. `own.repos` are its environment's repositories, `own.secrets`
  * whether that environment has saved secrets, which stay in Context: a bot that finds one missing must say so, not guess.
  */
-function ownWords({ repos, secrets, logins = null, author = null }) {
+function ownWords({ flash, repos, secrets, logins = null, author = null }) {
   if (logins !== null) {
     return [
       "This computer is kept for your person's own bots. Work in a folder of your own, named after you, inside the folder this run was given: other bots work beside you, so leave their folders and any sign-in files alone.",
-      `No login is on this computer for you. For these websites Context adds your environment's login to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${githubWords(repos, logins, author)}`,
+      `No login is on this computer for you. ${flash ? "OpenRouter bills this bot for DeepSeek Flash. Context adds approved logins" : "For these websites Context adds your environment's login"} to your requests as they leave: ${some(logins.hosts)}. Call them as usual, with the made-up value you were given or none. Requests that would make, show or change a login are refused.${githubWords(repos, logins, author)}`,
       "Your environment's setup steps and network rule were not applied here. If work needs an access you do not have, say plainly in the thread which one. Never ask a person to paste a credential into mail, and never print, copy or save one.",
     ];
   }
@@ -166,6 +166,7 @@ const defaults = (env, deps) => ({
   callTool: deps.callTool ?? callToolForSession,
   readNote: deps.readNote ?? readNoteForGateway,
   listVault: deps.listVault ?? listMeta,
+  callWorkspace: deps.callWorkspace,
   now: deps.now ?? Date.now,
 });
 
@@ -242,20 +243,11 @@ export async function startComputerRun(env, ask, place, deps = {}) {
     return { ok: false, reason, ...(ownerId ? { ownerId } : {}) };
   };
   if (ownerId === "") return refuse("noSession");
-  // Judged for the bot's person, whose session this is: with it off no bot starts on a computer, whatever its card says.
-  if (!ownComputersOn(session)) return refuse("notOn");
-  // Where logins may be used, everything below is read from the words the person approves, and from nothing else.
-  const approving = computerLoginsOn(session);
-  let picked = null;
-  let version;
-  let wide;
-  if (approving) {
-    const read = await readForLogins(card, { store, session, env, readNote: d.readNote }).catch(() => ({ skip: "unread" }));
-    if (read.skip) return refuse("environment");
-    ({ version, wide } = read);
-    picked = { environment: read.environment };
-    card = { ...card, props: read.props };
-  }
+  // Everything below is read from the words the person approves, and from nothing else: never a run with less fencing than they wrote.
+  const read = await readForLogins(card, { store, session, env, readNote: d.readNote, callWorkspace: d.callWorkspace }).catch(() => ({ skip: "unread" }));
+  if (read.skip) return refuse("environment");
+  const { version, wide, environment } = read;
+  card = { ...card, props: read.props };
   // The card is read again here, as its person: one switched back to Cloudflare, or paused, since the item waited starts nothing.
   if (!runsOnComputer(card.props)) return refuse("notComputer");
   if (botPresence.isPaused(card.props)) return refuse("paused");
@@ -266,27 +258,24 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const tool = Object.hasOwn(COMPUTER_TOOLS, settings.harness) ? COMPUTER_TOOLS[settings.harness] : null;
   if (tool === null) return refuse("harness");
   if (settings.computer === null) return refuse("noComputer");
-  // An environment the card names must be there and valid, as for a cloud run: never a run with less fencing than its person wrote.
-  picked ??= await environmentOf(card, { store, session, readNote: d.readNote }).catch(() => ({ skip: "no environment" }));
-  if (picked.skip) return refuse("environment");
-  const own = dedicatedOn(session);
   let needs = true;
   let secrets = false;
+  const route = { bot: ask.bot };
   let logins = null;
   try {
-    needs = await environmentNeedsSecrets(store, picked.environment, { list: d.listVault });
-    if (needs && own) secrets = await hasNetworkSecret(store, picked.environment, d.listVault);
-    if (needs && approving) logins = await loginsFor(store, picked.environment, env, { list: d.listVault });
+    needs = await environmentNeedsSecrets(store, environment, { list: d.listVault });
+    if (needs && !environment?.flash) secrets = await hasNetworkSecret(store, environment, d.listVault);
+    if (needs) logins = await loginsFor(store, environment, env, { list: d.listVault, route });
   } catch {
     return refuse("vaultUnread");
   }
-  if (needs && !own) return refuse("needsSecrets");
+  if (environment?.flash && !logins?.claude) return refuse("vaultUnread");
   const bot = { ownerId, name: ask.bot };
-  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, ...(approving ? { version, wide, environment: picked.environment?.name ?? null, logins: logins !== null } : {}) };
+  const want = { machineId: settings.computer, tool, onlyOwn: settings.onlyMyComputers, version, wide, environment: keyOf(environment), logins: logins !== null };
   // On a computer kept for this person's bots a run may last as long as in the cloud, so its grant does too. Minted only
   // once that computer is the one that would take it.
   let run = opened;
-  const kept = own && deps.onDedicated?.({ bot, want: { ...want, dedicated: needs } }) === true;
+  const kept = deps.onDedicated?.({ bot, want: { ...want, dedicated: needs } }) === true;
   if (kept) {
     const longer = await openForBot(body, owner, { ...where, long: true }, env, { ...d, controlPlane: watched });
     // Without it the run goes on the hour it has.
@@ -299,7 +288,7 @@ export async function startComputerRun(env, ask, place, deps = {}) {
   const { grant, mine } = run;
   const who = { botName: card.name || ask.bot, cardPath: card.path };
   const author = gitIdentityOf(env, card.name);
-  const box = boxOf(picked.environment, logins, { github: logins?.hosts.includes("github.com") ? githubWords(picked.environment.repos, logins, author) : "" });
+  const box = boxOf(environment, logins, { github: logins?.hosts.includes("github.com") ? githubWords(environment.repos, logins, author) : "" });
   // What this run writes is signed as the bot, not as its person's app.
   const bound = await d.bind(run.store, { bot: ask.bot, name: card.name }).catch(() => ({ error: "unbound" }));
   if (bound.ok !== true) return refuse("notBound");
@@ -325,9 +314,9 @@ export async function startComputerRun(env, ask, place, deps = {}) {
           doneWhen: "The mail and asks waiting for you in Context are answered or handed on, and MEMORY.md says what you learned.",
           grant: { token: grant.accessToken, expiresAt: grantEnds, mcpUrl: mcpUrlOf(env) },
           deadline,
-          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { owner, grantHash: mine.grants[0], repos: picked.environment?.repos ?? [] } } } : {}),
+          ...(logins !== null ? { logins: { url: `${mcpUrlOf(env).slice(0, -"/mcp".length)}/machines/out`, ...logins, whose: { ...(environment?.flash ? { flash: environment.flash, flashEntry: route.entry, cardId: read.cardId, cardEtag: read.cardEtag } : {}), owner, grantHash: mine.grants[0], repos: environment?.repos ?? [], ...(environment?.payer ? { payer: environment.payer } : {}) } } } : {}),
           ...(box !== null ? { box: { environment: box.environment, systemPrompt: computerSystemPrompt({ ...who, box: box.words }) } } : {}),
-          settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { repos: picked.environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
+          settings: { systemPrompt: computerSystemPrompt({ ...who, own: needs || kept ? { flash: environment?.flash, repos: environment?.repos ?? [], secrets, logins, author } : null }), ...(named ? { [tool === "codex" ? "codexModel" : "claudeModel"]: settings.model } : {}) },
         },
       }),
     )

@@ -13,6 +13,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { api, internal } from "../../_generated/api";
 import { nodePaths } from "../../functions/lib/nodes/paths";
+import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { deleteInObject } from "../../functions/oldCopiesObject";
 import type { ObjectEraser } from "../../functions/lib/trash/objectErase";
 import type { Fixture } from "../nodes/moveFixture.helpers";
@@ -140,6 +141,22 @@ describe("the owner's delete where the notes live in the object", () => {
     const [cleared] = await erasures(f);
     expect(cleared).toMatchObject({ folder: OLD_COPIES_ROOT });
     expect(cleared!.objectPending).toBeUndefined();
+  });
+
+  test("a lost erase reply followed by NOT_FOUND keeps the keys until the delayed mirror catches up", async () => {
+    const f = await deletingFixture();
+    await setHome(f);
+    const files = await hiddenFiles(f);
+    for (const file of files) f.store.seed(file.storageKey!, "old copy");
+    const { client } = objectOf(f, [new Error("lost reply"), { ok: false, code: "NOT_FOUND" }]);
+    expect(await deleteInObject(f.ctx, f.ws, client)).toBe("retry");
+    expect(await deleteInObject(f.ctx, f.ws, client)).toBe("done");
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
+    for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeDefined();
+    await mirrorErase(f, OLD_COPIES_ROOT);
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => client);
+    for (const file of files) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(await erasures(f)).toEqual([]);
   });
 
   test("a thrown call is a retry: the delete stays deleting and the record stays held back from the bucket half", async () => {

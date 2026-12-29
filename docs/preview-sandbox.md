@@ -217,7 +217,7 @@ A preview is the quick way to iterate on a code change: open the pull request as
 | Mail in (a group chat's address) | None | Mail routing is per domain; a preview has no domain of its own |
 | Billing (Stripe) | A test Premium switch the seed turns on | No payment key on a preview |
 | The per-workspace search database (D1) and Vectorize | The workspace object's own word and meaning indexes | A preview's config may not bind D1, Vectorize or R2 (`config.mjs`); the object indexes are production's first choice anyway |
-| Its own screenshot, transcription and live-mock sandbox (`context-embed`) Workers | Staging's, shared by every preview; the sandbox's `frame-ancestors` lists `https://*.preview.context.lc` for it, though a preview's web build does not name the sandbox yet, so mocks there are still previews | One copy is enough for stateless helpers |
+| Its own screenshot, transcription and live-mock sandbox (`context-embed`) Workers | Staging's, shared by every preview; the sandbox's `frame-ancestors` lists `https://*.preview.context.lc` for it, though a preview's web build does not name the sandbox yet, so mocks there are still previews. The scripts-off HTML block's page is the pull request's own, answered by its emulators Worker, on a host apart from the app's (`packages/sandbox/src/previewStill.mjs`) | One copy is enough for stateless helpers |
 | Scheduled jobs (sweeps, backstop pushes) every 1 to 30 minutes | The same jobs, each at most hourly (`apps/convex/functions/lib/previewCrons.ts`) | A preview has nothing to sweep and its pushes are scheduled when asked; minute jobs on every open preview cost about 8,000 Convex calls a day each (Finance, 2026-12-02) |
 | The desktop and phone apps | The web app only | Native builds are separate, manual releases |
 | Google sign-in, Gmail and Calendar | The preview's own emulators (`context-emulators-pr<N>`, [packages/emulators](../packages/emulators/README.md)): connect Google as any persona; staging's Google client is never copied. The emulator's account chooser has no tick boxes: to try a partial consent, remove a scope from the chooser's hidden `scope` fields in the browser's developer tools before picking the account, and Google's answer carries only what is left | Real Google accepts only redirect addresses registered in advance, and every preview's host is new. An emulator has no such limit (Dev2, 2026-11-22: mock outside APIs in previews) |
@@ -239,6 +239,21 @@ A preview is the quick way to iterate on a code change: open the pull request as
 - Real Google accounts, Gmail or Calendar (previews get the emulators instead).
 - Any production or staging data in a preview, including the `context-lc` site (a preview's `context-lc` workspace has storage of its own, and none of the site's notes).
 - A preview of a fork's pull request: forks never get secrets.
+
+## Preview runner (SUPA-432 route 2)
+
+Only a pull request carrying the `preview-runner` label gets a preview runner: a private Worker
+`context-runner-pr<N>` plus its preview-only GitHub stand-in `context-standin-pr<N>`. It has no container,
+no cron, no public URL and no background bot features on; its config comes from main's `infra/bot-runner/wrangler.jsonc`
+template plus the pull request number and label only, never from the branch's config. The keyless preview build
+(job `preview-build.yml`) bundles the runner from the branch head with no secrets and emits a manifest; main's
+`deploy-runner` job checks out main at a pinned SHA, validates the artifact against the manifest/file allowlist,
+and deploys it, before the emulators Worker gets its generated `PREVIEW_RUNNER` binding. `GITHUB_STANDIN` and
+`QA_DRIVER=1` are added only for a labelled pull request. The QA driver route `/__qa/githubCall` is reachable
+through that binding and needs the per-preview QA secret. The route fails closed with 403 when `GITHUB_STANDIN`
+is absent. Removing the label or closing the pull request deletes the runner, its Durable Object storage and the
+stand-in (`scripts/preview-runner.mjs teardown`). The container intercept is not used and not tested on this route
+(no-container path only).
 
 ## Adding something to a preview
 

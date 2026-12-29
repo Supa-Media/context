@@ -39,7 +39,10 @@ export function forgetSourcePages(source: FolderListSource): void {
 export function forgetCopiesOf(source: FolderListSource): void {
   const workspaceId = workspaceOf(source);
   if (workspaceId === null) return;
-  void forgetPageCopies((each) => each === workspaceId).catch(() => {});
+  void forgetPageCopies((each) => each === workspaceId).catch(() => {
+    // `pageCopies.ts` reports a failed clear and keeps it owed; this only stops an unexpected rejection going unhandled.
+    console.warn("[offline] refusal clear: page copies could not be cleared");
+  });
 }
 
 /**
@@ -68,7 +71,12 @@ export async function orForget<T>(source: FolderListSource, run: () => Promise<T
 export function forgetEmptied(source: FolderListSource, folder: string): void {
   if (folder === "") return;
   const workspaceId = workspaceOf(source);
-  if (workspaceId !== null) void forgetFolderCopies(workspaceId, folder).catch(() => {});
+  if (workspaceId !== null) {
+    void forgetFolderCopies(workspaceId, folder).catch(() => {
+      // `pageCopies.ts` reports a failed clear and keeps it owed; this only stops an unexpected rejection going unhandled.
+      console.warn("[offline] emptied-folder clear: page copies could not be cleared");
+    });
+  }
   const cache = cacheOf(source);
   const prefix = `${folder}/`;
   const inside = (path: string) => path === folder || path.startsWith(prefix);

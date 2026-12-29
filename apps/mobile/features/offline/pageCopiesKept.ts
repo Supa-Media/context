@@ -5,7 +5,7 @@
 
 import { MAX_AGE_MS } from "./cache";
 import { currentEpoch } from "./epoch";
-import { PREFIX, SESSION, forgets, forgotSince, inTurn, nameOf, type PageCopyKey, type pageCopySession } from "./pageCopies";
+import { PREFIX, SESSION, forgets, forgotSince, inTurn, nameOf, pageCopiesUnclear, retryPageCopyClears, type PageCopyKey, type pageCopySession } from "./pageCopies";
 import { openPageCopyStore, type PageCopyStore } from "./pageCopyStore";
 import { cleanUpOwed } from "./savedCopies";
 
@@ -32,9 +32,10 @@ function parse(raw: string | null): Kept | null {
 /** The page last kept under `key`, or null: never kept, too old, unreadable, or no store here. */
 export async function getPageCopy<T>(key: PageCopyKey, now = Date.now(), open = openPageCopyStore): Promise<T | null> {
   const asked = forgets.length;
+  if (pageCopiesUnclear()) void retryPageCopyClears();
   return inTurn(async () => {
     // A clear that failed is still owed: nothing saved is shown or added to until it has run (`savedCopies.ts`).
-    if (cleanUpOwed()) return null;
+    if (cleanUpOwed() || pageCopiesUnclear()) return null;
     const store = await open();
     if (store === null) return null;
     const kept = parse(await store.get(nameOf(key)));
@@ -56,9 +57,10 @@ export async function putPageCopy(
 ): Promise<void> {
   const epoch = currentEpoch();
   const asked = forgets.length;
+  if (pageCopiesUnclear()) void retryPageCopyClears();
   await inTurn(async () => {
     const [store, under] = await Promise.all([open(), session]);
-    if (cleanUpOwed() || store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
+    if (cleanUpOwed() || pageCopiesUnclear() || store === null || under === null || epoch !== currentEpoch() || forgotSince(asked, key)) return;
     const text = JSON.stringify({ at: now, page });
     if (text.length > MAX_PAGE_BYTES) return store.remove(nameOf(key));
     if (await store.setWhile(nameOf(key), text, SESSION, under.mark)) await bound(store, now);

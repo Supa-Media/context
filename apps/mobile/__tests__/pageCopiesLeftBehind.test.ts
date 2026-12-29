@@ -51,7 +51,12 @@ function tab() {
 type Reads = Partial<Pick<FolderListSource, "load" | "loadFront" | "readBody">>;
 const sourceOf = (reads: Reads = {}, workspace = "ws_a"): FolderListSource => ({
   tabKey: `private:${workspace}`,
-  load: async () => WHOLE,
+  load: async (folder: string, subfolders?: boolean) => {
+    if (folder === "areas") return { notes: [{ path: "areas/ops/about.md", properties: {}, updatedAt: 1 }], complete: true };
+    if (folder === FOLDER) return WHOLE;
+    if (folder !== "" && subfolders) return { notes: [{ path: `${folder}/about.md`, properties: {}, updatedAt: 1 }], complete: true };
+    return { notes: [], complete: true };
+  },
   ...reads,
 });
 
@@ -96,6 +101,40 @@ describe("a refusal nobody is on the page for", () => {
     await later(0);
     expect(at.cache.cachedFolder(source, FOLDER)).toBeUndefined();
     expect(await pages()).toEqual(["projects/other"]);
+  });
+
+  test("a refusal clear in one tab stops the other tab's pending save of that workspace", async () => {
+    const [first, second] = [tab(), tab()];
+    await openIn(second, sourceOf());
+    // The second tab noted the session mark before the first cleared it.
+    await later(0);
+    await first.cache.readFolder(sourceOf({ load: async () => Promise.reject(first.refusal()) }), FOLDER).catch(() => {});
+    await later(0);
+    expect(await pages()).toEqual([]);
+    await later(5000);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("a refusal clear retries a failed delete and leaves no copy of that workspace", async () => {
+    const at = await kept();
+    const inner = mockStore!;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    let failed = false;
+    mockStore = {
+      ...inner,
+      remove: async (key) => {
+        if (!failed && key.startsWith("page.v1:")) {
+          failed = true;
+          throw new Error("delete failed");
+        }
+        return inner.remove(key);
+      },
+    };
+    await at.cache.readFolder(sourceOf({ load: async () => Promise.reject(at.refusal()) }), FOLDER).catch(() => {});
+    await later(0);
+    expect(await pages()).toEqual(["projects/other"]);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("refusal clear"));
+    warn.mockRestore();
   });
 
   test("so do refused front notes, even where the listing never answers", async () => {
@@ -195,6 +234,64 @@ describe("a folder the server now answers with nothing", () => {
     await later(5000);
     expect((await pages()).sort()).toEqual(["projects/other", FOLDER].sort());
     expect(await held()).not.toContain("plan.md");
+  });
+
+  test("an emptied folder clear in one tab stops the other tab's pending save of it", async () => {
+    const [first, second] = [tab(), tab()];
+    await openIn(second, sourceOf());
+    await later(0);
+    await first.cache.readFolder(sourceOf({ load: async () => NOTHING }), FOLDER);
+    await later(0);
+    await later(5000);
+    expect(await pages()).toEqual([]);
+  });
+
+  test("an emptied-folder clear retries a failed delete and leaves none of the folder's copies", async () => {
+    const at = await kept();
+    const inner = mockStore!;
+    let failed = false;
+    mockStore = {
+      ...inner,
+      remove: async (key) => {
+        if (!failed && key.includes("pulse-launch")) {
+          failed = true;
+          throw new Error("delete failed");
+        }
+        return inner.remove(key);
+      },
+    };
+    await at.cache.readFolder(sourceOf({ load: async () => NOTHING }), FOLDER);
+    await later(0);
+    expect(await pages()).toEqual(["projects/other"]);
+  });
+
+  test("a clear that keeps failing is reported and blocks saved copies until a retry succeeds", async () => {
+    const at = await kept();
+    const inner = mockStore!;
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    let broken = true;
+    mockStore = {
+      ...inner,
+      remove: async (key) => {
+        if (broken) throw new Error("delete failed");
+        return inner.remove(key);
+      },
+    };
+    await at.cache.readFolder(sourceOf({ load: async () => NOTHING }), FOLDER);
+    await later(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("emptied-folder clear"));
+    expect(at.copies.pageCopiesUnclear()).toBe(true);
+    // Nothing is drawn from the copies while the clear is owed.
+    at.cache.forgetPageCache();
+    const reader = sourceOf({ load: () => new Promise(() => {}) });
+    await at.saved.drawSavedPage(reader, FOLDER);
+    expect(at.cache.cachedFolder(reader, FOLDER)).toBeUndefined();
+    // Once the store works again, the retry finishes the clear.
+    broken = false;
+    await at.copies.retryPageCopyClears();
+    expect(at.copies.pageCopiesUnclear()).toBe(false);
+    expect(await pages()).toEqual(["projects/other"]);
+    warn.mockRestore();
   });
 
   test("an answer that is not whole, or a folder that only shares its name's start, clears nothing", async () => {

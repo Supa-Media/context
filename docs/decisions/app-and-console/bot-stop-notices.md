@@ -10,6 +10,9 @@ stubbed that step, passed.
   refused, and a person seldom has.
 - **A manager that is a bot is asked, at its position.** A plain note wakes no bot, and a new line to a seated bot by
   name is refused (SUPA-275). With no position it is asked in the note between the two bots.
+- **A manager is found by its card, then asked by its mail name.** A card says `reports_to: Mr Beast` while seats and mail
+  know that bot as `growth-lead`: such a notice was refused, or, for a name with a space, never tried and never logged
+  (2026-12-29).
 - **A refusal's own words are logged**, so the next one says why.
 - **A notice says it is automatic, what happened, and what is needed of the person, or that nothing is.** The first one
   delivered was answered "what do you need from me", by a person writing to a bot that did not know it was sent

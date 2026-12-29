@@ -7,7 +7,6 @@
  *   `notTheAsker` always null -> "somebody else's yes" fails.
  *   the `check` moved after the claim in `settlePending` -> "leaves the question open" fails.
  *   `chat` dropped from `yesFor` -> "a yes given in one chat" fails.
- *   `needsFlag` always false -> "with the flag off" fails.
  *   `noteArmed` handed the newest first -> "of two questions sent together" fails.
  * One yes per question (`payAsks`) is guarded by `answerOnce.test.mjs`.
  */
@@ -31,12 +30,11 @@ import { createMemoryStore } from "./gmailSync/fixtures.mjs";
 const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
 const CHAT = "c".repeat(64);
 const CHAT_B = "d".repeat(64);
-const FLAG = "tex.group-chat-cards";
 const GUEST_CHAT = ["@#reads-as-chat", "@family"];
 const SHOWN = "Pay $12.00 with your Visa on shop.example?";
 const CLOSED = "That payment question has closed. If a payment had already started, check with the shop before paying again. Otherwise, ask me again when you're ready to pay.";
 
-const turn = (userId, { chat = CHAT, tagger = userId, flags = [FLAG], groups = [], ...extra } = {}) => ({
+const turn = (userId, { chat = CHAT, tagger = userId, groups = [], ...extra } = {}) => ({
   workspaceId: "ws_1",
   workspaceKind: "shared",
   actorUserId: userId,
@@ -44,7 +42,6 @@ const turn = (userId, { chat = CHAT, tagger = userId, flags = [FLAG], groups = [
   actorClientName: "Tex (group chats)",
   scope: "private",
   scopes: [],
-  flags,
   grantedGroups: groups,
   ...(chat === null ? {} : { texChatId: chat }),
   ...(tagger === null ? {} : { texTaggerId: tagger }),
@@ -55,12 +52,12 @@ const BEN = turn("user_ben");
 /** A guest's turn: on Ann's account, with nobody named. */
 const GUEST = turn("user_ann", { tagger: null });
 
-/** Every kind of card a group chat may use, and the turn that may use it. `old`: a yes to it by text already counted. */
+/** Every kind of card a group chat may use, and the turn that may use it. */
 const CARDS = {
   "shared with the chat": { meta: { createdBy: "user_cy", shares: [{ to: chatShareTo(CHAT), level: "use" }] } },
   "the asker's own": { meta: { createdBy: "user_ann" } },
-  "shared with the workspace": { meta: { createdBy: "user_cy", shares: [{ to: "*", level: "use" }] }, oldText: true, oldApp: true },
-  "shared with the chat's group": { meta: { createdBy: "user_cy", shares: [{ to: "@family", level: "use" }] }, groups: GUEST_CHAT, oldText: true },
+  "shared with the workspace": { meta: { createdBy: "user_cy", shares: [{ to: "*", level: "use" }] } },
+  "shared with the chat's group": { meta: { createdBy: "user_cy", shares: [{ to: "@family", level: "use" }] }, groups: GUEST_CHAT },
 };
 
 function keyed(store) {
@@ -122,7 +119,7 @@ async function world(path, meta, base = createMemoryStore()) {
       const settled = await action(as, { action: "settle", id: askId, verdict }, on);
       return { ...settled, ok: settled.status === "approved" && settled.result?.isError !== true, text: settled.result?.content?.[0]?.text };
     }
-    const session = { actorClientId: "context_console", actorUserId: as.actorUserId, workspaceId: "ws_1", workspaceKind: "shared", scope: "private", workspaces: [], flags: as.flags };
+    const session = { actorClientId: "context_console", actorUserId: as.actorUserId, workspaceId: "ws_1", workspaceKind: "shared", scope: "private", workspaces: [] };
     const response = await handleApprovals(new Request("https://gateway.example/approvals", { method: "POST", body: JSON.stringify({ id: askId, action: verdict }) }), on, session);
     const body = await response.json();
     return { status: response.status === 404 ? "not_found" : body.status, ok: body.ok === true, text: body.result };
@@ -134,7 +131,7 @@ async function world(path, meta, base = createMemoryStore()) {
 }
 
 for (const path of ["text", "app"]) {
-  for (const [name, { meta, groups, oldText, oldApp }] of Object.entries(CARDS)) {
+  for (const [name, { meta, groups }] of Object.entries(CARDS)) {
     const as = (session) => ({ ...session, ...(groups ? { grantedGroups: groups } : {}) });
 
     test(`the asker's yes pays, once (${path}): a card ${name}`, async () => {
@@ -159,26 +156,6 @@ for (const path of ["text", "app"]) {
         }
       }
       assert.equal((await w.answer(as(ANN), askId)).ok, true, "still the asker's to give");
-    });
-
-    test(`with the flag off (${path}): a card ${name}`, async () => {
-      const off = as(turn("user_ann", { flags: [] }));
-      const w = await world(path, meta);
-      const askId = await w.ask(off);
-      if (path === "text" ? oldText : oldApp) {
-        assert.equal((await w.answer(off, askId)).ok, true, "pays as it did");
-        assert.equal((await w.fill(off)).paid, true);
-        return;
-      }
-      assert.equal(askId, null, "nobody is asked");
-      assert.ok((await w.fill(off)).said.endsWith(`Tell them, in these words: "I can't use that card in a group chat yet. If a payment had already started, check with the shop before paying again."`));
-      assert.equal(await w.open(), 0);
-      const late = await w.ask(as(ANN));
-      assert.equal((await w.answer(off, late)).text, CLOSED, "turned off before the yes");
-      assert.deepEqual(await w.yeses(), []);
-      const again = await w.ask(as(ANN));
-      assert.equal((await w.answer(as(ANN), again)).ok, true);
-      assert.equal((await w.fill(off)).paid, false, "turned off before the fill");
     });
   }
 
@@ -275,7 +252,6 @@ for (const path of ["text", "app"]) {
 // Sabotage: any of `pay.js`'s refusals saying "nothing was paid" fails this.
 test("a refill refused after a fill never says nothing was paid", async () => {
   for (const [why, as] of [
-    ["the flag turned off between the fills", turn("user_ann", { flags: [] })],
     ["the asker texted again, so the earlier turn's sign-in names nobody", GUEST],
     ["a turn that is somebody else's", turn("user_ann", { tagger: "user_ben" })],
   ]) {
@@ -292,7 +268,6 @@ test("a refill refused after a fill never says nothing was paid", async () => {
 test("a yes refused after a fill never says nothing was paid", async () => {
   for (const [why, spoil, as] of [
     ["the card taken back", (w) => changeMeta(w.vault, KEYS, "ws_1", w.id, (meta) => ({ ...meta, shares: [] })), ANN],
-    ["the flag turned off", async () => {}, turn("user_ann", { flags: [] })],
   ]) {
     const w = await world("text", CARDS["shared with the chat"].meta);
     assert.equal((await w.answer(ANN, await w.ask(ANN))).ok, true);
@@ -330,7 +305,7 @@ test("a group turn whose grant names no chat is not asked", async () => {
 test("another AI's payment and a one-to-one one still pay on the account's yes", async () => {
   for (const [client, path] of [["mcp_client_x", "app"], ["context_texts", "text"]]) {
     const w = await world("text", { createdBy: "user_ann" });
-    const as = turn("user_ann", { chat: null, tagger: null, actorClientId: client, actorClientName: client === "context_texts" ? "Tex" : "An AI", flags: [] });
+    const as = turn("user_ann", { chat: null, tagger: null, actorClientId: client, actorClientName: client === "context_texts" ? "Tex" : "An AI" });
     w.vault.actor = actorFor(as);
     const { payAllowed } = await import("../src/vault/pay.js");
     const pay = async () => payAllowed(w.vault, { entryId: w.id, meta: await readMeta(w.vault, KEYS, "ws_1", w.id), host: "shop.example", total: "$12.00", asks: path === "text" ? { asked: [] } : null });

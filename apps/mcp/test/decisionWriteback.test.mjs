@@ -19,11 +19,12 @@ const proposal = { project: "orbit", workspace: "ws", step: "check", decision: "
 const evidence = "decision-1a2b3c4d-1a2b-4c4d-8e8f-1a2b3c4d5e6f";
 const id = "d-" + "b".repeat(64);
 
-function fixture({ waiting = "launch", approvers = "launch", loseRace = false, status = null } = {}) {
+function fixture({ graph = null, waiting = "launch", approvers = "launch", loseRace = false, status = null } = {}) {
   let content =
     "id,step,state,owner,waiting_on,approvers,approved,link\n" +
     `check,Review,active,Ops,${waiting},${approvers},,previous\n` +
     "next,Publish,waiting,Ops,,,,\n";
+  if (graph) content = graph;
   let version = "v1";
   let writes = 0;
   const store = withPrivacyAuthority(
@@ -208,4 +209,26 @@ test("project deferral stops decision review and delivery even with an active sh
   }
   const resumed = fixture({ status: "in progress" });
   assert.equal((await readDecisionStep({ store: resumed.store, session, ...proposal })).revision, "v1");
+});
+
+test("only an explicit graph policy decision accepts a verified quorum receipt", async () => {
+  const graph = [
+    "id,step,type,assignee,estimate_min,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "prep,Prepare,work,builder,10,done,,,Ready,,prep.md",
+    "check,Launch,decision,builder,5,waiting,prep,,Approved,policy: launch,previous",
+  ].join("\n");
+  const { store, content, writes } = fixture({ graph });
+  assert.equal((await readDecisionStep({ store, session, ...proposal })).subject, "Launch");
+  const write = { store, session, proposal, evidence, id };
+  assert.equal((await decisionWriteback(write)).resume, null);
+  assert.match(content(), /,done,prep,,Approved,policy: launch,"previous/);
+  assert.ok(content().includes(evidence));
+  assert.equal((await decisionWriteback(write)).resume, null);
+  assert.equal(writes(), 1);
+  for (const invalid of [graph.replace("decision,builder", "decision,@sam"), graph.replace("policy: launch", "policy: draft"),
+    graph.replace("prep,,Approved", "prep,Held,Approved"), graph.replace("10,done", "10,active")]) {
+    const target = fixture({ graph: invalid });
+    await assert.rejects(decisionWriteback({ ...write, store: target.store }));
+    assert.equal(target.writes(), 0);
+  }
 });

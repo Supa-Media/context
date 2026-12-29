@@ -10,6 +10,7 @@ import { forgetTabPages, keepSection, keptSection } from "./pageCacheTab";
 import { baseOf } from "./sourceBase";
 
 export interface FolderRead {
+  readonly directoryOnly?: boolean;
   readonly notes: readonly ListNote[];
   readonly complete: boolean;
   readonly missing?: readonly string[];

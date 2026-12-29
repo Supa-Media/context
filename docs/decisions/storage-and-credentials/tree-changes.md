@@ -7,8 +7,8 @@ busy workspace of about 15,000 files that was 18 to 30% of its object's computin
 
 **Decision.** The object keeps, in memory only, a numbered list of the paths that changed and of the folders that
 appeared or emptied (`apps/mcp/src/workspaceStore/treeChanges.js`). The first page of a whole list carries a marker,
-and an ask with that marker is answered with only what changed since, or with "take the whole list". Flag
-`mcp.tree-changes`; off means whole lists, for an app already holding a marker too.
+and an ask with that marker is answered with only what changed since, or with "take the whole list". Its
+flag was launched and removed on 2026-12-26 (SUPA-483), so the way back is a revert.
 
 **What records a change.** Each row reports itself where it is written (`rows.js` `originate`, `put`, `remove`): an
 ordinary save sends no notice, so the notice alone would miss it. The object's own moves are recorded from the notice,

@@ -374,9 +374,10 @@ test("managed helpers reconcile the addressed thread without self-referral or bl
     assert.match(prompt, /same principal.*one vote/i);
     assert.match(prompt, /original thread.*reply_to/i);
     assert.match(prompt, /never close the whole note/i);
-    // An ask settled without a reply closes its own thread, or it is listed again every run (Workhorse, 2026-12-19:
-    // 31 answered rows came back each run and the bot parked).
-    assert.match(prompt, /needs no reply.*close: "<thread id>"/i);
+    // An ask is settled by its answer, and an answer to the bot's own ask by an accept, or each is listed again every
+    // run (Workhorse, 2026-12-19: 31 answered rows came back each run and the bot parked).
+    assert.match(prompt, /settle each ask you owe with write mail \{ kind: "answer", reply_to, text \}/i);
+    assert.match(prompt, /an answer to your own ask needs \{ kind: "accept", reply_to \}/i);
     assert.match(prompt, /existing open ask.*before sending/i);
   }
 });
@@ -651,4 +652,20 @@ test("a blocker goes on the same ask when the helper's reply moved it to a new t
   Object.assign(item, { thread: "t_other", workKey: ["m", "t_other"] });
   assert.match(await invoke("blocked", second, "bot", "Owner", deadline, "ref"), /not saved in Context: Stale.*; then Gone from the work list;/);
   assert.equal(kept.length, 1);
+});
+
+test("project priority spans review, work and project rows without displacing urgent mail", async t => {
+  const step = (name, priority, extra = {}) => ({ kind: "doc", note: "projects/" + name + "/lifecycle.csv",
+    thread: "lifecycle:art", lifecycle: { step: "art", priority }, ...extra });
+  const { invoke } = setup(t, [
+    { kind: "mail", note: "urgent.md", thread: "m", urgency: "urgent" },
+    step("later", "P4", { due: Date.now() - 60000 }),
+    step("first", "P0", { group: true }),
+    step("next", "P2"),
+  ], [{ path: "projects/plan/about.md", priority: "P1", holds: true }]);
+  await invoke("start");
+  assert.deepEqual((await invoke("list")).map(row => row.note), [
+    "urgent.md", "projects/first/lifecycle.csv", "projects/plan/about.md",
+    "projects/next/lifecycle.csv", "projects/later/lifecycle.csv"
+  ]);
 });

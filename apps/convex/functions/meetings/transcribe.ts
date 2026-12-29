@@ -272,7 +272,7 @@ export async function callerHash(userId: string, workerSecret: string): Promise<
  * distrust a value we handed it.
  *
  * 128 is enormously generous against the real thing. Every recorder mints
- * `<meetingId>-<index>` through `chunkIdFor` (`packages/meetings/src/chunks.js`)
+ * `<meetingId>-<index>` through `chunkIdFor` (`packages/recordings/chunks.js`)
  * — twenty-six characters, since a meeting id is `mtg_` plus twenty, and still
  * under forty for the desktop's channel-qualified key.
  *
@@ -408,9 +408,11 @@ function notConfigured(): ConvexError<{ code: string; message: string }> {
  */
 function transcriptionFailed(
   detail: string,
-): ConvexError<{ code: string; message: string }> {
+  retryable = true,
+): ConvexError<{ code: string; message: string; retryable: boolean }> {
   return new ConvexError({
     code: "TRANSCRIPTION_FAILED",
+    retryable,
     message: `Transcription failed (${detail}). The chunk was not transcribed.`,
   });
 }
@@ -815,7 +817,9 @@ export async function transcribeAtWorker(
         status: response.status,
       }),
     );
-    throw transcriptionFailed(`the worker answered ${response.status}`);
+    // Only request-shape and size refusals are about this particular piece.
+    // Outages, rate limits and deployment failures must never exhaust its retries.
+    throw transcriptionFailed(`the worker answered ${response.status}`, ![400, 413].includes(response.status));
   }
 
   let payload: unknown;

@@ -87,3 +87,10 @@ test("the final policy approval proposes exactly one resume for the original own
   );
   assert.equal(rehearseScenario({ ...scenario, request: { ...scenario.request, votes: [a] } }).steps[0].resume, null);
 });
+
+test("a verified graph policy never stands in for a named human decision", () => {
+  const csv = "id,step,type,assignee,state,depends_on,blocked_by,instructions,evidence\na,Launch,decision,builder,ready,,,policy: routine_change,";
+  const run = csv => rehearseDecision({ ...input, votes: [a,b], csv, currentEtag: "r1", evidence: "receipt-1" });
+  assert.match(run(csv).csv, /,done,,,policy: routine_change,receipt-1$/);
+  assert.throws(() => run(csv.replace("builder", "@sam")));
+});

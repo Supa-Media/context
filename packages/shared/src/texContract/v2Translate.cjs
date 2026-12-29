@@ -14,11 +14,11 @@
 "use strict";
 
 const { validateArguments } = require("../texShared/toolArguments.cjs");
-const { ACTION_TOOLS, ACTIONS, actionOf } = require("./toolActions.cjs");
+const { ACTION_TOOLS, ACTIONS, HUMAN_TOOL, actionOf, toHuman } = require("./toolActions.cjs");
 const { translateFetch, translateSearch } = require("./v2SearchFetch.cjs");
 
 /** v2 names that are translated here. `orient` is answered by itself. */
-const TRANSLATED_TOOLS = new Set([...ACTION_TOOLS, "search", "fetch"]);
+const TRANSLATED_TOOLS = new Set([...ACTION_TOOLS, HUMAN_TOOL, "search", "fetch"]);
 
 /** Longest action name echoed back in a refusal. */
 const ECHO_CAP = 40;
@@ -52,6 +52,7 @@ function translateV2Params(params, { schemaFor, coerce, app, previewEnabled = ()
   let translated;
   if (name === "search") translated = translateSearch(args, app);
   else if (name === "fetch") translated = translateFetch(args, app);
+  else if (name === HUMAN_TOOL) translated = translateHuman(args);
   else translated = translateAction(name, args, previewEnabled);
   if (translated.error) return { error: translated.error };
 
@@ -77,6 +78,11 @@ function translateAction(tool, args, previewEnabled) {
   const { inner, lifted } = liftAddressing(args.args);
   const call = { path: args.path, content: args.content, expected_etag: args.expected_etag, args: inner };
   return { name: entry.tool, arguments: { ...entry.take(call), ...lifted }, action };
+}
+
+function translateHuman({ context: _context, mailbox: _mailbox, person_said: _said, args: more, ...fields }) {
+  const { inner, lifted } = liftAddressing(more);
+  return { name: "write_note", arguments: { ...toHuman({ ...fields, args: inner }), ...lifted }, action: HUMAN_TOOL };
 }
 
 /** Arguments that address the call, never the action's own. */

@@ -17,6 +17,7 @@ export interface PageLink {
   title: string;
   /** The workspace it is in, where that isn't the one whose mail this is. */
   workspace?: string;
+  sheetRow?: string;
   /** The comment the link names, opened with the page. */
   comment?: string;
   /** Set for a link to a chat, which opens as itself and not as a page. */

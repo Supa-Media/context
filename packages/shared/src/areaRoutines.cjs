@@ -126,6 +126,18 @@ function isBotCardPath(path, areasRoot) {
   return path.startsWith(prefix) && /^[^/]+\/about\.md$/i.test(path.slice(prefix.length));
 }
 
+/** What a routine can wait for instead of a time, by its folder, and how the app says it. */
+const ROUTINE_EVENTS = Object.freeze({
+  "when-server-down": { event: "server-down", words: "When the bots' server goes down" },
+  "when-server-back": { event: "server-back", words: "When the bots' server is back" },
+});
+
+/** How often a routine's folder runs it, or the event it waits for: `{unit: "event", every: 1, event}`. Null for neither. */
+function routineCadence(folder) {
+  const waits = Object.hasOwn(ROUTINE_EVENTS, folder) ? ROUTINE_EVENTS[folder] : null;
+  return waits === null ? cadenceFromFolder(folder) : { unit: "event", every: 1, event: waits.event };
+}
+
 /**
  * The routine a path is, when it is one of an area's: `{area, folder, name, cadence}`, or null. `areasRoot` is the
  * folder doing the Areas job; the area is the folder the `routines/` folder sits in, which may be the Areas folder
@@ -143,7 +155,7 @@ function areaRoutineOf(path, areasRoot) {
   // The bots folder and a mail folder are never areas.
   const rest = area === root ? [] : area.slice(root.length + 1).split("/");
   if (rest[0] === BOTS_FOLDER || rest[0] === PEOPLE_FOLDER || rest.includes("mail") || rest.includes("routines")) return null;
-  return { area, folder: match[2], name: withoutTextExtension(match[3]), cadence: cadenceFromFolder(match[2]) };
+  return { area, folder: match[2], name: withoutTextExtension(match[3]), cadence: routineCadence(match[2]) };
 }
 
 /**
@@ -183,6 +195,10 @@ function areaRoutineNext(routine, text, afterMs) {
   if (!routine || routine.cadence === null) {
     return { at: null, problems: [`"${routine?.folder ?? ""}" isn't a schedule. Use hourly, daily, weekly, monthly or a name like every-2-weeks.`], settings: null };
   }
+  if (routine.cadence.unit === "event") {
+    const { settings, problems } = routineSettings(typeof text === "string" ? text : "", routine.cadence);
+    return { at: null, problems, settings };
+  }
   const several = routineTimes(text);
   if (several !== null && (routine.cadence.unit === "minute" || routine.cadence.unit === "hour" || routine.cadence.unit === "once")) {
     return { at: null, problems: [`Several times in at: only apply to a routine that runs daily, weekly or monthly; "${routine.folder}" already runs through the day. Move the note to routines/daily/ to run it at those times.`], settings: null };
@@ -207,6 +223,7 @@ function areaRoutineNext(routine, text, afterMs) {
 /** "Every Monday at 9:00 am", from the routine's folder and its front matter; "" when it can't be said. */
 function areaRoutineWhen(routine, text) {
   if (!routine || routine.cadence === null) return "";
+  if (routine.cadence.unit === "event") return ROUTINE_EVENTS[routine.folder]?.words ?? "";
   try {
     const several = routineTimes(text);
     const { settings, problems } = routineSettings(several === null ? (typeof text === "string" ? text : "") : several.text, routine.cadence);

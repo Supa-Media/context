@@ -19,6 +19,7 @@
  */
 
 import { syntaxTree } from "@codemirror/language";
+import type { NotePage, NoteQueryInput } from "@context/sdk";
 import { Facet, type EditorState } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -78,6 +79,9 @@ export interface IndexedLifecycle {
 
 /** A note the host can already see, with its frontmatter read. */
 export interface ListNote {
+  /** Storage version that supplied the properties, before any optimistic cell changes. */
+  readonly rawEtag?: string;
+  readonly noteId?: string;
   readonly path: string;
   readonly updatedAt?: number;
   readonly lifecycle?: IndexedLifecycle;
@@ -91,6 +95,8 @@ export interface ListNote {
   readonly heading?: string | null;
   /** The note's first paragraph, which a folder page draws under its title. */
   readonly lede?: string | null;
+  /** A meeting's to-dos, counted where its note was read; no other note carries them. */
+  readonly tasks?: { readonly open: number; readonly done: number };
   /**
    * The note's whole text, where the read that listed it had it anyway: a
    * front note read by name (`serverFrontNotes`). A folder page draws its
@@ -145,6 +151,8 @@ export function selectRows(
  * The editor adds the note it has open and where a row goes.
  */
 export interface FolderListSource {
+  /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
+  queryNotes?(input: NoteQueryInput): Promise<NotePage>;
   /**
    * Names this source's workspace and clearance (`<scope>:<workspaceId>`), so a
    * folder page's reads can be kept for the tab across a reload
@@ -187,8 +195,9 @@ export interface FolderListSource {
    *
    * `create` is for a folder page setting a folder's first property: the note
    * may not exist yet, and is then written new (see `writeNoteProperty`).
+   * Pass the displayed properties so that a menu open during a concurrent edit cannot replace it.
    */
-  setProperty?(path: string, key: string, value: string | null, options?: { create?: boolean }): Promise<string | null>;
+  setProperty?(path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, seen?: ListNote["properties"]): Promise<string | null>;
   /**
    * Several properties of one note in one write, the same road as
    * `setProperty`. A folder's status list is three keys (`folderPage/statuses.ts`).
@@ -196,7 +205,7 @@ export interface FolderListSource {
   setProperties?(
     path: string,
     changes: readonly (readonly [string, string | readonly string[] | null])[],
-    options?: { create?: boolean },
+    options?: { create?: boolean; noteId?: string },
   ): Promise<string | null>;
   /**
    * Replace the first paragraph of one note — what a folder page draws under
@@ -278,7 +287,7 @@ export interface ListHostContext {
   /** Called whenever the notes may have changed; returns the unsubscribe. */
   subscribe?(listener: () => void): () => void;
   /** See `FolderListSource.setProperty`. */
-  setProperty?(path: string, key: string, value: string | null): Promise<string | null>;
+  setProperty?: FolderListSource["setProperty"];
   /** See `FolderListSource.searchOwners`. */
   searchOwners?: OwnerSearch;
   /** See `FolderListSource.suggestOwner`. */

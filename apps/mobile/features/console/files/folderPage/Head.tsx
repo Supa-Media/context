@@ -47,6 +47,7 @@ import { TEX_FIGURE_ICON } from "@context/shared/src/folderIcons.cjs";
 import { Settle } from "../../../design/components/Settle";
 import { PageTitle, pageTitleText } from "../../../design/components/PageTitle";
 import { Text } from "../../../design/components/Text";
+import { TextLink } from "../../../design/components/TextLink";
 import { EmojiGlyph } from "../../emoji/EmojiGlyph";
 import { JobIcon } from "../jobIcons/JobIcon";
 import { TEX_HOME_LINE, builtInLine } from "../jobIcons/folderJobs";
@@ -61,6 +62,19 @@ import type { StatusMenuSection } from "./statuses";
 import { PropertyValue } from "./PropertyValue";
 import type { OwnerChoice } from "./items";
 
+/** Said only once the current page couldn't be read, as an open note says it; until then nothing marks the copy. */
+export function CachedCopyNotice({ onRetry }: { onRetry: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  return (
+    <View style={styles.cachedCopy} role="status" testID="folder-cached-copy">
+      <Text variant="treeMeta" style={styles.cachedWords}>
+        Cached copy. Read-only until it refreshes.
+      </Text>
+      <TextLink label="Try again" onPress={onRetry} testID="folder-cached-retry" style={{ minHeight: 44 }} />
+    </View>
+  );
+}
+
 const VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
   { view: "list", label: "List" },
   { view: "board", label: "Board" },
@@ -71,6 +85,13 @@ export const PROJECT_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string 
   { view: "list", label: "List" },
   { view: "board", label: "Board" },
   { view: "lanes", label: "Lanes" },
+];
+
+/** The Projects folder where the workspace has an org chart: its leads, its areas, and the Board (Seyi, 2026-12-26). */
+export const FOCUS_VIEWS: ReadonlyArray<{ view: FolderPageView; label: string }> = [
+  { view: "list", label: "Leads" },
+  { view: "areas", label: "Areas" },
+  { view: "board", label: "Board" },
 ];
 
 /** The Areas folder's two views: its outline, and its accountability chart (`areas/`). */
@@ -114,6 +135,7 @@ export function FolderHead({
   actions,
   children,
   large = false,
+  untitled = false,
   plain = false,
   countLine = null,
 }: {
@@ -130,6 +152,8 @@ export function FolderHead({
   icon?: string | null;
   /** A phone's page: Home's big title, so a folder reads as a place (board 07). */
   large?: boolean;
+  /** The phone's Projects, whose name is in the bar over it: the switch stands where the title would. */
+  untitled?: boolean;
   /** Opens the front note; absent when there is none to open. */
   onOpenTitle?: () => void;
   switcher: ReactNode;
@@ -168,8 +192,8 @@ export function FolderHead({
       box's own and an empty head adds none.
     */
     <Settle testID="folder-head-settle" contentStyle={styles.stack}>
-      <View style={[styles.head, large && styles.headLarge]} testID="folder-head-row">
-        <View style={[styles.titleBox, tileShown && styles.titleRow]}>
+      <View style={[styles.head, large && !untitled && styles.headLarge]} testID="folder-head-row">
+        {untitled ? <View style={styles.titleBox}>{switcher}</View> : <View style={[styles.titleBox, tileShown && styles.titleRow]}>
           {!tileShown ? null : job !== null ? (
             <JobIcon job={job} size={large ? TILE_LARGE : TILE} tile nested={isNestedJobIcon(icon)} testID="folder-head-job" />
           ) : twin !== null ? (
@@ -199,12 +223,12 @@ export function FolderHead({
             </Pressable>
           )}
           </View>
-        </View>
+        </View>}
         {large ? null : switcher}
         {actions}
       </View>
       {/* On a phone the switch gets its own line: beside a large title it broke the name mid-word. */}
-      {large && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
+      {large && !untitled && switcher !== null && switcher !== undefined ? <View style={styles.switchRow}>{switcher}</View> : null}
       {line === null ? null : (
         <Text variant="meta" style={plain ? styles.lineMuted : styles.jobLine} testID={jobLine === null ? "folder-head-count" : "folder-head-built-in"}>
           {line}
@@ -379,4 +403,6 @@ const makeStyles = (colors: Colors) =>
     */
     // One muted line under a plain folder's title: its description, or its count (ui-guide 4).
     lineMuted: { color: colors.muted },
+    cachedCopy: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2, marginTop: space.x2 },
+    cachedWords: { color: colors.warnText },
   });

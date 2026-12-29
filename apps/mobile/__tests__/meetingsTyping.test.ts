@@ -122,7 +122,7 @@ describe("the notepad is not moved by anything around it", () => {
     function Screen() {
       const [segments, setSegments] = useState<string[]>([]);
       pushSegment = (text) => setSegments((all) => [...all, text]);
-      // Exactly what `LiveMeetingScreen` does, and the line under test.
+      // Exactly what `MeetingPage` does, and the line under test.
       const onChangeText = useCallback(() => {}, []);
       return createElement(
         "div",
@@ -230,7 +230,8 @@ describe("the notepad is not moved by anything around it", () => {
   test("nothing in the notepad's module can reach a transcript", () => {
     /*
       Stronger than a rule saying it must not: `NotesPad` imports the design
-      system and React, and nothing from `features/meetings` at all. A future
+      system and React, and from `features/meetings` only what a list mark does
+      to a line of text. A future
       caller cannot reintroduce the bug by wiring the session in, because there
       is nothing here to wire it to.
 
@@ -248,7 +249,7 @@ describe("the notepad is not moved by anything around it", () => {
     const imports = [...source.matchAll(/^import[^;]*?from\s+"([^"]+)"/gm)].map(
       (match) => match[1],
     );
-    expect(imports.sort()).toEqual(["../../design/theme", "../../design/tokens", "react", "react-native"]);
+    expect(imports.sort()).toEqual(["../../design/theme", "../../design/tokens", "../page/lineMarks", "react", "react-native"]);
     // And no `value=` prop, which is the one-word way to make it controlled.
     expect(source).not.toMatch(/^\s*value=/m);
   });

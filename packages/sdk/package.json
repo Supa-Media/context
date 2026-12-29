@@ -1,0 +1,13 @@
+{
+  "name": "@context/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "dependencies": {
+    "@context/recordings": "workspace:*",
+    "@context/shared": "workspace:*",
+    "@context/desktop-bridge": "workspace:*"
+  }
+}
