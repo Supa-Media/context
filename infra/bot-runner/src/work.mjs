@@ -287,10 +287,17 @@ function candidates(state) {
   const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks.map((t) => wokenFor(state, t)), ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
-  return active
+  const ordered = active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+  // Only reorder project slots. Keep urgent and unrelated inbox rows in place.
+  // Stable sorting preserves existing deadline and step order for equal priorities.
+  const project = t => !isUrgent(t) && (t.kind === "project" ||
+    (t.kind === "doc" && t.step && /[/.]lifecycle\.csv$/.test(t.note)));
+  const projects = ordered.filter(project).sort((a, b) => rank(a) - rank(b));
+  let index = 0;
+  return ordered.map(t => project(t) ? projects[index++] : t);
 }
 
 

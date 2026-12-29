@@ -138,6 +138,8 @@ async function taskOf(bot, item, kind = item.kind) {
   return {
     ...task,
     version,
+    // Reordering a step leaves claims and recorded blockers on their original version.
+    ...(step?.priority ? { priority: step.priority } : {}),
     ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
     ...(kind === "project" && item.since != null ? { since: item.since } : {}),
     ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
@@ -245,7 +247,10 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
-  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
+  const snapshot = await fingerprint(tasks.map(task => {
+    const key = task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version;
+    return task.priority ? [key, task.priority] : key;
+  }));
   const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;
