@@ -99,8 +99,8 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
 import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { helperAgentsOf, parseResult, resultCommand, trialResult } from "../src/scripts.js";
 
-for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
-  "the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
+for (const mode of ["normal", "revoked", "setup", "limit", "missing", "conflict"]) test(mode+" "+(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
+  "the actual supervisor waits for monitoring and verifies both children before cleanup"), async t => {
   const base=mkdtempSync(join(tmpdir(),"trial-pool-"));
   t.after(()=>rmSync(base,{recursive:true,force:true}));
   const lib=join(base,"lib");
@@ -134,7 +134,14 @@ for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a fa
     const timer=setInterval(()=>{
       if(fs.readdirSync(base).filter(x=>x.startsWith("child-")).length!==2)return;
       clearInterval(timer);
-      setTimeout(()=>console.log(JSON.stringify({type:"result",result:"done"})),500);
+      setTimeout(()=>{
+        const mode=${JSON.stringify(mode)};
+        const end={type:"result",subtype:"success",is_error:false,result:"done"};
+        if(mode==="conflict") console.log(JSON.stringify({...end,is_error:true}));
+        if(mode==="missing" || mode==="limit") delete end.is_error;
+        if(mode==="limit") end.subtype="error_max_turns";
+        console.log(JSON.stringify(end));
+      },500);
     },50);
   `);
   const groups=new Map([1,2].map(group=>[group,[{claim:"x:"+group,kind:"task"}]]));
@@ -147,6 +154,11 @@ for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a fa
   writeFileSync(join(base,"trial-"+id),"");
   await job;
   const result=JSON.parse(readFileSync(join(base,"helper-stats.json")));
+  if (["limit","missing","conflict"].includes(mode)) {
+    assert.equal(result.trial.blocked,true);
+    assert.equal(result.trial.removed,2);
+    return;
+  }
   if (mode!=="normal") {
     assert.equal(result.trial.blocked,true);
     assert.equal(result.trial.launched,0);
@@ -166,7 +178,8 @@ for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a fa
     assert.equal(trialResult(result,events).success,false);
   }
   const first = result.details[0];
-  for (const change of [{status:"failed"},{worktreeCleanup:"failed"},{group:result.details[1].group}]) {
+  assert.ok(trialResult({...result,details:[{...first,parts:2,trialSuccessfulParts:2},result.details[1]]},[end]).success);
+  for (const change of [{parts:2},{trialSuccessfulParts:undefined},{parts:0,trialSuccessfulParts:0},{status:"failed"},{worktreeCleanup:"failed"},{group:result.details[1].group}]) {
     const details = [{...first,...change},result.details[1]];
     assert.equal(trialResult({...result,details},[end]).success,false);
   }
@@ -288,5 +301,20 @@ test("poll exit alone cannot certify completion, and final evidence must agree a
     const snapshot = await trialSnapshot(storage,601);
     assert.equal(snapshot.finished,!fault,JSON.stringify(fault));
     assert.equal(snapshot.blocked,!!fault);
+  }
+});
+
+test("a final pulse must advance past the latest open observation", async()=>{
+  const id=crypto.randomUUID();
+  const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
+  const poll=(trialPulse,trialClosed)=>"executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse,trialClosed});
+  for(const pulse of [100,2000,2001]){
+    let state={id,reservedAt:1,until:100000};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    await recordTrial(storage,box,{countId:id},poll(2000,false),false,2000);
+    assert.equal(state.blocked,false);
+    await recordTrial(storage,box,{countId:id},poll(pulse,true),true,2010);
+    assert.equal(state.blocked,pulse<=2000);
   }
 });

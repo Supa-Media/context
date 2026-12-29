@@ -69,8 +69,8 @@ async function updateTrial(storage, container, run, poll, ended, now) {
   }
   const regressed = proof && old.proof && ["launched", "registered", "concurrent", "removed", "done"]
     .some(key => proof[key] < old.proof[key]);
-  const stale = pulse === null || pulse < old.reservedAt || pulse > now + 1000 || now - pulse > 300000 || (!closed &&
-    (now - pulse > 20000 || (old.pulse != null && pulse <= old.pulse)));
+  const stale = pulse === null || pulse < old.reservedAt || pulse > now + 1000 || now - pulse > 300000 ||
+    (!closed && now - pulse > 20000) || (old.pulse != null && pulse <= old.pulse);
   const blocked = stale || old.blocked || !proof || proof.blocked || regressed || now >= old.until ||
     (old.observedAt && now - old.observedAt > 65000) ||
     (ended && !closed) || (closed && (proof.registered !== proof.removed || proof.launched !== proof.done));

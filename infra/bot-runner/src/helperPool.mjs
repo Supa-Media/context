@@ -230,6 +230,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
   }, Math.max(50, Math.min(5000, Math.floor(Math.min(...waits) / 4)))) : null;
   idleWatch?.unref?.();
   const tools = new Map();
+  // Each invocation, including a resumed thread, must end in one explicit success.
+  const rejectTrial = () => { if (stats.trial) stats.trial.blocked = true; };
   let report,
     lastText,
     sawResult = false,
@@ -241,19 +243,32 @@ async function execute(command, input, children, usage, stats, save, model, deta
       try {
         event = JSON.parse(line);
       } catch {
+        if (line.trim()) rejectTrial();
         continue;
+      }
+      if (stats.trial) {
+        const failed = (value) => value?.error || value?.errors?.length || value?.is_error === true ||
+          value?.success === false || ["error", "failed", "failure"].includes(value?.status) ||
+          (value?.exit_code != null && value.exit_code !== 0);
+        if (sawResult || typeof event?.type !== "string" || !event.type ||
+            ["turn.completed", "turn.failed", "error"].includes(event.type) ||
+            /^error/.test(event.subtype) || failed(event) || failed(event.item) || failed(event.result) ||
+            (event.type === "result" && (event.subtype !== "success" || event.is_error !== false)))
+          rejectTrial();
       }
       answered = false;
       if (event?.type === "system" && event.subtype === "background_tasks_changed" && Array.isArray(event.tasks))
         waiting = event.tasks.filter((task) => task?.ambient !== true).length;
       if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
+          if (typeof part.id !== "string" || !part.id || tools.has(part.id)) rejectTrial();
           detail.toolCalls++;
           if (typeof part.id === "string") tools.set(part.id, { command: part.input?.command, name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
         }
       }
       if (event?.type === "user" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content) {
+          if (stats.trial && part?.type === "tool_result" && (part.is_error || !tools.has(part.tool_use_id))) rejectTrial();
           if (part?.type !== "tool_result" || !tools.has(part.tool_use_id)) continue;
           const { command, ...tool } = tools.get(part.tool_use_id);
           tools.delete(part.tool_use_id);
@@ -301,6 +316,11 @@ async function execute(command, input, children, usage, stats, save, model, deta
     if ((typeof report !== "string" || !report.trim()) && typeof lastText === "string" && !(code === 0 && sawResult && !isError))
       report = lastText;
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError, ...child.atStop });
+    if (stats.trial) {
+      if (!answered || !sawResult || waiting || tools.size || code !== 0 || signal || spawnError ||
+          child.killedBy || outcome.status !== "done" || stats.trial.blocked) rejectTrial();
+      else detail.trialSuccessfulParts = (detail.trialSuccessfulParts ?? 0) + 1;
+    }
     // Counted, so the run's log shows how often a finished helper had to be ended.
     if (child.killedBy && outcome.status === "done") stats.lingered = (stats.lingered ?? 0) + 1;
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
