@@ -134,8 +134,8 @@ export function StoryPage() {
           <div>
             <h2>What is Context.LC?</h2>
             <p>
-              One place for notes, sheets and meetings that you share with other people. Record a meeting, write a note,
-              keep a sheet, and pick who sees each one.
+              Context.LC is one place for notes, sheets and meetings that you share with other people. Record a meeting,
+              write a note, keep a sheet, and pick who sees each one.
             </p>
           </div>
           <div>
@@ -153,12 +153,17 @@ export function StoryPage() {
             <h2>Who can see my stuff?</h2>
             <p>You, until you share it. Then whoever you picked, and only what you picked.</p>
           </div>
+          <div>
+            <h2>Is Context free?</h2>
+            <p>Context does not charge for an account. Anyone can sign up with an email or a phone number.</p>
+          </div>
         </section>
       </main>
       <footer className="sp-foot">
         <a href="/?page=pricing">Pricing</a>
         <a href="/?page=connect">Connect a tool</a>
         <a href="/guides">Guides</a>
+        <a href="/writing">Writing</a>
         <a href="/?page=devlog">Devlog</a>
         <a className="sp-mac" href="/download/mac">
           Download for Mac
