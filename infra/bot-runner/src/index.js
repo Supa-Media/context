@@ -20,6 +20,7 @@
  */
 
 import { BotRunner, log } from "./runner.js";
+import { qaGithubCall } from "./qaDriver.js";
 import { sendCodex, transportFetch } from "./codexTransport.js";
 import { askOf } from "./asks.js";
 // A bot's object and its sign-in's are never the same one, so a sign-in never touches a run.
@@ -60,6 +61,11 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // SUPA-432 route 2: the preview-only QA driver exists only when the generated preview config sets QA_DRIVER=1.
+    if (url.pathname === "/__qa/githubCall") {
+      if (env.QA_DRIVER !== "1") return json({ error: "not_found" }, 404);
+      return qaGithubCall(request, env);
+    }
     // The gateway's own calls to ChatGPT, already signed in: `sendCodex` holds them to the paths Codex needs.
     if (url.hostname === "chatgpt.com") return sendCodex(env, request);
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);

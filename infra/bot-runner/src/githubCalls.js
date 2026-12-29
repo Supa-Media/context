@@ -107,8 +107,14 @@ export function invalidateGithubAnswers(state) {
 export async function githubFetch(request, props, fetcher = fetch) {
   const url = new URL(request.url);
   const state = props.state;
+  const preview = props.preview === true;
+  const standin = props.standin ?? null;
+  // SUPA-432 route 2: a preview uses its GITHUB_STANDIN service binding and fails closed when it is absent.
+  // It never falls back to api.github.com. Production and staging have no binding and keep using fetch.
+  if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
+  const upstream = standin ? (req) => standin.fetch(req) : fetcher;
   const isGithub = url.hostname.toLowerCase() === "api.github.com";
-  if (!isGithub || !state) return fetcher(request);
+  if (!isGithub || !state) return upstream(request);
   if (request.method !== "GET" && request.method !== "HEAD") invalidateGithubAnswers(state);
 
   const cacheEnabled = props.cacheEnabled === true;
@@ -153,7 +159,7 @@ export async function githubFetch(request, props, fetcher = fetch) {
     if (remaining !== null && remaining < 200) console.log(JSON.stringify({ event: "github_read_low", resource, remaining }));
   }
 
-  const response = await fetcher(request);
+  const response = await upstream(request);
   const rate = parseRate(response);
   if (resource) console.log(JSON.stringify({ event: "github_read_remaining", resource, remaining: rate?.remaining ?? null }));
   if (resource === "actions") await rememberResponse(state, url, response);

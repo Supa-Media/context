@@ -87,8 +87,11 @@ export class BotRunner extends DurableObject {
   githubCall(request, props) {
     const url = new URL(request.url);
     if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "api.github.com") return new Response("Refused.", { status: 403 });
+    const preview = this.env.QA_DRIVER === "1" || props.preview === true;
+    const standin = props.standin ?? this.env.GITHUB_STANDIN ?? null;
+    if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
     this.githubState ??= createGithubState();
-    return githubFetch(request, { ...props, state: this.githubState });
+    return githubFetch(request, { ...props, state: this.githubState, preview, standin });
   }
 
   invalidateGithub() {
