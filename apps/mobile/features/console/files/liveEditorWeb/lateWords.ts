@@ -165,7 +165,8 @@ function alreadyInLine(head: string, insert: string, tail: string, lines: readon
       continue;
     }
     if (sharedStart(typed, line) >= head.length + part.length) return true;
-    if (sharedEnd(typed, line) >= typed.length - head.length) return true;
+    const suffix = typed.length - head.length;
+    if (sharedEnd(typed, line) >= suffix && headMatches(line.slice(0, line.length - suffix), head)) return true;
     for (let at = line.indexOf(part); at !== -1; at = line.indexOf(part, at + 1)) {
       const after = line.slice(at + part.length);
       // A word is only a word where it stands in the line, not letters inside somebody else's word.
@@ -180,18 +181,61 @@ function alreadyInLine(head: string, insert: string, tail: string, lines: readon
 }
 
 /**
- * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had where it was
- * typed: from the start of its line, over as many lines as it runs, it is `incoming`'s text from the start of a line
- * a few lines under the same line as here, or at the same line number. All of the insert counts when all of it is
- * there, with the line going on past it or not, or when the same words are already on the line with the head before
- * or the tail after them changed; a shorter start counts only where the rest of its line follows as it was. A match
- * anywhere else in the note doesn't count, nor a one-character start of a longer insert.
+ * The line in `lines` where the caret's own line went: the same line number when it still holds that line, or a line
+ * a few lines under the same line above when somebody put lines before it (F1 of the CTO review, SUPA-455). A line
+ * that only looks like the caret's line (a repeated line or one ending with the same word) is never chosen.
+ */
+function caretLineOf(
+  head: string,
+  insert: string,
+  tail: string,
+  lines: readonly string[],
+  lineNo: number,
+  above: string | null,
+): number {
+  const base = head + tail;
+  const firstTyped = insert.split("\n")[0]!;
+  const holdsCaretLine = (line: string): boolean => {
+    if (line === base || line === head + insert + tail) return true;
+    if (alreadyInLine(head, insert, tail, [line], 0)) return true;
+    if (head !== "" && line.startsWith(head)) return true;
+    if (firstTyped !== "" && line.startsWith(firstTyped)) return true;
+    if (head === "" && tail === "" && line !== "" && insert.startsWith(line)) return true;
+    return false;
+  };
+  if (above === null) {
+    if (lineNo >= 0 && lineNo < lines.length && holdsCaretLine(lines[lineNo]!)) return lineNo;
+    if (lines.length > 0 && holdsCaretLine(lines[0]!)) return 0;
+    return -1;
+  }
+  const occurrences: number[] = [];
+  lines.forEach((line, m) => {
+    if (line === above) occurrences.push(m);
+  });
+  occurrences.sort((a, b) => Math.abs(a - (lineNo - 1)) - Math.abs(b - (lineNo - 1)) || a - b);
+  for (const m of occurrences) {
+    for (let back = 1; back <= 3; back += 1) {
+      const j = m + back;
+      if (j < lines.length && holdsCaretLine(lines[j]!)) return j;
+    }
+  }
+  if (lineNo >= 0 && lineNo < lines.length && holdsCaretLine(lines[lineNo]!)) return lineNo;
+  return -1;
+}
+
+/**
+ * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had on the
+ * line where it was typed (the same line number, or a few lines under the same line above): from the start of that
+ * line, over as many lines as it runs, or where the line already holds the same words at their anchor. All of the
+ * insert counts when all of it is there, with the line going on past it or not, or when the same words are already
+ * on the line with the head before or the tail after them changed; a shorter start counts only where the rest of
+ * its line follows as it was. A match anywhere else in the note doesn't count, nor a one-character start of a longer
+ * insert.
  */
 function heldSince(since: string, shown: string, incoming: string): string {
   const starts = [0];
   for (let i = incoming.indexOf("\n"); i !== -1; i = incoming.indexOf("\n", i + 1)) starts.push(i + 1);
   const lines = starts.map((from, i) => incoming.slice(from, i + 1 < starts.length ? starts[i + 1]! - 1 : incoming.length));
-  const lineAt = (i: number) => lines[i]!;
   let base = since;
   // `textEdits` gives each place as the edits before it left it; `base` has their deletes, and only the held part of
   // their inserts.
@@ -207,38 +251,37 @@ function heldSince(since: string, shown: string, incoming: string): string {
     const above = start === 0 ? null : base.slice(base.lastIndexOf("\n", start - 2) + 1, start - 1);
     const typed = head + edit.text;
     let held = 0;
-    starts.forEach((from, j) => {
-      // The line above may have had a few lines put under it since.
-      const near = above === null ? j === 0 : [1, 2, 3].some((back) => j - back >= 0 && lineAt(j - back) === above);
-      if (!near && j !== lineNo) return;
+    const j = caretLineOf(head, edit.text, tail, lines, lineNo, above);
+    if (j !== -1) {
+      const from = starts[j]!;
       /*
         The whole insert is already on the line where it was typed, with somebody else's change before or after it
         on that line (CTO and failures/data-integrity reviews of e5c247ba1). None of it is put in again.
       */
       if (edit.text.length > held && edit.text.trim() !== "" && alreadyInLine(head, edit.text, tail, lines, j)) {
         held = edit.text.length;
-        return;
+      } else {
+        let same = 0;
+        while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
+        /*
+          The whole insert is already there where it was typed, and the line goes on past it: somebody added to it, or
+          went on from the word it ends (failures/data-integrity review of 76527ceb). None of it is put in again.
+        */
+        if (same === typed.length && edit.text.length > held && edit.text.trim() !== "") {
+          held = edit.text.length;
+        } else {
+          let tries = 0;
+          for (let k = same - head.length; k > held && tries < ENDS_TRIED; k -= 1, tries += 1) {
+            const after = from + head.length + k;
+            const rest = incoming.slice(after, after + tail.length + 1);
+            if (rest !== tail && rest !== `${tail}\n`) continue;
+            const part = edit.text.slice(0, k);
+            if ((k > 1 || k === edit.text.length) && part.trim() !== "") held = k;
+            break;
+          }
+        }
       }
-      let same = 0;
-      while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
-      /*
-        The whole insert is already there where it was typed, and the line goes on past it: somebody added to it, or
-        went on from the word it ends (failures/data-integrity review of 76527ceb). None of it is put in again.
-      */
-      if (same === typed.length && edit.text.length > held && edit.text.trim() !== "") {
-        held = edit.text.length;
-        return;
-      }
-      let tries = 0;
-      for (let k = same - head.length; k > held && tries < ENDS_TRIED; k -= 1, tries += 1) {
-        const after = from + head.length + k;
-        const rest = incoming.slice(after, after + tail.length + 1);
-        if (rest !== tail && rest !== `${tail}\n`) continue;
-        const part = edit.text.slice(0, k);
-        if ((k > 1 || k === edit.text.length) && part.trim() !== "") held = k;
-        break;
-      }
-    });
+    }
     base = base.slice(0, at) + edit.text.slice(0, held) + base.slice(at);
     lag -= edit.text.length - held;
   }

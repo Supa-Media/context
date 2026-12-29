@@ -243,3 +243,54 @@ describe("binding a live room that already holds a typed new line under a peer's
     });
   });
 });
+
+describe("a nearby line that only looks like the caret's line (CTO seat F1 review of ecf8d4ef5)", () => {
+  const late = (shown: string, incoming: string, since: string) => withLateWords({ shown, incoming, own: [since], agreed: since })?.text ?? incoming;
+  test("a line below a blank line ends with the same typed word", () => {
+    expect(late("# Trip\n\npack done\nbook done\n", "# Trip!\n\npack\nbook done\n", "# Trip\n\npack\nbook done\n")).toBe(
+      "# Trip!\n\npack done\nbook done\n",
+    );
+  });
+  test("a peer types the same word on another line", () => {
+    expect(late("# Trip\n\npack done\nbook\n", "# Trip!\n\npack\nbook done\n", "# Trip\n\npack\nbook\n")).toBe(
+      "# Trip!\n\npack done\nbook done\n",
+    );
+  });
+  test("a repeated line nearby already holds the same prefix and word", () => {
+    expect(late("# Trip\n\npack done\npack\n", "# Trip!\n\npack\npack done\n", "# Trip\n\npack\npack\n")).toBe(
+      "# Trip!\n\npack done\npack done\n",
+    );
+  });
+});
+
+describe("binding a live room with a nearby repeated line (CTO seat F1 review of ecf8d4ef5)", () => {
+  function bind(roomText: string, mine: string, saved: string) {
+    const m = mount({ value: mine, editable: true, notePath: "inbox/trip.md" });
+    const view = viewIn(m.container);
+    const collab = new Compartment();
+    view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
+    const doc = new Y.Doc();
+    const text = doc.getText("note");
+    text.insert(0, roomText);
+    bindSharedDocument({
+      view: { current: view }, collab: { current: collab }, bound: { current: null }, bindIfWaiting: { current: null },
+      latestValue: { current: mine }, settledRef: { current: true }, reported: { current: [mine] }, savedText: { current: saved },
+      presence: { shared: { doc, text } } as never,
+    });
+    const both = { room: text.toString(), shown: view.state.doc.toString() };
+    m.unmount();
+    return both;
+  }
+  test("a typed word on one line is kept when the room's next line ends with the same word", () => {
+    expect(bind("# Trip!\n\npack\nbook done\n", "# Trip\n\npack done\nbook done\n", "# Trip\n\npack\nbook done\n")).toEqual({
+      room: "# Trip!\n\npack done\nbook done\n",
+      shown: "# Trip!\n\npack done\nbook done\n",
+    });
+  });
+  test("a typed word on the first of two repeated lines is kept when the room changed the second", () => {
+    expect(bind("# Trip!\n\npack\npack done\n", "# Trip\n\npack done\npack\n", "# Trip\n\npack\npack\n")).toEqual({
+      room: "# Trip!\n\npack done\npack done\n",
+      shown: "# Trip!\n\npack done\npack done\n",
+    });
+  });
+});
