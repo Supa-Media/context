@@ -319,6 +319,21 @@ for (const erasedFromTrash of [true, false]) {
   });
 }
 
+test("an add taken before a later kept drop is not put back on the row", async () => {
+  const o = await object(TEAM);
+  const now = Date.now();
+  await setAccess(o, PLAN, { grantees: [U2] }, now);
+  await o.write("ws.write.dropGrantee", { kind: "user", id: "u2", actor: NORA }, now + 1);
+  await flushMirror(o.store, async (_workspace, [add, drop]) => ({ applied: [add.seq], skipped: [{ seq: drop.seq, reason: "stopped" }] }), () => {});
+  assert.deepEqual(listOf(o), [], "the drop stands on the object");
+  const stale = [{ ...TEAM, grantees: [U2] }];
+  for (const later of [DAY, 2 * DAY]) {
+    await o.push(now + later, { rows: stale, at: now + later });
+    assert.deepEqual(listOf(o), [], `the stale grant is not put back ${later} ms later`);
+  }
+  assert.equal(kept(o), 1, "only the drop is kept");
+});
+
 test("a kept word does not hold the move log's link repair behind", async () => {
   const A = "projects/a/n.md";
   const ARCHIVED = "archive/projects/a/n.md";

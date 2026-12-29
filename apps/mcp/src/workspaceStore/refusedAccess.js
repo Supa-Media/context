@@ -138,7 +138,7 @@ export function refusedAccess(sql) {
       for (const word of wordsOf(change)) {
         if (word.place === EVERYWHERE) forgetPerson(word.part, seq);
         // Put on a row again since a drop still kept: remembered with it.
-        else if (typeof word.said.role === "string" && wordAt(EVERYWHERE, word.part) !== null) put(word, seq, at);
+        else if (typeof word.said.role === "string" && (wordAt(EVERYWHERE, word.part)?.seq ?? Infinity) < seq) put(word, seq, at);
         else sql.exec("DELETE FROM ws_refused_access WHERE place = ? AND part = ? AND seq < ?", word.place, word.part, seq);
       }
     },
@@ -151,8 +151,12 @@ export function refusedAccess(sql) {
       const sent = new Map(rows.map((row) => [rowPlace(row.kind, row.token), row]));
       const grantOn = (row, part) => row?.grantees.find((grantee) => personOf(grantee) === part) ?? null;
       const roleOn = (row, part) => grantOn(row, part)?.role ?? null;
-      const dropped = new Set(kept.filter((word) => word.place === EVERYWHERE).map((word) => word.part));
-      const addedTo = new Set(kept.filter((word) => typeof word.said.role === "string").map((word) => `${word.place} ${word.part}`));
+      const dropped = new Map(kept.filter((word) => word.place === EVERYWHERE).map((word) => [word.part, word.seq]));
+      const addedTo = new Set(
+        kept
+          .filter((word) => typeof word.said.role === "string" && dropped.get(word.part) < word.seq)
+          .map((word) => `${word.place} ${word.part}`),
+      );
       for (const { place, part, at, said } of kept) {
         if (place !== EVERYWHERE && said.token === undefined) {
           if (lapsed(said, now)) forget(place, part);
