@@ -400,11 +400,28 @@ test("a failed final publish is observable even with no stats",async t=>{
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   writeFileSync(join(dir,"trial-write-failed"),"private");
   const poll=execFileSync("bash",["-c",pollCommand(true)[2].replaceAll("/tmp/botrun",dir)],{encoding:"utf8"});
-  assert.equal(poll.trim(),"trial-write-failed");
+  assert.equal(poll.trim(),"trial-write-failed stats-write");
   const id=crypto.randomUUID();
   let state={id,until:1000,reservedAt:1};
   const storage={get:async()=>state,put:async(k,v)=>{state=v}};
   const box={exec:async()=>({exitCode:0})};
   await recordTrial(storage,box,{countId:id},poll,true,50);
   assert.equal(state.reason,"stats-write");
+});
+
+test("an older unblocked publication cannot replace the marker's first reason",async()=>{
+  const id=crypto.randomUUID(),trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
+  let state={id,until:1000,reservedAt:1};
+  const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+  const box={exec:async()=>({exitCode:0})};
+  await recordTrial(storage,box,{countId:id},"trial-write-failed tool-failed\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse:50}),false,50);
+  assert.equal(state.reason,"tool-failed");
+});
+
+test("the verdict and session are delivered before workspace cleanup",()=>{
+  const src=readFileSync(new URL("../src/runner.js",import.meta.url),"utf8");
+  const poll=src.slice(src.indexOf("async poll()"),src.indexOf("async transcript("));
+  assert.ok(poll.indexOf("await finishTrial(")>0);
+  assert.ok(poll.indexOf("await finishTrial(")<poll.indexOf("await this.transcript("));
+  assert.ok(poll.indexOf("await this.transcript(")<poll.indexOf("await keepWorkspace("));
 });

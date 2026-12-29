@@ -406,7 +406,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
       trial.block("stats-write");
       try { publish(join(dir, "helper-stats.json"), stats); }
       catch {
-        try { writeFileSync(join(dir, "trial-write-failed"), "", {flag:"wx"}); } catch { /* best effort */ }
+        try { writeFileSync(join(dir, "trial-write-failed"), stats.trialReason, {flag:"wx",mode:0o600}); } catch { /* best effort */ }
       }
     }
   };

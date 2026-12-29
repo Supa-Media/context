@@ -435,7 +435,11 @@ export function pollCommand(progress = false) {
     ? `if [ -s ${RUN_DIR}/prepare ] || [ -e ${RUN_DIR}/launched ]; then echo executing; elif [ -e ${RUN_DIR}/preparing ]; then echo preparing; fi`
     : "true";
   const report = progress ? [
-    'if [ -f /tmp/botrun/trial-write-failed ]; then printf "\ntrial-write-failed\n"; fi',
+    `if [ -f /tmp/botrun/trial-write-failed ] && [ ! -L /tmp/botrun/trial-write-failed ]; then
+      IFS= read -r -n 48 cause < /tmp/botrun/trial-write-failed || :
+      case "$cause" in ${helperWorktrees.supervisorCodes.join("|")}) ;; *) cause=stats-write ;; esac
+      printf "\ntrial-write-failed %s\n" "$cause"
+    fi`,
     'if [ -f /tmp/botrun/helper-stats.json ]; then printf "\nhelpers "; head -c 262144 /tmp/botrun/helper-stats.json; fi',
     `if [ -f ${RUN_DIR}/out.jsonl ] || [ -f ${RUN_DIR}/err.log ]; then printf "\nprobe %s %s %s" "$(stat -c %s ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %Y ${RUN_DIR}/out.jsonl 2>/dev/null || echo 0)" "$(stat -c %s ${RUN_DIR}/err.log 2>/dev/null || echo 0)"; fi`,
     workLine(),

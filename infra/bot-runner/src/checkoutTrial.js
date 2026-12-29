@@ -85,8 +85,11 @@ async function updateTrial(storage, container, run, poll, ended, now) {
       closed = sample.trialClosed === true;
       if (Number.isSafeInteger(sample.trialPulse)) pulse = sample.trialPulse;
     }
-    if (poll.split("\n").includes("trial-write-failed") && !proof?.blocked) issue = "stats-write";
-    else if (!line && !old.proof && !ended && now < old.until) return;
+    const marker = poll.split("\n").find(row => row.startsWith("trial-write-failed "));
+    if (marker && !proof?.blocked) {
+      const fallback = policy.supervisorReason(marker.slice("trial-write-failed ".length));
+      issue = fallback === "supervisor-blocked" ? "stats-write" : fallback;
+    } else if (!line && !old.proof && !ended && now < old.until) return;
   } catch { issue = "sample-malformed"; }
   if (old.closed) {
     if (!closed || !proof || pulse !== old.pulse || !sameProof(proof, old.proof) || now >= old.until)

@@ -73,4 +73,4 @@ function blockTrial(stats, reason) {
   console.log(JSON.stringify({event:"checkout_trial_blocked", reason:stats.trialReason}));
 }
 
-module.exports = { blockTrial, supervisorReason, BRANCH_RULE, DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };
+module.exports = { supervisorCodes: Object.freeze([...supervisorReasons]), blockTrial, supervisorReason, BRANCH_RULE, DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };
