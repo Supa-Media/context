@@ -9,6 +9,7 @@ test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
 test/oneApproval.test.mjs
+test/instructionApproval.test.mjs
 test/orientBatchedReads.test.mjs
 test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs

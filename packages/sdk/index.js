@@ -37,10 +37,11 @@ export { diagnoseProject } from "./diagnoseProject.js";
 
 /** The host supplies a signed-in /app/bots/run transport. The gateway checks authority. */
 function botControl(op) {
-  const request = ({ bot, version, all }) => {
+  const request = ({ bot, version, all, keepInstructions }) => {
+    if (keepInstructions !== undefined && (keepInstructions !== true || all !== undefined || op !== "logins-approve")) throw new TypeError("Instruction edits require approval for one bot");
     if (all !== undefined && (all !== true || !["logins-approve", "logins-withdraw"].includes(op))) throw new TypeError("Shared scope requires explicit approval or withdrawal");
     if (!named(bot) || (op === "logins-approve" ? !named(version) : version !== undefined)) throw new TypeError("Expected bot and, for approval only, version");
-    return { op, bot, ...(version === undefined ? {} : { version }), ...(all ? { all } : {}) };
+    return { op, bot, ...(version === undefined ? {} : { version }), ...(all ? { all } : {}), ...(keepInstructions ? { keepInstructions } : {}) };
   };
   return {
     id: "bots." + op, path: "/app/bots/run", action: "bot_run." + op,

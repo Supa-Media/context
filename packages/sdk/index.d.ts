@@ -88,7 +88,7 @@ interface BotControl<Input, AgentInput = Input, Body = Record<string, string>> {
 }
 export const botLoginsStatus: BotControl<{ bot: string }>;
 type WithdrawInput = { bot: string; all?: true };
-type ApproveInput = WithdrawInput & { version: string };
+type ApproveInput = { bot: string; version: string } & ({ all?: true; keepInstructions?: never } | { all?: never; keepInstructions: true });
 export const botLoginsApprove: BotControl<ApproveInput, ApproveInput, ApproveInput & { op: "logins-approve" }>;
 export const botLoginsWithdraw: BotControl<WithdrawInput, WithdrawInput, WithdrawInput & { op: "logins-withdraw" }>;
 export const botRestart: BotControl<{ bot: string }>;
