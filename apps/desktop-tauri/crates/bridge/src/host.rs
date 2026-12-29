@@ -122,7 +122,10 @@ impl Host {
                 let id = payload["id"].as_str().unwrap_or("");
                 let action = payload["action"].as_str().unwrap_or("");
                 if is_recording_id(id) && matches!(action, "open" | "read" | "stop" | "cancel") {
-                    s.capture.dictate(id.into(), action.into()).await.map(Value::String)
+                    s.capture
+                        .dictate(id.into(), action.into())
+                        .await
+                        .map(Value::String)
                 } else {
                     Err(NO_SESSION.into())
                 }
@@ -135,7 +138,9 @@ impl Host {
                     || is_meeting_id(id) && action == "confirm")
                     && chunk.len() <= 96
                 {
-                    s.capture.recording_queue(id.into(), action.into(), chunk.into()).await
+                    s.capture
+                        .recording_queue(id.into(), action.into(), chunk.into())
+                        .await
                 } else {
                     Err(NO_SESSION.into())
                 }

@@ -12,11 +12,11 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use context_meetings::protocol::Channel;
 use context_recordings::audio::{
     supported, system_backend, AudioBackend, AudioFrame, OpenInput, Recorder, RecorderEvent, Timing,
 };
 use context_recordings::permissions::{ensure_microphone, SystemPermissions};
-use context_meetings::protocol::Channel;
 
 struct Options {
     seconds: u64,

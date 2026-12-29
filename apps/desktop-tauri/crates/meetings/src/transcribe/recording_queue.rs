@@ -3,46 +3,83 @@ use context_desktop_bridge::types::is_recording_id;
 
 impl Courier {
     pub(crate) fn expect_receipts(&self, id: &str) {
-        self.shared.meeting(id, |m| m.receipts = m.open && m.about.page && m.about.local);
+        self.shared
+            .meeting(id, |m| m.receipts = m.open && m.about.page && m.about.local);
     }
-
 
     // Only a caller holding the per-recording random ID can retrieve its
     // pending text. There is no operation for listing sessions or reading audio.
-    pub(crate) fn recording_queue(&self, id: &str, action: &str, chunk: &str) -> Result<Value, String> {
+    pub(crate) fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<Value, String> {
         let unavailable = || "Recording unavailable.".to_owned();
         // A meeting page can only confirm a piece actually delivered to it.
         // It cannot enumerate, read or discard the native meeting queue.
         if context_desktop_bridge::types::is_meeting_id(id) && action == "confirm" {
-            let pending = self.shared.state.lock().unwrap().meetings.get(id)
+            let pending = self
+                .shared
+                .state
+                .lock()
+                .unwrap()
+                .meetings
+                .get(id)
                 .is_some_and(|m| m.receipts && m.unconfirmed.contains_key(chunk));
-            if !pending { return Err(unavailable()); }
+            if !pending {
+                return Err(unavailable());
+            }
             let spool = &self.shared.spool;
             if let Some(piece) = spool.waiting(id).iter().find(|piece| id_of(piece) == chunk) {
                 spool.done(piece);
-                if spool.waiting(id).contains(piece) { return Err(unavailable()); }
+                if spool.waiting(id).contains(piece) {
+                    return Err(unavailable());
+                }
             }
             self.shared.meeting(id, |m| m.unconfirmed.remove(chunk));
             self.catch_up();
             return Ok(Value::Null);
         }
-        if !is_recording_id(id) { return Err(unavailable()); }
+        if !is_recording_id(id) {
+            return Err(unavailable());
+        }
         let spool = &self.shared.spool;
-        let Some(about) = spool.about(id) else { return Ok(Value::Null) };
-        if !about.page || !about.local { return Err(unavailable()); }
+        let Some(about) = spool.about(id) else {
+            return Ok(Value::Null);
+        };
+        if !about.page || !about.local {
+            return Err(unavailable());
+        }
         if let Some(owner) = &about.owner {
-            if !self.shared.gateway.credential().is_some_and(|current| owner.is(&current.owner)) {
+            if !self
+                .shared
+                .gateway
+                .credential()
+                .is_some_and(|current| owner.is(&current.owner))
+            {
                 return Err(unavailable());
             }
         }
-        let open = self.shared.state.lock().unwrap().meetings.get(id).is_some_and(|m| m.open);
-        if open && action != "confirm" { return Err("Recording still active.".into()); }
+        let open = self
+            .shared
+            .state
+            .lock()
+            .unwrap()
+            .meetings
+            .get(id)
+            .is_some_and(|m| m.open);
+        if open && action != "confirm" {
+            return Err("Recording still active.".into());
+        }
         let pieces = spool.waiting(id);
         match action {
             "confirm" => {
                 if let Some(piece) = pieces.iter().find(|piece| id_of(piece) == chunk) {
                     spool.done(piece);
-                    if spool.waiting(id).contains(piece) { return Err(unavailable()); }
+                    if spool.waiting(id).contains(piece) {
+                        return Err(unavailable());
+                    }
                 }
             }
             "discard" => {
@@ -63,7 +100,9 @@ impl Courier {
             }
             _ => return Err(unavailable()),
         }
-        if !open && spool.waiting(id).is_empty() { spool.finished(id); }
+        if !open && spool.waiting(id).is_empty() {
+            spool.finished(id);
+        }
         Ok(Value::Null)
     }
 }

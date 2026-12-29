@@ -1,8 +1,5 @@
-//! What the app, the tray and the page may ask of meetings.
-//!
-//! A port of `main/meetings.ts`, `main/consoleCapture.ts` and
-//! `core/detection/loop.ts`. Every call here can block on a dialog, a device or
-//! the network, so none of them belongs on the main thread.
+//! Meeting controls for the app, tray and page. Keep these calls off the main
+//! thread because they can wait on a dialog, audio device or network.
 
 use std::sync::{mpsc, Arc, Mutex, Weak};
 use std::thread;
@@ -215,7 +212,12 @@ impl Service {
         self.controller.view()
     }
 
-    pub(crate) fn recording_queue(&self, id: &str, action: &str, chunk: &str) -> Result<serde_json::Value, String> {
+    pub(crate) fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<serde_json::Value, String> {
         self.controller.recording_queue(id, action, chunk)
     }
 
@@ -479,7 +481,8 @@ impl Service {
 
     /// Start a meeting this app files itself.
     fn begin_here(&self, episode: String, subject: Subject) -> Result<(), &'static str> {
-        let local = context_recordings::local::available() && context_recordings::local::authorize();
+        let local =
+            context_recordings::local::available() && context_recordings::local::authorize();
         let plan = self.plan(local);
         if plan.channels.is_empty() {
             return Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN));
@@ -520,19 +523,32 @@ impl Service {
     }
 
     pub(crate) fn start_with_engine(
-        &self, session_id: &str, mic: bool, system_audio: bool, local: bool, receipts: bool,
+        &self,
+        session_id: &str,
+        mic: bool,
+        system_audio: bool,
+        local: bool,
+        receipts: bool,
     ) -> Result<Started, &'static str> {
         if self.recording() {
             return Err(notices::ALREADY_RECORDING);
         }
-        if !(is_meeting_id(session_id) || local && context_desktop_bridge::types::is_recording_id(session_id)) {
+        if !(is_meeting_id(session_id)
+            || local && context_desktop_bridge::types::is_recording_id(session_id))
+        {
             return Err(notices::NOT_TAKEN);
         }
         // An explicit Record in the page can run entirely on this Mac.
         // Machine approval still gates cloud and automatic/tray recording.
-        if local { self.check_blocklist()?; } else { self.allowed()?; }
+        if local {
+            self.check_blocklist()?;
+        } else {
+            self.allowed()?;
+        }
         if local && !context_recordings::local::authorize() {
-            return Err("Allow Speech Recognition for Context in System Settings, then press Record again.");
+            return Err(
+                "Allow Speech Recognition for Context in System Settings, then press Record again.",
+            );
         }
         let mut plan = self.plan(local);
         plan.channels.retain(|channel| match channel {

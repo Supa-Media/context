@@ -7,7 +7,8 @@ export function warmBrowserSpeech() { browser.warmBrowserSpeech(); }
 
 export async function recognizeBrowserChunk(input: TranscribeChunkArgs): Promise<ChunkTranscription> {
   const text = await browser.recognizeAudio(input.audioBase64);
-  if (!text) return { segments: [], refusedSegments: text === null ? 1 : 0 };
+  if (text === null) throw Error("No transcript for recorded audio");
+  if (!text) return { segments: [], refusedSegments: 0 };
   return {
     segments: [{
       id: segmentIdFor(input.chunkId, 0), text, startMs: input.offsetMs,

@@ -5,7 +5,7 @@ import { currentAccount } from "../../offline/account";
 import type { TranscriptSegment } from "../protocol";
 import { captureOffline } from "./connectivity";
 import { audioSpool, claimChunk, isClaimed, releaseChunk, type AudioSpool, type SpooledChunk } from "./spool";
-import { browserTranscriber, resolveTranscriber } from "./transcriber";
+import { browserTranscriber, recoveryTranscriber } from "./transcriber";
 
 /**
  * SENDING WHAT THE SPOOL IS HOLDING, LATER, THROUGH THE SAME DOOR.
@@ -139,9 +139,10 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
       report.stoppedEarly = true;
       break;
     }
+    const mark = deps.markCloud ? () => deps.markCloud!(chunk.meetingId) : undefined;
     const transcriber = chunk.browserFirst
-      ? browserTranscriber(chunk.localOnly === true, deps.markCloud ? () => deps.markCloud!(chunk.meetingId) : undefined)
-      : resolveTranscriber();
+      ? browserTranscriber(chunk.localOnly === true, mark)
+      : recoveryTranscriber(chunk.mimeType, chunk.localOnly === true, mark);
     if (!transcriber || (captureOffline() && transcriber.transcribesAt !== "device")) {
       report.stoppedEarly = true;
       // Cloud backlog must not block an offline local recording.
@@ -162,7 +163,8 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
           audioBase64, mimeType: chunk.mimeType, chunkId: chunk.chunkId,
           offsetMs: chunk.offsetMs, durationMs: chunk.durationMs,
         }),
-        async commit({ segments }) {
+        async commit({ segments, refusedSegments }) {
+          if (refusedSegments && !segments.length) throw Error("Incomplete transcript");
           await deps.deliver(chunk.meetingId, segments);
           return true;
         },
@@ -187,6 +189,7 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
         if (isSetAside(chunk)) continue;
       }
       report.stoppedEarly = true;
+      if (code === null && transcriber.transcribesAt === "device" && deps.mine()) continue;
       break;
     } finally {
       releaseChunk(chunk);

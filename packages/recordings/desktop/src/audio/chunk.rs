@@ -73,7 +73,9 @@ impl Chunker {
         }
     }
 
-    pub fn use_short_slices(&mut self) { self.slice = (3000 * PER_MS) as usize; }
+    pub fn use_short_slices(&mut self) {
+        self.slice = (3000 * PER_MS) as usize;
+    }
 
     /// The device came back at another rate. The timeline carries on.
     pub fn set_rate(&mut self, rate: u32) {
@@ -222,7 +224,16 @@ mod tests {
         }
         chunker.flush(&mut out);
         let times: Vec<_> = out.iter().map(|f| (f.at_ms, f.duration_ms)).collect();
-        assert_eq!(times, [(0, 10_000), (10_000, 10_000), (20_000, 10_000), (30_000, 10_000), (40_000, 5_000)]);
+        assert_eq!(
+            times,
+            [
+                (0, 10_000),
+                (10_000, 10_000),
+                (20_000, 10_000),
+                (30_000, 10_000),
+                (40_000, 5_000)
+            ]
+        );
         for frame in &out {
             assert_eq!(&frame.data[..4], b"RIFF");
             assert_eq!(&frame.data[8..12], b"WAVE");

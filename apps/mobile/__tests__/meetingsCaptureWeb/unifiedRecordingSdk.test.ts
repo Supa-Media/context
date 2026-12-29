@@ -5,7 +5,7 @@ import { createRecordings } from "@context/sdk/recordings";
 import { createRecorderFor } from "../../features/meetings/capture";
 import { setCurrentAccount } from "../../features/offline/account";
 import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
-import { advance, harness, resetWebBrowser, teardownWebBrowser, webState } from "./fixtures";
+import { FakeStream, FakeTrack, advance, harness, resetWebBrowser, teardownWebBrowser, webState } from "./fixtures";
 
 const id = "mtg_aaaaaaaaaaaaaaaaaaaa";
 const scope = { ownerId: "alice", workspaceId: "work", isCurrent: () => true };
@@ -87,4 +87,19 @@ test("Mac confirms an attached local segment only after the editor write succeed
   }
   await recorder.stop();
   expect(order).toEqual(["first", "write", "confirm-" + id + "-mic-0", "second", "write"]);
+});
+
+test("ending before a delayed microphone grant immediately releases the late stream", async () => {
+  harness();
+  const recorder = await createRecorderFor("work");
+  let grant!: (stream: FakeStream) => void;
+  const waiting = new Promise<FakeStream>(resolve => { grant = resolve; });
+  Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: () => waiting });
+  const start = recorder.start({ sessionId: id, systemAudio: false });
+  await recorder.stop();
+  const mic = new FakeTrack();
+  grant(new FakeStream([mic]));
+  await start;
+  expect(mic.stopped).toBe(true);
+  expect(recorder.state).toBe("stopped");
 });

@@ -1,5 +1,7 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import * as apple from "../features/meetings/capture/appleSpeech";
+import * as browser from "../../../packages/recordings/browserSpeech";
+import { jest, afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import type { TranscriptSegment } from "../features/meetings/protocol";
 import { chunkIdFor } from "@context/recordings/chunks";
@@ -99,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   setAudioSpool(null);
   setTranscriber(null);
   setTranscriptionConsent(null);
@@ -277,4 +280,41 @@ test("pending on-device audio is never sent through cloud recovery", async () =>
   await drainSpooledAudio(deps([]));
   expect(sent).toEqual([]);
   expect(spool.list()).toHaveLength(1);
+});
+
+test("recovery preserves a non-silent browser clip when the model returned no transcript", async () => {
+  jest.spyOn(browser, "recognizeAudio").mockResolvedValue(null);
+  const seen = scripted([answer]);
+  spool.keep({ meetingId: ONE, index: 0, offsetMs: 0, durationMs: 4000, localOnly: true, browserFirst: true },
+    { kind: "bytes", bytes: new Uint8Array([1]), mimeType: "audio/webm" }, 0);
+  await drainSpooledAudio(deps([]));
+  expect(seen).toHaveLength(0);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("a refused transcription cannot retire the only recording", async () => {
+  const cloud = fakeTranscriber();
+  cloud.refusedNextTime(1);
+  setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION);
+  setTranscriber(cloud);
+  keepChunks(spool, ONE, 1);
+  await drainSpooledAudio(deps([]));
+  expect(cloud.chunks).toHaveLength(1);
+  expect(spool.list()).toHaveLength(1);
+});
+
+test("Apple recovery skips incompatible device-only clips and falls back for a permitted WAV", async () => {
+  const recognizeMeeting = jest.fn(async () => null);
+  jest.spyOn(apple, "speechHost").mockReturnValue({ speechReady: () => true, authorizeSpeech: async () => true, recognizeMeeting });
+  const seen = scripted([answer]);
+  for (const [index, mimeType] of ["audio/mp4", "audio/wav"].entries()) {
+    spool.keep({ meetingId: ONE, index, offsetMs: index * 4000, durationMs: 4000, localOnly: index === 0 },
+      { kind: "bytes", bytes: new Uint8Array([1]), mimeType }, 0);
+  }
+  const markCloud = jest.fn(async () => {});
+  await drainSpooledAudio({ ...deps([]), markCloud });
+  expect(recognizeMeeting).toHaveBeenCalledTimes(1);
+  expect(markCloud).toHaveBeenCalledTimes(1);
+  expect(seen.map(row => row.mimeType)).toEqual(["audio/wav"]);
+  expect(spool.list().map(row => row.mimeType)).toEqual(["audio/mp4"]);
 });

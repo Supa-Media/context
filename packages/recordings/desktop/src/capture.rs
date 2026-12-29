@@ -61,23 +61,43 @@ impl Capture {
     /// Start off the main thread because microphone authorization can block.
     /// Supply a fresh ID. Callbacks run on the capture thread, so send events
     /// to a worker and perform transcription and control operations there.
-    pub fn start(&mut self, id: &str, channels: &[Channel], notify: Listener) -> Result<Vec<Channel>, String> {
-        if self.recorder.capturing() || self.queue.about(id).is_some() || !self.queue.waiting(id).is_empty() {
+    pub fn start(
+        &mut self,
+        id: &str,
+        channels: &[Channel],
+        notify: Listener,
+    ) -> Result<Vec<Channel>, String> {
+        if self.recorder.capturing()
+            || self.queue.about(id).is_some()
+            || !self.queue.waiting(id).is_empty()
+        {
             return Err("Recording already exists or capture is active".into());
         }
-        if channels.is_empty() { return Err("Choose an audio input".into()); }
-        if channels.contains(&Channel::Mic) && !crate::permissions::ensure_microphone(&crate::permissions::SystemPermissions) {
+        if channels.is_empty() {
+            return Err("Choose an audio input".into());
+        }
+        if channels.contains(&Channel::Mic)
+            && !crate::permissions::ensure_microphone(&crate::permissions::SystemPermissions)
+        {
             return Err("Microphone permission required".into());
         }
         self.queue.require_key().map_err(|e| e.to_string())?;
-        self.queue.describe(id, &Timestamp::default()).map_err(|e| e.to_string())?;
+        self.queue
+            .describe(id, &Timestamp::default())
+            .map_err(|e| e.to_string())?;
         let sink = writer(id.to_owned(), self.queue.clone(), notify);
         self.recorder.start_with_engine(channels, sink, true)
     }
 
-    pub fn pause(&self) { self.recorder.pause(); }
-    pub fn resume(&self) { self.recorder.resume(); }
-    pub fn stop(&self) -> Summary { self.recorder.stop() }
+    pub fn pause(&self) {
+        self.recorder.pause();
+    }
+    pub fn resume(&self) {
+        self.recorder.resume();
+    }
+    pub fn stop(&self) -> Summary {
+        self.recorder.stop()
+    }
 }
 
 #[cfg(test)]
@@ -92,12 +112,19 @@ mod tests {
         let capture = open();
         let sink = writer("voice-1".into(), capture.queue.clone(), Arc::new(|_| {}));
         let frame = AudioFrame {
-            channel: Channel::Mic, at_ms: 0, duration_ms: 300,
-            mime_type: "audio/wav", data: vec![1, 2],
+            channel: Channel::Mic,
+            at_ms: 0,
+            duration_ms: 300,
+            mime_type: "audio/wav",
+            data: vec![1, 2],
         };
         sink(RecorderEvent::Checkpoint(frame.clone()));
         sink(RecorderEvent::Frame(frame.clone()));
-        sink(RecorderEvent::Checkpoint(AudioFrame { at_ms: 300, data: vec![3], ..frame }));
+        sink(RecorderEvent::Checkpoint(AudioFrame {
+            at_ms: 300,
+            data: vec![3],
+            ..frame
+        }));
         drop(sink);
         drop(capture);
         let next = open();

@@ -406,20 +406,33 @@ function intoSegment(segment: TranscriptSegment): TranscriptSegment {
 // Pin the choice at Record. Recovery must never turn a local-only recording
 // into an upload, even if another session enabled cloud transcription later.
 export function browserTranscriber(localOnly: boolean, markCloud?: () => Promise<void>): ChunkTranscriber {
+  return withRecoveryFallback(recognizeBrowserChunk, localOnly, markCloud);
+}
+
+export function recoveryTranscriber(mimeType: string, localOnly: boolean, markCloud?: () => Promise<void>) {
+  const host = speechHost();
+  if (!host) return resolveCloudTranscriber();
+  if (!/^audio\/(?:x-)?wav(?:;|$)/i.test(mimeType)) return localOnly ? null : resolveCloudTranscriber();
+  return withRecoveryFallback(deviceSpeech(host).transcribe, localOnly, markCloud);
+}
+
+function withRecoveryFallback(
+  local: ChunkTranscriber["transcribe"], localOnly: boolean, markCloud?: () => Promise<void>,
+): ChunkTranscriber {
   return {
     transcribesAt: "device",
     async transcribe(input) {
       const account = currentAccount();
       const epoch = currentTypingEpoch();
       return localFirst({
-        local: () => recognizeBrowserChunk(input),
+        local: () => local(input),
         allowed: () => !localOnly && !!markCloud && !captureOffline() &&
           (typeof navigator === "undefined" || navigator.onLine !== false) &&
           cloudTranscriptionAllowed() && epoch === currentTypingEpoch() && currentAccount() === account &&
-          resolveTranscriber()?.transcribesAt === "cloud",
+          resolveCloudTranscriber()?.transcribesAt === "cloud",
         beforeUpload: markCloud,
         async cloud() {
-          const cloud = resolveTranscriber();
+          const cloud = resolveCloudTranscriber();
           if (cloud?.transcribesAt !== "cloud") throw Error("Cloud transcription unavailable");
           return cloud.transcribe(input);
         },

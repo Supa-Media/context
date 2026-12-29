@@ -111,7 +111,11 @@ fn victim() {
     let service = Service::new(host, world.deps(Path::new(&folder)));
     service.record_now(None).unwrap();
     // Exactly one complete cloud slice, or a crash before the first one.
-    let ms = if std::env::var_os("CONTEXT_TEST_PARTIAL").is_some() { 750 } else { 10_000 };
+    let ms = if std::env::var_os("CONTEXT_TEST_PARTIAL").is_some() {
+        750
+    } else {
+        10_000
+    };
     world.machine.play(Channel::Mic, ms, 0.3);
     std::thread::sleep(Duration::from_secs(60));
 }
@@ -162,7 +166,8 @@ fn killing_the_recorder_mid_slice_preserves_the_last_words() {
         .env(VICTIM, folder.path())
         .env("CONTEXT_TEST_PARTIAL", "1")
         .stdout(std::process::Stdio::null())
-        .spawn().unwrap();
+        .spawn()
+        .unwrap();
     eventually("a checkpoint before rotation", || {
         files(folder.path()).iter().any(|(path, bytes)| {
             path.ends_with("mic.tail") && bytes.starts_with(b"000000_mic_0_750\n")
@@ -171,11 +176,18 @@ fn killing_the_recorder_mid_slice_preserves_the_last_words() {
     child.kill().unwrap();
     child.wait().unwrap();
     let world = World::new();
-    let service = Service::new(Host {
-        settings: Arc::new(MeetingSettings::default), collectors: None, audio: (true, true),
-    }, world.deps(folder.path()));
+    let service = Service::new(
+        Host {
+            settings: Arc::new(MeetingSettings::default),
+            collectors: None,
+            audio: (true, true),
+        },
+        world.deps(folder.path()),
+    );
     let id = service.launch().unwrap();
-    eventually("the recovered ending", || !world.outbox.of(WriteKind::Finalize).is_empty());
+    eventually("the recovered ending", || {
+        !world.outbox.of(WriteKind::Finalize).is_empty()
+    });
     let writes = world.outbox.of(WriteKind::Segments);
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0]["segments"][0]["id"], format!("{id}-mic-0-s000"));

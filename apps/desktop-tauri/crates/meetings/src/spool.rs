@@ -1,7 +1,7 @@
 use context_connection::Owner;
+pub use context_recordings::spool::{replace, AudioKey, Piece};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-pub use context_recordings::spool::{replace, AudioKey, Piece};
 pub type Spool = context_recordings::spool::Spool<About>;
 
 /// What a meeting's folder says about it, besides its audio.
@@ -25,9 +25,15 @@ pub struct About {
 }
 
 impl context_recordings::spool::Metadata for About {
-    fn since_ms(&self) -> i64 { self.since_ms }
-    fn set_since(&mut self, time: i64) { self.since_ms = time; }
-    fn clear_pending(&mut self) -> bool { self.finalize.take().is_some() }
+    fn since_ms(&self) -> i64 {
+        self.since_ms
+    }
+    fn set_since(&mut self, time: i64) {
+        self.since_ms = time;
+    }
+    fn clear_pending(&mut self) -> bool {
+        self.finalize.take().is_some()
+    }
     fn accepts(id: &str) -> bool {
         crate::protocol::is_meeting_id(id) || context_desktop_bridge::types::is_recording_id(id)
     }

@@ -14,7 +14,6 @@ use std::time::Instant;
 use context_connection::Owner;
 use serde_json::{json, Value};
 
-use context_recordings::audio::AudioFrame;
 use crate::evidence::evidence_line;
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::notices;
@@ -23,6 +22,7 @@ pub use crate::refusal::Patience;
 use crate::refusal::Refusal;
 use crate::request::{id_of, transcribe};
 use crate::spool::{About, Piece, Spool};
+use context_recordings::audio::AudioFrame;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
@@ -174,7 +174,13 @@ impl Courier {
     pub fn open(&self, session: &str, page: bool, owner: Option<Owner>) {
         self.open_with_engine(session, page, owner, false);
     }
-    pub(crate) fn open_with_engine(&self, session: &str, page: bool, owner: Option<Owner>, local: bool) {
+    pub(crate) fn open_with_engine(
+        &self,
+        session: &str,
+        page: bool,
+        owner: Option<Owner>,
+        local: bool,
+    ) {
         self.shared.spool.ready();
         let mut state = self.shared.state.lock().unwrap();
         let meeting = state.meetings.entry(session.to_owned()).or_default();
@@ -369,7 +375,9 @@ impl Shared {
         let (mut left, mut blocked, mut held) = (false, false, 0);
         for (session, about) in self.spool.recordings() {
             // Standalone captures are replayed only by their owning SDK.
-            if context_desktop_bridge::types::is_recording_id(&session) { continue; }
+            if context_desktop_bridge::types::is_recording_id(&session) {
+                continue;
+            }
             // The page has not said yet where this meeting belongs.
             if about.page && !about.addressed {
                 left = true;
@@ -382,8 +390,11 @@ impl Shared {
                     break;
                 }
                 let id = id_of(&piece);
-                if self.meeting(&session, |m| m.unconfirmed.get(&id).is_some_and(|at|
-                    m.open || at.elapsed() < std::time::Duration::from_secs(10))) {
+                if self.meeting(&session, |m| {
+                    m.unconfirmed.get(&id).is_some_and(|at| {
+                        m.open || at.elapsed() < std::time::Duration::from_secs(10)
+                    })
+                }) {
                     left = true;
                     continue;
                 }
@@ -482,18 +493,32 @@ impl Shared {
         }
         if about.local {
             let Some(text) = context_recordings::local::decode(data) else {
-                (self.sink)(session, Heard::Notice(if kept { "Waiting for speech recognition on this Mac. Audio is saved here." } else { notices::CHUNK_FAILED }));
+                (self.sink)(
+                    session,
+                    Heard::Notice(if kept {
+                        "Waiting for speech recognition on this Mac. Audio is saved here."
+                    } else {
+                        notices::CHUNK_FAILED
+                    }),
+                );
                 return Sent::Failed;
             };
-            let rows = if text.trim().is_empty() { json!([]) } else {
+            let rows = if text.trim().is_empty() {
+                json!([])
+            } else {
                 json!([{"text":text, "startMs":piece.at_ms, "endMs":piece.at_ms + piece.duration_ms}])
             };
             let silent = text.trim().is_empty();
             let live = self.meeting(session, |meeting| meeting.open);
-            let wait = kept && !silent && live && self.meeting(session, |m| {
-                if m.receipts { m.unconfirmed.insert(id_of(piece), Instant::now()); }
-                m.receipts
-            });
+            let wait = kept
+                && !silent
+                && live
+                && self.meeting(session, |m| {
+                    if m.receipts {
+                        m.unconfirmed.insert(id_of(piece), Instant::now());
+                    }
+                    m.receipts
+                });
             if self.deliver(piece, &json!({"segments": rows}), &about, late && !live) {
                 if !wait && (silent || !context_desktop_bridge::types::is_recording_id(session)) {
                     self.spool.done(piece);
@@ -648,7 +673,9 @@ impl Shared {
             let meeting = state.meetings.get_mut(session);
             meeting.and_then(|meeting| meeting.closed.replace(why))
         };
-        if why == Closed::NoTranscription { self.spool.forget_tails(session); }
+        if why == Closed::NoTranscription {
+            self.spool.forget_tails(session);
+        }
         for piece in self.spool.waiting(session) {
             match why {
                 Closed::NoTranscription => self.spool.done(&piece),
@@ -657,5 +684,4 @@ impl Shared {
         }
         already.is_none().then_some(notices::TRANSCRIPTION_REFUSED)
     }
-
 }

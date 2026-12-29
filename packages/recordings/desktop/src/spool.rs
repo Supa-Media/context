@@ -31,20 +31,32 @@ const SET_ASIDE: &str = "refused";
 pub trait Metadata: Serialize + serde::de::DeserializeOwned + Clone + Default {
     fn since_ms(&self) -> i64;
     fn set_since(&mut self, time: i64);
-    fn clear_pending(&mut self) -> bool { false }
-    fn accepts(_id: &str) -> bool { true }
+    fn clear_pending(&mut self) -> bool {
+        false
+    }
+    fn accepts(_id: &str) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Timestamp(i64);
 impl Metadata for Timestamp {
-    fn since_ms(&self) -> i64 { self.0 }
-    fn set_since(&mut self, time: i64) { self.0 = time; }
+    fn since_ms(&self) -> i64 {
+        self.0
+    }
+    fn set_since(&mut self, time: i64) {
+        self.0 = time;
+    }
 }
 
 fn valid_id<M: Metadata>(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 128 &&
-        id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) && M::accepts(id)
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && M::accepts(id)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +131,9 @@ impl<M: Metadata> Spool<M> {
         }
     }
 
-    pub(crate) fn require_key(&self) -> io::Result<()> { self.key().map(|_| ()) }
+    pub(crate) fn require_key(&self) -> io::Result<()> {
+        self.key().map(|_| ())
+    }
 
     fn key(&self) -> io::Result<&RandomizedNonceKey> {
         let _asking = self.asking.lock().unwrap();
@@ -165,7 +179,9 @@ impl<M: Metadata> Spool<M> {
     }
 
     fn tail(&self, piece: &Piece) -> io::Result<PathBuf> {
-        Ok(self.folder(&piece.session)?.join(format!("{}.tail", piece.channel.as_str())))
+        Ok(self
+            .folder(&piece.session)?
+            .join(format!("{}.tail", piece.channel.as_str())))
     }
 
     // Only the latest encrypted snapshot per input is needed. Keep the name
@@ -180,25 +196,45 @@ impl<M: Metadata> Spool<M> {
     pub fn forget_tails(&self, session: &str) {
         if let Ok(folder) = self.folder(session) {
             for channel in [Channel::Mic, Channel::System] {
-                removed(fs::remove_file(folder.join(format!("{}.tail", channel.as_str()))));
+                removed(fs::remove_file(
+                    folder.join(format!("{}.tail", channel.as_str())),
+                ));
             }
         }
     }
 
     pub fn recover_tails(&self) {
         for (session, _) in self.recordings() {
-            let Ok(folder) = self.folder(&session) else { continue };
+            let Ok(folder) = self.folder(&session) else {
+                continue;
+            };
             for channel in [Channel::Mic, Channel::System] {
                 let path = folder.join(format!("{}.tail", channel.as_str()));
                 let Ok(bytes) = fs::read(&path) else { continue };
-                let Some(split) = bytes.iter().position(|&b| b == b'\n') else { continue };
-                let Ok(name) = std::str::from_utf8(&bytes[..split]) else { continue };
-                let Some(piece) = Piece::read(&session, name) else { continue };
-                if piece.channel != channel || name != piece.name() { continue; }
+                let Some(split) = bytes.iter().position(|&b| b == b'\n') else {
+                    continue;
+                };
+                let Ok(name) = std::str::from_utf8(&bytes[..split]) else {
+                    continue;
+                };
+                let Some(piece) = Piece::read(&session, name) else {
+                    continue;
+                };
+                if piece.channel != channel || name != piece.name() {
+                    continue;
+                }
                 // Crash between committing the full slice and retiring its snapshot.
-                let complete = self.waiting(&session).iter().any(|p|
-                    p.channel == channel && p.index == piece.index);
-                if complete || replace(&folder.join(format!("{name}.{WAITING}")), &bytes[split+1..]).is_ok() {
+                let complete = self
+                    .waiting(&session)
+                    .iter()
+                    .any(|p| p.channel == channel && p.index == piece.index);
+                if complete
+                    || replace(
+                        &folder.join(format!("{name}.{WAITING}")),
+                        &bytes[split + 1..],
+                    )
+                    .is_ok()
+                {
                     removed(fs::remove_file(path));
                 }
             }
@@ -303,7 +339,10 @@ impl<M: Metadata> Spool<M> {
         let Ok(folder) = self.folder(session) else {
             return;
         };
-        if names(&folder).iter().any(|name| name.ends_with(SET_ASIDE) || name.ends_with(".tail")) {
+        if names(&folder)
+            .iter()
+            .any(|name| name.ends_with(SET_ASIDE) || name.ends_with(".tail"))
+        {
             if let Some(mut about) = self.about(session) {
                 if about.clear_pending() {
                     let _ = self.describe(session, &about);
@@ -445,10 +484,7 @@ mod tests {
         }
         // A crash halfway through a write.
         fs::write(
-            folder
-                .path()
-                .join(MEETING)
-                .join("000099_mic_1_1.part"),
+            folder.path().join(MEETING).join("000099_mic_1_1.part"),
             b"x",
         )
         .unwrap();

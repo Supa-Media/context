@@ -18,6 +18,7 @@ on:
       - "apps/desktop-tauri/**"
       - "packages/recordings/desktop/**"
       - "packages/recordings/ios/MeetingSpeech.swift"
+      - "packages/recordings/ios/DraftSpeech.swift"
       - "apps/desktop/src/core/shell/bridge.ts"
       - "packages/desktop-bridge/**"
       - ".github/workflows/desktop-tauri.yml"

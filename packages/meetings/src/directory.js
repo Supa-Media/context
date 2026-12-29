@@ -1,5 +1,6 @@
 // The meeting directory works with the SDK's indexed properties alone.
 // The host supplies the authorized workspace and navigation.
+import { isNotePath, withoutTextExtension } from "../../shared/src/texShared/fileKinds.cjs";
 import { meetingPeople } from "./filter.js";
 import { isMeetingNotePath } from "./paths.js";
 
@@ -32,8 +33,7 @@ export function namedAsMeeting(path) {
 
 /** A title from the file name, for a note whose heading the facts have not read: `2026-10-12-charisma-seyi-380xy9bq.md` → `charisma seyi 380xy9bq`. */
 function titleFromName(path) {
-  return fileName(path)
-    .replace(/\.md$/, "")
+  return withoutTextExtension(fileName(path))
     .replace(DATED_NAME, "")
     .replace(/[-_]+/g, " ")
     .trim();
@@ -41,7 +41,7 @@ function titleFromName(path) {
 
 /** Shared by Home and the Meetings list so filing a note does not change the count. */
 export function isPastMeeting(path, noteType) {
-  return path.endsWith(".md") && (text(noteType).toLowerCase() === "meeting" || namedAsMeeting(path));
+  return isNotePath(path) && (text(noteType).toLowerCase() === "meeting" || namedAsMeeting(path));
 }
 
 export function meetingsFromNotes(

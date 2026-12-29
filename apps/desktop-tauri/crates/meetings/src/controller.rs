@@ -11,11 +11,9 @@ use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use context_recordings::audio::{Recorder, RecorderEvent, Timing};
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
-use context_recordings::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
     iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
     PROTOCOL_VERSION,
@@ -23,6 +21,8 @@ use crate::protocol::{
 use crate::spool::{AudioKey, Spool};
 use crate::transcribe::{Courier, Heard, Patience};
 use crate::{Event, EventSink};
+use context_recordings::audio::{Recorder, RecorderEvent, Timing};
+use context_recordings::permissions::{ensure_microphone, Permissions};
 
 pub struct Deps {
     pub backend: Arc<dyn context_recordings::audio::AudioBackend>,
@@ -162,7 +162,11 @@ pub struct Controller {
 impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
         let journal = Journal::open(&deps.data_dir);
-        let spool = Spool::new(&deps.data_dir.join("meeting-audio"), journal.ours(), deps.audio_key.clone());
+        let spool = Spool::new(
+            &deps.data_dir.join("meeting-audio"),
+            journal.ours(),
+            deps.audio_key.clone(),
+        );
         Arc::new_cyclic(|me: &Weak<Self>| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
             courier: Courier::new(
@@ -210,7 +214,12 @@ impl Controller {
         self.courier.expect_receipts(id);
     }
 
-    pub(crate) fn recording_queue(&self, id: &str, action: &str, chunk: &str) -> Result<serde_json::Value, String> {
+    pub(crate) fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<serde_json::Value, String> {
         self.courier.recording_queue(id, action, chunk)
     }
 
@@ -301,7 +310,8 @@ impl Controller {
         let started_at = iso(started_ms);
         // The person this meeting belongs to, whoever is connected when it is sent.
         let owner = self.deps.gateway.owner();
-        self.courier.open_with_engine(&id, !input.queue_writes, owner.clone(), input.local);
+        self.courier
+            .open_with_engine(&id, !input.queue_writes, owner.clone(), input.local);
         if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
             log::error!("meeting_owner_not_kept session={id} {error}");
         }

@@ -458,7 +458,10 @@ pub struct SpellingCheck {
 /// whoever picks the id picks the endpoint. Checked before any service sees it.
 pub fn is_recording_id(value: &str) -> bool {
     value.strip_prefix("rec_").is_some_and(|id| {
-        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        id.len() == 32
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     })
 }
 

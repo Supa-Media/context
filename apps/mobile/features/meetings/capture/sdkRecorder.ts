@@ -33,6 +33,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
   const report = (error: RecorderError) => {
     for (const listener of errors) { try { listener(error); } catch { /* UI only */ } }
   };
+  let opening: { cancelled: boolean } | undefined;
   let take: RecordingSession | undefined;
   let options: CaptureOptions | undefined;
   let state: RecorderState = "idle";
@@ -111,7 +112,7 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
     onError(listener) { errors.add(listener); return () => errors.delete(listener); },
     async start(input) {
       if (!input?.sessionId) throw Error(NO_SESSION_ID);
-      if (state === "recording" || state === "paused") throw Error(ALREADY_RECORDING);
+      if (opening || state === "recording" || state === "paused") throw Error(ALREADY_RECORDING);
       if (!caps.localSpeech && blockedByConsent()) throw Error(NO_TRANSCRIPTION_CONSENT);
       detach?.();
       take = undefined;
@@ -122,11 +123,25 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
       const skipped = wants && caps.systemAudioNeedsPicker && callAudioGivenUp(readCallAudioMemory());
       const system = wants && !skipped;
       const cloud = cloudTranscriptionAllowed() && (!visitor || !caps.localSpeech);
-      take = await service.start({
-        sources: system && caps.microphone ? ["mixed"] : caps.microphone ? ["microphone"] : ["system"],
-        locale: Intl.DateTimeFormat().resolvedOptions().locale || "en-US",
-        transcription: cloud ? { mode: "local-first", consentId: consent } : { mode: "local-only" },
-      });
+      const request = { cancelled: false };
+      opening = request;
+      try {
+        const session = await service.start({
+          sources: system && caps.microphone ? ["mixed"] : caps.microphone ? ["microphone"] : ["system"],
+          locale: Intl.DateTimeFormat().resolvedOptions().locale || "en-US",
+          transcription: cloud ? { mode: "local-first", consentId: consent } : { mode: "local-only" },
+        });
+        if (request.cancelled || !scope.isCurrent()) {
+          await session.stop();
+          return;
+        }
+        take = session;
+      } catch (error) {
+        if (request.cancelled || !scope.isCurrent()) return;
+        throw error;
+      } finally {
+        opening = undefined;
+      }
       state = "recording";
       if (skipped) report({ recoverable: true, kind: "call-audio-skipped", message: callAudioSkipped(browserName()) });
       else if (!wants && caps.systemAudioNeedsPicker) report({ recoverable: true, kind: "call-audio-room", message: CALL_AUDIO_ROOM });
@@ -142,6 +157,11 @@ export async function sdkRecorder(workspaceId: string, visitorId?: string): Prom
     async pause() { if (take && state === "recording") { await take.pause(); state = "paused"; } },
     async resume() { if (take && state === "paused") { await take.resume(); state = "recording"; } },
     async stop() {
+      if (opening) {
+        opening.cancelled = true;
+        state = "stopped";
+        return;
+      }
       if (!take || state === "stopped") return;
       try {
         const result = await take.stop();

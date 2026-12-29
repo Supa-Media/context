@@ -10,7 +10,7 @@ use time::OffsetDateTime;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-pub use context_recordings::protocol::{Channel, SEGMENT_MS, now_ms};
+pub use context_recordings::protocol::{now_ms, Channel, SEGMENT_MS};
 /// How many chunks may be on their way to the transcriber at once.
 pub const MAX_INFLIGHT_CHUNKS: usize = 3;
 /// How often the outbox drains on its own.
