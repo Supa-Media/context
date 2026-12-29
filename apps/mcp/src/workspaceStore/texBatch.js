@@ -22,6 +22,7 @@
  * what a message is and where: never its words.
  */
 
+import { threadDue, notifyThreads } from "./threadNotifications.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { itemOf, waitOf } from "../botRunner/deliver.js";
 import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
@@ -57,8 +58,9 @@ const word = (value) => (typeof value === "string" && value !== "" ? value : nul
 export const placeOf = (item) => `${item?.note ?? ""}\n${item?.thread ?? ""}`;
 
 /** A kept item as a message again: mail says no kind. */
-const messageFrom = ({ type, mailOriginId, ...item }, bot) => {
+const messageFrom = ({ type, mailOriginId, mailProof, ...item }, bot) => {
   const message = { ...item, ...(type === "mail" ? {} : { type }), bot };
+  if (mailProof) Object.defineProperty(message, "mailProof", { value: mailProof });
   return mailOriginId ? Object.defineProperty(message, "mailOriginId", { value: mailOriginId }) : message;
 };
 
@@ -193,16 +195,19 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
       return botId !== null && Number(rowOf(botId)?.on_tex ?? 0) === 1;
     },
 
+    threadChanged: arm,
+
     /** When the next wait ends, or null. */
     wake() {
       const next = all(sql.exec("SELECT MIN(due) AS at FROM ws_tex_batches WHERE due IS NOT NULL"))[0]?.at;
-      return Number.isSafeInteger(next) ? next : null;
+      const privateAt = threadDue(sql);
+      return Number.isSafeInteger(next) ? Math.min(next, privateAt ?? Infinity) : privateAt;
     },
 
     /** Hands over the waits that have ended, several bots at once: `[{bot, did, waited}]`. */
     async run(at = now()) {
       const ended = all(sql.exec("SELECT bot_id FROM ws_tex_batches WHERE due <= ? ORDER BY due LIMIT ?", at, MAX_ENDED));
-      const seen = await Promise.all(ended.map(({ bot_id: botId }) => end(botId)));
+      const [seen] = await Promise.all([Promise.all(ended.map(({ bot_id: botId }) => end(botId))), notifyThreads(store, at)]);
       if (seen.length > 0) console.log(JSON.stringify({ event: "tex_batch", seen }));
       return seen;
     },

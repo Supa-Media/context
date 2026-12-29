@@ -4,6 +4,7 @@
  * assistant, even on a shared mail thread. This module cannot send, settle an
  * obligation or mutate a project's lifecycle.
  */
+import { acknowledgeThread, queueThread } from "./threadNotifications.js";
 import { HOMES } from "./api.js";
 import { openStore } from "./botStores.js";
 import { threadSources } from "./threadMail.js";
@@ -123,11 +124,15 @@ function service(store, fields, judge, owner, card) {
             ...requests.map(request => request.requirements)].some(word => word?.toLowerCase().includes(q.toLowerCase()))));
       records.sort((a, b) => b.thread.updatedAt.localeCompare(a.thread.updatedAt) || a.thread.ref.id.localeCompare(b.thread.ref.id));
     }
+    const matching = input.forOrigin && records.flatMap(r => r.requests
+      .filter(request => same(request.origin, input.forOrigin))
+      .map(({ thread, requestId, ownerEpoch, revision, state }) => ({ thread, requestId, ownerEpoch, revision, state })));
     const entries = op === "history" ? history(records[0]) : [];
     const page = op === "history" ? records : records.slice(offset, offset + PAGE);
     const more = op === "history" ? entries.length > PAGE : records.length > offset + PAGE;
     const items = entries.slice(0, PAGE);
     return success({
+      ...(matching ? { matching } : {}),
       threads: page.map(r => r.thread), bindings: page.map(r => r.binding), requests: page.flatMap(r => r.requests),
       events: items.map(r => r.event), versions: items.flatMap(r => r.version ? [r.version] : []),
       messages: items.flatMap(r => r.line ? [r.line] : []),
@@ -243,22 +248,41 @@ function service(store, fields, judge, owner, card) {
     const event = { v: 1, eventId: crypto.randomUUID(), thread: thread.ref, sequence: ++thread.lastSequence,
       at, kind, actor, source: c.source ?? c.origin ?? c.thread ?? ref(c.commandId), audience: actor,
       ...(request ? { requestId: request.requestId } : {}) };
+    const notify = card && request && ["start", "revise", "steer", "pause", "cancel", "resume", "restart"].includes(c.op);
+    if (notify) request.pendingEventId = event.eventId;
     if (encode(saved).length > 400000) return { ok: false, code: "budget_exhausted" };
     db.put(saved, { event, ...(detail ? { version: { eventId: event.eventId, ...detail } } : {}) });
+    if (notify) queueThread(store.sql, owner, {
+      bot: fields.bot, botId: card, userId: fields.userId, ticket: event.eventId, thread: thread.ref, requestId: request.requestId
+    });
     const result = success({ thread, request, event }, ref(event.eventId));
     db.remember(key, thread.ref.id, fingerprint, result);
     if (startKey) db.remember(startKey, thread.ref.id, "", result);
     return result;
+  }
+  if (input.op === "ack") {
+    if (!card || input.thread?.storeId !== storeId || !input.ticket || !load(input.thread.id)) return denied;
+    const saved = db.get(input.thread.id);
+    const request = saved?.requests.find(r => r.requestId === input.requestId);
+    if (!request || !same(request.owner, actor)) return denied;
+    if (request.pendingEventId !== input.ticket) return stale;
+    delete request.pendingEventId;
+    acknowledgeThread(store.sql, owner, input.thread.id, input.requestId, input.ticket);
+    store.sql.exec("UPDATE ws_threads SET data=? WHERE owner=? AND id=?", encode(saved), owner, input.thread.id);
+    return success({ acknowledged: true }, ref(input.ticket));
   }
   return input.op === "command" ? change(input.command) : read();
 }
 
 export function serveThreads(store, fields, judge) {
   if (store.rows.home() !== HOMES.OBJECT || !judge.member || !judge.clearance || !fields.userId || fields.audience !== "member") return denied;
-  return store.transact(() => {
+  const result = store.transact(() => {
     const bot = fields.bot && openStore(store, fields, judge)?.bot;
     if (fields.bot && !bot) return denied;
     const owner = bot ? "bot:" + bot + ":" + fields.userId : "person:" + fields.userId;
     return service(store, fields, judge, owner, bot);
   });
+  if (result.ok && result.value?.request?.pendingEventId === result.value?.event?.eventId &&
+      result.value?.request?.pendingEventId) store.texBatch?.threadChanged?.();
+  return result;
 }

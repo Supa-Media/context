@@ -278,8 +278,12 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     for (const line of fresh) {
       // The same opaque ID as the Mail row, carried only by the direct internal
       // handoff. A hook or an ordinary runner serializing this message never gets it.
-      const identify = message => wake(Object.defineProperty(message, "mailOriginId", { value: noteId + ":" + ids.get(line) }));
-      noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake: identify, members });
+      const person = takePersonLine(sql, noteId, line);
+      const identify = message => {
+        if (person && object.etag) Object.defineProperty(message, "mailProof", { value: { account: person, etag: object.etag } });
+        wake(Object.defineProperty(message, "mailOriginId", { value: noteId + ":" + ids.get(line) }));
+      };
+      noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake: identify, members, person });
     }
     for (const message of told.values()) {
       // Its webhook's answer decides delivered (seen) or a retry with backoff (`askStates.js`, change 4).
@@ -311,10 +315,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   }
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
-  function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null }) {
+  function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null, person }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
     const at = Date.parse(line.at);
-    const person = takePersonLine(sql, noteId, line);
     const due = answerBy(facts, line, at, person);
     // "Merged" on an answered thread: kept in the note, owed by nobody and waking nobody (SUPA-459).
     // A person's line signed with a mail name is a person's all the same (`personLines.js`): delivered as ever.

@@ -21,10 +21,13 @@ async function query(store, session, args) {
   if (session?.onboarding || (!bot && !personal) || !session.actorUserId || !editsPinnedContext(session) || !hasScope(session, SCOPE_READ)) return denied;
   if (args?.v !== 1) return { ok: false, code: "unsupported_version" };
   const { op, command, thread, after = 0, cursor = "0", project, q = "" } = args;
-  if (!["command", "snapshot", "history"].includes(op) || (op === "history" && !thread) ||
+  if (!["command", "snapshot", "history", "ack"].includes(op) || (op === "history" && !thread) ||
       (thread !== undefined && !validRef(thread)) || (project !== undefined && !validRef(project)) ||
       typeof cursor !== "string" || !/^\d{1,9}$/.test(cursor) || typeof q !== "string" || q.length > 512 ||
       !Number.isSafeInteger(after) || after < 0) return denied;
+  if (args.forOrigin !== undefined && !validRef(args.forOrigin)) return denied;
+  if (op === "ack" && (!bot || !thread || args.ownedBot !== undefined ||
+      ![args.ticket, args.requestId].every(value => typeof value === "string" && value.length > 0 && value.length <= 128))) return denied;
   if (op === "command" && ((args.origin !== undefined && (!validRef(args.origin) || args.origin.storeId !== session.workspaceId)) || !validCommand(command) || JSON.stringify(command).length > 64000)) return denied;
   const target = op === "command" ? command.target?.thread ?? command.thread ?? command.destination?.thread ??
     command.destination?.sourceBinding : thread ?? project;
@@ -38,7 +41,7 @@ async function query(store, session, args) {
     if (bound.session.workspaceId !== workspaceId || bound.session.actorUserId !== session.actorUserId ||
         !hasScope(bound.session, SCOPE_READ)) return denied;
   }
-  if (op === "command" && !hasScope(bound.session, SCOPE_WRITE)) return denied;
+  if ((op === "command" || op === "ack") && !hasScope(bound.session, SCOPE_WRITE)) return denied;
   // A personal owner must explicitly select their own bot in a reachable workspace.
   // openStore verifies the current card and owner on each call, including retries.
   const owned = args.ownedBot;
@@ -52,7 +55,7 @@ async function query(store, session, args) {
       reader.judged.setupRead || reader.judged.seatRun || bound.store.objectReading.workspaceId !== workspaceId) return denied;
   const result = await reader.client.texThreads({
     ...reader.judged, bot: owned ?? bot, handles: speakersOf(bound.store), home: owned !== undefined || workspaceId === session.workspaceId,
-    input: { op, command: op === "command" ? command : undefined, thread, project,
+    input: { op, forOrigin: args.forOrigin, ...(op === "ack" ? { ticket: args.ticket, requestId: args.requestId } : {}), command: op === "command" ? command : undefined, thread, project,
       after: op === "history" && args.after === undefined ? Number(cursor) : after,
       offset: Number(cursor), q, activeOnly: args.activeOnly === true, origin: args.origin }
   });

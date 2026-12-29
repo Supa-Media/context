@@ -27,6 +27,7 @@ import { unifiedInbox } from "./botRunner/unified.js";
 import { orgCoreOn } from "./projects/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { cardOnOurModels } from "./botRunner/onTex.js";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
 import { openFlashCharge, openFlashReceipt } from "./workspaceStore/flashCharge.js";
@@ -458,6 +459,23 @@ export class WorkspaceStore {
     // Resolves the webhook's `{ok, status}` (null when the control plane can't be reached), which the routine keeps.
     // A bot whose card says `runs_on: cloudflare` is handed its mail by the bot runner Worker instead (`botRunner/deliver.js`).
     const runnerCards = (mail) => routines?.bots?.cardOfMail?.(mail) ?? null;
+    // A private thread notice stays pending on its own ticket until acknowledged.
+    // Never route it through ordinary mail delivery, a webhook or a computer.
+    store.notifyThread = async ({ bot, botId, userId, ticket, thread, requestId }) => {
+      try {
+        const gate = this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate;
+        const card = runnerCards(bot);
+        if (!gate || !card || !cardOnOurModels(card) || rows.byPath(card.path)?.noteId !== botId) return false;
+        const body = JSON.stringify({
+          workspaceId: rows.workspaceId(), bot, botId, userId, owner: botFolders.cardOwner(card),
+          threadNotice: { ticket, thread, requestId }, message: { type: "thread_notice" },
+        });
+        const response = await gate.fetch("https://tex-bots/message", {
+          method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(60_000),
+        });
+        return response.ok && (await response.json())?.answer === "taken";
+      } catch { return false; }
+    };
     const unified = (bot) => unifiedInbox(this.env, rows.runnerWorkspace()) && botRunner.runsOnCloudflare(runnerCards(bot)?.props ?? {});
     store.unifiedInbox = unified;
     // A bot with a card here, run anywhere: a person's urgent line to it ranks first in its work list (SUPA-267).
