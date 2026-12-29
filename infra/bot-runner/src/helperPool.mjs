@@ -425,7 +425,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           shown = note;
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
           const worktreeRule = (each) => each.root
-            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Stay on your helper branch in each repository: do not change HEAD (no checkout, switch or detach), do not add extra worktrees or clones, and do not write scratch files in the worktree root; use /tmp for scratch files and for any alternate-head QA checkout, and remove that checkout when done.\n"
+            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Do not put clones in the worktree root. Use /tmp for scratch files. " + helperWorktrees.BRANCH_RULE + "\n"
             : "";
           const setupFailure = (made) => {
             if (made.cleanupFailure) detail.worktreeCleanup = "failed";

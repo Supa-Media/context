@@ -31,9 +31,16 @@ function worktreesEnabled(env = {}) {
   return !worktreesOff(env.HELPER_WORKTREES);
 }
 
-const WORKTREES_RUNNER = "Each code helper starts in its own git worktree at $HELPER_WORKTREE (one folder per repository); work only there, never in ~/work/<repo>, and do not create or remove worktrees yourself. Stay on your helper branch in each repository: do not checkout, switch or detach another branch or commit there, do not add extra worktrees or clones inside $HELPER_WORKTREE, and do not write scratch files in its group root; use /tmp for scratch files and for a separate checkout of another branch or commit (such as alternate-head QA), and remove that checkout when done.";
+const BRANCH_RULE = [
+  'Commit on your assigned helper branch. Never switch, rename or detach it.',
+  'For an authorized new PR, set branch to the approved remote branch name and run `git push origin "HEAD:refs/heads/$branch"`, then `gh pr create --draft --head "$branch"` with the required PR options.',
+  'For QA of another locally available revision, set rev to the requested revision. From the repository run',
+  '`sha=$(git rev-parse --verify --end-of-options "$rev^{commit}") && qa=$(mktemp -d /tmp/helper-qa.XXXXXXXX) && git clone --no-local . "$qa" && git -C "$qa" fetch --update-shallow --no-tags origin "$sha" && git -C "$qa" checkout --detach "$sha"`.',
+  'Stop on error. Verify HEAD equals the requested SHA in the temporary clone before QA there. Remove only that clone when done.',
+].join(" ");
+const WORKTREES_RUNNER = "Each code helper starts in its own git worktree at $HELPER_WORKTREE (one folder per repository). Work only there, never in ~/work/<repo>. Do not create or remove worktrees or put clones inside $HELPER_WORKTREE. Use /tmp for scratch files. " + BRANCH_RULE;
 const WORKTREES_SELF = "Each code step works in its own git worktree (`git worktree add`), never in a checkout another helper may use.";
-const USE_RUNNER_WORKTREE = "Use the runner's worktree at $HELPER_WORKTREE for code changes, never the shared copies in ~/work/<repo>. Stay on the helper branch in each repository and keep $HELPER_WORKTREE clean: no branch or HEAD changes, no extra worktrees or clones, and no scratch files in its group root; use /tmp for scratch files and for any alternate-head QA checkout, and remove that checkout when done.";
+const USE_RUNNER_WORKTREE = "Use the runner's worktree at $HELPER_WORKTREE for code changes, never the shared copies in ~/work/<repo>. Do not add worktrees or clones there. Use /tmp for scratch files. " + BRANCH_RULE;
 const MAKE_OWN_WORKTREE = "Make your own git worktree for code changes, never shared with another helper.";
 
 /** Same agents JSON with the pre-SUPA-501 wording, for a helper the runner did not give a worktree. */
@@ -46,4 +53,4 @@ function ownWorktreeAgents(agents) {
   } catch { return agents; }
 }
 
-module.exports = { DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };
+module.exports = { BRANCH_RULE, DEFAULT_MAX_MIB, MAX_WORKTREE_MIB, CLEANUP_CHECKS, worktreesOff, parseMaxMiB, worktreeMaxMiB, worktreesEnabled, WORKTREES_RUNNER, WORKTREES_SELF, USE_RUNNER_WORKTREE, MAKE_OWN_WORKTREE, ownWorktreeAgents };
