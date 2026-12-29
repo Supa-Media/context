@@ -240,6 +240,11 @@ export function runContinuationChecks(check) {
   check("a note with no transcript heading gets one, with the part under it", parseMeetingNote(grown).transcript?.includes("okay, the dates") === true);
 
   const typedFirst = renderMeetingNote(firstPart({ transcript: [], transcription: null }), { now: NOW });
+  check("cloud speech after typed notes names its engine", parseMeetingNote(continueMeetingNote(typedFirst, part())).frontmatter.transcription === "cloud");
+  const precise = resumed.replace('duration-ms: "1893000"', 'duration-ms: "1893000" # measured');
+  const appended = continueMeetingNote(precise, part(secondPart({ recordedMs: 1200, transcript: [] }), meetingNoteFacts(precise).recordedMs));
+  check("annotated precise clock survives another resume", appended.includes('duration-ms: "1894200" # measured') &&
+    meetingNoteFacts(appended).recordedMs === 1894200);
   check(
     "a note that had no machine transcript gets the caveat with the first one it does",
     continueMeetingNote(typedFirst, part(), { now: NOW }).includes(TRANSCRIPT_CAVEAT)

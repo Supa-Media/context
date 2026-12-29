@@ -383,7 +383,13 @@ export function parseMeetingNote(markdown) {
       if (colon === -1) continue;
       const key = line.slice(0, colon).trim();
       if (!key) continue;
-      frontmatter[key] = yamlValue(line.slice(colon + 1));
+      // Strip an inline comment only after a complete generated scalar.
+      // Quoted titles and other free text may themselves contain " #".
+      const raw = line.slice(colon + 1);
+      const scalar = /^(?:duration-ms|duration|transcription|status|ended|updated)$/.test(key)
+        ? /^\s*(["']?)([a-zA-Z0-9:.+-]+(?: \d{1,2}m)?)\1(?:\s+#.*)?\s*$/.exec(raw)
+        : null;
+      frontmatter[key] = scalar ? scalar[2] : yamlValue(raw);
     }
   }
 
@@ -533,7 +539,7 @@ function setFrontmatter(lines, frontmatterEnd, key, value) {
     if (lines[i].startsWith(`${key}:`)) {
       const line = lines[i];
       const scalar = line.slice(key.length + 1).trimStart();
-      if (key === "transcription" && !/^(?:on-device|"on-device"|'on-device')(\s+#.*)?\s*$/.test(scalar)) return;
+      if (key === "transcription" && !/^(["']?)(?:on-device|none|unknown)\1(\s+#.*)?\s*$/.test(scalar)) return;
       if (key === "duration-ms" && !/^(?:\d{1,12}|"\d{1,12}"|'\d{1,12}')(\s+#.*)?\s*$/.test(scalar)) return;
       const comment = scalar.match(/\s+#.*$/)?.[0] ?? "";
       lines[i] = key + ": " + yamlScalar(value) + comment;
