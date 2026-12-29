@@ -179,13 +179,11 @@ CONTEXT_SEARCH_OUTBOX = "off"
 CONTEXT_NOTE_DATES = "on"
 # Page conversion (SUPA-286, apps/mcp/src/tools/convertPages.js): turns existing .page.md pages into notes, owner only, dry run by default. Clear to stop.
 CONTEXT_PAGE_CONVERSION = "on"
-
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
 # only (src/workspaceStore/formRows.js). On in production since 2026-12-07
 # (Dev), after staging's live check saw the wake sent. Anything but "on" turns it off.
 CONTEXT_FORMS_WAKE = "on"
-
 # Forms cut B2 (docs/decisions/websites/agent-tools.md): an owner's or editor's
 # agent may turn the website on for one form (src/tools/notes/siteOn.js). On in
 # production since 2026-12-07, after a day on staging and the last of its cut B
