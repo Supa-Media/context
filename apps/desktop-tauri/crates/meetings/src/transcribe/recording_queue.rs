@@ -134,14 +134,18 @@ impl Courier {
                 return Ok(Value::Null);
             }
             "next" => {
-                for piece in &pieces {
+                let cursor = self.shared.meeting(id, |m| m.retry_after.clone());
+                let start = cursor
+                    .and_then(|last| pieces.iter().position(|p| p == &last))
+                    .map_or(0, |n| n + 1);
+                for piece in pieces[start..].iter().chain(&pieces[..start]) {
                     let Ok(data) = spool.read(piece) else {
                         continue;
                     };
                     // System speech can wait on an OS service. Other sessions
                     // must remain free to start or finish during that wait.
                     drop(_ending);
-                    let text = decode(&data).ok_or_else(unavailable)?;
+                    let text = decode(&data);
                     let _ending = self.shared.endings.lock().unwrap();
                     if self.shared.meeting(id, |m| m.open)
                         || !authorized()
@@ -153,6 +157,13 @@ impl Courier {
                     {
                         return Err(unavailable());
                     }
+                    let Some(text) = text else {
+                        // Bound each request to one OS call. On the next request
+                        // try later audio first, then wrap to the failed piece.
+                        self.shared
+                            .meeting(id, |m| m.retry_after = Some(piece.clone()));
+                        return Err(unavailable());
+                    };
                     return Ok(json!({
                         "id": segment_id(&id_of(piece), 0), "text": text,
                         "channel": piece.channel.as_str(), "startMs": piece.at_ms,

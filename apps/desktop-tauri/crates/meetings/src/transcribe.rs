@@ -59,6 +59,8 @@ enum Closed {
 struct Meeting {
     lost: bool,
     receipts: bool,
+    // In-memory cursor only. Never a receipt or a reason to discard a clip.
+    retry_after: Option<Piece>,
     unconfirmed: HashMap<String, Instant>,
     /// Being recorded now.
     open: bool,
