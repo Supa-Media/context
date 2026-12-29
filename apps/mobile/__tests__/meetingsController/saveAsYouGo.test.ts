@@ -1,3 +1,4 @@
+import { unsavedMeetings, wouldBeLost } from "../../features/meetings/unsaved";
 import { meetingLanding } from "../../features/meetings/landing";
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
@@ -185,6 +186,15 @@ describe("a finished meeting checked against its note on opening", () => {
     expect(meetingLanding(record)?.detail).toContain("different copy");
     const path = record.session.notePath!;
     const earlier = notes.notes.get(path)!;
+    expect(wouldBeLost(record)).toBe(true);
+    expect((await unsavedMeetings(store, [])).has(record.session.id)).toBe(true);
+    for (const status of ["", "status: finalizing", "status: recording"]) {
+      const text = earlier.text.replace(/^status:.*$/m, status);
+      notes.notes.set(path, { text, version: 8 });
+      await tab.controller.retry(record.session.id);
+      expect(notes.notes.get(path)!.text).toBe(text);
+      expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.detail).toContain("different copy");
+    }
     notes.notes.delete(path);
     await tab.controller.retry(record.session.id);
     expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.detail).toContain("different copy");
@@ -245,7 +255,7 @@ describe("the checkpoint holds the same transcript guard finalize does", () => {
     const checkpoint = { path: saved.notePath, title: saved.title };
     await gateway.finalize(null, saved, null, checkpoint);
     expect(onlyNote(notes).text).not.toContain("private words");
-    await gateway.heal(null, { ...saved, endedAt: "2026-09-05T18:59:00.000Z", notes: "extra typed line" });
+    await expect(gateway.heal(null, { ...saved, endedAt: "2026-09-05T18:59:00.000Z", notes: "extra typed line" })).rejects.toThrow(/different copy/);
     expect(onlyNote(notes).text).not.toContain("extra typed line");
     const interrupted = renderMeetingNote({ ...saved, state: "recording" }).replace("private words", "redacted");
     notes.notes.set(saved.notePath, { text: interrupted, version: 2 });

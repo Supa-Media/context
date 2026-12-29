@@ -140,7 +140,7 @@ describe("a finalize that meets its own shorter note", () => {
     for (const transcript of [session.transcript.slice(0, 1), []]) {
       const edited = renderMeetingNote({ ...session, state: "complete", notes: "redacted", transcript });
       store.notes.set(path, { text: edited, version: 9 });
-      await gateway.finalize(null, session);
+      await expect(gateway.finalize(null, session)).rejects.toThrow(/different copy/);
       expect(store.notes.get(path)!.text).toBe(edited);
     }
   });
@@ -183,6 +183,9 @@ test("a stale Resume uses the clock in the latest version of the note", async ()
   const result = parseMeetingNote(store.notes.get(path)!.text);
   expect(result.frontmatter["duration-ms"]).toEqual("121000");
   expect(result.transcript?.match(/latest/g)).toHaveLength(1);
+  const original = store.notes.get(path)!.text;
+  expect(await gateway.heal!(null, { ...first, state: "complete", notePath: path })).toBe(true);
+  expect(store.notes.get(path)!.text).toBe(original);
 });
 
 test("a moved note during conflict is parked instead of automatically recreated", async () => {
@@ -268,4 +271,13 @@ test("a legacy duration rounded up to a minute cannot hide new speech", async ()
   const transcript = [...early.transcript, segment("late", 59800, "late"), whole().transcript[2]!];
   await expect(gateway.finalize(null, { ...whole(), transcript })).rejects.toThrow(/different copy/);
   expect(store.notes.get(path)!.text).toBe(legacy);
+});
+
+test("typing after a lost final response cannot be acknowledged by matching clocks", async () => {
+  const { gateway, store } = writer();
+  const path = (await gateway.finalize(null, whole())).notePath!;
+  const longer = { ...whole(), notes: "new decision" };
+  await expect(gateway.finalize(null, longer)).rejects.toThrow(/different copy/);
+  await expect(gateway.heal!(null, { ...longer, state: "complete", notePath: path })).rejects.toThrow(/different copy/);
+  expect(store.notes.get(path)!.text).not.toContain("new decision");
 });

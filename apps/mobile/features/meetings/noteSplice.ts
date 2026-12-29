@@ -116,12 +116,20 @@ export function createNoteSplicer(options: {
         if (note.frontmatter.type !== "meeting" || note.frontmatter["meeting-id"] !== session.id) return null;
         let expected = session;
         let source = text;
-        if (note.frontmatter.status === "complete") {
+        const status = note.frontmatter.status;
+        if ((status !== "recording" && status !== "paused") || note.frontmatter.ended) {
           // Never reopen another tab's final note during a live checkpoint.
           if (how.status !== "complete") throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
           const facts = meetingNoteFacts(text);
           const { duration, started } = note.frontmatter;
-          if (!facts?.endedAt || facts.parts > 1 || typeof started !== "string" ||
+          const typed = session.notes?.trim();
+          if (typed && !(note.notes ?? "").includes(typed)) {
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          // A subsequent resume belongs to a different session. Never
+          // splice the initial meeting through its continuation seams.
+          if (facts && facts.parts > 1) return null;
+          if (!facts?.endedAt || typeof started !== "string" ||
               typeof duration !== "string" || !/^(?:\d{1,8}[sm]|\d{1,5}h [0-5]\dm)$/.test(duration)) {
             throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
           }
@@ -140,8 +148,7 @@ export function createNoteSplicer(options: {
           if (session.recordedMs <= lower) return null;
           const uncertain = session.transcript.slice(filed).some(row =>
             row.startMs >= lower && row.startMs < cutoff);
-          const typed = session.notes?.trim();
-          if (uncertain || (typed && !(note.notes ?? "").includes(typed))) {
+          if (uncertain) {
             // A missing phrase might be a redaction or an unsaved addition.
             // Park the local copy before advancing either clock.
             throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
