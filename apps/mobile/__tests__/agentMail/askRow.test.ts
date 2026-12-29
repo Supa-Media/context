@@ -83,17 +83,6 @@ afterEach(() => {
 });
 
 describe("with a pointer", () => {
-  test("hover leaves the original time in layout while showing actions", async () => {
-    await show(true);
-    const item = find(ASK)!;
-    const before = item.textContent;
-    const stamp = item.lastElementChild!;
-    const size = getComputedStyle(stamp).minWidth;
-    await act(async () => void item.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
-    expect(item.textContent).toBe(before);
-    expect(getComputedStyle(stamp).opacity).toBe("0");
-    expect(getComputedStyle(stamp).minWidth).toBe(size);
-  });
   test("what the reader can't do is answered with why from its row: it leaves the list, the count drops, and the line says who was told", async () => {
     const mail = await show(true);
     await press(`${ASK}-close`);

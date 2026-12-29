@@ -15,8 +15,6 @@ import { useThemedStyles, type Colors } from "../../../design/theme";
 import { capabilitiesForRole } from "../../capabilities";
 import { useOptionalConsoleData } from "../../ConsoleDataContext";
 import { ConflictResolver } from "../../files/ConflictResolverEntry";
-import { useFolderLists } from "../../../offline/useFolderLists";
-import { useNoteComments } from "../../files/comments/useNoteComments";
 import { commenterFor } from "../../files/comments/model";
 import { LinkTakerProvider } from "../../files/linkTaker";
 import { consoleOrigin } from "../../files/shareOrigin";
@@ -61,8 +59,6 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
   const data = useOptionalConsoleData();
   const links = useNoteLinks();
   const here = data?.contexts.find((each) => each.id === data.selectedContextId);
-  const device = useFolderLists(data?.folderLists === undefined ? here?.id : undefined, here?.role);
-  const texInNote = useNoteComments(data, here, data?.folderLists ?? device);
   const there = workspaceOf(page.href);
   const elsewhere = there !== null && here !== undefined && there !== here.slug.toLowerCase();
   const files = data?.files;
@@ -121,10 +117,8 @@ export function LivePage({ page, onHead, onOpen, presence }: { page: PageLink; o
         say: files.say,
         visibility: files.editor.visibility,
         people: (data?.members?.members ?? []).flatMap((member) => (member.name ? [member.name] : [])),
-        texInNote,
-        ...(page.sheetRow ? { sheetRow: page.sheetRow } : {}),
-        commenter: canEdit ? commenterFor(data?.viewer?.name, data?.visitor !== undefined) : null,
-        commentModerator: data?.visitor === undefined && capabilitiesForRole(here?.role).isOwner,
+        commenter: canEdit ? commenterFor(data?.viewer?.name, false) : null,
+        commentModerator: capabilitiesForRole(here?.role).isOwner,
         onOpenNote: openNote,
         onOpenLink: (next, mode) => {
           const to = links?.at(next);

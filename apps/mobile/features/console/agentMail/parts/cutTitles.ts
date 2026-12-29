@@ -35,7 +35,7 @@ export function useCutTitles(): void {
       if (event.pointerType === "touch" || !(at instanceof Element) || at.closest('[data-testid="agent-mail"]') === null) return;
       clearTimeout(timer);
       measure(at);
-      timer = setTimeout(() => measure(document.elementFromPoint?.(event.clientX, event.clientY) ?? at), SETTLED_MS);
+      timer = setTimeout(() => measure(document.elementFromPoint(event.clientX, event.clientY) ?? at), SETTLED_MS);
     };
     document.addEventListener("pointerover", over, true);
     return () => {

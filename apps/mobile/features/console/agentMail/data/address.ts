@@ -127,11 +127,8 @@ export function foundAt(address: MailAddress, first: Showing, { chat, with: part
 /** A page beside the asks, as an address names it. */
 export const askedAt = (note: string): AskedPage => ({ ask: `page:${note}`, page: linkTo(note) });
 /** The ask a page beside a list of them answers, so its row shows as the open one however the page was come to. */
-export function askOpen(list: readonly Pick<AskRow, "ask" | "thread" | "note">[], asked: AskedPage): string {
-  return openRequest(list, asked)?.ask ?? asked.ask;
-}
-export function openRequest<T extends Pick<AskRow, "ask" | "thread" | "note">>(list: readonly T[], { ask, page }: AskedPage): T | undefined {
+export function askOpen(list: readonly Pick<AskRow, "ask" | "thread" | "note">[], { ask, page }: AskedPage): string {
   const rows = list.filter((each) => each.thread === null);
-  return rows.find((each) => each.ask === ask) ?? rows.find((each) => each.note === page.path);
+  return (rows.find((each) => each.ask === ask) ?? rows.find((each) => each.note === page.path))?.ask ?? ask;
 }
 export const pageAt = (path: string | null): PageLink | null => (path === null ? null : linkTo(path));
