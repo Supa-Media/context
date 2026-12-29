@@ -4,7 +4,7 @@
  * split off and reports verified emptiness, and the control plane's action retries until that answer arrives.
  *
  * Sabotage record: remove the ticket's owner check in `searchStoreDoor.js`, or treat a not-empty answer as done in
- * `searchStoreWipe.ts`, and the matching test here fails.
+ * `lib/searchStoreWipe.ts`, and the matching test here fails.
  */
 
 import { createRequire } from "node:module";
@@ -72,6 +72,8 @@ async function world() {
   };
   const fetchImpl = (async (url: string, init: RequestInit) => {
     const request = new Request(url, init);
+    // `wipeWorkspace` wipes Tex's object beside the SearchStore copy; these cases are about the SearchStore half.
+    if (request.url.endsWith("/internal/tex-store")) return Response.json({ ok: true });
     return await handleSearchStoreWipe(request, env, { controlPlane });
   }) as unknown as typeof fetch;
   return { t, workspaceId, otherId, sql, store, env, controlPlane, fetchImpl };
@@ -169,14 +171,13 @@ describe("the control plane's retrying wipe", () => {
       await deleteWorkspaceCascade(ctx, workspaceId);
     });
     const scheduled = await pendingWipes(t);
-    expect(scheduled).toContainEqual({ name: "functions/searchStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 0 } });
-    expect(scheduled).toContainEqual({ name: "functions/texStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 0 } });
+    expect(scheduled).toEqual([{ name: "functions/texStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 0 } }]);
 
     vi.stubEnv("STORAGE_MOVER_ORIGIN", GATEWAY);
     vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
     vi.stubGlobal("fetch", fetchImpl);
     try {
-      await t.action(internal.functions.searchStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
+      await t.action(internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
       expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(0);
     } finally {
       vi.unstubAllEnvs();
@@ -192,7 +193,7 @@ describe("the control plane's retrying wipe", () => {
     vi.stubGlobal("fetch", fetchImpl);
     const logged = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      await t.action(internal.functions.searchStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
+      await t.action(internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
       expect(sql.exec("SELECT COUNT(*) AS n FROM ss_notes").toArray()[0].n).toBe(0);
       expect(logged.mock.calls.flat().join(" ")).toContain("search_store_wiped");
       expect(await pendingWipes(t)).toEqual([]);
@@ -207,14 +208,14 @@ describe("the control plane's retrying wipe", () => {
     vi.stubEnv("GATEWAY_SECRET", TEST_GATEWAY_SECRET);
     vi.stubGlobal("fetch", (async () => Response.json({ ok: false, empty: false }, { status: 502 })) as typeof fetch);
     try {
-      await t.action(internal.functions.searchStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
-      expect(await pendingWipes(t)).toEqual([{ name: "functions/searchStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 1 } }]);
+      await t.action(internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
+      expect(await pendingWipes(t)).toEqual([{ name: "functions/texStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 1 } }]);
 
       const said = vi.spyOn(console, "error").mockImplementation(() => {});
       try {
-        await t.action(internal.functions.searchStoreWipe.wipeWorkspace, { workspaceId, attempt: 40 });
+        await t.action(internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 40 });
         expect(said.mock.calls.flat().join(" ")).toContain("search_store_wipe_failed");
-        expect(await pendingWipes(t)).toContainEqual({ name: "functions/searchStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 41 } });
+        expect(await pendingWipes(t)).toContainEqual({ name: "functions/texStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 41 } });
       } finally {
         said.mockRestore();
       }

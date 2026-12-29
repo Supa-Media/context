@@ -4,7 +4,7 @@
  * `deleteWorkspaceCascade` reaches this to wipe the search copy of a deleted workspace's notes: its text copy, the
  * word, grep and meaning indexes, copied rules and cursor. That copy is a second place note text lives, and the Tex
  * wipe empties only Tex's tables, so workspace deletion needs this explicit wipe, retried until `SearchStore` is
- * verified empty (`apps/convex/functions/searchStoreWipe.ts`).
+ * verified empty (`apps/convex/functions/texStoreWipe.ts` `wipeWorkspace`).
  *
  * Two proofs, as for Tex's door: `Authorization: Bearer <GATEWAY_SECRET>`, and a ticket the control plane minted for this
  * workspace and its own person object. The object addressed is the ticket's workspace, never one the caller names. The
