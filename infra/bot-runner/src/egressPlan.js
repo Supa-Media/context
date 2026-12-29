@@ -92,7 +92,9 @@ export function githubPropsOf(env, runnerKey, runKey = "") {
 
 /** One intercept with the GitHub routing props added on the GitHub hosts; any other host is left as it is. */
 export function withGithubProps(intercept, github = {}) {
-  return ["github.com", "api.github.com"].includes(intercept.host)
+  const coversGithub = intercept.host === "github.com" || intercept.host === "api.github.com"
+    || hostMatches(intercept.host, "github.com") || hostMatches(intercept.host, "api.github.com");
+  return coversGithub
     ? { ...intercept, props: { ...intercept.props, ...github } } : intercept;
 }
 

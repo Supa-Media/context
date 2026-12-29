@@ -19,7 +19,7 @@
  * Kept in Durable Object storage as `warm: {id, until, shape}`. No Cloudflare import, so it is tested in node with the
  * container mocked (`test/warm.test.mjs`).
  */
-import { registerEgress } from "./egressPlan.js";
+import { registerEgress, withGithubProps } from "./egressPlan.js";
 import { boxIsCurrent, openWorkspace } from "./workspace.js";
 import { STEP_MS, within } from "./within.js";
 
@@ -56,7 +56,7 @@ async function exitOf(container, command) {
  * then destroys it as before, and logs why). `kept` is `keepWorkspace`'s answer: a workspace that wasn't swept clean
  * is never kept warm.
  */
-export async function park(container, storage, run, kept, now = Date.now()) {
+export async function park(container, storage, run, kept, now = Date.now(), github = {}) {
   const minutes = warmMinutesOf(run?.warmMinutes);
   const no = (why) => ({ parked: false, why });
   if (minutes === 0) return no("off");
@@ -65,7 +65,8 @@ export async function park(container, storage, run, kept, now = Date.now()) {
   try {
     if ((await exitOf(container, killCommand())) !== 0) return no("processes_left");
     for (const host of Array.isArray(run.injectHosts) ? run.injectHosts : []) {
-      container.route({ kind: "allow", protocol: "https", host, props: { host, protocol: "https" } });
+      const allow = { kind: "allow", protocol: "https", host, props: { host, protocol: "https" } };
+      container.route(withGithubProps(allow, github));
     }
     const id = crypto.randomUUID();
     if ((await exitOf(container, markerCommand(id))) !== 0) return no("marker");

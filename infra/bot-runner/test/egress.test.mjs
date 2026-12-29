@@ -218,6 +218,15 @@ test("GitHub allowlist writes invalidate runner answers", async () => {
   assert.equal(github.props.runKey, "run");
 });
 
+test("a wildcard github.com allow intercept carries the runner routing props", () => {
+  const routes = [];
+  const plan = egressPlan(run({ environment: { ...ENVIRONMENT, hosts: ["*.github.com"] } }));
+  registerEgress({ route: (route) => routes.push(route) }, plan, { runnerKey: "runner", runKey: "run", cacheEnabled: true, reserveMode: "off" });
+  const wildcard = routes.find((route) => route.host === "*.github.com" && route.protocol === "https");
+  assert.equal(wildcard.props.runnerKey, "runner");
+  assert.equal(wildcard.props.runKey, "run");
+});
+
 test("allowlist: closed, secrets' hosts first, then each listed host and github.com let through on both protocols", () => {
   const plan = egressPlan(run());
   assert.equal(plan.enableInternet, false);
@@ -536,6 +545,53 @@ test("the runner's write invalidation keeps the read budget and drops cached ans
   assert.equal(state.runs.size, 0);
   assert.equal(state.commits.size, 0);
   assert.equal(state.budgets.get("run:core").count, 30, "the per-reset read budget survives a write");
+});
+
+test("trailing-dot GitHub hosts still route through the runner and clear cache on writes", async (t) => {
+  let githubCalls = 0;
+  let invalidated = 0;
+  let forwarded = 0;
+  const runner = {
+    githubCall: async (request) => {
+      githubCalls += 1;
+      return new Response(`github:${new URL(request.url).hostname}`);
+    },
+    invalidateGithub: async () => {
+      invalidated += 1;
+      return true;
+    },
+  };
+  const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: (id) => (id === "obj-1" ? runner : null) } };
+  t.mock.method(globalThis, "fetch", async () => ((forwarded += 1), new Response("direct")));
+  const inject = new InjectSecrets({ props: { host: "api.github.com", header: "Authorization", value: "Bearer fake-token", runnerKey: "obj-1" } }, env);
+  assert.equal(await (await inject.fetch(new Request("https://api.github.com./repos/acme/app"))).text(), "github:api.github.com.");
+  assert.equal(githubCalls, 1);
+  assert.equal(forwarded, 0);
+
+  const gitInject = new InjectSecrets({ props: { host: "github.com", header: "Authorization", value: "Bearer fake-git", runnerKey: "obj-1" } }, env);
+  assert.equal((await gitInject.fetch(new Request("https://github.com./acme/app.git/git-receive-pack", { method: "POST", body: "x" }))).status, 200);
+  assert.equal(invalidated, 1, "a dotted github.com write clears cached answers before forwarding");
+  assert.equal(forwarded, 1);
+
+  const allow = new AllowHost({ props: { host: "api.github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal(await (await allow.fetch(new Request("https://api.github.com./repos/acme/app"))).text(), "github:api.github.com.");
+  assert.equal(githubCalls, 2);
+  assert.equal(forwarded, 1);
+
+  const allowGit = new AllowHost({ props: { host: "github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal((await allowGit.fetch(new Request("https://github.com./acme/app.git/git-receive-pack", { method: "POST", body: "x" }))).status, 200);
+  assert.equal(invalidated, 2);
+  assert.equal(forwarded, 2);
+
+  const legacyAllow = new AllowHost({ props: { host: "api.github.com", protocol: "https" } }, env);
+  assert.equal(await (await legacyAllow.fetch(new Request("https://api.github.com/repos/acme/app"))).text(), "direct", "an intercept without a runner key keeps the old passthrough");
+});
+
+test("the runner's githubCall accepts a trailing-dot api.github.com host", async (t) => {
+  const { runner } = world({ run: run() });
+  t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  const response = await runner.githubCall(new Request("https://api.github.com./repos/acme/app"), { runKey: "run", cacheEnabled: false, reserveMode: "off" });
+  assert.equal(response.status, 200);
 });
 
 test("expired GitHub read cache entries are swept even when their key is never asked for again", async () => {

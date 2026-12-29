@@ -27,18 +27,21 @@ async function invalidateRunner(env, runnerKey) {
   }
 }
 
+// `injectFetch`/`allowFetch` accept a single trailing dot on a host, so route and invalidate on the same normalized host.
+const hostOf = (url) => new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+
 export class InjectSecrets extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
-    const host = new URL(request.url).hostname.toLowerCase();
+    const host = hostOf(request.url);
     // A git write over github.com reaches this handler when github.com is a secret's host, so AllowHost's write
     // invalidation never runs for it; clear the runner's cached answers and learned identities here too.
-    if (host === "github.com" && !["GET", "HEAD"].includes(request.method) && props.runnerKey) {
+    if (host === "github.com" && !["GET", "HEAD"].includes(request.method)) {
       await invalidateRunner(this.env, props.runnerKey);
     }
     const send = () => injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
       ? (authorized) => sendCodex(this.env, authorized)
-      : host === "api.github.com"
+      : host === "api.github.com" && props.runnerKey
         ? (authorized) => objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(authorized, props)
         : fetch);
     return guarded(request, props, name => objectOf(this.env, name), send, {
@@ -53,8 +56,10 @@ export class InjectSecrets extends WorkerEntrypoint {
 export class AllowHost extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
-    const hostname = new URL(request.url).hostname.toLowerCase();
-    if (hostname === "api.github.com") return objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(request, props);
+    const hostname = hostOf(request.url);
+    if (hostname === "api.github.com" && props.runnerKey) {
+      return objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(request, props);
+    }
     if (hostname === "github.com" && !["GET", "HEAD"].includes(request.method)) await invalidateRunner(this.env, props.runnerKey);
     return allowFetch(request, props);
   }

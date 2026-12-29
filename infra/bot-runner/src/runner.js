@@ -89,7 +89,7 @@ export class BotRunner extends DurableObject {
   /** The stateless outbound entrypoint calls back here so GitHub answers stay in this bot's runner object. */
   githubCall(request, props) {
     const url = new URL(request.url);
-    if (url.protocol !== "https:" || url.hostname.toLowerCase() !== "api.github.com") return new Response("Refused.", { status: 403 });
+    if (url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== "api.github.com") return new Response("Refused.", { status: 403 });
     const preview = this.env.QA_DRIVER === "1" || props.preview === true;
     const standin = props.standin ?? this.env.GITHUB_STANDIN ?? null;
     if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
@@ -853,7 +853,8 @@ export class BotRunner extends DurableObject {
     const rateLimited = Boolean(ended?.run?.environmentAccount && hitLimit(ended?.result));
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
-    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept) : null;
+    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept, Date.now(),
+      githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ended.run.generation)) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
     if (boxOf(this.ctx).running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
@@ -902,7 +903,7 @@ export class BotRunner extends DurableObject {
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
     try {
-      registerEgress(box, plan);
+      registerEgress(box, plan, githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ""));
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;

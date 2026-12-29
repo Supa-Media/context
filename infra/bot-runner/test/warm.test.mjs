@@ -18,14 +18,15 @@ function storage(initial = {}) {
 /** `ctx.container`, mocked: a shell-less box whose marker file and exec answers are in memory. */
 function box({ running = true, killExit = 0 } = {}) {
   const calls = [];
+  const routes = [];
   const self = {
-    calls, running, marker: null, timeout: null,
+    calls, routes, running, marker: null, timeout: null,
     images: { [IMAGE]: "registry.example.test/bot-runner@sha256:aaaa" },
     start(options) { calls.push(["start", options]); self.running = true; self.marker = null; },
     async destroy() { calls.push(["destroy"]); self.running = false; self.marker = null; },
     async setInactivityTimeout(ms) { self.timeout = ms; },
-    interceptOutboundHttps(host, handler) { calls.push(["https", host, handler.kind]); },
-    interceptOutboundHttp(host, handler) { calls.push(["http", host, handler.kind]); },
+    interceptOutboundHttps(host, handler) { calls.push(["https", host, handler.kind]); routes.push({ host, handler }); },
+    interceptOutboundHttp(host, handler) { calls.push(["http", host, handler.kind]); routes.push({ host, handler }); },
     async exec(command, options) {
       calls.push(["exec", command, options]);
       const script = command[2];
@@ -79,6 +80,14 @@ test("a parked box has no bot process, no secret on its hosts, a marker, and its
   assert.equal(warm.until, now + 60 * 60 * 1000);
   assert.equal(warm.id, container.marker);
   assert.equal(container.running, true);
+});
+
+test("a parked box's github.com allow route keeps the runner routing props", async () => {
+  const container = box();
+  await park(boxed(container), storage(), ended(), { kept: true }, 1000, { runnerKey: "runner", runKey: "run", cacheEnabled: true, reserveMode: "off" });
+  const route = container.routes.find((each) => each.host === "api.github.com");
+  assert.equal(route.handler.props.runnerKey, "runner");
+  assert.equal(route.handler.props.runKey, "run");
 });
 
 test("nothing is parked when it is off, the workspace wasn't kept clean, or a bot process survives", async () => {

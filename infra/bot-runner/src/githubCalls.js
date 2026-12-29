@@ -127,7 +127,7 @@ export async function githubFetch(request, props, fetcher = fetch) {
   // It never falls back to api.github.com. Production and staging have no binding and keep using fetch.
   if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
   const upstream = standin ? (req) => standin.fetch(req) : fetcher;
-  const isGithub = url.hostname.toLowerCase() === "api.github.com";
+  const isGithub = url.hostname.toLowerCase().replace(/\.$/, "") === "api.github.com";
   if (!isGithub || !state) return upstream(request);
   if (request.method !== "GET" && request.method !== "HEAD") invalidateGithubAnswers(state);
 
