@@ -914,6 +914,7 @@ test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/helperCache.test.mjs
+test/helperCacheResume.test.mjs
 test/botsTotalGuard.test.mjs
 test/botHelperGrant.test.mjs
 test/redMainMail.test.mjs
