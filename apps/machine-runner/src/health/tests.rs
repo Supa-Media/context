@@ -1,23 +1,10 @@
 use super::*;
 
-fn stat_line(
-    pid: u32,
-    comm: &str,
-    utime: u64,
-    stime: u64,
-    start: u64,
-    rss_pages: u64,
-) -> String {
+fn stat_line(pid: u32, comm: &str, utime: u64, stime: u64, start: u64, rss_pages: u64) -> String {
     format!("{pid} ({comm}) S 1 1 1 0 0 0 0 0 0 0 {utime} {stime} 0 0 20 0 1 0 {start} 1000 {rss_pages}\n")
 }
 
-fn sample_proc(
-    pid: u32,
-    name: &str,
-    ticks: u64,
-    start_time: u64,
-    rss_pages: u64,
-) -> ProcessSample {
+fn sample_proc(pid: u32, name: &str, ticks: u64, start_time: u64, rss_pages: u64) -> ProcessSample {
     ProcessSample {
         pid,
         name: name.to_string(),
@@ -44,8 +31,7 @@ fn empty_health_raw() -> HealthRaw {
 
 #[test]
 fn cpu_counters_and_utilization() {
-    let a =
-        parse_cpu_times("cpu  100 0 50 850 0 0 0 0 0 0\ncpu0 50 0 25 425 0 0 0 0\n").unwrap();
+    let a = parse_cpu_times("cpu  100 0 50 850 0 0 0 0 0 0\ncpu0 50 0 25 425 0 0 0 0\n").unwrap();
     assert_eq!(
         a,
         CpuTimes {

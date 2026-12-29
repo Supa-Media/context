@@ -26,7 +26,10 @@ async fn health_v1_needs_both_flags_and_the_connection_capability() {
     );
     let plain = m.status().await;
     assert!(plain.health_v1.is_none());
-    assert!(plain.load.is_none(), "new status fields wait for the capability");
+    assert!(
+        plain.load.is_none(),
+        "new status fields wait for the capability"
+    );
     assert!(plain.free_disk_mb.is_none());
     m.handle(ServerMsg::Welcome(Welcome {
         machine_id: "mch_1".into(),
@@ -37,7 +40,10 @@ async fn health_v1_needs_both_flags_and_the_connection_capability() {
     }))
     .await;
     let granted = m.status().await;
-    assert!(granted.health_v1.is_some(), "the welcome takes the first sample");
+    assert!(
+        granted.health_v1.is_some(),
+        "the welcome takes the first sample"
+    );
     assert!(granted.free_disk_mb.is_some());
     // A welcome from an older server, without the field, turns the permission off and restores the base shape.
     m.handle(ServerMsg::Welcome(Welcome {
@@ -81,7 +87,10 @@ async fn a_status_without_the_capability_keeps_the_base_shape() {
     .await;
     let value = serde_json::to_value(m.status().await).unwrap();
     for key in ["load", "freeDiskMb", "healthV1"] {
-        assert!(value.get(key).is_none(), "{key} must stay absent for an old server");
+        assert!(
+            value.get(key).is_none(),
+            "{key} must stay absent for an old server"
+        );
     }
 }
 
