@@ -245,7 +245,11 @@ export const pendingErasures = internalQuery({
   returns: v.array(v.object({ id: v.id("trashErasures"), keys: v.array(v.string()), histories: v.array(v.string()) })),
   handler: async (ctx, { workspaceId }) =>
     // A record still waiting on its object's erase (`trashObject.ts`) is not the bucket half's yet.
-    (await ctx.db.query("trashErasures").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).take(50)).filter((row) => row.objectPending !== true).map((row) => ({
+    // Select ready work before the limit so a delayed mirror cannot starve later confirmed erasures.
+    (await ctx.db.query("trashErasures")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .filter((q) => q.neq(q.field("objectPending"), true))
+      .take(50)).map((row) => ({
       id: row._id,
       keys: row.keys,
       histories: row.histories,

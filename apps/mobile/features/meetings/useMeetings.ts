@@ -9,7 +9,7 @@ import { createRecorderFor, setCaptureOffline, setTranscriptionClient } from "./
 import { useWriteNote } from "../console/files/useWriteNote";
 import { createConvexGateway, readNoteThrough, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
-import { meetingWorkspaceId, type RoutableContext } from "./destination";
+import { automaticDestination, meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
 import { meetings, type MeetingsSnapshot } from "./controller";
 import { UNTITLED_MEETING } from "./session";
@@ -353,6 +353,10 @@ export function useMeetingsSetup(
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
         selfName: () => ownName(directory.current),
+        defaultDestination: () => {
+          const choice = automaticDestination({ contexts: directory.current });
+          return choice.kind === "destination" ? choice.destination : null;
+        },
       });
     })();
     return () => {

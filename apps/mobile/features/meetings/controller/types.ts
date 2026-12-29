@@ -158,6 +158,8 @@ export interface ConfigureInput {
    * Absent or `null`: no row, and the microphone's lines say `Speaker`.
    */
   selfName?: () => string | null;
+  /** Resolve one-tap, widget and calendar starts once, before capture. */
+  defaultDestination?: () => MeetingDestination | null;
   now?: () => number;
   randomBytes?: RandomBytes;
   /** Trailing debounce before a record is written down. */

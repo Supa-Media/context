@@ -60,6 +60,7 @@ async function call(name, args, environment = env) {
   return { text: body?.result?.content?.[0]?.text || "", isError: body?.result?.isError === true };
 }
 
+const literal = "projects/Version (etag v1) current etag notes.md";
 let restoreS3;
 let restoreControlPlane;
 before(async () => {
@@ -69,6 +70,7 @@ before(async () => {
   restoreControlPlane = controlPlane.install();
   controlPlane.serveTreesFrom(null, { s3 });
   controlPlane.addWorkspace("ws_links", "linker", binding("links-bucket"));
+  s3.bucketFor("links-bucket").set(literal, { body: "# Plan\n", etag: "literal" });
   s3.bucketFor("links-bucket").set("index.md", { body: "# Front page", etag: "i0" });
   {
     await controlPlane.addGrant({
@@ -116,4 +118,11 @@ test("a failed call, a mail read and another tool's answer pass through", () => 
   assert.equal(withAppLink("write_note", {}, ok, { origin: ORIGIN, slug: null }), ok);
   const page = withAppLink("write_note", {}, { content: [{ type: "text", text: "written: site/home.page.md (etag x)" }] }, opts);
   assert.ok(page.content[0].text.includes(`link: ${ORIGIN}/p/@linker/site/home.page.md`));
+});
+
+test("an etag phrase in a note name stays literal in its path and app link", async () => {
+  const read = await call("fetch", { id: literal, args: { full: true } });
+  assert.equal(read.isError, false, read.text);
+  assert.equal(decodeURIComponent(/^link: (.+)$/m.exec(read.text)[1]), `${ORIGIN}/note/@linker/${literal}`);
+  assert.equal(/^path: (.+)$/m.exec(read.text)[1], literal);
 });

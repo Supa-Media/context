@@ -194,6 +194,21 @@ test("the secret's handler sets its header on its own host and hands redirects b
   assert.equal((await entry.fetch(new Request("https://evil.example.com/"))).status, 403);
 });
 
+test("a counted answer passes through the entrypoint and is told to the gateway without holding the box", async (t) => {
+  const told = [], jobs = [], kept = [];
+  const text = 'event: message_start\ndata: {"message":{"model":"claude-haiku-5-5","usage":{"input_tokens":5,"output_tokens":2}}}\n\n';
+  t.mock.method(globalThis, "fetch", async () => new Response(text));
+  t.mock.method(console, "log", () => {});
+  const count = { workspaceId: "ws_1", bot: "ledger", owner: "@nora", run: "c1", part: "turn", model: "claude-haiku-5-5", price: null };
+  const env = { GATEWAY: { fetch: async (request) => { told.push([new URL(request.url).pathname, await request.json()]); return Response.json({ ok: true }); } }, BOT_RUNNER_DO: { idFromName: (name) => name, get: (name) => ({ answered: async (answer) => { kept.push([name, answer.run, answer.tokens.output]); } }) } };
+  const entry = new InjectSecrets({ props: { ...MODEL, count }, waitUntil: (job) => jobs.push(job) }, env);
+  const answer = await entry.fetch(new Request("https://api.anthropic.com/v1/messages", { method: "POST", body: "{}", headers: { "x-context-work": "t-2 card-lookup" } }));
+  assert.equal(await answer.text(), text);
+  await Promise.all(jobs);
+  assert.deepEqual([told.length, told[0][0], told[0][1].use.run, told[0][1].use.named, told[0][1].use.output], [1, "/runner/use", "c1:t-2", ["card-lookup"], 2]);
+  assert.deepEqual(kept, [["ws_1:ledger", "c1", 2]], "and to the bot's own object, for the limit of a run that ends with no result");
+});
+
 test("the public gateway health probe can opt out of injected authorization", async () => {
   const sent = [];
   const request = new Request("https://context.lc/mcp", {
@@ -317,13 +332,16 @@ function world(answer) {
 }
 
 test("start registers every intercept before the container starts, closed for an allowlist, and asks to inject", async () => {
-  const { runner, order, gatewayCalls } = world({ run: run() });
+  const { runner, order, gatewayCalls, stored, values } = world({ run: run() });
   await runner.start();
   const startAt = order.findIndex(([kind]) => kind === "start");
   assert.ok(startAt > 0);
   assert.ok(order.slice(0, startAt).every(([kind]) => kind === "https" || kind === "http"));
   assert.deepEqual(order[startAt][1], { enableInternet: false });
-  assert.deepEqual(order[0][2], { kind: "inject", props: MODEL });
+  // Its answers are counted for this bot, on a run id kept for the refresh.
+  const { count, ...props } = order[0][2].props;
+  assert.deepEqual([order[0][2].kind, props], ["inject", MODEL]);
+  assert.deepEqual([count.workspaceId, count.bot, count.part, count.run], ["ws_1", "ledger", "turn", stored.find((each) => JSON.stringify(each).includes("countId")) && values.get("run").countId]);
   assert.equal(gatewayCalls[0].body.inject, true);
   // The CA is trusted as root, then the run starts as the bot.
   const execs = order.filter(([kind]) => kind === "exec");

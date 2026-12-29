@@ -23,7 +23,7 @@ jest.mock("convex/react", () => ({
         const { ConvexError } = jest.requireActual<typeof import("convex/values")>("convex/values");
         throw new ConvexError({ code: "FILE_NOT_FOUND", message: "gone" });
       }
-      if (name.includes("readNote")) return { path: args.path, text: "---\nstatus: planned\n---\n", etag: "e1" };
+      if (name.includes("readNote")) return { path: args.path, noteId: "row-a", text: "---\nstatus: planned\n---\n", etag: "e1" };
       return { path: args.path };
     };
   },
@@ -79,6 +79,16 @@ describe("changing a note from a folder list", () => {
     expect(mockCalls).toEqual([
       ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
       ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1" }],
+    ]);
+  });
+
+  test("a list cell requires the displayed status and current version", async () => {
+    mockCalls.length = 0;
+    const problem = await sourceFor("editor")!.setProperty!("p/web.md", "status", "active", { displayedEtag: "e1", noteId: "row-a" }, { status: "planned" });
+    expect(problem).toBeNull();
+    expect(mockCalls).toEqual([
+      ["readNote", { workspaceId: "ws_one", path: "p/web.md" }],
+      ["writeNote", { workspaceId: "ws_one", path: "p/web.md", text: "---\nstatus: active\n---\n", expectedEtag: "e1", onlyCurrent: true, expectedNoteId: "row-a" }],
     ]);
   });
 

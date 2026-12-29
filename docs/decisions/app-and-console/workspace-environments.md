@@ -31,3 +31,17 @@ notes (`areas/othersEnvironments.ts`).
 toward its owner's plan. The screens where a login is saved say so.
 
 Reversing it: `apps/mcp/test/workspaceEnvironments.test.mjs` fails.
+
+## OpenRouter billing for an environment
+
+An OpenRouter model key is separate from a network secret. Saving it in the environment pays only for bots selecting
+OpenRouter billing. A matching key saved directly on a bot takes precedence. The existing model gateway, spending limits
+and approval for a dedicated computer still apply.
+
+This paid credential is private by default. The person who saved it can allow a specific workspace member's cloud bots
+to use it through **Manage sharing** or the MCP operation `environment-openrouter-share`. The gateway resolves a handle to
+the current workspace member and records that account ID in the sealed metadata for this key. A readable environment and
+current membership are still necessary. The grant covers no other environment or login. Removing access, removing the key
+or replacing it ends the grant for subsequent starts and renewals. A computer uses only its own person's key.
+
+Covered by `apps/mcp/test/botEnvironmentSignIns.test.mjs` and `apps/mcp/test/machineFlash.test.mjs`.

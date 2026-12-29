@@ -118,7 +118,9 @@ test("the same projects for every bot, and the same ones held", async () => {
 
 test("only a bot's own projects are read whole, and room still counts every project", async () => {
   const w = await world();
-  await w.save("bots/ada/forge/about.md", '---\nholder: forge\nkind: agent\nbot: claude-code\nmail_name: forge\nbelongs_to: "@ada"\nruns_on: cloudflare\nhelper_limit: 20\n---\n# forge');
+  await w.save("bots/ada/forge/about.md", '---\nholder: forge\nkind: agent\nbot: claude-code\nmail_name: forge\nbelongs_to: "@ada"\nruns_on: cloudflare\n---\n# forge');
+  // A bot holds 4 at most, so some of forge's are finished first and it has room.
+  for (const name of ["backlog/tucked", "said-updated", "stuck", "list-of-names"]) await w.save(`projects/${name}/about.md`, note("status: done\nassignee: forge"));
   const { projectRows } = w.store.facts;
   let read = null;
   w.store.facts.projectRows = function (...asked) {

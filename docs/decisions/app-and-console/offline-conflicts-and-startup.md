@@ -249,8 +249,10 @@ on every note is one nobody reads.
 folder page and the Recent sheet ask `files.pending.stateFor(path)` —
 `pendingMarks`, a read-only selector over the open context's live queue, which
 is the only context any of those lists shows — and draw a `warn` ring for a
-queued write and a `crit` target for a parked or refused one, with "waiting to
-sync" / "needs you" in the row's accessible name. Shape before hue, because the
+queued write and the guide's blocked or failed mark, a red ring with an "i"
+(no centre dot; UI guide sections 2 and 7), for a parked or refused one and for
+a new note saved only on this device, with "waiting to sync" / "needs you" /
+"Not saved" in the row's accessible name. Shape before hue, because the
 folder page's exception pip is already a disc. `__tests__/phoneSync.test.ts`
 pins the rules (and that the pill's facts are the strip's, case for case);
 `__tests__/phoneSyncRender.test.ts` fails if the pill draws when there is
@@ -548,6 +550,24 @@ two tests rather than one — the cross-tenant assertion *and* the exclusion,
 which sees it in the calls it was handed even though the queues taken were
 right.
 
+#### One sender per queue (SUPA-445, 2026-12-26)
+
+The exclusion above is not enough by itself. The open context is not known
+while the context list is loading, when the background pass takes every queue,
+and it moves on a switch. Both passes could then send one queue: the second
+create of a new note found it there and was parked as a conflict, so a note that
+had been saved said it needed the person.
+
+Behind `files.offline-single-send` (off by default), each pass claims its queue
+before reading or sending it (`queuePasses.ts`). The one refused sends nothing.
+When the background pass lets go, the console folds its result into the live
+queue and editor, then sends what is left. That pass writes back over the record
+as it is by then, and a console pass that outlives a context switch writes to its
+own queue's record, so neither drops typing nor leaves a sent entry behind.
+
+The claim is in memory: two tabs or two windows on one device are not covered.
+Replayed in `__tests__/offlineSingleSend.test.ts`.
+
 ### Sign out counts meetings and feedback reports too (2026-12-25)
 
 The Sign out question used to count only changes and meeting audio. It now also
@@ -563,3 +583,29 @@ as a sentence for one kind and a list for more (`offline/signOutCopy.ts`).
   one. `__tests__/feedbackQueueSession.test.ts` holds each case.
 - **The ways out that ask nothing are unchanged**, which is why this sits beside
   `forget.ts` and not in it.
+
+## A new note's words stay on the device until a save is confirmed (SUPA-391)
+
+A tab closed before a new note's first save left its words in a draft that
+nothing listed: the note reopened as "not found", and the next untitled note
+took the same name and wrote over them. A draft with no base version is now a
+note of its own. It opens with its words as **Not saved**, is not autosaved
+until the person presses Save, keeps its name from new untitled notes, and is
+listed in its folder. A note stored once and then removed still says not found
+or shows its trash page, because its draft has a base version.
+
+A Web Lock tells a note another tab is typing from one that was left behind.
+A new note opens on the press: the held names are kept in memory, refreshed on
+another tab's typing and as it takes a note. Where storage holds only the start
+of the kept words, that was this note's earlier save, so it is marked as needing
+a choice rather than rebased: the rest may have been deleted elsewhere.
+Words that move to another name are written there before the old copy goes,
+never over words already under that name, and every draft on the device keeps
+its name from a new note, a stored note's included. A save whose name is taken
+writes the words under the next one first and only then moves or sends: a name
+storage refuses is skipped, and the names in use are read at that moment, not
+when the note was opened. The delayed draft writer
+holds one note: typing in another writes the waiting one at once.
+Only untitled Markdown notes are covered: a note is not renamed before its
+first save. `apps/mobile/__tests__/newNoteKeptOnDevice.test.ts` fails without
+this.

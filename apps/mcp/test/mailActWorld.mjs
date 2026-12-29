@@ -69,7 +69,7 @@ globalThis.fetch = async (input) => {
   return url.endsWith("/gateway/note-ids/lookup") ? Response.json({ keyed: true, notes: {}, texHomes: {} }) : Response.json({ error: "not_found" }, { status: 404 });
 };
 
-export async function actWorld({ on = true, settings = {} } = {}) {
+export async function actWorld({ on = true, settings = {}, capabilities = { conditionalWrite: true } } = {}) {
   const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}), ...settings };
   const ns = namespace(env);
   env.WORKSPACE_STORE = ns;
@@ -87,7 +87,7 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     held.binding.put({
       sealed: await sealBinding(
         {
-          binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: `bucket-${slug}`, accessKeyId: `key-${slug}`, secretAccessKey: `secret-${slug}`, capabilities: { conditionalWrite: true }, notesHome: "object", status: "active" },
+          binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-mail-act.test", bucket: `bucket-${slug}`, accessKeyId: `key-${slug}`, secretAccessKey: `secret-${slug}`, capabilities, notesHome: "object", status: "active" },
           searchIndex: null, meaningIndex: null, encryptionKey: null, rotation: null, noteCap: null, managedEncryption: null, privacy: RULES, idLayout: "keys", features: {}, keyed: true,
         },
         { secret: SECRET, workspaceId },
@@ -150,8 +150,8 @@ export async function actWorld({ on = true, settings = {} } = {}) {
   workspaceDecisionLedger(team.sql).create("chart", { links: [] });
 
   /** One call as the app makes it: the bearer's session, its store, then the route. `null` is "not an act". */
-  const called = async (who, body, work) => {
-    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  const called = async (who, body, work, headers = {}) => {
+    const request = new Request("https://gateway.test/@team/files/mail", { method: "POST", headers: { authorization: `Bearer ${tokens[who]}`, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
     const controlPlane = createControlPlane(env);
     const session = await resolvePresentedSession(request, { pathToken: null, path: "/files/mail", slug: "team", controlPlane });
     const store = await storeForSession(session, env, controlPlane);
@@ -159,8 +159,8 @@ export async function actWorld({ on = true, settings = {} } = {}) {
     decorateRequestStore(store, { session, env, controlPlane, ctx, request, origin: null });
     return await work(request, store, session);
   };
-  const act = async (who, body) => {
-    const response = await called(who, body, handleMailAct);
+  const act = async (who, body, headers) => {
+    const response = await called(who, body, handleMailAct, headers);
     return response === null ? null : { status: response.status, ...(await response.json()) };
   };
   /** The act itself, for `who`'s own app and past the route's own checks. */

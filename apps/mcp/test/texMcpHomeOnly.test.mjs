@@ -151,7 +151,7 @@ test("a save that names the chat's own home lands there, and every other workspa
   const source = `${HOME}/plan.md`;
   for (const destination of [`${OTHER_HOME}/plan.md`, "ops/plan.md"]) refused(await call("move_note", { source, destination, context: "@context-lc" }), /Not moved/);
   refused(await call("move_note", { source, destination: "plan.md", destination_context: "@context-lc" }), /can't pass destination_context/);
-  for (const [key, value] of [["share", "anyone"], ["visibility", "team"], ["site", { action: "publish" }], ["mail", { text: "hi" }]]) {
+  for (const [key, value] of [["share", "anyone"], ["visibility", "team"], ["site", { action: "publish" }], ["mail", { text: "hi" }], ["seat_check", { op: "start" }], ["ask_lead", { op: "ask" }]]) {
     for (const token of [TOKEN_HOME_CHAT, TOKEN_REACH_CHAT]) {
       refused(await doorCall(world, token, "write_note", { path: `${HOME}/wide.md`, content: "# W\n", context: "@context-lc", [key]: value }), new RegExp(`can't pass ${key}`));
     }

@@ -152,6 +152,27 @@ const ACTIONS = {
         return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
       },
     },
+    seat_check: {
+      tool: "write_note",
+      summary:
+        "Have a fresh subagent check a project step of type 'subagent approval' as the seat its lifecycle.csv names: args { op: start, project, step, version } answers a brief for the subagent, " +
+        "which calls { op: open, ticket } and { op: verdict, ticket, result (pass or fail), reasons }; the verdict sets the row and is mailed to whoever ran it.",
+      take: (call) => {
+        const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
+        const folder = typeof args.project === "string" ? args.project.trim().replace(/\/(about\.md|lifecycle\.csv)?$/, "") : "";
+        // write_note's path is required; the handler reads the project's own sheet from `project`.
+        const known = /^[A-Za-z0-9][\w ./-]*$/.test(folder) && !folder.includes("..");
+        return { path: `${known ? (folder.includes("/") ? folder : `projects/${folder}`) : "projects/project"}/lifecycle.csv`, seat_check: args };
+      },
+    },
+    ask_lead: {
+      tool: "write_note",
+      summary:
+        "Get a question no policy answers decided by your lead, or by a stand-in when the lead is paused or slow: args { op: ask, project, question, kind (choice, access, irreversible or money), seat? }; " +
+        "a stand-in calls { op: open, project, id, ticket }, and it or the lead calls { op: answer, project, id, answer, rule, reason }. Answers are kept as rules in organization/decisions.csv; a person overturns one in its overturned cell.",
+      // write_note's path is required; the handler finds the sheet from `project`.
+      take: (call) => ({ path: "organization/decisions.csv", ask_lead: call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {} }),
+    },
     report_problem: { tool: "report_problem", summary: "Tell Context's builders something in Context is broken.", take: plain },
   },
   manage: {
@@ -211,7 +232,7 @@ const ACTIONS = {
     dream_now: { tool: "dream_now", summary: "Start Tex's dream now: it rewrites tex/about.md (owner only).", take: plain },
     flags: {
       tool: "feature_flags",
-      summary: "Staff only: list Context's feature flags, or set one (flag, to, why) once the person allowed this connection in the staff console.",
+      summary: "Staff only: list Context's feature flags or set one (flag, to, optional why) with a direct write connection unless stopped. Only act on the person's own request.",
       take: plain,
     },
     run_model: {
@@ -229,6 +250,11 @@ const ACTIONS = {
     mail_archive: {
       tool: "mail_archive",
       summary: "Archive agent mail to archive/mail-<yyyy>-<mm>/ and keep only open threads in each live mail note (owner only; dry_run is the default).",
+      take: plain,
+    },
+    convert_pages: {
+      tool: "convert_pages",
+      summary: "Turn this workspace's pages (.page.md) into plain notes, each original kept in the archive and old links still opening; dry_run is the default, undo puts them back (owner only).",
       take: plain,
     },
     asks: {

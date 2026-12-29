@@ -2,9 +2,11 @@
  * but an existing project's state can change without mail. Hash both independently.
  * Identifiers are for reconciliation only. They never grant access to a note.
  */
+import { interactionOf } from "../../../../packages/sdk/interactions.js";
 import { guidanceQuote } from "../projects/decisionGuidance.js";
 import { forPersonHow } from "./forPeople.js";
 import { shortWords } from "../workspaceStore/lifecycleAsks.js";
+import { HELD_UNTIL } from "../workspaceStore/ownedProjects.js";
 import { toolError, toolText } from "../tools/results.js";
 
 const encoder = new TextEncoder();
@@ -24,7 +26,7 @@ function blockerOf(item, due) {
   if (item.holds === false && typeof item.assignee === "string" && item.assignee !== "") {
     // The project's one holder is someone else (`ownedProjects.js` One holder): it waits on them.
     const owner = shortWords(item.assignee, 80) || null;
-    const fields = { owner, doneWhen: "the assignee passes it to you", due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
+    const fields = { owner, doneWhen: HELD_UNTIL, due: Number.isFinite(item.blocker?.due) ? item.blocker.due : Number.isFinite(due) ? due : null };
     return { ...fields, needsTriage: Object.keys(fields).filter((key) => fields[key] === null) };
   }
   if (!step?.unblock?.blocked && !step?.roles?.includes("waiting") &&
@@ -123,7 +125,7 @@ async function taskOf(bot, item, kind = item.kind) {
     "group",
     "expects",
   ]) {
-    if (item[field] != null) task[field] = item[field];
+    if (item[field] != null && !((step || kind === "project") && field === "expects")) task[field] = item[field];
   }
   if (kind === "project" && item.ask) task.ask = item.ask;
   if (kind === "for_person") Object.assign(task, { ask: item.ask, person: item.person, topic: item.topic ?? undefined });
@@ -137,6 +139,11 @@ async function taskOf(bot, item, kind = item.kind) {
   return {
     ...task,
     version,
+    // Inferred guidance is descriptive. Keep existing claims when only wording changes.
+    ...(step && item.expects ? { expects: item.expects } : {}),
+    ...(kind === "project" && task.ask ? { expects: interactionOf({ ask: id, key: "assignee", topic: task.ask, waiting_on: bot, expects: item.expects }).expects } : {}),
+    // Reordering a step leaves claims and recorded blockers on their original version.
+    ...(step?.priority ? { priority: step.priority } : {}),
     ...(kind === "for_person" ? { how: forPersonHow(item.person, item.seen) } : {}),
     ...(kind === "project" && item.since != null ? { since: item.since } : {}),
     ...(kind === "project" && item.room?.length > 0 ? { room: item.room } : {}),
@@ -244,7 +251,10 @@ export async function workList(bot, answer, { workPage, workSnapshot, reviews = 
       Number(b.urgency === "urgent") - Number(a.urgency === "urgent") || (a.due ?? Infinity) - (b.due ?? Infinity) || a.id.localeCompare(b.id),
   );
   const cursor = String(answer.cursor);
-  const snapshot = await fingerprint(tasks.map((task) => (task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version)));
+  const snapshot = await fingerprint(tasks.map(task => {
+    const key = task.state === "blocked" && task.blocker ? [task.version, task.blocker.due] : ackedRoleMail(task) ? [task.version, task.state] : task.version;
+    return task.priority ? [key, task.priority] : key;
+  }));
   const head = { cursor, snapshot, total: tasks.length, ...(typeof blocked === "boolean" ? { blocked } : {}), ...(typeof settled === "boolean" ? { settled } : {}) };
   if (workPage == null && workSnapshot === snapshot) return toolText(JSON.stringify({ ...head, unchanged: true }));
   let start = 0;

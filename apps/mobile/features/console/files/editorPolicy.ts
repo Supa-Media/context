@@ -54,6 +54,8 @@ export function autosaves(state: EditorState): boolean {
  */
 export function needsDecision(state: EditorState): boolean {
   if (!isDirty(state)) return false;
+  // Words kept on this device are listed there and come back, so leaving them is allowed (SUPA-391).
+  if (state.onDevice === true && state.status === "error") return false;
   return state.status === "conflict" || state.status === "error";
 }
 

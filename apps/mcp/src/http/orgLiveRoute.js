@@ -57,5 +57,5 @@ export async function handleOrgLive(request, store, session) {
   }
   const live = await store.objectBots.orgLive();
   if (live === null) return json({ served: false });
-  return json({ served: true, at: live.at, chartVersion: live.chartVersion ?? null, positions: live.positions ?? [], bots: live.bots ?? [], mail: live.mail ?? [] }, 200, { "Cache-Control": "no-store" });
+  return json({ served: true, at: live.at, chartVersion: live.chartVersion ?? null, spending: live.spending ?? null, positions: live.positions ?? [], bots: live.bots ?? [], mail: live.mail ?? [] }, 200, { "Cache-Control": "no-store" });
 }

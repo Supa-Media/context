@@ -59,6 +59,9 @@ export function noteSavers(sql, now = Date.now, etagNow = () => null) {
         missed = true;
       }
     },
+    current(noteId, etag) {
+      return typeof etag === "string" && NOTE.test(noteId) && etagNow(`notes/${noteId}.md`) === etag;
+    },
     /** Whether nobody but `owner` saved the note since they last settled it. False for a note that can't be told. */
     onlyBy(noteId, owner) {
       if (missed || typeof noteId !== "string" || !NOTE.test(noteId) || typeof owner !== "string" || !ACCOUNT.test(owner)) return false;

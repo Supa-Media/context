@@ -151,6 +151,25 @@ function useVisualViewport(): ViewStyle | null {
 let pageSeq = 0;
 
 /**
+ * Go somewhere from a page that is closing. Its own history entry is taken back a moment after it goes, and an address
+ * written before that would be the one taken back. At once where no page holds an entry.
+ */
+export function afterPushedPage(go: () => void): void {
+  const held = Platform.OS === "web" && typeof window !== "undefined" && (window.history?.state as { phonePage?: string } | null)?.phonePage;
+  if (!held) return go();
+  let gone = false;
+  const once = () => {
+    if (gone) return;
+    gone = true;
+    window.removeEventListener("popstate", once);
+    clearTimeout(late);
+    setTimeout(go, 0);
+  };
+  const late = setTimeout(once, 300);
+  window.addEventListener("popstate", once);
+}
+
+/**
  * The browser's Back closes the page. One entry is pushed when the page opens; Back pops it and calls `onBack`. When
  * that `onBack` only steps within the page (a bot's settings back to its chat), the page is still open, so the entry
  * is pushed again for the next Back. Closed any other way, the page takes its entry back, so history holds no stray

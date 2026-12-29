@@ -29,8 +29,8 @@
  * ## Guarded
  *
  * `guarded: true` marks a flag that changes who can reach something, where access rules are read, what money pays, or
- * something setting it back does not undo. Only a person sets one, in the console: a staff member's allowed AI
- * connection is refused it in both directions (`apps/convex/functions/lib/flagConnections.ts`). Mark a new flag of that kind when you add it.
+ * something setting it back does not undo. MCP labels these flags sensitive. A staff member's approved connection
+ * can set them under the same rules as any other flag. Mark a new flag of that kind when you add it.
  *
  * ## Ids
  *
@@ -169,6 +169,13 @@ const FLAGS = Object.freeze({
     expires: "2027-01-15",
     defaultOn: true,
   },
+  "notes.linked-create": {
+    label: "Keep a link's new note",
+    description: "Pressing a link to a missing note keeps the save on the device until it is stored, so leaving or reloading still makes the note, once. Off by default: a workspace not yet on its object waits instead of saving.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: false,
+  },
   "urls.clean-urls": {
     label: "Clean URLs",
     description: "Published sites use /<workspace>/<path> and console notes use /console/<workspace>/<path> with zero percent-encoding and 301 redirects from legacy URLs.",
@@ -257,6 +264,14 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.bots-by-owner": {
+    guarded: true,
+    label: "Browse bots by owner",
+    description: "Read one Bots folder at a time with the SDK. Keep off until the legacy bot cards have moved (SUPA-506).",
+    added: "2026-12-28",
+    expires: "2027-01-04",
+    defaultOn: false,
+  },
   "app.instant-pages": {
     label: "Instant pages",
     description: "The web app starts downloading the folder and note views as soon as it starts, instead of after sign-in on idle (SUPA-272).",
@@ -277,6 +292,16 @@ const FLAGS = Object.freeze({
     defaultOn: false,
     staff: true,
   },
+  // On by default and guarded, so it can be turned off if needed (SUPA-486).
+  "offline.older-edits": { guarded: true, label: "File waiting edits by account", description: "File waiting edits by account.", added: "2026-12-25", expires: "2027-01-01", defaultOn: true },
+  "files.offline-single-send": {
+    label: "Offline changes are sent once",
+    description: "Only one pass at a time sends a device's waiting changes, so an accepted note is not sent again and flagged as needing you.",
+    added: "2026-12-26",
+    expires: "2027-01-02",
+    defaultOn: false,
+  },
+
 });
 
 /**

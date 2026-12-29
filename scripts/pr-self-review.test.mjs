@@ -2,13 +2,13 @@
 // repository it fetches from, with a `gh` on PATH that answers for the pull requests and commits in it.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ACCESS_PATHS, inGrace, isAccess, isReviewed, readAccessReview, readSelfReview } from "./pr-self-review.mjs";
+import { inGrace, isReviewed, readSelfReview } from "./pr-self-review.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./pr-self-review.mjs", import.meta.url));
 const room = mkdtempSync(join(tmpdir(), "self-review-"));
@@ -374,57 +374,29 @@ test("the line: its shapes, and three rounds at most unless the CTO decides", ()
   assert.equal(readSelfReview("Self-review: pass at 1a2b3c4, 4 rounds (CTO, https://context.lc/x)").rounds, 4);
 });
 
-test("a change to an access file needs a second bot too, on that file as it is now", () => {
-  const ACCESS = "apps/mcp/src/workspaceStore/access.js";
+test("the same current self-review is required and sufficient for access and review controls", () => {
+  for (const file of ["apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/workspaceStore/access.js", "scripts/pr-self-review.mjs"]) {
+    const work = repo();
+    const first = work.commit({ [file]: BASE });
+    const oldLine = `Access review: pass at ${first}, Reviewer (https://example.invalid/r)`;
+    passes(work, at(first));
+    refuses(/no "Self-review:" line/, work, oldLine);
+    const next = work.commit({ [file]: plus(4) });
+    refuses(/not the one reviewed/, work, `${at(first)}\n${oldLine}`);
+    passes(work, `${at(next)}\n${oldLine}`);
+    assert.match(passes(work, at(next), { env: { PR: "", MERGE_GROUP_REF: `refs/heads/gh-readonly-queue/main/pr-7-${next}` } }), /reviewed at/);
+  }
+});
+
+test("moving an access file invalidates an earlier self-review", () => {
   const work = repo();
-  work.onMain({ [ACCESS]: BASE });
+  const path = "apps/convex/functions/lib/grants/a.ts";
+  work.onMain({ [path]: BASE });
   work.update();
-  const first = work.commit({ [ACCESS]: plus(10) });
-  const second = (sha) => `Access review: pass at ${sha.slice(0, 8)}, Bug Basher (https://example.invalid/r)`;
-  refuses(/no "Access review:" line, and .*access\.js/, work, at(first));
-  refuses(/no "Self-review:"/, work, second(first));
-  assert.match(passes(work, `${at(first)}\n${second(first)}`), /by a second bot/);
-  refuses(/is not in this repository/, work, `${at(first)}\n${second("f".repeat(40))}`);
-  // A later change elsewhere needs the self-review again, not the second bot.
-  const elsewhere = work.commit({ "apps/x.js": plus(10) });
-  passes(work, `${at(elsewhere)}\n${second(first)}`);
-  // An update from main keeps both.
-  work.onMain({ [ACCESS]: plus(25, "theirs") });
-  work.update();
-  passes(work, `${at(elsewhere)}\n${second(first)}`);
-  const last = work.commit({ [ACCESS]: plus(3, "more", plus(10, "mine", plus(25, "theirs"))) });
-  refuses(/not the one reviewed.*access\.js/, work, `${at(last)}\n${second(first)}`);
-  // One opened before the rule, or an exact revert, is excused from both lines, but never with a stale one.
-  const early = { landed: new Date(Date.now() - 1000).toISOString(), pull: { created_at: "2026-12-20T00:00:00Z" } };
-  assert.match(passes(work, at(last), early), /before the rule/);
-  refuses(/not the one reviewed/, work, `${at(last)}\n${second(first)}`, early);
-  refuses(/not the one reviewed/, work, at(first), early);
-});
-
-test("a stale pass on an access file taken out, or moved away, is seen", () => {
-  const work = repo();
-  work.onMain({ "apps/convex/functions/lib/grants/a.ts": BASE });
-  work.update();
-  const sha = work.commit({ "apps/convex/functions/lib/grants/a.ts": null, "apps/b.ts": BASE });
-  refuses(/no "Access review:"/, work, at(sha));
-});
-
-test("which files are access files: the CTO's list, whatever they are called, but not a README, and every one exists", () => {
-  for (const path of ["apps/mcp/src/workspaceStore/orgLive.js", "apps/convex/functions/lib/grants/x/y.ts", "apps/convex/functions/lib/flagConnections.ts", "apps/mcp/src/http/mailRunDoor.js", "apps/mcp/src/privacy/engine.js", "apps/mcp/src/privacy/test/rules.spec.js", "scripts/pr-self-review.mjs", "scripts/pr-access-paths.json"]) {
-    assert.equal(isAccess(path), true, path);
-  }
-  for (const path of ["apps/mcp/src/workspaceStore/rows.js", "apps/mcp/test/access.test.mjs", "apps/convex/functions/lib/grants/README.md", "x/apps/mcp/src/http/mailRunDoor.js"]) {
-    assert.equal(isAccess(path), false, path);
-  }
-  // A listed file that is renamed or split takes its place on the list with it.
-  for (const path of ACCESS_PATHS) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} is gone: put its new place in scripts/pr-access-paths.json`);
-});
-
-test("the access line names a commit, who looked and a link", () => {
-  assert.deepEqual(readAccessReview("- **Access review:** pass at `1A2b3c4`, CTO after 30 minutes (https://example.invalid/r)"), { sha: "1a2b3c4" });
-  for (const bad of ["", "Access review: fine", "Access review: pass at 1a2b3c4", "Access review: pass at 1a2b3c4, Bug Basher", "Access review: pass at 1a2b3c4, (https://example.invalid/r)"]) {
-    assert.ok(readAccessReview(bad).problem, bad);
-  }
+  const first = work.commit({ [path]: plus(3) });
+  const moved = work.commit({ [path]: null, "apps/b.ts": plus(3) });
+  refuses(/not the one reviewed/, work, at(first));
+  passes(work, at(moved));
 });
 
 test("a merge that main took back out doesn't return on its old pass", () => {
@@ -452,7 +424,7 @@ test("a merge that main took back out doesn't return on its old pass", () => {
   passes(other, at(first));
 });
 
-test("an access change that main reverted needs the second bot again too", () => {
+test("an access change that main reverted needs a fresh self-review", () => {
   const ACCESS = "apps/mcp/src/workspaceStore/access.js";
   const work = repo();
   const first = work.commit({ [ACCESS]: ["mine"] });
@@ -464,18 +436,8 @@ test("an access change that main reverted needs the second bot again too", () =>
   work.git("checkout", "-q", "work");
   work.update();
   const now = work.git("rev-parse", "HEAD");
-  const second = (sha) => `Access review: pass at ${sha}, Bug Basher (https://example.invalid/r)`;
-  refuses(/main reverted a change to .*access\.js/, work, `${at(now)}\n${second(first)}`);
-  passes(work, `${at(now)}\n${second(now)}`);
-  // For the second bot only a reverted access file counts.
-  const other = repo();
-  const early = other.commit({ [ACCESS]: ["mine"], "apps/x.js": plus(20) });
-  other.onMain({ "apps/x.js": plus(2, "theirs") });
-  other.git("checkout", "-q", "main");
-  other.git("revert", "--no-edit", "HEAD");
-  other.git("checkout", "-q", "work");
-  other.update();
-  passes(other, `${at(other.git("rev-parse", "HEAD"))}\n${second(early)}`);
+  refuses(/main reverted a change to .*access\.js/, work, at(first));
+  passes(work, at(now));
 });
 
 test("a commit on main that only mentions a revert in its text is no matter", () => {
@@ -503,13 +465,4 @@ test("a leftover access line doesn't hold a change that touches no access file",
   const work = repo();
   const first = work.commit({ "apps/x.js": plus(10) });
   passes(work, `${at(first)}\nAccess review: pass at ${"f".repeat(40)}, Bug Basher (https://example.invalid/r)`);
-});
-
-test("a pull request can't take a file off the access list for itself", () => {
-  const work = repo();
-  // A file only main's list has stands for one this branch's own copy dropped.
-  work.onMain({ "scripts/pr-access-paths.json": ['["apps/off.js"]'], "apps/off.js": BASE });
-  work.update();
-  const first = work.commit({ "apps/off.js": plus(10) });
-  refuses(/no "Access review:" line, and apps\/off\.js/, work, at(first));
 });

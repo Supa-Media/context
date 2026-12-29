@@ -428,3 +428,88 @@ test("a meeting read before its to-dos were counted is read again, and only a me
   sql.exec("UPDATE ws_facts SET props = json_remove(props, '$.tasks')");
   assert.deepEqual(tasks(), counted);
 });
+
+test("a list edit and a Markdown save commit the same rebuildable properties, or neither commits", { skip }, async () => {
+  const { propertyEdit } = await import("../../../packages/sdk/propertyEdit.js");
+  const sql = durableSql();
+  const rows = workspaceRows(sql);
+  const path = ROWS[0].path;
+  const key = "notes/" + ID(1) + ".md";
+  let broken = false;
+  const objects = texObjects(sql, {
+    together(work) {
+      sql.exec("SAVEPOINT edit");
+      try { work(); } catch (e) { sql.exec("ROLLBACK TO edit"); throw e; }
+      finally { sql.exec("RELEASE edit"); }
+    },
+    project(k, saved) {
+      facts.projectBody(k, saved);
+      if (broken) throw new Error("injected index failure");
+    },
+  });
+  const facts = workspaceFacts(sql, objects);
+  const raw = () => sql.exec("SELECT * FROM ws_facts WHERE key = ?", key).toArray()[0];
+  const listed = () => facts.props({ paths: [path] }, () => true).props[0];
+  const links = () => sql.exec("SELECT target FROM ws_links WHERE key = ?", key).toArray();
+  const initial = await objects.put(key, TEXTS[1]);
+  // A body can arrive before the tree. Inspect SQL before any read can repair it.
+  assert.equal(raw().etag, "", "links still need the note path");
+  assert.equal(JSON.parse(raw().props).properties.status, "doing");
+  assert.equal(listed(), undefined);
+  rows.put([ROWS[0]]);
+  assert.equal(listed().version, initial.etag);
+  const patch = propertyEdit.apply(TEXTS[1], [["status", "done"], ["tags", ["one", "two"]]]);
+  const saved = await objects.put(key, patch.text, { onlyIf: { etagMatches: initial.etag } });
+  assert.equal(raw().etag, saved.etag);
+  assert.deepEqual(JSON.parse(raw().props).properties, { status: "done", owner: "ana", tags: ["one", "two"] });
+  assert.ok(links().length > 0);
+  assert.deepEqual(facts.props({ paths: [path] }, () => false).props, []);
+  assert.equal(await objects.put(key, "stale", { onlyIf: { etagMatches: initial.etag } }), null);
+  assert.equal(raw().etag, saved.etag);
+  broken = true;
+  await assert.rejects(objects.put(key, "broken"), /injected/);
+  assert.throws(() => objects.delete(key), /injected/);
+  assert.equal(objects.head(key).etag, saved.etag);
+  assert.equal(raw().etag, saved.etag);
+  assert.ok(links().length > 0);
+  broken = false;
+  const direct = await objects.put(key, "---\nstatus: pending\n---\n# Direct edit");
+  assert.equal(raw().etag, direct.etag);
+  assert.equal(JSON.parse(raw().props).properties.status, "pending");
+  assert.equal(links().length, 0);
+  sql.exec("DELETE FROM ws_facts WHERE key = ?", key);
+  assert.equal(JSON.parse(listed().props).properties.status, "pending");
+  await objects.put(key, "---\n" + MARKER_KEY + ": v1\n---\nAAAA [[brief]]\n");
+  assert.equal(raw().props, null);
+  assert.equal(raw().sealed, 1);
+  assert.equal(links().length, 0);
+  const large = await objects.put(key, "---\nstatus: large\n---\n" + "a".repeat(1024 * 1024));
+  assert.equal(raw(), undefined);
+  assert.equal(listed().version, large.etag);
+  assert.equal(JSON.parse(raw().props).properties.status, "large");
+  objects.delete(key);
+  assert.equal(raw(), undefined);
+});
+
+test("an interrupted relative-link repair stays stale even if the note moves back", { skip }, async () => {
+  const sql = durableSql();
+  const rows = workspaceRows(sql);
+  const objects = texObjects(sql);
+  const facts = workspaceFacts(sql, objects, { followsMoves: true });
+  const path = ROWS[0].path;
+  rows.put([ROWS[0]]);
+  await objects.put("notes/" + ID(1) + ".md", TEXTS[1]);
+  const first = facts.neighborRows({ path });
+  assert.ok(first.rows.links.length);
+  const move = () => facts.rows({ ask: "moveLinks", sources: [], names: ["brief"], shared: [], folders: [] }).links;
+  assert.deepEqual(move().pointing, [path]);
+  const moved = "elsewhere/plan.md";
+  rows.put([{ ...ROWS[0], path: moved, at: 20 }]);
+  sql.exec("CREATE TRIGGER interrupt BEFORE INSERT ON ws_links BEGIN SELECT RAISE(ABORT, 'interrupted'); END");
+  assert.throws(() => facts.props({ paths: [moved] }, () => true), /interrupted/);
+  sql.exec("DROP TRIGGER interrupt");
+  rows.put([{ ...ROWS[0], at: 30 }]);
+  const pending = move();
+  assert.ok([...pending.pointing, ...pending.unparsed].includes(path));
+  assert.deepEqual(facts.neighborRows({ path }), first);
+});

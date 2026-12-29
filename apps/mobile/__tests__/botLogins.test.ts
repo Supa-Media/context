@@ -289,6 +289,20 @@ test("the gateway's answers: off is no row, and anything unclear is a problem an
   expect(await over({ status: 200, body: {} }).loginsWithdraw!("b")).toHaveProperty("error");
 });
 
+test("one bot can keep approval across instruction edits by the owner's bots and connected AIs", async () => {
+  const retained = { ...LOGINS, approved: true, keepInstructions: true };
+  const read = (body: unknown) => botRunIOOver(async () => ({ status: 200, body })).logins!("b");
+  expect(await read(retained)).toEqual(retained);
+  expect(await read({ ...retained, approved: false })).not.toHaveProperty("keepInstructions");
+  expect(await read({ ...retained, keepInstructions: "yes" })).not.toHaveProperty("keepInstructions");
+  const { container } = await panel({ run: gateway(retained).run, props: ON_COMPUTER });
+  await press(one("bot-run-row-logins", container));
+  const words = strip(one("bot-run-logins-lets", container).textContent);
+  expect(words).toContain("Your bots and connected AIs can edit its instructions without asking again");
+  expect(words).toContain("settings or environment need your approval again");
+  expect(all("bot-run-logins-withdraw", container)).toHaveLength(1);
+});
+
 describe("one approval for all of a person's bots, on their own server", () => {
   const EVERY: BotLogins = { ...LOGINS, all: true };
   test("says it covers every bot, what is given up, and approves from the button that says so", async () => {

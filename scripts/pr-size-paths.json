@@ -36,6 +36,8 @@
         "^apps/mcp/src/(collaboration|history|storageLayout|texStore|workspaceStore)?/?.*(delet|eras|purge|migrat|backfill|cleanup|schema|trash|retired)[^/]*$",
         "^apps/mcp/src/(storageLayout|texStore)(/|\\.js$)",
         "^packages/(collaboration)/",
+        "^apps/mobile/features/console/(collaboration/|presence/sharedDoc\\.ts$)",
+        "^apps/mcp/src/(live/(collaboration[^/]*|noteWriteRoute)|tools/notes/replaceInObject|workspaceStore/(collabRead|collabReplace|linkSave))\\.js$",
         "^packages/shared/src/storageLayout"
       ],
       "lines": "\\b(CREATE TABLE|ALTER TABLE|DROP TABLE|CREATE (UNIQUE )?INDEX|DELETE FROM|deleteAll\\()",

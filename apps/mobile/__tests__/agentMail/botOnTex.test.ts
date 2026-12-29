@@ -58,6 +58,7 @@ async function draw(card = CARD) {
 test("its panel is the Bots page's: how it runs, and a change written to its card", async () => {
   const { container, writes } = await draw();
   expect(strip(one("agent-mail-bot-status", container).textContent)).toBe("StatusAnswers on any of your computers");
+  await press(one("bot-tab-settings", container));
   expect(all("bot-answers", container)).toHaveLength(1);
   await press(one("bot-answers-only-switch", container));
   expect(writes).toEqual([["bots/nora/wren/about.md", [["only_my_computers", "on"]]]]);
@@ -67,5 +68,5 @@ test("one still on the bot runner has nothing new drawn", async () => {
   const { container } = await draw({ ...CARD, properties: { ...CARD.properties, system: "runner" } });
   expect(strip(container.textContent)).toContain("Settings");
   expect(all("bot-answers", container)).toHaveLength(0);
-  expect(strip(container.textContent)).not.toContain("Work");
+  expect(all("bot-work", container)).toHaveLength(0);
 });

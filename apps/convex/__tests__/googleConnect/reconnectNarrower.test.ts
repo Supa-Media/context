@@ -142,8 +142,13 @@ describe("a reconnect that comes back with less changes nothing", () => {
 
   test("a first connect still binds whatever Google gave", async () => {
     const { t, owner, workspaceId } = await personalScenario();
+    await t.run(ctx => ctx.db.insert("phoneLinks", { userId: owner, phone: "+15555550144", linkedAt: 1 }));
     googleAnswers([...IDENTITY_SCOPES, GMAIL_SCOPES[0]], "first-refresh-token");
     await reconnect(t, workspaceId, owner);
+    const jobs = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.filter(job => job.name.includes("sendSignal")).map(job => job.args[0].signal)).toEqual([
+      { signal: "gmailConnected", userId: owner, at: expect.any(Number) },
+    ]);
     const rows = await t.run((ctx) => ctx.db.query("googleConnections").collect());
     expect(rows).toHaveLength(1);
     expect(rows[0]!.narrowedConnect).toBeUndefined();

@@ -247,3 +247,69 @@ test("the object keeps who saved each note from the write itself, and a miss cov
   broken.noted("notes/n2.md", { changed: true, saver: NORA, own: true });
   assert.equal(broken.onlyBy("n2", NORA), false);
 });
+
+test("Default MCP approval is exact and never grants or revokes another bot's access", async () => {
+  const w = await office({ approved: false });
+  const via = { person: false, mcpOwner: true };
+  const approve = { op: "logins-approve", version: (await w.status()).version };
+  w.edit(CARD, NORA);
+  assert.notEqual((await w.app(approve, via))[0].ok, true);
+  assert.equal((await w.app({ ...approve, version: (await w.status()).version }, via))[0].ok, true);
+  assert.equal((await w.status(w.scout)).approved, false);
+  assert.equal((await w.app({ op: "logins-withdraw" }, via))[0].ok, true);
+  assert.equal((await w.status()).approved, false);
+  await w.press();
+  assert.match((await w.app({ op: "logins-withdraw" }, via))[0].warning, /Shared approvals remain/);
+  assert.equal((await w.status()).byAll, true);
+});
+
+test("only the owner's personal MCP connection can explicitly approve or withdraw for all", async () => {
+  const w = await office({ approved: false });
+  const delegated = { person: false, mcpOwner: true };
+  const owner = { ...delegated, mcpPerson: true };
+  const status = { op: "logins-status" };
+  const [{ version, all }] = await w.app(status, owner);
+  assert.equal(all, true);
+  assert.equal((await w.app(status, delegated))[0].all, undefined);
+  const approve = { op: "logins-approve", version, all: true };
+  const withdraw = { op: "logins-withdraw", all: true };
+  assert.notEqual((await w.app(approve, delegated))[1], 200);
+  assert.equal((await w.status()).approved, false);
+  assert.deepEqual(await w.app(approve, owner), [{ ok: true }, 200]);
+  w.clock.at += SETTLE_MS;
+  assert.equal(await w.starts(w.scout), "starts");
+  assert.notEqual((await w.app(withdraw, delegated))[1], 200);
+  assert.match((await w.app({ op: "logins-withdraw" }, owner))[0].warning, /Shared approvals remain/);
+  assert.equal(await w.starts(w.scout), "starts");
+  assert.deepEqual(await w.app(withdraw, owner), [{ ok: true }, 200]);
+  assert.equal(await w.starts(w.scout), "loginApproval");
+});
+
+test("explicit all through MCP never silently approves one card on an ineligible machine or stale version", async () => {
+  const w = await office({ approved: false });
+  const owner = { person: false, mcpOwner: true, mcpPerson: true };
+  const ask = { op: "logins-approve", version: (await w.status()).version, all: true };
+  w.machines.set("mch_nora", KEPT);
+  assert.notEqual((await w.app(ask, owner))[1], 200);
+  assert.equal((await w.status()).approved, false);
+  w.machines.set("mch_nora", ALL);
+  w.edit(CARD, NORA);
+  assert.notEqual((await w.app(ask, owner))[1], 200);
+  assert.equal((await w.status()).approved, false);
+  w.sql.exec("UPDATE ws_machines SET row = REPLACE(row, ?, ?) WHERE id = ?", NORA, ADE, "mch_nora");
+  assert.notEqual((await w.app({ ...ask, version: (await w.status()).version }, owner))[1], 200);
+  assert.equal((await w.status()).approved, false);
+});
+
+test("the login request parser accepts only explicit all on approve and withdraw", async () => {
+  const { askOfBody } = await import("../src/botRunner/appRoute.js");
+  const w = await office({ approved: false });
+  const bot = "ledger";
+  for (const ask of [{ op: "logins-approve", bot, version: (await w.status()).version }, { op: "logins-withdraw", bot }]) {
+    assert.deepEqual(askOfBody({ ...ask, all: true }), { ...ask, all: true });
+    for (const extra of [{ all: "true" }, { all: false }, { all: true, unknown: 1 }, { mcpPerson: true }]) {
+      assert.equal(askOfBody({ ...ask, ...extra }), null);
+    }
+  }
+  assert.equal(askOfBody({ op: "logins-status", bot, all: true }), null);
+});

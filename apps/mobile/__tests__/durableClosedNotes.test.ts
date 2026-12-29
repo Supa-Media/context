@@ -74,10 +74,11 @@ describe("typing left in a closed shared note", () => {
     offline.changeForHook("hello world");
     await tick();
     offline.stop();
+    await offline.settled();
 
     const remote = gateway();
     const report = await sendClosedNotes(store, { transport: transportTo(remote.request), mine: () => true, online: () => true });
-    expect(remote.bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world" } }]);
+    expect(remote.bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world", unseen: true } }]);
     expect(remote.server.markdown()).toBe("hello world");
     expect(report).toEqual({ sent: 1, left: 0 });
     expect((await record(store)).recovery).toBeUndefined();
@@ -125,6 +126,7 @@ describe("typing left in a closed shared note", () => {
     offline.changeForHook("hello world");
     await tick();
     offline.stop();
+    await offline.settled();
 
     // The background send never answers: a weak connection.
     const sending = sendClosedNotes(store, { transport: transportTo(never), mine: () => true, online: () => true, settleMs: 5_000 });
@@ -134,7 +136,7 @@ describe("typing left in a closed shared note", () => {
     await reopened.start();
     await tick();
     // The editor's own controller sent the draft, once, and the sender stood down.
-    expect(remote.bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world" } }]);
+    expect(remote.bodies).toEqual([{ path: "notes/a.md", replacement: { expectedEtag: BASE, text: "hello world", unseen: true } }]);
     expect(reopened.state.ready).toBe(true);
     expect(reopened.state.text).toBe("hello world");
     expect(await sending).toEqual({ sent: 0, left: 1 });
@@ -148,6 +150,7 @@ describe("typing left in a closed shared note", () => {
     offline.changeForHook("hello world");
     await tick();
     offline.stop();
+    await offline.settled();
     const remote = gateway();
     expect(await sendClosedNotes(store, { transport: transportTo(remote.request), mine: () => false, online: () => true })).toEqual({ sent: 0, left: 0 });
     expect(await sendClosedNotes(store, { transport: transportTo(remote.request), mine: () => true, online: () => false })).toEqual({ sent: 0, left: 0 });
@@ -167,6 +170,7 @@ describe("typing left in a closed shared note", () => {
     offline.changeForHook("hello world");
     await tick();
     offline.stop();
+    await offline.settled();
     const report = await sendClosedNotes(store, {
       transport: transportTo(async () => {
         throw new TypeError("Network request failed");

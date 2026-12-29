@@ -36,6 +36,8 @@ describe("the three dots beside Search, over Home", () => {
   test("say what is still waiting to be saved", () => {
     expect(syncWords(undefined)).toBe("Synced");
     expect(syncWords({ reachability: "offline", counts: { pending: 0, conflicted: 0, rejected: 0 }, durable: true } as SyncFacts)).not.toBe("Synced");
+    expect(syncWords({ reachability: "online", counts: { pending: 0, conflicted: 0, rejected: 0 }, durable: true, older: 2 } as SyncFacts)).toBe("2 older edits to check");
+    expect(syncWords({ reachability: "online", counts: { pending: 0, conflicted: 0, rejected: 0 }, durable: true, older: 0, olderUnchecked: true } as SyncFacts)).toBe("Couldn't check older edits");
   });
 });
 

@@ -208,6 +208,7 @@ export class LifecycleMixin {
     const config = this.require();
     const now = config.now?.() ?? Date.now();
     const at = new Date(now).toISOString();
+    const destination = input.destination ?? (input.continues ? null : config.defaultDestination?.() ?? null);
     const id = newMeetingId(config.randomBytes);
 
     const projection = seedProjection({
@@ -240,7 +241,7 @@ export class LifecycleMixin {
         follows two lines up. Finalize is minutes later and possibly a process
         later, by which time the sheet that asked is gone.
       */
-      destination: input.destination ?? null,
+      destination,
       ...(input.continues === undefined ? {} : { continues: input.continues }),
       acked: emptyAck(),
       runningSince: null,

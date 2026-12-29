@@ -58,8 +58,8 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
   const objects = { machines: m.machines, machineSockets: m.sockets, commentPings: pings };
   const callWorkspace = async (_env, _workspace, op, fields) => await (await serveMachineCall(objects, op, fields)).json();
   m.gate.callWorkspace = callWorkspace;
-  const app = (ask, { person = true, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
-    person,
+  const app = (ask, { person = true, mcpOwner = false, mcpPerson = false, handle = "nora", card = { path: CARD, owner: `@${handle}`, mine: true, name: "Ledger" } } = {}) => loginsAct({ bot: "ledger", ...ask }, as(handle), session(handle, "context_console"), env, card, {
+    person, mcpOwner, mcpPerson,
     readNote: m.gate.readNote,
     list: m.gate.listVault,
     callWorkspace,
@@ -118,7 +118,7 @@ export async function loginWorld({ signIn = true, site = true, facts = {}, appro
             return await answer(url, init, tries.length);
           },
           callWorkspace,
-          spendOf: () => ({ over: async () => false, add: async (...each) => void spent.push(each) }),
+          spendOf: () => ({ over: async () => false, totalSpent: async () => false, add: async (...each) => void spent.push(each) }),
           now: () => m.clock.at,
           againAfterMs: [1, 1],
           ...deps,

@@ -1,5 +1,6 @@
 /** What the page says and in what order: pure, so each rule has its own test. */
 
+import { interactionOf } from "@context/sdk";
 import { baseName, displayName } from "../../files/paths";
 import type { Answered, AskRow, AsksPage, ChatRow, ClosedRow, MessageRow, PeopleMap, ThreadRow } from "./types";
 import { shownName } from "./names";
@@ -128,10 +129,22 @@ export function orderThreads(threads: readonly ThreadRow[], off: (thread: string
 export const orderAsks = (asks: readonly AskRow[]): AskRow[] =>
   [...asks].sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.since.localeCompare(a.since));
 
-/** The reader's own: what their assistant left for them first, since it was sorted and only they can answer it. The server pages them the same way. */
-export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+/** Answers first, then sign-offs. Within each section keep the assistant's picks first.
+ * Keyboard focus and the list must use the same order. */
+export const mineGroups = (asks: readonly AskRow[]) => {
   const rows = orderAsks(asks);
-  return [...rows.filter((each) => each.looked != null), ...rows.filter((each) => each.looked == null)];
+  const answers: AskRow[] = [];
+  const accepts: AskRow[] = [];
+  const stale: AskRow[] = [];
+  for (const row of rows.sort((a, b) => Number(b.looked != null) - Number(a.looked != null))) {
+    const request = interactionOf(row);
+    (request.stale ? stale : request.next === "accept" ? accepts : answers).push(row);
+  }
+  return { answers, accepts, stale };
+};
+export const orderMine = (asks: readonly AskRow[]): AskRow[] => {
+  const { answers, accepts, stale } = mineGroups(asks);
+  return [...answers, ...accepts, ...stale];
 };
 
 /** What was put off, the first back first. */
@@ -156,9 +169,9 @@ const answeredWords = (name: string, answer: Answered, said: string): string => 
 };
 
 /** "Steve Jobs asked: see the brief now?", and in which chat where it is a named group. */
-export const askedWords = ({ from, title, excerpt = "", answer, by }: AskRow, people: PeopleMap): string =>
+export const askedWords = ({ from, title, excerpt = "", answer, by, interaction }: AskRow, people: PeopleMap): string =>
   answer !== undefined && by === "finished" ? `${nameOf(from, people).replace(/^someone$/, "Someone")} ${excerpt === "" ? "marked it done" : excerpt}` :
-  answer !== undefined ? answeredWords(nameOf(from, people), answer, excerpt) :
+  answer !== undefined ? answeredWords(nameOf(from, people), answer, interaction?.body || excerpt) :
   `${nameOf(from, people)} asked${title == null ? "" : ` in ${title}`}: ${questionOf(excerpt)}`;
 
 /** Whoever is waited on has sent an update, and still owes the answer (Dev, 2026-12-24). */

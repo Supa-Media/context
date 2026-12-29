@@ -111,7 +111,7 @@ export class NodeBox extends Box {
 const said = (record) => Object.fromEntries(TOLD.map((key) => [key, structuredClone(record[key] ?? null)]));
 
 /** Claude Code's own file for a helper's conversation, in the bot's home. */
-export const conversationFile = (host, session) => join(host.home, ".claude/projects/-home-bot-work", `${session}.jsonl`);
+export const conversationFile = (host, session) => join(host.home, ".claude/projects", String(process.cwd()).replace(/[^A-Za-z0-9]/g, "-"), `${session}.jsonl`);
 
 /** `env.NODES` for one bot. A refusal is `{ error }`; a box that can't start, or went while starting, throws. */
 export function nodesOf(host) {

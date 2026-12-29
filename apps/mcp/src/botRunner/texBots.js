@@ -151,7 +151,9 @@ export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
   const say = (answer, why = null, until = undefined, more = {}) => {
     log({ op: "message", workspaceId, bot, type: String(message.type).slice(0, 20), answer, ...(why === null ? {} : { why }) });
-    return { answer, ...(until === undefined ? {} : { until }), ...more };
+    // Only the authorized manual wake needs the cause. Leave queued deliveries unchanged.
+    const hold = deps.manualWake === true && answer === "held" ? { hold: why } : {};
+    return { answer, ...hold, ...(until === undefined ? {} : { until }), ...more };
   };
   // Before anything is minted, and before the person is known: whether Tex runs a bot for anyone at all.
   try {
@@ -287,7 +289,7 @@ const freeOf = (looked) => (looked === null ? null : looked.machines.length > 0)
  */
 async function approvedNow({ card, store, session }, env, free, { readNote = readNoteForGateway } = {}) {
   const read = await readForLogins(card, { store, session, env, readNote }).catch(() => ({ skip: "unread" }));
-  return read.skip ? null : await free({ version: read.version, wide: read.wide, environment: keyOf(read.environment) });
+  return read.skip ? null : await free({ ...(read.environment?.flash ? { dedicated: true, logins: true } : {}), version: read.version, wide: read.wide, environment: keyOf(read.environment) });
 }
 
 /**
@@ -308,7 +310,7 @@ function limitsOf(tools, env, workspaceId, bot, opened) {
       if (said?.first !== true) return;
       const owner = mine.owner.replace(/^@/, "");
       const mailed = await (limit === "bot_limit"
-        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner) }, tools)
+        ? mailPause(store, session, card, { workspaceId, bot, spent: day.spentUsd, limitUsd: day.limitUsd, owner, manager: pauseManager(card, owner), totalUsd: day.totalUsd ?? null }, tools)
         : noticeToPerson({ store, session, callTool: tools.callTool }, card, owner, CAP_NOTICE).then((refused) => refused === null)
       ).catch(() => false);
       if (!mailed) await ask({ act: "untold", who: said.who });

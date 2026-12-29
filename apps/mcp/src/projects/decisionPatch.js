@@ -45,7 +45,9 @@ export function decisionRow(csv, step) {
         .toLowerCase()
         .replace(/:[a-z]+$/, ""),
     ) ?? [];
-  const columns = ["id", "step", "approvers", "approved", "link"];
+  const graph = head.includes("assignee") && head.includes("depends_on");
+  const columns = graph ? ["id", "step", "type", "state", "blocked_by", "instructions", "evidence"]
+    : ["id", "step", "approvers", "approved", "link"];
   if (new Set(head).size !== head.length || columns.some((name) => !head.includes(name))) {
     throw new Error("Lifecycle sheet has missing or duplicate decision columns");
   }
@@ -54,6 +56,15 @@ export function decisionRow(csv, step) {
   if (matches.length !== 1) throw new Error("Expected one active lifecycle step ID");
   const [target] = matches;
   if (target.cells.length !== head.length) throw new Error("Malformed lifecycle decision row");
+  if (graph) {
+    const read = name => target.cells[head.indexOf(name)].trim();
+    // Policy consent never replaces an explicit person's decision.
+    const policy = /^policy: ([a-zA-Z0-9_-]+)$/.exec(read("instructions").split(/\r?\n/)[0])?.[1];
+    if (!policy || read("type") !== "decision" || read("assignee") !== "builder" ||
+        read("blocked_by") || !["pending", "ready", "active", "waiting", "done"].includes(read("state")))
+      throw new Error("Missing explicit graph policy gate");
+    return { head, target, rowIndex: records.indexOf(target), policy };
+  }
   return { head, target, rowIndex: records.indexOf(target) };
 }
 
@@ -77,7 +88,7 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
   if (feedbackId !== undefined && (typeof feedbackId !== "string" || !DECISION_ID.test(feedbackId))) {
     throw new Error("Invalid lifecycle decision feedback ID");
   }
-  const { head, target, rowIndex } = decisionRow(csv, step);
+  const { head, target, rowIndex, policy } = decisionRow(csv, step);
   const active = currentSteps(lifecycleSteps(csv)).find(({ id }) => id === step);
   if (!active) throw new Error("Expected one active lifecycle step ID");
   if (isFailedVerification(active)) throw new Error("Failed verification requires repair");
@@ -89,7 +100,10 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
     if (read(name) !== value) changes.set(head.indexOf(name), value);
   };
   let named;
-  if (principal !== null) {
+  if (policy) {
+    if (principal !== policy || waitingOn || nextWaitingOn) throw new Error("Missing explicit graph policy gate");
+    set("state", "done");
+  } else if (principal !== null) {
     const key = typeof principal === "string" ? plainName(principal).toLowerCase() : "";
     named = key && active.approvers.find((name) => plainName(name).toLowerCase() === key);
     if (!named) throw new Error("Principal is not a named approver");
@@ -98,7 +112,8 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
       set("approved", approved.trim() ? approved + "; " + named : named);
     }
   }
-  const link = read("link");
+  const field = policy ? "evidence" : "link";
+  const link = read(field);
   const references = [evidence.trim()];
   if (feedbackId !== undefined) {
     const args = { action: "project_authority", args: { action: "read", id: feedbackId } };
@@ -106,7 +121,7 @@ export function decisionPatch({ csv, step, expectedEtag, currentEtag, principal,
   }
   const existing = link.split(/\r?\n/);
   const additions = references.filter((reference) => !existing.includes(reference));
-  if (additions.length) set("link", [link, ...additions].filter(Boolean).join("\n"));
+  if (additions.length) set(field, [link, ...additions].filter(Boolean).join("\n"));
   if (head.includes("waiting_on")) {
     set("waiting_on", nextWaitingOn);
   } else if (nextWaitingOn !== "") {

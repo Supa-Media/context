@@ -21,7 +21,7 @@ import { stampFolderOf } from "../../functions/lib/trash/bin";
 import { eraseWorkspaceTrash } from "../../functions/lib/trash/erase";
 import { keysOf, eraseInObject, type ObjectEraser } from "../../functions/lib/trash/objectErase";
 import { OWNER, type Fixture } from "../nodes/moveFixture.helpers";
-import { keyedFixture, rowOf } from "../nodes/keyedFixture.helpers";
+import { bigFolder, keyedFixture, rowOf } from "../nodes/keyedFixture.helpers";
 import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -260,6 +260,40 @@ describe("emptying the trash where the notes live in the object", () => {
     expect(await erasures(f)).toEqual([]);
   });
 
+  test("a lost first page is recovered even when the last page arrives before the mirror", async () => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const files = await filesUnder(f, folder);
+    seedBytes(f, files);
+    await setHome(f);
+    const [lost, ...received] = files;
+    const delayed: ObjectEraser = {
+      write: { erase: async () => ({ ok: false, code: "MIRROR_PENDING", answer: page(received, false) }) },
+    };
+    // A previous pass started this record, then lost the reply for the first file.
+    await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    await eraseInObject(f.ctx, f.ws, delayed, 1);
+    await mirrorErase(f, folder);
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => delayed);
+    expect(f.store.snapshot()[lost.storageKey!]).toBeUndefined();
+    for (const file of received) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(await erasures(f)).toEqual([]);
+  });
+
+  test("waiting for 50 mirror updates does not hide a confirmed bucket erasure", async () => {
+    const f = await keyedFixture();
+    const id = await f.t.run(async (ctx) => {
+      const base = { workspaceId: f.ws, keys: [], histories: [], claimedAt: 0, attempts: 0 };
+      for (let i = 0; i < 50; i++) {
+        const folder = `.context/trash/${i}`;
+        await ctx.db.insert("trashErasures", { ...base, folder, path: folder, objectPending: true, mirrorKeys: [`notes/${i}.md`] });
+      }
+      return await ctx.db.insert("trashErasures", { ...base, folder: "ready", path: "ready", keys: ["notes/ready.md"] });
+    });
+    expect(await f.t.query(internal.functions.trash.pendingErasures, { workspaceId: f.ws })).toEqual([{ id, keys: ["notes/ready.md"], histories: [] }]);
+  });
+
   test("a record stays held while anything lives under its folder, even with the folder's own row gone", async () => {
     const f = await keyedFixture();
     const key = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
@@ -425,6 +459,71 @@ describe("emptying the trash once Convex's copy has stopped", () => {
     await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client);
     for (const file of still) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
     expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
+  });
+
+  test.each(["new", "pending", "legacy"] as const)("a restored note survives resuming the copy with a %s erase record", async (kind) => {
+    const f = await keyedFixture();
+    const key = await trash(f, "1-projects/launch", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(key)!;
+    const files = await filesUnder(f, folder);
+    seedBytes(f, files);
+    await putOnObject(f.t, f.ws);
+    if (kind === "pending") await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    if (kind === "legacy") {
+      await f.t.run(async (ctx) => ctx.db.insert("trashErasures", {
+        workspaceId: f.ws, folder, path: folder, keys: files.map((file) => file.storageKey!),
+        histories: [], claimedAt: Date.now(), attempts: 0, objectPending: true,
+      }));
+    }
+    await stopTreeCopy(f.t);
+    // The object restored one file while copying was off. Resuming does not replay that change.
+    const [restored, ...still] = files;
+    expect(still.length).toBeGreaterThan(0);
+    await f.t.run(async (ctx) => {
+      const setting = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", "files.tree-copy-stopped")).unique();
+      await ctx.db.patch(setting!._id, { mode: "off" });
+    });
+    const object = stoppedObject([], { [folder]: [page(still, false)] });
+    await eraseWorkspaceTrash(f.ctx, f.ws, failingOpen, async () => object.client);
+    const [record] = await erasures(f);
+    expect([...record!.keys].sort()).toEqual(still.map((file) => file.storageKey!).sort());
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => object.client);
+    for (const file of still) expect(f.store.snapshot()[file.storageKey!]).toBeUndefined();
+    expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
+  });
+
+  test.each([0, 1])("a skipped final folder update cannot hide 400 mirrored erasures with %i restored siblings", async (restored) => {
+    const f = await keyedFixture();
+    await bigFolder(f, "1-projects/big", 401 + restored);
+    const folder = stampFolderOf(await trash(f, "1-projects/big", Date.now() - 31 * DAY))!;
+    const files = await filesUnder(f, folder);
+    expect(files).toHaveLength(401 + restored);
+    seedBytes(f, files);
+    await putOnObject(f.t, f.ws);
+    const record = await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    const ids = await f.t.run(async (ctx) => {
+      const rows = await ctx.db.query("nodes").withIndex("by_workspace_path", (q) => q.eq("workspaceId", f.ws)).collect();
+      return files.map((file) => rows.find((row) => row.storageKey === file.storageKey)!._id);
+    });
+    const mirror = (removed: typeof ids) => f.t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: f.ws, objectAt: Date.now(),
+      record: { moves: [], folders: [], removed: removed.map((id) => ({ id, at: Date.now() })), trash: false, erase: true },
+    });
+    // The copy received the first page but the caller never got that response.
+    expect(await mirror(ids.slice(0, 400))).toMatchObject({ applied: true });
+    await stopTreeCopy(f.t);
+    expect(await mirror(ids.slice(400, 401))).toMatchObject({ reason: "stopped" });
+    await f.t.mutation(internal.functions.trashObject.append, { id: record, keys: keysOf(files.slice(400, 401)), done: true, audit: true, files: 1 });
+    expect(await f.t.mutation(internal.functions.trashObject.settle, { workspaceId: f.ws })).toBe(0);
+    await f.t.run(async (ctx) => {
+      const flag = await ctx.db.query("featureFlags").withIndex("by_flag", (q) => q.eq("flagId", "files.tree-copy-stopped")).unique();
+      await ctx.db.patch(flag!._id, { mode: "off" });
+    });
+    const idle = stoppedObject([], {});
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => idle.client);
+    await eraseWorkspaceTrash(f.ctx, f.ws, async () => f.store, async () => idle.client);
+    const remaining = f.store.snapshot();
+    expect(files.filter((file) => remaining[file.storageKey!] !== undefined)).toEqual(files.slice(401));
   });
 
   test("an object behind on a change, one that does not serve the ask, a bad folder or a failed call erases nothing", async () => {
