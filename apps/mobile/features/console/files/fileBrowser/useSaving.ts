@@ -478,7 +478,7 @@ export function useSaving(deps: SavingDeps) {
             saves there, as the press used to before it opened at once.
           */
           /*
-            SUPA-484 (review of the save retry, #2432): an earlier attempt of
+            SUPA-484 (review of the PR 2432 save retry): an earlier attempt of
             this create failed with its answer lost, so its bytes may already
             sit at this name. The retry then finds the name taken by this
             device's own note. Moving on would write the same words a second

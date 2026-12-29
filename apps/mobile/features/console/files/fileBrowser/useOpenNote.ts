@@ -66,7 +66,7 @@ type OpenNoteDeps =
     | "settleOpening"
     | "unsentCreates"
   >
-  & Pick<OfflineQueueValues, "listings" | "listingsRef" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listings" | "listingsRef" | "offlineRef">
   & Pick<ListingsValues, "ensureListing" | "refresh" | "reportRefreshFailure">;
 
 
@@ -75,9 +75,9 @@ const neverAnswered = (error: unknown): boolean => isServerRefusal(error) && !re
 
 export function useOpenNote(deps: OpenNoteDeps) {
   const {
-    autosave, collaborationPaths, dispatch, editorRef, ensureListing, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
+    autosave, collaborationPaths, dispatch, editorRef, ensureListing, kept, listings, listingsRef, offlineRef, openRun, readNote, readNotesAction, refresh,
     reportRefreshFailure, setNavigations, setNotice, setOpening, setSelectedPath, setUnreadable, setDidntOpen, setNotFound,
-    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, unsentCreates,
+    settleOpening, workspaceId, workspaceGenerationRef, pendingMoveTo, pendingCreateTo, selectedPathRef, unsentCreates,
     saveLedger, options,
   } = deps;
   /** Words the sync record holds for a note this person may write: shown at once, over a copy or a late read (SUPA-368). */
@@ -166,6 +166,17 @@ export function useOpenNote(deps: OpenNoteDeps) {
      */
     async (path: string, carriedFrom?: string): Promise<void> => {
       if (workspaceId === null) return;
+      /*
+        A kept new-note draft that the boot reconcile moved to a free name: opening the old name follows
+        the words. Otherwise a reload of a Conflict window showed the note that took the name as "Saved"
+        while the person's own words sat under another name.
+      */
+      const keptAt = carriedFrom === undefined ? kept.takeMoved(path) : null;
+      if (keptAt !== null && keptAt !== path) {
+        path = keptAt;
+        selectedPathRef.current = path;
+        setSelectedPath(path);
+      }
       const offline = offlineRef.current;
       /*
         This open's own generation. A new open (this one) makes whatever this
@@ -445,7 +456,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         }
       }
     },
-    [readNote, settleOpening, workspaceId],
+    [kept, readNote, settleOpening, workspaceId],
   );
 
   const select = useCallback(
@@ -495,6 +506,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         const epoch = workspaceGenerationRef.current.epoch;
         const mine = ++openRun.current;
         headedTo.current = path;
+        selectedPathRef.current = path;
         setSelectedPath(path);
         setNavigations((count) => count + 1);
         setOpening(path);
@@ -523,6 +535,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
         return false;
       }
       leaveBlankNew(path);
+      selectedPathRef.current = path;
       setSelectedPath(path);
       // Past the guard, so a refused navigation is not one. See `navigations`.
       setNavigations((count) => count + 1);
@@ -662,6 +675,7 @@ export function useOpenNote(deps: OpenNoteDeps) {
     // See `openRun`: a read still in flight for the note being closed must not
     // be able to dispatch `opened` back into an editor this call just closed.
     openRun.current += 1;
+    selectedPathRef.current = null;
     setSelectedPath(null);
     setOpening(null);
     setNotice(null);
