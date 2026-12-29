@@ -177,6 +177,8 @@ CONTEXT_SEARCH_OUTBOX = "off"
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
 # off. @supa first, then every workspace once its QA passed (Steve Jobs, 2026-12-09).
 CONTEXT_NOTE_DATES = "on"
+# Page conversion (SUPA-286, apps/mcp/src/tools/convertPages.js): turns existing .page.md pages into notes, owner only, dry run by default. Clear to stop.
+CONTEXT_PAGE_CONVERSION = "on"
 
 # Forms A3 (docs/decisions/forms/form-wakes.md): a new answer in a form's sheet
 # wakes its handlers, Tex by default or the bots its playbook names, by row id
