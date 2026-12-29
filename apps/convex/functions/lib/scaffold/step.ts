@@ -112,9 +112,7 @@ export async function scaffoldStep(
   // and staff's Seal again still reaches anything left plain.
   // The access rows are the only access: a new context's folders take the access their scaffold gives them once
   // their rows exist (`nodesPrivacy.scaffoldFolderDefaults`, which does nothing once the workspace has an access state).
-  const completePersonal = result.reason === "created" && options.structure.template === "para" &&
-    options.structure.kind === "personal";
-  if (result.scaffolded || completePersonal) {
+  if (result.scaffolded) {
     const kind = options.structure.kind === "shared" ? "shared" : "personal";
     const folders =
       options.structure.template === "para" ? [...PARA_FOLDERS] : options.structure.folders.map((entry) => entry.folder);
@@ -123,7 +121,6 @@ export async function scaffoldStep(
       kind,
       folders,
       attempt: 0,
-      ...(completePersonal && { freshLayout: true }),
     });
   }
   // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.

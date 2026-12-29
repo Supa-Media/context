@@ -35,7 +35,6 @@ export async function completeManagedProvisioningHandler(
     accessKeyId: string;
     encryptedSecretAccessKey: string;
     temporary?: SealedTemporaryCredential;
-    newManagedBucket?: boolean;
   },
 ): Promise<null> {
   const existing = await ctx.db
@@ -71,7 +70,6 @@ export async function completeManagedProvisioningHandler(
       workspaceId: args.workspaceId,
       actorUserId: args.actorUserId,
       provider: "r2",
-      newManagedBucket: args.newManagedBucket === true,
       endpoint: args.endpoint,
       region: "auto",
       bucket: args.bucket,

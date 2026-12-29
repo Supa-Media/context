@@ -45,7 +45,7 @@ export async function listMyWorkspacesHandler(
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
       icon: workspace.icon,
-      meetingsFolder: membership.role === "owner" ? workspace.meetingsFolder : undefined,
+      meetingsFolder: workspace.meetingsFolder,
       /*
         The owner's stamp counts every line; everybody else's counts the
         `team` ones. Narrowed here rather than on the client, because a
@@ -76,6 +76,7 @@ export async function listMyWorkspacesHandler(
       structureTemplate: pinned.structureTemplate,
       role: PINNED_CONTEXT_ROLE,
       icon: pinned.icon,
+      meetingsFolder: pinned.meetingsFolder,
       /*
         A pinned reader has no membership row, so there is nothing that could
         hold "when did they last look" — and a mark that lights for everybody

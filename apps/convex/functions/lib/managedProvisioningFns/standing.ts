@@ -77,23 +77,12 @@ export async function recordManagedProvisioningHandler(
     state: "running" | "ready" | "failed";
     errorCode?: string;
   },
-): Promise<"running" | null> {
+): Promise<null> {
   const plan = await ctx.db
     .query("workspacePlans")
     .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
     .unique();
   if (plan === null) return null;
-  // Do not let a concurrent retry adopt the bucket the creator is still
-  // preparing. Expire a claim after the maximum lifetime of an action.
-  const ws = await ctx.db.get(args.workspaceId);
-  if (ws?.meetingsSetupPending) {
-    // An unpaid attempt can fail from an older standing query before
-    // acquiring a claim. It cannot release the paid creator's claim.
-    const now = Date.now();
-    const active = ws.meetingsCreatingAt !== undefined && now - ws.meetingsCreatingAt < 10 * 60_000;
-    if (active && (args.state === "running" || (args.state === "failed" && args.errorCode === "NOT_ENTITLED"))) return "running";
-    await ctx.db.patch(args.workspaceId, { meetingsCreatingAt: args.state === "running" ? now : undefined });
-  }
   await ctx.db.patch(plan._id, {
     managedProvisioning: args.state,
     managedProvisioningError: args.errorCode,
