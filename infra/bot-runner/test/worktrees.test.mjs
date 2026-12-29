@@ -280,6 +280,7 @@ test("the helper pool waits for repos-ready, starts a code helper in its worktre
     assert.ok(prompt.includes('git push origin "HEAD:refs/heads/$branch"'));
     assert.ok(prompt.includes('gh pr create --draft --head "$branch"'));
     assert.ok(prompt.includes("git clone --no-local"));
+    assert.ok(prompt.includes('git -C "$qa" fetch --update-shallow --no-tags origin "$sha"'));
   }
   assert.match(seen.input, /use \/tmp for scratch files/i);
   assert.match(JSON.parse(seen.agents).helper.prompt, /Use the runner's worktree at \$HELPER_WORKTREE/);
@@ -702,10 +703,16 @@ test("publishing a named PR and checking another revision leave the assigned che
   git(space.cwd, "commit", "-qm", "change", "--allow-empty");
   const tip = git(space.cwd, "rev-parse", "HEAD");
   git(space.cwd, "push", "origin", "HEAD:refs/heads/team/change");
+  // The requested PR tip is not on any local branch or tag.
+  git(repo, "remote", "add", "review", repoAt(base, "review"));
+  git(space.cwd, "fetch", "-q", "--depth=1", "--no-tags", "--refmap=", "review", "HEAD");
+  const revision = git(space.cwd, "rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}").trim();
+  assert.notEqual(revision, original);
   const qa = mkdtempSync(join(base, "qa-"));
   git(space.cwd, "clone", "--no-local", "-q", ".", qa);
-  git(qa, "checkout", "-q", "--detach", original);
-  assert.equal(git(qa, "rev-parse", "HEAD").trim(), original);
+  git(qa, "fetch", "-q", "--update-shallow", "--no-tags", "origin", revision);
+  git(qa, "checkout", "-q", "--detach", revision);
+  assert.equal(git(qa, "rev-parse", "HEAD").trim(), revision);
   rmSync(qa, { recursive: true });
   assert.equal(git(space.cwd, "symbolic-ref", "HEAD"), assigned);
   assert.equal(await space.cleanup(), true);

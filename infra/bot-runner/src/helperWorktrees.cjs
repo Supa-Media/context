@@ -31,7 +31,13 @@ function worktreesEnabled(env = {}) {
   return !worktreesOff(env.HELPER_WORKTREES);
 }
 
-const BRANCH_RULE = 'Commit on your assigned helper branch. Never switch, rename or detach it. For an authorized new PR, set branch to the approved remote branch name and run `git push origin "HEAD:refs/heads/$branch"`, then `gh pr create --draft --head "$branch"` with the required PR options. For QA of another revision available locally, run `qa=$(mktemp -d /tmp/helper-qa.XXXXXXXX) && git clone --no-local . "$qa"` from the repository, check out the revision only in that temporary clone and remove the clone when done.';
+const BRANCH_RULE = [
+  'Commit on your assigned helper branch. Never switch, rename or detach it.',
+  'For an authorized new PR, set branch to the approved remote branch name and run `git push origin "HEAD:refs/heads/$branch"`, then `gh pr create --draft --head "$branch"` with the required PR options.',
+  'For QA of another locally available revision, set rev to the requested revision. From the repository run',
+  '`sha=$(git rev-parse --verify --end-of-options "$rev^{commit}") && qa=$(mktemp -d /tmp/helper-qa.XXXXXXXX) && git clone --no-local . "$qa" && git -C "$qa" fetch --update-shallow --no-tags origin "$sha" && git -C "$qa" checkout --detach "$sha"`.',
+  'Stop on error. Verify HEAD equals the requested SHA in the temporary clone before QA there. Remove only that clone when done.',
+].join(" ");
 const WORKTREES_RUNNER = "Each code helper starts in its own git worktree at $HELPER_WORKTREE (one folder per repository). Work only there, never in ~/work/<repo>. Do not create or remove worktrees or put clones inside $HELPER_WORKTREE. Use /tmp for scratch files. " + BRANCH_RULE;
 const WORKTREES_SELF = "Each code step works in its own git worktree (`git worktree add`), never in a checkout another helper may use.";
 const USE_RUNNER_WORKTREE = "Use the runner's worktree at $HELPER_WORKTREE for code changes, never the shared copies in ~/work/<repo>. Do not add worktrees or clones there. Use /tmp for scratch files. " + BRANCH_RULE;
