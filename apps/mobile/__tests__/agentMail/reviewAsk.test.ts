@@ -200,7 +200,7 @@ describe("the note link and the address", () => {
 
   test("a review ask writes an address that reloads into the review pane (or its gone state), never the editor", async () => {
     // The page's own address of a review ask: addressOf → readBack, as written to the browser.
-    const showing: Showing = { view: "asks", place: { kind: "asks" }, open: null, asked: { ask: `page:${RV}`, page: { path: RV, href: "", title: "Review" } }, page: null, find: null };
+    const showing: Showing = { view: "inbox", place: { kind: "asks" }, open: null, asked: { ask: `page:${RV}`, page: { path: RV, href: "", title: "Review" } }, page: null, find: null };
     const written = addressOf(showing, {} as never, false)!;
     expect(written).toEqual({ ...MAIL_HOME, view: "asks", note: RV });
     expect(readBack(written)).toEqual(written);
