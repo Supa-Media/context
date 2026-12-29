@@ -111,6 +111,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
   const picking = acts.picked.size > 0;
   const picked = acts.picked.has(ask.ask);
   const shown = pointer && box === null && !picking && (over || focused || when !== null || menu !== null);
+  const menuOnly = narrow && mine;
   const lit = on || picked || (shown && over);
   const id = `agent-mail-ask-${ask.ask}`;
   const wanted = acts.next?.ask === ask.ask ? acts.next : null;
@@ -119,7 +120,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
     acts.arrived();
     if (Platform.OS !== "web") return;
     // The keyboard goes back to the key it pressed; a pointer's place is the row, so no key is left showing.
-    const key = pointer ? `${id}-${wanted.from}` : `${id}-more`;
+    const key = pointer && !menuOnly ? `${id}-${wanted.from}` : `${id}-more`;
     const at = (name: string) => (holder.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>(`[data-testid="${name}"]`);
     ((wanted.from !== null && focusFromKeyboard() ? at(key) : null) ?? at(id))?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time the keyboard is sent here.
@@ -141,7 +142,7 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       onPointerLeave={() => setOver(false)}
     >
       <View>
-        <MailRow action={action} title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={shown || (look.compact && personal) ? "" : time} lines={(accepting && !late) || ((look.compact || narrow) && late && !mine && ask.progress === true) ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : shown ? room : 0} face={face} label={[action ? `${action} · ${title}` : title, words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
+        <MailRow action={action} title={title} line={words} waiting={mine && late && back === null} note={said} why={note?.why ?? null} time={look.compact && personal ? "" : time} {...(pointer ? { hideTime: shown && settles } : {})} lines={(accepting && !late) || ((look.compact || narrow) && late && !mine && ask.progress === true) ? 2 : 1} on={lit} narrow={narrow} room={!settles || picking ? 0 : !pointer ? look.key - space.x2 : room} face={face} label={[action ? `${action} · ${title}` : title, words, said === null || note?.why == null ? said : `${said}: ${note.why}`, time].filter(Boolean).join(". ")} onPress={picking && settles ? () => acts.pick(ask.ask) : () => onAsk(ask, parties)} onIntent={() => ask.thread !== null && onExpect(ask.thread)} testID={id} />
         {!settles || (!pointer && !picking) ? null : (
           <View style={[styles.mark, narrow && styles.markNarrow]}>
             <PickMark label={title} picked={picked} shown={picking || (over && box === null)} ground={lit ? colors.surface3 : colors.noteSheet} focused={marked} onFocused={setMarked} onPress={() => (acts.pick(ask.ask), keepFocus(`${id}-pick`, `${id}-more`))} testID={`${id}-pick`} />
@@ -150,8 +151,8 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
         {!settles || box !== null || picking ? null : pointer ? (
           // Always there for the keyboard, which shows them by reaching them.
           <View style={[styles.keys, narrow && styles.keysNarrow, shown ? null : styles.away]} onLayout={(event) => setRoom(Math.ceil(event.nativeEvent.layout.width))} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-            {accepts ? key("close", close) : null}
-            {answers && !(narrow && accepts) ? key("answer", reply) : null}
+            {accepts && !menuOnly ? key("close", close) : null}
+            {answers && !menuOnly ? key("answer", reply) : null}
             {narrow && mine ? more : !mine ? null : (
               <Button size="sm" label="Later" accessibilityLabel={`Later: ${title}`} hasPopup="menu" expanded={when !== null} icon={({ size, color }) => <Icon name="clock" size={size} color={color} />} onPress={(event) => setWhen({ anchor: anchorFromEvent(event) })} style={styles.key} testID={`${id}-when`} />
             )}
@@ -166,8 +167,8 @@ function AskLineRow({ ask, mine, parties, people, me, now, on, narrow, acts, onA
       {menu === null ? null : (
         <Menu<"ask-answer" | "ask-later" | typeof endId | "select" | LaterItem>
           items={[
-            ...(accepts && !pointer ? [{ id: endId, label: close, testID: `${id}-close` }] : []),
-            ...(answers && !(pointer && !accepts) ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
+            ...(accepts && (!pointer || menuOnly) ? [{ id: endId, label: close, testID: `${id}-close` }] : []),
+            ...(answers && (!pointer || accepts || menuOnly) ? [{ id: "ask-answer" as const, label: reply, testID: `${id}-answer` }] : []),
             ...(mine ? [{ id: "ask-later" as const, label: "Later", items: laterItems(back !== null, acts.now()), testID: `${id}-when` }] : []),
             ...(accepts ? [] : [{ id: endId, label: close, testID: `${id}-close` }]),
             { id: "select", label: "Select", testID: `${id}-select` },

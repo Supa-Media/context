@@ -76,6 +76,12 @@ export interface SheetViewState {
 
 export const EMPTY_VIEW: SheetViewState = { filters: [], sort: null, hidden: [], calcs: {} };
 
+/** Open just the requested row. A missing ID must never imply the first row is the request. */
+export function initialSheetView(sheet: SheetData, id?: string): SheetViewState {
+  if (!id || !sheet.columns.some((column) => column.name === "id")) return EMPTY_VIEW;
+  return { ...EMPTY_VIEW, filters: [{ column: "id", op: "is", value: id }] };
+}
+
 export const TYPE_GLYPH: Record<ColumnType, string> = {
   text: "Aa",
   number: "#",

@@ -199,7 +199,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "apps/mobile/features/console/files/sheet/cellSheetDom.ts": "485edf94b4bb698f0a82c9fab49c8d0743d7d4f46d34d7b0125369b7eb130d72",
   "apps/mobile/features/console/files/sheet/cellTexRun.ts": "ff8c5c7c65a05af1093f3ba05136a1a3953e8b020abcf697d94016a8e2ec0bf7",
   "apps/mobile/features/console/files/sheet/sheetEdits.ts": "423d5deb5d1058374ad35b36e2f75043255046d1ff8d4e763e4b3c9aeaa64072",
-  "apps/mobile/features/console/files/sheet/sheetModel.ts": "1bd54654e0a8a28ca4c7dfeb92c9d48a9179a7471099d51492f4a92e66874229",
+  "apps/mobile/features/console/files/sheet/sheetModel.ts": "f76e7222bcffbae6ea7e50b82a63173e887bf56bad6c2f05c71b974396f110c0",
   "apps/mobile/features/console/files/sheet/typeIcons.ts": "10e2e0f0a7bf5bbd6d050de9c1c646ca94ccf9d0a99c98ae5b6630a7cacd6997",
   "apps/mobile/features/console/files/starterItemHint.ts": "4936d2810f5e542717085a47a058af9e2d0ce1bc064ddacb1de1a8a9195bb1e8",
   "apps/mobile/features/console/files/tableChrome.ts": "a8bb633d4da71c88c769e39a65d6cb3cf77982f06525d7127ec5dbc883d92cf5",
