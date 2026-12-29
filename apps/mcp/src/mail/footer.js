@@ -24,6 +24,7 @@ import { getWithLegacyFallback } from "../storageLayout.js";
 import { parseRead } from "../tools/notes/comment.js";
 import { withChaosLines } from "../chaos/report.js";
 import { boundBotsOf } from "./boundBot.js";
+import { addDisplayLine } from "../tools/notes/structuredRead.js";
 
 /** The footer counts from the mail note's Markdown, never its editing history (`markdownOf`); `off` is the rollback. */
 export const FOOTER_MARKDOWN_FLAG = "mcp.mail-footer-markdown";
@@ -111,7 +112,10 @@ export async function withMailFooter(result, args, name, where) {
   if (name === "read_note" && args.mail !== undefined) return result;
   try {
     const line = await mailFooter(args.mailbox, where);
-    return line ? withChaosLines(result, `\n${line}`) : result;
+    if (!line) return result;
+    const next = withChaosLines(result, `\n${line}`);
+    addDisplayLine(next, "mail_footer", line);
+    return next;
   } catch {
     return result;
   }

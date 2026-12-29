@@ -19,6 +19,7 @@ import { toolError, toolText } from "../results.js";
 import { toolReadNote } from "./read.js";
 import { PART_CHARS, findSection, noteStructure, parseLines, renderOutline, sliceLines } from "../../notes/sections.js";
 import { partialEtag } from "../partialEtag.js";
+import { inheritReadMeta, markPartialRead } from "./structuredRead.js";
 
 /** The `read_note` arguments that ask for part of a note. */
 export const PART_ARGS = ["outline", "section", "lines"];
@@ -42,12 +43,14 @@ export async function toolReadNotePart(store, scope, rules, overrides, args) {
     const outline = renderOutline(structure, { depth });
     const cut = sliceLines(outline.split("\n"), 1, outline.split("\n").length);
     const shortened = cut.next === null ? "" : "\n…(outline cut; outline: { depth: 1 } lists fewer headings)";
-    return answer(
+    const outlineText = `${cut.text}${shortened}`;
+    const guidance = `Read one: section: "<heading>" or section: <line>, or lines: "<a>-<b>"; the whole note: without outline.`;
+    const result = answer(
       `${header}\npart: outline of ${total} lines`,
-      `${cut.text}${shortened}\n\n` +
-        `Read one: section: "<heading>" or section: <line>, or lines: "<a>-<b>"; the whole note: without outline.`,
+      `${outlineText}\n\n${guidance}`,
       whole,
     );
+    return markPartialRead(result, { body: "", outline: outlineText, guidance });
   }
 
   let range;
@@ -74,7 +77,8 @@ export async function toolReadNotePart(store, scope, rules, overrides, args) {
     part.next === null
       ? ""
       : `\nmore: lines: "${part.next}-${range.end}" (in place of section or lines) reads on; those lines are not shown here`;
-  return answer(`${partHeader}\npart: ${label}lines ${part.start}-${part.end} of ${total}${more}${below}`, part.text, whole);
+  const result = answer(`${partHeader}\npart: ${label}lines ${part.start}-${part.end} of ${total}${more}${below}`, part.text, whole);
+  return markPartialRead(result, { body: part.text });
 }
 
 /**
@@ -108,5 +112,6 @@ function headerOf(text) {
 /** The answer, keeping the whole read's `opened` (its path and note id place the etag; `etagPlace.js`). */
 export function answer(header, body, whole) {
   const result = toolText(`${header}\n\n${body}`);
-  return Object.defineProperty(result, "opened", { value: whole.opened, enumerable: false });
+  Object.defineProperty(result, "opened", { value: whole.opened, enumerable: false });
+  return inheritReadMeta(whole, result);
 }

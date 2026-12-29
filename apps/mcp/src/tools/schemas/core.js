@@ -188,6 +188,7 @@ export function coreToolDefinitions() {
         "For a long note, read only part of it: outline: true for its headings with line ranges and sizes, " +
         "section: \"Heading\" (or \"Parent > Heading\", or a heading's line) for one heading and everything under it, " +
         "lines: \"120-180\" for a range. A part's etag ends in ;part: save that part back with write_note's section or edits, never as the whole note. " +
+        "structured: true returns JSON with metadata (the header fields), body (the note's own text separate from display lines) and partial, instead of the plain header and text. " +
         "versions: true lists its recent versions; version: \"<etag>\" reads one.",
       inputSchema: {
         type: "object",
@@ -210,6 +211,11 @@ export function coreToolDefinitions() {
           full: {
             type: "boolean",
             description: "Optional. true: the whole note however long it is. A fetch of a long note otherwise gives its outline and first part.",
+          },
+          structured: {
+            type: "boolean",
+            description:
+              "Optional. true: return one JSON object { metadata, body, partial, display } with the note body separate from display metadata (header lines, sync, routine brief, mail footer, identity hint, waiting line, app link, fetch cap). body is the stored text byte-for-byte for a whole read; partial is true for a capped or part read. Default output is unchanged.",
           },
           mail: {
             type: ["boolean", "string"],

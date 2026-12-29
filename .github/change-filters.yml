@@ -197,6 +197,7 @@ convex:
   - 'apps/mcp/src/tools/notes/namedAlike.js'
   - 'apps/mcp/src/tools/notes/positionMemorySave.js'
   - 'apps/mcp/src/tools/notes/replaceInObject.js'
+  - 'apps/mcp/src/tools/notes/structuredRead.js'
   - 'apps/mcp/src/tools/notes/write.js'
   - 'apps/mcp/src/tools/readImage.js'
   - 'apps/mcp/src/tools/results.js'

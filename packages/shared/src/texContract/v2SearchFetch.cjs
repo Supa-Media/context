@@ -296,7 +296,7 @@ function translateFetch(call, app = {}) {
   // so it takes the line reads every long note takes, or that line led nowhere: Grok Bot read the first ~660 lines of
   // a group chat's history and every `lines` past them was refused (2026-12-01).
   if (HISTORY_FILE_ID.test(id)) {
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job", "lines", "section", "outline", "full"] });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: ["before", "job", "lines", "section", "outline", "full", "structured"] });
   }
 
   // A project's stable id (`SUPA-12`) reads that project's note: `read_note` finds it in the workspace's object
@@ -304,7 +304,7 @@ function translateFetch(call, app = {}) {
   // named like `q4-2026` still lists; without this every id fell through to a listing and answered "no visible
   // notes" (Dev, 2026-12-07).
   if (PROJECT_ID.test(id)) {
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: id }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version", "structured"], others: NOTE_READS });
   }
 
   // A message anchor from search (`<note>.md#<anchor>`) reads that one message; `<note>.md#Plan#Risks` reads one
@@ -334,9 +334,10 @@ function translateFetch(call, app = {}) {
       return target(label, a, { name: "read_contact", action: "contact", fixed: { path: note }, copy: ["activity"] });
     }
     if (named !== null && a.section === undefined && a.lines === undefined && a.outline === undefined && a.mail === undefined) {
-      return target(label, a, { name: "read_note", action: "note", fixed: { path: note, section: named }, copy: [], others: NOTE_READS });
+      const copy = a.structured === undefined ? [] : ["structured"];
+      return target(label, a, { name: "read_note", action: "note", fixed: { path: note, section: named }, copy, others: NOTE_READS });
     }
-    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version"], others: NOTE_READS });
+    return target(label, a, { name: "read_note", action: "note", fixed: { path: note }, copy: [...mailReads(a), "outline", "section", "lines", "full", "versions", "version", "structured"], others: NOTE_READS });
   }
 
   // A sheet (a `.csv` with typed columns): its rows as a table, filtered and sorted by its args (`readSheet.js`).

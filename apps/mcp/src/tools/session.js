@@ -85,6 +85,7 @@ import { FORWARD_RULE_TOOL } from "./forwardRuleGate.js";
 import { GOOGLE_CHAT_TOOL } from "./googleChatGate.js";
 import { inFlightGate, InFlightBusy } from "../http/inFlight.js";
 import { viewOnlyRefusal, withAskerCanOpen } from "./roomRefusal.js";
+import { structuredReadResult, STRUCTURED_FETCH_FLAG } from "./notes/structuredRead.js";
 
 /**
  * Reads that list a tree or carry many notes' words, capped per isolate so a few slow ones can't take every request
@@ -821,7 +822,16 @@ async function routeToolCall(params, store, session, routed, options = {}) {
   // Tex adds its own (`noteLinks.js`), so only the MCP entry point asks for this.
   if (options.appLinks) result = withAppLink(params?.name, args, result, { origin: store?.appOrigin ?? null, slug: target.workspaceSlug, cleanUrls: flagOn(session, cleanUrlsModule.CLEAN_URLS_FLAG) });
   // A structured page has no receipt header. Keep literal etag phrases in the JSON intact.
-  return noteQuery ? result : placeAnswerEtags(result, workspaceNameOf(target));
+  const finished = noteQuery ? result : placeAnswerEtags(result, workspaceNameOf(target));
+  // Opt-in structured note read (SUPA-511): body separate from every display line. Default answers are untouched.
+  if (params?.name === "read_note" && args?.structured === true && flagOn(session, STRUCTURED_FETCH_FLAG)) {
+    const structured = structuredReadResult(finished);
+    if (structured === finished && finished?.isError !== true) {
+      return toolError("structured: true works only on a note read: leave out mail, versions and version (files, folders and other ids are not notes).");
+    }
+    return structured;
+  }
+  return finished;
 }
 
 /** `@slug` of a routed session, or null where it has none. */

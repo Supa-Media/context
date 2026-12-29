@@ -29,6 +29,7 @@ import { withSyncLine } from "../../data/sync/aboutStatus.js";
 import { phaseTook } from "../../mcp/phase.js";
 import { toolError, toolText } from "../results.js";
 import { ownHistoryRead, toolReadOwnHistory } from "./historyRead.js";
+import { attachReadMeta } from "./structuredRead.js";
 import { groupHistoryPage } from "./groupHistoryRead.js";
 import comments from "../../../../../packages/shared/src/comments.cjs";
 import mail from "../../../../../packages/shared/src/mail.cjs";
@@ -220,12 +221,14 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   const noteId = inObject?.noteId ?? (typeof view.noteIdAt === "function" ? await view.noteIdAt(path).catch(() => null) : null);
   if (isDrawingPath(path) && !opened.encrypted) {
     const drawing = parseDrawing(opened.text, path);
-    return withOpened(toolText(
+    const description = describeDrawing(drawing, { path });
+    const result = withOpened(toolText(
       `etag: ${obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}\n` +
-        `kind: drawing\n\n${describeDrawing(drawing, { path })}\n\n` +
+        `kind: drawing\n\n${description}\n\n` +
         "*This is a description. The drawing itself is unchanged in the bucket, and " +
         "write_note will not overwrite it with text.*"
     ), { path, text: "", encrypted: false, noteId });
+    return attachReadMeta(result, { body: "", partial: true, display: { drawing: description } });
   }
   const actualText = collaboration?.text ?? opened.text;
   // The live mocks it carries, one line each: never their script (`notes/mockStubs.js`).
@@ -242,7 +245,7 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
   // one trip to the object instead of two (gateway object overload, 2026-12-10: the `dates` ask was half of fetch).
   const clocks = store.batchReads === true && path === requested && inObject?.clocks ? inObject.clocks : null;
   const dateLines = opened.encrypted ? "" : await dateHeaderLines(store, path, actualText, clocks);
-  return withOpened(toolText(
+  const result = withOpened(toolText(
     `etag: ${collaboration?.etag ?? obj.etag}\npath: ${path}\nvisibility: ${effectiveVisibility(path, rules, overrides)}${dateLines}${answersTrust}${marker}${collaborationMarker}` +
       // Said out loud rather than served silently: a caller that arrived on a
       // stale address is holding one somewhere, and the next write must use
@@ -250,6 +253,7 @@ export async function toolReadNote(store, scope, rules, overrides, pathArg, hist
       `${path === requested ? "" : `\nmoved_from: ${requested}`}` +
       `${drawingEmbedLine(actualText)}${attachedLine(actualText, path)}${tables}${mockLines}${commentsLine(actualText, store.explicitToolContract?.next)}${mailLine(actualText, store.explicitToolContract?.next)}\n\n${actualText}`
   ), { path, text: actualText, encrypted: opened.encrypted, noteId });
+  return attachReadMeta(result, { body: actualText, partial: false, display: {} });
 }
 
 /** The most notes one `read_notes` call opens. */
