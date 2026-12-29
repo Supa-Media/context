@@ -425,3 +425,65 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   console.log(JSON.stringify({ event: "worktree_ready", group, checkouts: created.length, elapsedMs: Date.now() - started }));
   return { root, cwd, repos: created, cleanup };
 }
+
+// Count only simultaneously live children whose assigned directories are still listed by Git.
+// A second check after cleanup requires both physical absence and absence from every registry.
+export function trialMonitor(base, stats, until, visible) {
+  const proof = stats.trial = { launched: 0, registered: 0, concurrent: 0, removed: 0, done: 0, blocked: false };
+  const live = new Map();
+  const registered = new Set();
+  const block = () => { proof.blocked = true; };
+  const allowed = () => {
+    try {
+      if (!Number.isSafeInteger(until) || Date.now() >= until || stats.failed || stats.snapshotErrors ||
+          stats.toolFailures.length || !visible()) block();
+    } catch { block(); }
+    return !proof.blocked;
+  };
+  const listed = async (space, present) => {
+    if (!space.repos.length) return false;
+    for (const repo of space.repos) {
+      const path = join(realpathSync(join(base, WORKTREE_DIR)), space.root.split("/").at(-1), repo);
+      const list = await runGit(["worktree", "list", "--porcelain", "-z"], { cwd: join(base, repo) });
+      if (!list.ok || list.stdout.split("\0").includes("worktree " + path) !== present) return false;
+      if (present && realpathSync(join(space.root, repo)) !== path) return false;
+    }
+    return true;
+  };
+  const running = ({child, pid}) => {
+    if (child.exitCode !== null || child.signalCode !== null || !(pid > 0)) return false;
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const spawned = async (space, child, pid = child.pid) => {
+    try {
+      if (!registered.has(space)) proof.launched++;
+      live.set(space, { child, pid });
+      child.once("exit", () => { if (live.get(space)?.child === child) live.delete(space); });
+      const sample = [...live];
+      if (!await listed(space, true)) return block();
+      registered.add(space);
+      proof.registered = registered.size;
+      const roots = new Set();
+      for (const [other, proc] of sample) {
+        if (!running(proc) || !registered.has(other)) continue;
+        if (other !== space && !await listed(other, true)) {
+          if (running(proc)) return block();
+          continue;
+        }
+        const root = realpathSync(other.root);
+        if (roots.has(root)) return block();
+        roots.add(root);
+      }
+      if (sample.every(([,proc]) => running(proc))) proof.concurrent = Math.max(proof.concurrent, roots.size);
+    } catch { block(); }
+  };
+  const finished = async (space, success) => {
+    try {
+      if (!registered.has(space) || lstatSync(space.root, {throwIfNoEntry:false}) || !await listed(space, false)) return block();
+      proof.removed++;
+      if (success) proof.done++;
+      else block();
+    } catch { block(); }
+  };
+  return { allowed, block, spawned, finished };
+}
