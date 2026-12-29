@@ -3,7 +3,7 @@ import { getDesktopBridge } from "@context/desktop-bridge";
 import { useEffect, useRef } from "react";
 import { useTheme } from "../design/theme";
 import { useAppChat } from "../tex/chat/useAppChat";
-import { useMeetingPreview } from "./capture/preview";
+import { useMeetingPreview } from "./capture";
 import { meetings, recordElapsedMs, type MeetingsSnapshot } from "./controller";
 import { clock } from "./format";
 import { meetingQuestion, overlayAction } from "./overlay";
