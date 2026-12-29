@@ -39,6 +39,7 @@ export const BACKGROUND_VARS = [
   "THREAD_MORE",
   "THREAD_WAITS",
   "HELPER_WORKTREES",
+  "BOT_LEAVE_FULL_RUNS",
 ];
 
 /** Credential-looking var names a preview runner must never carry. */
