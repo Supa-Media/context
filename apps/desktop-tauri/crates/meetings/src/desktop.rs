@@ -23,10 +23,11 @@ use tokio::runtime::Handle;
 use crate::consent::{episode_key, MeetingSettings};
 use crate::controller::Deps;
 use crate::gateway::{Gateway, Http, HttpReply, MeetingQueue, WriteKind};
-use crate::permissions::SystemPermissions;
 use crate::protocol::{MeetingDevice, MeetingState, TranscriptSegment};
 use crate::service::{CaptureState, DetectionUpdate, Host, Service};
-use crate::{audio, collect, transcribe, Event};
+use crate::{collect, transcribe, Event};
+use context_recordings::audio;
+use context_recordings::permissions::SystemPermissions;
 
 /// What the app gives the recorder.
 pub struct Parts {
@@ -127,6 +128,10 @@ fn read(settings: &Settings) -> MeetingSettings {
 impl Meetings {
     /// Returns at once. What a crash left open is filed in the background.
     pub fn open(parts: Parts) -> Result<Arc<Self>, String> {
+        // Trigger the OS-managed speech asset check before the first meeting.
+        let _ = std::thread::Builder::new()
+            .name("meeting-speech-prepare".into())
+            .spawn(context_recordings::local::available);
         let http = reqwest::Client::builder()
             // A bearer token goes to the address it was minted for.
             .redirect(reqwest::redirect::Policy::none())
@@ -301,6 +306,7 @@ impl CaptureService for Meetings {
     fn capabilities(&self) -> bridge::Capabilities {
         let here = self.service.capabilities();
         bridge::Capabilities {
+            local_speech: context_recordings::local::available(),
             system_audio: here.system_audio,
             mic: here.mic,
             detection: here.detection,
@@ -312,7 +318,13 @@ impl CaptureService for Meetings {
     async fn start(&self, request: bridge::StartCaptureRequest) -> Answer<bridge::CaptureStarted> {
         let started = self
             .blocking(move |service| {
-                service.start_from_console(&request.session_id, request.mic, request.system_audio)
+                service.start_with_engine(
+                    &request.session_id,
+                    request.mic,
+                    request.system_audio,
+                    request.local_speech,
+                    request.receipts,
+                )
             })
             .await??;
         Ok(bridge::CaptureStarted {
@@ -320,7 +332,11 @@ impl CaptureService for Meetings {
             mic: started.mic,
             system_audio: started.system_audio,
             started_at_ms: started.started_at_ms,
-            transcribes_at: bridge::TranscribesAt::Cloud,
+            transcribes_at: if started.transcribes_at == "device" {
+                bridge::TranscribesAt::Device
+            } else {
+                bridge::TranscribesAt::Cloud
+            },
             notice: started.notice.map(str::to_owned),
         })
     }
@@ -344,6 +360,27 @@ impl CaptureService for Meetings {
             pending: summary.pending as u32,
             audio_waiting: summary.audio_waiting as u32,
         })
+    }
+
+    async fn dictate(&self, id: String, action: String) -> Answer<String> {
+        self.blocking(move |service| {
+            if action != "cancel" {
+                if let Err(reason) = service.check_blocklist() {
+                    let _ = context_recordings::local::dictate(&id, "cancel");
+                    return Err(reason.to_owned());
+                }
+            }
+            if action == "open" && service.capture_state().capturing {
+                return Ok(r#"{"state":"no-microphone"}"#.to_owned());
+            }
+            context_recordings::local::dictate(&id, &action)
+                .ok_or_else(|| "Dictation unavailable".to_owned())
+        })
+        .await?
+    }
+    async fn recording_queue(&self, id: String, action: String, chunk: String) -> Answer<Value> {
+        self.blocking(move |service| service.recording_queue(&id, &action, &chunk))
+            .await?
     }
 
     async fn record_from_tray(&self, meeting: Option<Meeting>) -> Answer<()> {

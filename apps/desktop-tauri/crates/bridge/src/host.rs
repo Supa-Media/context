@@ -118,6 +118,33 @@ impl Host {
             ch::MACHINE_ID => Ok(json!(s.machine.id().await.filter(|id| is_machine_id(id)))),
             ch::MACHINE_PICK_FOLDERS => Ok(json!(s.platform.pick_folders().await.map(folders))),
 
+            ch::DICTATE => {
+                let id = payload["id"].as_str().unwrap_or("");
+                let action = payload["action"].as_str().unwrap_or("");
+                if is_recording_id(id) && matches!(action, "open" | "read" | "stop" | "cancel") {
+                    s.capture
+                        .dictate(id.into(), action.into())
+                        .await
+                        .map(Value::String)
+                } else {
+                    Err(NO_SESSION.into())
+                }
+            }
+            ch::RECORDING_QUEUE => {
+                let id = payload["id"].as_str().unwrap_or("");
+                let action = payload["action"].as_str().unwrap_or("");
+                let chunk = payload["chunk"].as_str().unwrap_or("");
+                if (is_recording_id(id) && matches!(action, "next" | "confirm" | "discard")
+                    || is_meeting_id(id) && action == "confirm")
+                    && chunk.len() <= 96
+                {
+                    s.capture
+                        .recording_queue(id.into(), action.into(), chunk.into())
+                        .await
+                } else {
+                    Err(NO_SESSION.into())
+                }
+            }
             ch::SPELLING_CHECK => Ok(json!(self.spelling(&payload).await)),
             ch::OFFLINE_STORE => match &s.offline {
                 Some(offline) => offline.call(payload).await,
@@ -132,6 +159,7 @@ impl Host {
     pub fn capabilities(&self) -> Capabilities {
         let recorder = self.services.capture.capabilities();
         Capabilities {
+            local_speech: recorder.local_speech,
             system_audio: recorder.system_audio,
             mic: recorder.mic,
             detection: recorder.detection,
@@ -173,8 +201,15 @@ fn session_id(payload: &Value) -> Option<String> {
 }
 
 fn start_request(payload: &Value) -> Option<StartCaptureRequest> {
+    let local_speech = is_true(&payload["localSpeech"]);
+    let id = payload["sessionId"].as_str()?.trim();
+    if !(is_meeting_id(id) || local_speech && is_recording_id(id)) {
+        return None;
+    }
     Some(StartCaptureRequest {
-        session_id: session_id(payload)?,
+        local_speech,
+        receipts: local_speech && is_meeting_id(id) && is_true(&payload["receipts"]),
+        session_id: id.to_owned(),
         mic: is_true(&payload["mic"]),
         system_audio: is_true(&payload["systemAudio"]),
     })
@@ -235,4 +270,19 @@ fn folders(chosen: Vec<String>) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod recording_requests {
+    use super::*;
+
+    #[test]
+    fn standalone_ids_are_only_valid_for_local_capture() {
+        let id = "rec_11111111111111111111111111111111";
+        let request = json!({"sessionId": id, "mic": true, "localSpeech": true});
+        assert!(start_request(&request).unwrap().local_speech);
+        assert!(session_id(&request).is_none());
+        assert!(start_request(&json!({"sessionId": id, "mic": true})).is_none());
+        assert!(start_request(&json!({"sessionId": "rec_bad", "localSpeech": true})).is_none());
+    }
 }

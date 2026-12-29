@@ -4,7 +4,7 @@
 //! The original text goes to the log.
 
 pub const NOT_CONNECTED: &str = "This machine is not connected to a context yet, so there is nowhere to transcribe audio. Connect it from the menu bar — until then meetings are typed, and your notes still land in your bucket.";
-pub const ON_DEVICE_UNAVAILABLE: &str = "On-device transcription is not built yet, so this meeting is typed rather than transcribed. Switch to cloud transcription, or type — your notes still land in your bucket.";
+pub const ON_DEVICE_UNAVAILABLE: &str = "Speech recognition is unavailable on this device. Enable cloud transcription to record, or keep typing notes.";
 #[cfg(target_os = "macos")]
 pub const MIC_ONLY: &str = "This Mac did not hand over its own sound, so only your microphone is recorded — the other people on a call will not be in the transcript. Allow Context under System Settings › Privacy & Security › Screen & System Audio Recording; the next meeting asks again.";
 #[cfg(not(target_os = "macos"))]

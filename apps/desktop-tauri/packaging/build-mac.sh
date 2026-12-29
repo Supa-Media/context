@@ -35,6 +35,7 @@ plist() { plutil -extract "$1" raw -o - "$built/Contents/Info.plist"; }
 [ "$(plist CFBundleExecutable)" = Context ]
 [ "$(plist LSMinimumSystemVersion)" = 13.0 ]
 plist NSMicrophoneUsageDescription > /dev/null
+plist NSSpeechRecognitionUsageDescription > /dev/null
 plist NSAudioCaptureUsageDescription > /dev/null
 links="$(plist CFBundleURLTypes || echo 0)" # `raw` on a list is its length
 if [ "$kind" = preview ]; then

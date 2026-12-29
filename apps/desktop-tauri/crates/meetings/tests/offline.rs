@@ -16,10 +16,10 @@ use serde_json::{json, Value};
 use support::bench::{bench, Bench, BOTH};
 use support::{eventually, files, World};
 
-/// Three pieces from the microphone, each cut at 20 seconds.
+/// Three pieces from the microphone, each cut at 10 seconds.
 fn speak(world: &World) {
     for _ in 0..3 {
-        world.machine.play(Channel::Mic, 20_000, 0.3);
+        world.machine.play(Channel::Mic, 10_000, 0.3);
     }
 }
 
@@ -154,6 +154,41 @@ fn a_slow_gateway_gets_three_pieces_at_once_and_the_rest_afterwards() {
 }
 
 #[test]
+fn killed_before_first_rotation_recovers_microphone_and_call() {
+    let Bench {
+        world,
+        service,
+        folder,
+        ..
+    } = bench();
+    service.record_now(None).unwrap();
+    let id = service.view().unwrap().id;
+    let _room = world.machine.humming(&BOTH);
+    world.machine.play(Channel::Mic, 700, 0.3);
+    world.machine.play(Channel::System, 700, 0.2);
+    eventually("both open slices on disk", || {
+        files(folder.path())
+            .iter()
+            .filter(|(p, _)| p.extension().is_some_and(|s| s == "tail"))
+            .count()
+            == 2
+    });
+    assert_eq!(waiting(folder.path()), 0);
+    let snapshot = tempfile::tempdir().unwrap();
+    copy(folder.path(), snapshot.path());
+    let next = World::new();
+    let _run = next_run(&next, snapshot.path());
+    eventually("recover both before filing", || words(&next).len() == 2);
+    assert_eq!(
+        words(&next),
+        vec![format!("{id}-mic-0-s000"), format!("{id}-system-0-s000")]
+    );
+    eventually("remove acknowledged audio", || {
+        waiting(snapshot.path()) == 0
+    });
+}
+
+#[test]
 fn an_app_killed_offline_sends_the_audio_at_its_next_launch() {
     let Bench {
         world,
@@ -269,7 +304,7 @@ fn words_that_could_not_be_written_down_keep_their_audio() {
     service.record_now(None).unwrap();
     let _room = world.machine.humming(&BOTH);
     *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Segments];
-    world.machine.play(Channel::Mic, 20_100, 0.3);
+    world.machine.play(Channel::Mic, 10_100, 0.3);
     eventually("the first try", || world.whisper.count() >= 1);
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(waiting(folder.path()), 1);
@@ -499,10 +534,77 @@ fn a_meeting_ends_when_it_was_ended_and_not_when_the_last_words_came_back() {
     let pressed = context_meetings::protocol::now_ms();
     let summary = service.stop_from_console();
     slow.join().unwrap();
+    // Two full clips plus the microphone and system tails can exceed the
+    // three concurrent uploads. The fourth must land before the ending.
+    eventually("the deferred ending", || {
+        !world.outbox.of(WriteKind::Finalize).is_empty()
+    });
+    assert_eq!(world.outbox.of(WriteKind::Finalize).len(), 1);
+    assert_eq!(order(&world).last(), Some(&WriteKind::Finalize));
     let finalize = &world.outbox.of(WriteKind::Finalize)[0];
     let ended = parse_iso(finalize["endedAt"].as_str().unwrap()).unwrap();
     assert!((ended - pressed).abs() < 300, "{} ms late", ended - pressed);
     assert_eq!(summary.ended_at_ms, ended);
+}
+
+#[test]
+fn page_clip_waits_for_its_workspace_and_a_durable_whole_write() {
+    let Bench {
+        world,
+        service,
+        folder,
+        ..
+    } = bench();
+    let id = new_meeting_id();
+    world
+        .whisper
+        .answers(|_| (200, json!({"segments":[{"text":"first"},{"text":"last"}]})));
+    service.start_from_console(&id, true, false).unwrap();
+    let _room = world.machine.humming(&[Channel::Mic]);
+    world.machine.play(Channel::Mic, 10_100, 0.3);
+    eventually("audio on disk", || waiting(folder.path()) == 1);
+    *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Segments];
+    service
+        .write_from_console(&id, WriteKind::Session, json!({}), Some("a-team"))
+        .unwrap();
+    eventually("transcribed", || world.whisper.count() > 0);
+    assert!(world
+        .whisper
+        .posts
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|p| p.url.contains("/@a-team/meetings/")));
+    let kept = service.stop_from_console().audio_waiting;
+    assert!(kept > 0);
+    assert!(words(&world).is_empty());
+    world.outbox.no_room.lock().unwrap().clear();
+    eventually("whole clip saved", || {
+        waiting(folder.path()) == 0 && words(&world).len() == 2 * kept
+    });
+    let writes = world.outbox.of(WriteKind::Segments);
+    assert_eq!(writes[0]["segments"][1]["text"], "last");
+}
+
+#[test]
+fn malformed_segments_never_acknowledge_silence_or_partial_text() {
+    let Bench {
+        world,
+        service,
+        folder,
+        ..
+    } = bench();
+    world
+        .whisper
+        .answers(|_| (200, json!({"segments":[{"text":"first"}, {"text":null}]})));
+    service.record_now(None).unwrap();
+    let _room = world.machine.humming(&BOTH);
+    world.machine.play(Channel::Mic, 10_100, 0.3);
+    eventually("retry invalid response", || world.whisper.count() >= 2);
+    assert!(words(&world).is_empty());
+    assert!(waiting(folder.path()) > 0);
+    world.whisper.answers(|_| (200, json!({"segments":[]})));
+    eventually("explicit silence", || waiting(folder.path()) == 0);
 }
 
 #[test]
