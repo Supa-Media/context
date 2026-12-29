@@ -38,6 +38,7 @@ type Listener = (event: unknown, payload: unknown) => void;
 /** In no contract: how this file asks Rust, and never a member of the bridge. */
 const SHELL_CHANNELS = {
   spelling: "context:spelling-check",
+  recordingQueue: "context:recording-queue",
   offlineStore: "context:offline-store",
 } as const;
 
@@ -114,6 +115,13 @@ function install(): void {
         const bridge = Object.freeze({
           ...(value as object),
           spelling: Object.freeze({ check }),
+          recordingQueue: async (id: string, action: string, chunk?: string) => {
+            const reply = await ask(SHELL_CHANNELS.recordingQueue, { id, action, chunk }) as {
+              ok: boolean; value?: unknown; message?: string;
+            };
+            if (!reply.ok) throw Error(reply.message ?? "Recording recovery unavailable");
+            return reply.value;
+          },
           ...(offlineStore ? { offlineStore: offlineStoreOver((call) => ask(SHELL_CHANNELS.offlineStore, call)) } : {}),
         });
         Object.defineProperty(window, key, { value: bridge, enumerable: true });

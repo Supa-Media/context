@@ -1,24 +1,26 @@
 # Recording SDK
 
-Use the platform entry point to get capture, private audio storage, local
-recognition, transcript receipts and recovery. Each app associates recording IDs
+Use `createRecordings(scope)` from `@context/sdk/recordings` in every app.
+Metro resolves the native driver for iOS and Android. A web build checks for
+a validated Context desktop bridge first and uses browser APIs in a regular
+tab. No platform argument or user-agent check is needed. Each app associates recording IDs
 with its own documents. A calendar, a Meetings page and a widget are optional.
 
-## Expo and browser
+## One API for apps
 
 Create one service per signed-in workspace. Bind the scope to a specific
 sign-in generation. Invalidate the old service on sign-out, even if the same
 person immediately signs in again.
 
 ```ts
-import { createExpoRecordings } from "@context/recordings/expo";
+import { createRecordings } from "@context/sdk/recordings";
 
 const scope = {
   ownerId: account.id,
   workspaceId: workspace.id,
   isCurrent: () => currentSession() === session && currentWorkspace() === workspace,
 };
-const recordings = await createExpoRecordings(scope);
+const recordings = await createRecordings(scope);
 await recordings.recover();
 
 // In the Record button handler
@@ -33,9 +35,13 @@ const unsubscribe = take.subscribe(event => {
 });
 ```
 
-On web, import `createBrowserRecordings` from `@context/recordings/browser`
-and use `const recordings = createBrowserRecordings(scope)`. Both services
-support the same session methods. No storage callbacks are required.
+Use `recordings.capabilities` for optional features. All clients expose
+`prepare`, `start`, `recover`, `transcript` and `readBase64`. Sessions expose
+`subscribe`, `pause`, `resume`, `stop`, `drain`, `shareSystemAudio` and `discard`.
+Call `prepare(locale)` ahead of time when helpful. A capability check never
+opens the microphone. The same microphone-only example works on all three
+hosts with on-device speech. The Context Mac shell requires an updated
+native build. Other desktop browsers use the ordinary web driver.
 
 Call `take.stop()` to flush capture. A stop result of `pending` means the
 microphone is closed and recognition is still running. Keep listening until
@@ -45,7 +51,7 @@ cancellation. Call `recover()` again after a network or model failure. It
 never opens a microphone. Preserve the ID in your app when recording begins.
 
 The SDK retains audio until the corresponding transcript is durable by
-default. For voice-only capture use `transcription: { mode: "off" }`. After
+default. When `capabilities.retainAudio` is true, for voice-only capture use `transcription: { mode: "off" }`. After
 startup recovery, retained clips are available via
 `readBase64({ recordingId, source: "microphone", sequence: 0 })`. Sequence
 numbers start at zero. Storage uses app-private files on Expo and IndexedDB
@@ -81,7 +87,19 @@ slice replaces its checkpoints in one transaction. Web Locks prevent a second
 tab from recovering active speech on supported browsers. A crash can lose
 samples the device or browser has yet to persist.
 
-## Desktop Rust
+### Context desktop
+
+The SDK selects the validated desktop bridge even when browser media APIs
+are present. The bridge owns the native inputs, permissions and encrypted
+queue. Standalone recording IDs are separate from meeting IDs. On Mac the
+SDK persists text before confirming a chunk to the shell. Recovery reads
+only the recordings tracked by the signed-in workspace. The shell never
+exports audio, so audio retention and raw reads are unavailable. Standalone
+desktop recordings require device speech. The shell does not send voice
+notes to the Meetings cloud endpoint. The meeting integration keeps its
+existing consent-gated desktop transport when device speech is unavailable.
+
+## Building a separate Rust host
 
 Add `context-recordings` as a Cargo path dependency on
 `packages/recordings/desktop`. Use a private, exclusively owned directory for
@@ -112,11 +130,14 @@ and delivery acknowledgment to the host.
 
 ## Existing Meetings clients
 
+The Meetings note adapter calls the same public factory and session methods.
+It binds its existing durable note writer and audio queue to the SDK, so
+pending notes keep their IDs and continue to drain on reconnect.
 The phone and browser use the SDK's storage implementations with their existing
 account bindings and formats. The Rust client uses the SDK recorder and queue
 with its original metadata and keychain. Existing pending audio stays in place.
-Meetings owns UI, consent, session coordination and note writes. The Mac page
-bridge still needs a durable editor receipt for live page delivery.
+Meetings owns UI, consent, session coordination and note writes. On updated Mac shells, local meeting text is confirmed after the editor
+write. Older shells retain their original delivery behavior.
 
 ## Custom hosts
 
@@ -149,3 +170,17 @@ Use `createRecordingSDK(host)` from `@context/sdk` for a custom platform, or
 - Browser `finish` closes capture. It may run while writes of recognized text
   are pending. On a retry use the existing recording and chunk IDs. Recovery
   never opens a microphone.
+
+## Message dictation
+
+The built-in drivers currently deliver final segments. The partial event is
+available to drivers, but apps cannot rely on live word previews yet. Normal
+recordings keep a transcript for recovery, even with until-transcribed audio.
+The message composer still uses its existing dictation engines.
+
+Before using the shared recorder for a message, support a draft-only session
+with no independent transcript history. Bind delivery to the original draft.
+Preview partial words separately and apply final chunks once in spoken order.
+Stop must flush the last phrase before Send reads the draft. Cancel must close
+the mic, remove temporary data and ignore late results. Cloud fallback must
+check dictation consent separately from meeting consent.

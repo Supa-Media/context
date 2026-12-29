@@ -1,6 +1,7 @@
+import type { RecordingScope } from "./storage";
 import type { AudioChunk, Recording, RecordingHost, SavedAudio, Source } from "./index.js";
 import { openSlice, stopAndCollect, toBase64 } from "./blob";
-import { buildGraph, shareSystemAudio } from "./capabilities";
+import { buildGraph, shareSystemAudio, rmsDbfs, type AudioGraph } from "./capabilities";
 import { listenForCheckpoints } from "./checkpoint";
 import { browserSpeechSupported, recognizeAudio, warmBrowserSpeech } from "./browserSpeech";
 import { preloadSpeechAssets, scheduleSpeechPreload, speechAssetsReady } from "./preload";
@@ -10,7 +11,7 @@ type Position = Pick<SavedAudio, "source" | "sequence" | "startMs">;
 /** Storage belongs to the signed-in app. All operations must enforce its original scope. */
 export interface BrowserJournal extends Pick<RecordingHost,
   "ownerId" | "workspaceId" | "isCurrent" | "pending" | "commit" | "confirm" |
-  "canUpload" | "beforeUpload" | "cloud"> {
+  "settled" | "canUpload" | "beforeUpload" | "cloud"> {
   begin(recording: Recording): Promise<void>;
   checkpoint(recording: Recording, position: Position, part: number, pcm: Uint8Array): Promise<void>;
   /** Atomically supersede the checkpoints at this position and return an opaque key. */
@@ -21,11 +22,12 @@ export interface BrowserJournal extends Pick<RecordingHost,
   discard(recording: Recording): Promise<void>;
 }
 
-export function createBrowserHost(store: BrowserJournal): RecordingHost {
+export function createBrowserHost(store: BrowserJournal, scope?: RecordingScope): RecordingHost {
   scheduleSpeechPreload();
   return {
     ownerId: store.ownerId, workspaceId: store.workspaceId,
-    newId: () => crypto.randomUUID(),
+    newId: () => scope?.attachment?.id() ?? crypto.randomUUID(),
+    settled: chunk => store.settled?.(chunk),
     isCurrent: () => store.isCurrent(),
     async prepare() {
       if (!browserSpeechSupported()) return "unsupported";
@@ -39,6 +41,7 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
     beforeUpload: async recording => { await store.beforeUpload?.(recording); },
     cloud: store.cloud?.bind(store),
     async local(chunk) {
+      if (!browserSpeechSupported()) throw Error("Device speech unavailable");
       const text = await recognizeAudio(await toBase64(await store.read(chunk)));
       if (text === null) throw Error("Speech recognition returned no result");
       return text ? [{ text }] : [];
@@ -56,6 +59,33 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
       let ready: Promise<void>;
       let released = false;
       let elapsed = 0, started = 0, sequence = 0;
+      let mic: MediaStream | null = null;
+      let mixedGraph: AudioGraph | null = null;
+      let shared: MediaStream | null = null;
+      let meter: ReturnType<typeof setInterval> | undefined;
+      function startMeter() {
+        if (!scope?.onLevel || !mixedGraph?.analyser) return;
+        const read = (node: AnalyserNode | null) => {
+          if (!node) return null;
+          const data = new Float32Array(node.fftSize);
+          node.getFloatTimeDomainData(data);
+          return rmsDbfs(data);
+        };
+        meter = setInterval(() => {
+          try {
+            if (mixedGraph) scope.onLevel?.(read(mixedGraph.analyser), read(mixedGraph.callAnalyser),
+              elapsed + performance.now() - started);
+          } catch { /* The meter cannot interrupt audio. */ }
+        }, 100);
+        stops.push(() => { clearInterval(meter); scope.onLevel?.(null, null, elapsed); });
+      }
+      function watchShared(stream: MediaStream) {
+        for (const track of stream.getAudioTracks()) track.onended = () => {
+          if (released || stream !== shared) return;
+          shared = null;
+          scope?.onInput?.("unshared");
+        };
+      }
       let slices: ReturnType<typeof startSlice>[] = [];
       const track = (write: Promise<void>) => {
         writes.add(write);
@@ -88,6 +118,7 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
             }));
           }, () => sink.warning("storage")));
         }
+        startMeter();
         timer = setInterval(() => rotate(true), 4000);
       }
       function rotate(again: boolean) {
@@ -128,10 +159,10 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
       }
       try {
         const mix = sources.includes("mixed");
-        const shared = mix || sources.includes("system") ? await shareSystemAudio() : null;
+        shared = mix || sources.includes("system") ? await shareSystemAudio() : null;
         if (shared) streams.push(shared);
-        else if (mix || sources.includes("system")) throw Error("No shared audio");
-        const mic = mix || sources.includes("microphone")
+        else if ((mix && !scope?.attachment) || sources.includes("system")) throw Error("No shared audio");
+        mic = mix || sources.includes("microphone")
           ? await navigator.mediaDevices.getUserMedia({ audio: true }) : null;
         if (mic) streams.push(mic);
         for (const stream of streams) {
@@ -141,7 +172,16 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
           const stream = source === "system" ? shared! : mic!;
           const graph = await buildGraph(stream, mix ? shared : null);
           if (graph) contexts.push(graph.context);
-          if (mix && !graph?.mixed) throw Error("Audio mixing unavailable");
+          if (stream === mic) mixedGraph = graph;
+          if (mix && !graph?.mixed) {
+            if (!scope?.attachment) throw Error("Audio mixing unavailable");
+            for (const track of shared?.getTracks() ?? []) track.stop();
+            shared = null;
+            scope.onInput?.("unshared");
+          } else if (mix && shared) {
+            watchShared(shared);
+            scope?.onInput?.("shared");
+          }
           inputs.push([source, graph?.mixed ?? stream, graph?.context]);
         }
         start();
@@ -150,6 +190,28 @@ export function createBrowserHost(store: BrowserJournal): RecordingHost {
         await ready;
       } catch (error) { release(); throw error; }
       return {
+        async shareSystemAudio() {
+          if (!mic || released || !slices.length || inputs.length !== 1) return false;
+          if (shared) return true;
+          const display = await shareSystemAudio();
+          const graph = display && await buildGraph(mic, display);
+          if (!display || !graph?.mixed || released || !slices.length || !store.isCurrent()) {
+            for (const track of display?.getTracks() ?? []) track.stop();
+            if (graph) void graph.context.close().catch(() => {});
+            scope?.onInput?.("unshared");
+            return false;
+          }
+          rotate(false);
+          shared = display;
+          streams.push(display);
+          watchShared(display);
+          contexts.push(graph.context);
+          mixedGraph = graph;
+          inputs[0] = [sources[0]!, graph.mixed, graph.context];
+          try { start(); } catch (error) { release(); throw error; }
+          scope?.onInput?.("shared");
+          return true;
+        },
         async pause() {
           rotate(false);
           for (const stream of streams) for (const track of stream.getAudioTracks()) track.enabled = false;

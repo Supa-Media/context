@@ -445,19 +445,42 @@ jest.mock("expo-audio", () => ({
   } },
 }));
 
+// Node does not apply Metro's .native.ts resolution.
+jest.mock("@context/sdk/recordingPlatform", () => jest.requireActual("@context/sdk/recordingPlatform.native"));
+jest.mock("../features/meetings/capture/spoolDevice", () => jest.requireActual("../features/meetings/capture/spoolDevice.ts"));
+
 test("the Expo SDK persists text from the final half second with no app journal", async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { createExpoRecordings } = require("@context/recordings/expo") as typeof import("@context/recordings/expo");
+  const { createRecordings } = require("@context/sdk/recordings") as typeof import("@context/sdk/recordings");
   const scope = { ownerId: "owner", workspaceId: "space", isCurrent: () => true };
-  const first = await createExpoRecordings(scope);
+  const first = await createRecordings(scope);
   const session = await first.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
   const complete = new Promise<void>(resolve => session.subscribe(event => {
     if (event.type === "state" && event.recording.transcription === "complete") resolve();
   }));
   expect((await session.stop()).durationMs).toEqual(3500);
   await complete;
-  const reopened = await createExpoRecordings(scope);
+  const reopened = await createRecordings(scope);
   expect((await reopened.transcript(session.id)).map(s => [s.text, s.endMs])).toEqual([["spoken", 3000], ["spoken", 3500]]);
   expect(await reopened.recover()).toEqual([]);
   expect([...mockFiles.keys()].some(key => key.endsWith(".localwav") || key.endsWith(".active"))).toBe(false);
+});
+
+test("the production iPhone adapter saves each device slice to the note before retiring its audio", async () => {
+  setCurrentAccount("phone");
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { sdkRecorder } = require("../features/meetings/capture/sdkRecorder") as typeof import("../features/meetings/capture/sdkRecorder");
+    const recorder = await sdkRecorder("work");
+    const writes: string[] = [];
+    recorder.onSegment(row => writes.push(row.id));
+    await recorder.start({ sessionId: ONE, systemAudio: false, persistTranscript: async () => {
+      expect([...mockFiles.keys()].some(key => key.endsWith(".localwav"))).toBe(true);
+      writes.push("saved");
+    } });
+    await recorder.stop();
+    await recorder.drain?.();
+    expect(writes).toEqual([ONE + "-0-s000", "saved", ONE + "-1-s000", "saved"]);
+    expect([...mockFiles.keys()].some(key => key.endsWith(".localwav"))).toBe(false);
+  } finally { setCurrentAccount(null); }
 });

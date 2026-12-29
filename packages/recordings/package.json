@@ -9,6 +9,7 @@
   "exports": {
     ".": "./index.js",
     "./browser": "./browser.ts",
+    "./storage": "./storage.ts",
     "./wav": "./wav.ts",
     "./chunks": "./chunks.js",
     "./recorder": "./recorder.js",

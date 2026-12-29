@@ -28,5 +28,7 @@ impl context_recordings::spool::Metadata for About {
     fn since_ms(&self) -> i64 { self.since_ms }
     fn set_since(&mut self, time: i64) { self.since_ms = time; }
     fn clear_pending(&mut self) -> bool { self.finalize.take().is_some() }
-    fn accepts(id: &str) -> bool { crate::protocol::is_meeting_id(id) }
+    fn accepts(id: &str) -> bool {
+        crate::protocol::is_meeting_id(id) || context_desktop_bridge::types::is_recording_id(id)
+    }
 }

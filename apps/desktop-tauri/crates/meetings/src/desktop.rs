@@ -317,7 +317,7 @@ impl CaptureService for Meetings {
     async fn start(&self, request: bridge::StartCaptureRequest) -> Answer<bridge::CaptureStarted> {
         let started = self
             .blocking(move |service| {
-                service.start_with_engine(&request.session_id, request.mic, request.system_audio, request.local_speech)
+                service.start_with_engine(&request.session_id, request.mic, request.system_audio, request.local_speech, request.receipts)
             })
             .await??;
         Ok(bridge::CaptureStarted {
@@ -349,6 +349,10 @@ impl CaptureService for Meetings {
             pending: summary.pending as u32,
             audio_waiting: summary.audio_waiting as u32,
         })
+    }
+
+    async fn recording_queue(&self, id: String, action: String, chunk: String) -> Answer<Value> {
+        self.blocking(move |service| service.recording_queue(&id, &action, &chunk)).await?
     }
 
     async fn record_from_tray(&self, meeting: Option<Meeting>) -> Answer<()> {

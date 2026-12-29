@@ -7,7 +7,7 @@ export { createChunkClaims, deliverChunk, localFirst } from "./delivery.js";
 const sources = new Set(["microphone", "system", "mixed"]);
 const named = value => typeof value === "string" && value.trim().length > 0;
 
-function validate(r) {
+export function validateRecording(r) {
   if (!named(r.id) || !named(r.locale) || !Array.isArray(r.sources) || !r.sources.length ||
       !r.sources.every(s => sources.has(s)) || new Set(r.sources).size !== r.sources.length ||
       !["off", "local-only", "local-first"].includes(r.policy?.mode) ||
@@ -104,7 +104,7 @@ export function createRecordingSDK(host) {
       } catch {
         failed.add(chunk.id);
         warn(failure);
-      }
+      } finally { host.settled?.(chunk); }
     }
 
     function enqueue(input) {
@@ -175,6 +175,8 @@ export function createRecordingSDK(host) {
         warnings.clear();
         return () => listeners.delete(listener);
       },
+      drain: async () => { await Promise.allSettled([...jobs.values()]); },
+      shareSystemAudio: async () => valid() && recording.capture === "recording" && !!(await device.shareSystemAudio?.()),
       pause: () => command("pause"), resume: () => command("resume"),
       stop: () => command("stop"), discard: () => command("discard"),
     };
@@ -207,7 +209,7 @@ export function createRecordingSDK(host) {
     },
     async start({ sources, locale, transcription, retention }) {
       if (!current() || active) throw Error("Recording unavailable");
-      const recording = validate({ ownerId, workspaceId, id: host.newId(), sources, locale,
+      const recording = validateRecording({ ownerId, workspaceId, id: host.newId(), sources, locale,
         startedAt: new Date().toISOString(), durationMs: 0, capture: "recording",
         policy: transcription, transcription: transcription?.mode === "off" ? "off" : "running",
         retention: retention ?? (transcription?.mode === "off" ? "keep-on-device" : "until-transcribed") });
@@ -224,7 +226,7 @@ export function createRecordingSDK(host) {
           if (!current()) return [];
           if (recording.ownerId !== ownerId || recording.workspaceId !== workspaceId || recording.id === active?.id || busy.has(recording.id)) continue;
           const capture = recording.capture === "stopped" ? "stopped" : "interrupted";
-          restored.push(await bind(validate({ ...recording, capture })).replay(chunks));
+          restored.push(await bind(validateRecording({ ...recording, capture })).replay(chunks));
         }
         return current() ? restored : [];
       })().finally(() => { recovering = undefined; });

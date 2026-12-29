@@ -3,7 +3,7 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { digestStringAsync, CryptoDigestAlgorithm, randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { createRecordingSDK, type RecordingHost } from "./index.js";
-import { deviceStorage, saved, scopeKey, trackId, validTrack, type Documents, type RecordingScope } from "./storage";
+import { deviceStorage, saved, scopeKey, validTrack, type Documents, type RecordingScope } from "./storage";
 import { createExpoSpool } from "./expo/spool";
 import { linkWav, speechHost } from "./expo/apple";
 import { configureAudioSession } from "./expo/audioSession";
@@ -41,10 +41,10 @@ function documents(root: string): Documents {
   };
 }
 
-export async function createExpoRecordings(scope: RecordingScope) {
+export async function connectNativeDriver(scope: RecordingScope) {
   const root = "recordings-" + await digestStringAsync(CryptoDigestAlgorithm.SHA256, scopeKey(scope));
   const ios = Platform.OS === "ios";
-  const spool = createExpoSpool({
+  const spool = scope.attachment?.spool ?? createExpoSpool({
     root, linkWav, isMeetingId: validTrack, homeOf: id => id,
     currentAccount: () => scope.isCurrent() ? "private" : null,
     currentTypingEpoch: () => scope.isCurrent() ? 0 : -1,
@@ -52,7 +52,7 @@ export async function createExpoRecordings(scope: RecordingScope) {
   const store = deviceStorage(scope, spool, documents(root));
   const host: RecordingHost = {
     ...store,
-    newId: () => randomUUID().toLowerCase(),
+    newId: () => scope.attachment?.id() ?? randomUUID().toLowerCase(),
     async prepare() { return speechHost() ? "ready" : "unsupported"; },
     async local(chunk) {
       const engine = speechHost();
@@ -66,17 +66,49 @@ export async function createExpoRecordings(scope: RecordingScope) {
       if (!(await getRecordingPermissionsAsync()).granted && !(await requestRecordingPermissionsAsync()).granted) {
         throw Error("Microphone permission required");
       }
-      if (!await configureAudioSession(ios ? "ios" : "android")) sink.warning("input-lost");
+      if (!await configureAudioSession(ios ? "ios" : "android")) scope.onInput?.("background");
       await store.begin(recording);
       const state: DeviceState = {
         continuous: ios, device: null, statusSubscription: null, pcmFormat: null, pcmRead: 0,
-        inFlightUris: new Set(), account: "private", sessionKey: trackId(recording.id, "microphone"),
-        localOnly: ios && recording.policy.mode !== "local-first", epoch: 0,
+        inFlightUris: new Set(), account: scope.attachment ? scope.ownerId : "private", sessionKey: store.track(recording.id, "microphone"),
+        localOnly: ios && recording.policy.mode !== "local-first", epoch: scope.attachment?.epoch ?? 0,
         chunkIndex: 0, chunkStartOffsetMs: 0, chunkStartedAtMs: 0, sessionWarning: null,
       };
+      let meter: ReturnType<typeof setInterval> | undefined;
+      let retry: ReturnType<typeof setTimeout> | undefined;
+      let recovering = false;
+      function stopMeter() {
+        clearInterval(meter);
+        scope.onLevel?.(null, null, state.chunkStartOffsetMs);
+      }
+      function interrupt() {
+        if (ending || recovering) return;
+        recovering = true;
+        scope.onInput?.("interrupted");
+        stopMeter();
+        rotation = rotation.then(async () => {
+          if (ending) return;
+          try { await seal(); } catch { sink.warning("storage"); }
+          function retryInput() {
+            if (ending || !store.isCurrent()) return;
+            retry = setTimeout(() => {
+              rotation = rotation.then(async () => {
+                if (ending || !store.isCurrent()) return;
+                if (!(await getRecordingPermissionsAsync()).granted) {
+                  sink.warning("input-lost");
+                  return;
+                }
+                await open();
+                recovering = false;
+              }).catch(retryInput);
+            }, 2000);
+          }
+          retryInput();
+        });
+      }
       const driver = createDevice(state, {
         audioSpool: () => spool,
-        onStatus(status) { if (status.hasError) sink.warning("input-lost"); },
+        onStatus(status) { if (status.hasError) interrupt(); },
       });
       let timer: ReturnType<typeof setInterval> | undefined;
       let rotation = Promise.resolve();
@@ -84,12 +116,13 @@ export async function createExpoRecordings(scope: RecordingScope) {
       let rotationFailure: unknown;
       function save(source: Parameters<typeof spool.keep>[1], durationMs: number) {
         const row = spool.keep({ meetingId: state.sessionKey, account: state.account, index: state.chunkIndex,
-          offsetMs: state.chunkStartOffsetMs, localOnly: state.localOnly, durationMs }, source, 0);
+          offsetMs: state.chunkStartOffsetMs, localOnly: state.localOnly, durationMs }, source, state.epoch);
         if (!row) throw Error("Recording storage failed");
+        store.claim(row);
         state.chunkIndex++;
         state.chunkStartOffsetMs += durationMs;
         state.activeWav?.advance(state.chunkIndex, state.chunkStartOffsetMs, state.pcmRead);
-        void sink.chunk(saved(row));
+        void sink.chunk(saved(row, "microphone"));
       }
       function slice(final: boolean) {
         const uri = state.device?.uri;
@@ -122,8 +155,15 @@ export async function createExpoRecordings(scope: RecordingScope) {
         await driver.openDevice();
         await driver.openChunk();
         if (state.sessionWarning) sink.warning("storage");
+        if (scope.onLevel) meter = setInterval(() => {
+          try {
+            scope.onLevel?.(state.device?.getStatus().metering ?? null, null,
+              state.chunkStartOffsetMs + Date.now() - state.chunkStartedAtMs);
+          } catch { /* Meter only. */ }
+        }, 100);
       }
       async function seal() {
+        stopMeter();
         const input = state.device;
         if (!input) return;
         try {
@@ -143,6 +183,7 @@ export async function createExpoRecordings(scope: RecordingScope) {
       }
       async function start() {
         ending = false;
+        recovering = false;
         try { await open(); } catch (error) {
           await driver.releaseDevice();
           store.interrupted(recording.id);
@@ -150,8 +191,8 @@ export async function createExpoRecordings(scope: RecordingScope) {
         }
         timer = setInterval(() => {
           rotation = rotation.then(async () => {
-            if (ending) return;
-            if (!store.isCurrent()) { clearInterval(timer); await driver.releaseDevice(); return; }
+            if (ending || recovering) return;
+            if (!store.isCurrent()) { clearInterval(timer); stopMeter(); await driver.releaseDevice(); return; }
             if (ios) slice(false);
             else { await seal(); if (!ending) await open(); }
           }).catch(error => {
@@ -166,6 +207,7 @@ export async function createExpoRecordings(scope: RecordingScope) {
       }
       async function pause() {
         ending = true;
+        clearTimeout(retry);
         clearInterval(timer);
         await rotation;
         if (rotationFailure) {
@@ -186,6 +228,8 @@ export async function createExpoRecordings(scope: RecordingScope) {
         },
         async discard() {
           ending = true;
+          stopMeter();
+          clearTimeout(retry);
           clearInterval(timer);
           await rotation;
           await driver.releaseDevice();

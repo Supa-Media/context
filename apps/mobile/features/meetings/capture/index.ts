@@ -1,6 +1,5 @@
 import type { RecorderState } from "@context/recordings/recorder";
 import type { TranscriptSegment } from "../protocol";
-import { audioRecorder, resolveRecorder } from "./audio";
 
 /**
  * Everything the rest of the app is allowed to know about capturing audio.
@@ -257,84 +256,10 @@ export interface RecorderError {
   kind?: "background-unavailable" | "call-audio-missing" | "call-audio-skipped" | "call-audio-room";
 }
 
-/**
- * The recorder this build has.
- *
- * One function so there is one answer, and a `platform` argument rather than a
- * `Platform.OS` read so the web answer is drivable from a test on any host —
- * the same reason `resolveScheme` takes its inputs.
- */
-export function createRecorder(
-  platform: "ios" | "android" | "web",
-): MeetingRecorder {
-  /*
-    Straight through to `audioRecorder`, which today returns the notes-only
-    recorder and tomorrow will not. One function changes when capture lands, and
-    nothing above `capture/` moves — which is the whole reason this interface
-    exists. It is not an indirection with no caller: this *is* its caller.
-  */
-  return audioRecorder(platform);
-}
-
-/**
- * The recorder this build has, **after asking the machine what it can do**.
- *
- * The one the app wires up. `createRecorder` above is the synchronous answer
- * and stays exactly as it was — it is what a phone, a browser and every test
- * that does not care about a shell get, and it is still the whole of the
- * platform split.
- *
- * This one exists because of a single fact about the desktop shell: what it can
- * capture is **asked**, over an IPC channel, and the answer is a promise.
- * `capabilities()` is deliberately async on the bridge (`preload/console.ts`
- * says why: making it synchronous now would make a wider surface later a
- * breaking change to something already shipped in a binary), and
- * `MeetingRecorder.capability` is deliberately a plain property read by the
- * controller at configure time. Something has to bridge those two, and the
- * honest place is here, before a recorder exists — not a capability that
- * mutates under the snapshot after the screens have read it.
- *
- * On every other platform it resolves immediately with exactly what
- * `createRecorder` returns, so nothing about a phone or a browser changes.
- */
-export async function createRecorderFor(
-  platform: "ios" | "android" | "web",
-): Promise<MeetingRecorder> {
-  return resolveRecorder(platform);
-}
-
-/*
-  Re-exported here so `capture/` is one import for everything above it: the
-  interface, the recorder this build has, the honest fallback, the fake a test
-  drives by hand, and the module that documents what a real one needs. The split
-  into files is about keeping `audio.ts` importable without a cycle back through
-  this barrel, not about several places to import from — and this being the only
-  door is what makes "nothing above `capture/` can reach the audio" a boundary
-  rather than a preference. `meetingsCaptureWiring.test.ts` fails if any module
-  outside `capture/` imports past it.
-
-  **`setTranscriber` is deliberately not here.** It installs an object that is
-  handed every chunk's bytes — `fakeTranscriber` retains all of them by design —
-  so re-exporting it beside the types put a way to capture raw audio one import
-  away from every module in the app, in the same file that says in prose that
-  nothing above here could. `setTranscriptionClient` genuinely has to be
-  reachable from above (only React can see the app's Convex client) and hands
-  out nothing; the other does not, and a test reaches `capture/transcriber` by
-  its own path instead.
-*/
-/*
-  `./desktop` is deliberately **not** re-exported here.
-
-  It is the browser-with-a-shell half of the platform split, reached only
-  through `audio.web.ts` — which Metro hands to the web build and never to a
-  phone. Putting it on this barrel would import `@context/desktop-bridge` into
-  the iOS bundle to describe a global that cannot exist there: `window.desktop`
-  is a web-only concept by construction, because the Expo binary *is* the native
-  surface on a phone. A test reaches it by its own path, the way
-  `capture/transcriber` is reached.
-*/
+// One production entry point for every device. Raw audio and transcriber
+// injection stay private to capture/. The controller receives only text.
+export { sdkRecorder as createRecorderFor } from "./sdkRecorder";
 export { notesOnlyRecorder } from "./notesOnly";
-export { audioRecorder } from "./audio";
 export { fakeRecorder, fakeSegment, type FakeRecorder } from "./fake";
 export { SEGMENT_MS } from "@context/recordings/chunks";
 export { publishRecorderSplit, useAudioLevel, useSplitAudioLevel, type SplitLevel } from "./level";

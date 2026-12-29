@@ -206,6 +206,14 @@ impl Controller {
         })
     }
 
+    pub(crate) fn expect_receipts(&self, id: &str) {
+        self.courier.expect_receipts(id);
+    }
+
+    pub(crate) fn recording_queue(&self, id: &str, action: &str, chunk: &str) -> Result<serde_json::Value, String> {
+        self.courier.recording_queue(id, action, chunk)
+    }
+
     pub fn recording(&self) -> bool {
         self.state()
             .is_some_and(|state| matches!(state, MeetingState::Recording | MeetingState::Paused))

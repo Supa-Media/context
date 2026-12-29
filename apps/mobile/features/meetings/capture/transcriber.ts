@@ -244,15 +244,6 @@ export function fakeTranscriber(
 
 /* ---------------------------- the module seam ---------------------------- */
 
-/*
-  `createRecorder(platform)` takes one argument and will keep taking one: it is
-  "one function so there is one answer", and threading a transcriber through it
-  would make every caller above `capture/` know that cloud transcription exists.
-  So the recorders resolve their transcriber from here, and a test substitutes
-  it here too — which is what keeps the whole suite off the network without a
-  single `jest.mock` of `convex/react`.
-*/
-
 let installedClient: ActionRunner | null = null;
 let installedTranscriber: ChunkTranscriber | null = null;
 
@@ -377,6 +368,10 @@ export function resolveTranscriber(localOnly = false): ChunkTranscriber | null {
   const host = speechHost();
   if (host) return deviceSpeech(host);
   if (localOnly) return null;
+  return resolveCloudTranscriber();
+}
+
+export function resolveCloudTranscriber(): ChunkTranscriber | null {
   const transcriber =
     installedTranscriber ?? (installedClient !== null ? cloudTranscriber(installedClient) : null);
   if (transcriber === null) return null;

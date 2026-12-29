@@ -1,3 +1,5 @@
+import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
+import { createRecordings } from "@context/sdk/recordings";
 import { IDBFactory } from "fake-indexeddb";
 import { createBrowserStorage } from "@context/recordings/browser";
 import type { Recording } from "@context/recordings";
@@ -44,4 +46,36 @@ test("a sealed slice supersedes its checkpoints, then discard clears the recordi
   expect(pending[0]?.chunks[0]?.endMs).toBe(900);
   await next.discard(recording);
   expect(await createBrowserStorage(scope).pending()).toEqual([]);
+});
+
+test("the desktop SDK recovers only this workspace and confirms after a durable receipt", async () => {
+  const host = fakeDesktopBridge({ capabilities: { mic: true, localSpeech: true },
+    started: { transcribesAt: "device" }, summary: { audioWaiting: 1, durationMs: 500 } });
+  let pending = true;
+  const actions: string[] = [];
+  const bridge = Object.freeze({
+    ...host.bridge,
+    async recordingQueue(id: string, action: string, chunk?: string) {
+      actions.push(action);
+      if (action === "confirm") {
+        expect(chunk).toBe(id + "-mic-0");
+        const reader = await createRecordings(scope);
+        expect((await reader.transcript(id))[0]?.text).toBe("recovered");
+        pending = false;
+      }
+      return pending ? { id: id + "-mic-0-s000", text: "recovered", channel: "mic", startMs: 0, endMs: 500 } : null;
+    },
+  });
+  Object.defineProperty(globalThis, "desktop", { configurable: true, value: bridge });
+  try {
+    const first = await createRecordings(scope);
+    const take = await first.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+    await take.stop();
+    expect(await (await createRecordings({ ...scope, workspaceId: "other" })).recover()).toEqual([]);
+    const next = await createRecordings(scope);
+    const [replayed] = await next.recover();
+    expect(replayed).toMatchObject({ id: take.id, durationMs: 500, transcription: "complete" });
+    expect(await next.recover()).toEqual([]);
+    expect(actions).toEqual(["next", "confirm", "next"]);
+  } finally { Reflect.deleteProperty(globalThis, "desktop"); }
 });

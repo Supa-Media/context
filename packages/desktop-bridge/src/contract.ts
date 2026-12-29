@@ -182,6 +182,8 @@ export function capabilitiesFrom(answer: unknown): DesktopCapabilities {
 
 /** What the page asks the shell to open. */
 export interface StartCaptureRequest {
+  /** The SDK confirms local text only after the note write is durable. */
+  receipts?: boolean;
   localSpeech?: boolean;
   /**
    * The meeting this capture belongs to, minted by the page.
@@ -527,6 +529,8 @@ export interface MeetingWriteAck {
  * visibly.
  */
 export interface DesktopBridge {
+  /** Optional on native shells. No filenames or audio cross the bridge. */
+  recordingQueue?(id: string, action: "next" | "confirm" | "discard", chunk?: string): Promise<TranscriptSegment | null>;
   /** The contract's shape. Moves only when this interface changes. */
   readonly version: number;
   /** Who is hosting the page. `null` from a shell that would not say. */

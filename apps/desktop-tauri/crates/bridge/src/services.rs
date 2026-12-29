@@ -29,6 +29,9 @@ pub trait CaptureService: Send + Sync + 'static {
     async fn resume(&self) -> Answer<()>;
     /// Safe to call twice.
     async fn stop(&self) -> Answer<CaptureSummary>;
+    async fn recording_queue(&self, _id: String, _action: String, _chunk: String) -> Answer<Value> {
+        Err("Recording recovery is unavailable.".into())
+    }
 
     /// The menu bar's Record, with no page involved. `meeting` is the calendar
     /// meeting the person pressed Join on, when there was one.

@@ -741,6 +741,9 @@ importers:
 
   packages/sdk:
     dependencies:
+      '@context/desktop-bridge':
+        specifier: workspace:*
+        version: link:../desktop-bridge
       '@context/recordings':
         specifier: workspace:*
         version: link:../recordings

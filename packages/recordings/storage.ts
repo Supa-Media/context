@@ -2,6 +2,17 @@ import type { AudioChunk, Recording, RecordingHost, RecognizedText, SavedAudio, 
 import type { AudioSpool, SpooledChunk } from "./spoolShared";
 
 export interface RecordingScope {
+  /** Optional integration for a document that already has a durable audio queue. */
+  attachment?: {
+    id(): string;
+    spool: AudioSpool;
+    epoch: number;
+    claim(row: SpooledChunk): boolean;
+    release(row: SpooledChunk): void;
+    commit: RecordingHost["commit"];
+  };
+  onLevel?(micDb: number | null, systemDb: number | null, atMs: number): void;
+  onInput?(issue: "background" | "shared" | "unshared" | "interrupted", message?: string): void;
   ownerId: string;
   workspaceId: string;
   /** Invalidated permanently when this sign-in or workspace ends. */
@@ -24,8 +35,7 @@ export function scopeKey(scope: RecordingScope) {
 
 export function trackId(id: string, source: Source) { return id + "_" + source; }
 export const validTrack = (id: string) => /^[a-f0-9-]{36}_(microphone|system|mixed)$/.test(id);
-export function saved(row: SpooledChunk): SavedAudio {
-  const source = row.meetingId.split("_")[1] as Source;
+export function saved(row: SpooledChunk, source = row.meetingId.split("_")[1] as Source): SavedAudio {
   return { source, sequence: row.index, startMs: row.offsetMs, endMs: row.offsetMs + row.durationMs,
     localHandle: row.meetingId + "-" + row.index, mimeType: row.mimeType,
     ...(row.localOnly ? { policy: { mode: "local-only" as const } } : {}) };
@@ -35,14 +45,17 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
   const { ownerId, workspaceId } = scope;
   const current = () => scope.isCurrent() && ownerId === scope.ownerId && workspaceId === scope.workspaceId;
   function check() { if (!current()) throw Error("Recording scope changed"); }
+  const attachment = scope.attachment;
+  const claimed = new Map<string, SpooledChunk>();
   const live = new Set<string>();
   const removed = new Set<string>();
   const receipt = (chunkId: string) => "text-" + chunkId;
-  const rows = (id: string) => spool.list().filter(row => row.meetingId.startsWith(id + "_"));
+  const rows = (id: string) => spool.list().filter(row =>
+    attachment ? row.meetingId === id && row.account === ownerId : row.meetingId.startsWith(id + "_"));
   async function readBase64(chunk: Pick<AudioChunk, "recordingId" | "source" | "sequence">) {
     check();
     const row = rows(chunk.recordingId).find(r =>
-      r.meetingId === trackId(chunk.recordingId, chunk.source) && r.index === chunk.sequence);
+      (attachment || r.meetingId === trackId(chunk.recordingId, chunk.source)) && r.index === chunk.sequence);
     if (!row) throw Error("Recording audio unavailable");
     const data = await spool.read(row);
     check();
@@ -61,6 +74,18 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
   }
   return {
     ownerId, workspaceId, isCurrent: current, readBase64, transcript,
+    track: (id: string, source: Source) => attachment ? id : trackId(id, source),
+    claim(row: SpooledChunk) {
+      check();
+      if (!attachment) return;
+      if (!attachment.claim(row)) throw Error("Chunk already in progress");
+      claimed.set(saved(row).localHandle, row);
+    },
+    settled(chunk: Pick<AudioChunk, "localHandle">) {
+      const row = claimed.get(chunk.localHandle);
+      if (row) attachment?.release(row);
+      claimed.delete(chunk.localHandle);
+    },
     canUpload: scope.canUpload?.bind(scope), beforeUpload: scope.beforeUpload?.bind(scope),
     cloud: scope.cloud && (async (chunk: AudioChunk, recording: Recording) => {
       const audio = await readBase64(chunk);
@@ -71,18 +96,21 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
     }),
     async begin(recording: Recording) {
       check();
+      if (attachment) return;
       await docs.put(recording.id, JSON.stringify(recording));
       live.add(recording.id);
     },
     async finish(recording: Recording) {
       live.delete(recording.id);
       check();
+      if (attachment) return;
       await docs.put("stop-" + recording.id, JSON.stringify(recording));
     },
     interrupted(id: string) { live.delete(id); },
     async commit({ recordingId, chunkId, segments }: Parameters<RecordingHost["commit"]>[0]) {
       check();
       if (removed.has(recordingId)) throw Error("Discarded");
+      if (attachment) return attachment.commit({ recordingId, chunkId, segments });
       await docs.put(receipt(chunkId), JSON.stringify(segments));
       if (removed.has(recordingId)) await docs.remove(receipt(chunkId));
       check();
@@ -96,6 +124,7 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
     },
     async pending(elsewhere: ReadonlySet<string> = new Set()) {
       check();
+      if (attachment) return [];
       const skip = new Set([...live, ...elsewhere].flatMap(id => ["microphone", "system", "mixed"]
         .map(source => trackId(id, source as Source))));
       await spool.restore?.(skip);
@@ -123,6 +152,7 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
     async discard(recording: Recording) {
       check();
       const id = recording.id;
+      if (attachment) return spool.forgetMeeting(id);
       removed.add(id);
       live.delete(id);
       for (const source of recording.sources) await spool.forgetMeeting(trackId(id, source));

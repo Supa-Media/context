@@ -78,6 +78,8 @@ export interface RecordingSession {
   subscribe(listener: (event: RecordingEvent) => void): () => void
   pause(): Promise<void>
   resume(): Promise<void>
+  drain(): Promise<void>
+  shareSystemAudio(): Promise<boolean>
   stop(): Promise<Recording> // flush local audio without waiting for inference
   discard(): Promise<void> // explicit cancellation and cleanup
 }
@@ -114,6 +116,7 @@ export interface RecordingHost extends TranscriptStore {
     pause(): Promise<void>
     resume(): Promise<void>
     stop(): Promise<void>
+    shareSystemAudio?(): Promise<boolean>
     discard(): Promise<void>
   }>
   pending(): Promise<readonly { recording: Recording; chunks: readonly SavedAudio[] }[]>
@@ -121,9 +124,11 @@ export interface RecordingHost extends TranscriptStore {
   canUpload?(consentId: string, recording: Recording): boolean
   beforeUpload?(recording: Recording): Promise<void>
   cloud?(chunk: AudioChunk, recording: Recording): Promise<readonly RecognizedText[]>
+  settled?(chunk: AudioChunk): void
   /** Retire the queue entry, keeping the audio file only for keep-on-device. */
   confirm(chunk: AudioChunk, retention: Recording["retention"]): Promise<void>
 }
+export function validateRecording(recording: Recording): Recording
 export function createRecordingSDK(host: RecordingHost): RecordingSDK
 export function deliverChunk<T>(steps: {
   current(): boolean

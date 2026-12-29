@@ -66,3 +66,6 @@ pub const SPELLING_CHECK: &str = "context:spelling-check";
 
 /// Also in no contract: every method of `offlineStore` is a call on this one.
 pub const OFFLINE_STORE: &str = "context:offline-store";
+
+/// Optional Tauri-only acknowledgment of standalone local speech.
+pub const RECORDING_QUEUE: &str = "context:recording-queue";

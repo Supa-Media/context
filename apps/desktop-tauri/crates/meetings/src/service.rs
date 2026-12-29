@@ -215,7 +215,10 @@ impl Service {
         self.controller.view()
     }
 
-    /// True while an update or a restart would cost somebody a meeting.
+    pub(crate) fn recording_queue(&self, id: &str, action: &str, chunk: &str) -> Result<serde_json::Value, String> {
+        self.controller.recording_queue(id, action, chunk)
+    }
+
     pub fn recording(&self) -> bool {
         self.controller.recording()
     }
@@ -513,16 +516,16 @@ impl Service {
         mic: bool,
         system_audio: bool,
     ) -> Result<Started, &'static str> {
-        self.start_with_engine(session_id, mic, system_audio, false)
+        self.start_with_engine(session_id, mic, system_audio, false, false)
     }
 
     pub(crate) fn start_with_engine(
-        &self, session_id: &str, mic: bool, system_audio: bool, local: bool,
+        &self, session_id: &str, mic: bool, system_audio: bool, local: bool, receipts: bool,
     ) -> Result<Started, &'static str> {
         if self.recording() {
             return Err(notices::ALREADY_RECORDING);
         }
-        if !is_meeting_id(session_id) {
+        if !(is_meeting_id(session_id) || local && context_desktop_bridge::types::is_recording_id(session_id)) {
             return Err(notices::NOT_TAKEN);
         }
         // An explicit Record in the page can run entirely on this Mac.
@@ -552,6 +555,9 @@ impl Service {
         let opened = self
             .begin(episode, Some(session_id.to_owned()), subject, plan, local)
             .map_err(Self::why)?;
+        if local && receipts {
+            self.controller.expect_receipts(session_id);
+        }
         let view = self.controller.view();
         Ok(Started {
             session_id: session_id.to_owned(),

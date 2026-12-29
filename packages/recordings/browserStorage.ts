@@ -1,9 +1,9 @@
 import { createRecordingSDK } from "./index.js";
 import { createBrowserHost, type BrowserJournal } from "./browserHost";
 import { createBrowserSpool } from "./browserSpool";
-import { deviceStorage, scopeKey, trackId, validTrack, type Documents, type RecordingScope } from "./storage";
+import { deviceStorage, scopeKey, validTrack, type Documents, type RecordingScope } from "./storage";
 
-function indexedDocuments(name: string): Documents {
+export function indexedDocuments(name: string): Documents {
   let db: Promise<IDBDatabase> | undefined;
   async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
     db ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -30,7 +30,7 @@ function indexedDocuments(name: string): Documents {
 
 export function createBrowserStorage(scope: RecordingScope) {
   const name = "context.recordings.v1." + scopeKey(scope);
-  const spool = createBrowserSpool({
+  const spool = scope.attachment?.spool ?? createBrowserSpool({
     currentAccount: () => scope.isCurrent() ? scope.ownerId : null,
     currentTypingEpoch: () => scope.isCurrent() ? 0 : -1, homeOf: id => id,
     isMeetingId: validTrack, OtherAccountError: Error, database: name + ".audio",
@@ -71,17 +71,25 @@ export function createBrowserStorage(scope: RecordingScope) {
         lock.name?.startsWith(prefix) ? [lock.name.slice(prefix.length)] : [])));
     },
     async checkpoint(recording, position, part, bytes) {
-      const ok = await spool.checkpoint!({ meetingId: trackId(recording.id, position.source),
-        index: position.sequence, offsetMs: position.startMs, durationMs: 100, account: scope.ownerId }, part, bytes, 0);
+      if (!spool.checkpoint) return;
+      const ok = await spool.checkpoint({ meetingId: storage.track(recording.id, position.source),
+        index: position.sequence, offsetMs: position.startMs, durationMs: 100, account: scope.ownerId }, part, bytes, scope.attachment?.epoch ?? 0);
       if (!ok) throw Error("Audio checkpoint failed");
     },
     async save(recording, slice, blob) {
-      const meetingId = trackId(recording.id, slice.source);
+      const meetingId = storage.track(recording.id, slice.source);
       const row = spool.keep({ meetingId, index: slice.sequence, offsetMs: slice.startMs,
-        durationMs: slice.endMs - slice.startMs, account: scope.ownerId },
-        { kind: "bytes", bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: slice.mimeType }, 0);
-      if (!row || !await spool.written!(row)) throw Error("Audio storage failed");
-      return meetingId + "-" + slice.sequence;
+        durationMs: slice.endMs - slice.startMs, account: scope.ownerId, browserFirst: true,
+        localOnly: recording.policy.mode !== "local-first" },
+        { kind: "bytes", bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: slice.mimeType }, scope.attachment?.epoch ?? 0);
+      if (!row) throw Error("Audio storage failed");
+      const localHandle = meetingId + "-" + slice.sequence;
+      storage.claim(row);
+      if (spool.written && !await spool.written(row)) {
+        storage.settled({ localHandle });
+        throw Error("Audio storage failed");
+      }
+      return localHandle;
     },
     async read(chunk) {
       const binary = atob(await storage.readBase64(chunk));
@@ -91,7 +99,7 @@ export function createBrowserStorage(scope: RecordingScope) {
   return { ...storage, ...journal };
 }
 
-export function createBrowserRecordings(scope: RecordingScope) {
+export function connectBrowserDriver(scope: RecordingScope) {
   const store = createBrowserStorage(scope);
-  return { ...createRecordingSDK(createBrowserHost(store)), transcript: store.transcript, readBase64: store.readBase64 };
+  return { ...createRecordingSDK(createBrowserHost(store, scope)), transcript: store.transcript, readBase64: store.readBase64 };
 }
