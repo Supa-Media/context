@@ -429,7 +429,8 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, days: store.serverWatch.days() });
       case MACHINE_OPS.PROJECT_DAYS:
         // What each project's bot runs used each day, for the same sync (`projectUse.js`).
-        return Response.json({ ok: true, days: projectDays(store.sql), hours: cacheHours(store.sql) });
+        if (fields.hourly === true) return Response.json({ ok: true, hours: cacheHours(store.sql) });
+        return Response.json({ ok: true, days: projectDays(store.sql) });
       case MACHINE_OPS.LOGINS:
         // A card names a person without the `@`, which a bot's name is read by.
         return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));
