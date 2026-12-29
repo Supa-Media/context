@@ -4,7 +4,7 @@
 FROM public.ecr.aws/docker/library/node:24-trixie-slim
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux sudo \
+  && apt-get install -y --no-install-recommends ca-certificates curl git coreutils util-linux sudo jq \
   && rm -rf /var/lib/apt/lists/*
 # GitHub's CLI, from its official apt repository. It starts with a placeholder token (GH_TOKEN); the runner's outbound
 # intercept puts the run's own installation token on each request, so the container never holds it.
