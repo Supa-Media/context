@@ -17,6 +17,7 @@ import { settingsHref } from "../../nav";
 import type { MailRoute } from "../../mailPage/MailRouteContext";
 import { mailAhead } from "../../mailPage/mailAhead";
 import { askMailGatewayFor, mailNotesUrl } from "../../mailPage/useMailNotes";
+import { useOwedAsk } from "../../mailPage/useOwed";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { visibilityTierForRole } from "../../visibility";
 import { useLiveSpeech } from "../../../voice/phone/useLiveSpeech";
@@ -101,6 +102,8 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     [texId, texAt],
   );
   const slug = data?.contexts.find((each) => each.id === workspaceId)?.slug;
+  // Position reviews and the owed list through the workspace's existing `project_authority` door.
+  const authority = useOwedAsk(workspaceId, slug);
   const paths = data?.files.linkPaths;
   const links = useMemo(() => (slug === undefined ? undefined : noteLinks({ slug, paths: paths ?? [], origins: [consoleOrigin()] })), [slug, paths]);
   const canEdit = data?.files.canEdit === true;
@@ -130,6 +133,7 @@ export function useLivePorts({ route, presence, folderLists, onOpen }: { route: 
     Tex,
     tex: { working: false, waiting: approvals.items.length > 0 || approvals.texts.length > 0 },
     prompts,
+    ...(authority === null ? {} : { authority }),
     offline: useReachability() === "offline",
   };
 }

@@ -1,5 +1,5 @@
 /**
- * A position review, opened from Agent Mail's Owed tab (SUPA-236; the brief's mock under "Mocks"): the reading pane on
+ * A position review, opened from the Owed tab or Agent Mail's Needs you list (SUPA-236, SUPA-521; the brief's mock under "Mocks"): the reading pane on
  * a wide page, the whole screen on a phone. The head says what is being reviewed, and a link opens the note or thread
  * under review (when the reader can open it); then who it waits on now (after a
  * handover, a vacancy or an escalation, the position that works it today), the current revision, separate holds and
@@ -51,6 +51,7 @@ export function ReviewPane({
   onOpenNote,
   onClose,
   onBack,
+  backTo = "Owed",
 }: {
   item: OwedItem;
   ask: OwedAsk | null;
@@ -62,6 +63,8 @@ export function ReviewPane({
   onOpenNote?: (path: string, thread: string | null) => void;
   onClose?: () => void;
   onBack?: () => void;
+  /** What the phone's Back says it returns to. */
+  backTo?: string;
 }) {
   const styles = useThemedStyles(makeStyles);
   const [read, setRead] = useState<Read>({ status: "reading" });
@@ -133,7 +136,7 @@ export function ReviewPane({
   ) : (
     <View style={styles.phoneHead}>
       {onBack !== undefined ? (
-        <BackButton alone to="Owed" onPress={onBack} touch testID="mail-back" />
+        <BackButton alone to={backTo} onPress={onBack} touch testID="mail-back" />
       ) : null}
       <Text style={styles.phoneTitle} numberOfLines={2} role="heading" aria-level={1}>
         {title}
