@@ -807,6 +807,8 @@ test/checkInCard.test.mjs
 test/checkInCardNames.test.mjs
 test/askBlockers.test.mjs
 test/lifecycleEvidence.test.mjs
+test/lifecycleActivity.test.mjs
+test/lifecycleMigration.test.mjs
 test/lifecycleOwners.test.mjs
 test/lifecycleSweepCost.test.mjs
 test/lifecycleSheetsIndex.test.mjs
