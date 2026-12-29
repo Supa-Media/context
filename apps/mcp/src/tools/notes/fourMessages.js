@@ -37,7 +37,9 @@ export const ESCALATION = Symbol("resolved by a reached lead");
 export function resolutionOf(events, path, id, turn) {
   const current = mailThreads.threadsOf(events, Date.now(), path).find(each => each.id === id);
   if (current?.state !== "waiting" || current.waitingOn !== turn.who || Date.parse(current.since) !== turn.since) return { error: "The ask changed. Refresh and try again." };
-  const shared = current.stillOwed || events.some(event => event.at === current.at && event.also?.length);
+  // Ledger-backed asks already checked every open sibling in openIn.
+  // An initial wait alone has only the opening line until a reply arrives.
+  const shared = turn.waitOnly && (current.stillOwed || (current.since === current.at && events.some(event => event.at === current.at && event.also?.length)));
   return { mailKind: shared ? "ack" : "close", to: EVERYONE };
 }
 

@@ -130,7 +130,7 @@ export function describe(ctx, ask) {
     found: true,
     ...(reached(ctx.reader, chain) ? {
       escalatedToMe: true,
-      turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on } : null,
+      turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null,
     } : {}),
     ...(row === null ? {} : { ref: refOf(row.ref) }),
     open: row === null ? wait !== null : row.receipt === null,
