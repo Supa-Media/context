@@ -25,7 +25,7 @@ import { MAX_READ_BACK_ITEMS, MAX_RESYNC_ROWS } from "./workspaceStore/searchAut
 import { projectNote } from "./search/d1/project.js";
 import { meaningPassages, passageHash } from "./search/meaning/project.js";
 import { bindingEmbedder } from "./search/meaning/embed.js";
-import { collectCandidates, collectMeaningCandidates, readNoteText, readOversizedNote } from "./searchStoreOps.js";
+import { collectCandidates, collectMeaningCandidates, readNoteText, readOversizedNote, resyncFromRows } from "./searchStoreOps.js";
 import { searchStoreServing } from "./searchSplitFlags.js";
 import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
@@ -131,6 +131,40 @@ export class SearchStore {
     return response.json();
   }
 
+  /** Schedule the Durable Object's alarm to keep a resync or embedding backfill moving (unbounded work never runs in one request). */
+  armBackground() {
+    try {
+      const set = this.state?.storage?.setAlarm;
+      if (typeof set === "function") return set.call(this.state.storage, Date.now());
+    } catch {
+      // A test state or a deployment without alarms: the next search call continues the bounded work.
+    }
+    return null;
+  }
+
+  /** Alarm drain: bounded resync/outbox catch-up and embedding backfill, re-armed until caught up. */
+  async alarm() {
+    this.ensure();
+    const workspaceId = this.meta("workspaceId");
+    if (typeof workspaceId !== "string" || workspaceId === "") return;
+    await this.exclusive(async () => {
+      this.ensure();
+      try {
+        const synced = await this.sync(workspaceId, { embed: false });
+        if (synced.served !== true || synced.partial === true || synced.caughtUp !== true) {
+          this.armBackground();
+          return;
+        }
+        if (this.pendingEmbeddings() > 0) {
+          await this.embedPending();
+          if (this.pendingEmbeddings() > 0) this.armBackground();
+        }
+      } catch {
+        this.armBackground();
+      }
+    });
+  }
+
   async fetch(request) {
     if (request.method !== "POST") return new Response(null, { status: 405 });
     let fields;
@@ -152,6 +186,7 @@ export class SearchStore {
       if (op === "ss.grep" || op === "ss.word" || op === "ss.meaning") {
         if (!searchStoreServing(this.env)) return Response.json({ ...busyAnswer(op.slice(3), "split_off"), served: false, busy: true });
         this.ensure();
+        this.setMeta("workspaceId", workspaceId);
         try {
           if (op === "ss.grep") return Response.json(await serveGrep(this, workspaceId, fields));
           if (op === "ss.word") return Response.json(await serveWord(this, workspaceId, fields));
@@ -436,40 +471,9 @@ export class SearchStore {
     return true;
   }
 
-  /**
-   * Full resync from the current rows (`ws.search.rows`), for a first sync, a seq gap, a trimmed cursor or a
-   * generation change. The head and generation are taken BEFORE listing, so a change that lands during the listing
-   * is pulled afterwards rather than skipped. Rows not seen in the listing are gone and are removed.
-   */
-  async resync(workspaceId) {
-    const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
-    if (head?.served !== true) throw new Error("outbox not served");
-    this.sql.exec("DELETE FROM ss_resync");
-    let after = null;
-    for (;;) {
-      const page = await this.workspace(workspaceId, "ws.search.rows", { after, limit: MAX_RESYNC_ROWS });
-      if (page?.served !== true || !Array.isArray(page.rows)) throw new Error("resync listing not served");
-      for (const row of page.rows) this.sql.exec("INSERT OR REPLACE INTO ss_resync (row_id) VALUES (?)", String(row.rowId));
-      if (!page.more || page.nextAfter === null || page.nextAfter === undefined) break;
-      after = page.nextAfter;
-    }
-    const listed = all(this.sql.exec("SELECT row_id FROM ss_resync")).map((row) => String(row.row_id)); // full-scan-ok: the resync listing of one workspace, read once per full resync
-    const counts = await this.readBack(workspaceId, listed);
-    if (counts.retryExhausted.length > 0) {
-      this.sql.exec("DELETE FROM ss_resync");
-      // Keep previous seq and generation so the next sync retries the full resync.
-      return { resynced: false, listed: listed.length, removed: 0, ...counts };
-    }
-    let removed = 0;
-    for (const { row_id: rowId } of all(this.sql.exec("SELECT row_id FROM ss_notes WHERE row_id NOT IN (SELECT row_id FROM ss_resync)"))) { // full-scan-ok: compares the copy with the resync listing once per full resync
-      this.removeNote(String(rowId));
-      removed += 1;
-    }
-    this.sql.exec("DELETE FROM ss_resync");
-    this.setMeta("seq", Number(head.head));
-    this.setMeta("generation", String(head.generation));
-    await this.syncRules(workspaceId);
-    return { resynced: true, listed: listed.length, removed, ...counts };
+  /** Full resync from the current rows, bounded per call (see `searchStoreOps.js` `resyncFromRows`). */
+  async resync(workspaceId, options = {}) {
+    return await resyncFromRows(this, workspaceId, options);
   }
 
   async incompleteSync(workspaceId, result, retryExhausted) {
@@ -489,6 +493,7 @@ export class SearchStore {
     if (cursor.generation === null) {
       const resynced = await this.resync(workspaceId);
       Object.assign(result, resynced);
+      if (resynced.partial === true) return { ...result, served: false, busy: true, reason: "resync_pending", caughtUp: false };
       if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
       cursor = this.cursor();
     }
@@ -500,6 +505,7 @@ export class SearchStore {
       if (pulled.resync === true || pulled.generation !== cursor.generation) {
         const resynced = await this.resync(workspaceId);
         Object.assign(result, resynced);
+        if (resynced.partial === true) return { ...result, served: false, busy: true, reason: "resync_pending", caughtUp: false };
         if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
         cursor = this.cursor();
         continue;
@@ -528,6 +534,7 @@ export class SearchStore {
           // The outbox was rebuilt (generation changed) or the ack was refused: resync in full, never guess.
           const resynced = await this.resync(workspaceId);
           Object.assign(result, resynced);
+          if (resynced.partial === true) return { ...result, served: false, busy: true, reason: "resync_pending", caughtUp: false };
           if (resynced.retryExhausted?.length > 0) return this.incompleteSync(workspaceId, result, resynced.retryExhausted);
           cursor = this.cursor();
           continue;

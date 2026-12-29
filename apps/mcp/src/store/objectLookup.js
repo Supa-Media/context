@@ -411,11 +411,16 @@ const GREP_CUT_OFF = "this workspace is busy, so the search did not finish. Pass
  * @returns {((request: object) => Promise<object|null>) | null}
  */
 export function objectFirstGrep(options) {
-  const reader = objectReader(options);
-  if (reader === null) return null;
   const split = options?.split ?? null;
+  const rollback = options?.rollback === true;
+  const routing = options?.routing === true || split !== null;
+  const busy = async () => ({ error: SEARCH_BUSY_MESSAGE });
+  const reader = objectReader(options);
   if (split !== null && typeof split.grep === "function") {
     // Routed to SearchStore: the gateway never falls back to reading notes one by one, and every failure is busy.
+    // An object that refuses this reader (behind, or its home is not the object) fails closed busy rather than
+    // falling back note-by-note during the behind window (design.md R3/2.6).
+    if (reader === null) return busy;
     return async (request) => {
       const started = Date.now();
       let answer;
@@ -430,9 +435,11 @@ export function objectFirstGrep(options) {
       return served ? answer : { error: SEARCH_BUSY_MESSAGE };
     };
   }
-  if (typeof reader.client.grep !== "function") return null;
+  // Rollback catch-up (old indexes may be stale) and routing on a workspace whose object refuses this reader
+  // both answer busy, never the note-by-note gateway fallback (design.md 2.6/R3).
+  if (reader === null) return routing || rollback ? busy : null;
+  if (typeof reader.client.grep !== "function") return routing || rollback ? busy : null;
   const { client, workspaceId, log, judged, settledBehind } = reader;
-  const rollback = options?.rollback === true;
   return async (request) => {
     const started = Date.now();
     let answer;

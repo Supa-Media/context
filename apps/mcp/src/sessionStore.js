@@ -13,7 +13,7 @@
 
 import { gatewayTexStore } from "./texStore/wire.js";
 import { authorityPreviewEnv } from "./projects/authorityPreviewEnv.js";
-import { workspaceClient } from "./workspaceStore/api.js";
+import { HOMES, workspaceClient } from "./workspaceStore/api.js";
 import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { searchStoreClient } from "./searchStoreClient.js";
 import { searchRollbackOn, searchServeOn } from "./searchSplitFlags.js";
@@ -351,12 +351,16 @@ async function openSessionStore(session, env, controlPlane) {
     log: (event, fields) => console.log(JSON.stringify({ event, ...fields })),
   };
   // Search split (SUPA-461 PR 3): route grep, word and meaning to this workspace's SearchStore when the flag covers
-  // it; rollback mode answers busy instead of the old gateway fallbacks while old indexes catch up.
+  // it and the notes live in their object (the split ops serve only that home); rollback mode answers busy instead
+  // of the old gateway fallbacks while old indexes catch up. Behind is kept on the reading as well so grep fails
+  // closed busy instead of falling back note-by-note, while word/meaning fall back to today's path.
+  const searchRoute = searchServeOn(env, session);
   const splitReader = judgedOf(objectReading);
-  const searchSplit = searchServeOn(env, session) ? searchStoreClient(env, session.workspaceId, splitReader) : null;
+  const searchSplit = searchRoute && objectReading.home === HOMES.OBJECT ? searchStoreClient(env, session.workspaceId, splitReader) : null;
   const searchRollback = searchRollbackOn(env);
   objectReading.split = searchSplit;
   objectReading.rollback = searchRollback;
+  objectReading.routing = searchRoute;
   const hooks = controlHooks === null ? null : objectFirstHooks(controlHooks, objectReading);
   // A keyed workspace's path objects are frozen copies (`notes-by-id.md`): a store
   // without the id layer would serve them as the note. Refused, never served paths.

@@ -37,6 +37,7 @@ import { createD1Client } from "../d1/client.js";
 import { passageSnippets } from "../d1/passages.js";
 import { phase } from "../../mcp/phase.js";
 import { addEvidence, answerHits, closeMeaning, dropProbes, lowerByPath, meaningBudget, mergeLists } from "../stages.js";
+import { searchRouteAllowed } from "../../searchSplitFlags.js";
 
 /**
  * The closeness below which a match is noise rather than "the same topic".
@@ -174,7 +175,7 @@ export async function meaningMatches(
     // note's tier), so asks for every tier and lets `isVisible` decide.
     const tiers = scope === "private" || grantedGroups ? null : ["team"];
     const raw = await phase(store, "meaning_query", async () => {
-      if (store?.searchSplit && typeof store.searchSplit.meaning === "function") {
+      if (store?.searchSplit && typeof store.searchSplit.meaning === "function" && searchRouteAllowed(store)) {
         // Routed to the workspace's SearchStore (SUPA-461 PR 3); it authorizes before any match or snippet leaves.
         let answer;
         try {
@@ -202,7 +203,7 @@ export async function meaningMatches(
     }
     return rankMeaningMatches(raw).filter((match) => keepsMeaningMatch(match, { floor, prefix, isVisible }));
   } catch (error) {
-    if (store?.searchSplit || store?.searchRollback === true) store.meaningBusy = true;
+    if ((searchRouteAllowed(store) && store?.searchSplit) || store?.searchRollback === true) store.meaningBusy = true;
     try {
       console.error(
         JSON.stringify({

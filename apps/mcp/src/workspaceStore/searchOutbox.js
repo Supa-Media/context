@@ -16,6 +16,7 @@ import { TEX_TABLES } from "../texStore/objects.js";
 import { PERSON_TEX_KEY } from "./changeLog.js";
 import { hasTable } from "./hasTable.js";
 import { WorkspaceRowRefused } from "./rows.js";
+import { searchServeConfigured } from "../searchSplitFlags.js";
 
 /** Where a person's Tex keys start (`store/texRouting.js`). */
 const PERSON_TEX = ["tex", "person"].join("/");
@@ -45,9 +46,12 @@ const TRIGGER_PREFIX = "ws_search_outbox_";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
-/** `CONTEXT_SEARCH_OUTBOX`: "on" enables the trigger outbox, anything else is "off". */
+/**
+ * `CONTEXT_SEARCH_OUTBOX`: "on" enables the trigger outbox, anything else is "off".
+ * Routing (`CONTEXT_SEARCH_SPLIT_SERVE` set) needs the outbox, so configuring routing turns it on too.
+ */
 export function searchOutboxMode(env) {
-  return env?.CONTEXT_SEARCH_OUTBOX === "on" ? "on" : "off";
+  return env?.CONTEXT_SEARCH_OUTBOX === "on" || searchServeConfigured(env) ? "on" : "off";
 }
 
 /**

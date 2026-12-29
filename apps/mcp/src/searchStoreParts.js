@@ -184,6 +184,7 @@ export function prefilterForReader(rulesSnapshot, reader) {
   if (audience === "member") {
     const held = rulesSnapshot.member;
     if (!held) return { ok: false, reason: "no_rules" };
+    const parsed = parsedRules(held);
     let effScope = scope;
     let effTokens = baseTokens;
     if (rulesSnapshot.membersHome === ACCESS_HOMES.OBJECT) {
@@ -192,12 +193,17 @@ export function prefilterForReader(rulesSnapshot, reader) {
       }
       const member = rulesSnapshot.members.find((entry) => entry.userId === reader.userId);
       if (!member) return { ok: false, reason: "no_rules" };
+      // A seat run reads as a plain team member with none of the person's groups (`judgedReader`).
+      if (reader.seatRun === true) {
+        return { ok: true, sees: (path) => canSee(path, "team", parsed.rules, parsed.overrides, new Set()) };
+      }
       const own = new Set(Array.isArray(rulesSnapshot.groupNames) ? rulesSnapshot.groupNames : []);
       effTokens = new Set([...baseTokens].filter((token) => !own.has(token)));
       for (const group of Array.isArray(member.groups) ? member.groups : []) effTokens.add(`@${group}`);
       effScope = member.role === "owner" && scope === "private" ? "private" : "team";
+    } else if (reader.seatRun === true) {
+      return { ok: true, sees: (path) => canSee(path, "team", parsed.rules, parsed.overrides, new Set()) };
     }
-    const parsed = parsedRules(held);
     return { ok: true, sees: (path) => canSee(path, effScope, parsed.rules, parsed.overrides, effTokens) };
   }
   if (audience === "guest") {

@@ -44,7 +44,18 @@ export function searchRollbackOn(env) {
   return env?.[SEARCH_ROLLBACK_ENV] === "on";
 }
 
-/** Whether this SearchStore may serve searches: the outbox is on and shadow or routing is configured. */
+/** Whether this SearchStore may serve searches: routing is configured (which turns the outbox on), or shadow is on with the outbox. */
 export function searchStoreServing(env) {
-  return env?.CONTEXT_SEARCH_OUTBOX === "on" && (env?.CONTEXT_SEARCH_SPLIT_SHADOW === "on" || searchServeConfigured(env));
+  return searchServeConfigured(env) || (env?.CONTEXT_SEARCH_OUTBOX === "on" && env?.CONTEXT_SEARCH_SPLIT_SHADOW === "on");
+}
+
+/**
+ * Whether a request's store may route word or meaning search to SearchStore: only where the notes live in their
+ * object and the binding is not behind (objectReader would refuse the object path). A store without session
+ * metadata (unit tests, a direct caller) has no such refusal and may route.
+ */
+export function searchRouteAllowed(store) {
+  const reading = store?.objectReading;
+  if (reading === undefined || reading === null) return true;
+  return reading.home === "object" && reading.behind !== true;
 }

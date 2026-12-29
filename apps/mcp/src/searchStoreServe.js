@@ -27,6 +27,7 @@ import {
 import { liftNamed, nameMatchExpression } from "./search/named.js";
 import { MAX_RESULTS } from "./search/query.js";
 import { snippetFromText } from "./search/meaning/snippet.js";
+import { fieldWordCounts } from "./search/sharedWords.js";
 import { GREP_BYTES_PER_CALL, GREP_OBJECT_LINES_MAX } from "./workspaceStore/grepHere.js";
 import { folderPathOf } from "./workspaceStore/listing.js";
 import { MAX_AUTHORIZE_CANDIDATES } from "./workspaceStore/searchAuthorize.js";
@@ -55,7 +56,10 @@ export async function prepareSearch(store, workspaceId, fields) {
   if (head?.served !== true) return { busy: "outbox_not_served" };
   const synced = await store.sync(workspaceId, { target: Number(head.head), embed: false });
   const now = store.cursor();
-  if (synced.served !== true || now.generation !== head.generation || now.seq < Number(head.head)) return { busy: synced.reason ?? "behind" };
+  if (synced.served !== true || now.generation !== head.generation || now.seq < Number(head.head)) {
+    store.armBackground?.();
+    return { busy: synced.reason ?? "behind" };
+  }
   if (synced.rulesSynced !== true) return { busy: "rules_unavailable" };
   const rulesSnapshot = store.copiedRules();
   if (rulesSnapshot === null) return { busy: "rules_unavailable" };
@@ -111,7 +115,7 @@ function textOf(store, row) {
   return store.noteText(String(row.row_id), row.text, row.chunked);
 }
 
-/** Rows of `ss_notes` in path order (all rows: encrypted rows are counted, never matched). */
+/** Rows of `ss_notes` in path order (metadata only; text is read one note at a time while scanning). */
 function grepRows(store, fields) {
   const sql = store.sql;
   if (typeof fields?.pattern === "string" && fields.regex !== true && fields.caseSensitive === true && [...fields.pattern].length >= 3) {
@@ -119,18 +123,13 @@ function grepRows(store, fields) {
     if (grams.length > 0) {
       return all(
         sql.exec(
-          "SELECT n.row_id, n.path, n.etag, n.encrypted, n.text, n.chunked FROM ss_grep g JOIN ss_grep_chunks gc ON gc.doc = g.rowid JOIN ss_notes n ON n.row_id = gc.row_id WHERE ss_grep MATCH ? GROUP BY n.row_id ORDER BY n.path",
+          "SELECT n.row_id, n.path, n.etag, n.encrypted FROM ss_grep g JOIN ss_grep_chunks gc ON gc.doc = g.rowid JOIN ss_notes n ON n.row_id = gc.row_id WHERE ss_grep MATCH ? GROUP BY n.row_id ORDER BY n.path",
           grams.map(ftsPhrase).join(" AND "),
         ),
       );
     }
   }
-  return all(sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes ORDER BY path")); // full-scan-ok: grep walks every copied note in path order; pre-filtered and bounded in loop
-}
-
-/** Notes in path order from all live rows outside archive unless asked, for encrypted counting. */
-function encryptedRows(store) {
-  return all(store.sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes WHERE encrypted = 1 ORDER BY path")); // full-scan-ok: encrypted-note count walks the copy once per search
+  return all(sql.exec("SELECT row_id, path, etag, encrypted FROM ss_notes ORDER BY path")); // full-scan-ok: grep walks every copied note in path order; pre-filtered and bounded in loop
 }
 
 /** `ss.grep`: grep served from the SearchStore copy, authorized before any note, cursor or count leaves. */
@@ -171,17 +170,22 @@ export async function serveGrep(store, workspaceId, fields) {
 
     const rows = grepRows(store, fields);
     const candidates = [];
+    const encryptedCandidates = [];
     for (const row of rows) {
-      if (Number(row.encrypted) === 1) continue;
       const path = String(row.path);
       if (!inScope(path)) continue;
-      candidates.push(row);
+      if (Number(row.encrypted) === 1) {
+        encryptedCandidates.push({ rowId: String(row.row_id), path, etag: String(row.etag) });
+      } else {
+        candidates.push(row);
+      }
     }
     const matches = [];
     let lines = 0;
     let bytes = 0;
     let more = false;
     let scanned = 0;
+    let lastScanned = null;
     for (let index = 0; index < candidates.length; index += 1) {
       if (lines >= limit || bytes >= GREP_BYTES_PER_CALL || scanned >= GREP_SCAN_LIMIT) {
         more = true;
@@ -189,7 +193,8 @@ export async function serveGrep(store, workspaceId, fields) {
       }
       const row = candidates[index];
       scanned += 1;
-      const text = textOf(store, row);
+      lastScanned = row;
+      const text = store.noteText(String(row.row_id));
       if (text === null) continue;
       bytes += text.length;
       const found = matchingLines(text, matcher, GREP_OBJECT_LINES_MAX);
@@ -198,30 +203,46 @@ export async function serveGrep(store, workspaceId, fields) {
       lines += found.length;
     }
 
-    const matchAuth = matches.length === 0 ? { authorized: [], more: false, exhausted: false } : await authorizeFound(store, workspaceId, prepared.reader, matches, { target: matches.length });
-    if (matchAuth.busy) return busyAnswer(mode, matchAuth.busy);
+    // A truncated scan needs a cursor at the last scanned path (not the last match): authorize that path too so a
+    // cursor is always an authorized row. If it is already one of this page's matches, it is authorized with them.
+    const boundaryRow = more && lastScanned !== null ? lastScanned : null;
+    const boundaryInMatches = boundaryRow !== null && matches.some((entry) => entry.rowId === String(boundaryRow.row_id) && entry.path === String(boundaryRow.path));
+    const boundaryCandidate = boundaryRow !== null && !boundaryInMatches
+      ? { rowId: String(boundaryRow.row_id), path: String(boundaryRow.path), etag: String(boundaryRow.etag), boundary: true }
+      : null;
+    const authCandidates = boundaryCandidate === null ? matches : [...matches, boundaryCandidate];
+    const auth = authCandidates.length === 0
+      ? { authorized: [], encryptedCount: 0, more: false, exhausted: false }
+      : await authorizeFound(store, workspaceId, prepared.reader, authCandidates, { target: authCandidates.length });
+    if (auth.busy) return busyAnswer(mode, auth.busy);
+
+    const authorizedMatches = auth.authorized.filter((entry) => entry.boundary !== true);
+    const boundaryAuthorized = boundaryRow !== null && auth.authorized.some(
+      (entry) => String(entry.rowId) === String(boundaryRow.row_id) && String(entry.path) === String(boundaryRow.path),
+    );
+    const stillMatching = auth.more || auth.exhausted;
 
     // Encrypted notes the reader may see are counted, never quoted; authorize decides which of them are visible.
-    const encryptedCandidates = [];
-    for (const row of encryptedRows(store)) {
-      const path = String(row.path);
-      if (!inScope(path)) continue;
-      encryptedCandidates.push({ rowId: String(row.row_id), path, etag: String(row.etag) });
-    }
-    let encrypted = matchAuth.encryptedCount ?? 0;
+    let encrypted = auth.encryptedCount ?? 0;
     if (encryptedCandidates.length > 0) {
       const counted = await authorizeFound(store, workspaceId, prepared.reader, encryptedCandidates, { until: "checked" });
       if (counted.busy) return busyAnswer(mode, counted.busy);
+      if (counted.more || counted.exhausted) return busyAnswer(mode, "authorize_budget");
       encrypted += counted.encryptedCount;
     }
 
-    const notes = matchAuth.authorized.map((match) => ({ path: match.path, found: match.lines, ...(match.untrusted === true ? { untrusted: true } : {}) }));
-    const stillMatching = matchAuth.more || matchAuth.exhausted;
+    const notes = authorizedMatches.map((match) => ({ path: match.path, found: match.lines, ...(match.untrusted === true ? { untrusted: true } : {}) }));
     if (notes.length === 0) {
-      if (matchAuth.exhausted || (stillMatching && matches.length > 0) || more) return busyAnswer(mode, "authorize_budget");
+      if (stillMatching) return busyAnswer(mode, "authorize_budget");
+      if (more) {
+        if (boundaryAuthorized) return { served: true, busy: false, mode, indexed: true, notes: [], encrypted, cursor: String(boundaryRow.path) };
+        return busyAnswer(mode, "authorize_budget");
+      }
       return { served: true, busy: false, mode, indexed: true, notes: [], encrypted, cursor: null };
     }
-    const cursorOut = more || stillMatching ? notes.at(-1).path : null;
+    let cursorOut = null;
+    if (stillMatching) cursorOut = notes.at(-1).path;
+    else if (more) cursorOut = boundaryAuthorized ? String(boundaryRow.path) : notes.at(-1).path;
     return { served: true, busy: false, mode, indexed: true, notes, encrypted, cursor: cursorOut };
   } finally {
     matcher.release();
@@ -297,13 +318,13 @@ function wordStatsFor(store, sees, terms) {
   }
   const df = {};
   for (const term of clean) {
-    const paths = all(
+    const chunks = all(
       sql.exec(
-        'SELECT DISTINCT n.path AS path FROM ss_word JOIN ss_word_chunks c ON c.doc = ss_word.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ss_word MATCH ? AND n.encrypted = 0',
+        "SELECT n.path AS path, COUNT(*) AS c FROM ss_word JOIN ss_word_chunks c ON c.doc = ss_word.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ss_word MATCH ? AND n.encrypted = 0 GROUP BY n.path",
         ftsPhrase(term),
       ),
     );
-    df[term] = paths.filter((row) => !sees || sees(String(row.path))).length;
+    df[term] = chunks.reduce((total, row) => total + (!sees || sees(String(row.path)) ? Number(row.c ?? 0) : 0), 0);
   }
   return { n, df };
 }
@@ -365,17 +386,19 @@ export async function serveWord(store, workspaceId, fields) {
   const auth = await authorizeFound(store, workspaceId, prepared.reader, authorizable, { target });
   if (auth.busy) return busyAnswer(mode, auth.busy);
   if ((auth.exhausted || auth.more || truncated) && auth.authorized.length < depth) return busyAnswer(mode, "authorize_budget");
-  const hits = auth.authorized.slice(0, depth).map(({ hit }) => ({
+  const statsTerms = Array.isArray(fields?.stats) ? fields.stats.filter((term) => typeof term === "string" && term !== "").slice(0, 24) : [];
+  const hits = auth.authorized.slice(0, depth).map(({ hit, rowId }) => ({
     key: hit.path,
     title: hit.title ?? "",
     snippets: hit.snippet ? [hit.snippet] : [],
+    ...(statsTerms.length > 0 ? { words: fieldWordCounts({ title: hit.title ?? "", path: hit.path, body: store.noteText(String(rowId)) ?? "" }, statsTerms) } : {}),
     ...(hit.untrusted === true ? { untrusted: true } : {}),
     ...(loose ? { loose: true } : {}),
   }));
   const matchCount = Math.min(auth.authorized.length, MAX_RESULTS);
   const matchCountIsFloor = truncated || auth.more || auth.exhausted || auth.authorized.length >= MAX_RESULTS || authorizable.length > auth.authorized.length;
   const answer = { served: true, busy: false, mode, hits, matchCount, matchCountIsFloor };
-  if (Array.isArray(fields?.stats)) answer.wordStats = wordStatsFor(store, sees, fields.stats);
+  if (statsTerms.length > 0 && sees !== null) answer.wordStats = wordStatsFor(store, sees, statsTerms);
   return answer;
 }
 
@@ -388,7 +411,10 @@ export async function serveMeaning(store, workspaceId, fields) {
   const vector = Array.isArray(fields?.vector) ? fields.vector : null;
   if (!vector || vector.length !== 1024 || !vector.every((value) => typeof value === "number" && Number.isFinite(value))) return busyAnswer(mode, "bad_vector");
   if (store.pendingEmbeddings() > 0) await store.embedPending();
-  if (store.pendingEmbeddings() > 0) return busyAnswer(mode, "meaning_unavailable");
+  if (store.pendingEmbeddings() > 0) {
+    store.armBackground?.();
+    return busyAnswer(mode, "meaning_unavailable");
+  }
   const sees = prepared.sees;
   const prefix = typeof fields?.prefix === "string" ? fields.prefix : "";
   const skipArchive = !searchesArchive(prefix);

@@ -4,8 +4,14 @@
  */
 
 import { bindingEmbedder } from "./search/meaning/embed.js";
-import { MAX_READ_BACK_PIECE_BYTES } from "./workspaceStore/searchAuthorize.js";
+import { MAX_READ_BACK_PIECE_BYTES, MAX_RESYNC_ROWS } from "./workspaceStore/searchAuthorize.js";
 import { base64ToBytes, cosine, ftsPhrase, trigramsOf, vectorOf, wordTerms } from "./searchStoreParts.js";
+
+/** Most `ws.search.rows` listing pages one resync call walks before it leaves the rest for the next call. */
+export const RESYNC_LIST_PAGES_PER_CALL = 10;
+/** Most notes one resync call reads back before it leaves the rest for the next call. */
+export const RESYNC_READ_ROWS_PER_CALL = 500;
+const RESYNC_META = ["resync_active", "resync_after", "resync_listed", "resync_read_after", "resync_head", "resync_generation", "resync_listed_count"];
 
 /** Grep lines kept per candidate note. */
 const GREP_LINES_PER_NOTE = 20;
@@ -171,4 +177,88 @@ export async function collectMeaningCandidates(store, query, limit, prefilter = 
   }
   const ordered = [...best.values()].sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1));
   return { unavailable: false, candidates: ordered.slice(0, limit), capped: ordered.length >= limit };
+}
+
+function clearResyncMeta(store) {
+  store.sql.exec("DELETE FROM ss_resync");
+  for (const name of RESYNC_META) store.sql.exec("DELETE FROM ss_meta WHERE name = ?", name);
+}
+
+/**
+ * Full resync from the current rows (`ws.search.rows`), for a first sync, a seq gap, a trimmed cursor or a
+ * generation change. The head and generation are taken BEFORE listing, so a change that lands during the listing
+ * is pulled afterwards rather than skipped. Rows not seen in the listing are gone and are removed.
+ *
+ * Bounded per call: listing and read-back each make progress stored in `ss_meta`/`ss_resync`, returning
+ * `{ partial: true }` when there is more for the next call or alarm. A big workspace is never resynced in one
+ * serving request.
+ */
+export async function resyncFromRows(store, workspaceId, { listPages = RESYNC_LIST_PAGES_PER_CALL, readRows = RESYNC_READ_ROWS_PER_CALL } = {}) {
+  store.ensure();
+  if (store.meta("resync_active") !== "1") {
+    const head = await store.workspace(workspaceId, "ws.search.outbox.head", {});
+    if (head?.served !== true) throw new Error("outbox not served");
+    store.sql.exec("DELETE FROM ss_resync");
+    store.setMeta("resync_active", "1");
+    store.setMeta("resync_after", "");
+    store.setMeta("resync_listed", "0");
+    store.setMeta("resync_read_after", "");
+    store.setMeta("resync_head", String(Number(head.head)));
+    store.setMeta("resync_generation", String(head.generation));
+    store.setMeta("resync_listed_count", "0");
+  }
+  const head = { head: Number(store.meta("resync_head")), generation: String(store.meta("resync_generation")) };
+  let listedCount = Number(store.meta("resync_listed_count") ?? 0);
+
+  if (store.meta("resync_listed") !== "1") {
+    let after = store.meta("resync_after") || null;
+    let done = false;
+    for (let pageIndex = 0; pageIndex < listPages; pageIndex += 1) {
+      const page = await store.workspace(workspaceId, "ws.search.rows", { after, limit: MAX_RESYNC_ROWS });
+      if (page?.served !== true || !Array.isArray(page.rows)) throw new Error("resync listing not served");
+      for (const row of page.rows) {
+        store.sql.exec("INSERT OR REPLACE INTO ss_resync (row_id) VALUES (?)", String(row.rowId));
+        listedCount += 1;
+      }
+      if (!page.more || page.nextAfter === null || page.nextAfter === undefined) {
+        done = true;
+        break;
+      }
+      after = page.nextAfter;
+    }
+    store.setMeta("resync_listed_count", String(listedCount));
+    if (!done) {
+      store.setMeta("resync_after", after ?? "");
+      return { resynced: false, partial: true, listed: listedCount, removed: 0, stored: 0, unchanged: 0, moved: 0, encrypted: 0, skipped: 0, retryExhausted: [] };
+    }
+    store.setMeta("resync_listed", "1");
+    store.setMeta("resync_after", after ?? "");
+  }
+
+  const readAfter = store.meta("resync_read_after") ?? "";
+  const pendingRows = all(store.sql.exec("SELECT row_id FROM ss_resync WHERE row_id > ? ORDER BY row_id LIMIT ?", readAfter, readRows + 1)).map((row) => String(row.row_id));
+  const moreRows = pendingRows.length > readRows;
+  const batch = pendingRows.slice(0, readRows);
+  let counts = { stored: 0, unchanged: 0, moved: 0, encrypted: 0, removed: 0, skipped: 0, retryExhausted: [] };
+  if (batch.length > 0) {
+    counts = await store.readBack(workspaceId, batch);
+    if (counts.retryExhausted.length > 0) {
+      // Keep previous seq and generation so the next sync retries the full resync.
+      clearResyncMeta(store);
+      return { resynced: false, listed: listedCount, removed: 0, ...counts };
+    }
+    store.setMeta("resync_read_after", batch[batch.length - 1]);
+  }
+  if (moreRows) return { ...counts, resynced: false, partial: true, listed: listedCount };
+
+  let removed = 0;
+  for (const { row_id: rowId } of all(store.sql.exec("SELECT row_id FROM ss_notes WHERE row_id NOT IN (SELECT row_id FROM ss_resync)"))) { // full-scan-ok: compares the copy with the resync listing once per full resync
+    store.removeNote(String(rowId));
+    removed += 1;
+  }
+  clearResyncMeta(store);
+  store.setMeta("seq", Number(head.head));
+  store.setMeta("generation", String(head.generation));
+  await store.syncRules(workspaceId);
+  return { ...counts, resynced: true, listed: listedCount, removed };
 }

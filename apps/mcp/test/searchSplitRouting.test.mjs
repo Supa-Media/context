@@ -10,18 +10,22 @@ import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { HOMES, workspaceClient } from "../src/workspaceStore/api.js";
-import { SEARCH_BUSY_MESSAGE } from "../src/workspaceStore/searchOutbox.js";
+import { SEARCH_BUSY_MESSAGE, searchOutboxMode } from "../src/workspaceStore/searchOutbox.js";
 import { parsedRules } from "../src/workspaceStore/serve.js";
 import { SearchStore, searchShadowOn } from "../src/searchStore.js";
-import { searchRollbackOn, searchServeCover, searchServeOn } from "../src/searchSplitFlags.js";
+import { searchRollbackOn, searchServeConfigured, searchServeCover, searchServeOn, searchStoreServing } from "../src/searchSplitFlags.js";
 import { searchStoreClient } from "../src/searchStoreClient.js";
 import { objectSearchAnswer } from "../src/search/objectSearch.js";
+import { prefilterForReader } from "../src/searchStoreParts.js";
+import { ACCESS_HOMES } from "../src/workspaceStore/access.js";
+import { SEARCH_NODES } from "../src/search/config/nodes.js";
 import { rankMeaningMatches } from "../src/search/meaning/project.js";
 import { objectFirstGrep } from "../src/store/objectLookup.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import { toolGrepNotes } from "../src/tools/grepNotes.js";
 import { toolSearchNotes } from "../src/tools/search.js";
+import { toolSearchEmail } from "../src/tools/emailRead.js";
 import { meaningMatches, withMeaning } from "../src/search/meaning/serve.js";
 import { MEANING_MIN_SCORE } from "../src/search/meaning/serve.js";
 
@@ -72,7 +76,7 @@ function makeState(disk) {
 function world(t, { serve = "on", shadow = false, outboxMode = "on", grepIndex = "off" } = {}) {
   t.mock.method(Date, "now", () => 1_000_000);
   const wsDisk = durableSqlite();
-  const wsHeld = new WorkspaceStore(makeState(wsDisk), { CONTEXT_SEARCH_OUTBOX: outboxMode, CONTEXT_GREP_INDEX: grepIndex, AI });
+  const wsHeld = new WorkspaceStore(makeState(wsDisk), { CONTEXT_SEARCH_OUTBOX: outboxMode, CONTEXT_GREP_INDEX: grepIndex, ...(serve !== null ? { CONTEXT_SEARCH_SPLIT_SERVE: serve } : {}), AI });
   const ws = wsHeld.ready();
   ws.rows.pinWorkspace("ws-1");
   ws.rows.setHome(HOMES.OBJECT);
@@ -145,6 +149,12 @@ test("routing flags are off by default, cover named workspaces, and SearchStore 
   assert.equal(searchRollbackOn({}), false);
   assert.equal(searchRollbackOn({ CONTEXT_SEARCH_SPLIT_ROLLBACK: "on" }), true);
   assert.equal(searchShadowOn({ CONTEXT_SEARCH_SPLIT_SHADOW: "on", CONTEXT_SEARCH_OUTBOX: "on" }), true);
+  // Routing alone turns the outbox on and is served without setting CONTEXT_SEARCH_OUTBOX (review fix: M5).
+  assert.equal(searchServeConfigured({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), true);
+  assert.equal(searchStoreServing({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), true);
+  assert.equal(searchOutboxMode({ CONTEXT_SEARCH_SPLIT_SERVE: "on" }), "on");
+  assert.equal(searchOutboxMode({ CONTEXT_SEARCH_SPLIT_SERVE: "off" }), "off");
+  assert.equal(searchOutboxMode({}), "off");
 
   const w = world(t, { serve: null });
   await w.addNote(1, { path: "shared/a.md", body: "needle" });
@@ -482,4 +492,196 @@ test("rollback catch-up answers busy for old word, meaning and grep paths instea
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /Search is catching up, so nothing was searched\. Try again in a few seconds\./);
   assert.doesNotMatch(result.content[0].text, /no lines match/i);
+});
+
+test("routed word applies the gateway canSee/apart filter and does not route when behind or off the object home", async () => {
+  const rules = parsedRules(GUEST_RULES);
+  let calls = 0;
+  const fakeWord = async () => {
+    calls += 1;
+    return {
+      served: true,
+      hits: [
+        { key: "shared/a.md", title: "A", snippets: ["ok"] },
+        { key: "shared/seed.md", title: "Seed", snippets: ["apart"] },
+        { key: "private/p.md", title: "P", snippets: ["hidden"] },
+      ],
+      matchCount: 3,
+      matchCountIsFloor: false,
+    };
+  };
+  const store = { searchSplit: { word: fakeWord } };
+  const out = await objectSearchAnswer(store, "team", rules.rules, rules.overrides, "needle", "", { set() {} }, { apart: "shared/seed.md" });
+  assert.deepEqual(out.hits.map((hit) => hit.key), ["shared/a.md"]);
+  assert.equal(out.matchCount, 1, "hidden and apart hits are removed from the count");
+  assert.equal(out.matchCountIsFloor, true);
+  assert.equal(calls, 1);
+
+  // Behind: the object path would refuse, so word search does not route (old path is answered instead).
+  calls = 0;
+  const behind = { searchSplit: { word: fakeWord }, objectReading: { home: HOMES.OBJECT, behind: true } };
+  assert.equal(await objectSearchAnswer(behind, "team", rules.rules, rules.overrides, "needle", "", { set() {} }), null);
+  assert.equal(calls, 0);
+
+  // Non-object home: the split ops cannot serve, so routing stays off and the old path is used.
+  const bucket = { searchSplit: { word: fakeWord }, objectReading: { home: HOMES.BUCKET, behind: false } };
+  assert.equal(await objectSearchAnswer(bucket, "team", rules.rules, rules.overrides, "needle", "", { set() {} }), null);
+  assert.equal(calls, 0);
+});
+
+test("copied-rules prefilter narrows a seat run like judgedReader", () => {
+  const snapshot = {
+    member: MEMBER_RULES,
+    guest: GUEST_RULES,
+    membersHome: ACCESS_HOMES.OBJECT,
+    groupNames: ["@g"],
+    members: [{ userId: "u1", role: "owner", groups: ["g"] }],
+  };
+  const seat = prefilterForReader(snapshot, { scope: "private", audience: "member", groups: ["@g"], userId: "u1", seatRun: true });
+  assert.equal(seat.ok, true);
+  assert.equal(seat.sees("projects/note.md"), true, "team readable");
+  assert.equal(seat.sees("private/note.md"), false, "seat run never reads as owner");
+  const ordinary = prefilterForReader(snapshot, { scope: "private", audience: "member", groups: [], userId: "u1" });
+  assert.equal(ordinary.sees("private/note.md"), true, "owner's private scope still reads private notes");
+});
+
+test("routed word wordStats count authorized-visible chunks and hits carry per-hit words for shared ranking", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/a.md", body: "# A\nneedle visible a\n" });
+  await w.addNote(2, { path: "shared/b.md", body: "# B\nneedle visible b\n" });
+  await w.addNote(3, { path: "private/p.md", body: "# P\nneedle private\n" });
+  const answer = (await w.ss("ss.word", { query: "needle", reader: GUEST, stats: ["needle"] })).body;
+  assert.equal(answer.served, true);
+  assert.equal(answer.wordStats.n, 2);
+  assert.equal(answer.wordStats.df.needle, 2, "chunk frequency, not distinct path count");
+  for (const hit of answer.hits) {
+    assert.ok(hit.words && typeof hit.words.len === "number", JSON.stringify(hit));
+    assert.ok(hit.words.tf.needle >= 1);
+  }
+  // A setup read has no copied-rule prefilter (sees: null): counts are omitted rather than counting hidden notes.
+  const real = w.search.workspace.bind(w.search);
+  w.search.workspace = async (workspaceId, op, fields = {}) => {
+    if (op === "ws.search.authorize") return { served: true, authorized: (fields.candidates ?? []).map((candidate, index) => ({ ...candidate, index })), encrypted: [] };
+    return real(workspaceId, op, fields);
+  };
+  const setup = (await w.ss("ss.word", { query: "needle", reader: { scope: "team", audience: "member", groups: [], setupRead: true }, stats: ["needle"] })).body;
+  assert.equal(setup.served, true, JSON.stringify(setup));
+  assert.equal(setup.wordStats, undefined);
+});
+
+test("routed grep paging from a truncated no-match scan returns a cursor and finishes without permanent busy", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/zzzz-boundary.md", body: "plain note no match here" });
+  assert.equal((await w.ss("ss.grep", { pattern: "plain", reader: GUEST })).body.served, true);
+  // Fill the copy past GREP_SCAN_LIMIT (10,000) with metadata rows around the real authorized boundary row.
+  const noteSql = (rowId, path, etag, encrypted, text) => `INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES ('${rowId}', '${path}', '${etag}', ${encrypted}, 0, ${text === null ? "NULL" : `'${text}'`})`;
+  w.search.sql.exec("BEGIN");
+  for (let n = 0; n < 9999; n += 1) {
+    const id = String(n).padStart(5, "0");
+    w.search.sql.exec(noteSql(`fake-a-${id}`, `shared/a-${id}.md`, "e", 0, "plain note no match here"));
+  }
+  w.search.sql.exec(noteSql("fake-extra", "shared/zzzz-extra.md", "e", 0, "plain note no match here"));
+  w.search.sql.exec("COMMIT");
+  const first = (await w.ss("ss.grep", { pattern: "needle-absent", reader: GUEST })).body;
+  assert.equal(first.served, true, JSON.stringify(first));
+  assert.equal(first.busy, false);
+  assert.deepEqual(first.notes, []);
+  assert.equal(first.cursor, "shared/zzzz-boundary.md", "the cursor is the last scanned authorized path, not the last match");
+  const second = (await w.ss("ss.grep", { pattern: "needle-absent", cursor: first.cursor, reader: GUEST })).body;
+  assert.equal(second.served, true);
+  assert.deepEqual(second.notes, []);
+  assert.equal(second.cursor, null);
+});
+
+test("routed grep fails closed busy when visible encrypted notes exceed the authorize budget", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/base.md", body: "plain" });
+  assert.equal((await w.ss("ss.grep", { pattern: "plain", reader: GUEST })).body.served, true);
+  w.search.sql.exec("BEGIN");
+  for (let n = 0; n < 405; n += 1) {
+    w.search.sql.exec(`INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES ('enc-${n}', 'shared/enc-${String(n).padStart(3, "0")}.md', 'e', 1, 0, NULL)`);
+  }
+  w.search.sql.exec("COMMIT");
+  const real = w.search.workspace.bind(w.search);
+  w.search.workspace = async (workspaceId, op, fields = {}) => {
+    if (op === "ws.search.authorize") {
+      return { served: true, authorized: fields.candidates.filter((c) => c.path === "shared/base.md").map((c) => ({ ...c, index: fields.candidates.indexOf(c) })), encrypted: fields.candidates.filter((c) => c.path !== "shared/base.md").map((c) => c.path) };
+    }
+    return real(workspaceId, op, fields);
+  };
+  const answer = (await w.ss("ss.grep", { pattern: "plain", reader: GUEST })).body;
+  assert.equal(answer.busy, true);
+  assert.equal(answer.error, SEARCH_BUSY_MESSAGE);
+});
+
+test("rollback or routing fails closed busy for grep when the object refuses the reader (behind/home)", async () => {
+  const client = { grep: async () => ({ served: true, notes: [], indexed: true }) };
+  const rules = parsedRules(GUEST_RULES);
+  const store = withPrivacyAuthority(withServedTree({ async list() { return { objects: [], truncated: false }; }, async get() { return null; } }), { rules: GUEST_RULES });
+  const cases = [
+    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
+    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", rollback: true }),
+    objectFirstGrep({ client, home: HOMES.BUCKET, scope: "team", names: [], workspaceId: "ws-1", routing: true }),
+    objectFirstGrep({ client, home: HOMES.OBJECT, behind: true, scope: "team", names: [], workspaceId: "ws-1", split: { grep: async () => ({ served: true, notes: [], indexed: true }) } }),
+  ];
+  for (const objectGrep of cases) {
+    assert.equal(typeof objectGrep, "function");
+    const result = await toolGrepNotes({ ...store, objectGrep }, "team", rules.rules, rules.overrides, { grep: "needle" });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Search is catching up/);
+  }
+});
+
+test("a busy non-here workspace is named unreached, not silently treated as an empty result", async () => {
+  const rules = parsedRules(GUEST_RULES);
+  const opened = new Map([
+    ["home", { store: {}, scope: "team", rules: rules.rules, overrides: rules.overrides }],
+    ["other", { store: {}, scope: "team", rules: rules.rules, overrides: rules.overrides }],
+  ]);
+  const input = {
+    query: "needle",
+    prefix: "",
+    several: true,
+    workspaces: [{ name: "home", here: true }, { name: "other", here: false }],
+    unreached: [],
+    byWords: {
+      home: { hits: [], matchCount: 0, matchCountIsFloor: false },
+      other: { hits: [], matchCount: 0, matchCountIsFloor: false, busy: true, error: SEARCH_BUSY_MESSAGE },
+    },
+    byMeaning: { home: null, other: null },
+    meaningBusy: {},
+  };
+  const out = await SEARCH_NODES.visible(input, { ctx: { opened } });
+  assert.deepEqual(out.unreached, ["other"]);
+  assert.deepEqual(out.workspaces.map((ws) => ws.name), ["home"]);
+});
+
+test("routing alone serves when CONTEXT_SEARCH_OUTBOX is left off (serve turns the outbox on)", async (t) => {
+  const w = world(t, { serve: "on", outboxMode: "off" });
+  await w.addNote(1, { path: "shared/a.md", body: "needle served alone" });
+  const answer = (await w.ss("ss.grep", { pattern: "needle", reader: GUEST })).body;
+  assert.equal(answer.served, true, JSON.stringify(answer));
+  assert.deepEqual(answer.notes.map((note) => note.path), ["shared/a.md"]);
+});
+
+test("email fallback reports a busy synced-notes search instead of nothing matched", async () => {
+  const rules = parsedRules(GUEST_RULES);
+  const store = {
+    searchSplit: {
+      word: async () => ({ served: false, busy: true, reason: "behind" }),
+      meaning: async () => ({ served: false, busy: true, reason: "behind" }),
+    },
+    email: {
+      search: async () => ({
+        ok: false,
+        refused: "unavailable",
+        mailboxes: [{ address: "me@example.com", folder: "0-inbox/email/me-at-example-com" }],
+      }),
+    },
+  };
+  const out = await toolSearchEmail(store, "team", rules.rules, rules.overrides, { query: "lease" });
+  const text = out.content.map((part) => part.text).join("\n");
+  assert.match(text, /could not be searched/);
+  assert.match(text, /Search is catching up/);
+  assert.doesNotMatch(text, /Nothing matched in their synced mail notes/);
 });

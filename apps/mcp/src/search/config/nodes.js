@@ -287,7 +287,8 @@ function visibleStep(input, io) {
   for (const ws of input.workspaces) {
     // Words off nominates nothing by words; a workspace whose word search failed is left out.
     const found = input.byWords === undefined ? { hits: [], matchCount: 0, matchCountIsFloor: false } : input.byWords[ws.name];
-    if (!found) {
+    if (!found || (found.busy === true && !ws.here)) {
+      // A workspace whose word search failed or is busy is left out and named, never silently treated as empty.
       unreached.push(ws.name);
       continue;
     }

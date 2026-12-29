@@ -18,6 +18,7 @@ import { answerFromProjection } from "./d1/serve.js";
 import { phaseTook } from "../mcp/phase.js";
 import { queryTerms } from "./sharedWords.js";
 import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
+import { searchRouteAllowed } from "../searchSplitFlags.js";
 
 /** Catch-up calls one search sends behind its response: a bounded slice each (`BUILD_ROWS`, `BUILD_BYTES`), one after another. */
 export const BUILD_CALLS = 40;
@@ -48,9 +49,10 @@ class NotServed extends Error {
  * @returns {Promise<{hits: object[], matchCount: number, matchCountIsFloor: boolean}|null>}
  */
 export async function objectSearchAnswer(store, scope, rules, overrides, query, prefix, trace, { apart = null, wordStats: askStats = false, contentWords = true } = {}) {
-  if (store?.searchSplit && typeof store.searchSplit.word === "function") {
+  if (store?.searchSplit && typeof store.searchSplit.word === "function" && searchRouteAllowed(store)) {
     // Routed to the workspace's SearchStore (SUPA-461 PR 3): it pre-filters, authorizes through WorkspaceStore
     // before the page is cut, and the gateway never falls back to the search database or a scan when it is busy.
+    // The gateway's own live canSee still filters every routed hit (design.md 2.4), and apart is excluded here.
     const sent = Date.now();
     const terms = askStats ? queryTerms(query) : [];
     let answer;
@@ -70,17 +72,22 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
       trace.set("objectSearch", "search_split_busy");
       return { busy: true, error: SEARCH_BUSY_MESSAGE, hits: [], matchCount: 0, matchCountIsFloor: true };
     }
-    const hits = Array.isArray(answer.hits) ? answer.hits : [];
+    const rawHits = Array.isArray(answer.hits) ? answer.hits : [];
+    const hits = rawHits.filter((hit) => typeof hit?.key === "string" && hit.key !== apart && canSee(hit.key, scope, rules, overrides));
+    const dropped = rawHits.length - hits.length;
+    const rawCount = Number.isFinite(answer.matchCount) ? answer.matchCount : rawHits.length;
+    const matchCount = Math.max(0, rawCount - dropped);
+    const matchCountIsFloor = answer.matchCountIsFloor === true || dropped > 0;
     trace.set("objectSearch", "search_split");
     trace.set("hits", hits.length);
-    trace.set("matches", Number.isFinite(answer.matchCount) ? answer.matchCount : hits.length);
-    trace.set("matchesIsFloor", answer.matchCountIsFloor === true);
+    trace.set("matches", matchCount);
+    trace.set("matchesIsFloor", matchCountIsFloor);
     phaseTook(store, "search_split_word", Date.now() - sent);
     return {
       hits,
-      matchCount: Number.isFinite(answer.matchCount) ? answer.matchCount : hits.length,
-      matchCountIsFloor: answer.matchCountIsFloor === true,
-      ...(answer.wordStats ? { wordStats: answer.wordStats } : {}),
+      matchCount,
+      matchCountIsFloor,
+      ...(answer.wordStats && dropped === 0 ? { wordStats: answer.wordStats } : {}),
     };
   }
   const object = store?.objectSearch ?? null;
