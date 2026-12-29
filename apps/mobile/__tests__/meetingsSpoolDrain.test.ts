@@ -267,3 +267,14 @@ describe("what stops a pass, and what does not", () => {
     expect(spool.list()).toHaveLength(1);
   });
 });
+
+test("pending on-device audio is never sent through cloud recovery", async () => {
+  const sent = scripted([answer]);
+  spool.keep(
+    { meetingId: ONE, index: 0, offsetMs: 0, durationMs: 3000, localOnly: true },
+    { kind: "bytes", bytes: new Uint8Array([1]), mimeType: "audio/wav" }, 0,
+  );
+  await drainSpooledAudio(deps([]));
+  expect(sent).toEqual([]);
+  expect(spool.list()).toHaveLength(1);
+});

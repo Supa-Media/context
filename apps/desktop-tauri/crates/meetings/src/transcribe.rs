@@ -168,11 +168,16 @@ impl Courier {
 
     /// A recording begins, and is this person's. May wait for the keychain.
     pub fn open(&self, session: &str, page: bool, owner: Option<Owner>) {
+        self.open_with_engine(session, page, owner, false);
+    }
+    pub(crate) fn open_with_engine(&self, session: &str, page: bool, owner: Option<Owner>, local: bool) {
         self.shared.spool.ready();
         let mut state = self.shared.state.lock().unwrap();
         let meeting = state.meetings.entry(session.to_owned()).or_default();
         meeting.open = true;
         meeting.about.page = page;
+        meeting.about.local = local;
+        meeting.about.addressed |= local;
         meeting.about.owner = owner;
         meeting.closed = None;
         meeting.not_yet_since = None;
@@ -461,6 +466,21 @@ impl Shared {
     fn send(&self, piece: &Piece, data: &[u8], kept: bool, late: bool) -> Sent {
         let session = &*piece.session;
         let mut about = self.about(session);
+        if about.local {
+            let Some(text) = crate::local::decode(data) else {
+                (self.sink)(session, Heard::Notice(if kept { "Waiting for speech recognition on this Mac. Audio is saved here." } else { notices::CHUNK_FAILED }));
+                return Sent::Failed;
+            };
+            let rows = if text.trim().is_empty() { json!([]) } else {
+                json!([{"text":text, "startMs":piece.at_ms, "endMs":piece.at_ms + piece.duration_ms}])
+            };
+            let live = self.meeting(session, |meeting| meeting.open);
+            if self.deliver(piece, &json!({"segments": rows}), &about, late && !live) {
+                self.spool.done(piece);
+                return Sent::Done;
+            }
+            return Sent::Failed;
+        }
         // Read once, so what is checked here is what it goes with.
         let credential = self.gateway.credential();
         let not_sent = if kept {

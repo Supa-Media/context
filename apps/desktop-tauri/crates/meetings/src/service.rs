@@ -384,14 +384,14 @@ impl Service {
 
     // --- Starting --------------------------------------------------------
 
-    fn plan(&self) -> Plan {
-        if !self.gateway.connected() {
+    fn plan(&self, local: bool) -> Plan {
+        if !local && !self.gateway.connected() {
             return Plan {
                 channels: vec![],
                 notice: Some(notices::NOT_CONNECTED),
             };
         }
-        if (self.host.settings)().transcription != "cloud" {
+        if !local && (self.host.settings)().transcription != "cloud" {
             return Plan {
                 channels: vec![],
                 notice: Some(notices::ON_DEVICE_UNAVAILABLE),
@@ -421,6 +421,11 @@ impl Service {
         if !settings.capture_enabled {
             return Err(notices::CAPTURE_DISABLED);
         }
+        self.check_blocklist()
+    }
+
+    fn check_blocklist(&self) -> Result<(), &'static str> {
+        let settings = (self.host.settings)();
         let watching = self.watching.lock().unwrap();
         let blocked = watching
             .detector
@@ -440,8 +445,10 @@ impl Service {
         session_from_page: Option<String>,
         subject: Subject,
         plan: Plan,
+        local: bool,
     ) -> Result<Vec<Channel>, BeginError> {
         self.controller.begin(Begin {
+            local,
             queue_writes: session_from_page.is_none(),
             id: session_from_page,
             title: subject.title.unwrap_or_else(|| "Untitled meeting".into()),
@@ -469,11 +476,12 @@ impl Service {
 
     /// Start a meeting this app files itself.
     fn begin_here(&self, episode: String, subject: Subject) -> Result<(), &'static str> {
-        let plan = self.plan();
+        let local = crate::local::available() && crate::local::authorize();
+        let plan = self.plan(local);
         if plan.channels.is_empty() {
             return Err(plan.notice.unwrap_or(notices::NOTHING_TO_OPEN));
         }
-        let started = self.begin(episode, None, subject, plan);
+        let started = self.begin(episode, None, subject, plan, local);
         (self.events)(Event::Changed);
         started.map(drop).map_err(Self::why)
     }
@@ -505,14 +513,25 @@ impl Service {
         mic: bool,
         system_audio: bool,
     ) -> Result<Started, &'static str> {
+        self.start_with_engine(session_id, mic, system_audio, false)
+    }
+
+    pub(crate) fn start_with_engine(
+        &self, session_id: &str, mic: bool, system_audio: bool, local: bool,
+    ) -> Result<Started, &'static str> {
         if self.recording() {
             return Err(notices::ALREADY_RECORDING);
         }
         if !is_meeting_id(session_id) {
             return Err(notices::NOT_TAKEN);
         }
-        self.allowed()?;
-        let mut plan = self.plan();
+        // An explicit Record in the page can run entirely on this Mac.
+        // Machine approval still gates cloud and automatic/tray recording.
+        if local { self.check_blocklist()?; } else { self.allowed()?; }
+        if local && !crate::local::authorize() {
+            return Err("Allow Speech Recognition for Context in System Settings, then press Record again.");
+        }
+        let mut plan = self.plan(local);
         plan.channels.retain(|channel| match channel {
             Channel::Mic => mic,
             Channel::System => system_audio,
@@ -531,7 +550,7 @@ impl Service {
             attendees: vec![],
         };
         let opened = self
-            .begin(episode, Some(session_id.to_owned()), subject, plan)
+            .begin(episode, Some(session_id.to_owned()), subject, plan, local)
             .map_err(Self::why)?;
         let view = self.controller.view();
         Ok(Started {
@@ -539,7 +558,7 @@ impl Service {
             mic: opened.contains(&Channel::Mic),
             system_audio: opened.contains(&Channel::System),
             started_at_ms: view.as_ref().map_or_else(now_ms, |view| view.started_at_ms),
-            transcribes_at: "cloud",
+            transcribes_at: if local { "device" } else { "cloud" },
             notice: view.and_then(|view| view.notice),
         })
     }

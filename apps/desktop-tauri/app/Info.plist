@@ -13,7 +13,9 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSMicrophoneUsageDescription</key>
+	<key>NSSpeechRecognitionUsageDescription</key>
+    <string>Context uses speech recognition on this Mac to transcribe meetings while you record, even offline.</string>
+    <key>NSMicrophoneUsageDescription</key>
 	<string>Context records the meetings you ask it to. Your microphone is opened only after you press Take notes or Record, and the audio is transcribed and thrown away — the note is what is kept, in the storage you own.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Context captures this Mac's own audio so the other people in a call are in the transcript without a bot joining it. It is opened only for a meeting you started recording, and the audio is never saved.</string>

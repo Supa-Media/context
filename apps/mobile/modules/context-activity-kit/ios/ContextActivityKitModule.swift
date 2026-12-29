@@ -8,6 +8,19 @@ public final class ContextActivityKitModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ContextActivityKit")
 
+    Function("speechReady") { MeetingSpeech.available() }
+    AsyncFunction("authorizeSpeech") { () async -> Bool in
+      await withCheckedContinuation { continuation in
+        MeetingSpeech.authorize { continuation.resume(returning: $0) }
+      }
+    }
+    AsyncFunction("recognizeMeeting") { (audio: String) async -> String? in
+      guard let data = Data(base64Encoded: audio) else { return nil }
+      return await withCheckedContinuation { continuation in
+        MeetingSpeech.recognize(data) { continuation.resume(returning: $0) }
+      }
+    }
+
     Function("isAvailable") { () -> Bool in
       guard #available(iOS 16.1, *) else { return false }
       return ActivityAuthorizationInfo().areActivitiesEnabled

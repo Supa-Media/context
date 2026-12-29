@@ -18,6 +18,7 @@ import type { PcmFormat } from "../wav";
 export interface RecorderInternals {
   readonly continuous: boolean;
   readonly segmentListeners: Set<(segment: TranscriptSegment) => void>;
+  readonly localOnly: boolean;
   readonly inFlight: Set<Promise<void>>;
   readonly inFlightUris: Set<string>;
   state: RecorderState;

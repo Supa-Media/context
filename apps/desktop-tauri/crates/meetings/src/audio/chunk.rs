@@ -47,6 +47,7 @@ pub fn wav(samples: &[i16]) -> Vec<u8> {
 /// silence behind it, so everything said afterwards keeps its real time and the
 /// two channels stay in step. A piece the device put nothing into is not sent.
 pub struct Chunker {
+    slice: usize,
     channel: Channel,
     resampler: Resampler,
     scratch: Vec<f32>,
@@ -61,6 +62,7 @@ pub struct Chunker {
 impl Chunker {
     pub fn new(channel: Channel, rate: u32) -> Self {
         Self {
+            slice: CHUNK_SAMPLES,
             channel,
             resampler: Resampler::new(rate),
             scratch: Vec::new(),
@@ -70,6 +72,8 @@ impl Chunker {
             level: LevelMeter::default(),
         }
     }
+
+    pub fn use_short_slices(&mut self) { self.slice = (3000 * PER_MS) as usize; }
 
     /// The device came back at another rate. The timeline carries on.
     pub fn set_rate(&mut self, rate: u32) {
@@ -88,7 +92,7 @@ impl Chunker {
         for sample in &scratch {
             self.open.push((sample.clamp(-1.0, 1.0) * 32_767.0) as i16);
             self.heard += 1;
-            if self.open.len() == CHUNK_SAMPLES {
+            if self.open.len() == self.slice {
                 self.close(out);
             }
         }
@@ -102,10 +106,10 @@ impl Chunker {
             return;
         }
         while self.position() < expected {
-            let room = (CHUNK_SAMPLES - self.open.len()) as u64;
+            let room = (self.slice - self.open.len()) as u64;
             let fill = room.min(expected - self.position()) as usize;
             self.open.resize(self.open.len() + fill, 0);
-            if self.open.len() == CHUNK_SAMPLES {
+            if self.open.len() == self.slice {
                 self.close(out);
             }
         }
@@ -179,6 +183,19 @@ mod tests {
 
     fn chunker() -> Chunker {
         Chunker::new(Channel::Mic, TARGET_RATE)
+    }
+
+    #[test]
+    fn device_slices_arrive_before_stop_and_preserve_the_tail() {
+        let (mut chunker, mut out) = (chunker(), Vec::new());
+        chunker.use_short_slices();
+        for _ in 0..35 {
+            chunker.push(&vec![0.25; 1_600], &mut out);
+        }
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].duration_ms, 3000);
+        chunker.flush(&mut out);
+        assert_eq!((out[1].at_ms, out[1].duration_ms), (3000, 500));
     }
 
     #[test]

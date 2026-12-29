@@ -1,3 +1,4 @@
+import { speechHost } from "./appleSpeech";
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../protocol";
 import type { MeetingRecorder, RecorderError, RecorderState } from "./index";
@@ -391,6 +392,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
   */
   const rec: RecorderInternals = {
     continuous,
+    localOnly: continuous && speechHost() !== null,
     segmentListeners,
     inFlight,
     inFlightUris,
@@ -471,7 +473,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
       // may imply otherwise.
       systemAudio: false,
       systemAudioNeedsPicker: false,
-      transcribesAt: "cloud",
+      transcribesAt: rec.localOnly ? "device" : "cloud",
       unavailableReason: null,
     },
     get state() {

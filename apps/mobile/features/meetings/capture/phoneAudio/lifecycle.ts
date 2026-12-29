@@ -2,6 +2,7 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { currentAccount } from "../../../offline/account";
 import { currentTypingEpoch } from "../../../offline/epoch";
+import { speechHost } from "../appleSpeech";
 import { blockedByConsent } from "../transcriber";
 import type { CaptureOptions, MeetingRecorder, RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
@@ -66,6 +67,10 @@ export function createLifecycle(
       // See `owner`.
       // No yes to cloud transcription: the microphone is not even asked for.
       if (blockedByConsent()) throw new Error(NO_TRANSCRIPTION_CONSENT);
+      const host = speechHost();
+      if (rec.localOnly && (!host || !(await host.authorizeSpeech()))) {
+        throw new Error("Allow Speech Recognition in Settings to transcribe on this iPhone. Reopen Context to use cloud transcription instead.");
+      }
       rec.owner = meetingId;
       rec.persistTranscript = options?.persistTranscript;
       rec.epoch = currentTypingEpoch();

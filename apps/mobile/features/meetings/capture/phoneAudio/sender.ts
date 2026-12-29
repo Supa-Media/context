@@ -42,7 +42,7 @@ export function createSender(
    * kept, and the drain sends it when the recorder is not already three deep.
    */
   function canSendNow(): boolean {
-    return !captureOffline() && rec.inFlight.size < MAX_INFLIGHT_CHUNKS;
+    return (!captureOffline() || resolveTranscriber()?.transcribesAt === "device") && rec.inFlight.size < MAX_INFLIGHT_CHUNKS;
   }
 
   /** Put a chunk in the spool, or answer `null` if this build or disk cannot. */
@@ -53,7 +53,7 @@ export function createSender(
     const spool = audioSpool();
     if (spool === null) return null;
     try {
-      return spool.keep({ ...placement, account: rec.account }, source, rec.epoch);
+      return spool.keep({ ...placement, localOnly: rec.localOnly, account: rec.account }, source, rec.epoch);
     } catch {
       return null;
     }
@@ -97,6 +97,7 @@ export function createSender(
           a gap, and only that one gets the sentence that says so.
         */
         if (spooled === null) report({ recoverable: true, message: CHUNK_FAILED });
+        else if (rec.localOnly) report({ recoverable: true, message: "Speech recognition is delayed. Audio is saved on this iPhone and will be retried here." });
         else if (!captureOffline()) report({ recoverable: true, message: CHUNK_KEPT });
       })
       .finally(() => {
@@ -152,7 +153,7 @@ export function createSender(
     }
     if (audioBase64.length === 0) return;
 
-    const transcriber = resolveTranscriber();
+    const transcriber = resolveTranscriber(rec.localOnly);
     if (transcriber === null) return;
 
     if (rec.account !== currentAccount()) throw new OtherAccountError();
@@ -188,7 +189,7 @@ export function createSender(
     const audioBase64 = inMemory ?? (await spool.read(chunk));
     if (audioBase64.length === 0) return;
 
-    const transcriber = resolveTranscriber();
+    const transcriber = resolveTranscriber(rec.localOnly);
     if (transcriber === null) return;
 
     if (rec.account !== currentAccount()) throw new OtherAccountError();

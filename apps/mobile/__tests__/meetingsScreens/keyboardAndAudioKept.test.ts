@@ -43,7 +43,7 @@ jest.mock("expo-router", () => {
 import {
   OnPage,
   FloatingRecordingPill,
-  configure,
+  configure, fakeRecorder,
   field,
   has,
   meetings,
@@ -154,7 +154,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     const spool = memorySpool();
     setAudioSpool(spool);
     setCaptureOffline(true);
-    await configure();
+    await configure({ recorder: fakeRecorder({ transcribesAt: "cloud" }) });
     let id = "";
     await act(async () => {
       meetings.setOffline(true);

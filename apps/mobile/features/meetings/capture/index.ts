@@ -36,10 +36,8 @@ import { audioRecorder, resolveRecorder } from "./audio";
  *
  * ## Why transcription is a separate thing from capture
  *
- * The product transcribes in the cloud for the paid tier — audio transient,
- * never stored — with on-device as the free tier. Those are two very different
- * data paths and the interface must not assume either, so it does not know
- * about either: a `MeetingRecorder` emits `TranscriptSegment`s and says where
+ * Supported Apple devices prefer local speech. Other devices can use the
+ * consent-gated cloud route. A `MeetingRecorder` emits `TranscriptSegment`s and says where
  * they came from (`transcribesAt`). A cloud recorder is one that ships chunks
  * out and emits what comes back; an on-device one is one that runs a model and
  * emits what it produced. Everything above this file sees the same segments and
@@ -66,9 +64,8 @@ import { audioRecorder, resolveRecorder } from "./audio";
  *    seam a test substitutes so no test here touches the network.
  *  - `./notesOnly.ts` — the honest refusal, for a browser that cannot record.
  *
- * Still open: on-device transcription for the free tier (a second
- * `ChunkTranscriber`, and a `gated` native dependency), and an Android
- * *binary* — the JS above is ready; nobody has approved a keystore yet.
+ * The optional Apple host is probed without requesting permission. Only
+ * an explicit recording asks for speech recognition access.
  */
 
 /** Where the words are produced. The product's two tiers, as a type. */
@@ -391,3 +388,5 @@ export {
   type SpoolDrainReport,
   type SpooledAudioCounts,
 } from "./spoolDrain";
+
+export { canRecognizeOffline } from "./localSpeech";

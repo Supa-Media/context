@@ -202,7 +202,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
             always (Dev2, 2026-10-01 — there is no setting for it any more).
           */
           const bridge = Platform.OS === "web" && !typedOnly && !input.visitor ? getDesktopBridge() : null;
-          if (bridge !== null) {
+          if (bridge !== null && controller.getSnapshot().capture.transcribesAt !== "device") {
             const view = await bridge.connection.get().catch(() => null);
             if (!view) {
               setRefusal("This computer didn’t answer. Reopen Context and try recording again.");

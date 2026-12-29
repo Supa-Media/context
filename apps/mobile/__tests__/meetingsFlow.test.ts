@@ -2,8 +2,10 @@
  * @jest-environment jsdom
  */
 
+import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
+import { setTranscriptionConsent } from "../features/meetings/capture/transcriber";
 import { fakeDesktopBridge } from "@context/desktop-bridge/fake";
-import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -502,8 +504,30 @@ describe("the call's audio is always taken, with no setting and no question", ()
 });
 
 describe("desktop recording preflight", () => {
+  beforeEach(() => setTranscriptionConsent(CLOUD_TRANSCRIPTION_CONSENT_VERSION));
+  afterEach(() => setTranscriptionConsent(null));
+
+  test("local recognition opens the recorder without connecting the Mac", async () => {
+    setTranscriptionConsent(null);
+    const { recorder } = await configure({ transcribesAt: "device" });
+    const shell = fakeDesktopBridge({ capabilities: { mic: true, localSpeech: true } });
+    (globalThis as Record<string, unknown>).desktop = shell.bridge;
+    const mounted = mount(createElement(Harness, { contexts: [OWN] }));
+    try {
+      press("new-meeting");
+      await settle();
+      expect(recorder.calls).toContain("start");
+      expect(shell.calls).not.toContain("connection.get");
+      expect(meetings.getSnapshot().live?.session.transcription).toBe("on-device");
+      await act(async () => { await meetings.end(); });
+    } finally {
+      mounted.unmount();
+      delete (globalThis as Record<string, unknown>).desktop;
+    }
+  });
+
   test("connecting does not start audio until Record is pressed", async () => {
-    const { recorder } = await configure();
+    const { recorder } = await configure({ transcribesAt: "cloud" });
     const shell = fakeDesktopBridge({ capabilities: { mic: true } });
     (globalThis as Record<string, unknown>).desktop = shell.bridge;
     const mounted = mount(createElement(Harness, { contexts: [OWN] }));
@@ -525,7 +549,7 @@ describe("desktop recording preflight", () => {
   });
 
   test("a disconnected recorder cannot claim to record or silently start after choosing Type notes", async () => {
-    const { recorder } = await configure();
+    const { recorder } = await configure({ transcribesAt: "cloud" });
     const shell = fakeDesktopBridge({ capabilities: { mic: true } });
     (globalThis as Record<string, unknown>).desktop = shell.bridge;
     const mounted = mount(createElement(Harness, { contexts: [OWN] }));

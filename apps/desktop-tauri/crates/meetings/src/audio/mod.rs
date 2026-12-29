@@ -180,6 +180,10 @@ impl Recorder {
     /// System audio that will not open costs that channel; a microphone that
     /// will not open costs the meeting.
     pub fn start(&self, channels: &[Channel], sink: RecorderSink) -> Result<Vec<Channel>, String> {
+        self.start_with_engine(channels, sink, false)
+    }
+
+    pub(crate) fn start_with_engine(&self, channels: &[Channel], sink: RecorderSink, local: bool) -> Result<Vec<Channel>, String> {
         let mut running = self.running.lock().unwrap();
         if running.is_some() {
             return Err("recorder already started".into());
@@ -190,7 +194,7 @@ impl Recorder {
         let wanted = channels.to_vec();
         let thread = std::thread::Builder::new()
             .name("meeting-audio".into())
-            .spawn(move || run(&*backend, &wanted, timing, &state, &sink, &inbox, &ready))
+            .spawn(move || run(&*backend, &wanted, local, timing, &state, &sink, &inbox, &ready))
             .map_err(|error| error.to_string())?;
         let answer = opened
             .recv()
@@ -415,6 +419,7 @@ impl LevelPost {
 fn run(
     backend: &dyn AudioBackend,
     wanted: &[Channel],
+    local: bool,
     timing: Timing,
     state: &AtomicU8,
     sink: &RecorderSink,
@@ -428,6 +433,7 @@ fn run(
             return;
         }
     };
+    if local { for line in &mut lines { line.chunker.use_short_slices(); } }
     let mut clock = Clock {
         banked: Duration::ZERO,
         since: Some(Instant::now()),

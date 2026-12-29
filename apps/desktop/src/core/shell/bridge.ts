@@ -494,6 +494,7 @@ export function desktopBridge(ipc: PreloadIpc, speller?: PreloadSpeller): Deskto
       */
       const asked: StartCaptureRequest = {
         sessionId: text((request as { sessionId?: unknown })?.sessionId),
+        ...(request?.localSpeech === true ? { localSpeech: true } : {}),
         mic: (request as { mic?: unknown })?.mic === true,
         systemAudio: (request as { systemAudio?: unknown })?.systemAudio === true,
       };

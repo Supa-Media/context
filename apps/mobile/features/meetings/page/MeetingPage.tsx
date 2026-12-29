@@ -336,8 +336,8 @@ function PageActions({ record, live, touch, onCopy, onGone }: { record: MeetingR
 function liveTrouble(record: MeetingRecord, snapshot: ReturnType<typeof useMeetingsSnapshot>): { id: string; line: string; warn: boolean } | null {
   const counts = snapshot.audio[record.session.id];
   // Storage failures must stay visible even while the network is down.
-  const kept = snapshot.capture.audio && (Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? liveAudioLine(counts, snapshot.offline) : null;
-  if (kept !== null && snapshot.captureError === null && (snapshot.offline || (counts?.waiting ?? 0) > 1)) return { id: "meeting-audio-kept", line: kept, warn: true };
+  const kept = snapshot.capture.audio && (record.session.transcription === "on-device" || Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? liveAudioLine(counts, snapshot.offline, record.session.transcription === "on-device") : null;
+  if (kept !== null && snapshot.captureError === null && (snapshot.offline || (counts?.waiting ?? 0) > 1)) return { id: "meeting-audio-kept", line: kept, warn: record.session.transcription !== "on-device" };
   // This meeting's own failure is newer and truer than what the device can do in general.
   if (snapshot.captureError !== null) return { id: "meeting-transcript-chip", line: snapshot.captureError, warn: true };
   if (!snapshot.capture.audio) return { id: "meeting-transcript-chip", line: snapshot.capture.unavailableReason ?? "Typed notes only.", warn: false };

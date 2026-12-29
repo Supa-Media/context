@@ -126,6 +126,7 @@ fn nothing_records_without_a_yes() {
     let folder = tempfile::tempdir().unwrap();
     let controller = Controller::new(world.deps(folder.path()));
     let refused = controller.begin(Begin {
+        local: false,
         id: None,
         title: "Uninvited".into(),
         source: MeetingSource::of("zoom"),

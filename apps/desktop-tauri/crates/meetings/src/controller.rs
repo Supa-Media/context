@@ -59,6 +59,7 @@ pub struct SessionView {
 }
 
 pub struct Begin {
+    pub local: bool,
     /// Set when the page already minted one.
     pub id: Option<String>,
     pub title: String,
@@ -143,7 +144,7 @@ fn session_body(
         "device": device,
         // Without it the note says `transcription: none` over a transcript a
         // cloud service made.
-        "transcription": "cloud",
+        "transcription": if meeting.local { "on-device" } else { "cloud" },
     })
 }
 
@@ -292,12 +293,13 @@ impl Controller {
         let started_at = iso(started_ms);
         // The person this meeting belongs to, whoever is connected when it is sent.
         let owner = self.deps.gateway.owner();
-        self.courier.open(&id, !input.queue_writes, owner.clone());
+        self.courier.open_with_engine(&id, !input.queue_writes, owner.clone(), input.local);
         if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
             log::error!("meeting_owner_not_kept session={id} {error}");
         }
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
+                local: input.local,
                 id: id.clone(),
                 title: input.title,
                 started_at: started_at.clone(),
@@ -328,7 +330,7 @@ impl Controller {
         });
         let opened = self
             .recorder
-            .start(&input.channels, sink)
+            .start_with_engine(&input.channels, sink, input.local)
             .map_err(|error| {
                 self.change(|live| {
                     live.state = MeetingState::Failed;

@@ -27,8 +27,11 @@ export function pieces(count: number): string {
 export function liveAudioLine(
   counts: SpooledAudioCounts | undefined,
   offline: boolean,
+  local = false,
 ): string | null {
   const waiting = counts?.waiting ?? 0;
+  if (local && !offline && waiting <= 1) return null;
+  if (local) return waiting > 1 ? `Transcribing on this device · ${pieces(waiting)} waiting` : "Transcribing on this device";
   if (offline) return waiting > 0 ? `${OFFLINE_RECORDING} · ${pieces(waiting)} waiting` : OFFLINE_RECORDING;
   if (waiting === 0) return null;
   return `Saved on this device · ${pieces(waiting)} of audio waiting to be transcribed`;
@@ -38,11 +41,12 @@ export function liveAudioLine(
 export function barAudioBadge(
   counts: SpooledAudioCounts | undefined,
   offline: boolean,
+  local = false,
 ): { short: string; label: string } | null {
-  const line = liveAudioLine(counts, offline);
+  const line = liveAudioLine(counts, offline, local);
   if (line === null) return null;
   const waiting = counts?.waiting ?? 0;
-  const short = offline ? (waiting > 0 ? `On device · ${waiting}` : "On device") : `${waiting} to send`;
+  const short = local ? "On device" : offline ? (waiting > 0 ? `On device · ${waiting}` : "On device") : `${waiting} to send`;
   return { short, label: line };
 }
 

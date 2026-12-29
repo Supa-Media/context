@@ -52,7 +52,7 @@ export function RecordingPill({ record, words = true, compact = false, onPress, 
   const state = ending ? "Ending" : snapshot.typedOnly ? "Typed notes" : paused ? "Paused" : "Recording";
   // Sound this phone is keeping because it could not send it yet: said here, and in full on the meeting.
   const counts = snapshot.audio[record.session.id];
-  const kept = !snapshot.typedOnly && !snapshot.captureError && (Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? barAudioBadge(counts, snapshot.offline) : null;
+  const kept = !snapshot.typedOnly && !snapshot.captureError && (record.session.transcription === "on-device" || Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? barAudioBadge(counts, snapshot.offline, record.session.transcription === "on-device") : null;
   return (
     <Pressable
       onPress={onPress}

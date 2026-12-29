@@ -121,6 +121,7 @@ export interface DesktopShell {
  * differ on `systemAudio` depending on whether the binary was signed.
  */
 export interface DesktopCapabilities {
+  localSpeech?: boolean;
   /** The machine's own audio, via ScreenCaptureKit. Needs a notarised build. */
   systemAudio: boolean;
   /** The microphone, through the shell rather than through `getUserMedia`. */
@@ -175,11 +176,13 @@ export function capabilitiesFrom(answer: unknown): DesktopCapabilities {
   const source = (answer ?? {}) as Partial<Record<keyof DesktopCapabilities, unknown>>;
   const out = { ...NO_CAPABILITIES } as DesktopCapabilities;
   for (const name of CAPABILITY_NAMES) out[name] = source[name] === true;
+  if (source.localSpeech === true) out.localSpeech = true;
   return out;
 }
 
 /** What the page asks the shell to open. */
 export interface StartCaptureRequest {
+  localSpeech?: boolean;
   /**
    * The meeting this capture belongs to, minted by the page.
    *

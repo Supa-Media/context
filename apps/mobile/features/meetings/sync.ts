@@ -99,7 +99,7 @@ export async function drainMeetings(
       continue;
     }
 
-    const writer = record.typedOnly ? deps.gateway.typedWriter : undefined;
+    const writer = record.typedOnly || record.session.transcription === "on-device" ? deps.gateway.typedWriter : undefined;
     const { record: after, outcome } = await sendOne(record, writer ? { ...deps, gateway: writer } : deps);
     out.push(after);
 

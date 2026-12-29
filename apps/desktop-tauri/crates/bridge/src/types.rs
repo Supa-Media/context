@@ -9,6 +9,8 @@ use serde_json::{Map, Value};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Capabilities {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub local_speech: bool,
     /// The Mac's own audio. Needs a signed build.
     pub system_audio: bool,
     pub mic: bool,
@@ -24,6 +26,8 @@ pub struct Capabilities {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartCaptureRequest {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub local_speech: bool,
     /// Already checked by [`is_meeting_id`].
     pub session_id: String,
     pub mic: bool,

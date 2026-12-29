@@ -31,7 +31,7 @@ const ANSWER_PATIENCE: Duration = Duration::from_secs(4);
 
 const TRANSCRIBE: Words = Words {
     title: "Transcribe meetings through your gateway?",
-    detail: "Audio is sent for transcription every ten seconds. Pending audio stays on this computer until transcribed, then it is deleted. Until you turn this on, meetings are typed: nothing opens your microphone.",
+    detail: "Context uses on-device recognition when available. Allow cloud transcription when this Mac can’t transcribe locally? Pending audio stays on this Mac until transcribed, then it is deleted.",
 };
 
 struct Handover {

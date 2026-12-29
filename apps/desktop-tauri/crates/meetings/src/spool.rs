@@ -33,6 +33,7 @@ const SET_ASIDE: &str = "refused";
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct About {
+    pub local: bool,
     pub since_ms: i64,
     /// The page started it, so the page asks for its note.
     pub page: bool,

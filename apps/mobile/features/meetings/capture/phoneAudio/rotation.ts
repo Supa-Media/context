@@ -62,7 +62,7 @@ export function createRotation(
           await openChunk();
         }
       });
-    }, SEGMENT_MS);
+    }, rec.localOnly ? 3000 : SEGMENT_MS);
   }
 
   /**

@@ -10,7 +10,7 @@
 import type { MeetingsControllerShape } from "./shape";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { maySend } from "../../offline/filed";
-import { drainSpooledAudio, forgetMeetingAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
+import { canRecognizeOffline, drainSpooledAudio, forgetMeetingAudio, spooledAudioCounts, type SpooledAudioCounts } from "../capture";
 import { forgetMeeting } from "../local";
 import { isSynced, reopenFinalize, retrySync } from "../record";
 import { checkFinalizeTimeout } from "../recovery";
@@ -476,7 +476,7 @@ export class FinalizeRecoveryMixin {
   setOffline(this: MeetingsControllerShape, offline: boolean): void {
     this.offlineNow = offline;
     if (this.snapshot.offline !== offline) this.set({ ...this.snapshot, offline });
-    if (!offline) this.requestAudioDrain();
+    if (!offline || canRecognizeOffline()) this.requestAudioDrain();
   }
 
   /**
@@ -492,7 +492,7 @@ export class FinalizeRecoveryMixin {
       return this.audioDraining;
     }
     const config = this.config;
-    if (config === null || this.snapshot.offline) return;
+    if (config === null || (this.snapshot.offline && !canRecognizeOffline())) return;
     const epoch = this.epoch;
     const run = (async () => {
       do {
@@ -511,7 +511,7 @@ export class FinalizeRecoveryMixin {
         if (report === null || report.stoppedEarly) {
           // A transient fault can happen on a perfectly connected machine. No
           // foreground or network change is guaranteed to wake that last chunk.
-          if (this.config === config && !this.snapshot.offline) {
+          if (this.config === config && (!this.snapshot.offline || canRecognizeOffline())) {
             this.retryAudioAfter(report?.retryAfterMs ?? 15_000);
           }
           break;
@@ -542,7 +542,7 @@ export class FinalizeRecoveryMixin {
   }
 
   requestAudioDrain(this: MeetingsControllerShape): void {
-    if (this.config === null || this.snapshot.offline || this.audioRetryTimer !== null) return;
+    if (this.config === null || (this.snapshot.offline && !canRecognizeOffline()) || this.audioRetryTimer !== null) return;
     void this.drainAudio();
   }
 

@@ -43,7 +43,7 @@ import { WAV_MIME } from "./wav";
  */
 
 const ROOT = "meeting-audio";
-const NAME = /^(\d{1,6})_(\d{1,10})_(\d{1,10})\.(wav|m4a)$/;
+const NAME = /^(\d{1,6})_(\d{1,10})_(\d{1,10})\.(wav|m4a|localwav)$/;
 const EXTENSION: Record<string, string> = { [WAV_MIME]: "wav", "audio/mp4": "m4a" };
 const MIME: Record<string, string> = { wav: WAV_MIME, m4a: "audio/mp4" };
 
@@ -83,6 +83,7 @@ function chunkFrom(meetingId: string, file: File, account: string | null): Spool
     offsetMs: Number(match[2]),
     durationMs: Number(match[3]),
     mimeType: MIME[match[4] ?? ""] ?? WAV_MIME,
+    ...(match[4] === "localwav" ? { localOnly: true } : {}),
     key: file.uri,
     account,
   };
@@ -147,7 +148,7 @@ export function createDeviceSpool() {
           const owner = new File(directory, `${account}.account`);
           if (!owner.exists) owner.create();
         }
-        target = new File(directory, nameFor(placement, extension));
+        target = new File(directory, nameFor(placement, placement.localOnly ? "localwav" : extension));
         if (source.kind === "bytes") {
           part = new File(directory, `${target.name}.part`);
           part.create({ overwrite: true });

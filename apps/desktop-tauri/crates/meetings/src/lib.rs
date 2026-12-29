@@ -19,6 +19,7 @@ pub mod controller;
 pub mod desktop;
 pub mod detect;
 mod evidence;
+mod local;
 pub mod gateway;
 pub mod journal;
 pub mod notices;

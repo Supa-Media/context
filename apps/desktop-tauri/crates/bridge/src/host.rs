@@ -132,6 +132,7 @@ impl Host {
     pub fn capabilities(&self) -> Capabilities {
         let recorder = self.services.capture.capabilities();
         Capabilities {
+            local_speech: recorder.local_speech,
             system_audio: recorder.system_audio,
             mic: recorder.mic,
             detection: recorder.detection,
@@ -174,6 +175,7 @@ fn session_id(payload: &Value) -> Option<String> {
 
 fn start_request(payload: &Value) -> Option<StartCaptureRequest> {
     Some(StartCaptureRequest {
+        local_speech: is_true(&payload["localSpeech"]),
         session_id: session_id(payload)?,
         mic: is_true(&payload["mic"]),
         system_audio: is_true(&payload["systemAudio"]),

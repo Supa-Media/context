@@ -9,6 +9,7 @@
 
 /** A chunk on the device, waiting for its words. */
 export interface SpooledChunk {
+  localOnly?: boolean;
   meetingId: string;
   /** Zero-based chunk number within the meeting. */
   index: number;
@@ -28,6 +29,7 @@ export type SpoolSource =
   | { kind: "file"; uri: string; mimeType: string };
 
 export interface ChunkPlacement {
+  localOnly?: boolean;
   meetingId: string;
   index: number;
   offsetMs: number;

@@ -301,6 +301,7 @@ impl CaptureService for Meetings {
     fn capabilities(&self) -> bridge::Capabilities {
         let here = self.service.capabilities();
         bridge::Capabilities {
+            local_speech: crate::local::available(),
             system_audio: here.system_audio,
             mic: here.mic,
             detection: here.detection,
@@ -312,7 +313,7 @@ impl CaptureService for Meetings {
     async fn start(&self, request: bridge::StartCaptureRequest) -> Answer<bridge::CaptureStarted> {
         let started = self
             .blocking(move |service| {
-                service.start_from_console(&request.session_id, request.mic, request.system_audio)
+                service.start_with_engine(&request.session_id, request.mic, request.system_audio, request.local_speech)
             })
             .await??;
         Ok(bridge::CaptureStarted {
@@ -320,7 +321,7 @@ impl CaptureService for Meetings {
             mic: started.mic,
             system_audio: started.system_audio,
             started_at_ms: started.started_at_ms,
-            transcribes_at: bridge::TranscribesAt::Cloud,
+            transcribes_at: if started.transcribes_at == "device" { bridge::TranscribesAt::Device } else { bridge::TranscribesAt::Cloud },
             notice: started.notice.map(str::to_owned),
         })
     }

@@ -1,3 +1,5 @@
+import { speechHost } from "./appleSpeech";
+import { deviceSpeech } from "./localSpeech";
 import { makeFunctionReference } from "convex/server";
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION, NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { TRANSCRIPT_CHANNELS } from "../protocol";
@@ -8,12 +10,8 @@ import type { TranscribesAt } from "./index";
  * The other half of cloud capture: audio in, `TranscriptSegment`s out.
  *
  * `audio.ts` and `audio.web.ts` know how to get a complete, self-contained
- * audio file out of a platform. Neither knows what a transcript is, and neither
- * may: the product's two tiers are two very different data paths — cloud on the
- * paid tier, on-device on the free one — and a recorder that reached for one of
- * them directly would be the free tier arriving as a degraded special case of
- * the paid one. So the recorders take *this*, and there is exactly one place
- * per tier that knows where the audio goes.
+ * audio file out of a platform. Each engine owns its own data path.
+ * Device-only retries must never become cloud requests after a restart.
  *
  * ## Nothing here hands audio back
  *
@@ -325,7 +323,7 @@ export function cloudTranscriptionAllowed(): boolean {
  * so a declined dialog never opens the microphone at all.
  */
 export function blockedByConsent(): boolean {
-  if (cloudTranscriptionAllowed()) return false;
+  if (speechHost() || cloudTranscriptionAllowed()) return false;
   const transcriber =
     installedTranscriber ?? (installedClient !== null ? cloudTranscriber(installedClient) : null);
   return transcriber !== null && transcriber.transcribesAt === "cloud";
@@ -370,7 +368,10 @@ export function setTranscriber(transcriber: ChunkTranscriber | null): void {
  * the recorder is built in the same effect that installs the client and a
  * recorder that had cached `null` would stay deaf for the life of the session.
  */
-export function resolveTranscriber(): ChunkTranscriber | null {
+export function resolveTranscriber(localOnly = false): ChunkTranscriber | null {
+  const host = speechHost();
+  if (host) return deviceSpeech(host);
+  if (localOnly) return null;
   const transcriber =
     installedTranscriber ?? (installedClient !== null ? cloudTranscriber(installedClient) : null);
   if (transcriber === null) return null;

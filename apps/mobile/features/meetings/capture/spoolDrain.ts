@@ -143,7 +143,8 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
       report.stoppedEarly = true;
       break;
     }
-    if (captureOffline()) {
+    if (chunk.localOnly && transcriber.transcribesAt !== "device") continue;
+    if (captureOffline() && transcriber.transcribesAt !== "device") {
       report.stoppedEarly = true;
       break;
     }
@@ -176,6 +177,7 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
       refusals.delete(chunk.key);
       report.sent += 1;
     } catch (error) {
+      if (transcriber.transcribesAt === "device") report.retryAfterMs = 15000;
       const code = codeOf(error);
       if (code === "RATE_LIMITED") report.retryAfterMs = retryAfterOf(error);
       if (code !== null && !NOT_THE_CHUNK.has(code)) {
