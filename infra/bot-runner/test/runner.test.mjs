@@ -408,3 +408,16 @@ test("the orchestrator judges what to do itself, keeps its positions' decisions 
   assert.match(prompt, /never do work a running helper holds/);
   assert.doesNotMatch(prompt, /do their implementation yourself/);
 });
+
+test("coordinators and helpers select the sheet protocol before acting", async () => {
+  const { coordinatorPromptOf } = await import("../src/coordinatorPrompt.js");
+  const opts = { botName: "B", bot: "b", cardPath: "c.md", helperLimit: 3 };
+  for (const prompt of [coordinatorPromptOf(opts), promptOf(opts), promptOf({ ...opts, unified: true }),
+    ...[true, false].map(unified => JSON.parse(helperAgentsOf("B", unified)).helper.prompt)]) {
+    assert.match(prompt, /depends_on.*done or skipped/);
+    assert.match(prompt, /blocked_by.*evidence/);
+    assert.match(prompt, /review.*subagent:.*seat_check/);
+    assert.match(prompt, /independent.*parallel/);
+    assert.doesNotMatch(prompt, /concrete follow-up deadline when timing is unknown/);
+  }
+});
