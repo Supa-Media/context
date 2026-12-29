@@ -521,8 +521,10 @@ test("Flash holds the original card across lost acknowledgement, name reuse and 
   const w = await flashWorld();
   const first = w.op("a");
   const second = w.op("b");
-  const [admitted] = await Promise.all([first.begin(), assert.rejects(second.begin(), { code: "charge_unconfirmed" })]);
+  const [admitted, parallel] = await Promise.all([first.begin(), second.begin()]);
   assert.equal(admitted, true);
+  assert.equal(parallel, true);
+  await second.cancel();
   await assert.rejects(first.begin(), { code: "charge_unconfirmed" });
   const get = w.env.WORKSPACE_STORE.get;
   w.env.WORKSPACE_STORE.get = () => ({ fetch: async (request) => {
@@ -571,7 +573,10 @@ test("Flash rejects changed bindings, honors both caps, and holds unresolved cha
   assert.equal(openFlashReceipt(w.sql, MONEY, "user_nora"), null);
   assert.equal(openFlashCharge(w.sql, LEDGER), "ambiguous");
   assert.equal(openFlashCharge(w.sql, MONEY), null);
-  await assert.rejects(w.op("e").begin(), { code: "charge_unconfirmed" });
+  await assert.rejects(w.op("d").begin(), { code: "charge_unconfirmed" });
+  assert.equal(await w.op("e").begin(), true);
+  assert.deepEqual(openFlashReceipt(w.sql, LEDGER, "user_nora"), proof);
+  await w.op("e").cancel();
   assert.equal(w.sql.exec("SELECT status FROM ws_flash_charges WHERE bot = ? AND nonce = ?", LEDGER, "d".repeat(22)).toArray()[0].status, "ambiguous");
   await pending.settle(5, split);
   assert.equal(openFlashReceipt(w.sql, LEDGER, "user_nora"), null);
@@ -616,4 +621,24 @@ test("a list cannot choose a subscription when the server card requests paid bil
     const [result] = await m.app({ op: "logins-status" });
     assert.equal(result.error, "refused");
   }
+});
+
+test("Flash upgrades an existing pending charge and checks posted spend only at admission", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.dailyTotal = () => "10";
+  const a = w.op("a"), b = w.op("b");
+  assert.equal(await a.begin(), true);
+  const legacy = "CREATE UNIQUE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot) WHERE status IN ('pending','ambiguous')";
+  w.sql.exec("DROP INDEX ws_flash_unresolved");
+  w.sql.exec(legacy);
+  assert.equal(await b.begin(), true);
+  w.sql.exec(legacy); // A rollback must still allow settlement with two open rows.
+  await b.settle(5, split);
+  assert.equal(await w.op("c").begin(), false);
+  await a.settle(2, split);
+  await a.settle(2, split);
+  assert.equal(w.usd(), 7);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 7);
+  assert.equal(projectDays(w.sql).find((use) => use.project === "bot:" + LEDGER).answers, 2);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
 });

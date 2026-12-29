@@ -210,8 +210,12 @@ The limits count settled amounts. There is no cross-bot reservation.
 Each operation is identified by workspace, run and nonce. It keeps the
 original card and project attribution even if the card is later renamed.
 
-The workspace records a pending operation before dispatch. Pending and
-ambiguous entries prevent another paid dispatch for that card. A failed
+The workspace records a pending operation before dispatch. Distinct
+calls can overlap on one card while both posted balances have room at
+admission. Calls already admitted can finish above either limit. Each
+pending or ambiguous entry remains on file for reconciliation. Owner
+status shows the oldest ambiguous entry first, then the oldest pending
+entry if none are ambiguous. The same operation cannot start twice. A failed
 admission never permits a provider call. Reconcile outstanding entries in
 ws_flash_charges by run and nonce against provider records before retrying.
 Only a known pre-dispatch refusal can cancel a pending operation.

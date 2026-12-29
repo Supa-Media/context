@@ -1,8 +1,7 @@
 /**
  * One row per dispatch, scoped by the workspace object. A stopped Worker leaves
- * a pending row. Pending and ambiguous rows block another dispatch for this card
- * until reconciled, even on a fresh run. Different bots share a posted-only
- * workspace cap (bots-daily-total.md). Settlement counts on its Eastern day.
+ * a pending row. Distinct operations share the same posted-only limits even
+ * on one card. Settlement counts on its Eastern day.
  */
 import { openStore } from "./botStores.js";
 import { addToTotal, totalToday } from "./botsTotal.js";
@@ -34,8 +33,6 @@ function start(store, fields, judge, now, botSpentToday) {
   if (!held || held.bot !== cardId || held.props.billing !== run.flash || !run.cardEtag || store.objects.head(`notes/${cardId}.md`)?.etag !== run.cardEtag) return refused;
 
   const blocked = { served: true, bot: cardId, accepted: false };
-  const [heldCharge] = sql.exec(`SELECT run, status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray();
-  if (heldCharge) return { ...blocked, conflict: heldCharge.run, status: heldCharge.status };
   const limit = botDayLimit(sql, cardId, held.props, now);
   if (botSpentToday(sql, cardId, now).usd >= limit.usd || totalToday(store, now)?.leftUsd <= 0) return blocked;
   sql.exec("INSERT INTO ws_flash_charges (run, nonce, bot, owner, version, attribution, started, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
@@ -50,7 +47,11 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
   if (fields.own !== true || !/^[\w-]{1,64}$/.test(runId ?? "") || !/^[\w-]{22}$/.test(nonce ?? "")) return refused;
   return store.transact(() => {
     sql.exec(TABLE);
-    sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot) WHERE ${OPEN}`);
+    // Retire only the old card lock. The (run, nonce) primary key still prevents replay.
+    // Keep the name so older Workers cannot recreate the unique index during rollback.
+    const indexes = sql.exec("PRAGMA index_list('ws_flash_charges')").toArray();
+    if (indexes.some((i) => i.name === "ws_flash_unresolved" && i.unique)) sql.exec("DROP INDEX ws_flash_unresolved");
+    sql.exec(`CREATE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot, status, started) WHERE ${OPEN}`);
     const [row] = sql.exec("SELECT * FROM ws_flash_charges WHERE run = ? AND nonce = ?", runId, nonce).toArray();
     if (!row) return act === "begin" ? start(store, fields, judge, now, botSpentToday) : refused;
     if (row.bot !== cardId || row.owner !== ownerId || row.version !== version) return refused;
@@ -90,13 +91,13 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
 /** Owner diagnostics only. Never expose dispatch identifiers or create the ledger for a read. */
 export function openFlashCharge(sql, cardId) {
   if (!cardId || !hasTable(sql, "ws_flash_charges")) return null;
-  return sql.exec(`SELECT status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray()[0]?.status ?? null;
+  return sql.exec(`SELECT status FROM ws_flash_charges WHERE bot = ? AND ${OPEN} ORDER BY status, started, run, nonce LIMIT 1`, cardId).toArray()[0]?.status ?? null;
 }
 
 /** Timing is a search window, never proof of a charge. Return no internal dispatch identifiers. */
 export function openFlashReceipt(sql, cardId, ownerId) {
   if (!cardId || !ownerId || !hasTable(sql, "ws_flash_charges")) return null;
-  const [row] = sql.exec(`SELECT status, owner, started, finished, run, nonce FROM ws_flash_charges WHERE bot = ? AND ${OPEN} LIMIT 1`, cardId).toArray();
+  const [row] = sql.exec(`SELECT status, owner, started, finished, run, nonce FROM ws_flash_charges WHERE bot = ? AND ${OPEN} ORDER BY status, started, run, nonce LIMIT 1`, cardId).toArray();
   if (!row) return null;
   if (row.owner !== ownerId) return row.status;
   const info = { status: row.status, started: row.started, finished: row.finished };
