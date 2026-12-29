@@ -9,6 +9,7 @@ use std::collections::HashMap;
 pub const HEALTH_SAMPLE_INTERVAL_MS: u64 = 30_000;
 pub const HEALTH_MAX_PROCESSES: usize = 10;
 /// Upper bound of `/proc` entries read in one sample, so a huge host stays bounded.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const PROC_SCAN_LIMIT: usize = 4096;
 
 fn round2(value: f64) -> f64 {
@@ -364,14 +365,14 @@ pub fn read_health_raw() -> HealthRaw {
         let memory = std::fs::read_to_string("/proc/meminfo")
             .map(|text| memory_health(&text))
             .unwrap_or(empty_memory);
-        return HealthRaw {
+        HealthRaw {
             cpu,
             memory,
             disk: root_disk_health(),
             processes: read_proc_processes(),
             sample_interval_ms: HEALTH_SAMPLE_INTERVAL_MS,
             page_size: page_size_bytes(),
-        };
+        }
     }
     #[cfg(not(target_os = "linux"))]
     {
