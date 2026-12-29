@@ -13,6 +13,9 @@ import { guarded } from "./boxCache.js";
 import { objectOf } from "./objectPlace.js";
 import { allowFetch, injectFetch } from "./egressPlan.js";
 import { objectById } from "../../../apps/mcp/src/objectPlace.js";
+import botEnvironment from "../../../packages/shared/src/botEnvironment.cjs";
+
+const { hostMatches } = botEnvironment;
 
 /**
  * Clears the runner's cached GitHub answers before a github.com write goes out. The write waits for the clear, so a
@@ -56,9 +59,19 @@ export class InjectSecrets extends WorkerEntrypoint {
 export class AllowHost extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
+    let url;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return allowFetch(request, props);
+    }
     const hostname = hostOf(request.url);
+    // The URL comes from the container's Host header: validate it against this intercept's own host and protocol
+    // exactly as allowFetch does before routing to the runner or clearing cached answers.
+    if (!props || url.protocol !== `${props.protocol}:` || !hostMatches(props.host, hostname)) return allowFetch(request, props);
     if (hostname === "api.github.com" && props.runnerKey) {
-      return objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(request, props);
+      const forwarded = new Request(request, { redirect: "manual" });
+      return objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(forwarded, { ...props, tokenless: true });
     }
     if (hostname === "github.com" && !["GET", "HEAD"].includes(request.method)) await invalidateRunner(this.env, props.runnerKey);
     return allowFetch(request, props);

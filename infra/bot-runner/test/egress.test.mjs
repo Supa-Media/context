@@ -380,7 +380,7 @@ test("a failed preparation is named for the run's last error", () => {
 
 // ── The Durable Object's start, with Cloudflare stubbed ──
 
-function world(answer) {
+function world(answer, extraEnv = {}) {
   const order = [];
   const stored = [];
   const values = new Map([["who", { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" }], ["queue", [{ type: "mail", note: "a/mail/nora.md" }]]]);
@@ -420,7 +420,7 @@ function world(answer) {
   };
   const exports = { InjectSecrets: ({ props }) => ({ kind: "inject", props }), AllowHost: ({ props }) => ({ kind: "allow", props }) };
   const gatewayCalls = [];
-  const env = { GATEWAY: { fetch: async (request) => (gatewayCalls.push({ path: new URL(request.url).pathname, body: await request.json() }), Response.json(request.url.endsWith("/runner/start") ? answer : { ok: true })) } };
+  const env = { ...extraEnv, GATEWAY: { fetch: async (request) => (gatewayCalls.push({ path: new URL(request.url).pathname, body: await request.json() }), Response.json(request.url.endsWith("/runner/start") ? answer : { ok: true })) } };
   const runner = new BotRunner({ storage, container, exports, waitUntil() {}, blockConcurrencyWhile: (fn) => fn() }, env);
   return { runner, order, stored, values, gatewayCalls };
 }
@@ -622,6 +622,73 @@ test("trailing-dot GitHub hosts still route through the runner and clear cache o
 
   const legacyAllow = new AllowHost({ props: { host: "api.github.com", protocol: "https" } }, env);
   assert.equal(await (await legacyAllow.fetch(new Request("https://api.github.com/repos/acme/app"))).text(), "direct", "an intercept without a runner key keeps the old passthrough");
+});
+
+test("AllowHost validates its own host and protocol before routing api.github.com to the runner", async (t) => {
+  let githubCalls = 0;
+  let invalidated = 0;
+  let forwarded = 0;
+  const runner = {
+    githubCall: async () => ((githubCalls += 1), new Response("github")),
+    invalidateGithub: async () => ((invalidated += 1), true),
+  };
+  const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: (id) => (id === "obj-1" ? runner : null) } };
+  t.mock.method(globalThis, "fetch", async () => ((forwarded += 1), new Response("direct")));
+  const allow = new AllowHost({ props: { host: "github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal((await allow.fetch(new Request("https://api.github.com/repos/acme/app/issues/1"))).status, 403);
+  assert.equal(githubCalls, 0, "a github.com intercept does not reach api.github.com");
+  assert.equal(forwarded, 0);
+  assert.equal((await allow.fetch(new Request("https://api.github.com/repos/acme/app/issues/1", { method: "POST" }))).status, 403);
+  assert.equal(invalidated, 0, "a refused Host mismatch does not clear the runner's cache");
+  const httpMismatch = new AllowHost({ props: { host: "api.github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal((await httpMismatch.fetch(new Request("http://api.github.com/repos/acme/app/issues/1"))).status, 403);
+  assert.equal(githubCalls, 0);
+  assert.equal((await allow.fetch(new Request("https://github.com/acme/app"))).status, 200);
+  assert.equal(forwarded, 1);
+  const wildcard = new AllowHost({ props: { host: "*.github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal(await (await wildcard.fetch(new Request("https://api.github.com./repos/acme/app"))).text(), "github");
+  assert.equal(githubCalls, 1, "a wildcard that covers api.github.com may still route it");
+});
+
+test("tokenless and token-bearing GitHub reads do not share cached answers", async () => {
+  let calls = 0;
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async () => new Response(String(++calls));
+  const issue = new Request("https://api.github.com/repos/acme/app/issues/1");
+  assert.equal(await (await githubFetch(issue, props, fetcher)).text(), "1");
+  assert.equal(await (await githubFetch(issue, { ...props, tokenless: true }, fetcher)).text(), "2");
+  assert.equal(await (await githubFetch(issue, { ...props, tokenless: true }, fetcher)).text(), "2");
+  assert.equal(await (await githubFetch(issue, props, fetcher)).text(), "1");
+  assert.equal(calls, 2);
+});
+
+test("successive main runs on one runner get distinct GitHub run keys and do not share cached workflow lists", async (t) => {
+  let upstream = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    upstream += 1;
+    return Response.json({ workflows: [{ id: 1, name: "deploy" }] });
+  });
+  const { runner, order, values } = world({ run: run() }, { GITHUB_READ_CACHE: "1", GITHUB_CALL_RESERVE: "log" });
+  await runner.start();
+  const apiProps = () => order.filter(([kind, host, handler]) => kind === "https" && host === "api.github.com" && handler.props?.runnerKey !== undefined).at(-1)[2].props;
+  const first = apiProps();
+  assert.notEqual(first.runKey, "", "a normal run gets a non-empty run key");
+  assert.equal(first.runKey, values.get("run").countId);
+  const workflows = () => new Request("https://api.github.com/repos/acme/app/actions/workflows");
+  assert.equal((await (await runner.githubCall(workflows(), first)).json()).workflows[0].id, 1);
+  await runner.githubCall(workflows(), first);
+  assert.equal(upstream, 1, "the same run uses its cache");
+  values.set("state", "idle");
+  values.set("queue", [{ type: "mail", note: "b/mail/nora.md" }]);
+  await runner.start();
+  const second = apiProps();
+  assert.notEqual(second.runKey, "", "the next run also gets a non-empty run key");
+  assert.notEqual(second.runKey, first.runKey, "successive runs do not share a run key");
+  await runner.githubCall(workflows(), second);
+  assert.equal(upstream, 2, "the next run does not read the first run's cached workflow list");
+  const budgets = [...runner.githubState.budgets.keys()];
+  assert.ok(budgets.includes(`${first.runKey}:actions`));
+  assert.ok(budgets.includes(`${second.runKey}:actions`));
 });
 
 test("the runner's githubCall accepts a trailing-dot api.github.com host", async (t) => {

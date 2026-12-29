@@ -137,7 +137,7 @@ export async function githubFetch(request, props, fetcher = fetch) {
   const reserveMode = props.reserveMode;
   const ttl = cacheEnabled ? cacheTtl(request) : 0;
   if (state.cache.size > 0) sweepCache(state, now());
-  const cacheKey = `${props.runKey ?? ""}\n${url.href}\n${request.headers.get("accept") ?? ""}`;
+  const cacheKey = `${props.runKey ?? ""}\n${props.tokenless === true ? "tokenless" : "injected"}\n${url.href}\n${request.headers.get("accept") ?? ""}`;
   if (ttl > 0) {
     const item = state.cache.get(cacheKey);
     if (item && item.expires > now()) {

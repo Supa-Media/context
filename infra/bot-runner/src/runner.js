@@ -509,7 +509,7 @@ export class BotRunner extends DurableObject {
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
       opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(),
-        githubPropsOf(this.env, this.ctx.id?.toString() ?? "", generation));
+        githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -827,7 +827,7 @@ export class BotRunner extends DurableObject {
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
     if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-    const github = githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.generation);
+    const github = githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId ?? run.generation);
     const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run), github));
     const failed = refreshFailed(answer, swap);
     log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
@@ -854,7 +854,7 @@ export class BotRunner extends DurableObject {
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
     const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept, Date.now(),
-      githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ended.run.generation)) : null;
+      githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ended.run.countId ?? ended.run.generation)) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
     if (boxOf(this.ctx).running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
@@ -903,7 +903,7 @@ export class BotRunner extends DurableObject {
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
     try {
-      registerEgress(box, plan, githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ""));
+      registerEgress(box, plan, githubPropsOf(this.env, this.ctx.id?.toString() ?? "", crypto.randomUUID()));
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
