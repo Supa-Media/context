@@ -18,7 +18,7 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
-import { claimTrial, recordTrial, revokeTrial, trialSnapshot } from "./checkoutTrial.js";
+import { claimTrial, finishTrial, recordTrial, revokeTrial, trialSnapshot } from "./checkoutTrial.js";
 import { observe, sampleFor } from "./progress.js";
 import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
@@ -679,8 +679,7 @@ export class BotRunner extends DurableObject {
     const blind = neverReached(run, result);
     if (blind) await this.storage.put("coordinatorRestUntil", Date.now() + COORDINATOR_REST_MS);
     const lastError = stopped ? await this.read("lastError") : (exit === null ? (container.running ? errorOf(124, result) : "The run's container stopped before the run finished.") : errorOf(exit, result)) ?? prepared ?? run.note ?? null;
-    if (run.trialUntil && (stopped || exit !== 0 || lastError || preparation !== "ok" ||
-        result.is_error || result.poolFailed || result.helpersAllFailed)) await revokeTrial(this.storage, container, run);
+    if (run.trialUntil) await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
     await this.endRun(await this.read("who"), { run, kept, result });
     const handedOff = await restAfterRun(this.storage, run, { exit, result, stopped: stopped || blind });
     await this.#handoff(async () => {

@@ -366,7 +366,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const trial = marker ? trialMonitor(process.env.HELPER_WORKTREE_BASE, stats, Number(process.env.CHECKOUT_UNTIL), lease) : null;
   const save = () => {
     try {
-      if (trial) stats.trialPulse = Date.now();
+      if (trial) { stats.trialPulse = Date.now(); stats.trialId = marker; }
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
     } catch { trial?.block(); /* Never interrupt an active helper. */ }

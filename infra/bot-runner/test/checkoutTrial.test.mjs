@@ -83,7 +83,7 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
     const box={exec:async cmd=>{calls.push(cmd[0]);return {exitCode:0}}};
     const run={countId:id};
     const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
-    const poll="executing\nhelpers "+JSON.stringify({trial,trialPulse:100});
+    const poll="executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse:100});
     await recordTrial(storage,box,run,poll,false,100);
     assert.equal((await trialSnapshot(storage,101)).active,true);
     assert.deepEqual(calls,["node"]);
@@ -97,7 +97,7 @@ test("a probe must be fresh, valid and stored before renewal, with no recovery a
 });
 
 import { chmodSync, cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { helperAgentsOf } from "../src/scripts.js";
+import { helperAgentsOf, parseResult, resultCommand, trialResult } from "../src/scripts.js";
 
 for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a failed setup blocks trial helpers" : mode === "revoked" ? "queued helpers cannot start after lease revocation" :
   "the actual supervisor waits for monitoring and verifies both children before cleanup", async t => {
@@ -154,6 +154,22 @@ for (const mode of ["normal", "revoked", "setup"]) test(mode === "setup" ? "a fa
     return;
   }
   assert.deepEqual(result.trial,{launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false});
+  const end = {type:"result",subtype:"success",is_error:false};
+  writeFileSync(join(base,"model-exit"),"0");
+  writeFileSync(join(base,"out.jsonl"),JSON.stringify(end));
+  const [shell,flag,cmd] = resultCommand(base);
+  const final = parseResult(execFileSync(shell,[flag,cmd.replaceAll("/tmp/botrun",base)],{encoding:"utf8"}));
+  assert.equal(final.trialResult.success,true);
+  assert.equal(final.trialResult.id,id);
+  assert.deepEqual(final.trialResult.proof,result.trial);
+  for (const events of [[],[end,null],[{...end,is_error:true}],[{...end,type:"assistant"}]]) {
+    assert.equal(trialResult(result,events).success,false);
+  }
+  const first = result.details[0];
+  for (const change of [{status:"failed"},{worktreeCleanup:"failed"},{group:result.details[1].group}]) {
+    const details = [{...first,...change},result.details[1]];
+    assert.equal(trialResult({...result,details},[end]).success,false);
+  }
   assert.equal(result.failed,0);
   assert.doesNotMatch(git("-C","repo","worktree","list").toString(),/wt-[12]/);
 });
@@ -171,7 +187,7 @@ test("a new lease is created without following existing links and a known poll f
     return {exitCode:spawnSync(bin,args.map(s=>s.replace("/tmp/botrun/",dir+"/"))).status};
   }};
   const sample={launched:2,registered:2,concurrent:2,removed:0,done:0,blocked:false};
-  const poll=(trial,trialPulse=100)=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
+  const poll=(trial,trialPulse=100)=>"executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse});
   await recordTrial(storage,box,run,poll(sample),false,100);
   assert.ok(existsSync(join(dir,"trial-"+id)));
   await revokeTrial(storage,box,run);
@@ -179,7 +195,7 @@ test("a new lease is created without following existing links and a known poll f
   assert.equal(existsSync(join(dir,"trial-"+id)),false);
   await recordTrial(storage,box,run,poll({...sample,removed:2,done:2},300),true,300);
   assert.equal(state.proof.removed,2);
-  assert.ok(state.blocked&&state.finished);
+  assert.ok(state.blocked&&!state.finished);
 });
 
 test("a failed sample write revokes rather than refreshing the previous lease",async()=>{
@@ -193,7 +209,7 @@ test("a failed sample write revokes rather than refreshing the previous lease",a
   const commands=[];
   const box={exec:async cmd=>{commands.push(cmd[0]);return {exitCode:0}}};
   const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
-  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
+  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse});
   await recordTrial(storage,box,{countId:id},poll(10),false,10);
   fail=true;
   await recordTrial(storage,box,{countId:id},poll(30010),false,30010);
@@ -217,7 +233,7 @@ test("a storage outage before first admission cannot reopen the run after recove
     return {exitCode:spawnSync(bin,args.map(s=>s.replace("/tmp/botrun/",dir+"/"))).status};
   }};
   const trial={launched:0,registered:0,concurrent:0,removed:0,done:0,blocked:false};
-  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialPulse});
+  const poll=trialPulse=>"executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse});
   await recordTrial(storage,box,{countId:id},poll(30000),false,30000);
   offline=false;
   await recordTrial(storage,box,{countId:id},poll(60000),false,60000);
@@ -233,13 +249,44 @@ test("final supervisor evidence stays closed while the runner finishes other wor
   const calls=[];
   const box={exec:async cmd=>{calls.push(cmd[0]);return {exitCode:0}}};
   const trial={launched:2,registered:2,concurrent:2,removed:2,done:2,blocked:false};
-  const poll="executing\nhelpers "+JSON.stringify({trial,trialPulse:1,trialClosed:true});
+  const poll="executing\nhelpers "+JSON.stringify({trial,trialId:id,trialPulse:1,trialClosed:true});
   await recordTrial(storage,box,{countId:id},poll,false,30000);
   assert.equal(state.blocked,false);
   assert.equal((await trialSnapshot(storage,30001)).active,false);
   await recordTrial(storage,box,{countId:id},poll,true,180000);
-  assert.equal(state.finished,true);
+  assert.equal(state.exitSeen,true);
+  assert.ok(!state.finished);
   assert.equal(state.blocked,false);
   assert.equal(state.proof.done,2);
   assert.ok(!calls.includes("node"));
+});
+
+test("poll exit alone cannot certify completion, and final evidence must agree across all stages", async () => {
+  const { finishTrial } = await import("../src/checkoutTrial.js");
+  const { parseResult } = await import("../src/scripts.js");
+  const id = crypto.randomUUID();
+  const proof = {launched:2, registered:2, concurrent:2, removed:2, done:2, blocked:false};
+  const result = { subtype:"success", is_error:false, modelExit:0, helpers:[2,2,0],
+    trialResult:{ id, pulse:400, proof, success:true } };
+  const valid = { exit:0, preparation:"ok", stopped:false, lastError:null, result };
+  const poll = "0\nhelpers " + JSON.stringify({trial:proof,trialClosed:true,trialPulse:400,trialId:id});
+  const rejected = [
+    {exit:75}, {preparation:"setup:1"}, {stopped:true}, {lastError:"failure"},
+    {result:parseResult("broken")}, {result:null},
+    ...[{subtype:null},{is_error:true},{modelExit:1},{helpers:[2,2,1]},{helpers:[1,1,0]},
+      {helpers:[2,1,0]},{helpers:[2,2,"0"]},{poolFailed:true},{limited:true},{trialResult:null},
+      ...[{id:"other"},{success:false},{pulse:123},{proof:{...proof,removed:1}},{proof:{...proof,concurrent:1}}]
+        .map(change=>({trialResult:{...result.trialResult,...change}}))].map(change=>({result:{...result,...change}})),
+  ];
+  for (const fault of [null,...rejected]) {
+    let state={id,until:10000,reservedAt:100};
+    const storage={get:async()=>state,put:async(k,v)=>{state=v}};
+    const box={exec:async()=>({exitCode:0})};
+    await recordTrial(storage,box,{countId:id},poll,true,500);
+    assert.equal((await trialSnapshot(storage,501)).finished,false);
+    await finishTrial(storage,box,{countId:id},{...valid,...fault},600);
+    const snapshot = await trialSnapshot(storage,601);
+    assert.equal(snapshot.finished,!fault,JSON.stringify(fault));
+    assert.equal(snapshot.blocked,!!fault);
+  }
 });
