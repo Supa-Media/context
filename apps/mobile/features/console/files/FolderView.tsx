@@ -113,7 +113,7 @@ import { aboutNoteOf, listedEntries } from "./tree";
 import { ContactsIndex } from "../communications/ContactsIndex";
 import { contactsIndex } from "../communications/contactPages";
 import type { FileEntry, FolderListing } from "./types";
-import { useSavedRows } from "./folderPage/useSavedRows";
+import { usePageSaved, useSavedRows } from "./folderPage/useSavedRows";
 import { useShownNotes } from "./noteIntent";
 import { useReadShownAhead } from "../home/readShownAhead";
 
@@ -301,8 +301,13 @@ export function FolderView({
   const workspaceSort = useWorkspaceSort();
   // Until the listing lands, the rows this browser saved when the folder was last open; opened, never acted on.
   const savedRows = useSavedRows(page?.source, entry.path, listing?.entries);
-  const menu = savedRows === null ? givenMenu : undefined;
-  const drag = savedRows === null ? givenDrag : undefined;
+  // A listing that has landed is not enough: while its notes or description copy is still pending the page is still a
+  // saved copy, so its rows, their drags and selection offer nothing that writes.
+  const pageSaved = usePageSaved(page?.source, entry.path);
+  const dataPage = page !== undefined && nesting !== undefined && isDataPage(entry.path);
+  const reading = savedRows !== null || (!dataPage && pageSaved);
+  const menu = reading ? undefined : givenMenu;
+  const drag = reading ? undefined : givenDrag;
   const entries = listing?.entries ?? savedRows ?? [];
   const rows = listedEntries(entries, {
     sort: sortOfListing(listing, workspaceSort),
@@ -422,7 +427,7 @@ export function FolderView({
           Who can read what is said where somebody goes looking for it, in
           Share. A phone keeps its own line under the title (`phoneHead`).
         */}
-        {page !== undefined && nesting !== undefined && isDataPage(entry.path) ? (
+        {dataPage ? (
           /*
             The data folder and the folders in it are drawn as the Data page,
             a source's page and the metrics page (`data/`), found by the
@@ -452,7 +457,7 @@ export function FolderView({
           compact={compact}
           pageWidth={pageWidth}
           onSelect={onSelect}
-          titleActions={compact && savedRows === null ? phoneButtons : undefined}
+          titleActions={compact && !reading ? phoneButtons : undefined}
           {...(nesting === undefined ? {} : { listings: nesting })} onRanks={setRanks}
           rule={compact && phoneHead !== undefined ? phoneHead : null}
           files={

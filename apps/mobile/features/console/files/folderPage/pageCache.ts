@@ -178,6 +178,14 @@ export function folderIsSaved(source: FolderListSource | undefined, folder: stri
   return above !== undefined && cache.saved.has(savedMark("folder", above.folder));
 }
 
+/**
+ * Whether a folder page's own notes, or its description's words, are still drawn from this browser's saved copy
+ * (`useFolderNotes`'s `saved`). The listing outside that page gates row writes on the same answer.
+ */
+export function pageNotesSaved(source: FolderListSource | undefined, folder: string, browserCopy: boolean): boolean {
+  return browserCopy && (folderIsSaved(source, folder) || bodyIsSaved(source, `${folder}/${ABOUT_NOTE}`));
+}
+
 /** The projects outside the Projects folder, as last read or as a saved page held them. */
 export function cachedOutside(source: FolderListSource | undefined): readonly ListNote[] | undefined {
   return source === undefined ? undefined : peek(source)?.outside;

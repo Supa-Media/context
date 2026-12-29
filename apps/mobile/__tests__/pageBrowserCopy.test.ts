@@ -26,7 +26,7 @@ jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { FolderView } from "../features/console/files/FolderView";
+import { FolderView, type FolderDrag, type FolderMenu } from "../features/console/files/FolderView";
 import { PhoneFolderButtons } from "../features/console/home/PhoneFolderHead";
 import type { FolderPageHost } from "../features/console/files/folderPage/FolderPage";
 import { cachedBody, cachedFolder, folderIsSaved, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
@@ -81,7 +81,13 @@ function served(writes: Write[] = []) {
 
 const mounted: (() => void)[] = [];
 
-async function open(page: FolderPageHost, listing: FolderListing | "loading" = LISTING, folder = CAFE, phoneButtons?: ReactNode) {
+async function open(
+  page: FolderPageHost,
+  listing: FolderListing | "loading" = LISTING,
+  folder = CAFE,
+  phoneButtons?: ReactNode,
+  gestures?: { menu?: FolderMenu; drag?: FolderDrag },
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -98,6 +104,8 @@ async function open(page: FolderPageHost, listing: FolderListing | "loading" = L
             onSelect: () => {},
             page,
             ...(phoneButtons === undefined ? {} : { phoneButtons }),
+            ...(gestures?.menu === undefined ? {} : { menu: gestures.menu }),
+            ...(gestures?.drag === undefined ? {} : { drag: gestures.drag }),
           }),
         }),
       );
@@ -293,6 +301,44 @@ describe("a page opened before", () => {
     await tick(1000);
     expect(view.find("phone-folder-new-folder")).not.toBeNull();
     expect(view.find("phone-folder-actions")).not.toBeNull();
+  });
+
+  test("rows stay read-only when the current listing lands before the page's notes copy", async () => {
+    await openedBefore();
+    const server = served();
+    const seen: string[] = [];
+    const menu: FolderMenu = { onRow: (row) => (seen.push(row.path), true), onBackground: () => true, onSelection: () => true };
+    const drag: FolderDrag = {
+      canDrag: () => true,
+      canDrop: () => false,
+      onDragStart: () => {},
+      onDragOver: () => {},
+      onDragLeave: () => {},
+      onDrop: () => {},
+      onDragEnd: () => {},
+      target: null,
+    };
+    const view = await open(server.page, "loading", CAFE, undefined, { menu, drag });
+    const row = () => view.container.querySelector<HTMLElement>(`[data-row-path="${CAFE}/lease.md"]`)!;
+    const rightClick = () => act(() => {
+      row().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(row()).not.toBeNull();
+    expect(row().getAttribute("draggable")).toBe("false");
+    rightClick();
+    expect(seen).toEqual([]);
+    // The listing is current, but the folder's notes are still drawn from the saved copy.
+    await view.draw(LISTING);
+    expect(folderIsSaved(server.source, CAFE)).toBe(true);
+    expect(row().getAttribute("draggable")).toBe("false");
+    rightClick();
+    expect(seen).toEqual([]);
+    await server.answer(WHOLE);
+    await tick(1000);
+    expect(folderIsSaved(server.source, CAFE)).toBe(false);
+    expect(row().getAttribute("draggable")).toBe("true");
+    rightClick();
+    expect(seen).toEqual([`${CAFE}/lease.md`]);
   });
 
   test("with the flag off nothing is kept or drawn", async () => {

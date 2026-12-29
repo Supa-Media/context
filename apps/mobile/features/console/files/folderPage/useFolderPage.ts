@@ -36,8 +36,8 @@ import {
   bodyIsSaved,
   cachedFolder,
   cachedFront,
-  folderIsSaved,
   holdsFolder,
+  pageNotesSaved,
   readAbout,
   readFolder,
   readFronts,
@@ -232,7 +232,7 @@ export function useFolderNotes(host: FolderPageHost | undefined, folder: string,
   const [staleFor, setStale] = useState<{ folder: string; source: FolderListSource | undefined } | null>(null);
   const stale = staleFor !== null && staleFor.folder === scope && staleFor.source === source;
   const about = `${scope}/${ABOUT_NOTE}`;
-  const isSaved = () => browserCopy && (folderIsSaved(source, scope) || bodyIsSaved(source, about));
+  const isSaved = () => pageNotesSaved(source, scope, browserCopy);
   const saved = useSyncExternalStore(subscribePageCache, isSaved, isSaved);
 
   useEffect(() => {
