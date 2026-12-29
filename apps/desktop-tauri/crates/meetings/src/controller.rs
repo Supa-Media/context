@@ -79,6 +79,7 @@ pub enum BeginError {
     NotConsented,
     AlreadyRecording,
     MicrophoneRefused,
+    JournalUnavailable,
     /// The input would not open. The text is for a log, not a screen.
     Input(String),
 }
@@ -280,6 +281,11 @@ impl Controller {
         let _step = self.step.lock().unwrap();
         if self.recording() {
             return Err(BeginError::AlreadyRecording);
+        }
+        // The tray has one recovery journal. Only a successful ending or
+        // recovery on launch clears it. Page recordings have their own store.
+        if input.queue_writes && !self.journal.lock().unwrap().vacant() {
+            return Err(BeginError::JournalUnavailable);
         }
         // Only when a microphone is about to open: macOS remembers a refusal,
         // and asks once.
@@ -518,7 +524,13 @@ impl Controller {
             live.meeting.clone()
         };
         if self.file_ending(&meeting) {
-            self.journal.lock().unwrap().clear();
+            // An offline segment can arrive after the microphone has closed.
+            // Stop refreshing the journal under the same lock as note_progress.
+            let journal = self.journal.lock().unwrap();
+            if let Some(live) = self.live.lock().unwrap().as_mut() {
+                live.queues = false;
+            }
+            journal.clear();
         }
     }
 

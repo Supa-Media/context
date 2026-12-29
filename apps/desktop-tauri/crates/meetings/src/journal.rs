@@ -60,6 +60,14 @@ impl Journal {
         self._lock.is_some()
     }
 
+    /// A failed read is not proof that the previous ending was saved.
+    /// Inspect the entry itself, including an unreadable file or dangling link.
+    pub fn vacant(&self) -> bool {
+        self.ours()
+            && matches!(fs::symlink_metadata(&self.path), Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound)
+    }
+
     /// The meeting a previous run never finished.
     pub fn left_behind(&self) -> Option<OpenMeeting> {
         self._lock.as_ref()?;

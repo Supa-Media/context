@@ -504,3 +504,41 @@ fn a_meeting_ends_when_it_was_ended_and_not_when_the_last_words_came_back() {
     assert!((ended - pressed).abs() < 300, "{} ms late", ended - pressed);
     assert_eq!(summary.ended_at_ms, ended);
 }
+
+#[test]
+fn delayed_words_after_microphone_loss_do_not_reopen_the_journal() {
+    let Bench {
+        world,
+        service,
+        folder,
+        ..
+    } = bench();
+    world.whisper.offline(true);
+    service.record_now(None).unwrap();
+    let room = world.machine.humming(&BOTH);
+    world.machine.play(Channel::Mic, 20_500, 0.3);
+    eventually("offline audio", || waiting(folder.path()) > 0);
+    let journal = folder.path().join("open-meeting.json");
+    assert!(journal.exists());
+    drop(room);
+    world.machine.with(Channel::Mic, |mic| {
+        mic.gone = true;
+        mic.refuses_to_open = true;
+    });
+    eventually("handoff to offline delivery", || {
+        !service.recording() && !journal.exists()
+    });
+    world.whisper.offline(false);
+    service.catch_up();
+    eventually("delayed words filed", || {
+        !world.outbox.of(WriteKind::Finalize).is_empty()
+    });
+    assert!(!words(&world).is_empty());
+    assert!(!journal.exists());
+    world.machine.with(Channel::Mic, |mic| {
+        mic.gone = false;
+        mic.refuses_to_open = false;
+    });
+    service.record_now(None).unwrap();
+    service.end_meeting();
+}
