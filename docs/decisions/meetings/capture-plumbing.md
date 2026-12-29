@@ -68,7 +68,7 @@ So a chunk is a whole recording — stop, hand over, start again — and the cos
 the few milliseconds of somebody still talking between the two, which is the
 smaller one. Both mobile recorders already worked this way; the desktop now
 does, and `SEGMENT_MS`, `MAX_INFLIGHT_CHUNKS`, `chunkIdFor` and `segmentIdFor`
-moved to `@context/meetings/chunks` so there is one copy. An offset is the sum
+moved to `@context/recordings/chunks` so there is one copy. An offset is the sum
 of the durations before a chunk, so a second `SEGMENT_MS` on the laptop would be
 a transcript whose `startMs` means something different from the phone's — the
 kind of drift nobody sees until two clients disagree about when something was

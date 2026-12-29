@@ -9,7 +9,7 @@ import {
   type SpoolSource,
   type SpooledChunk,
 } from "./spoolShared";
-import { encodeBase64 } from "./wav";
+import { encodeBase64 } from "@context/recordings/wav";
 
 export {
   byMeetingThenIndex,

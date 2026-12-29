@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { expect, jest, test } from "@jest/globals";
-import { PCM_PROCESSOR, preloadSpeechAssets, scheduleSpeechPreload } from "../../features/meetings/capture/audioWeb/preload";
+import { PCM_PROCESSOR, preloadSpeechAssets, scheduleSpeechPreload } from "@context/recordings/browser";
 
 test("preload defers on constrained connections and downloads only missing assets in idle time", async () => {
   const connection = { saveData: true, effectiveType: "4g" };

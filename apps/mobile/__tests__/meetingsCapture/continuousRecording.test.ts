@@ -4,7 +4,7 @@ import * as appleSpeech from "../../features/meetings/capture/appleSpeech";
 import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
 import { setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS } from "@context/recordings/chunks";
 import type { FakeTranscriber } from "../../features/meetings/capture/transcriber";
 import {
   advance,
@@ -78,7 +78,7 @@ describe("one continuous recording, sliced while it is written", () => {
     iOS 12.4 — while letting one that is already running continue. So a
     rotation is a request for the one thing a backgrounded recorder is not
     allowed to make, once per interval, and the first one after the screen
-    locked ended the meeting. `capture/wav.ts` carries the citation.
+    locked ended the meeting. `@context/recordings/wav` carries the citation.
 
     Every test here is about the same property from a different side: **the
     device is started once and never again**, and the chunks come out of the

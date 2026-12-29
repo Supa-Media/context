@@ -1,6 +1,6 @@
 import { browserSpeechSupported } from "./audioWeb/browserSpeech";
 import { speechHost } from "./appleSpeech";
-import { segmentIdFor } from "./segments";
+import { segmentIdFor } from "@context/recordings/chunks";
 import type { ChunkTranscriber } from "./transcriber";
 
 export interface SpeechHost {

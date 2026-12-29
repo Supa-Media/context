@@ -1,7 +1,7 @@
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError, RecorderState } from "../index";
-import type { PcmFormat } from "../wav";
+import type { PcmFormat } from "@context/recordings/wav";
 
 /**
  * THE PHONE RECORDER'S PRIVATE STATE, AS THE MODULES BESIDE IT SEE IT.

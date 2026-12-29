@@ -3,7 +3,7 @@ import { currentTypingEpoch } from "../../../offline/epoch";
 import { currentAccount, OtherAccountError } from "../../../offline/account";
 import type { TranscriptSegment } from "../../protocol";
 import type { RecorderError } from "../index";
-import { MAX_INFLIGHT_CHUNKS } from "../segments";
+import { MAX_INFLIGHT_CHUNKS } from "@context/recordings/chunks";
 import { resolveTranscriber } from "../transcriber";
 import { captureOffline } from "../connectivity";
 import {

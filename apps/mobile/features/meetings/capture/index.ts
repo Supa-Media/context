@@ -1,4 +1,4 @@
-import type { RecorderState } from "@context/meetings/recorder";
+import type { RecorderState } from "@context/recordings/recorder";
 import type { TranscriptSegment } from "../protocol";
 import { audioRecorder, resolveRecorder } from "./audio";
 
@@ -71,18 +71,7 @@ import { audioRecorder, resolveRecorder } from "./audio";
 /** Where the words are produced. The product's two tiers, as a type. */
 export type TranscribesAt = "device" | "cloud" | "nowhere";
 
-/**
- * What the recorder itself is doing — and it comes from `@context/meetings`.
- *
- * It was declared here, and four implementations in this folder each kept their
- * own `let state` and their own idea of which moves are legal. The desktop
- * shell is a fifth, in another process, which cannot import this app at all —
- * so the four words and the moves between them live in
- * `packages/meetings/src/recorder.js` now, beside the meeting's own state
- * machine and carefully not confused with it.
- *
- * `capture/` stays the one door: nothing above this folder imports that module.
- */
+/** The SDK tracks device state separately from a meeting's note lifecycle. */
 export type { RecorderState };
 
 export interface RecorderCapability {
@@ -347,7 +336,7 @@ export async function createRecorderFor(
 export { notesOnlyRecorder } from "./notesOnly";
 export { audioRecorder } from "./audio";
 export { fakeRecorder, fakeSegment, type FakeRecorder } from "./fake";
-export { SEGMENT_MS } from "./segments";
+export { SEGMENT_MS } from "@context/recordings/chunks";
 export { publishRecorderSplit, useAudioLevel, useSplitAudioLevel, type SplitLevel } from "./level";
 export {
   STOP_ASKING_AFTER,

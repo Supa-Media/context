@@ -1,5 +1,5 @@
 import { errorWords } from "../../console/files/browser/errorWords";
-import { nextRecorderState } from "@context/meetings/recorder";
+import { nextRecorderState } from "@context/recordings/recorder";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import type { DesktopBridge, DesktopCapabilities } from "@context/desktop-bridge";
 import type { TranscriptSegment } from "../protocol";

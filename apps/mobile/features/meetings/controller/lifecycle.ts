@@ -15,6 +15,7 @@
  */
 import { errorWords } from "../../console/files/browser/errorWords";
 import type { MeetingsControllerShape } from "./shape";
+import { bindRecorder } from "./bindRecorder";
 import { gatewayFor } from "./account";
 import { withDeadline } from "./deadline";
 import { currentTypingEpoch } from "../../offline/epoch";
@@ -644,74 +645,8 @@ export class LifecycleMixin {
     this.flush(live.session.id);
   }
 
-  /**
-   * LISTEN TO THE RECORDER FOR **THIS** MEETING, AND STOP LISTENING FOR THE LAST.
-   *
-   * The handler closes over `meetingId`, which is correct and was the whole
-   * problem: nothing detached the previous meeting's handler, so after two
-   * meetings the recorder had two subscribers, after seven it had seven, and
-   * every segment of the meeting being recorded now was folded into the record
-   * of every meeting recorded before it in this process.
-   *
-   * What that cost, measured on the owner's Mac across one evening: eight
-   * finished meetings, each carrying a `segments` write full of words spoken in
-   * a *later* meeting, each refused by the gateway with 400 because the session
-   * they named was already complete. The refusal is the only reason those words
-   * did not reach somebody's note — `appendSegments` would have appended them
-   * to the wrong meeting's transcript had that meeting still been open, and a
-   * meeting whose finalize has not drained yet (a laptop on a plane) is exactly
-   * that. This is the fix for that, and `foreignSegmentSessions` in the
-   * contract is the guard that makes a future version of it visible instead of
-   * silent.
-   *
-   * `detachRecorder` is also called from `reset()`: a sign-out or a context
-   * switch must not leave a handler holding the previous workspace's meeting id.
-   */
   listenToRecorder(this: MeetingsControllerShape, meetingId: string): void {
-    const config = this.require();
-    this.detachRecorder();
-    this.listeningFor = meetingId;
-    this.recorderOff.push(
-      config.recorder.onSegment((segment) => {
-        this.apply(meetingId, { type: "segment", segment });
-      }),
-    );
-    this.recorderOff.push(config.recorder.onError((error) => {
-      /*
-        A capture failure never ends a meeting, recoverable or not, and it never
-        moves the session's state — see `start` above. The typed notes are the
-        product and they keep working; what changes is what the screen is
-        allowed to claim about the transcript.
-
-        A recoverable interruption (a phone call, Siri) also lands here so the
-        chip can say so while it lasts; the next successful `start` clears it.
-      */
-      if (error.kind === "background-unavailable") {
-        this.activityControlTokens.delete(meetingId);
-        this.activity.end(meetingId);
-        this.set({ ...this.snapshot, backgroundCaptureWarning: error.message });
-        return;
-      }
-      if (error.kind === "call-audio-missing") {
-        this.set({ ...this.snapshot, callAudioWarning: error.message, callAudioNote: null });
-        return;
-      }
-      if (error.kind === "call-audio-skipped" || error.kind === "call-audio-room") {
-        this.set({
-          ...this.snapshot,
-          callAudioNote: {
-            kind: error.kind === "call-audio-room" ? "room" : "skipped",
-            message: error.message,
-          },
-        });
-        return;
-      }
-      if (!error.recoverable) {
-        this.activityControlTokens.delete(meetingId);
-        this.activity.end(meetingId);
-      }
-      this.set({ ...this.snapshot, captureError: error.message, ...(!error.recoverable ? { typedOnly: true } : {}) });
-    }));
+    bindRecorder(this, meetingId);
   }
 
   /** Stop listening to the recorder. Safe to call when nothing is attached. */

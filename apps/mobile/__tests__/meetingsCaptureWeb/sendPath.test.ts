@@ -7,7 +7,7 @@ import { currentAccount, setCurrentAccount } from "../../features/offline/accoun
 import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
 import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
 import { CAPTURE_MESSAGES } from "../../features/meetings/capture/audio.web";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import {
   TEST_MEETING_ID,
   advance,

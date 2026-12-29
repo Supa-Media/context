@@ -454,7 +454,7 @@ export async function runMeetingFolderChecks(check, harness) {
   /*
     A REFUSAL THAT WILL NEVER SUCCEED DOES NOT KEEP THE PATH IT CLAIMED.
 
-    `TOKEN_SHARED` is a team connection in a context whose `inbox` default is
+    `TOKEN_SHARED` is a team connection in a context whose `meetings` default is
     team-visible, so it can finish a meeting — the mainline shared-workspace
     flow. Point it at a folder its tier may not write and the finalize is
     refused at the note write, by which time the claim has already reserved

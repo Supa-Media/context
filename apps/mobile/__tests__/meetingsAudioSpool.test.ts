@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { wavFile } from "../features/meetings/capture/wav";
+import { wavFile } from "@context/recordings/wav";
 import { accountJoined, setCurrentAccount } from "../features/offline/account";
 import { currentEpoch, endSession } from "../features/offline/epoch";
-import { chunkIdFor } from "../features/meetings/capture/segments";
+import { chunkIdFor } from "@context/recordings/chunks";
 
 /**
  * The phone's spool, against a file system in a `Map`.

@@ -1,8 +1,8 @@
 import { RecordingPresets } from "expo-audio";
 import type { File } from "expo-file-system";
-import { SEGMENT_MS } from "../segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import type { SpooledChunk } from "../spool";
-import { PCM_BIT_DEPTH, PCM_CHANNELS, PCM_SAMPLE_RATE } from "../wav";
+import { PCM_BIT_DEPTH, PCM_CHANNELS, PCM_SAMPLE_RATE } from "@context/recordings/wav";
 
 /**
  * AAC in an MPEG-4 container — `RecordingPresets.HIGH_QUALITY` writes `.m4a` on

@@ -1,10 +1,7 @@
-//! Pieces of audio out, words back.
-//!
-//! A port of `core/capture/gatewayTranscriber.ts` and `main/transcribe.ts`,
-//! with the phone's rule for a connection that is not there: a piece is
-//! written down before it is sent ([`crate::spool`]), and one that cannot be
-//! sent now is sent later. The meeting's note waits for it, because the
-//! gateway takes no more words once the note is written.
+//! Keep audio locally through transcription and delivery. Finalize waits
+//! until all queued words are saved because the gateway closes the session.
+
+mod checkpoint;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -217,28 +214,6 @@ impl Courier {
                     log::error!("meeting_audio_not_addressed session={session} {error}");
                 }
             }
-        }
-    }
-
-    pub(crate) fn checkpoint(&self, session: &str, frame: AudioFrame) {
-        let (piece, about) = {
-            let state = self.shared.state.lock().unwrap();
-            let Some(m) = state.meetings.get(session) else { return };
-            if !m.open || m.closed.is_some() { return; }
-            if m.checkpoint_failed.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(5)) { return; }
-            let index = m.sent.get(&frame.channel).copied().unwrap_or(0);
-            (Piece::of(session, index, &frame), m.about.clone())
-        };
-        if let Err(error) = self.shared.spool.checkpoint(&piece, &frame.data, &about) {
-            log::warn!("meeting_checkpoint_failed {error}");
-            let first = self.shared.meeting(session, |m| m.checkpoint_failed.replace(Instant::now()).is_none());
-            if first {
-                (self.shared.sink)(session, Heard::Notice("Crash recovery is limited. Keep Context open while recording."));
-            }
-        }
-        // Revocation can race the disk write.
-        if self.shared.meeting(session, |m| m.closed == Some(Closed::NoTranscription)) {
-            self.shared.spool.forget_tails(session);
         }
     }
 

@@ -139,16 +139,7 @@ export function transcriptionLabel(transcription) {
 }
 
 /**
- * The device that recorded it, for a human.
- *
- * The platform is the floor — every `MeetingDevice` has one, and "was this the
- * laptop or the phone" is answerable from it alone — and the name is the useful
- * half when there is one, because a person with two Macs is asking *which*. So:
- * `Studio Mac (macos)` when the device named itself, `macos` when it did not.
- *
- * `appVersion` is deliberately not here. It is a fact about the build, not
- * about the device that recorded, and the decision this key exists for asks for
- * the device; a note is not a support ticket.
+ * Identify the recorder by name and platform where available. Omit the build.
  *
  * @param {unknown} device
  * @returns {string}

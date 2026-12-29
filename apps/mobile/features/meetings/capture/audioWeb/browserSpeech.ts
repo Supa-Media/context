@@ -1,6 +1,6 @@
 import * as browser from "@context/recordings/browser";
 import type { ChunkTranscription, TranscribeChunkArgs } from "../transcriber";
-import { segmentIdFor } from "../segments";
+import { segmentIdFor } from "@context/recordings/chunks";
 
 export function browserSpeechSupported() { return browser.browserSpeechSupported(); }
 export function warmBrowserSpeech() { browser.warmBrowserSpeech(); }

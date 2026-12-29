@@ -45,7 +45,7 @@ import { setCaptureOffline } from "../../features/meetings/capture/connectivity"
  *    zero, which is a transcript where every line is the first line.
  *  - `chunkIdFor` -> `` `${sessionKey}-${Math.random()}${index}` ``: 2 — **"a
  *    chunk keeps its id when the same chunk is produced twice"**, here *and* in
- *    `meetingsCaptureWeb.test.ts`. The scheme lives in `capture/segments.ts` so
+ *    `meetingsCaptureWeb.test.ts`. The scheme lives in `@context/recordings/chunks` so
  *    both platforms share it, and this is what shows they really do. Everything
  *    else stays green, which is the point: ids that look fine in one run are
  *    the ones that double a transcript on a re-send.
@@ -570,7 +570,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     before its bytes go out, a bounded backlog. iOS no longer rotates: it
     records one continuous file and cuts slices out of it, because iOS refuses
     to *start* a recording from the background and a rotation is a start every
-    twenty seconds (`capture/wav.ts` carries the citation).
+    twenty seconds (`@context/recordings/wav` carries the citation).
 
     Rotation is not dead code — it is what Android does, and Android does not
     have the disease, because its foreground service keeps the process

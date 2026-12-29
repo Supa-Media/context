@@ -10,8 +10,6 @@ import type { CaptureOptions } from "../index";
  * `audio.web.ts` for why this closed set exists at all.
  */
 
-export { FALLBACK_MIME, WEB_MIME_CANDIDATES } from "@context/recordings/browser";
-
 export const MIC_DENIED =
   "Context needs microphone access to hear this meeting. This one is a typed session; your notes still land in your bucket.";
 

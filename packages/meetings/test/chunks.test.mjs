@@ -18,7 +18,7 @@
  *   `foreignSegmentSessions` reading an unrecognised id as foreign             2
  */
 
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor, segmentIdFor } from "../src/chunks.js";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor, segmentIdFor } from "../../recordings/chunks.js";
 import { FOREIGN_SESSIONS_NAMED, foreignSegmentSessions, segmentSessionId } from "../src/protocol.js";
 
 export function runChunkChecks(check) {

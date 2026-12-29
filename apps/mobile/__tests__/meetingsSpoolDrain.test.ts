@@ -2,7 +2,7 @@ import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import type { TranscriptSegment } from "../features/meetings/protocol";
-import { chunkIdFor } from "../features/meetings/capture/segments";
+import { chunkIdFor } from "@context/recordings/chunks";
 import { memorySpool, setAudioSpool, claimChunk } from "../features/meetings/capture/spool";
 import {
   MAX_REFUSALS,

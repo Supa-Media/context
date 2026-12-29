@@ -156,7 +156,7 @@ export async function runMeetingRouteAndCapabilityChecks(check, harness) {
     body:
       "---\nrole: privacy-manifest\n---\n\n" +
       "<!-- BEGIN BRAIN PRIVACY RULES -->\n\n```yaml\ndefault_visibility: private\n\n" +
-      "folder_defaults:\n  inbox: team\n\nnote_overrides:\n  # none\n```\n\n" +
+      "folder_defaults:\n  meetings: team\n\nnote_overrides:\n  # none\n```\n\n" +
       "<!-- END BRAIN PRIVACY RULES -->\n",
     etag: "sh0",
   });

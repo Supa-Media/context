@@ -9,23 +9,9 @@ import { hasNothingCaptured } from "./session";
  * What one meeting looks like on this device, and what still has to reach the
  * gateway.
  *
- * ## Why a record and an acknowledgement rather than an event queue
- *
- * `features/offline/outbox.ts` queues *writes* because a note write is a single
- * conditional PUT and the queue's whole job is to make it later. A meeting is
- * not one write: it is four idempotent upserts against four routes
- * (`session`, `segments`, `notes`, `finalize`), and the protocol says so in
- * words — "the same session id upserts, the same segment id replaces, and
- * finalize on an already-complete session returns the note path it already
- * wrote".
- *
- * That changes what is worth storing. A log of forty `notes` events is forty
- * round trips for a result identical to sending the last one, which is the
- * argument `outbox.ts` makes for "one entry per note, and the last text wins" —
- * applied here to a session rather than to a file. So what is written down is
- * the **projection** plus what the gateway has already acknowledged, and the
- * steps to send are the difference between the two. Replaying is then
- * subtraction, not a tape.
+ * Store the current projection and the last acknowledgement for each of
+ * session, segments, notes and finalize. The gateway accepts idempotent
+ * upserts, so retries only need the difference between those two snapshots.
  *
  * ## What is never dropped
  *

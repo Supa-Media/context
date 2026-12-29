@@ -1,5 +1,7 @@
 import { MAX_INFLIGHT_CHUNKS, segmentIdFor } from "./chunks.js";
 import { deliverChunk, localFirst } from "./delivery.js";
+export * from "./chunks.js";
+export * from "./recorder.js";
 export { createChunkClaims, deliverChunk, localFirst } from "./delivery.js";
 
 const sources = new Set(["microphone", "system", "mixed"]);

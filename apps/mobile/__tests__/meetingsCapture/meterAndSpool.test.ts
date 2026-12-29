@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
 import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
 import { setCurrentAccount } from "../../features/offline/account";

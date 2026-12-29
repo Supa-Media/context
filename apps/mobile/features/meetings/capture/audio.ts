@@ -2,7 +2,7 @@ import { speechHost } from "./appleSpeech";
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../protocol";
 import type { MeetingRecorder, RecorderError, RecorderState } from "./index";
-import type { PcmFormat } from "./wav";
+import type { PcmFormat } from "@context/recordings/wav";
 import { CHUNK_FAILED } from "./phoneAudio/messages";
 import { sweepLeftovers } from "./phoneAudio/recordingFiles";
 import type { RecorderInternals } from "./phoneAudio/internals";

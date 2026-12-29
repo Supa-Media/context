@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { talkTimeline } from "../../features/meetings/capture/talkTimeline";
 import type { TranscriptSegment } from "../../features/meetings/protocol";
 import {

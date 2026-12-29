@@ -1,9 +1,9 @@
 import { currentAccount, homeOf, OtherAccountError } from "../../offline/account";
 import { currentTypingEpoch } from "../../offline/epoch";
 import { isMeetingId } from "../protocol";
-import { chunkIdFor } from "./segments";
+import { chunkIdFor } from "@context/recordings/chunks";
 import { byMeetingThenIndex, spoolChanged, type AudioSpool, type SpooledChunk } from "./spoolShared";
-import { encodeBase64, wavFile } from "./wav";
+import { encodeBase64, wavFile } from "@context/recordings/wav";
 
 /** The index lives in the key, so launch never has to load a whole recording. */
 type Entry = SpooledChunk & { part?: number };

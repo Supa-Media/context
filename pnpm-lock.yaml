@@ -120,6 +120,9 @@ importers:
       '@context/meetings':
         specifier: workspace:*
         version: link:../../packages/meetings
+      '@context/recordings':
+        specifier: workspace:*
+        version: link:../../packages/recordings
       '@supa-media/context':
         specifier: workspace:*
         version: link:../../plugins/context

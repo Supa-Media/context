@@ -1,3 +1,5 @@
+export * from "./chunks.js"
+export * from "./recorder.js"
 /**
  * Context recording SDK v1.
  * The host supplies account and workspace scope. The calling app owns the

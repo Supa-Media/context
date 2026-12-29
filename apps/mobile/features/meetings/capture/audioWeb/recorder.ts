@@ -1,28 +1,26 @@
-import { deliverChunk } from "@context/recordings";
-import { listenForCheckpoints } from "./checkpoint";
+import { createWebSender } from "./sender";
 import type { TranscriptSegment } from "../../protocol";
 import type { CaptureOptions, MeetingRecorder, RecorderError, RecorderState } from "../index";
 import { meterLevel, publishRecorderLevel, publishRecorderSplit } from "../level";
 import { callAudioGivenUp, noteCallAudioShare, readCallAudioMemory } from "../callAudioMemory";
 import { browserName } from "../browser";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../segments";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { browserSpeechSupported, warmBrowserSpeech } from "./browserSpeech";
 import { blockedByConsent, browserTranscriber, cloudTranscriptionAllowed, resolveTranscriber } from "../transcriber";
 import { talkTimeline } from "../talkTimeline";
 import {
   type AudioGraph,
+  listenForCheckpoints, openSlice, stopAndCollect, FALLBACK_MIME,
   browserCanShareSystemAudio,
   buildGraph,
   rmsDbfs,
   shareSystemAudio as askForSystemAudio,
-} from "./capabilities";
-import { audioSpool, claimChunk, releaseChunk, spoolChanged, type SpooledChunk } from "../spool";
+} from "@context/recordings/browser";
+import { audioSpool, claimChunk } from "../spool";
 import { captureOffline } from "../connectivity";
 import { currentTypingEpoch } from "../../../offline/epoch";
 import { currentAccount, sameAccountCheck } from "../../../offline/account";
-import { openSlice, stopAndCollect, toBase64 } from "./blob";
-import { FALLBACK_MIME } from "./messages";
 import {
   ALREADY_RECORDING,
   CHUNK_FAILED,
@@ -30,7 +28,6 @@ import {
   INTERRUPTED,
   MIC_DENIED,
   MIC_LOST,
-  NO_SPEECH,
   NO_TRANSCRIBER,
   OFFLINE_NOT_KEPT,
   SEND_BACKLOG,
@@ -98,8 +95,6 @@ export function mediaRecorderRecorder(): MeetingRecorder {
   // the device goes through one chain. The send is deliberately not on it.
   let pending: Promise<void> = Promise.resolve();
 
-  /** The sends that have not answered yet. See `MAX_INFLIGHT_CHUNKS`. */
-  const inFlight = new Set<Promise<void>>();
   let visitor = false;
   const signedIn = sameAccountCheck();
   const sameAccount = () => {
@@ -117,15 +112,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     return pending;
   }
 
-  /**
-   * Tell every listener, and let none of them break capture.
-   *
-   * Guarded per listener rather than trusted: `report` is called from the
-   * rotation timer and from a status callback, so a screen with a bug in its
-   * error handler used to reject the device chain — from a `void queue(...)`,
-   * which is an unhandled rejection — and take `stop()`'s promise down with it.
-   * One screen's bug is not a reason to stop somebody's meeting.
-   */
+  // A listener failure must never interrupt the recorder's device queue.
   function report(error: RecorderError): void {
     for (const listener of errorListeners) {
       try {
@@ -140,6 +127,11 @@ export function mediaRecorderRecorder(): MeetingRecorder {
   function emit(segment: TranscriptSegment): void {
     for (const listener of segmentListeners) listener(segment);
   }
+
+  const { inFlight, dispatch, drainSends } = createWebSender({
+    local, sameAccount, engine, report, emit, segmentListeners, talk,
+    session: () => sessionKey, epoch: () => epoch, visitor: () => visitor, persist: () => persist?.(),
+  });
 
   function rotate(): void {
     void queue(async () => {
@@ -262,19 +254,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     chunkStartedAtMs = Date.now();
   }
 
-  /**
-   * Close the open recording and hand it over. Never waits for the answer.
-   *
-   * `durationMs` is the caller's rather than a clock reading — a full rotation
-   * contributes exactly `SEGMENT_MS` and only the partial chunk at a pause or
-   * an end measures — so an offset is arithmetic rather than a guess.
-   *
-   * The order matters the same way it does on the phone. **The clock moves
-   * first, and it moves whatever happens next**: `durationMs` of session time
-   * passed, so a recorder that would not close must not make the rest of the
-   * meeting early. **The id is spent last**, only when there is a request to
-   * carry it, so a chunk that contributed nothing leaves no gap in the sequence.
-   */
+  // The replacement input is already recording while this slice is saved.
   async function closeChunk(durationMs: number): Promise<void> {
     const recorder = active;
     active = null;
@@ -356,84 +336,6 @@ export function mediaRecorderRecorder(): MeetingRecorder {
     // other end names the upload from this.
     dispatch(blob, mimeType, chunkIdFor(sessionKey, local ? index : chunkIndex), offsetMs, durationMs);
     if (!local) chunkIndex += 1;
-  }
-
-  /**
-   * Start a send and forget about it.
-   *
-   * The line that keeps the microphone off the network's critical path: the
-   * caller has already reopened recording by the time anything here is awaited.
-   */
-  function dispatch(
-    blob: Blob,
-    mimeType: string,
-    chunkId: string,
-    offsetMs: number,
-    durationMs: number,
-    kept?: SpooledChunk,
-  ): void {
-    const run = send(blob, mimeType, chunkId, offsetMs, durationMs, kept)
-      .catch(() => {
-        if (!kept) report({ recoverable: true, message: CHUNK_FAILED });
-        else if (local) report({ recoverable: true, message: "Transcription is delayed. Keep this tab open while Context retries." });
-      })
-      .finally(() => {
-        inFlight.delete(run);
-        if (kept) {
-          releaseChunk(kept);
-          spoolChanged();
-        }
-      });
-    inFlight.add(run);
-  }
-
-  /** Wait for what is already out. Only ever called with the stream released. */
-  async function drainSends(): Promise<void> {
-    await Promise.allSettled([...inFlight]);
-  }
-
-  async function send(
-    blob: Blob,
-    mimeType: string,
-    chunkId: string,
-    offsetMs: number,
-    durationMs: number,
-    kept?: SpooledChunk,
-  ): Promise<void> {
-    const owner = sessionKey;
-    const started = epoch;
-    const spool = visitor ? null : audioSpool();
-    const audioBase64 = kept && spool ? await spool.read(kept) : await toBase64(blob);
-    if (audioBase64.length === 0) return;
-
-    const transcriber = engine();
-    if (transcriber === null) return;
-
-    await deliverChunk({
-      current() {
-        sameAccount();
-        return owner === sessionKey && started === currentTypingEpoch();
-      },
-      recognize: () => transcriber.transcribe({ audioBase64, mimeType, chunkId, offsetMs, durationMs }),
-      async commit({ segments, refusedSegments }) {
-        if (segments.length && !segmentListeners.size) return false;
-        if (!segments.length && refusedSegments > 0) report({ recoverable: true, message: NO_SPEECH });
-        for (const segment of segments) emit(withSpeakerSide(segment));
-        if (kept && spool && segments.length) await persist?.();
-        return true;
-      },
-      confirm: () => { if (kept && spool) return spool.confirm(kept); },
-    });
-  }
-
-  /**
-   * The segment, with the side that was louder while it was said, when the
-   * meeting has a call to compare against. Otherwise exactly what the engine
-   * said (`mixed`), so a room meeting never gains a speaker.
-   */
-  function withSpeakerSide(segment: TranscriptSegment): TranscriptSegment {
-    const channel = talk.channelFor(segment.startMs, segment.endMs);
-    return channel === null ? segment : { ...segment, channel };
   }
 
   /**

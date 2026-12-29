@@ -1,8 +1,8 @@
 import { Directory, File } from "expo-file-system";
 import { currentTypingEpoch } from "../../../offline/epoch";
 import type { ActiveWav, AudioSpool, ChunkPlacement } from "../spoolShared";
-import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "../wav";
-import { SEGMENT_MS } from "../segments";
+import { alignToFrame, parseWavHeader, pcmBytesForMs, pcmDurationMs, wavFile, WAV_HEADER_SCAN_BYTES, WAV_MIME } from "@context/recordings/wav";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { readRange } from "./recordingFiles";
 
 const pattern = /^(\d+)_(\d+)_(\d+)_(local|cloud)\.active$/;

@@ -272,7 +272,7 @@ export async function callerHash(userId: string, workerSecret: string): Promise<
  * distrust a value we handed it.
  *
  * 128 is enormously generous against the real thing. Every recorder mints
- * `<meetingId>-<index>` through `chunkIdFor` (`packages/meetings/src/chunks.js`)
+ * `<meetingId>-<index>` through `chunkIdFor` (`packages/recordings/chunks.js`)
  * — twenty-six characters, since a meeting id is `mtg_` plus twenty, and still
  * under forty for the desktop's channel-qualified key.
  *

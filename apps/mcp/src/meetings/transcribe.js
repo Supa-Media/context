@@ -73,7 +73,7 @@
  */
 
 import { ERRORS } from "../../../../packages/meetings/src/protocol.js";
-import { segmentIdFor } from "../../../../packages/meetings/src/chunks.js";
+import { segmentIdFor } from "../../../../packages/recordings/chunks.js";
 import { LIMITS, MeetingRefusal, invalid, sessionNotFound, updateSession } from "./state.js";
 
 /**

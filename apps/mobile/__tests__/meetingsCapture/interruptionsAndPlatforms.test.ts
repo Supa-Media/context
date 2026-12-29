@@ -14,7 +14,7 @@ import { createRecorder } from "../../features/meetings/capture";
  * survives the resolver quirk because both sides of the comparison hit it.
  */
 import { audioRecorder as ambiguouslyResolvedAudioRecorder } from "../../features/meetings/capture/audio";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { fakeTranscriber, setTranscriber, setTranscriptionConsent } from "../../features/meetings/capture/transcriber";
 import type { RecorderError } from "../../features/meetings/capture";
 import {
