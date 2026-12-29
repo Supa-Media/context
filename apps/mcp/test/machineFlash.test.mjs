@@ -236,6 +236,95 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const direct = await w.out(assign, { body }, { site });
   assert.equal(direct.tries.length, 0);
   assert.equal(direct.code, "no_login");
+  assert.ok((await fake(billing)).ok);
+
+  const providerError = (message) => JSON.stringify({
+    type: "error",
+    error: {
+      type: "upstream_refused",
+      code: "upstream_refused",
+      message,
+      metadata: { raw: "raw-body-marker /v1/messages example.org sk-or-synthetic-fixture-only authorization" },
+    },
+  });
+  const recovered = await w.out(assign, { body }, {
+    site: (url, init, attempt) => {
+      if (attempt === 1) {
+        return new Response(providerError("Provider refused https://openrouter.ai/api/v1/messages with gen-1234567890-SyntheticReference and sk-or-synthetic-fixture-only"), { status: 400, headers: { "content-type": "application/json" } });
+      }
+      return site();
+    },
+    deps: { flashRefusedAgainMs: [1, 1, 1] },
+  });
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.tries.length, 2);
+  assert.equal(recovered.spent.length, 1);
+  assert.equal(recovered.spent[0][4], reply.usage.cost);
+  const retryLine = recovered.lines.find((line) => line.includes('"outcome":"upstream_retry"'));
+  assert.ok(retryLine);
+  const retryLog = JSON.parse(retryLine);
+  assert.equal(retryLog.status, 400);
+  assert.equal(retryLog.errorType, "upstream_refused");
+  assert.equal(retryLog.errorCode, "upstream_refused");
+  assert.match(retryLog.message, /Provider refused/);
+  assert.doesNotMatch(retryLine, /raw-body-marker|SyntheticReference|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+
+  const ledgerCalls = [];
+  const persisted = await w.out(assign, { body }, {
+    site: () => new Response(providerError("Upstream provider refused https://openrouter.ai/api/v1/messages for sk-or-synthetic-fixture-only"), { status: 400, headers: { "content-type": "application/json" } }),
+    deps: {
+      flashRefusedAgainMs: [1, 1, 1],
+      flashSpendOf: () => ({
+        begin: async () => true,
+        ambiguous: async (info) => ledgerCalls.push({ kind: "ambiguous", info }),
+        cancel: async () => ledgerCalls.push({ kind: "cancel" }),
+        settle: async () => ledgerCalls.push({ kind: "settle" }),
+      }),
+    },
+  });
+  assert.equal(persisted.status, 400);
+  assert.equal(persisted.code, "upstream_refused");
+  assert.notEqual(persisted.code, "charge_unconfirmed");
+  assert.equal(persisted.tries.length, 4);
+  assert.equal(persisted.spent.length, 0);
+  assert.deepEqual(ledgerCalls.map((call) => call.kind), ["ambiguous"]);
+  assert.equal(ledgerCalls[0].info.cause, "upstream");
+  assert.equal(ledgerCalls[0].info.http, 400);
+  const refusedLine = persisted.lines.find((line) => line.includes('"outcome":"upstream_refused"'));
+  assert.ok(refusedLine);
+  const refusedLog = JSON.parse(refusedLine);
+  assert.equal(refusedLog.status, 400);
+  assert.equal(refusedLog.errorType, "upstream_refused");
+  assert.equal(refusedLog.errorCode, "upstream_refused");
+  assert.match(refusedLog.message, /Upstream provider refused/);
+  assert.doesNotMatch(refusedLine, /raw-body-marker|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+  assert.ok(persisted.text.includes("upstream_refused"));
+  assert.ok(!persisted.text.includes("charge_unconfirmed"));
+
+  let referencedAttempts = 0;
+  const referencedLedger = [];
+  const referenced = await w.out(assign, { body }, {
+    site: () => {
+      referencedAttempts += 1;
+      return new Response(providerError("Provider returned error"), { status: 400, headers: { "content-type": "application/json", "x-generation-id": "gen-1234567890-SyntheticReference" } });
+    },
+    deps: {
+      flashRefusedAgainMs: [1, 1, 1],
+      flashSpendOf: () => ({
+        begin: async () => true,
+        ambiguous: async (info) => referencedLedger.push(info),
+        cancel: async () => referencedLedger.push("cancel"),
+        settle: async () => referencedLedger.push("settle"),
+      }),
+    },
+  });
+  assert.equal(referencedAttempts, 1);
+  assert.equal(referenced.status, 400);
+  assert.equal(referenced.code, "upstream_refused");
+  assert.equal(referencedLedger.length, 1);
+  assert.equal(referencedLedger[0].cause, "upstream");
+  assert.equal(referencedLedger[0].http, 400);
+  assert.match(referencedLedger[0].fingerprint, /^[0-9a-f]{64}$/);
 });
 
 test("unreported cost uses the upper pinned tariff and flags it", () => {
