@@ -57,7 +57,7 @@ export async function toolBotRun(store, raw, session) {
   if ("secret" in raw) {
     return toolError('refused: a key or secret never goes through an agent. Call bot_run { op: "key", bot } (a model key) or { op: "secret-link", bot, environment } (a network secret) for a link, and give the person that link to paste it in.');
   }
-  if (raw.op === "key") return await keyLink(store, raw, session);
+  if (raw.op === "key") return await keyLink(store, raw, session, { environment: raw.environment });
   if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
   // A network secret is saved in the app alone; the door lists and removes them.
   if (raw.op === "device-check" || raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
@@ -118,7 +118,7 @@ async function keyLink(store, raw, session, { environment } = {}) {
   const extra = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (extra.length > 0 || typeof raw.bot !== "string" || !BOT.test(raw.bot)) return toolError(`invalid: ${SHAPE}`);
   if (environment !== undefined && (typeof environment !== "string" || !ENVIRONMENT.test(environment) || !validName(environment))) return toolError(`invalid: ${SHAPE}`);
-  const where = environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
+  const where = raw.op === "key" && environment !== undefined ? "enter the OpenRouter key under Accounts" : environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
   const card = await runnerCard(store, raw.bot).catch(() => undefined);
@@ -134,6 +134,10 @@ async function keyLink(store, raw, session, { environment } = {}) {
   }
   if (environment !== undefined) {
     const link = `${noteLinkUrl(origin, slug, page)}?environment=${encodeURIComponent(environment)}`;
+    if (raw.op === "key") return toolText(JSON.stringify({
+      link: link + "&provider=openrouter",
+      next: "Open the environment’s OpenRouter form. Enter the key there only, never in chat.",
+    }));
     return toolText(JSON.stringify({ link, next: `Give the person link: it opens the ${environment} environment's Add secret form, where they paste the value. Never ask them to paste it to you.` }));
   }
   return toolText(JSON.stringify({ link: noteLinkUrl(origin, slug, page), next: `Give the person link: it opens ${card.name}'s page, where they ${where}. Never ask them to paste it to you.` }));

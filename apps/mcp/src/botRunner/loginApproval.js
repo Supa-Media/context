@@ -14,7 +14,7 @@
  * - `{op: "logins-withdraw", bot}` → `{ok}`: takes the yes back, from whatever version. A run that has logins loses them
  *   within 15 seconds (`http/loginOut.js`). It works with the switch off too, and for a card that can't be read or is gone.
  *
- * Only the app can grant or withdraw server-wide access. MCP operators act on one card.
+ * MCP defaults to one card. Only the person's own connection may explicitly request the app's scope with all: true.
  */
 
 import { call } from "../machines/jobCalls.js";
@@ -26,7 +26,13 @@ import { loginsFor, readForLogins } from "./computerLogins.js";
 
 const OPS = new Set(["logins-status", "logins-approve", "logins-withdraw"]);
 export const isLoginsAsk = (ask) => OPS.has(ask?.op);
-export const validLoginsAsk = (ask) => Object.keys(ask).length === (ask.op === "logins-approve" ? 3 : 2) && (ask.op !== "logins-approve" || (typeof ask.version === "string" && LOGIN_VERSION.test(ask.version)));
+export function validLoginsAsk(ask) {
+  const approve = ask.op === "logins-approve";
+  const all = Object.hasOwn(ask, "all");
+  if (all && (ask.all !== true || ask.op === "logins-status")) return false;
+  if (Object.keys(ask).length !== (approve ? 3 : 2) + Number(all)) return false;
+  return !approve || (typeof ask.version === "string" && LOGIN_VERSION.test(ask.version));
+}
 
 const refused = (message) => [{ error: "refused", message }, 409];
 const BUSY = "This couldn't be checked just now. Try again in a minute.";
@@ -51,17 +57,19 @@ async function serverOf(props, owner, { env, workspaceId, callWorkspace }) {
 }
 
 /** `card` is the asking person's own; `person` says the ask came from them, in the app. */
-export async function loginsAct(ask, store, session, env, card, { person, mcpOwner = false, computers, readNote = readNoteForGateway, callWorkspace = call, list }) {
+export async function loginsAct(ask, store, session, env, card, { person, mcpOwner = false, mcpPerson = false, computers, readNote = readNoteForGateway, callWorkspace = call, list }) {
   const withdraws = ask.op === "logins-withdraw";
   if (!withdraws && card === null) return refused("Add the bot first.");
   if (ask.op !== "logins-status" && !person && !mcpOwner) return refused(`Only the person themselves can ${withdraws ? "take this back" : "approve this"}, in Context's app. Give them a link to the bot's page.`);
+  if (ask.all === true && !person && !mcpPerson) return refused("Only the owner's own connection can change shared approvals.");
+  const shared = person || (mcpPerson && ask.all === true);
   const owner = store?.actor?.userId;
   const { workspaceId } = store?.actor ?? {};
   if (typeof owner !== "string" || owner === "" || owner !== session.actorUserId) return [{ error: "forbidden" }, 403];
   const of = { ownerId: owner, bot: ask.bot };
   if (withdraws) {
     // Before the notes are read: a card that can't be read must not keep its logins.
-    const gone = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: person ? "withdraw" : "withdraw-one", ...of }).catch(() => null);
+    const gone = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: shared ? "withdraw" : "withdraw-one", ...of }).catch(() => null);
     if (gone?.ok && gone.shared) return [{ ok: true, warning: "Individual approval removed. Shared approvals remain. Check logins-status for effective access." }, 200];
     return gone?.ok === true ? [{ ok: true }, 200] : refused(BUSY);
   }
@@ -81,13 +89,14 @@ export async function loginsAct(ask, store, session, env, card, { person, mcpOwn
     // One approved with the others has no yes of its own to compare: what ended theirs is the environment.
     const before = all && !byAll && typeof kept.version !== "string" && Number.isSafeInteger(kept.before) ? kept.before : null;
     const changed = approved ? null : byAll ? "others" : before !== null ? "environment" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
-    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: read.environment?.flash ? ["openrouter.ai", ...logins.hosts.filter((host) => host !== "api.anthropic.com")] : logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all && person ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
+    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: read.environment?.flash ? ["openrouter.ai", ...logins.hosts.filter((host) => host !== "api.anthropic.com")] : logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all && (person || mcpPerson) ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
   }
   if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
   const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);
   if (server === undefined) return refused(BUSY);
   const all = server === "own" && read.wide !== undefined;
-  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all && person ? { wide: read.wide } : {}) }).catch(() => null);
+  if (ask.all === true && !all) return refused("Shared approval requires your own server and an eligible environment. Check logins-status again.");
+  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all && shared ? { wide: read.wide } : {}) }).catch(() => null);
   if (kept?.ok !== true) return refused(BUSY);
   // A run that waits for this starts now; one nobody could tell starts at its next try.
   await computers({ action: "approved", bot: ask.bot, owner: card.owner }).catch(() => null);

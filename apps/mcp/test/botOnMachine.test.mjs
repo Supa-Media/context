@@ -555,6 +555,9 @@ test("the app's status, wake and stop for a computer bot come from its workspace
   assert.deepEqual(body.chosen, { id: "any", name: null });
   assert.equal(body.current.runsOn, "computer");
   assert.deepEqual(asked[0], { workspaceId: WS, action: "status", bot: "ledger", owner: "@nora" });
+  const [liveRead] = await act("live");
+  assert.equal(liveRead.live.running, true);
+  assert.equal(liveRead.live.state, body.run.state);
   // The owner's wake from the app is one more urgent item, never a second run beside the first.
   assert.deepEqual(await act("wake"), [{ ok: true }, 200]);
   assert.equal(w.row().again, 1);

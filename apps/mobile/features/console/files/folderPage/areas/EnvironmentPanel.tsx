@@ -51,11 +51,13 @@ export interface EnvironmentPanelProps {
   back?: string;
   /** Opened from a secret link: its Network secrets show the Add secret form. */
   addSecret?: boolean;
+  accountBot?: string | null;
+  addOpenRouter?: boolean;
   onClose: () => void;
   onSaved: (name: string) => void;
 }
 
-export function EnvironmentPanel({ name, folder, environments, notes, run, bot, width, compact, back, addSecret = false, onClose, onSaved }: EnvironmentPanelProps) {
+export function EnvironmentPanel({ name, folder, environments, notes, run, bot, width, compact, back, addSecret = false, accountBot = bot, addOpenRouter = false, onClose, onSaved }: EnvironmentPanelProps) {
   const styles = useThemedStyles(makeStyles);
   const isNew = name === null;
   const [form, setForm] = useState<EnvironmentForm>(isNew ? EMPTY_FORM : { ...EMPTY_FORM, title: titleOf(name), network: "allowlist" });
@@ -142,6 +144,11 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
       <TextField ref={fields.name} label="Name" value={form.title} onChangeText={(text) => put({ title: text })} editable={isNew} autoFocus={isNew} placeholder="Web app" {...(errors.name === undefined ? {} : { error: errors.name })} testID="env-name" />
 
       <View style={styles.block}>
+        <Text variant="eyebrow">Model accounts</Text>
+        {run === undefined ? <Text variant="treeMeta" style={styles.muted}>Account sign-ins are unavailable here.</Text> : <EnvironmentAccounts key={accountBot} io={run} bot={accountBot} environment={name} addOpenRouter={addOpenRouter} />}
+      </View>
+
+      <View style={styles.block}>
         <Text variant="eyebrow">Network access</Text>
         <Ways<Network> label="Network access" options={NETWORKS.map((each) => ({ id: each, label: NETWORK_LABEL[each] }))} value={form.network} onPick={(network) => put({ network })} testID="env-network" />
         <Text variant="treeMeta" style={styles.muted}>{NETWORK_HELP[form.network]}</Text>
@@ -157,11 +164,6 @@ export function EnvironmentPanel({ name, folder, environments, notes, run, bot, 
       <View style={styles.block}>
         <Text variant="eyebrow">Network secrets</Text>
         <EnvironmentSecrets {...(run === undefined ? {} : { io: run })} bot={bot} environment={name ?? nameOf(form.title)} saved={!isNew} compact={compact} startAdding={addSecret && !isNew} />
-      </View>
-
-      <View style={styles.block}>
-        <Text variant="eyebrow">Model accounts</Text>
-        {run === undefined ? <Text variant="treeMeta" style={styles.muted}>Account sign-ins are unavailable here.</Text> : <EnvironmentAccounts io={run} bot={bot} environment={name} />}
       </View>
 
       <TextField label="Setup script" multiline value={form.setup} onChangeText={(setup) => put({ setup })} autoCapitalize="none" autoCorrect={false} placeholder="pnpm install" style={[styles.mono, styles.tall]} hint="Runs before the bot starts, when its workspace is new or the script changed." testID="env-setup" />

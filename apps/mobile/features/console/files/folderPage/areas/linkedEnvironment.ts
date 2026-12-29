@@ -29,6 +29,10 @@ export function useLinkedCodex() {
   return useQuery().connect === "codex";
 }
 
+export function useLinkedOpenRouter() {
+  return useQuery().provider === "openrouter";
+}
+
 export function useLinkedEnvironment(): string | null {
   return environmentFromQuery(useQuery().environment);
 }

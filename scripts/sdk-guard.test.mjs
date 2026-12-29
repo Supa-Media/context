@@ -74,7 +74,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
@@ -99,10 +99,26 @@ test("the folder query requires the read binding, the route and the actual fetch
 test("bot controls send the same bot and version through MCP and the console", () => {
   for (const binding of sdkBindings.filter(entry => entry.id.startsWith("bots."))) {
     const op = binding.id.slice(5);
-    const input = op === "logins-approve" ? { bot: "ledger", version: "a".repeat(64) } : { bot: "ledger" };
+    if (op === "key") continue; // The app-only input and the MCP link are checked below.
+    const input = op === "logins-approve" ? { bot: "ledger", version: "a".repeat(64) }
+      : op === "environment-status" ? { bot: "ledger", environment: "dev" }
+      : op === "environment-disconnect" ? { bot: "ledger", environment: "dev", harness: "openrouter" }
+      : op === "environment-openrouter-share" ? { bot: "ledger", environment: "dev", recipient: "nora", allow: false }
+      : { bot: "ledger" };
     const body = binding.call(value => value, input);
     assert.deepEqual(body, { op, ...input });
     assert.deepEqual(binding.mcp(input), { name: "manage", arguments: { action: "area", args: { bot_run: body } } });
     if (op === "logins-approve") assert.throws(() => binding.mcp({ bot: "ledger" }), TypeError);
   }
+});
+
+test("model key MCP handoffs never carry billing or a pasted value", async () => {
+  const { botKey, botEnvironmentStatus, botEnvironmentDisconnect } = await import("../packages/sdk/index.js");
+  const scope = { bot: "builder", environment: "dev" };
+  const input = { ...scope, billing: "openrouter-key", secret: "test-only" };
+  assert.deepEqual(botKey.call(body => body, input), { op: "key", ...input });
+  assert.deepEqual(botKey.mcp(input).arguments.args.bot_run, { op: "key", ...scope });
+  assert.deepEqual(botEnvironmentStatus.mcp(input).arguments.args.bot_run, { op: "environment-status", ...scope });
+  const ask = { ...input, harness: "openrouter" };
+  assert.deepEqual(botEnvironmentDisconnect.mcp(ask).arguments.args.bot_run, { op: "environment-disconnect", ...scope, harness: "openrouter" });
 });

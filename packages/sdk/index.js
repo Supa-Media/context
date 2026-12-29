@@ -54,3 +54,35 @@ export const botLoginsStatus = botControl("logins-status");
 export const botLoginsApprove = botControl("logins-approve");
 export const botLoginsWithdraw = botControl("logins-withdraw");
 export const botRestart = botControl("restart");
+
+// A key's app call seals the value. MCP can only request a link to the entry form.
+function modelAccount(op) {
+  function request({ bot, environment, harness, account, billing, secret, recipient, allow }, link = false) {
+    if (!named(bot) || ((op !== "key" || environment !== undefined) && !named(environment))) throw new TypeError("Expected a bot and environment");
+    const target = environment === undefined ? { op, bot } : { op, bot, environment };
+    if (op === "key" && !link) {
+      if (!named(billing) || !named(secret) || (environment !== undefined && billing !== "openrouter-key")) throw new TypeError("Expected model billing and a key");
+      return { ...target, billing, secret };
+    }
+    if (op === "environment-openrouter-share") {
+      if (!named(recipient) || typeof allow !== "boolean") throw new TypeError("Expected a recipient and explicit sharing choice");
+      return { ...target, recipient, allow };
+    }
+    if (op === "environment-disconnect") {
+      if (!named(harness) || (account !== undefined && !named(account))) throw new TypeError("Expected a model harness and optional account");
+      return account === undefined ? { ...target, harness } : { ...target, harness, account };
+    }
+    return target;
+  }
+  return {
+    ...botControl(op),
+    request: input => request(input),
+    call: (send, input) => send(request(input)),
+    mcp: input => ({ name: "manage", arguments: { action: "area", args: { bot_run: request(input, true) } } }),
+  };
+}
+
+export const botKey = modelAccount("key");
+export const botEnvironmentStatus = modelAccount("environment-status");
+export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
+export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");

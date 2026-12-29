@@ -21,6 +21,7 @@ import { listMeta } from "../vault/entries.js";
 import { CHATGPT_HOST, codexAddress, codexWayOut } from "../http/codexSignIn.js";
 import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
+import { environmentKeys } from "./environmentOpenRouter.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
 import { withPayer } from "./workspaceEnvironments.js";
@@ -95,8 +96,11 @@ export async function loginsFor(store, environment, env, { list = listMeta, rout
     // Resolve once per assignment. Only the workspace receives the reference.
     const matches = entries.filter(({ meta }) => meta?.createdBy === user && meta.runner?.bot === route.bot);
     const latest = matches.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0))[0];
-    if (!latest?.id || latest.meta.runner.billing !== environment.flash) return null;
-    route.entry = latest.id;
+    const entry = latest?.meta.runner.billing === environment.flash ? latest :
+      environment.flash === "openrouter-key" && !environment.payer && environmentSignInsOn(env)
+        ? environmentKeys(entries, user, environment.name)[0] : null;
+    if (!entry?.id) return null;
+    route.entry = entry.id;
   }
   const mine = entries.map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));

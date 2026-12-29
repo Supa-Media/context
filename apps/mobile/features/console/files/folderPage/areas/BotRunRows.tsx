@@ -179,7 +179,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
             ["helpers", "Helper limit", String(run.helperLimit)],
           ] as [RowId, string, React.ReactNode][])
         : []),
-    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : flash ? "OpenRouter key" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : flash && sealedKey.saved ? `Saved · ${keyWords(sealedKey)}` : keyWords(sealedKey)],
+    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : flash ? "OpenRouter key" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : flash && sealedKey.saved && sealedKey.source !== "environment" ? `Saved · ${keyWords(sealedKey)}` : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const rowNodes = useRef<Partial<Record<RowId, View | null>>>({});
@@ -359,7 +359,7 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
               <ClaudeConnect io={io} bot={slug} autoStart={reconnect} label={sub ? "Reconnect Claude account" : "Connect Claude account"} onDone={(ends) => onSealed({ saved: true, billing: "subscription", ends })} testID="bot-run-connect" />
             </>
           ) : (
-            <Note>{`Paid per token with this bot's own key.${draft.billing !== run.billing ? " Paste it in Keys after saving." : ""}`}</Note>
+            <Note>{draft.billing === "openrouter-key" ? "Uses the environment’s OpenRouter key unless this bot has its own." : `Paid per token with this bot's own key.${draft.billing !== run.billing ? " Paste it in Keys after saving." : ""}`}</Note>
           )}
         </>
       ) : null}
@@ -397,6 +397,7 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
       ) : null}
       {id === "keys" ? (
         <>
+          {run.billing === "openrouter-key" ? <Note>A key saved here takes priority over the environment’s key.</Note> : null}
           <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size={flash ? "lg" : "sm"} error={problem ?? undefined} value={secret} {...(flash && !busy ? { onSubmitEditing: () => void save() } : {})} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>

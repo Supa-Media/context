@@ -271,3 +271,27 @@ test("noncanonical paid billing with an omitted model never falls through to a s
   assert.ok(view.error);
   assert.equal(await w.start(), null);
 });
+
+import { saveEnvironmentOpenRouter, disconnectEnvironmentOpenRouter } from "../src/botRunner/environmentOpenRouter.js";
+
+test("an approved computer opens only its own environment's OpenRouter entry and honors removal", async () => {
+  const w = await loginWorld({ approved: false, signIn: false, site: false });
+  w.notes[CARD] = w.notes[CARD].replace("billing: subscription", "billing: " + billing + "\nmodel: " + model);
+  const secret = ["sk", "or", "synthetic-fixture-only"].join("-");
+  const save = (who, environment) => saveEnvironmentOpenRouter(w.vault(who), { scope: "private" }, {}, { mine: true, path: CARD },
+    { bot: "ledger", environment, billing, secret }, { readNote: async () => ({ content: [{ type: "text", text: "note\n\n---\nnetwork: full\n---\n" }] }) });
+  assert.ok((await save("ade", "prod")).ok);
+  assert.ok((await save("nora", "web")).ok);
+  await w.approve();
+  assert.equal(await w.start(), null);
+  assert.ok((await save("nora", "prod")).ok);
+  const assign = await w.start();
+  assert.ok(assign);
+  assert.equal(JSON.stringify(assign).includes(secret), false);
+  const count = () => w.out(assign, { address: "https://api.anthropic.com/v1/messages/count_tokens" });
+  const before = await count();
+  assert.equal(before.tries.length, 1, before.code);
+  assert.ok(before.tries[0].url.startsWith("https://openrouter.ai/"));
+  await disconnectEnvironmentOpenRouter(w.vault("nora"), "prod");
+  assert.equal((await count()).tries.length, 0);
+});
