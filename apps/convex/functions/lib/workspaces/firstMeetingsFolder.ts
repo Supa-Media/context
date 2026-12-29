@@ -4,8 +4,8 @@ import { bindingIsManaged } from "../managedEncryptionFns/state";
 import { insertFolder } from "../nodes/rowMove";
 
 /** Only after the first personal layout actually landed. The trusted binding
- * is the one created for a new empty tree, even if a concurrent provisioner
- * won the bucket creation. No existing node is adopted, moved or changed. */
+ * is the one created for a new empty tree and newly created bucket.
+ * No existing node is adopted, moved or changed. */
 export async function firstMeetingsFolder(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   const workspace = await ctx.db.get(workspaceId);
   if (!workspace?.meetingsInitialBinding) return false;

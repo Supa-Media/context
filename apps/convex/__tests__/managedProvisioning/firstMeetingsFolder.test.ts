@@ -6,7 +6,7 @@ import { stubCloudflare, paidContext, configured } from "./fixtures.helpers";
 test.each(["fresh", "adopted", "existing", "chosen", "collision", "late", "incomplete", "duplicate"] as const)(
   "first personal binding with %s storage", async scenario => {
     const t = setupTest();
-    stubCloudflare({ bucketTaken: scenario === "adopted" || scenario === "duplicate" });
+    stubCloudflare({ bucketTaken: scenario === "adopted" });
     try {
       await configured(t);
       const { workspaceId } = await paidContext(t, "first-" + scenario);
@@ -18,6 +18,12 @@ test.each(["fresh", "adopted", "existing", "chosen", "collision", "late", "incom
           kind: "folder", observedAt: Date.now(), access: { base: "team" },
         });
       });
+      if (scenario === "duplicate") {
+        const record = internal.functions.managedProvisioning.recordManagedProvisioning;
+        await t.mutation(record, { workspaceId, state: "running" });
+        expect(await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId })).toEqual({ ok: false });
+        await t.mutation(record, { workspaceId, state: "failed" });
+      }
       await t.action(internal.functions.managedProvisioning.provisionManagedStorage, { workspaceId });
       const before = await t.run(ctx => ctx.db.get(workspaceId));
       expect(before?.meetingsFolder).toBe(scenario === "chosen" ? "my-calls" : undefined);
@@ -33,7 +39,7 @@ test.each(["fresh", "adopted", "existing", "chosen", "collision", "late", "incom
       });
       const layout = { workspaceId, kind: "personal" as const, folders: ["inbox"], attempt: 0 };
       await t.mutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, layout);
-      if (scenario !== "incomplete" && scenario !== "adopted") {
+      if (scenario !== "incomplete") {
         await t.mutation(internal.functions.nodesPrivacy.scaffoldFolderDefaults, { ...layout, freshLayout: true });
       }
       const [workspace, all] = await t.run(async ctx => Promise.all([

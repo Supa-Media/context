@@ -413,7 +413,8 @@ export const applyBinding = internalMutation({
       if (ws?.meetingsSetupPending) {
         await ctx.db.patch(args.workspaceId, {
           meetingsSetupPending: undefined,
-          meetingsInitialBinding: empty && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
+          meetingsCreatingAt: undefined,
+          meetingsInitialBinding: empty && args.newManagedBucket === true && args.firstStructure?.kind === "personal" && args.provider === "r2" ? bindingId : undefined,
         });
       }
     } else {
