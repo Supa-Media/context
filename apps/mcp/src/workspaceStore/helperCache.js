@@ -1,4 +1,5 @@
-// Only a workspace that sets helper_cache_floor on its bots folder opts in.
+// agent_cache_floor applies to all paid computer agents in this workspace.
+// Older workspaces can keep their helper-only setting until they opt in.
 // Five calls to warm up, then ten input-bearing answers in settlement order.
 export function nextWindow(previous, tokens, setting) {
   if (typeof setting !== "number" && !(typeof setting === "string" && /^[0-9]{1,3}$/.test(setting))) return null;
@@ -23,12 +24,13 @@ export function nextWindow(previous, tokens, setting) {
 
 // Called once on the pending -> settled transition. Closing login admission and
 // recording why are atomic with the charge. Late receipts still settle.
-export function trackHelper(store, runId, use) {
-  if (use.part !== "helper") return null;
+export function trackAgent(store, runId, use) {
   const { machines } = store;
   const run = machines.run(runId);
-  if (run?.kind !== "helper" || run.turn || run.state === "ended" || run.stoppedAt !== undefined) return null;
-  const floor = store.areaRoutines?.bots?.helperCacheFloor?.();
+  if (!run || run.state === "ended" || run.stoppedAt !== undefined) return null;
+  const bots = store.areaRoutines?.bots;
+  const helper = use.part === "helper" && run.kind === "helper" && !run.turn;
+  const floor = bots?.agentCacheFloor?.() ?? (helper ? bots?.helperCacheFloor?.() : null);
   const patch = nextWindow(run.cacheWindow, use, floor);
   if (!patch) return null;
   if (patch.cacheStop) patch.stoppedAt = machines.now();
@@ -37,12 +39,13 @@ export function trackHelper(store, runId, use) {
 }
 
 // Deliver only after the transaction. A failed notification cannot turn a
-// settled receipt back into an uncertain charge or re-open the helper's access.
-export async function stopHelper(store, runId, cacheStop) {
+// settled receipt back into an uncertain charge or re-open the run's access.
+export async function stopAgent(store, runId, cacheStop) {
   const { machines, machineSockets } = store;
   const run = machines.run(runId);
   if (!run?.cacheStop || run.state === "ended") return;
-  console.log(JSON.stringify({ event: "helper_cache_stop", runId, ...cacheStop }));
+  const event = run.kind === "helper" && !run.turn ? "helper_cache_stop" : "turn_cache_stop";
+  console.log(JSON.stringify({ event, runId, ...cacheStop }));
   try {
     const sent = machineSockets.send(run.machineId, { type: "cancel", runId, reason: "stopped" });
     if (sent) return await machineSockets.stopping(runId);

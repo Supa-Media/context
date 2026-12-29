@@ -3,7 +3,7 @@
  * a pending row. Distinct operations share the same posted-only limits even
  * on one card. Settlement counts on its Eastern day.
  */
-import { trackHelper } from "./helperCache.js";
+import { trackAgent } from "./helperCache.js";
 import { openStore } from "./botStores.js";
 import { addToTotal, totalToday } from "./botsTotal.js";
 import { userOfHandle } from "./commentReach.js";
@@ -70,8 +70,8 @@ export function flashCharge(store, fields, judge, now, { botSpentToday, addSpend
       addUse(sql, use, microUsd, now, row.bot);
       sql.exec("UPDATE ws_flash_charges SET status = 'settled', micro_usd = ?, finished = ? WHERE run = ? AND nonce = ?", microUsd, now, runId, nonce);
       let cacheStop;
-      try { cacheStop = trackHelper(store, runId, use); }
-      catch { console.log(JSON.stringify({ event: "helper_cache_unavailable", runId })); }
+      try { cacheStop = trackAgent(store, runId, use); }
+      catch { console.log(JSON.stringify({ event: "agent_cache_unavailable", runId })); }
       return { ...reply, status: "settled", microUsd, ...(cacheStop ? { cacheStop } : {}) };
     }
     if (act !== "ambiguous" && !(act === "cancel" && row.status === "pending")) return refused;

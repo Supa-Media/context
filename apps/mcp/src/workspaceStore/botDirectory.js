@@ -60,6 +60,9 @@ export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () =>
     dailyTotal() {
       return directory.botSettings()?.daily_total ?? null;
     },
+    agentCacheFloor() {
+      return directory.botSettings()?.agent_cache_floor ?? null;
+    },
     helperCacheFloor() {
       return directory.botSettings()?.helper_cache_floor ?? null;
     },
