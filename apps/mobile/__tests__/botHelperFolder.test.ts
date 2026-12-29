@@ -101,7 +101,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     await press(one("areas-bot-Steve Jobs", container));
     await press(one("bot-chat-header"));
     await settle();
-    await press(one("bot-panel-more"));
+    await press(one("bot-tab-settings"));
     await press(one("bot-run-row-environment"));
     expect(all("bot-run-environment-web-app")).toHaveLength(1);
   });
@@ -113,7 +113,7 @@ describe.each(LAYOUTS)("a bot in %s", (folder) => {
     await press(one("areas-bot-Steve Jobs", container));
     await press(one("bot-chat-header"));
     await settle();
-    await press(one("bot-panel-more"));
+    await press(one("bot-tab-settings"));
     await press(one("bot-run-row-environment"));
     await settle();
     expect(strip(one("bot-run-environment-lin/research").textContent)).toBe("@lin's ResearchAny host");

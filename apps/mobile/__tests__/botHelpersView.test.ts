@@ -116,6 +116,7 @@ describe("the Bots page and the bot's panel", () => {
       expect(strip(one("areas-bots-view").textContent)).not.toContain("Claude");
       await press(one("areas-bot-Grok Bot"));
       await settle();
+      await press(one("bot-tab-work"));
       const section = strip(one("bot-panel-helpers").textContent);
       expect(section).toContain("Fix the reading-list search missWorking · 14 min");
       expect(section).toContain("Check the calendar syncWaiting on an answer · 3 min");

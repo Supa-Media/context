@@ -211,7 +211,7 @@ test("a namesake in another folder keeps its own area when I open my bot", async
   }));
   await mount(live, owner);
   await press(one("areas-bot-Forge"));
-  await press(one("bot-panel-more"));
+  await press(one("bot-tab-settings"));
   await press(one("bot-panel-tab-works"));
   expect(all("bot-panel-area-areas/growth")).toHaveLength(1);
   expect(all("bot-panel-area-areas/sales")).toHaveLength(0);
@@ -238,7 +238,7 @@ test("open details keep successive cap changes and pick up removed fields", asyn
   paused = false;
   await act(async () => { for (const signal of listeners) signal(); });
   expect(strip(one("bot-panel").textContent)).not.toContain("Resume");
-  await press(one("bot-panel-more"));
+  await press(one("bot-tab-settings"));
   await press(one("bot-panel-tab-works"));
   for (const [name, n] of [["Sales", "15"], ["Growth", "35"]]) {
     const input = one("bot-panel-cap-Weekly cap for " + name);

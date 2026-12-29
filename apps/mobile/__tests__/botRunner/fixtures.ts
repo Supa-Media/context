@@ -89,8 +89,8 @@ export async function panel(options: { org?: BotPanelOrg; run?: BotRunIO; props?
     ...(options.run === undefined ? {} : { run: options.run }),
   });
   const container = await render(options.org === undefined ? element : createElement(BotPanelOrgProvider, { value: options.org, children: element }));
-  // The rest of how it runs is under More settings, already open for a row its person left to read a note.
-  if (strip(one("bot-panel-more", container).textContent).includes("More")) await press(one("bot-panel-more", container));
+  // Most of these tests exercise the Settings view.
+  if (one("bot-tab-settings", container).getAttribute("aria-selected") !== "true") await press(one("bot-tab-settings", container));
   return { container, writes };
 }
 

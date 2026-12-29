@@ -293,7 +293,7 @@ describe("the panel", () => {
       act(() => void window.dispatchEvent(new Event("resize")));
       const { container } = await panel({ run: fakeIO(status("idle", 1, health)) });
       if (health !== undefined) expect(all("bot-run-health-reason", container)).toHaveLength(1);
-      if (all("bot-panel-card", container).length === 0) await press(one("bot-panel-more", container));
+      if (all("bot-panel-card", container).length === 0) await press(one("bot-tab-settings", container));
       const rows = ["bot-run-row-", "bot-spend-limit", "bot-spend", "bot-panel-card", "bot-panel-tab-", "agent-mail-bot-status", "bot-panel-health"].map((id) => `[data-testid^="${id}"]`).join(", ");
       const words = Array.from(container.querySelectorAll<HTMLElement>(rows)).flatMap((row) => Array.from(row.querySelectorAll<HTMLElement>("*"))).filter((each) => each.children.length === 0 && strip(each.textContent) !== "");
       expect(words.length).toBeGreaterThan(25);
