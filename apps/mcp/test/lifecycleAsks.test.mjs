@@ -365,3 +365,28 @@ test("an existing review request never dispatches a duplicate", () => {
   const [review] = lifecycleSteps("id,step,assignee,depends_on,type,state,blocked_by,evidence\na,Check,subagent:cto,,review,waiting,,", "Ava");
   assert.match(review.prompt, /Check the existing request/);
 });
+
+test("named graph assignments stay executable in the runner without transferring the project", { skip }, async () => {
+  const { markHolders } = await import("../src/workspaceStore/serveBotCheck.js");
+  const { save, properties, watch, inbox } = world();
+  properties.set("projects/inbox-steps/about.md", { builder: "Workhorse", assignee: "Workhorse" });
+  const store = { projectStalls: { holder: name => ({ assignee: "Workhorse", holds: name === "workhorse" }) } };
+  async function task(bot) {
+    const items = watch.describe(bot, inbox.check(bot));
+    markHolders(store, bot, items);
+    const answer = await botCheckAnswer({ treeFacts: noCard, objectBots: { check: async () => ({ items, cursor: 1, previousAt: null }) } },
+      bot, async () => ({ content: [] }), NOW, async () => [{ bot, name: bot }], { work: true });
+    return JSON.parse(answer.content[0].text).tasks[0];
+  }
+  save([
+    "id,step,type,assignee,estimate_min:number,state,depends_on,blocked_by,done_when,instructions,evidence",
+    "art,Art,work,Urkel,10,ready,,,saved,,",
+    "ask,Ask,decision,@ada,5,pending,,,signed,,",
+    "book,Book,work,builder,5,blocked,,missing budget,paid,,",
+  ].join("\n"));
+  assert.equal((await task("urkel")).disposition, "actionable");
+  assert.equal((await task("grok-bot")).disposition, "review");
+  assert.equal((await task("workhorse")).disposition, "actionable");
+  save(sheet("art,Art,blocking,Urkel,,,active,,,,"));
+  assert.equal((await task("urkel")).disposition, "waiting");
+});

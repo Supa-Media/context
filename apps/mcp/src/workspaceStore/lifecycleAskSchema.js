@@ -9,7 +9,7 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS ws_lifecycle_unknown (note_id TEXT NOT NULL, step TEXT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, step_name TEXT NOT NULL, PRIMARY KEY (note_id, step, name))",
 ];
 /** The unblock note's columns on `ws_lifecycle_asks`, added to a table made before them. */
-const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''"];
+const NOTE_COLUMNS = ["owner TEXT NOT NULL DEFAULT ''", "state TEXT NOT NULL DEFAULT ''", "done_when TEXT NOT NULL DEFAULT ''", "prompt TEXT NOT NULL DEFAULT ''", "step_assigned INTEGER NOT NULL DEFAULT 0"];
 /** The longest `done when` or `prompt` kept for the unblock note. */
 export const NOTE_WORDS = 240;
 

@@ -285,9 +285,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
   const relay = dark === null ? null : darkRelay(sql, { seats: dark.seats, lastCheck: dark.lastCheck, enabled: () => enabled() && dark.enabled?.() !== false, managerBot: (seat) => inboxOf(seat.actor)?.bot ?? null, inbox, now });
   const pinnedOn = () => enabled() && pinned() === true;
   const waitingOnOn = () => enabled() && waitingOn() === true;
-  // The rules a sheet is read under, so turning either flag on or off re-reads every sheet (`stale`). `v4`:
-  // a step a seat approves is asked for by its type, so one open before that is told right (`projects/seatSteps.js`).
-  const modeNow = () => `routing-v4:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
+  // Re-read sheets at v5 to distinguish direct step assignments from legacy project-level routing.
+  const modeNow = () => `routing-v5:${pinnedOn() ? "pinned" : ""}${waitingOnOn() ? "+waiting" : ""}`;
 
   const roots = () => {
     const root = projectsRoot();
@@ -505,7 +504,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
       const since = opened.get(each.step.id) ?? sinceOf(steps, each.step, at);
       if (held === undefined) log.opened({ id: stepId(each.step.id, each.bot), kind: "lifecycle", bot: each.bot, noteId, path: project.path, at });
       sql.exec(
-        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt",
+        "INSERT INTO ws_lifecycle_asks (note_id, step, bot, path, project, step_name, roles, via, due, since, owner, state, done_when, prompt, step_assigned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(note_id, step, bot) DO UPDATE SET path = excluded.path, project = excluded.project, step_name = excluded.step_name, roles = excluded.roles, via = excluded.via, due = excluded.due, since = excluded.since, owner = excluded.owner, state = excluded.state, done_when = excluded.done_when, prompt = excluded.prompt, step_assigned = excluded.step_assigned",
         noteId,
         each.step.id,
         each.bot,
@@ -520,6 +519,7 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         each.step.state,
         shortWords(each.step.doneWhen),
         shortWords(each.step.prompt),
+        each.step.assignee && each.step.owner !== each.step.builder ? 1 : 0,
       );
     }
     sql.exec("DELETE FROM ws_lifecycle_unknown WHERE note_id = ?", noteId);
@@ -629,6 +629,8 @@ export function lifecycleAsksWatch(sql, { rows, facts, inbox, bots, areasRoot, p
         const roles = String(held.roles).split(",").filter(Boolean);
         const via = String(held.via).split(",").filter(Boolean);
         const lifecycle = { project: held.project, step: held.step, stepName: held.step_name, roles, via, since: Number(held.since) };
+        // A handover can show a row addressed to someone else. Preserve its ordinary holder check.
+        if (held.step_assigned === 1 && held.bot === name) lifecycle.stepAssigned = true;
         if (!roles.includes("cant") && (held.state === "blocked" || held.state === "failed" || roles.includes("waiting"))) {
           lifecycle.state = held.state;
           lifecycle.owner = held.owner;
