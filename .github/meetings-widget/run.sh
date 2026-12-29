@@ -28,3 +28,13 @@ xcodebuild test -project Evidence.xcodeproj -scheme Evidence -configuration Debu
 xcrun xcresulttool export attachments --path "$work/Result.xcresult" --output-path "$work/attachments"
 python3 "$here/evidence.py" export "$work/attachments" "$out"
 cp "$here/README.md" "$out/"
+# Make only the six synthetic fixture screenshots readable by log-only QA clients.
+python3 - "$out" <<'PY'
+import base64, pathlib, sys
+for mode in ('light', 'dark', 'island'):
+    for phase in ('recording', 'paused'):
+        name = f'fixture-{mode}-{phase}.png'
+        encoded = base64.b64encode((pathlib.Path(sys.argv[1])/name).read_bytes()).decode()
+        for n in range(0, len(encoded), 1024):
+            print('FixturePNG', name, n, encoded[n:n+1024])
+PY
