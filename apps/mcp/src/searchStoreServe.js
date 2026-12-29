@@ -125,12 +125,12 @@ function grepRows(store, fields) {
       );
     }
   }
-  return all(sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes ORDER BY path"));
+  return all(sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes ORDER BY path")); // full-scan-ok: grep walks every copied note in path order; pre-filtered and bounded in loop
 }
 
 /** Notes in path order from all live rows outside archive unless asked, for encrypted counting. */
 function encryptedRows(store) {
-  return all(store.sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes WHERE encrypted = 1 ORDER BY path"));
+  return all(store.sql.exec("SELECT row_id, path, etag, encrypted, text, chunked FROM ss_notes WHERE encrypted = 1 ORDER BY path")); // full-scan-ok: encrypted-note count walks the copy once per search
 }
 
 /** `ss.grep`: grep served from the SearchStore copy, authorized before any note, cursor or count leaves. */
@@ -292,7 +292,7 @@ function wordStatsFor(store, sees, terms) {
   const sql = store.sql;
   const clean = Array.isArray(terms) ? terms.filter((term) => typeof term === "string" && term !== "").slice(0, 24) : [];
   let n = 0;
-  for (const row of all(sql.exec("SELECT n.path AS path, COUNT(*) AS c FROM ss_word_chunks c JOIN ss_notes n ON n.row_id = c.row_id WHERE n.encrypted = 0 GROUP BY n.path"))) {
+  for (const row of all(sql.exec("SELECT n.path AS path, COUNT(*) AS c FROM ss_word_chunks c JOIN ss_notes n ON n.row_id = c.row_id WHERE n.encrypted = 0 GROUP BY n.path"))) { // full-scan-ok: word stats count over every copied note, as WorkspaceStore word search does
     if (!sees || sees(String(row.path))) n += Number(row.c ?? 0);
   }
   const df = {};
@@ -393,7 +393,7 @@ export async function serveMeaning(store, workspaceId, fields) {
   const prefix = typeof fields?.prefix === "string" ? fields.prefix : "";
   const skipArchive = !searchesArchive(prefix);
   const scored = [];
-  for (const row of all(store.sql.exec("SELECT p.row_id, p.ord, p.vector, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.vector IS NOT NULL AND n.encrypted = 0"))) {
+  for (const row of all(store.sql.exec("SELECT p.row_id, p.ord, p.vector, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.vector IS NOT NULL AND n.encrypted = 0"))) { // full-scan-ok: meaning search scores every pre-filtered passage, as WorkspaceStore meaning search does
     const path = String(row.path);
     if (prefix !== "" && !path.startsWith(prefix)) continue;
     if (skipArchive && isArchived(path)) continue;
