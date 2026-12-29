@@ -1,7 +1,7 @@
 const now = () => Date.now();
 
 export function createGithubState() {
-  return { cache: new Map(), counters: new Map(), budgets: new Map(), runs: new Map(), deployWorkflows: new Set(), commits: new Set(), checks: new Set(), sweptAt: 0 };
+  return { cache: new Map(), counters: new Map(), budgets: new Map(), runs: new Map(), deployWorkflows: new Set(), commits: new Set(), checks: new Set(), sweptAt: 0, cacheEpoch: 0 };
 }
 
 /** Drops expired read-cache entries at most once a minute, so a key nobody asks for again does not stay for ever. */
@@ -23,14 +23,15 @@ function cacheTtl(request) {
   const url = new URL(request.url);
   if (!resourceFor(url)) return 0;
   const path = url.pathname;
-  if (/\/actions\/(?:runs|jobs)\/\d+\/logs(?:\/|$)/i.test(path)) return 0;
+  if (/\/actions\/(?:runs|jobs)\/\d+\/(?:attempts\/\d+\/)?logs(?:\/|$)/i.test(path)) return 0;
   if (/\/actions\/workflows(?:\?|$)/.test(path)) return 60 * 60 * 1000;
   return 20 * 1000;
 }
 
 function essentialRead(url) {
   const path = url.pathname.toLowerCase();
-  return /\/(?:commits|compare|branches)\/[^/]*main(?:\.\.\.[^/]*)?(?:\/|$)/.test(path)
+  return /\/(?:commits|branches)\/main(?:\/|$)/.test(path)
+    || /\/compare\/main(?:\.\.\.|$)/.test(path)
     || /\/actions\/workflows(?:\/|$)/.test(path)
     || /\/pulls\/\d+\/(?:commits|checks|statuses)/.test(path)
     || /\/commits\/[^/]+\/(?:check-runs|status)/.test(path);
@@ -81,8 +82,12 @@ async function rememberResponse(state, url, response) {
 }
 
 function parseRate(response) {
-  const remaining = Number(response.headers.get("x-ratelimit-remaining"));
-  const reset = Number(response.headers.get("x-ratelimit-reset"));
+  const remainingHeader = response.headers.get("x-ratelimit-remaining");
+  const resetHeader = response.headers.get("x-ratelimit-reset");
+  if (remainingHeader === null || resetHeader === null) return null;
+  if (remainingHeader.trim() === "" || resetHeader.trim() === "") return null;
+  const remaining = Number(remainingHeader);
+  const reset = Number(resetHeader);
   if (!Number.isFinite(remaining) || !Number.isFinite(reset)) return null;
   return { remaining, reset };
 }
@@ -107,7 +112,8 @@ export function invalidateGithubAnswers(state) {
     state.deployWorkflows.clear();
     state.commits.clear();
     state.checks.clear();
-    state.budgets.clear();
+    // A response already in flight when a write lands must not store pre-write data or learned identities.
+    state.cacheEpoch = (state.cacheEpoch ?? 0) + 1;
   }
 }
 
@@ -171,12 +177,14 @@ export async function githubFetch(request, props, fetcher = fetch) {
     if (remaining !== null && remaining < 200) console.log(JSON.stringify({ event: "github_read_low", resource, remaining }));
   }
 
+  const cacheEpoch = state.cacheEpoch ?? 0;
   const response = await upstream(request);
+  const stale = (state.cacheEpoch ?? 0) !== cacheEpoch;
   const rate = parseRate(response);
   if (resource) console.log(JSON.stringify({ event: "github_read_remaining", resource, remaining: rate?.remaining ?? null }));
-  if (resource === "actions") await rememberResponse(state, url, response);
+  if (resource === "actions" && !stale) await rememberResponse(state, url, response);
   if (resource) updateCounter(state, `${resource}:${url.origin}`, rate);
-  if (ttl > 0 && response.status === 200) {
+  if (ttl > 0 && response.status === 200 && !stale) {
     state.cache.set(cacheKey, { response: response.clone(), expires: now() + ttl });
   }
   return response;

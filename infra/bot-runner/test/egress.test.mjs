@@ -31,11 +31,42 @@ test("successful GitHub logs are never cached", async () => {
   let calls = 0;
   const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
   const fetcher = async () => new Response(String(++calls));
-  for (const path of ["/repos/acme/app/actions/runs/1/logs", "/repos/acme/app/actions/jobs/2/logs"]) {
+  for (const path of ["/repos/acme/app/actions/runs/1/logs", "/repos/acme/app/actions/jobs/2/logs", "/repos/acme/app/actions/runs/1/attempts/1/logs"]) {
     const request = new Request(`https://api.github.com${path}`);
     assert.notEqual(await (await githubFetch(request, props, fetcher)).text(), await (await githubFetch(request, props, fetcher)).text());
   }
-  assert.equal(calls, 4);
+  assert.equal(calls, 6);
+});
+
+test("missing rate-limit headers leave the remaining count unknown instead of zero", async () => {
+  const reset = String(Math.floor(Date.now() / 1000) + 3600);
+  const strict = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "on" };
+  let first = true;
+  const fetcher = async () => {
+    if (first) {
+      first = false;
+      return new Response("ok", { headers: { "x-ratelimit-reset": reset } });
+    }
+    return new Response("ok", { headers: { "x-ratelimit-remaining": "10", "x-ratelimit-reset": reset } });
+  };
+  const issue = new Request("https://api.github.com/repos/acme/app/issues/1");
+  assert.equal((await githubFetch(issue, strict, fetcher)).status, 200);
+  assert.equal((await githubFetch(issue, strict, fetcher)).status, 200, "a missing remaining header is unknown, not zero");
+
+  const both = { state: createGithubState(), runKey: "run-2", cacheEnabled: false, reserveMode: "on" };
+  const messages = [];
+  const original = console.log;
+  console.log = (message) => messages.push(JSON.parse(message));
+  try {
+    const missing = async () => new Response("ok");
+    assert.equal((await githubFetch(issue, both, missing)).status, 200);
+    assert.equal((await githubFetch(issue, both, missing)).status, 200);
+  } finally {
+    console.log = original;
+  }
+  const remaining = messages.filter((message) => message.event === "github_read_remaining");
+  assert.equal(remaining.length, 2);
+  assert.ok(remaining.every((message) => message.remaining === null));
 });
 
 test("low allowance refuses nonessential reads in enforce mode and reports them in log mode", async () => {
@@ -106,7 +137,61 @@ test("GitHub reservation is log-only by default, passes writes and bypass resour
   assert.equal(write.status, 200);
   const search = await githubFetch(new Request("https://api.github.com/search/issues?q=x"), strict, fetcher);
   assert.equal(search.status, 200);
+  const afterWrite = await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/200"), strict, fetcher);
+  assert.equal(afterWrite.status, 429, "a write does not clear the read budget");
   assert.equal(calls, 63);
+});
+
+test("low allowance refuses non-main branches whose names end in main", async () => {
+  const headers = { "x-ratelimit-remaining": "10", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600) };
+  const fetcher = async () => new Response("ok", { headers });
+  const strict = { state: createGithubState(), runKey: "run", cacheEnabled: false, reserveMode: "on" };
+  const at = (path) => new Request(`https://api.github.com/repos/acme/app/${path}`);
+  await githubFetch(at("issues/1"), strict, fetcher);
+  assert.equal((await githubFetch(at("commits/feature-main"), strict, fetcher)).status, 429);
+  assert.equal((await githubFetch(at("commits/domain"), strict, fetcher)).status, 429);
+  assert.equal((await githubFetch(at("branches/feature-main"), strict, fetcher)).status, 429);
+  assert.equal((await githubFetch(at("commits/main"), strict, fetcher)).status, 200);
+  assert.equal((await githubFetch(at("branches/main"), strict, fetcher)).status, 200);
+  assert.equal((await githubFetch(at("compare/main...feature"), strict, fetcher)).status, 200);
+});
+
+test("a GET in flight during a write does not cache pre-write data or relearn run identities", async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const props = { state: createGithubState(), runKey: "run", cacheEnabled: true, reserveMode: "off" };
+  const fetcher = async (request) => {
+    calls += 1;
+    if (request.method === "POST") return new Response("written");
+    if (calls === 1) {
+      await gate;
+      return Response.json({ id: 9, title: "old", head_branch: "main", workflow_runs: [{ id: 9, head_branch: "main" }] });
+    }
+    return Response.json({ id: 1, title: "new" });
+  };
+  const getPull = () => new Request("https://api.github.com/repos/acme/app/pulls/1");
+  const slow = githubFetch(getPull(), props, fetcher);
+  const write = await githubFetch(new Request("https://api.github.com/repos/acme/app/pulls/1", { method: "POST" }), props, fetcher);
+  assert.equal(write.status, 200);
+  release();
+  assert.equal((await (await slow).json()).title, "old");
+  const after = await (await githubFetch(getPull(), props, fetcher)).json();
+  assert.equal(after.title, "new", "the pre-write response is not cached");
+  assert.equal(calls, 3);
+
+  let releaseRun;
+  const runGate = new Promise((resolve) => { releaseRun = resolve; });
+  const state = createGithubState();
+  const runProps = { state, runKey: "run", cacheEnabled: false, reserveMode: "off" };
+  const slowRun = githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/55"), runProps, async () => {
+    await runGate;
+    return Response.json({ id: 55, head_branch: "main" });
+  });
+  await githubFetch(new Request("https://api.github.com/repos/acme/app/actions/runs/56", { method: "POST" }), runProps, async () => new Response("written", { status: 201 }));
+  releaseRun();
+  await slowRun;
+  assert.equal(state.runs.has("55"), false, "a pre-write response is not learned after the write");
 });
 
 test("GitHub reservation learns pull request head checks and keeps unknown check reads capped", async () => {
@@ -385,15 +470,72 @@ test("a skipped environment tells its person why", async () => {
 
 test("a git write through the github.com inject handler clears the runner's cached GitHub answers, a read does not", async (t) => {
   let invalidated = 0;
-  const runner = { invalidateGithub: () => { invalidated += 1; return true; } };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const runner = { invalidateGithub: async () => { invalidated += 1; await gate; return true; } };
   const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: (id) => (id === "obj-1" ? runner : null) } };
-  t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  let forwarded = 0;
+  t.mock.method(globalThis, "fetch", async () => ((forwarded += 1), new Response("ok")));
   const entry = new InjectSecrets({ props: { host: "github.com", header: "Authorization", value: "Bearer fake-git", runnerKey: "obj-1" } }, env);
   const headers = { Authorization: "Bearer placeholder" };
   assert.equal((await entry.fetch(new Request("https://github.com/acme/app.git/info/refs?service=git-upload-pack", { headers }))).status, 200);
   assert.equal(invalidated, 0, "reads leave cached answers alone");
-  assert.equal((await entry.fetch(new Request("https://github.com/acme/app.git/git-receive-pack", { method: "POST", body: "x", headers }))).status, 200);
-  assert.equal(invalidated, 1, "a push clears them before it goes out");
+  const before = forwarded;
+  const write = entry.fetch(new Request("https://github.com/acme/app.git/git-receive-pack", { method: "POST", body: "x", headers }));
+  await Promise.resolve();
+  assert.equal(invalidated, 1, "a push starts the clear before it goes out");
+  assert.equal(forwarded, before, "the push is not forwarded while the clear is pending");
+  release();
+  assert.equal((await write).status, 200);
+  assert.equal(forwarded, before + 1);
+});
+
+test("a git write through the github.com allow handler also waits for the runner's GitHub answers to clear", async (t) => {
+  let invalidated = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const runner = { invalidateGithub: async () => { invalidated += 1; await gate; return true; } };
+  const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: (id) => (id === "obj-1" ? runner : null) } };
+  let forwarded = 0;
+  t.mock.method(globalThis, "fetch", async () => ((forwarded += 1), new Response("ok")));
+  const entry = new AllowHost({ props: { host: "github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  assert.equal((await entry.fetch(new Request("https://github.com/acme/app.git/info/refs?service=git-upload-pack"))).status, 200);
+  assert.equal(invalidated, 0, "reads leave cached answers alone");
+  const before = forwarded;
+  const write = entry.fetch(new Request("https://github.com/acme/app.git/git-receive-pack", { method: "POST", body: "x" }));
+  await Promise.resolve();
+  assert.equal(invalidated, 1);
+  assert.equal(forwarded, before, "the push is not forwarded while the clear is pending");
+  release();
+  assert.equal((await write).status, 200);
+  assert.equal(forwarded, before + 1);
+});
+
+test("a failed github.com write invalidation is logged and does not block the write", async (t) => {
+  const runner = { invalidateGithub: () => { throw new Error("object unavailable"); } };
+  const env = { BOT_RUNNER_DO: { idFromString: (id) => id, get: () => runner } };
+  t.mock.method(globalThis, "fetch", async () => new Response("ok"));
+  const logs = [];
+  t.mock.method(console, "log", (message) => logs.push(message));
+  const entry = new AllowHost({ props: { host: "github.com", protocol: "https", runnerKey: "obj-1" } }, env);
+  const answer = await entry.fetch(new Request("https://github.com/acme/app.git/git-receive-pack", { method: "POST", body: "x" }));
+  assert.equal(answer.status, 200);
+  assert.ok(logs.some((message) => JSON.parse(message).event === "github_invalidate_failed"));
+});
+
+test("the runner's write invalidation keeps the read budget and drops cached answers and learned identities", () => {
+  const { runner } = world({ run: run() });
+  const state = createGithubState();
+  state.cache.set("key", { response: new Response("old"), expires: Date.now() + 60_000 });
+  state.budgets.set("run:core", { reset: 0, count: 30, unknown: 0 });
+  state.runs.set("55", true);
+  state.commits.add("abc");
+  runner.githubState = state;
+  assert.equal(runner.invalidateGithub(), true);
+  assert.equal(state.cache.size, 0);
+  assert.equal(state.runs.size, 0);
+  assert.equal(state.commits.size, 0);
+  assert.equal(state.budgets.get("run:core").count, 30, "the per-reset read budget survives a write");
 });
 
 test("expired GitHub read cache entries are swept even when their key is never asked for again", async () => {

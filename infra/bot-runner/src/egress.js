@@ -14,6 +14,19 @@ import { objectOf } from "./objectPlace.js";
 import { allowFetch, injectFetch } from "./egressPlan.js";
 import { objectById } from "../../../apps/mcp/src/objectPlace.js";
 
+/**
+ * Clears the runner's cached GitHub answers before a github.com write goes out. The write waits for the clear, so a
+ * later read cannot see pre-write answers; a failed clear is logged and never blocks the write itself.
+ */
+async function invalidateRunner(env, runnerKey) {
+  if (!runnerKey) return;
+  try {
+    await objectById(env.BOT_RUNNER_DO, runnerKey).invalidateGithub();
+  } catch (error) {
+    console.log(JSON.stringify({ worker: "bot-runner", event: "github_invalidate_failed", error: String(error?.message ?? error) }));
+  }
+}
+
 export class InjectSecrets extends WorkerEntrypoint {
   async fetch(request) {
     const props = this.ctx.props;
@@ -21,7 +34,7 @@ export class InjectSecrets extends WorkerEntrypoint {
     // A git write over github.com reaches this handler when github.com is a secret's host, so AllowHost's write
     // invalidation never runs for it; clear the runner's cached answers and learned identities here too.
     if (host === "github.com" && !["GET", "HEAD"].includes(request.method) && props.runnerKey) {
-      objectById(this.env.BOT_RUNNER_DO, props.runnerKey).invalidateGithub();
+      await invalidateRunner(this.env, props.runnerKey);
     }
     const send = () => injectFetch(request, props, props.codexAccount && props.host === "chatgpt.com"
       ? (authorized) => sendCodex(this.env, authorized)
@@ -38,13 +51,11 @@ export class InjectSecrets extends WorkerEntrypoint {
 }
 
 export class AllowHost extends WorkerEntrypoint {
-  fetch(request) {
+  async fetch(request) {
     const props = this.ctx.props;
     const hostname = new URL(request.url).hostname.toLowerCase();
-    const runner = ["github.com", "api.github.com"].includes(hostname)
-      ? objectById(this.env.BOT_RUNNER_DO, props.runnerKey) : null;
-    if (hostname === "api.github.com") return runner.githubCall(request, props);
-    if (hostname === "github.com" && !["GET", "HEAD"].includes(request.method)) runner.invalidateGithub();
+    if (hostname === "api.github.com") return objectById(this.env.BOT_RUNNER_DO, props.runnerKey).githubCall(request, props);
+    if (hostname === "github.com" && !["GET", "HEAD"].includes(request.method)) await invalidateRunner(this.env, props.runnerKey);
     return allowFetch(request, props);
   }
 }

@@ -42,7 +42,7 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
-import { createGithubState, githubFetch } from "./githubCalls.js";
+import { createGithubState, githubFetch, invalidateGithubAnswers } from "./githubCalls.js";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within, whyFailed } from "./within.js";
@@ -99,12 +99,7 @@ export class BotRunner extends DurableObject {
 
   invalidateGithub() {
     this.githubState ??= createGithubState();
-    this.githubState.cache.clear();
-    this.githubState.runs.clear();
-    this.githubState.deployWorkflows.clear();
-    this.githubState.commits.clear();
-    this.githubState.checks.clear();
-    this.githubState.budgets.clear();
+    invalidateGithubAnswers(this.githubState);
     return true;
   }
 
