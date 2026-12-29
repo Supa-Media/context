@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { accountJoined } from "../features/offline/account";
+import { wavFile } from "../features/meetings/capture/wav";
+import { accountJoined, setCurrentAccount } from "../features/offline/account";
 import { currentEpoch, endSession } from "../features/offline/epoch";
 import { chunkIdFor } from "../features/meetings/capture/segments";
 
@@ -44,6 +45,16 @@ const mockFileClass = class MockFile {
   }
   get name(): string {
     return this.uri.slice(this.uri.lastIndexOf("/") + 1);
+  }
+  get size(): number { return mockFiles.get(this.uri)?.length ?? 0; }
+  open() {
+    const data = mockFiles.get(this.uri);
+    if (!data || typeof data === "string") throw Error("Missing bytes");
+    return {
+      offset: 0,
+      readBytes(length: number) { return data.slice(this.offset, this.offset + length); },
+      close() {},
+    };
   }
   get exists(): boolean {
     return mockFiles.has(this.uri);
@@ -114,6 +125,15 @@ const mockDirectoryClass = class MockDirectory {
     for (const file of [...mockFiles.keys()]) if (file.startsWith(`${this.uri}/`)) mockFiles.delete(file);
   }
 };
+
+jest.mock("../features/meetings/capture/appleSpeech", () => ({
+  linkWav(source: string, destination: string) {
+    const audio = mockFiles.get(source);
+    if (!audio) return false;
+    mockFiles.set(destination, audio);
+    return true;
+  },
+}));
 
 jest.mock("expo-file-system", () => ({
   File: mockFileClass,
@@ -360,4 +380,38 @@ describe("how a chunk leaves", () => {
     mockRefuseDelete = true;
     expect(spool.forgetAll("test-account").left).toBeGreaterThan(0);
   });
+});
+
+test.each([true, false])("recover only the unwritten iPhone tail, cursor advanced = %s", async advanced => {
+  setCurrentAccount("phone");
+  try {
+    const spool = createDeviceSpool();
+    const format = { sampleRate: 16000, channels: 1, bitDepth: 16, dataOffset: 44 };
+    const source = "file:///cache/ExpoAudio/recording-test.wav";
+    const audio = new Uint8Array(112000);
+    audio.fill(9, 96000);
+    mockFiles.set(source, wavFile(audio, format));
+    const place = { meetingId: ONE, index: 0, offsetMs: 0, durationMs: 3000, localOnly: true, account: "phone" };
+    const link = spool.protectWav(source, place, currentEpoch())!;
+    await spool.restore(undefined);
+    expect(spool.list()).toHaveLength(0);
+    const first = spool.keep(place, { kind: "bytes", bytes: wavFile(audio.slice(0, 96000), format), mimeType: WAV }, currentEpoch())!;
+    if (advanced) {
+      link.advance(1, 3000, 96044);
+      spool.confirm(first);
+    }
+    mockFiles.delete(source);
+    const restored = createDeviceSpool();
+    setCurrentAccount("other");
+    await restored.restore(undefined);
+    expect(restored.list().some(row => row.index === 1)).toBe(false);
+    setCurrentAccount("phone");
+    await restored.restore(undefined);
+    await restored.restore(undefined);
+    expect(restored.list()).toHaveLength(advanced ? 1 : 2);
+    const tail = restored.list().find(row => row.index === 1)!;
+    expect(tail).toMatchObject({ offsetMs: 3000, durationMs: 500, localOnly: true, account: "phone" });
+    expect(mockFiles.get(tail.key)).toEqual(wavFile(audio.slice(96000), format));
+    expect([...mockFiles.keys()].some(key => key.endsWith(".active"))).toBe(false);
+  } finally { setCurrentAccount(null); }
 });

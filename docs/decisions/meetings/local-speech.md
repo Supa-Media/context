@@ -2,7 +2,9 @@
 
 The meeting page uses Apple Speech first when the installed native host reports on-device recognition for the current locale. The shared implementation is MeetingSpeech.swift in the iOS Expo module. The Tauri recorder links it on macOS. The host checks for the speech usage description before advertising support. A probe never asks for access. Record requests Apple speech permission and the recorder still needs microphone permission.
 
-Both apps collect three-second PCM slices and submit them with requiresOnDeviceRecognition enabled. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Independent slices may split words. Test accuracy across boundaries and throughput with both Mac channels active.
+With Xcode 26 and iOS or macOS 26, the host checks the current locale in the background when the meetings service or Expo module opens. Apple's AssetInventory installs the SpeechTranscriber assets on supported hardware. A capability check can retry after five minutes. There is no microphone request during setup. The OS controls availability and eviction. A first offline launch without an installed model cannot download one.
+
+Both apps collect three-second PCM slices. SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Independent slices may split words. Test accuracy across boundaries and throughput with both Mac channels active.
 
 ## Connection and fallback
 
@@ -14,4 +16,10 @@ When local recognition is unavailable at setup, the existing cloud path requires
 
 Both hosts need new native builds and the updated console. Check a signed Mac and physical iPhone in airplane mode before promotion. Test an installed language, an unsupported locale, denied permission, loss of the model, a call interruption and a locked phone. Verify speech from both sides of a Mac call and the last phrase before Stop. Check that a reconnect syncs the transcript without audio requests.
 
-A crash can lose an unfinished slice. On Mac an emitted segment and its page write are separate operations. Closing the page during delivery or while local recognition is stalled needs special attention. Native emission does not confirm durable storage in the page.
+## Recovery
+
+Mac writes an encrypted snapshot of each open channel on a 100 ms target interval. The complete slice takes precedence over a leftover checkpoint. Launch promotes interrupted snapshots before the retry worker runs. This requires writable storage and the keychain. A blocked recorder thread or an in-flight write can increase the loss window.
+
+On a signed-in iPhone the native module creates a hard link from the continuous WAV to an account-owned meeting directory before recording. The link follows writes even with JavaScript suspended. After each durable slice the app renames the link to record the next index, offset and byte cursor. Startup cleanup can unlink the cache name safely. Restore checks ownership, skips active files and uses complete PCM frames from the file size, since a crash can leave a stale WAV header. It checks for a completed slice if the process died before updating the cursor. Clean shutdown removes the link. Audio buffered by the OS before it reaches the file can still be lost. If linking fails the recorder reports reduced protection.
+
+There is one more boundary after recognition. On Mac an emitted segment and its page write are separate operations. Closing the page during delivery or while local recognition is stalled needs special attention. Native emission does not confirm durable storage in the page.

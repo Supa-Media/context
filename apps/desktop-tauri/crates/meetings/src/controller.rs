@@ -371,6 +371,7 @@ impl Controller {
 
     fn recorded(&self, session: &str, event: RecorderEvent) {
         match event {
+            RecorderEvent::Checkpoint(frame) => self.courier.checkpoint(session, frame),
             RecorderEvent::Frame(frame) => {
                 {
                     let mut live = self.live.lock().unwrap();

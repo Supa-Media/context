@@ -127,6 +127,9 @@ fn read(settings: &Settings) -> MeetingSettings {
 impl Meetings {
     /// Returns at once. What a crash left open is filed in the background.
     pub fn open(parts: Parts) -> Result<Arc<Self>, String> {
+        // Trigger the OS-managed speech asset check before the first meeting.
+        let _ = std::thread::Builder::new().name("meeting-speech-prepare".into())
+            .spawn(crate::local::available);
         let http = reqwest::Client::builder()
             // A bearer token goes to the address it was minted for.
             .redirect(reqwest::redirect::Policy::none())

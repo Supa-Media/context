@@ -104,9 +104,9 @@ fn a_transcribed_piece_leaves_nothing_on_this_computer() {
     world.machine.play(Channel::Mic, 20_500, 0.3);
     eventually("words", || service.view().unwrap().segments >= 1);
     eventually("the audio to go", || {
-        files(folder.path()).iter().all(|(_, bytes)| {
+        files(folder.path()).iter().all(|(path, bytes)| {
             let text = String::from_utf8_lossy(bytes);
-            bytes.len() < 4096
+            (bytes.len() < 4096 || path.extension().is_some_and(|ext| ext == "tail"))
                 && !text.contains("RIFF")
                 && !text.contains("words from")
                 && !text.contains(TOKEN)

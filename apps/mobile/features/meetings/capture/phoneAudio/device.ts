@@ -2,6 +2,7 @@ import { AudioModule } from "expo-audio";
 import type { RecordingStatus } from "expo-audio";
 import type { RecorderInternals } from "./internals";
 import { ANDROID_RECORDING_OPTIONS, PCM_RECORDING_OPTIONS } from "./recordingFormat";
+import { audioSpool } from "../spool";
 import { discard } from "./recordingFiles";
 
 /**
@@ -70,6 +71,8 @@ export function createDevice(
       is still reading it: `send` deletes the file it owns before its request
       goes out, and deleting it from under that read would lose the chunk.
     */
+    rec.activeWav?.close();
+    rec.activeWav = undefined;
     const leftover = open.uri;
     if (leftover !== null && !rec.inFlightUris.has(leftover)) discard(leftover);
     open.release();
@@ -93,6 +96,18 @@ export function createDevice(
     if (active === null) return;
     if (!(rec.continuous && active.isRecording)) {
       await active.prepareToRecordAsync();
+      if (rec.continuous && active.uri && rec.account) {
+        const spool = audioSpool();
+        if (spool?.protectWav) {
+          rec.activeWav = spool.protectWav(active.uri, {
+            meetingId: rec.sessionKey, account: rec.account, localOnly: rec.localOnly,
+            index: rec.chunkIndex, offsetMs: rec.chunkStartOffsetMs, durationMs: 0,
+          }, rec.epoch) ?? undefined;
+          if (!rec.activeWav) rec.sessionWarning = {
+            recoverable: true, message: "Crash recovery is limited to completed audio slices.",
+          };
+        }
+      }
       active.record();
     }
     rec.chunkStartedAtMs = Date.now();

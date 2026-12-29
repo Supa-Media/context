@@ -8,6 +8,12 @@ public final class ContextActivityKitModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ContextActivityKit")
 
+    OnCreate { MeetingSpeech.prepare() }
+
+    Function("linkMeetingWav") { (source: String, destination: String) -> Bool in
+      MeetingWav.link(source, destination)
+    }
+
     Function("speechReady") { MeetingSpeech.available() }
     AsyncFunction("authorizeSpeech") { () async -> Bool in
       await withCheckedContinuation { continuation in

@@ -5,9 +5,29 @@ import Speech
 // Built into both the Expo host and the macOS recorder. No URL request, temp
 // file or server recognition. Only a final result can retire a queued slice.
 enum MeetingSpeech {
+  // Swift 6.2 ships with the first SDK containing SpeechAnalyzer. Keep
+  // older builds and unsupported devices on the original local recognizer.
+  static func prepare() {
+    #if compiler(>=6.2)
+    if #available(iOS 26, macOS 26, *) {
+      guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
+            [.authorized, .notDetermined].contains(SFSpeechRecognizer.authorizationStatus()) else { return }
+      AppleModel.prepare()
+    }
+    #endif
+  }
+
+  static var prepared: Bool {
+    #if compiler(>=6.2)
+    if #available(iOS 26, macOS 26, *) { return AppleModel.locale != nil }
+    #endif
+    return false
+  }
+
   static func available() -> Bool {
+    prepare()
     guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
-          let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition else { return false }
+          prepared || SFSpeechRecognizer()?.supportsOnDeviceRecognition == true else { return false }
     switch SFSpeechRecognizer.authorizationStatus() {
     case .authorized, .notDetermined: return true
     default: return false
@@ -24,8 +44,16 @@ enum MeetingSpeech {
   static func recognize(_ data: Data, completion: @escaping (String?) -> Void) {
     queue.async {
       guard SFSpeechRecognizer.authorizationStatus() == .authorized,
-            let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition,
             let buffer = pcm(data) else { completion(nil); return }
+      #if compiler(>=6.2)
+      if #available(iOS 26, macOS 26, *), let language = AppleModel.locale,
+         let text = AppleModel.recognize(buffer, locale: language) {
+        completion(text)
+        return
+      }
+      #endif
+      guard let recognizer = SFSpeechRecognizer(), recognizer.supportsOnDeviceRecognition
+      else { completion(nil); return }
       let request = SFSpeechAudioBufferRecognitionRequest()
       request.requiresOnDeviceRecognition = true
       request.shouldReportPartialResults = false
@@ -74,7 +102,97 @@ enum MeetingSpeech {
   }
 }
 
-private final class SpeechAnswer {
+#if compiler(>=6.2)
+@available(iOS 26, macOS 26, *)
+private enum AppleModel {
+  private static let lock = NSLock()
+  private static var ready: Locale?
+  private static var loading = false
+  private static var tried: Date?
+  static var locale: Locale? { lock.withLock { ready } }
+
+  static func prepare() {
+    guard lock.withLock({
+      if loading || ready != nil || (tried?.timeIntervalSinceNow ?? -301) > -300 { return false }
+      loading = true
+      tried = Date()
+      return true
+    }) else { return }
+    Task.detached(priority: .background) {
+      defer { lock.withLock { loading = false } }
+      guard SpeechTranscriber.isAvailable,
+            let language = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return }
+      let module = SpeechTranscriber(locale: language, preset: .transcription)
+      do {
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+          try await request.downloadAndInstall()
+        }
+        guard await SpeechTranscriber.installedLocales.contains(language) else { return }
+        lock.withLock { ready = language }
+      } catch {
+        // An offline launch can try again at a later capability check.
+      }
+    }
+  }
+
+  // Runs only on the existing serial recognition queue. The audio remains
+  // in the spool while analysis is in flight or the model is unavailable.
+  static func recognize(_ buffer: AVAudioPCMBuffer, locale: Locale) -> String? {
+    let answer = SpeechAnswer()
+    let task = Task.detached(priority: .userInitiated) {
+      let module = SpeechTranscriber(locale: locale, preset: .transcription)
+      let analyzer = SpeechAnalyzer(modules: [module])
+      do {
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
+              let audio = convert(buffer, to: format) else { answer.finish(nil); return }
+        let input = AsyncStream<AnalyzerInput> { continuation in
+          continuation.yield(AnalyzerInput(buffer: audio))
+          continuation.finish()
+        }
+        async let transcript = collect(module)
+        _ = try await analyzer.analyzeSequence(input)
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        answer.finish(try await transcript)
+      } catch {
+        await analyzer.cancelAndFinishNow()
+        lock.withLock { ready = nil }
+        answer.finish(nil)
+      }
+    }
+    if answer.signal.wait(timeout: .now() + 15) == .timedOut {
+      task.cancel()
+      return nil
+    }
+    return answer.text
+  }
+
+  private static func collect(_ module: SpeechTranscriber) async throws -> String {
+    var text = ""
+    for try await result in module.results where result.isFinal {
+      text += String(result.text.characters)
+    }
+    return text
+  }
+
+  private static func convert(_ source: AVAudioPCMBuffer, to format: AVAudioFormat) -> AVAudioPCMBuffer? {
+    if source.format == format { return source }
+    let frames = ceil(Double(source.frameLength) * format.sampleRate / source.format.sampleRate)
+    guard let converter = AVAudioConverter(from: source.format, to: format),
+          let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 128)
+    else { return nil }
+    var supplied = false
+    let status = converter.convert(to: output, error: nil) { _, flag in
+      if supplied { flag.pointee = .endOfStream; return nil }
+      supplied = true
+      flag.pointee = .haveData
+      return source
+    }
+    return status != .error && output.frameLength > 0 ? output : nil
+  }
+}
+#endif
+
+private final class SpeechAnswer: @unchecked Sendable {
   let signal = DispatchSemaphore(value: 0)
   private let lock = NSLock()
   private var finished = false

@@ -96,6 +96,7 @@ export function createLifecycle(
 
       rec.state = "recording";
       startRotation();
+      if (rec.sessionWarning) report(rec.sessionWarning);
       if (!backgroundEnabled) {
         rec.sessionWarning = {
           recoverable: true,

@@ -156,6 +156,54 @@ impl Spool {
 
     /// On disk before it returns. `about` is written with a meeting's first piece.
     pub fn keep(&self, piece: &Piece, data: &[u8], about: &About) -> io::Result<()> {
+        let sealed = self.seal(piece, data, about)?;
+        replace(&self.file(piece, WAITING)?, &sealed)?;
+        removed(fs::remove_file(self.tail(piece)?));
+        Ok(())
+    }
+
+    fn tail(&self, piece: &Piece) -> io::Result<PathBuf> {
+        Ok(self.folder(&piece.session)?.join(format!("{}.tail", piece.channel.as_str())))
+    }
+
+    // Only the latest encrypted snapshot per input is needed. Keep the name
+    // in the same atomic write, authenticated by the existing piece AAD.
+    pub fn checkpoint(&self, piece: &Piece, data: &[u8], about: &About) -> io::Result<()> {
+        let mut bytes = piece.name().into_bytes();
+        bytes.push(b'\n');
+        bytes.extend(self.seal(piece, data, about)?);
+        replace(&self.tail(piece)?, &bytes)
+    }
+
+    pub fn forget_tails(&self, session: &str) {
+        if let Ok(folder) = self.folder(session) {
+            for channel in [Channel::Mic, Channel::System] {
+                removed(fs::remove_file(folder.join(format!("{}.tail", channel.as_str()))));
+            }
+        }
+    }
+
+    pub fn recover_tails(&self) {
+        for (session, _) in self.meetings() {
+            let Ok(folder) = self.folder(&session) else { continue };
+            for channel in [Channel::Mic, Channel::System] {
+                let path = folder.join(format!("{}.tail", channel.as_str()));
+                let Ok(bytes) = fs::read(&path) else { continue };
+                let Some(split) = bytes.iter().position(|&b| b == b'\n') else { continue };
+                let Ok(name) = std::str::from_utf8(&bytes[..split]) else { continue };
+                let Some(piece) = Piece::read(&session, name) else { continue };
+                if piece.channel != channel || name != piece.name() { continue; }
+                // Crash between committing the full slice and retiring its snapshot.
+                let complete = self.waiting(&session).iter().any(|p|
+                    p.channel == channel && p.index == piece.index);
+                if complete || replace(&folder.join(format!("{name}.{WAITING}")), &bytes[split+1..]).is_ok() {
+                    removed(fs::remove_file(path));
+                }
+            }
+        }
+    }
+
+    fn seal(&self, piece: &Piece, data: &[u8], about: &About) -> io::Result<Vec<u8>> {
         let key = self.key()?;
         if !self.folder(&piece.session)?.join(ABOUT).exists() {
             self.describe(&piece.session, about)?;
@@ -166,7 +214,7 @@ impl Spool {
             .seal_in_place_append_tag(seal_of(piece), &mut sealed)
             .map_err(|_| io::Error::other("the audio could not be sealed"))?;
         sealed.splice(0..0, *nonce.as_ref());
-        replace(&self.file(piece, WAITING)?, &sealed)
+        Ok(sealed)
     }
 
     /// `NotFound` when it has already gone, `InvalidData` when it is not ours
@@ -253,7 +301,7 @@ impl Spool {
         let Ok(folder) = self.folder(session) else {
             return;
         };
-        if names(&folder).iter().any(|name| name.ends_with(SET_ASIDE)) {
+        if names(&folder).iter().any(|name| name.ends_with(SET_ASIDE) || name.ends_with(".tail")) {
             if let Some(about) = self.about(session).filter(|about| about.finalize.is_some()) {
                 let finalize = None;
                 let _ = self.describe(session, &About { finalize, ..about });
@@ -328,6 +376,33 @@ mod tests {
             at_ms: index * 20_000,
             duration_ms: 20_000,
         }
+    }
+
+    #[test]
+    fn crash_restores_only_the_latest_partial_per_channel() {
+        let folder = tempfile::tempdir().unwrap();
+        let live = spool(folder.path(), 1);
+        let mut mic = piece(Channel::Mic, 0);
+        let system = piece(Channel::System, 0);
+        let about = About { local: true, ..Default::default() };
+        mic.duration_ms = 100;
+        live.checkpoint(&mic, b"first", &about).unwrap();
+        mic.duration_ms = 200;
+        live.checkpoint(&mic, b"latest", &about).unwrap();
+        live.checkpoint(&system, b"other", &about).unwrap();
+        assert!(live.waiting(MEETING).is_empty());
+        let full = piece(Channel::System, 0);
+        live.keep(&full, b"complete", &about).unwrap();
+        // Simulate interruption before cleanup of the previous snapshot.
+        live.checkpoint(&system, b"other", &about).unwrap();
+        drop(live);
+        let next = spool(folder.path(), 1);
+        next.recover_tails();
+        next.recover_tails();
+        assert_eq!(next.waiting(MEETING).len(), 2);
+        assert_eq!(next.read(&mic).unwrap(), b"latest");
+        assert_eq!(next.read(&full).unwrap(), b"complete");
+        assert!(next.about(MEETING).unwrap().local);
     }
 
     #[test]

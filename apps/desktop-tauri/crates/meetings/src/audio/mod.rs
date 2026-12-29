@@ -92,6 +92,7 @@ pub struct Level {
 #[derive(Debug)]
 pub enum RecorderEvent {
     Frame(AudioFrame),
+    Checkpoint(AudioFrame),
     Level(Level),
     /// This Mac stopped handing over its own sound. The microphone carries on.
     SystemLost,
@@ -438,6 +439,7 @@ fn run(
         banked: Duration::ZERO,
         since: Some(Instant::now()),
     };
+    let mut last_checkpoint = Instant::now();
     let mut sent_frames = 0u64;
     let mut frames = Vec::new();
     let mut levels = LevelPost {
@@ -487,6 +489,14 @@ fn run(
         for frame in frames.drain(..) {
             sent_frames += 1;
             sink(RecorderEvent::Frame(frame));
+        }
+        if clock.since.is_some() && last_checkpoint.elapsed() >= Duration::from_millis(100) {
+            last_checkpoint = Instant::now();
+            for line in &lines {
+                if let Some(frame) = line.chunker.checkpoint() {
+                    sink(RecorderEvent::Checkpoint(frame));
+                }
+            }
         }
         if clock.since.is_some() && last_level.elapsed() >= timing.level {
             last_level = Instant::now();

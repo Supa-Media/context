@@ -135,6 +135,18 @@ impl Chunker {
         }
     }
 
+    /// Snapshot without advancing the resampler or changing the live slice.
+    pub fn checkpoint(&self) -> Option<AudioFrame> {
+        let duration_ms = self.open.len() as u64 / PER_MS;
+        (self.heard > 0 && duration_ms > 0).then(|| AudioFrame {
+            channel: self.channel,
+            at_ms: self.closed / PER_MS,
+            duration_ms,
+            mime_type: "audio/wav",
+            data: wav(&self.open),
+        })
+    }
+
     /// Hand over the partial piece, at a pause or the end.
     pub fn flush(&mut self, out: &mut Vec<AudioFrame>) {
         self.scratch.clear();
@@ -194,6 +206,10 @@ mod tests {
         }
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].duration_ms, 3000);
+        let tail = chunker.checkpoint().unwrap();
+        assert_eq!(tail.at_ms, 3000);
+        assert_eq!(tail.duration_ms, 500);
+        assert_eq!(chunker.checkpoint(), Some(tail));
         chunker.flush(&mut out);
         assert_eq!((out[1].at_ms, out[1].duration_ms), (3000, 500));
     }

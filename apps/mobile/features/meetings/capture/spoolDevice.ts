@@ -11,6 +11,8 @@ import {
   type SpooledChunk,
 } from "./spoolShared";
 import { chunkIdFor } from "./segments";
+import { linkWav } from "./appleSpeech";
+import { protect, recover, isCloudWav } from "./phoneAudio/activeWav";
 import { WAV_MIME } from "./wav";
 
 /**
@@ -131,7 +133,37 @@ export function createDeviceSpool() {
     return found.sort(byMeetingThenIndex);
   }
 
-  return {
+  const live = new Set<string>();
+  const spool = {
+    protectWav(source, placement, epoch) {
+      const account = homeOf(placement.account ?? null);
+      if (!account || !isMeetingId(placement.meetingId) || epoch !== currentTypingEpoch() ||
+          account !== currentAccount()) return null;
+      try {
+        const directory = meetingDirectory(placement.meetingId);
+        directory.create({ intermediates: true, idempotent: true });
+        const previous = ownerIn(directory.list());
+        if (previous !== null && previous !== account) return null;
+        const owner = new File(directory, account + ".account");
+        if (!owner.exists) owner.create();
+        return protect(directory, source, placement, live, linkWav);
+      } catch { return null; }
+    },
+
+    async restore(elsewhere) {
+      const account = currentAccount();
+      if (!account || !root().exists) return;
+      for (const dir of root().list()) {
+        if (!(dir instanceof Directory) || !isMeetingId(dir.name) || elsewhere?.has(dir.name)) continue;
+        const items = dir.list();
+        if (ownerIn(items) !== account) continue;
+        for (const item of items) {
+          if (item instanceof File && !live.has(item.uri)) recover(dir, item, account, spool);
+        }
+        tidy(dir.name);
+      }
+    },
+
     keep(placement, source: SpoolSource, epoch) {
       if (!isMeetingId(placement.meetingId)) return null;
       const extension = EXTENSION[source.mimeType];
@@ -218,10 +250,21 @@ export function createDeviceSpool() {
     forgetAll(account, cloudOnly = false) {
       if (account === null) return { left: 0 };
       if (cloudOnly) {
+        let left = 0;
+        try {
+          if (root().exists) for (const dir of root().list()) {
+            if (!(dir instanceof Directory) || ownerIn(dir.list()) !== account) continue;
+            for (const item of dir.list()) {
+              if (item instanceof File && isCloudWav(item.name)) {
+                try { item.delete(); } catch { left++; }
+              }
+            }
+          }
+        } catch { left++; }
         const eligible = (row: SpooledChunk) => row.account === account && !row.localOnly;
         for (const row of list().filter(eligible)) quietly(() => new File(row.key).delete());
         spoolChanged();
-        return { left: list().filter(eligible).length };
+        return { left: left + list().filter(eligible).length };
       }
       quietly(() => {
         const top = root();
@@ -241,6 +284,7 @@ export function createDeviceSpool() {
       return { left: list().filter((chunk) => chunk.account === account).length };
     },
   } satisfies AudioSpool;
+  return spool;
 }
 
 export const deviceSpool: AudioSpool | null = createDeviceSpool();

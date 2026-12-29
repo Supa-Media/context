@@ -40,7 +40,13 @@ export interface ChunkPlacement {
   account?: string | null;
 }
 
+export interface ActiveWav {
+  advance(index: number, offsetMs: number, cursor: number): void;
+  close(): void;
+}
+
 export interface AudioSpool {
+  protectWav?(source: string, placement: ChunkPlacement, epoch: number): ActiveWav | null;
   /** Browser storage has asynchronous commits and a key-only startup scan. */
   restore?(elsewhere?: ReadonlySet<string>): Promise<void>;
   /** A signed-in browser's provisional 100 ms mono PCM, hidden from live drains. */

@@ -154,6 +154,27 @@ fn a_slow_gateway_gets_three_pieces_at_once_and_the_rest_afterwards() {
 }
 
 #[test]
+fn killed_before_first_rotation_recovers_microphone_and_call() {
+    let Bench { world, service, folder, .. } = bench();
+    service.record_now(None).unwrap();
+    let id = service.view().unwrap().id;
+    let _room = world.machine.humming(&BOTH);
+    world.machine.play(Channel::Mic, 700, 0.3);
+    world.machine.play(Channel::System, 700, 0.2);
+    eventually("both open slices on disk", || {
+        files(folder.path()).iter().filter(|(p, _)| p.extension().is_some_and(|s| s == "tail")).count() == 2
+    });
+    assert_eq!(waiting(folder.path()), 0);
+    let snapshot = tempfile::tempdir().unwrap();
+    copy(folder.path(), snapshot.path());
+    let next = World::new();
+    let _run = next_run(&next, snapshot.path());
+    eventually("recover both before filing", || words(&next).len() == 2);
+    assert_eq!(words(&next), vec![format!("{id}-mic-0-s000"), format!("{id}-system-0-s000")]);
+    eventually("remove acknowledged audio", || waiting(snapshot.path()) == 0);
+}
+
+#[test]
 fn an_app_killed_offline_sends_the_audio_at_its_next_launch() {
     let Bench {
         world,

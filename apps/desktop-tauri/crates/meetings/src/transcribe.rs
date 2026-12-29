@@ -59,6 +59,7 @@ enum Closed {
 struct Meeting {
     /// Being recorded now.
     open: bool,
+    checkpoint_failed: Option<Instant>,
     about: About,
     sent: HashMap<Channel, u64>,
     closed: Option<Closed>,
@@ -112,6 +113,8 @@ impl Courier {
         patience: Patience,
         sink: HeardSink,
     ) -> Self {
+        // Before the retry thread or any recorder can see this directory.
+        spool.recover_tails();
         let shared = Arc::new(Shared {
             http,
             gateway,
@@ -214,6 +217,28 @@ impl Courier {
                     log::error!("meeting_audio_not_addressed session={session} {error}");
                 }
             }
+        }
+    }
+
+    pub(crate) fn checkpoint(&self, session: &str, frame: AudioFrame) {
+        let (piece, about) = {
+            let state = self.shared.state.lock().unwrap();
+            let Some(m) = state.meetings.get(session) else { return };
+            if !m.open || m.closed.is_some() { return; }
+            if m.checkpoint_failed.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(5)) { return; }
+            let index = m.sent.get(&frame.channel).copied().unwrap_or(0);
+            (Piece::of(session, index, &frame), m.about.clone())
+        };
+        if let Err(error) = self.shared.spool.checkpoint(&piece, &frame.data, &about) {
+            log::warn!("meeting_checkpoint_failed {error}");
+            let first = self.shared.meeting(session, |m| m.checkpoint_failed.replace(Instant::now()).is_none());
+            if first {
+                (self.shared.sink)(session, Heard::Notice("Crash recovery is limited. Keep Context open while recording."));
+            }
+        }
+        // Revocation can race the disk write.
+        if self.shared.meeting(session, |m| m.closed == Some(Closed::NoTranscription)) {
+            self.shared.spool.forget_tails(session);
         }
     }
 
@@ -627,6 +652,7 @@ impl Shared {
             let meeting = state.meetings.get_mut(session);
             meeting.and_then(|meeting| meeting.closed.replace(why))
         };
+        if why == Closed::NoTranscription { self.spool.forget_tails(session); }
         for piece in self.spool.waiting(session) {
             match why {
                 Closed::NoTranscription => self.spool.done(&piece),

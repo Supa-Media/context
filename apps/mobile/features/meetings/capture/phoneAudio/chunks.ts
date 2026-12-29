@@ -134,6 +134,7 @@ export function createChunks(
 
     const chunkId = chunkIdFor(rec.sessionKey, rec.chunkIndex);
     rec.chunkIndex += 1;
+    if (kept) rec.activeWav?.advance(rec.chunkIndex, rec.chunkStartOffsetMs, rec.pcmRead);
     if (kept === null) {
       dispatch({ base64: encodeBase64(wav), mimeType: WAV_MIME }, chunkId, offsetMs, durationMs);
       return true;
