@@ -281,6 +281,11 @@ impl Controller {
         if self.recording() {
             return Err(BeginError::AlreadyRecording);
         }
+        // The tray has one recovery journal. Only a successful ending or
+        // recovery on launch clears it. Page recordings have their own store.
+        if input.queue_writes && !self.journal.lock().unwrap().vacant() {
+            return Err(BeginError::Input("Previous meeting needs recovery".into()));
+        }
         // Only when a microphone is about to open: macOS remembers a refusal,
         // and asks once.
         if input.channels.contains(&Channel::Mic) && !ensure_microphone(&*self.deps.permissions) {

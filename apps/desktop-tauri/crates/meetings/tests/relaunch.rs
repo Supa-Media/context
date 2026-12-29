@@ -40,6 +40,10 @@ fn a_full_disk_keeps_the_meeting_for_the_next_launch() {
     let id = service.view().unwrap().id;
     *world.outbox.no_room.lock().unwrap() = vec![WriteKind::Finalize];
     service.end_meeting();
+    let journal = folder.path().join("open-meeting.json");
+    let pending = fs::read(&journal).unwrap();
+    assert!(service.record_now(None).is_err());
+    assert_eq!(fs::read(&journal).unwrap(), pending);
     drop(service);
     eventually("the next launch", || {
         let (next, recovered) = relaunch(folder.path());
@@ -151,4 +155,19 @@ fn a_meeting_cut_off_by_a_kill_is_filed_at_the_next_launch() {
         "finalizing"
     );
     assert_eq!(relaunch(folder.path()).1, None, "once");
+}
+
+#[test]
+fn an_unreadable_journal_is_not_an_empty_slot() {
+    let Bench {
+        service, folder, ..
+    } = bench();
+    let path = folder.path().join("open-meeting.json");
+    fs::create_dir(&path).unwrap();
+    assert!(service.record_now(None).is_err());
+    assert!(!service.recording());
+    assert!(path.is_dir());
+    fs::remove_dir(&path).unwrap();
+    service.record_now(None).unwrap();
+    service.end_meeting();
 }
