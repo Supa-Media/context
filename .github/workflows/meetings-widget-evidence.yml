@@ -1,0 +1,23 @@
+name: Meetings widget simulator evidence
+on:
+  push:
+    branches: [codex/meetings-widget-evidence]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Render synthetic meeting states and tap the links
+        run: bash .github/meetings-widget/run.sh
+      - name: Save only the synthetic captures and provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: meetings-widget-${{ github.sha }}
+          path: ${{ runner.temp }}/widget-evidence/
+          if-no-files-found: error
+          retention-days: 7

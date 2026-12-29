@@ -1,0 +1,9 @@
+# Meeting widget simulator evidence
+
+The only workflow trigger is a push to codex/meetings-widget-evidence. It uses read-only repository access, disables persisted checkout credentials, and needs no configured secrets, certificates, provisioning profiles, external services or real meetings. It uploads six synthetic PNGs, a provenance file and this note for seven days only after successful checks.
+
+The simulator app is built entirely in runner temporary storage. Xcode first type-checks the original ActivityKit attributes and Live Activity widget against the simulator SDK as an extension. The standalone app uses the same SwiftUI file, changing exactly two stored context types in a temporary copy and adding fixture initializers because Apple creates ActivityViewContext. It uses the original views, color tokens, timer, link builders and labels. No production targets, recorder, network calls, tokens or accounts are used. The sample string synthetic-only is inert.
+
+XCUITest inspects the controls for hittability, minimum dimensions and separation, captures recording and paused states, and taps Open note, Pause, Resume and End. A local OpenURLAction checks the resulting synthetic URLs. The app simulates each state transition. Light and dark captures show Lock Screen content inside the fixture. Island captures show the actual glyph, timer and actions arranged in a dark sample container. The Island container and its title layout are illustrative.
+
+These images do not show SpringBoard, native Dynamic Island positioning, actual Lock Screen backgrounds, ActivityKit delivery, device unlock, app authorization, audio behavior or persistence. They cannot verify those behaviors. A failed run uploads no artifacts. The runner must have Xcode 16 or later with an installed iOS 17 or later iPhone simulator. To reproduce on a disposable Mac, set RUNNER_TEMP to a fresh temporary directory and run bash .github/meetings-widget/run.sh from the repository root.
