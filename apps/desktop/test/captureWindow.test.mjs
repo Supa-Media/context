@@ -63,7 +63,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { ELECTRON_SEGMENT_MS as SEGMENT_MS } from "@context/recordings/chunks";
+import { SEGMENT_MS } from "@context/meetings/chunks";
 import { answerDisplayMedia } from "../src/core/capture/displayMedia.ts";
 
 /** Every recorder the module has ever constructed, in order. */

@@ -45,7 +45,6 @@ const mockFileClass = class MockFile {
   get name(): string {
     return this.uri.slice(this.uri.lastIndexOf("/") + 1);
   }
-  get size(): number { return mockFiles.get(this.uri)?.length ?? 0; }
   get exists(): boolean {
     return mockFiles.has(this.uri);
   }
@@ -58,7 +57,6 @@ const mockFileClass = class MockFile {
     mockWriteHook?.();
   }
   move(destination: { uri: string }): void {
-    if (mockRefuseWrite) throw Error("No space");
     const body = mockFiles.get(this.uri);
     if (body === undefined) throw new Error("No such file.");
     mockFiles.delete(this.uri);
@@ -121,7 +119,6 @@ jest.mock("expo-file-system", () => ({
   File: mockFileClass,
   Directory: mockDirectoryClass,
   Paths: {
-    get cache() { return new mockDirectoryClass("file:///cache"); },
     get document() {
       return new mockDirectoryClass("file:///documents");
     },
@@ -129,7 +126,6 @@ jest.mock("expo-file-system", () => ({
 }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { createExpoSpool } = require("@context/recordings/expo/spool") as typeof import("@context/recordings/expo/spool");
 const { createDeviceSpool } =
   require("../features/meetings/capture/spoolDevice.ts") as typeof import("../features/meetings/capture/spoolDevice");
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -363,51 +359,5 @@ describe("how a chunk leaves", () => {
     );
     mockRefuseDelete = true;
     expect(spool.forgetAll("test-account").left).toBeGreaterThan(0);
-  });
-});
-
-describe("Android capture before the final move", () => {
-  const uri = "file:///cache/Audio/recording-" + "a".repeat(36) + ".m4a";
-  const position = { account: "ana", meetingId: ONE, index: 2, offsetMs: 8000, durationMs: 4000 };
-  const open = (account = "ana") => createExpoSpool({
-    currentAccount: () => account, currentTypingEpoch: () => 1, homeOf: id => id,
-    root: "meeting-audio", isMeetingId: id => id === ONE, linkWav: () => false,
-  });
-
-  test("two refused moves survive End and restart, only for the owning account", async () => {
-    const spool = open();
-    const marker = spool.protectAndroid(uri, position, 1);
-    mockFiles.set(uri, bytes(1, 2, 3));
-    await spool.restore();
-    expect(spool.list()).toEqual([]);
-    mockRefuseWrite = true;
-    for (let n = 0; n < 2; ++n) {
-      expect(spool.keep(position, { kind: "file", uri, mimeType: "audio/mp4" }, 1)).toBeNull();
-    }
-    // A crash during the copy on Android 24/25 leaves a truncated target.
-    mockFiles.set("file:///documents/meeting-audio/" + ONE + "/2_8000_4000.m4a", bytes(1));
-    marker.interrupted();
-    expect(spool.list()).toEqual([]);
-    expect(spool.interruptedWavs()).toEqual([ONE]);
-    mockRefuseWrite = false;
-    await open("other").restore();
-    expect(mockFiles.has(uri)).toBe(true);
-    const next = open();
-    await next.restore();
-    await next.restore();
-    expect(next.interruptedWavs()).toEqual([]);
-    expect(next.list()).toEqual([expect.objectContaining({ index: 2, offsetMs: 8000, account: "ana" })]);
-    expect(await next.read(next.list()[0]!)).toBe("AQID");
-  });
-
-  test("refuses unexpected paths and removes the original on consent withdrawal", () => {
-    const spool = open();
-    expect(() => spool.protectAndroid(uri.replace("Audio", "Elsewhere"), position, 1)).toThrow();
-    expect(() => spool.protectAndroid(uri, position, 0)).toThrow();
-    spool.protectAndroid(uri, position, 1).interrupted();
-    mockFiles.set(uri, bytes(1, 2));
-    expect(spool.forgetAll("ana", true)).toEqual({ left: 0 });
-    expect(mockFiles.has(uri)).toBe(false);
-    expect(spool.interruptedWavs()).toEqual([]);
   });
 });

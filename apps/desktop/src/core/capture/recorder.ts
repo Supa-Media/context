@@ -29,7 +29,7 @@
  *
  * The clock is arithmetic rather than a reading: `atMs` is the sum of the
  * durations before this chunk, and a full rotation contributes exactly
- * `SEGMENT_MS` (`@context/recordings/chunks`, shared with the phone).
+ * `SEGMENT_MS` (`@context/meetings/chunks`, shared with the phone).
  */
 export interface AudioFrame {
   /** Which stream this came from. Mirrors `TranscriptSegment.channel`. */

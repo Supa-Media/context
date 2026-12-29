@@ -29,7 +29,7 @@
  *   `base64` dropping the padding                                              2
  */
 
-import { chunkIdFor, segmentIdFor } from "@context/recordings/chunks";
+import { chunkIdFor, segmentIdFor } from "@context/meetings/chunks";
 import {
   CAPTURE_NOTICES,
   TranscribeRefused,

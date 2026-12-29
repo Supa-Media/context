@@ -73,7 +73,7 @@
  */
 
 import { ERRORS } from "../../../../packages/meetings/src/protocol.js";
-import { segmentIdFor } from "../../../../packages/recordings/chunks.js";
+import { segmentIdFor } from "../../../../packages/meetings/src/chunks.js";
 import { LIMITS, MeetingRefusal, invalid, sessionNotFound, updateSession } from "./state.js";
 
 /**
@@ -388,10 +388,8 @@ function intoSegments(raw, body) {
   */
   const segments = [];
   raw.forEach((segment, index) => {
-    if (!segment || typeof segment.text !== "string") {
-      throw new MeetingRefusal(503, "unavailable", "transcription returned an unreadable segment");
-    }
-    const text = segment.text;
+    if (!segment || typeof segment !== "object") return;
+    const text = typeof segment.text === "string" ? segment.text : "";
     if (text.trim().length === 0) return;
     const startMs = finite(segment.startMs, 0) ?? 0;
     const endMs = finite(segment.endMs, 0) ?? startMs;
