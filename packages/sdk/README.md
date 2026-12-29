@@ -2,6 +2,29 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
+## Record audio
+
+Use one import on iPhone, Android, Context desktop and the web. The SDK
+selects the driver automatically and exposes optional features through
+`recordings.capabilities`. See the [recording guide](../recordings/README.md).
+
+```ts
+import { createRecordings } from "@context/sdk/recordings"
+
+const recordings = await createRecordings({ ownerId, workspaceId, isCurrent })
+await recordings.recover()
+const take = await recordings.start({
+  sources: ["microphone"], locale: "en-US", transcription: { mode: "local-only" }
+})
+```
+
+## Dictate a message
+
+Use `createDictation()` from `@context/sdk/recordings` for temporary speech
+input. The SDK selects the driver. The app shows partial text, commits final
+phrases to the active draft and waits for completion before sending.
+See [message dictation](../recordings/README.md#message-dictation).
+
 ## Query a folder
 
 Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.
