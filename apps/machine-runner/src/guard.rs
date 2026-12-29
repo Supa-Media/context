@@ -263,7 +263,9 @@ fn start(
     let mut work = as_account(exe, person, None, work_args(server));
     environment::forward_leave_full_runs(
         &mut work,
-        std::env::var(environment::BOT_LEAVE_FULL_RUNS).ok().as_deref(),
+        std::env::var(environment::BOT_LEAVE_FULL_RUNS)
+            .ok()
+            .as_deref(),
     );
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
