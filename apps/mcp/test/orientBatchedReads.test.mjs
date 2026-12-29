@@ -187,6 +187,11 @@ async function fixture(extraAreas, flags = [], { withoutAssistants = false } = {
 
 const FLAGS = ["mcp.orient-narrow-listing", "mcp.review-sheet-once", "mcp.authority-markdown-reads"];
 const BATCHED = [...FLAGS, "mcp.orient-batched-reads", "mcp.check-sweep-behind"];
+// The three check-in flags SUPA-468 turns on for MCP, tested one at a time and together against the same flags off.
+const ROUTED_BASE = FLAGS.filter((flag) => flag !== "mcp.orient-narrow-listing");
+const ROUTED_BATCHED = [...ROUTED_BASE, "mcp.orient-batched-reads"];
+const ROUTED_NARROW = [...ROUTED_BASE, "mcp.orient-narrow-listing"];
+const ROUTED_ALL = [...ROUTED_BASE, "mcp.orient-batched-reads", "mcp.orient-narrow-listing", "mcp.check-sweep-behind"];
 const checkIn = { for: "Grok Bot", check: true };
 const stamp = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g;
 // The minute can turn between the two answers, so "as of" is left out too. A batched sweep hands its lifecycle sheets
@@ -280,18 +285,90 @@ test("a connected app's orient receives its feature flags through callToolForSes
   assert.equal(sweepLookups(actualCheck.seq), 1, JSON.stringify(actualCheck.seq));
 });
 
+test("each check-in flag applies through callToolForSession on its own and all three together", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected external fetch");
+  });
+  for (const { label, flags } of [
+    { label: "mcp.orient-batched-reads alone", flags: ROUTED_BATCHED },
+    { label: "mcp.orient-narrow-listing alone", flags: ROUTED_NARROW },
+    { label: "mcp.check-sweep-behind alone", flags: [...ROUTED_BASE, "mcp.check-sweep-behind"] },
+    { label: "all three together", flags: ROUTED_ALL },
+  ]) {
+    await t.test(label, async () => {
+      const directOff = await fixture(10, ROUTED_BASE);
+      const routedOff = await fixture(10, ROUTED_BASE);
+      const directOn = await fixture(10, flags);
+      const routedOn = await fixture(10, flags);
+
+      const expectedOff = await directOff("orient", {}, false);
+      const actualOff = await routedOff("orient", {}, false, true);
+      assert.equal(same(actualOff.text), same(expectedOff.text));
+      assert.deepEqual(actualOff.folders, expectedOff.folders);
+
+      const expectedOn = await directOn("orient", {}, false);
+      const actualOn = await routedOn("orient", {}, false, true);
+      assert.equal(same(actualOn.text), same(expectedOn.text));
+      assert.deepEqual(actualOn.folders, expectedOn.folders);
+
+      if (flags.includes("mcp.orient-batched-reads")) {
+        assert.ok(
+          total(actualOn.byOp) <= 12,
+          `routed orient with batched reads should use at most 12 workspace calls; got ${total(actualOn.byOp)}: ${JSON.stringify(actualOn.byOp)}`,
+        );
+        assert.ok(
+          total(actualOn.byOp) < total(actualOff.byOp),
+          `routed orient with mcp.orient-batched-reads off should use more calls: ${JSON.stringify(actualOff.byOp)} vs ${JSON.stringify(actualOn.byOp)}`,
+        );
+      }
+
+      if (flags.includes("mcp.orient-narrow-listing")) {
+        const expectedList = await directOn("list_notes", { prefix: "areas/" }, false);
+        const actualList = await routedOn("list_notes", { prefix: "areas/" }, false, true);
+        assert.equal(same(actualList.text), same(expectedList.text));
+        assert.ok(
+          total(actualList.byOp) <= total(expectedList.byOp),
+          `routed list_notes should use no more calls than direct; got ${total(actualList.byOp)} vs ${total(expectedList.byOp)}`,
+        );
+        // Narrow listing asks only the named folders; off asks the whole tree.
+        assert.ok(
+          actualOn.folders.some((folder) => folder !== ""),
+          `narrow listing should list named folders; got ${JSON.stringify(actualOn.folders)}`,
+        );
+        assert.ok(
+          actualOff.folders.every((folder) => folder === ""),
+          `without narrow listing orient lists the whole tree; got ${JSON.stringify(actualOff.folders)}`,
+        );
+      }
+    });
+  }
+});
+
 test("a routed check-in waits for the lifecycle sweep when mcp.check-sweep-behind is on", async (t) => {
   t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected external fetch");
   });
-  const routed = await fixture(10, BATCHED);
+  const sweepOn = [...ROUTED_BATCHED, "mcp.check-sweep-behind"];
+  const directOn = await fixture(10, sweepOn);
+  const routedOn = await fixture(10, sweepOn);
+  const directOff = await fixture(10, ROUTED_BATCHED);
+  const routedOff = await fixture(10, ROUTED_BATCHED);
   DELAY.get = 900;
   try {
-    const result = await routed("orient", checkIn, true, true);
-    assert.equal(result.byOp["ws.lifecycle.saved"], 10);
+    const on = await routedOn("orient", checkIn, true, true);
+    assert.equal(same(on.text), same((await directOn("orient", checkIn, true)).text));
+    assert.equal(on.byOp["ws.lifecycle.saved"], 10);
     assert.ok(
-      result.seq.indexOf("ws.bots.check") < result.seq.indexOf("ws.lifecycle.saved"),
-      JSON.stringify(result.seq),
+      on.seq.indexOf("ws.bots.check") < on.seq.indexOf("ws.lifecycle.saved"),
+      `sweep behind should let the check-in pass the sweep: ${JSON.stringify(on.seq)}`,
+    );
+
+    const off = await routedOff("orient", checkIn, true, true);
+    assert.equal(same(off.text), same((await directOff("orient", checkIn, true)).text));
+    assert.equal(off.byOp["ws.lifecycle.saved"], 10);
+    assert.ok(
+      off.seq.indexOf("ws.lifecycle.saved") < off.seq.indexOf("ws.bots.check"),
+      `without the flag the check-in waits for the sweep: ${JSON.stringify(off.seq)}`,
     );
   } finally {
     DELAY.get = 0;
