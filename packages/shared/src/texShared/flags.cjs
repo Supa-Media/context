@@ -281,6 +281,13 @@ const FLAGS = Object.freeze({
     longLived: true,
     defaultOn: true,
   },
+  "app.load-speed-steady-explorer": {
+    label: "Steady tree footer",
+    description: "Trash and Add a folder stay below the scrolling tree, so rows arriving late cannot move them while a project page loads (SUPA-320).",
+    added: "2026-12-29",
+    expires: "2027-01-05",
+    defaultOn: false,
+  },
   "app.browser-copy": {
     guarded: true,
     label: "Browser copy of opened notes",

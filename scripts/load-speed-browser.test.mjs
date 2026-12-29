@@ -2,13 +2,12 @@ import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { measurePage } from './load-speed-browser.mjs';
+import { launchBrowser, measurePage } from './load-speed-browser.mjs';
 import { compare } from './load-speed-compare.mjs';
 
 const require = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
 let playwright;
 try { playwright = require('@playwright/test'); } catch { playwright = require('playwright'); }
-const { chromium } = playwright;
 
 test('a real browser measures a late movement and rejects a missing marker', async () => {
   const server = createServer((req, res) => {
@@ -17,7 +16,7 @@ test('a real browser measures a late movement and rejects a missing marker', asy
       <script>setTimeout(() => { document.querySelector('#arrival').style.height = '40px'; }, 400)</script>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(playwright);
   try {
     const url = `http://127.0.0.1:${server.address().port}/`;
     const result = await measurePage(browser, { url, selector: '#content', device: 'phone', observationMs: 900 });
@@ -44,7 +43,7 @@ test('visible arrival markers measure a delayed element and fail closed when abs
       <script>setTimeout(() => { document.querySelector('#late').hidden = false; }, 400)</script>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser(playwright);
   try {
     const url = `http://127.0.0.1:${server.address().port}/`;
     const result = await measurePage(browser, { url, selector: '#first', arrivalSelectors: ['#first', '#late'], device: 'phone', observationMs: 900 });

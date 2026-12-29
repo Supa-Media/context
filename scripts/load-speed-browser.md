@@ -37,3 +37,17 @@ healthy preview. Each configured selector must become visible in every run or
 the measurement fails. `arrivalGapMs` is the interval between the first and
 last configured elements becoming visible; it represents the brief's arrival
 gap only if the list captures the actual layout-moving arrivals.
+
+
+## The pre-ship gate
+
+`scripts/load-speed-baseline.json` holds the signed-in current-main baseline
+recorded 2026-12-29T15:25-15:28Z (median first content and median arrival gap,
+in ms, for project, bot and note pages on phone and desktop). The budget is
+10% above each number. `node scripts/load-speed-gate.mjs <config.json>
+[output.json]` measures three cold runs per page and device with real Chromium,
+compares them with that baseline, writes the measurements and exits non-zero
+when any metric is over budget. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may name a
+local browser build. The gate's own test serves an unchanged fixture page and a
+deliberately delayed build in Chromium: the unchanged page passes the checked-in
+baseline and the delayed page fails the 10% budget.

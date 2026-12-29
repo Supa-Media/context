@@ -5,6 +5,12 @@ import { pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
 
+/** Launch Chromium for measurements, using `PLAYWRIGHT_CHROMIUM_EXECUTABLE` where a box keeps its own browser build. */
+export async function launchBrowser(playwright) {
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  return playwright.chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+}
+
 export async function measurePage(browser, { url, selector, device, storageState, arrivalSelectors = [], observationMs = 8000, markerTimeoutMs = 15000 }) {
   if (!['phone', 'desktop'].includes(device) || !url || !selector || !Array.isArray(arrivalSelectors) || arrivalSelectors.some(value => typeof value !== 'string' || !value) || observationMs <= 0) throw new Error('Invalid measurement configuration');
   const phone = device === 'phone';
@@ -19,13 +25,14 @@ export async function measurePage(browser, { url, selector, device, storageState
       window.__loadSpeed = sample;
       let previous;
       function tick() {
+        // One clock reading per frame, so elements visible together report the same arrival time.
+        const now = performance.now();
         const element = document.querySelector(selector);
         if (element) {
           const rect = element.getBoundingClientRect();
           const style = getComputedStyle(element);
           if (rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) > 0) {
             const current = [rect.x, rect.y, rect.width, rect.height].map(v => Math.round(v * 100) / 100);
-            const now = performance.now();
             if (sample.firstContentMs === null) {
               sample.firstContentMs = now;
               sample.lastMovementMs = now;
@@ -43,7 +50,7 @@ export async function measurePage(browser, { url, selector, device, storageState
           const rect = arrival.getBoundingClientRect();
           const style = getComputedStyle(arrival);
           if (rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && Number(style.opacity) > 0) {
-            sample.arrivals[arrivalSelector] = performance.now();
+            sample.arrivals[arrivalSelector] = now;
           }
         }
         requestAnimationFrame(tick);
@@ -65,6 +72,29 @@ export async function measurePage(browser, { url, selector, device, storageState
   } finally { await context.close(); }
 }
 
+export async function measureAll(browser, config) {
+  if (!config.pages) throw new Error('Provide fixture pages');
+  const output = {};
+  const median = values => [...values].sort((a, b) => a - b)[1];
+  for (const page of ['project', 'bot', 'note']) {
+    if (!config.pages[page]?.url || !config.pages[page]?.selector || !Array.isArray(config.pages[page]?.arrivalSelectors) || config.pages[page].arrivalSelectors.length < 2) throw new Error(`Missing ${page} fixture or arrival selectors`);
+    output[page] = {};
+    for (const device of ['phone', 'desktop']) {
+      const runs = [];
+      for (let run = 0; run < 3; run++) {
+        runs.push(await measurePage(browser, { ...config.pages[page], device, ...(config.storageState ? { storageState: config.storageState } : {}), observationMs: config.observationMs }));
+      }
+      output[page][device] = {
+        firstContentMs: median(runs.map(run => run.firstContentMs)),
+        movementGapMs: median(runs.map(run => run.lastMovementMs - run.firstContentMs)),
+        arrivalGapMs: median(runs.map(run => run.arrivalGapMs)),
+        runs,
+      };
+    }
+  }
+  return output;
+}
+
 async function main() {
   const [configPath, outputPath] = process.argv.slice(2);
   if (!configPath || !outputPath) throw new Error('Usage: node scripts/load-speed-browser.mjs config.json output.json');
@@ -72,27 +102,9 @@ async function main() {
   if (!config.pages || !config.storageState) throw new Error('Provide fixture pages and a signed-in storageState file');
   let playwright;
   try { playwright = require('@playwright/test'); } catch { playwright = require('playwright'); }
-  const browser = await playwright.chromium.launch({ headless: true });
-  const output = {};
-  const median = values => [...values].sort((a, b) => a - b)[1];
+  const browser = await launchBrowser(playwright);
   try {
-    for (const page of ['project', 'bot', 'note']) {
-      if (!config.pages[page]?.url || !config.pages[page]?.selector || !Array.isArray(config.pages[page]?.arrivalSelectors) || config.pages[page].arrivalSelectors.length < 2) throw new Error(`Missing ${page} fixture or arrival selectors`);
-      output[page] = {};
-      for (const device of ['phone', 'desktop']) {
-        const runs = [];
-        for (let run = 0; run < 3; run++) {
-          runs.push(await measurePage(browser, { ...config.pages[page], device, storageState: config.storageState, observationMs: config.observationMs }));
-        }
-        output[page][device] = {
-          firstContentMs: median(runs.map(run => run.firstContentMs)),
-          movementGapMs: median(runs.map(run => run.lastMovementMs - run.firstContentMs)),
-          arrivalGapMs: median(runs.map(run => run.arrivalGapMs)),
-          runs,
-        };
-      }
-    }
-    await writeFile(outputPath, JSON.stringify(output, null, 2) + '\n', { mode: 0o600 });
+    await writeFile(outputPath, JSON.stringify(await measureAll(browser, config), null, 2) + '\n', { mode: 0o600 });
   } finally { await browser.close(); }
 }
 

@@ -58,6 +58,7 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
   /** A button whose menu is open, or the magnifier while a filter is on. */
   iconButtonOn: { borderColor: colors.lineStrong, backgroundColor: colors.surface3 },
 
+  explorerTree: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   /**
    * `flexGrow` so the background filler below the rows can take the rest of

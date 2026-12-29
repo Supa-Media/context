@@ -18,6 +18,12 @@ import { PhoneHome } from "../features/console/home/PhoneHome";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+let mockSteady = false;
+jest.mock("../features/flags/useFlag", () => {
+  const actual = jest.requireActual<typeof import("../features/flags/useFlag")>("../features/flags/useFlag");
+  return { ...actual, useFlagWhereConnected: (id: string) => id === "app.load-speed-steady-explorer" && mockSteady };
+});
+
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   useSafeAreaFrame: () => ({ x: 0, y: 0, width: 1024, height: 768 }),
@@ -91,6 +97,30 @@ describe("the desktop tree's Add a folder row", () => {
   test("somebody who cannot edit is given no row at all", () => {
     mount(tree({}));
     expect(at("explorer-add-folder")).toBeNull();
+  });
+
+  test("with the steady flag on, Add a folder sits outside the scrolling tree so late rows cannot move it", () => {
+    mockSteady = true;
+    try {
+      mount(tree({ onAddFolder: () => {} }));
+      const scroll = at("explorer-tree")!;
+      const add = at("explorer-add-folder")!;
+      expect(add).not.toBeNull();
+      expect(scroll.contains(add)).toBe(false);
+      expect(scroll.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      mockSteady = false;
+    }
+  });
+
+  test("with the steady flag on, it is still not drawn while the tree is loading", () => {
+    mockSteady = true;
+    try {
+      mount(tree({ files: { loading: true }, onAddFolder: () => {} }));
+      expect(at("explorer-add-folder")).toBeNull();
+    } finally {
+      mockSteady = false;
+    }
   });
 
   test("it is not drawn while the tree is loading", () => {
