@@ -89,6 +89,12 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
   if (waiting > 0) failure.waiting = waiting;
   // The helper's own last words still reach the orchestrator, so work done before a failure can be reconciled.
   if (text) failure.report = report.slice(0, 8000);
+  // A diagnostic only. The box enforces its own stop regardless of what the CLI writes.
+  if (!killed && (text.includes("box_cache_stop:") || failure.stderr.includes("box_cache_stop:"))) {
+    failure.reason = "cache-stop";
+    const notice = "Low prompt cache use stopped this helper. Resume saved work in a smaller context. Do not repeat the prompt or mail another bot to recover.";
+    failure.report = [notice, text].filter(Boolean).join("\n").slice(0, 8000);
+  }
   return failure;
 }
 

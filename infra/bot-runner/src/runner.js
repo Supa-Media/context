@@ -30,6 +30,7 @@ import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { boxOf } from "./box.js";
+import { cacheStep, openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
 import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
@@ -456,7 +457,9 @@ export class BotRunner extends DurableObject {
     const report = lifecycle(log, run.harness);
     this.#phase = null;
     run.countId = crypto.randomUUID();
-    const plan = egressPlan(run, countOf(who, run));
+    const count = countOf(who, run);
+    await openCache(this.storage, count);
+    const plan = egressPlan(run, count);
     const trialUntil = this.env.HELPER_WORKTREES === "0" && unified && !scope && run.checkoutTrial
       ? await claimTrial(this.storage, who, run.checkoutTrial, Date.now(), run.countId) : null;
     const env = runEnvOf(run, {
@@ -544,7 +547,7 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
       injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan), secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
@@ -858,6 +861,8 @@ export class BotRunner extends DurableObject {
   async answered({ run, ...answer }) {
     if ((await this.read("run"))?.countId === run) await this.storage.put("tally", tallyWith(await this.read("tally"), run, answer));
   }
+
+  cacheStep(input) { return cacheStep(this.storage, input); }
 
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }
