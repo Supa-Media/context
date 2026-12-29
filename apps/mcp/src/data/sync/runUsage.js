@@ -571,13 +571,16 @@ async function runUsageOnce(deps) {
     if (row.result && name !== "performance") return row.result;
     rowOf[name] = row.row;
   }
-  const performance = !absent.has("performance");
+  // Treat the optional performance file separately so widening that file alone cannot
+  // stop other private sheets. No performance request or sheet read without both checks.
+  const requested = !absent.has("performance");
+  const performance = requested && !!rowOf.performance?.key && (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
   const present = names.filter((name) => name !== "performance" && !absent.has(name));
 
   // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
   try {
-    only = await ownersOnly(client, names.map((name) => pathOf[name]));
+    only = await ownersOnly(client, names.filter((name) => name !== "performance").map((name) => pathOf[name]));
   } catch {
     return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
   }
@@ -678,6 +681,7 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
+  if (requested && !performance) said.push("Performance sheet unavailable. Check its location and make it owners only.");
   if (performance) {
     const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
       path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });

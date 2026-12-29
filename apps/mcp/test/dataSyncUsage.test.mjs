@@ -697,4 +697,11 @@ test("widening guest access during export withholds performance while other shee
   assert.equal(armed.body.last.outcome, "partial");
   assert.equal((await w.usage.sheet("performance")).rows.length, 0);
   assert.ok((await w.usage.sheet("activity")).rows.length);
+  // On the next hour access is already wider. Do not call for private timings or stop core usage.
+  w.clock.now += 3600000;
+  await dataObject(w, "pAlice").instance.alarm();
+  const { sources } = (await status(w, w.alice, ["data/usage/about.md"])).body;
+  assert.match(sources[0].line, /^Partly synced: .*Performance sheet unavailable/);
+  assert.equal(w.reads.length, 2);
+  assert.equal((await w.usage.sheet("performance")).rows.length, 0);
 });
