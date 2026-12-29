@@ -478,7 +478,14 @@ pub fn push(shell: &Arc<Shell>, event: &BridgeEvent) {
     // Commits are seen on this thread too, so the check and the send agree on
     // which page is up.
     let _ = shell.app.run_on_main_thread(move || {
-        if let Some(listener) = page.page.listener() {
+        let listener = if channel == context_desktop_bridge::channels::SEGMENT {
+            payload["id"]
+                .as_str()
+                .and_then(|id| page.page.segment_listener(id))
+        } else {
+            page.page.listener()
+        };
+        if let Some(listener) = listener {
             let _ = listener.send(json!({ "channel": channel, "payload": payload }));
         }
     });

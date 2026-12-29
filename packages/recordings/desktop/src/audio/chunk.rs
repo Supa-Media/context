@@ -47,6 +47,7 @@ pub fn wav(samples: &[i16]) -> Vec<u8> {
 /// silence behind it, so everything said afterwards keeps its real time and the
 /// two channels stay in step. A piece the device put nothing into is not sent.
 pub struct Chunker {
+    slice: usize,
     channel: Channel,
     resampler: Resampler,
     scratch: Vec<f32>,
@@ -61,6 +62,7 @@ pub struct Chunker {
 impl Chunker {
     pub fn new(channel: Channel, rate: u32) -> Self {
         Self {
+            slice: CHUNK_SAMPLES,
             channel,
             resampler: Resampler::new(rate),
             scratch: Vec::new(),
@@ -69,6 +71,10 @@ impl Chunker {
             closed: 0,
             level: LevelMeter::default(),
         }
+    }
+
+    pub fn use_short_slices(&mut self) {
+        self.slice = (3000 * PER_MS) as usize;
     }
 
     /// The device came back at another rate. The timeline carries on.
@@ -88,7 +94,7 @@ impl Chunker {
         for sample in &scratch {
             self.open.push((sample.clamp(-1.0, 1.0) * 32_767.0) as i16);
             self.heard += 1;
-            if self.open.len() == CHUNK_SAMPLES {
+            if self.open.len() == self.slice {
                 self.close(out);
             }
         }
@@ -102,10 +108,10 @@ impl Chunker {
             return;
         }
         while self.position() < expected {
-            let room = (CHUNK_SAMPLES - self.open.len()) as u64;
+            let room = (self.slice - self.open.len()) as u64;
             let fill = room.min(expected - self.position()) as usize;
             self.open.resize(self.open.len() + fill, 0);
-            if self.open.len() == CHUNK_SAMPLES {
+            if self.open.len() == self.slice {
                 self.close(out);
             }
         }
@@ -129,6 +135,18 @@ impl Chunker {
                 data: wav(&samples),
             });
         }
+    }
+
+    /// Snapshot without advancing the resampler or changing the live slice.
+    pub fn checkpoint(&self) -> Option<AudioFrame> {
+        let duration_ms = self.open.len() as u64 / PER_MS;
+        (self.heard > 0 && duration_ms > 0).then(|| AudioFrame {
+            channel: self.channel,
+            at_ms: self.closed / PER_MS,
+            duration_ms,
+            mime_type: "audio/wav",
+            data: wav(&self.open),
+        })
     }
 
     /// Hand over the partial piece, at a pause or the end.
@@ -182,6 +200,23 @@ mod tests {
     }
 
     #[test]
+    fn device_slices_arrive_before_stop_and_preserve_the_tail() {
+        let (mut chunker, mut out) = (chunker(), Vec::new());
+        chunker.use_short_slices();
+        for _ in 0..35 {
+            chunker.push(&vec![0.25; 1_600], &mut out);
+        }
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].duration_ms, 3000);
+        let tail = chunker.checkpoint().unwrap();
+        assert_eq!(tail.at_ms, 3000);
+        assert_eq!(tail.duration_ms, 500);
+        assert_eq!(chunker.checkpoint(), Some(tail));
+        chunker.flush(&mut out);
+        assert_eq!((out[1].at_ms, out[1].duration_ms), (3000, 500));
+    }
+
+    #[test]
     fn each_piece_is_a_whole_file_and_offsets_are_contiguous() {
         let (mut chunker, mut out) = (chunker(), Vec::new());
         for _ in 0..450 {
@@ -189,7 +224,16 @@ mod tests {
         }
         chunker.flush(&mut out);
         let times: Vec<_> = out.iter().map(|f| (f.at_ms, f.duration_ms)).collect();
-        assert_eq!(times, [(0, 20_000), (20_000, 20_000), (40_000, 5_000)]);
+        assert_eq!(
+            times,
+            [
+                (0, 10_000),
+                (10_000, 10_000),
+                (20_000, 10_000),
+                (30_000, 10_000),
+                (40_000, 5_000)
+            ]
+        );
         for frame in &out {
             assert_eq!(&frame.data[..4], b"RIFF");
             assert_eq!(&frame.data[8..12], b"WAVE");
@@ -210,7 +254,7 @@ mod tests {
         chunker.catch_up(65_000, &mut out);
         chunker.push(&[0.5; 16_000], &mut out);
         chunker.flush(&mut out);
-        // 20-40 and 40-60 held nothing, so nobody pays to transcribe them.
+        // 10-60 held nothing, so nobody pays to transcribe them.
         assert_eq!(out.iter().map(|f| f.at_ms).collect::<Vec<_>>(), [0, 60_000]);
         assert_eq!(out[1].duration_ms, 6_000);
     }

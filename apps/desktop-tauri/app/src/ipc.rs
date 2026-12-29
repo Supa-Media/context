@@ -36,11 +36,18 @@ pub async fn bridge(webview: Webview, request: Request<'_>) -> Result<Value, &'s
     let (shell, mut body) = asked(&webview, &request)?;
     let channel = body["channel"].as_str().ok_or(REFUSED)?.to_owned();
     let payload = body["payload"].take();
-    shell
+    let generation = shell.page.generation();
+    let result = shell
         .host()
         .handle(&channel, payload)
         .await
-        .map_err(|_| REFUSED)
+        .map_err(|_| REFUSED)?;
+    if channel == context_desktop_bridge::channels::START_CAPTURE && result["ok"] == true {
+        if let Some(session) = result["value"]["sessionId"].as_str() {
+            shell.page.bind_capture(&generation, session);
+        }
+    }
+    Ok(result)
 }
 
 /// The page's own channel for what changes. A reload replaces it.

@@ -16,6 +16,8 @@ use crate::protocol::{Attendee, MeetingSource};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenMeeting {
+    #[serde(default)]
+    pub local: bool,
     pub id: String,
     pub title: String,
     pub started_at: String,

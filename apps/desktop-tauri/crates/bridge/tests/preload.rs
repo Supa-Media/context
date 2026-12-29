@@ -142,6 +142,7 @@ fn every_field_reaches_the_page() {
     };
     let asked = json!({
         ch::CAPABILITIES: Capabilities {
+            local_speech: false,
             system_audio: true,
             mic: true,
             detection: true,

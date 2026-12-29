@@ -8,9 +8,9 @@ use std::time::Duration;
 use context_desktop_bridge::calendar::upcoming_from;
 use context_meetings::controller::{Begin, BeginError, Controller};
 use context_meetings::gateway::{Standing, WriteKind};
-use context_meetings::permissions::PermissionStatus;
 use context_meetings::protocol::{new_meeting_id, Channel, MeetingSource, MeetingState};
 use context_meetings::{notices, Event};
+use context_recordings::permissions::PermissionStatus;
 use serde_json::json;
 use support::bench::{bench, bench_with, Bench, BOTH};
 use support::{eventually, files, World, TOKEN};
@@ -104,9 +104,9 @@ fn a_transcribed_piece_leaves_nothing_on_this_computer() {
     world.machine.play(Channel::Mic, 20_500, 0.3);
     eventually("words", || service.view().unwrap().segments >= 1);
     eventually("the audio to go", || {
-        files(folder.path()).iter().all(|(_, bytes)| {
+        files(folder.path()).iter().all(|(path, bytes)| {
             let text = String::from_utf8_lossy(bytes);
-            bytes.len() < 4096
+            (bytes.len() < 4096 || path.extension().is_some_and(|ext| ext == "tail"))
                 && !text.contains("RIFF")
                 && !text.contains("words from")
                 && !text.contains(TOKEN)
@@ -126,6 +126,7 @@ fn nothing_records_without_a_yes() {
     let folder = tempfile::tempdir().unwrap();
     let controller = Controller::new(world.deps(folder.path()));
     let refused = controller.begin(Begin {
+        local: false,
         id: None,
         title: "Uninvited".into(),
         source: MeetingSource::of("zoom"),
@@ -328,6 +329,10 @@ fn the_page_files_its_own_meeting() {
         ..
     } = bench();
     let id = new_meeting_id();
+    // The page may sync its session before microphone permission returns.
+    service
+        .write_from_console(&id, WriteKind::Session, json!({}), Some("team"))
+        .unwrap();
     let started = service.start_from_console(&id, true, true).unwrap();
     assert_eq!(started.session_id, id);
     let _room = world.machine.humming(&BOTH);
@@ -347,14 +352,18 @@ fn the_page_files_its_own_meeting() {
     let summary = service.stop_from_console();
     assert_eq!(summary.session_id, id);
     assert!(summary.segments >= 1);
+    assert!(
+        !world.outbox.of(WriteKind::Segments).is_empty(),
+        "live words need a durable copy"
+    );
     assert_eq!(
         service.stop_from_console(),
         summary,
         "a second Stop answers the same"
     );
     assert!(
-        world.outbox.writes.lock().unwrap().is_empty(),
-        "two writers would finalize twice"
+        world.outbox.of(WriteKind::Finalize).is_empty(),
+        "only the page finalizes"
     );
     assert!(!folder.path().join("open-meeting.json").exists());
 }
@@ -574,4 +583,82 @@ fn the_pages_writes_are_answered_from_the_outbox() {
         write(WriteKind::Notes).is_err(),
         "a write that is not on disk is not acknowledged"
     );
+}
+
+#[test]
+fn live_recording_without_a_directory_is_not_an_empty_queue() {
+    let world = World::new();
+    *world.key.lock().unwrap() = None;
+    let folder = tempfile::tempdir().unwrap();
+    let controller = Controller::new(world.deps(folder.path()));
+    let id = format!("rec_{}", "a".repeat(32));
+    controller
+        .begin(Begin {
+            local: true,
+            id: Some(id.clone()),
+            title: "First slice".into(),
+            source: MeetingSource::of("zoom"),
+            attendees: vec![],
+            episode: Some("accepted".into()),
+            channels: vec![Channel::Mic],
+            notice: None,
+            queue_writes: false,
+        })
+        .unwrap();
+    for action in ["next", "discard"] {
+        assert_eq!(
+            controller.recording_queue(&id, action, ""),
+            Err("Recording still active.".into())
+        );
+    }
+}
+
+#[test]
+fn ownerless_local_tray_meeting_cannot_start() {
+    let world = World::new();
+    *world.gateway.0.lock().unwrap() = false;
+    let folder = tempfile::tempdir().unwrap();
+    let controller = Controller::new(world.deps(folder.path()));
+    let result = controller.begin(Begin {
+        local: true,
+        id: None,
+        title: "Disconnected".into(),
+        source: MeetingSource::of("zoom"),
+        attendees: vec![],
+        episode: Some("accepted".into()),
+        channels: vec![Channel::Mic],
+        notice: None,
+        queue_writes: true,
+    });
+    assert_eq!(result, Err(BeginError::NotConnected));
+    assert_eq!(world.machine.with(Channel::Mic, |mic| mic.opens), 0);
+}
+
+#[test]
+fn legacy_cloud_drains_cannot_enumerate_device_audio() {
+    use context_meetings::spool::{About, Piece, Spool};
+    let folder = tempfile::tempdir().unwrap();
+    let session = new_meeting_id();
+    let piece = Piece {
+        session: session.clone(),
+        channel: Channel::Mic,
+        index: 0,
+        at_ms: 0,
+        duration_ms: 3000,
+    };
+    let open = || Spool::new(folder.path(), true, std::sync::Arc::new(|| Some([1; 32])));
+    open()
+        .keep(
+            &piece,
+            b"device",
+            &About {
+                local: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(!folder.path().join(&session).exists());
+    let reopened = open();
+    assert_eq!(reopened.recordings()[0].0, session);
+    assert_eq!(reopened.read(&piece).unwrap(), b"device");
 }

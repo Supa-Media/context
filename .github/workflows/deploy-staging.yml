@@ -462,6 +462,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build drawing editor
         run: node scripts/build-drawing-editor.mjs
+
+      - name: Build offline speech assets
+        run: node scripts/build-meeting-speech.mjs
       # The live-mock sandbox's address, read from Cloudflare (docs/staging.md); without it, mocks are still previews.
       - name: Name the live-mock sandbox
         env:

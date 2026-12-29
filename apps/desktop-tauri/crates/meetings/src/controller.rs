@@ -11,11 +11,9 @@ use context_connection::Owner;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use crate::audio::{Recorder, RecorderEvent, Timing};
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::journal::{Journal, OpenMeeting};
 use crate::notices;
-use crate::permissions::{ensure_microphone, Permissions};
 use crate::protocol::{
     iso, now_ms, parse_iso, Attendee, Channel, MeetingDevice, MeetingSource, MeetingState,
     PROTOCOL_VERSION,
@@ -23,9 +21,11 @@ use crate::protocol::{
 use crate::spool::{AudioKey, Spool};
 use crate::transcribe::{Courier, Heard, Patience};
 use crate::{Event, EventSink};
+use context_recordings::audio::{Recorder, RecorderEvent, Timing};
+use context_recordings::permissions::{ensure_microphone, Permissions};
 
 pub struct Deps {
-    pub backend: Arc<dyn crate::audio::AudioBackend>,
+    pub backend: Arc<dyn context_recordings::audio::AudioBackend>,
     pub permissions: Arc<dyn Permissions>,
     pub gateway: Arc<dyn Gateway>,
     pub http: Arc<dyn Http>,
@@ -59,6 +59,7 @@ pub struct SessionView {
 }
 
 pub struct Begin {
+    pub local: bool,
     /// Set when the page already minted one.
     pub id: Option<String>,
     pub title: String,
@@ -76,6 +77,7 @@ pub struct Begin {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeginError {
+    NotConnected,
     NotConsented,
     AlreadyRecording,
     MicrophoneRefused,
@@ -143,7 +145,7 @@ fn session_body(
         "device": device,
         // Without it the note says `transcription: none` over a transcript a
         // cloud service made.
-        "transcription": "cloud",
+        "transcription": if meeting.local { "on-device" } else { "cloud" },
     })
 }
 
@@ -161,7 +163,11 @@ pub struct Controller {
 impl Controller {
     pub fn new(deps: Deps) -> Arc<Self> {
         let journal = Journal::open(&deps.data_dir);
-        let spool = Spool::new(&deps.data_dir, journal.ours(), deps.audio_key.clone());
+        let spool = Spool::new(
+            &deps.data_dir.join("meeting-audio"),
+            journal.ours(),
+            deps.audio_key.clone(),
+        );
         Arc::new_cyclic(|me: &Weak<Self>| Self {
             recorder: Recorder::new(deps.backend.clone(), deps.timing),
             courier: Courier::new(
@@ -203,6 +209,19 @@ impl Controller {
             notice: live.notice,
             failure: live.failure,
         })
+    }
+
+    pub(crate) fn expect_receipts(&self, id: &str) {
+        self.courier.expect_receipts(id);
+    }
+
+    pub fn recording_queue(
+        &self,
+        id: &str,
+        action: &str,
+        chunk: &str,
+    ) -> Result<serde_json::Value, String> {
+        self.courier.recording_queue(id, action, chunk)
     }
 
     pub fn recording(&self) -> bool {
@@ -292,12 +311,17 @@ impl Controller {
         let started_at = iso(started_ms);
         // The person this meeting belongs to, whoever is connected when it is sent.
         let owner = self.deps.gateway.owner();
-        self.courier.open(&id, !input.queue_writes, owner.clone());
+        if input.queue_writes && owner.is_none() {
+            return Err(BeginError::NotConnected);
+        }
+        self.courier
+            .open_with_engine(&id, !input.queue_writes, owner.clone(), input.local);
         if let Err(error) = self.deps.queue.belongs(&id, owner.as_ref()) {
             log::error!("meeting_owner_not_kept session={id} {error}");
         }
         *self.live.lock().unwrap() = Some(Live {
             meeting: OpenMeeting {
+                local: input.local,
                 id: id.clone(),
                 title: input.title,
                 started_at: started_at.clone(),
@@ -328,7 +352,7 @@ impl Controller {
         });
         let opened = self
             .recorder
-            .start(&input.channels, sink)
+            .start_with_engine(&input.channels, sink, input.local)
             .map_err(|error| {
                 self.change(|live| {
                     live.state = MeetingState::Failed;
@@ -369,6 +393,7 @@ impl Controller {
 
     fn recorded(&self, session: &str, event: RecorderEvent) {
         match event {
+            RecorderEvent::Checkpoint(frame) => self.courier.checkpoint(session, frame),
             RecorderEvent::Frame(frame) => {
                 {
                     let mut live = self.live.lock().unwrap();

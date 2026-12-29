@@ -1,10 +1,9 @@
-//! Pieces of audio out, words back.
-//!
-//! A port of `core/capture/gatewayTranscriber.ts` and `main/transcribe.ts`,
-//! with the phone's rule for a connection that is not there: a piece is
-//! written down before it is sent ([`crate::spool`]), and one that cannot be
-//! sent now is sent later. The meeting's note waits for it, because the
-//! gateway takes no more words once the note is written.
+//! Keep audio locally through transcription and delivery. Finalize waits
+//! until all queued words are saved because the gateway closes the session.
+
+mod checkpoint;
+mod deliver;
+mod recording_queue;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -15,7 +14,6 @@ use std::time::Instant;
 use context_connection::Owner;
 use serde_json::{json, Value};
 
-use crate::audio::AudioFrame;
 use crate::evidence::evidence_line;
 use crate::gateway::{Gateway, Http, MeetingQueue, WriteKind};
 use crate::notices;
@@ -24,6 +22,7 @@ pub use crate::refusal::Patience;
 use crate::refusal::Refusal;
 use crate::request::{id_of, transcribe};
 use crate::spool::{About, Piece, Spool};
+use context_recordings::audio::AudioFrame;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Heard {
@@ -57,8 +56,11 @@ enum Closed {
 
 #[derive(Default)]
 struct Meeting {
+    receipts: bool,
+    unconfirmed: HashMap<String, Instant>,
     /// Being recorded now.
     open: bool,
+    checkpoint_failed: Option<Instant>,
     about: About,
     sent: HashMap<Channel, u64>,
     closed: Option<Closed>,
@@ -112,6 +114,8 @@ impl Courier {
         patience: Patience,
         sink: HeardSink,
     ) -> Self {
+        // Before the retry thread or any recorder can see this directory.
+        spool.recover_tails();
         let shared = Arc::new(Shared {
             http,
             gateway,
@@ -168,11 +172,21 @@ impl Courier {
 
     /// A recording begins, and is this person's. May wait for the keychain.
     pub fn open(&self, session: &str, page: bool, owner: Option<Owner>) {
+        self.open_with_engine(session, page, owner, false);
+    }
+    pub(crate) fn open_with_engine(
+        &self,
+        session: &str,
+        page: bool,
+        owner: Option<Owner>,
+        local: bool,
+    ) {
         self.shared.spool.ready();
         let mut state = self.shared.state.lock().unwrap();
         let meeting = state.meetings.entry(session.to_owned()).or_default();
         meeting.open = true;
         meeting.about.page = page;
+        meeting.about.local = local;
         meeting.about.owner = owner;
         meeting.closed = None;
         meeting.not_yet_since = None;
@@ -199,9 +213,10 @@ impl Courier {
             about.context = context.map(str::to_owned);
             new
         };
-        if let Some(meeting) = self.shared.state.lock().unwrap().meetings.get_mut(session) {
-            changed(&mut meeting.about);
-        }
+        // The page can queue its session before microphone permission returns.
+        // Remember that address even if open_with_engine has not run yet.
+        self.shared
+            .meeting(session, |meeting| changed(&mut meeting.about));
         let _ending = self.shared.endings.lock().unwrap();
         if let Some(mut about) = spool.about(session) {
             if changed(&mut about) {
@@ -358,7 +373,11 @@ impl Shared {
     /// Answers whether something still is.
     fn send_what_waits(self: &Arc<Self>) -> bool {
         let (mut left, mut blocked, mut held) = (false, false, 0);
-        for (session, about) in self.spool.meetings() {
+        for (session, about) in self.spool.recordings() {
+            // Standalone captures are replayed only by their owning SDK.
+            if context_desktop_bridge::types::is_recording_id(&session) {
+                continue;
+            }
             // The page has not said yet where this meeting belongs.
             if about.page && !about.addressed {
                 left = true;
@@ -371,6 +390,14 @@ impl Shared {
                     break;
                 }
                 let id = id_of(&piece);
+                if self.meeting(&session, |m| {
+                    m.unconfirmed.get(&id).is_some_and(|at| {
+                        m.open || at.elapsed() < std::time::Duration::from_secs(10)
+                    })
+                }) {
+                    left = true;
+                    continue;
+                }
                 {
                     let mut state = self.state.lock().unwrap();
                     if state.out.len() >= MAX_INFLIGHT_CHUNKS || !state.out.insert(id.clone()) {
@@ -461,6 +488,57 @@ impl Shared {
     fn send(&self, piece: &Piece, data: &[u8], kept: bool, late: bool) -> Sent {
         let session = &*piece.session;
         let mut about = self.about(session);
+        if context_desktop_bridge::types::is_recording_id(&piece.session) && !about.local {
+            return Sent::Failed;
+        }
+        if about.local {
+            let Some(text) = context_recordings::local::decode(data) else {
+                (self.sink)(
+                    session,
+                    Heard::Notice(if kept {
+                        "Waiting for speech recognition on this Mac. Audio is saved here."
+                    } else {
+                        notices::CHUNK_FAILED
+                    }),
+                );
+                return Sent::Failed;
+            };
+            let rows = if text.trim().is_empty() {
+                json!([])
+            } else {
+                json!([{"text":text, "startMs":piece.at_ms, "endMs":piece.at_ms + piece.duration_ms}])
+            };
+            let silent = text.trim().is_empty();
+            let live = self.meeting(session, |meeting| meeting.open);
+            let wait = kept
+                && !silent
+                && live
+                && self.meeting(session, |m| {
+                    if m.receipts {
+                        m.unconfirmed.insert(id_of(piece), Instant::now());
+                    }
+                    m.receipts
+                });
+            let standalone = context_desktop_bridge::types::is_recording_id(session);
+            let queue_words = !standalone && !wait;
+            if self.deliver(
+                piece,
+                &json!({"segments": rows}),
+                &about,
+                queue_words || (late && !live),
+            ) {
+                if !wait && (silent || !context_desktop_bridge::types::is_recording_id(session)) {
+                    self.spool.done(piece);
+                }
+                return Sent::Done;
+            }
+            return Sent::Failed;
+        }
+        // A page may record before its session row identifies the workspace.
+        // Even the first live upload must wait for that address.
+        if about.page && !about.addressed {
+            return Sent::NotThisMeeting;
+        }
         // Read once, so what is checked here is what it goes with.
         let credential = self.gateway.credential();
         let not_sent = if kept {
@@ -607,6 +685,9 @@ impl Shared {
             let meeting = state.meetings.get_mut(session);
             meeting.and_then(|meeting| meeting.closed.replace(why))
         };
+        if why == Closed::NoTranscription {
+            self.spool.forget_tails(session);
+        }
         for piece in self.spool.waiting(session) {
             match why {
                 Closed::NoTranscription => self.spool.done(&piece),
@@ -614,62 +695,5 @@ impl Shared {
             }
         }
         already.is_none().then_some(notices::TRANSCRIPTION_REFUSED)
-    }
-
-    /// Hand the words over. False when they could not be written down.
-    fn deliver(&self, piece: &Piece, answer: &Value, about: &About, late: bool) -> bool {
-        let id = id_of(piece);
-        let rows = answer["segments"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let refused = answer["refusedSegments"].as_u64().unwrap_or(0);
-        log::info!(
-            "{}",
-            evidence_line(&id, rows.len(), refused, &answer["speechEvidence"])
-        );
-        if rows.is_empty() {
-            if refused > 0 {
-                (self.sink)(&piece.session, Heard::Notice(notices::NO_SPEECH));
-            }
-            return true;
-        }
-        let segments: Vec<_> = rows
-            .iter()
-            .enumerate()
-            .filter_map(|(index, row)| {
-                let start = row["startMs"].as_f64().unwrap_or(piece.at_ms as f64);
-                Some(TranscriptSegment {
-                    // Ours, never the answer's: the id decides whether audio
-                    // sent twice replaces its rows or doubles them.
-                    id: segment_id(&id, index),
-                    start_ms: start,
-                    end_ms: row["endMs"].as_f64().unwrap_or(start),
-                    text: row["text"].as_str()?.to_owned(),
-                    speaker: row["speaker"].as_str().map(str::to_owned),
-                    // Only this machine knows whether it was the room or the call.
-                    channel: piece.channel.as_str().to_owned(),
-                    confidence: row["confidence"].as_f64(),
-                })
-            })
-            .collect();
-        // The page files the words it hears as they come. Late ones it may
-        // never hear, and filing them twice lands on the same rows.
-        if !about.page || late {
-            let body = json!({ "sessionId": piece.session, "segments": segments });
-            let queued = self.queue.queue(
-                &piece.session,
-                WriteKind::Segments,
-                body,
-                about.context.as_deref(),
-                about.owner.as_ref(),
-            );
-            if let Err(error) = queued {
-                log::error!("meeting_write_not_queued session={} {error}", piece.session);
-                return false;
-            }
-        }
-        (self.sink)(&piece.session, Heard::Segments(segments));
-        true
     }
 }
