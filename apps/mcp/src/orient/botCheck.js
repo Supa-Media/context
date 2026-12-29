@@ -381,7 +381,7 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
     }
     // This identity comes from the grant, after the same bound-bot check as ordinary work reads.
     const managed = store.actor?.clientId?.startsWith("context_bot_runner_") === true;
-    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed, keep });
+    if (hold.block?.done === true) return await settleComment(store, boundMail, answer, hold.block, { work, reviews, managed, keep, now });
     if (hold.block != null) {
       // A blocker on one of its asks (`askBlockers.js`): the task it names, at the version it saw, is found in this
       // check-in, and its row's key (never handed to the bot) is sent back with the blocker.
@@ -406,10 +406,10 @@ export async function botCheckAnswer(store, rawBot, full = null, now = Date.now(
       // Only a runner's: its bots pick from a list, and another client's words are its own.
       if (managed) logBlock({ bot: boundMail, task: id, row, on, until, result: after.handTo ? "handed_over" : after.blocked === true ? "kept" : "not_kept" });
       if (after.handTo) return toolError(handOverLine(after.handTo));
-      return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true });
+      return workList(boundMail, after, { reviews, managed, blocked: after.blocked === true, now });
     }
     // Only the list's last page marks them: marking sooner changes the list under the pages still to come.
-    return workList(boundMail, answer, { ...hold, reviews, managed, onLastPage: () => markShown(store, boundMail, answer) });
+    return workList(boundMail, answer, { ...hold, reviews, managed, onLastPage: () => markShown(store, boundMail, answer), now });
   }
   if (answer === null || !Array.isArray(answer?.items)) return toolText(`Check-ins aren't available in this workspace yet. ${everything} lists your mail.`);
   const cursor = cursorLine(answer.cursor);
