@@ -180,4 +180,4 @@ export function EnvironmentAccounts({ io, bot, environment, addOpenRouter = fals
   </View>;
 }
 
-const makeStyles = (colors: Colors) => StyleSheet.create({ box: { gap: space.x3 }, group: { gap: space.x2 }, shareLink: { alignSelf: "flex-start", paddingVertical: space.x3, minHeight: layout.minTouchTarget }, row: { flexDirection: "row", alignItems: "center", gap: space.x2 }, grow: { flex: 1 }, reopen: { alignSelf: "flex-start", paddingVertical: space.x2 }, problem: { color: colors.critText } });
+const makeStyles = (colors: Colors) => StyleSheet.create({ box: { gap: space.x3 }, group: { gap: space.x2 }, shareLink: { alignSelf: "flex-start", paddingVertical: space.x3, minHeight: layout.minTouchTarget }, row: { flexDirection: "row", alignItems: "center", gap: space.x2 }, grow: { flex: 1, minWidth: 0 }, reopen: { alignSelf: "flex-start", paddingVertical: space.x2 }, problem: { color: colors.critText } });
