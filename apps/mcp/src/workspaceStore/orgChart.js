@@ -23,6 +23,7 @@ import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
 import { botCardsSaved } from "./botCards.js";
 import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
+import { orgRowsCheck } from "./orgRowsCheck.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const POSITIONS_ROOT = "organization/positions/";
@@ -227,9 +228,22 @@ export function orgChartAsWritten(sql, now = Date.now()) {
   return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
 }
 
+/** The org tables compared with the notes, now and then, counted only (`orgRowsCheck.js`, SUPA-476). Answers nobody. */
+function checkRows(sql, source, now) {
+  if (!source?.facts || !prepareOrgTables(sql)) return;
+  orgRowsCheck(sql, () => readSeats(sql, source), now);
+}
+
+/** The comparison as a chart read makes it, for tests: once per interval, and only over an object that holds the chart. */
+export function checkOrgRows(sql, now) {
+  checkRows(sql, sources.get(sql), now);
+}
+
 function chartNow(sql, now) {
   const { version, record } = grantsRow(sql);
-  const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
+  const fromNotes = seatsFromNotes(sql);
+  checkRows(sql, sources.get(sql), now);
+  const seats = sinceOf(sql, fromNotes, record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,
     kind,
     actor,
