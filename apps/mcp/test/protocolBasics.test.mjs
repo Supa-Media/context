@@ -312,7 +312,7 @@ export async function runProtocolBasicsChecks() {
   const listWithFormsOff = await fullListFor("priv-token");
   check(
     "a Context plugin turned off takes its tools out of the listing",
-    listWithFormsOff.length === 75 &&
+    listWithFormsOff.length === 76 &&
       listWithFormsOff.some((tool) => tool.name === "submit_form") === false
   );
   check(
