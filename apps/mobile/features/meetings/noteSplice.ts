@@ -5,7 +5,7 @@
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
 import { missingMeetingPart } from "@context/meetings/missingPart";
-import { parseMeetingNote, type MeetingPart } from "@context/meetings/note";
+import { parseDuration, parseMeetingNote, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
 import { MeetingGatewayError, type MeetingAddress } from "./gateway";
 import { continueMeetingNote, continuesMeetingNote, meetingNoteFacts, renderMeetingNote } from "./note";
@@ -114,7 +114,51 @@ export function createNoteSplicer(options: {
       (text) => {
         const note = parseMeetingNote(text);
         if (note.frontmatter.type !== "meeting" || note.frontmatter["meeting-id"] !== session.id) return null;
-        const part = missingMeetingPart(text, session, { status: how.status });
+        let expected = session;
+        let source = text;
+        if (note.frontmatter.status === "complete") {
+          // Never reopen another tab's final note during a live checkpoint.
+          if (how.status !== "complete") throw new MeetingGatewayError(ERRORS.unavailable, MEETING_WRITE_SENTENCES.noteBusy);
+          const facts = meetingNoteFacts(text);
+          const { duration, started } = note.frontmatter;
+          if (!facts?.endedAt || facts.parts > 1 || typeof started !== "string" ||
+              typeof duration !== "string" || !/^(?:\d{1,8}[sm]|\d{1,5}h [0-5]\dm)$/.test(duration)) {
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          const elapsed = Date.parse(facts.endedAt) - Date.parse(started);
+          if (!Number.isFinite(elapsed) || elapsed < 0) throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          // Older clients can leave duration-ms stale within the same minute.
+          // Bound the rounded interval by wall time, even with pauses or a
+          // restamped end. A visible turn is always evidence of recorded time.
+          const upper = parseDuration(duration) + (duration.endsWith("s") ? 500 : 60_000);
+          const cutoff = Math.max(facts.recordedMs, Math.min(upper, elapsed));
+          const filed = filedSegments(note.transcript ?? "", session);
+          const exact = note.frontmatter["duration-ms"];
+          if (exact === String(session.recordedMs) && facts.endedAt === session.endedAt) return null;
+          // Even at a minute boundary the old clock rounded seconds first.
+          const lower = Math.max(0, Math.min(facts.recordedMs, parseDuration(duration) - 500));
+          if (session.recordedMs <= lower) return null;
+          const uncertain = session.transcript.slice(filed).some(row =>
+            row.startMs >= lower && row.startMs < cutoff);
+          const typed = session.notes?.trim();
+          if (uncertain || (typed && !(note.notes ?? "").includes(typed))) {
+            // A missing phrase might be a redaction or an unsaved addition.
+            // Park the local copy before advancing either clock.
+            throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.editedCopy);
+          }
+          if (session.recordedMs <= cutoff) return null;
+          // A transcript prefix alone says nothing about redactions. Only
+          // later audio is eligible. Typed notes have no trustworthy clock.
+          expected = {
+            ...session,
+            transcript: session.transcript.filter((row, index) => index >= filed && row.startMs >= cutoff),
+            notes: "",
+            flags: (session.flags ?? []).filter(flag => flag.at >= cutoff),
+          };
+          // Keep the real heading, even if typed notes use the same heading.
+          source = splitTranscript(text).head + "\n## Transcript\n";
+        }
+        const part = missingMeetingPart(source, expected, { status: how.status });
         if (part !== null && how.status === "complete") {
           console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
         }
@@ -247,4 +291,26 @@ export function assertOwnTranscript(session: MeetingSession): void {
   if (foreign.length === 0) return;
   console.warn(`meeting_transcript_contaminated meeting=${session.id} from=${foreign.join(",")}`);
   throw new MeetingGatewayError(ERRORS.invalid, MEETING_WRITE_SENTENCES.contaminatedTranscript);
+}
+
+/** Checkpoint appends may split a turn. Match their actual words in order. */
+function filedSegments(text: string, session: MeetingSession): number {
+  const placeholder = splitTranscript(renderMeetingNote({ ...session, transcript: [] })).transcript;
+  if (text === placeholder) return 0;
+  let count = 0;
+  for (const line of text.split("\n")) {
+    const match = /^\*\*\[([\d:]+)\].*?\*\* — (.+)$/.exec(line);
+    if (!match) continue;
+    const stamp = match[1]!.split(":").reduce((n, v) => n * 60 + Number(v), 0);
+    const first = session.transcript[count];
+    if (!first || Math.floor(first.startMs / 1000) !== stamp) return count;
+    let words = match[2]!.trim();
+    while (words) {
+      const phrase = session.transcript[count]?.text.trim();
+      if (!phrase || (phrase !== words && !words.startsWith(phrase + " "))) return count;
+      words = words.slice(phrase.length).trimStart();
+      count++;
+    }
+  }
+  return count;
 }

@@ -40,6 +40,7 @@ export const MEETING_WRITE_SENTENCES = {
   contaminatedTranscript:
     "This meeting's transcript could not be verified as its own, so it was not written. Copy your notes out and start again.",
   /** A resumed part's note kept changing under the write. Transient. */
+  editedCopy: "A different copy of this meeting has been saved. Copy your notes from this device to keep any missing words.",
   noteBusy:
     "The note this part is being added to changed while it was being saved, so it is being kept here and will be tried again.",
 } as const;

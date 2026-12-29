@@ -1,3 +1,4 @@
+import { meetingLanding } from "../../features/meetings/landing";
 import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { fakeSegment } from "../../features/meetings/capture/fake";
@@ -142,14 +143,17 @@ describe("a meeting saved as it records", () => {
 });
 
 describe("a finished meeting checked against its note on opening", () => {
-  async function filedThenCut() {
+  async function filedThenCut(delay = 30 * 60_000, typed = "") {
     const store = memoryStore();
     const notes = bucket();
     const tab = await harness({ store, gateway: writerOver(notes) });
     const id = await tab.controller.start({ title: "Untitled meeting" });
     tab.recorder.emit(fakeSegment("seg-1", 0, "what are some things we want to test"));
-    tab.recorder.emit(fakeSegment("seg-2", 30 * 60_000, "ship it on Monday"));
+    tab.recorder.emit(fakeSegment("seg-2", delay, "ship it on Monday"));
+    if (typed) tab.controller.setNotes(id, typed);
     tab.clock.advance(31 * 60_000);
+    await settle();
+    await tab.controller.sync();
     await settle();
     await tab.controller.end();
     await tab.controller.sync();
@@ -158,17 +162,35 @@ describe("a finished meeting checked against its note on opening", () => {
     // The note is cut back to its first words, the way another tab filed it.
     const [path] = [...notes.notes.keys()];
     const session = tab.controller.getSnapshot().records.find((r) => r.session.id === id)!.session;
-    const short = renderMeetingNote({ ...session, transcript: session.transcript.slice(0, 1) }, { now: "x" });
+    const short = renderMeetingNote({ ...session, notes: "", recordedMs: delay, endedAt: new Date(Date.parse(session.startedAt) + delay).toISOString(), transcript: session.transcript.slice(0, 1) }, { now: "x" });
     notes.notes.set(path!, { text: short, version: 7 });
     return { store, notes, path: path!, at: tab.clock.now() };
   }
 
-  test("the words the note lacks are added once", async () => {
-    const { store, notes, path, at } = await filedThenCut();
+  test.each([2_000, 30 * 60_000])("the words the note lacks at %i are added once", async delay => {
+    const { store, notes, path, at } = await filedThenCut(delay);
     await harness({ store, gateway: writerOver(notes), startAt: at });
     await settle();
     await settle();
     expect(parseMeetingNote(notes.notes.get(path)!.text).transcript).toContain("ship it on Monday");
+  });
+
+  test("a shorter copy with uncertain additions is visible after relaunch", async () => {
+    const { store, notes, at } = await filedThenCut(65000, "agenda and next steps");
+    const tab = await harness({ store, gateway: writerOver(notes), startAt: at });
+    await settle();
+    await settle();
+    const record = tab.controller.getSnapshot().records[0]!;
+    expect(record.session.notes).toContain("next steps");
+    expect(meetingLanding(record)?.detail).toContain("different copy");
+    const path = record.session.notePath!;
+    const earlier = notes.notes.get(path)!;
+    notes.notes.delete(path);
+    await tab.controller.retry(record.session.id);
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.detail).toContain("different copy");
+    notes.notes.set(path, { text: earlier.text.replace(record.session.id, "mtg_other"), version: 11 });
+    await tab.controller.retry(record.session.id);
+    expect(meetingLanding(tab.controller.getSnapshot().records[0]!)?.detail).toContain("different copy");
   });
 
   test("and it is asked only once per meeting", async () => {
@@ -205,6 +227,34 @@ describe("the checkpoint holds the same transcript guard finalize does", () => {
       transcript,
     };
   }
+
+  test("healing an old note respects redactions and refuses foreign speech", async () => {
+    const notes = bucket();
+    const gateway = writerOver(notes) as unknown as {
+      heal: (to: null, session: MeetingSession) => Promise<void>;
+      finalize: (to: null, session: MeetingSession, continues: null, checkpoint: { path: string; title: string }) => Promise<unknown>;
+    };
+    const saved = {
+      ...recording([fakeSegment("first", 0, "private words"), fakeSegment("last", 20_000, "ending")]),
+      notePath: "old.md", state: "complete" as const, endedAt: "2026-09-05T18:58:00.000Z",
+    };
+    const text = renderMeetingNote(saved).replace("private words", "redacted");
+    notes.notes.set(saved.notePath, { text, version: 1 });
+    await gateway.heal(null, saved);
+    expect(onlyNote(notes).text).not.toContain("private words");
+    const checkpoint = { path: saved.notePath, title: saved.title };
+    await gateway.finalize(null, saved, null, checkpoint);
+    expect(onlyNote(notes).text).not.toContain("private words");
+    await gateway.heal(null, { ...saved, endedAt: "2026-09-05T18:59:00.000Z", notes: "extra typed line" });
+    expect(onlyNote(notes).text).not.toContain("extra typed line");
+    const interrupted = renderMeetingNote({ ...saved, state: "recording" }).replace("private words", "redacted");
+    notes.notes.set(saved.notePath, { text: interrupted, version: 2 });
+    await gateway.heal(null, saved);
+    expect(onlyNote(notes).text).not.toContain("private words");
+    const other = fakeSegment("mtg_" + "z".repeat(20) + "-0", 0, "other room");
+    await expect(gateway.heal(null, { ...saved, transcript: [other, ...saved.transcript] })).rejects.toMatchObject({ code: ERRORS.invalid });
+    expect(onlyNote(notes).text).not.toContain("other room");
+  });
 
   test("a checkpoint whose transcript names another meeting writes no note, fresh or appended", async () => {
     const notes = bucket();

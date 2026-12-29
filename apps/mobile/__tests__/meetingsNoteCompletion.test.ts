@@ -101,7 +101,7 @@ describe("a finalize that meets its own shorter note", () => {
 
   test("it is written over the version that was read", async () => {
     const { gateway, store } = writer();
-    const early = { ...whole(), transcript: whole().transcript.slice(0, 1) };
+    const early = { ...whole(), endedAt: "2026-12-01T01:14:00.000Z", recordedMs: 30_000, transcript: whole().transcript.slice(0, 1) };
     await gateway.finalize(null, early);
     await gateway.finalize(null, whole());
     expect(store.writes.at(-1)!.expectedEtag).toBe("v1");
@@ -114,6 +114,45 @@ describe("a finalize that meets its own shorter note", () => {
     await gateway.finalize(null, whole());
     // One create attempt refused, and no splice.
     expect(store.writes.length).toBe(before + 1);
+  });
+
+  test("an earlier stop proves only later audio even when the clock includes a pause", async () => {
+    const { gateway, store } = writer();
+    const session = { ...whole(), notes: "visible\nprivate" };
+    const early = { ...session, transcript: session.transcript.slice(0, 2), endedAt: "2026-12-01T01:40:00.000Z", recordedMs: 114_000 };
+    const path = (await gateway.finalize(null, early)).notePath!;
+    const edited = renderMeetingNote({ ...early, notes: "visible", state: "complete", transcript: early.transcript.slice(0, 1) });
+    store.notes.set(path, { text: edited, version: 4 });
+    await expect(gateway.checkpoint!(null, { ...session, state: "paused" }, { path, title: session.title })).rejects.toThrow();
+    await expect(gateway.finalize(null, session)).rejects.toThrow(/different copy/);
+    expect(store.notes.get(path)!.text).toBe(edited);
+    await gateway.finalize(null, { ...session, notes: "visible", transcript: [session.transcript[0]!, session.transcript[2]!] });
+    const result = store.notes.get(path)!.text;
+    expect(result).not.toContain("we need to run a pass");
+    expect(result).not.toContain("private");
+    expect(result).toContain("ship it on Monday");
+  });
+
+  test("a retry never restores removed speech or typed notes at the same end time", async () => {
+    const { gateway, store } = writer();
+    const session = { ...whole(), recordedMs: 2341000, notes: "private typed line" };
+    const path = (await gateway.finalize(null, session)).notePath!;
+    for (const transcript of [session.transcript.slice(0, 1), []]) {
+      const edited = renderMeetingNote({ ...session, state: "complete", notes: "redacted", transcript });
+      store.notes.set(path, { text: edited, version: 9 });
+      await gateway.finalize(null, session);
+      expect(store.notes.get(path)!.text).toBe(edited);
+    }
+  });
+
+  test("an earlier notes-only file can receive speech without treating user headings as clocks", async () => {
+    const { gateway, store } = writer();
+    const session = { ...whole(), notes: "intro\n## Transcript\n**[50:00] Speaker** — example" };
+    const first = await gateway.finalize(null, { ...session, endedAt: "2026-12-01T01:14:00.000Z", recordedMs: 30_000, transcript: [] });
+    await gateway.finalize(null, session);
+    const note = store.notes.get(first.notePath!)!.text;
+    expect(note).toContain("ship it on Monday");
+    expect(note.match(/example/g)).toHaveLength(1);
   });
 
   test("another meeting's note at that path is left alone", async () => {
@@ -176,4 +215,57 @@ test("do not broaden ownership to ambiguous meeting IDs during recovery", async 
   store.notes.set(path, { text: edited, version: 2 });
   expect(await gateway.heal!(null, { ...whole(), state: "complete", notePath: path })).toBe(false);
   expect(store.notes.get(path)!.text).toBe(edited);
+});
+
+test.each<[number, string, string, boolean]>([
+  [100, "1m", "65000", false],
+  [70, "1m", "", true],
+  [100, "39 minutes", "", false],
+])("repair respects elapsed %s, duration %s and prior precision %s", async (elapsed, duration, exact, recover) => {
+  const { gateway, store } = writer();
+  const session = whole();
+  const early = { ...session, recordedMs: elapsed * 1000, endedAt: new Date(Date.parse(STARTED) + elapsed * 1000).toISOString(),
+    transcript: session.transcript.slice(0, 1) };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  const edited = store.notes.get(path)!.text.replace(/^duration-ms:.*\n/m, exact ? 'duration-ms: "' + exact + '"\n' : "")
+    .replace(/^duration:.*$/m, 'duration: "' + duration + '"');
+  store.notes.set(path, { text: edited, version: 3 });
+  if (!recover) await expect(gateway.finalize(null, session)).rejects.toThrow(/different copy/);
+  else await gateway.finalize(null, session);
+  expect(store.notes.get(path)!.text.includes("we need to run a pass")).toBe(recover);
+});
+
+test("a pause and a visible later clock do not add another minute to the cutoff", async () => {
+  const { gateway, store } = writer();
+  const session = whole();
+  const early = { ...session, recordedMs: 100000, transcript: session.transcript.slice(0, 2) };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  store.notes.set(path, { text: store.notes.get(path)!.text.replace(/^duration-ms:.*\n/m, ""), version: 3 });
+  await gateway.finalize(null, { ...session, transcript: [...early.transcript, segment("later", 130000, "later turn")] });
+  expect(store.notes.get(path)!.text).toContain("later turn");
+});
+
+test.each(["typed", "paused"])("retain the local copy for ambiguous %s additions", async kind => {
+  const { gateway, store } = writer();
+  const session = whole();
+  const early = { ...session, recordedMs: 65000, notes: "agenda",
+    endedAt: new Date(Date.parse(STARTED) + 125000).toISOString(), transcript: session.transcript.slice(0, 1) };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  const before = store.notes.get(path)!.text;
+  const longer = kind === "typed" ? { ...session, notes: "agenda\nnext steps", transcript: early.transcript }
+    : { ...session, notes: "agenda" };
+  await expect(gateway.finalize(null, longer)).rejects.toThrow(/different copy/);
+  expect(store.notes.get(path)!.text).toBe(before);
+});
+
+test("a legacy duration rounded up to a minute cannot hide new speech", async () => {
+  const { gateway, store } = writer();
+  const early = { ...whole(), recordedMs: 59600, endedAt: new Date(Date.parse(STARTED) + 59600).toISOString(),
+    transcript: whole().transcript.slice(0, 1) };
+  const path = (await gateway.finalize(null, early)).notePath!;
+  const legacy = store.notes.get(path)!.text.replace(/^duration-ms:.*\n/m, "");
+  store.notes.set(path, { text: legacy, version: 3 });
+  const transcript = [...early.transcript, segment("late", 59800, "late"), whole().transcript[2]!];
+  await expect(gateway.finalize(null, { ...whole(), transcript })).rejects.toThrow(/different copy/);
+  expect(store.notes.get(path)!.text).toBe(legacy);
 });
