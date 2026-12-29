@@ -151,7 +151,9 @@ export async function giveToTex(call, env, deps = {}) {
   const { workspaceId, bot, message } = call;
   const say = (answer, why = null, until = undefined, more = {}) => {
     log({ op: "message", workspaceId, bot, type: String(message.type).slice(0, 20), answer, ...(why === null ? {} : { why }) });
-    return { answer, ...(until === undefined ? {} : { until }), ...more };
+    // Only the authorized manual wake needs the cause. Leave queued deliveries unchanged.
+    const hold = deps.manualWake === true && answer === "held" ? { hold: why } : {};
+    return { answer, ...hold, ...(until === undefined ? {} : { until }), ...more };
   };
   // Before anything is minted, and before the person is known: whether Tex runs a bot for anyone at all.
   try {

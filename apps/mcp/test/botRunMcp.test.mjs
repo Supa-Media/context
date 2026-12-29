@@ -911,3 +911,27 @@ test("environment model key handoff opens OpenRouter directly and never accepts 
   assert.equal(askOfBody({ ...save, billing: "anthropic-key" }), null);
   assert.equal(askOfBody({ ...save, environment: "../web" }), null);
 });
+
+test("only an authorized manual wake explains what held the bot", async () => {
+  const { runAct } = await import("../src/botRunner/appRoute.js");
+  const card = CARD.replace("runs_on: cloudflare", "runs_on: computer\nsystem: tex\nharness: claude-code\ncomputer: srv\nonly_my_computers: on");
+  for (const name of ["@nora", "@kim"]) {
+    const { store, session } = await manualWorld({ name });
+    await store.put("bots/nora/ledger/about.md", card);
+    for (const [hold, words] of [["computer_away", /computer.*available/i], ["login_approval", /login approval/i],
+      ["daily_cap", /daily limit/i], ["bot_limit", /daily limit/i], ["daily_limit", /daily limit/i], ["unrecognized", /try again/i]]) {
+      let calls = 0;
+      const [body, status] = await runAct({ op: "wake", bot: "ledger" }, store, session, store.env, {
+        wakeTex: async (_, __, options) => {
+          calls++;
+          assert.equal(options.manualWake, true);
+          return { answer: "held", hold, computerFor: "private-owner" };
+        },
+      });
+      assert.equal(status, 409);
+      assert.equal(calls, name === "@nora" ? 1 : 0);
+      assert.match(body.message, name === "@nora" ? words : /Only the bot's own person/);
+      assert.doesNotMatch(body.message, /private-owner|unrecognized|raise/i);
+    }
+  }
+});
