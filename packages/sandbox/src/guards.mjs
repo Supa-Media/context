@@ -94,6 +94,8 @@ export const PREVIEW_WORKER_SECRET_NAMES = [
   "AI_KEY_USE",
   "AGENT_WORKER_SECRET",
   "CONVEX_ORIGIN",
+  // SUPA-432 route 2: the preview runner's own per-preview QA driver secret (never on production or staging).
+  "QA_DRIVER_SECRET",
 ];
 
 /**

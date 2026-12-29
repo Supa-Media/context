@@ -1,0 +1,10 @@
+// The preview-only GitHub stand-in Worker (SUPA-432 route 2). It is deployed per pull request as
+// context-standin-pr<N> by main's preview runner deploy job; its name is rendered from __PREVIEW__.
+// No token, no route, no public URL, no vars.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "context-standin-pr__PREVIEW__",
+  "main": "index.mjs",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false
+}
