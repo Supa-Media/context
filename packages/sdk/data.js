@@ -89,3 +89,56 @@ export const botEnvironmentStatus = modelAccount("environment-status");
 export const botEnvironmentDisconnect = modelAccount("environment-disconnect");
 export const botEnvironmentOpenRouterShare = modelAccount("environment-openrouter-share");
 export * from "./interactions.js";
+
+// The company's AI usage plans and which one each bot runs on (SUPA-240), through the console's signed-in route.
+const usagePoolFields = {
+  pool: { description: "For set, an object with id, harness, account, models, bots, price, free, personal and enabled. For read and remove, the pool id." },
+  window: { type: "string" },
+  left_percent: { type: "number" },
+  reset_at: { type: "string" },
+  source: { type: "string", enum: ["measured", "inferred"] },
+  points_per_hour: { type: "number" },
+  metered_usd: { type: "number" },
+  ended_early: { type: "boolean" },
+  bot: { type: "string" },
+  model: { type: "string" },
+  rank: { type: "number" },
+  unsure: { type: "boolean" },
+  not_allowed: { type: "boolean" },
+  remove: { type: "boolean" },
+  changes: {
+    type: "array", maxItems: 50,
+    items: { type: "object", properties: { pool: { type: "string" }, window: { type: "string" }, points_per_hour: { type: "number" } }, required: ["pool", "window", "points_per_hour"], additionalProperties: false },
+  },
+  bots: { type: "array", maxItems: 100, items: { type: "string" } },
+  on: { type: "boolean" },
+};
+
+function usagePoolsAction(op) {
+  const made = defineAction({
+    id: "usage_pools." + op,
+    description: "AI usage pools: " + op,
+    path: "/files/usage-pools",
+    action: op,
+    fields: usagePoolFields,
+    agent: { family: "manage", name: "usage_pools", tool: "usage_pools" },
+  });
+  return {
+    ...made,
+    mcp: (input) => {
+      const { action: _action, ...data } = made.request(input);
+      return { name: "manage", arguments: { action: "usage_pools", args: { op, ...data } } };
+    },
+  };
+}
+
+export const usagePoolsList = usagePoolsAction("list");
+export const usagePoolsSet = usagePoolsAction("set");
+export const usagePoolsRead = usagePoolsAction("read");
+export const usagePoolsRemove = usagePoolsAction("remove");
+export const usagePoolsRate = usagePoolsAction("rate");
+export const usagePoolsPlan = usagePoolsAction("plan");
+export const usagePoolsWhatIf = usagePoolsAction("what_if");
+export const usagePoolsApply = usagePoolsAction("apply");
+export const usagePoolsClear = usagePoolsAction("clear");
+export const usagePoolsKill = usagePoolsAction("kill");

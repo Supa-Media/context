@@ -45,6 +45,7 @@ async function setUp() {
   bucket.set("privacy.md", { body: PRIVACY_MANIFEST, etag: "p0" });
   return {
     bucket,
+    controlPlane,
     restore: () => {
       for (const restore of restores.reverse()) restore();
       d1.close();
@@ -548,4 +549,35 @@ test("changes made at the same moment lose nothing that was reported saved", asy
   assert.ok(saved.length >= 1, textOf(said[0]));
   const bots = (await readApplied(store)).record.ratings.map((each) => each.bot);
   for (const bot of ["first", ...saved]) assert.ok(bots.includes(bot), `${bot} was reported saved`);
+});
+
+test("the console's usage-pools route lists pools through the same tool and refuses another client", async () => {
+  const { controlPlane, restore } = await setUp();
+  try {
+    const token = `cat_usage_console_${"0".repeat(20)}`;
+    await controlPlane.addGrant({
+      accessToken: token, workspaceId: "ws_usage", role: "owner",
+      scopes: ["context:read", "context:write", "context:private"],
+      clientId: "context_console", userId: "user_owner_console", flags: [USAGE_FLAG],
+    });
+    const call = async (url, accessToken) => {
+      const harness = createWorkerCtx();
+      const response = await worker.fetch(new Request(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ workspaceId: "ws_usage", action: "list" }),
+      }), ENV, harness.ctx);
+      const body = await response.json();
+      await harness.settle();
+      return { status: response.status, body };
+    };
+    const ok = await call("https://gateway.test/files/usage-pools", token);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.ok, true);
+    assert.match(ok.body.result, /"kill":false/);
+    const wrongClient = await call("https://gateway.test/files/usage-pools", TOKENS.owner);
+    assert.equal(wrongClient.status, 403);
+  } finally {
+    restore();
+  }
 });

@@ -101,3 +101,22 @@ export const botEnvironmentDisconnect: BotControl<ModelAccount & { harness: stri
 type SharingInput = ModelAccount & { recipient: string; allow: boolean };
 export const botEnvironmentOpenRouterShare: BotControl<SharingInput, SharingInput, SharingInput & { op: "environment-openrouter-share" }>;
 export * from "./interactions.js";
+
+export interface UsagePoolsControl<Input = Record<string, unknown>> {
+  readonly id: string;
+  readonly path: "/files/usage-pools";
+  readonly agent: Agent;
+  request(input?: Input): Record<string, unknown>;
+  call<T>(send: (path: string, body: Record<string, unknown>) => T, input?: Input): T;
+  mcp(input?: Input): { name: "manage"; arguments: { action: "usage_pools"; args: Record<string, unknown> } };
+}
+export const usagePoolsList: UsagePoolsControl;
+export const usagePoolsSet: UsagePoolsControl;
+export const usagePoolsRead: UsagePoolsControl;
+export const usagePoolsRemove: UsagePoolsControl;
+export const usagePoolsRate: UsagePoolsControl;
+export const usagePoolsPlan: UsagePoolsControl;
+export const usagePoolsWhatIf: UsagePoolsControl;
+export const usagePoolsApply: UsagePoolsControl;
+export const usagePoolsClear: UsagePoolsControl;
+export const usagePoolsKill: UsagePoolsControl;

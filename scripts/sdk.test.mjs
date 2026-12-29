@@ -215,3 +215,15 @@ test("the lightweight SDK shares every data export with the full SDK", async () 
   assert.equal(typeof readNoteDirectory, "function");
   assert.deepEqual({ ...data }, actions);
 });
+
+test("usage pools SDK sends its operation through the console route and the manage action", async () => {
+  const { usagePoolsList, usagePoolsSet, usagePoolsWhatIf } = await import("../packages/sdk/index.js");
+  assert.deepEqual(usagePoolsList.call((path, body) => ({ path, body }), {}), { path: "/files/usage-pools", body: { action: "list" } });
+  assert.deepEqual(usagePoolsList.mcp({}), { name: "manage", arguments: { action: "usage_pools", args: { op: "list" } } });
+  const set = { pool: { id: "claude-main", harness: "claude-code", account: "account-1", models: ["opus"], bots: ["ledger"] } };
+  assert.deepEqual(usagePoolsSet.call((path, body) => ({ path, body }), set), { path: "/files/usage-pools", body: { action: "set", ...set } });
+  assert.deepEqual(usagePoolsSet.mcp(set), { name: "manage", arguments: { action: "usage_pools", args: { op: "set", ...set } } });
+  const whatIf = { changes: [{ pool: "claude-main", window: "5h", points_per_hour: 12 }] };
+  assert.deepEqual(usagePoolsWhatIf.mcp(whatIf).arguments.args, { op: "what_if", ...whatIf });
+  assert.throws(() => usagePoolsSet.mcp({ pool: { id: "x" }, extra: true }), TypeError);
+});
