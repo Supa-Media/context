@@ -46,6 +46,8 @@ pub fn menu_bar_title(shell: &Shell) -> Option<String> {
 }
 
 pub fn tick(shell: &Arc<Shell>) {
+    #[cfg(target_os = "macos")]
+    crate::meeting_panel::watch(shell);
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
         let mut every = tokio::time::interval(TICK);
@@ -115,4 +117,12 @@ pub fn end(shell: &Arc<Shell>) {
         }
         tray::refresh(&shell);
     });
+}
+
+#[cfg(target_os = "macos")]
+pub fn prompt(shell: &Shell) -> Option<String> {
+    let held = shell.calendar.lock().unwrap();
+    held.upcoming
+        .nudge_due(now_ms(), &HashSet::new())
+        .map(|m| m.id.clone())
 }
