@@ -24,7 +24,7 @@ export function joinedMover(): (into: string | undefined) => Promise<void> {
 export async function moveFiledWork(from: string, to: string, store: KeyValueStore = openStore()): Promise<void> {
   if (from === to) return;
   accountJoined(from, to);
-  moveSpooledAudio(from, to);
+  await moveSpooledAudio(from, to);
   const device = deviceOf(store);
   const keys = await device.keys();
   const here = new Set(keys);

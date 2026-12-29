@@ -380,6 +380,7 @@ test/bulkMove.test.mjs
 test/readerNames.test.mjs
 test/workspaceTreeSort.test.mjs
 test/machineProtocol.test.mjs
+test/machineHealth.test.mjs
 test/machineMailOnly.test.mjs
 test/machineMailDelivery.test.mjs
 test/pairDevice.test.mjs

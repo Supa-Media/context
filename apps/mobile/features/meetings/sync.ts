@@ -48,6 +48,7 @@ import type { MeetingCheckpoint } from "./checkpoint";
  */
 
 export interface DrainDeps {
+  maySend?(id: string): boolean;
   gateway: MeetingsGateway;
   now: () => number;
   /**
@@ -99,7 +100,8 @@ export async function drainMeetings(
       continue;
     }
 
-    const { record: after, outcome } = await sendOne(record, deps);
+    const writer = record.typedOnly || record.session.transcription === "on-device" ? deps.gateway.typedWriter : undefined;
+    const { record: after, outcome } = await sendOne(record, writer ? { ...deps, gateway: writer } : deps);
     out.push(after);
 
     if (outcome === "synced") {
@@ -132,6 +134,7 @@ async function sendOne(
   let current = record;
 
   for (const step of pendingSteps(record)) {
+    if (record.discarding || deps.maySend?.(record.session.id) === false) return { record: current, outcome: "held" };
     try {
       const { events, folderRejected, checkpoint } = await run(current, step, deps);
       // On the direct writer putSegments is local. Never acknowledge a failed
@@ -255,10 +258,12 @@ async function run(
  * without counting an outage as a permanent rejection of the meeting. */
 async function saveAsYouGo(record: MeetingRecord, deps: DrainDeps): Promise<MeetingCheckpoint | null | undefined> {
   const { session } = record;
+  if (deps.maySend?.(session.id) === false) return null;
   if (deps.gateway.checkpoint === undefined || record.continues !== undefined) return undefined;
   if (session.state !== "recording" && session.state !== "paused") return undefined;
   try {
-    const saved = await deps.gateway.checkpoint(record.destination, session, record.checkpoint ?? null);
+    const saved = await deps.gateway.checkpoint(record.destination, session, record.checkpoint ?? null,
+      () => deps.maySend?.(session.id) !== false);
     return saved === null ? null : { ...saved, at: deps.now() };
   } catch {
     console.warn(`meeting_checkpoint_failed meeting=${session.id}`);

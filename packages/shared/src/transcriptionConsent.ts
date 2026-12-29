@@ -44,7 +44,7 @@ export const TRANSCRIPTION_CONSENT_COPY = {
 export const TRANSCRIPTION_SETTINGS_COPY = {
   title: "AI transcripts and summaries",
   on: "By Cloudflare and Anthropic",
-  off: "Meetings are typed notes only.",
+  off: "Cloud transcription and summaries are off.",
   outdated: "Allow again to turn it back on.",
   turnOff: "Turn off",
   turnOn: "Allow",

@@ -1,7 +1,9 @@
+import { releaseRecordingLease } from "./recordingLease";
 import { errorWords } from "../console/files/browser/errorWords";
 import { currentTypingEpoch } from "../offline/epoch";
 import type { KeyValueStore } from "../offline/memory";
-import { meetingKey, meetingKeys, meetingKeysForWorkspace } from "./keys";
+import { discardLocalQueue } from "./controller/localQueue";
+import { meetingKey, meetingKeys, meetingKeysForWorkspace, parseMeetingKey } from "./keys";
 import { MEETING_RECORD_VERSION, parseRecord, type MeetingRecord } from "./record";
 
 /**
@@ -169,22 +171,77 @@ export async function forgetMeeting(
   workspaceId: string,
   meetingId: string,
 ): Promise<void> {
-  await store.remove(meetingKey(workspaceId, meetingId));
+  const key = meetingKey(workspaceId, meetingId);
+  await store.remove(key);
+  if (await (store.getOrThrow ?? store.get)(key) !== null) throw Error("Removal pending");
 }
 
-/**
- * Forget every meeting on this device.
- *
- * Not wired to sign-out yet — `keys.ts` explains why that is one line in
- * `features/offline/forget.ts` rather than something this feature can do to
- * itself, and `__tests__/meetingsController.test.ts` pins the gap. It is exported
- * so that line is a call rather than a second implementation of "which keys is
- * this about", which is the mistake `keysForWorkspace` exists to prevent.
- */
+/** A failed native erase must leave a retry handle but no note text. */
 export async function forgetAllMeetings(store: KeyValueStore): Promise<void> {
-  for (const key of meetingKeys(await store.keys())) await store.remove(key);
+  let failed = false;
+  for (const key of meetingKeys(await store.keys())) {
+    try {
+      if (parseMeetingKey(key)) {
+        const raw = await (store.getOrThrow ? store.getOrThrow(key) : store.get(key));
+        let localQueue: unknown;
+        try { localQueue = raw && JSON.parse(raw)?.localQueue; }
+        catch { /* Unknown records still need to be removed. */ }
+        if (typeof localQueue === "string" && /^rec_[a-f0-9]{32}$/.test(localQueue)) {
+          await store.set(key, JSON.stringify({ localQueue }));
+          try { await discardLocalQueue(localQueue); }
+          catch { continue; } // The sign-out re-count reports it as left behind.
+        }
+      }
+      await store.remove(key);
+      const parsed = parseMeetingKey(key);
+      if (parsed) {
+        if (await (store.getOrThrow ?? store.get)(key) !== null) failed = true;
+        else releaseRecordingLease(parsed.meetingId);
+      }
+    } catch { failed = true; }
+  }
+  if (failed) throw Error("Could not clear all meetings.");
 }
 
 function messageOf(error: unknown): string {
   return errorWords(error, "This device would not write the meeting down.");
+}
+
+/** Read again after checking leases. A recording tab can finish discarding
+ * between our first read and the browser reporting the lease released. */
+export async function verifyReleased(store: KeyValueStore, workspace: string, loaded: RestoredMeetings, leased: ReadonlySet<string>) {
+  const records: MeetingRecord[] = [];
+  let unreadable = loaded.unreadable;
+  for (const record of loaded.records) {
+    if (leased.has(record.session.id)) continue;
+    if (record.session.state !== "recording" && record.session.state !== "paused") {
+      records.push(record);
+      continue;
+    }
+    try {
+      const key = meetingKey(workspace, record.session.id);
+      const raw = await (store.getOrThrow ?? store.get)(key);
+      if (raw === null) continue;
+      const current = parseRecord(raw, workspace);
+      if (current?.session.id === record.session.id) records.push(current);
+      else unreadable++;
+    } catch { unreadable++; }
+  }
+  return { records, unreadable };
+}
+
+/** Ending releases the microphone before a continuation has landed. */
+export async function finishedElsewhere(workspace: string, ids: string[], storeOf: (id: string) => KeyValueStore) {
+  const finished: MeetingRecord[] = [];
+  for (const id of ids) {
+    try {
+      const store = storeOf(id);
+      const raw = await (store.getOrThrow ?? store.get)(meetingKey(workspace, id));
+      if (raw === null) continue;
+      const record = parseRecord(raw, workspace);
+      if (record?.session.id !== id || !["complete", "empty"].includes(record.session.state)) return null;
+      finished.push(record);
+    } catch { return null; }
+  }
+  return finished;
 }

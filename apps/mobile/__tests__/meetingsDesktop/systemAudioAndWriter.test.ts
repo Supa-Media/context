@@ -24,6 +24,7 @@ import {
   meetingsWriterFor,
   memoryStore,
   resetDesktop,
+  setTranscriptionConsent,
   resolveRecorder,
   teardownDesktop,
 } from "./fixtures";
@@ -41,6 +42,19 @@ beforeEach(() => {
 
 afterEach(() => {
   teardownDesktop();
+});
+
+test("a local Mac starts without a machine grant or cloud consent", async () => {
+  setTranscriptionConsent(null);
+  const shell = fakeDesktopBridge({
+    capabilities: { mic: true, localSpeech: true, connection: false },
+  });
+  installShell(shell);
+  const recorder = await resolveRecorder("web");
+  expect(recorder.capability.transcribesAt).toBe("device");
+  await recorder.start({ sessionId: "mtg_desktop", systemAudio: false });
+  expect(shell.lastStart?.localSpeech).toBe(true);
+  await recorder.stop();
 });
 
 describe("system audio is offered only where it exists", () => {

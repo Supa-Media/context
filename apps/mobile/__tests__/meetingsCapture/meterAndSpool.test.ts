@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
-import { memorySpool, setAudioSpool } from "../../features/meetings/capture/spool";
+import { MAX_INFLIGHT_CHUNKS, SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
+import { installPhoneSpool } from "./fixtures";
+import { memorySpool } from "../../features/meetings/capture/spool";
 import { setCaptureOffline } from "../../features/meetings/capture/connectivity";
 import { setCurrentAccount } from "../../features/offline/account";
 import {
@@ -208,7 +209,7 @@ describe("audio nobody has transcribed yet is kept on the phone", () => {
 
   beforeEach(() => {
     spool = memorySpool({ readFile: async () => "bW92ZWQ=" });
-    setAudioSpool(spool);
+    installPhoneSpool(spool);
   });
 
   test("a send that fails keeps its chunk, and says it is kept rather than lost", async () => {
@@ -336,7 +337,7 @@ describe("a recording and its account", () => {
   for (const kept of [true, false]) {
     test(`${kept ? "a chunk kept on the phone" : "a chunk the phone could not keep"}`, async () => {
       const spool = memorySpool({ readFile: async () => "YWJj" });
-      setAudioSpool(kept ? spool : null);
+      installPhoneSpool(kept ? spool : undefined);
       setCurrentAccount("accountone");
       const { recorder, transcriber, segments } = harness();
       await recorder.start();

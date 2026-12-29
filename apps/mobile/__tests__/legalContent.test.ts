@@ -38,9 +38,9 @@ describe("the privacy policy describes meeting transcripts and summaries", () =>
     expect(text).toContain("other people's voices");
   });
 
-  test("says nothing is sent before a yes, Not now records nothing, and how to withdraw", () => {
+  test("says nothing is sent before a yes, Not now keeps audio local, and how to withdraw", () => {
     expect(text).toContain("Nothing is sent until you allow it.");
-    expect(text).toContain("If you choose Not now, no audio is recorded or sent");
+    expect(text).toContain("If you choose Not now, no meeting audio is sent to the cloud");
     expect(text).toContain("in Settings, under Meetings");
     expect(text).toContain("including from a recording that is already running");
     // Withdrawal reaches other devices and the servers when it arrives, and a

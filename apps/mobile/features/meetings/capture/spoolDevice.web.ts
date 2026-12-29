@@ -1,16 +1,13 @@
-import type { AudioSpool } from "./spoolShared";
+import { currentAccount, homeOf, OtherAccountError } from "../../offline/account";
+import { currentTypingEpoch } from "../../offline/epoch";
+import { isMeetingId } from "../protocol";
+import { createBrowserSpool } from "@context/recordings/browserSpool";
 
-/**
- * A browser keeps no meeting audio.
- *
- * `audio.web.ts` sends each chunk while there is a connection and, when there
- * is not, says on the glass that this stretch is not being kept — rather than
- * holding minutes of somebody's meeting in IndexedDB on a machine that may be
- * shared, under a storage quota the browser can evict without asking. The
- * phone keeps it; `docs/decisions/meetings.md` says why the browser does not.
- */
-export const deviceSpool: AudioSpool | null = null;
-
-export function createDeviceSpool(): AudioSpool | null {
-  return null;
+export function createDeviceSpool(factory?: IDBFactory | null) {
+  return createBrowserSpool({
+    currentAccount, currentTypingEpoch, homeOf, isMeetingId, OtherAccountError,
+    database: "context.lc.meetings.pending",
+  }, factory);
 }
+
+export const deviceSpool = typeof window === "undefined" ? null : createDeviceSpool();

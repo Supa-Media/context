@@ -80,12 +80,24 @@ describe("native lifecycle race guards", () => {
     expect(source).not.toMatch(/await self\.coordinator\.end[^]*\n\s*Self\.clearWidgetRecording/);
   });
 
+  test("keeps the lock screen on paper and graphite with the note first", () => {
+    const source = fs.readFileSync(path.join(
+      __dirname, "..", "targets", "context-widgets", "ContextMeetingLiveActivity.swift",
+    ), "utf8");
+    expect(source).toContain(".activityBackgroundTint(MeetingInk.paper)");
+    expect(source).toContain("MeetingActions(context: context)");
+    expect(source.indexOf('Text("Open note")')).toBeGreaterThan(0);
+    expect(source.indexOf('Text("Open note")')).toBeLessThan(source.indexOf('Text("End")'));
+    expect(source).not.toContain("systemImage:");
+  });
+
   test("embeds the one-use token in every recorder action URL", () => {
     const source = fs.readFileSync(path.join(
       __dirname, "..", "targets", "context-widgets", "ContextMeetingLiveActivity.swift",
     ), "utf8");
     expect(source).toContain('URLQueryItem(name: "controlToken", value: controlToken)');
-    expect(source.match(/actionURL\([^\n]+controlToken: context\.state\.controlToken/g)).toHaveLength(4);
+    expect(source.match(/MeetingActions\(context: context\)/g)).toHaveLength(2);
+    expect(source.match(/actionURL\([^\n]+controlToken: context\.state\.controlToken/g)).toHaveLength(2);
   });
 
   test("the app route consumes the capability before dispatching recorder controls", () => {

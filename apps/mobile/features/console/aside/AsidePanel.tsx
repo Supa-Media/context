@@ -229,8 +229,8 @@ export function AsidePanel({
       </View>
     ) : null;
 
-  const live = useMeetingsSnapshot().live;
-  const meetingLive = live !== null;
+  const { live, typedOnly } = useMeetingsSnapshot();
+  const meetingLive = live !== null && !typedOnly;
   const setFolded = frame.setAsideFolded;
 
   /*
