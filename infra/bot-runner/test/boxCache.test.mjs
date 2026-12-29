@@ -9,6 +9,8 @@ const setup = async (part = "turn") => {
   const store = new Map();
   const storage = {
     get: key => structuredClone(store.get(key)), put: (key, value) => store.set(key, structuredClone(value)),
+    list: ({ prefix, limit }) => new Map([...store].filter(([key]) => key.startsWith(prefix)).slice(0, limit)),
+    delete: key => (Array.isArray(key) ? key : [key]).forEach(id => store.delete(id)),
     transaction: fn => fn(storage),
   };
   const count = countOf(who, { countId: "r", model: "deepseek-flash", agentCacheFloor: "50" }, part);
@@ -66,4 +68,26 @@ test("new box generations ignore late reports and keep rolling windows separate"
   await openCache(storage, { run: "new", agentCacheFloor: 50 });
   assert.equal(await cacheStep(storage, cold), null);
   assert.equal(await cacheStep(storage, { ...cold, run: "new", scope: "new:t-1" }), null);
+});
+
+test("a restart retains the hard stop, unnamed helper data never stops other threads", async () => {
+  const w = await setup("helper");
+  for (const [id, codex] of [["", true], ["", false], ["bad header", false]]) {
+    for (let i = 0; i < 18; i++) assert.equal(await w.ask(id, 0, codex), 200);
+  }
+  for (let i = 0; i < 15; i++) assert.equal(await w.ask("t-8", 0), 200);
+  await openCache(w.storage, { run: "r", agentCacheFloor: 50 });
+  assert.equal(await w.ask("t-8", 0), 403);
+  assert.equal(await w.ask("t-9", 0), 200);
+});
+
+test("later scopes are still monitored and a disabled replacement ignores late replies", async () => {
+  const { storage } = await setup();
+  const tokens = { fresh: 100000, cacheRead: 0, cacheWrite: 0 };
+  for (let i = 1; i < 210; i++) await cacheStep(storage, { run: "r", scope: "r:t-" + i, tokens });
+  const cold = { run: "r", scope: "r:t-209", tokens };
+  for (let i = 1; i < 15; i++) await cacheStep(storage, cold);
+  assert.equal((await cacheStep(storage, cold)).calls, 15);
+  await openCache(storage, { run: "disabled" });
+  assert.equal(await cacheStep(storage, cold), null);
 });
