@@ -32,6 +32,7 @@ export { fourMessagesOn };
 /** The kinds only these rules take; off, `mail.js` refuses them. */
 export const FOUR_KINDS = Object.freeze(messageTypes.filter(kind => kind !== "ask"));
 /** `args[AS_SEAT]`: the position a reply by reference answers for (`mailPosition.js`), which its writer may only act for. */
+export const ESCALATION = Symbol("resolved by a reached lead");
 export const AS_SEAT = Symbol("as seat");
 /** `args[ASKS_PERSON]`: the `@handle` a bot's group line names (`mailBotGroup.js`), which can't be a line's reader. */
 export const ASKS_PERSON = Symbol("asks person");
@@ -54,7 +55,7 @@ const refuse = (error) => ({ error: `refused: ${error}` });
  *   `named` whether the caller named one, `names` everything the sender goes by, `bot` the bot that speaks, `person`
  *   whether a person does
  */
-export async function planLine(store, { events, path, from, names, bot, person, kind, mailKind, text, to, named, replyTo, cant = false, closing = false, asksPerson = null, asSeat = null, repliedTo = null, now = Date.now() }) {
+export async function planLine(store, { events, path, from, names, bot, person, kind, mailKind, text, to, named, replyTo, cant = false, closing = false, escalation = false, asksPerson = null, asSeat = null, repliedTo = null, now = Date.now() }) {
   if (mailKind === "topic") return null;
   const root = replyTo === null ? null : rootOf(events, replyTo);
   // A `reply_to` that names nothing here is `fileLine`'s to refuse, or to find in the archive.
@@ -80,6 +81,8 @@ export async function planLine(store, { events, path, from, names, bot, person, 
   const again = answered && (await mine(thread.answeredBy));
 
   if (kind === "update") return { mailKind: "ack", to: EVERYONE };
+  // Only closeAsks can set this after checking the current chain and the workspace policy.
+  if (closing && escalation && live && !thread.stillOwed) return { mailKind: "close", to: EVERYONE, text };
   if (closing || kind === "accept") {
     if (!live && thread.state !== "closed" && (await mine(thread.from))) return { mailKind: "close", to: EVERYONE, text: words(text) ?? "Accepted" };
     if (asker || (live && !stillOwes && (await managesGone(store, { names, bot, asker: thread.askedBy ?? thread.from })))) return acceptOf(thread, { text, answered });

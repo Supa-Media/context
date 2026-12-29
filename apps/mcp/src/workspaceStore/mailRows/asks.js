@@ -33,6 +33,7 @@ import { threadKeyOf } from "./seen.js";
 import { isLater, putOff, setLater } from "./later.js";
 import { progressOf } from "./progress.js";
 import { spoken } from "./words.js";
+import { chainNames, inboxQueue } from "./escalations.js";
 import { openWaits } from "./waits.js";
 import { all, cursorOf, nextOf, pageOf, START } from "./walk.js";
 
@@ -137,7 +138,7 @@ function openAsks(ctx, now) {
     const mine = new Map(found.filter((each) => each.section === 0).map((each) => [askId(each.ref), each]));
     for (const id of leftAmong(store, [...mine.keys()], now)) mine.get(id).left = 0;
   }
-  return found;
+  return inboxQueue(ctx, found, now);
 }
 
 /** The id an ask is known by: an obligation's by its row, a wait's by its thread. */
@@ -299,6 +300,7 @@ export function askOf(ctx, found, row, now) {
   const step = row.source === "comment" && row.thread.startsWith("lifecycle:") ? lifecycleRequest(ctx.sql, row) : null;
   const ask = {
     ask: askId(row.ref),
+    ...(found.chain ? { escalation: chainNames(ctx, found.chain), escalatedToMe: found.section !== 0 } : {}),
     source: row.source,
     // Where it opens: a mail thread by its id, anything else by its note and its key there.
     thread: mailThread,
@@ -343,7 +345,7 @@ export function readAsks(ctx, { next }) {
   const pinned = from !== null && from !== START;
   if (from === null || (pinned && !((Number.isSafeInteger(from.ref) || typeof from.ref === "string") && Number.isSafeInteger(from.now) && [0, 1, 2].includes(from.section) && [0, 1].includes(from.late) && [0, 1].includes(from.left)))) return { served: true, error: "invalid_request" };
   // What is late is judged at the first page's time, so an ask that falls due between two pages does not change places.
-  const now = pinned ? from.now : ctx.now;
+  const now = pinned ? Math.min(ctx.now, from.now) : ctx.now;
   // One caller reading page after page in the same step hands them one `walk`, so every open ask is found once for them all.
   if (ctx.walk !== null && ctx.walk.now !== now) Object.assign(ctx.walk, { now, open: openAsks(ctx, now) });
   const { found, later } = apart(ctx, ctx.walk?.open ?? openAsks(ctx, now), now);
@@ -360,5 +362,5 @@ export function readAsks(ctx, { next }) {
   // Whether an assistant has been through each one, and why it was left (`asks/looks.js`); a review says nothing of it.
   looksFor(ctx.store, ctx.reader, [...answer.you, ...answer.directs, ...answer.team], { now: ctx.now });
   const put = off.filter(({ each }) => rows.has(each.ref)).map(({ each, until }) => ({ ...askOf(ctx, each, rows.get(each.ref), now), back_at: until }));
-  return { ...answer, ...(put.length > 0 ? { later: put } : {}), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
+  return { ...answer, ...(!pinned && ctx.nextEscalation ? { escalationIn: ctx.nextEscalation - now } : {}), ...(put.length > 0 ? { later: put } : {}), counts: countsOf(found), next: more ? nextOf(last.at, "", { ref: last.ref, section: last.section, late: last.late, left: last.left, now }) : null };
 }

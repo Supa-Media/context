@@ -109,7 +109,7 @@ describe("with a pointer", () => {
     expect(find(ASK)).toBeNull();
     // The answer waits on Juniper now, so there is nothing to undo.
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answered Juniper.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");
     expect(mail.threads.find((each) => each.thread === BRAM.thread)!.messages.at(-1)).toMatchObject({ kind: "reply", answer: "cant", text: "Tansy opens it" });
     expect(told).toEqual([true]);
   });
@@ -154,6 +154,21 @@ describe("with a pointer", () => {
     expect(approval.getAttribute("aria-label")).toContain("Approve · ");
     expect(find(ASK)!.textContent).not.toContain("Approve · ");
   });
+  test("a lead sees the chain and resolves the original ask with a reason", async () => {
+    const mail = fakeMail();
+    const read = mail.api.asks;
+    mail.api.asks = async next => {
+      const page = await read(next);
+      return { ...page, directs: [{ ...page.directs[0]!, ask: "raised", approval: false, settles: true, escalation: ["Nori", "Pax", "Chief"], escalatedToMe: true }] };
+    };
+    const close = jest.spyOn(mail.api, "closeAsks");
+    await show(true, mail);
+    expect(find("agent-mail-ask-raised")!.textContent).toContain("Escalated · Nori → Pax → Chief");
+    await press("agent-mail-ask-raised-close");
+    await type("agent-mail-ask-why", "Shipped");
+    await press("agent-mail-ask-close");
+    expect(close.mock.calls[0]?.slice(0, 2)).toEqual([["raised"], "Shipped"]);
+  });
   test("a close needs a reason, and one that fails keeps the words and says why", async () => {
     const mail = await show(true);
     await press(`${ASK}-close`);
@@ -192,12 +207,12 @@ describe("with a pointer", () => {
     await key("agent-mail-words", "Enter");
     expect(find(ASK)).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("Answering Juniper.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");
     await act(async () => refuse());
     await settle();
     expect(find(`${ASK}-box`)!.textContent).toContain("This note is locked.");
     expect((find("agent-mail-words") as HTMLInputElement).value).toBe("Put Tansy down.");
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 3 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 6 waiting on you");
   });
   test("one refused while another box is open leaves that box, and the line says so", async () => {
     const mail = await show(true);
@@ -271,10 +286,9 @@ describe("with a pointer", () => {
     await show(pointer, mail);
     const id = "agent-mail-ask-question";
     const list = find("agent-mail-topics")!.textContent!;
-    expect(list.indexOf("Needs your answer")).toBeGreaterThanOrEqual(0);
-    expect(list.indexOf(question)).toBeLessThan(list.indexOf("Needs your acceptance"));
-    expect(list.indexOf("Needs your acceptance")).toBeLessThan(list.indexOf("Verify the new dock"));
-    expect(list.indexOf("No response requested")).toBeGreaterThan(list.indexOf("Verify the new dock"));
+    expect(list.indexOf("Your turn")).toBeGreaterThanOrEqual(0);
+    expect(list.indexOf(question)).toBeLessThan(list.indexOf("Verify the new dock"));
+    expect(list.indexOf("You already responded.")).toBeGreaterThan(list.indexOf("Verify the new dock"));
     expect(find("agent-mail-ask-old")!.textContent).toContain("You already responded.");
     expect(find("agent-mail-ask-old")!.textContent).not.toContain("I suggest archiving.");
     if (pointer) expect(find("agent-mail-ask-old-close")!.textContent).toBe("Done");
@@ -380,7 +394,7 @@ describe("several at once", () => {
     await press("agent-mail-ask-close");
     expect(mail.asked.filter((each) => each === "closeAsks")).toHaveLength(1);
     expect([ASK, first].map((id) => find(`${id}-close`))).toEqual([null, null]);
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 1 waiting on you");
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 4 waiting on you");
     expect(find(second)).not.toBeNull();
     expect(find("agent-mail-picking")).toBeNull();
     expect(find("agent-mail-ask-said")!.textContent).toBe("2 answered. Whoever asked was told why.");
@@ -508,7 +522,7 @@ describe("Later", () => {
     await press(`${ASK}-when`);
     await press(`menu-item-${which}`);
   };
-  test("one put off leaves Needs your answer and the count at once, says when it comes back, and Undo brings it back", async () => {
+  test("one put off leaves Your turn and the count at once, says when it comes back, and Undo brings it back", async () => {
     const mail = await show(true);
     const told: unknown[] = [];
     const later = mail.api.later;
@@ -517,8 +531,8 @@ describe("Later", () => {
     mail.api.later = async (...said) => (told.push(said), await later(...said));
     await put();
     expect(told).toEqual([[[`ob-${BRAM.thread}`], tomorrow()]]);
-    expect(heads()).toEqual(["Needs your answer 2", "Later 1", "Waiting on others 3"]);
-    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 2 waiting on you");
+    expect(heads()).toEqual(["Your turn 2", "Escalations 3"]);
+    expect(find("agent-mail-asks")!.getAttribute("aria-label")).toBe("Needs you, 5 waiting on you");
     expect(find(ASK)!.textContent).toContain("Comes back tomorrow at 9:00 AM.");
     expect(find("agent-mail-ask-said")!.textContent).toBe("Comes back tomorrow at 9:00 AM.Undo");
     expect(chat()).not.toContain("Waiting on you");
@@ -527,12 +541,12 @@ describe("Later", () => {
     expect(find("agent-mail-log")!.textContent).not.toContain("Waiting on you");
     await press("agent-mail-ask-undo");
     expect(chat()).toContain("Waiting on you");
-    expect(heads()).toEqual(["Needs your answer 3", "Waiting on others 3"]);
+    expect(heads()).toEqual(["Your turn 3", "Escalations 3"]);
     expect(told).toHaveLength(2);
     // Put off again, its own menu brings it back too.
     await put();
     await put("later:back");
-    expect(heads()[0]).toBe("Needs your answer 3");
+    expect(heads()[0]).toBe("Your turn 3");
   });
   test("a read that left before it was put off doesn't bring it back, and one the server would not put off returns with why", async () => {
     const mail = await show(true);
@@ -546,10 +560,10 @@ describe("Later", () => {
     await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
     await settle();
     expect(reads).toBeGreaterThan(0);
-    expect(heads()[1]).toBe("Later 1");
+    expect(heads()[1]).toBe("Escalations 3");
     await act(async () => answer("That isn't waiting on you any more."));
     await settle();
-    expect(heads()[0]).toBe("Needs your answer 3");
+    expect(heads()[0]).toBe("Your turn 3");
     expect(find("agent-mail-ask-said")!.textContent).toContain("That isn't waiting on you any more.");
   });
   test("a time of one's own is picked under the row, and one already past is refused", async () => {
@@ -574,13 +588,13 @@ describe("Later", () => {
     };
     await act(async () => mail.push({ t: "asks", counts: { you: 2, directs: 2, team: 1 } }));
     await settle();
-    expect(heads()[1]).toBe("Later 1");
+    expect(heads()[1]).toBe("Escalations 3");
     back = true;
     let chats = 0;
     const list = mail.api.chats;
     mail.api.chats = async (...asked) => ((chats += 1), await list(...asked));
     await pause(1_500);
-    expect(heads()[0]).toBe("Needs your answer 3");
+    expect(heads()[0]).toBe("Your turn 3");
     expect(chats).toBeGreaterThan(0);
   });
   test("a topic that is the reader's turn has Later on its row, and says when it is back; any other has none", async () => {

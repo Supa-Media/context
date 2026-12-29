@@ -13,6 +13,7 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { escalation, reached } from "./mailRows/escalations.js";
 import { hasLeft } from "./asks/list.js";
 import { FINISHED } from "./projectFinished.js";
 import { acceptsComment, askerOf, isApproval } from "./mailRows/asks.js";
@@ -114,9 +115,12 @@ export function describe(ctx, ask) {
   const short = row?.thread ?? threadKeyOf(thread.id).id;
   const as = row ?? { source, note_id: noteId, opened_at: thread.since };
   const mail = source === "mail";
+  const seat = seatOfRow(ctx.reader.seats, row ?? { position: wait?.position, owed_by: wait?.by });
+  const chain = escalation(ctx.reader, seat, as.opened_at, Date.now());
   return {
     ask,
     found: true,
+    ...(reached(ctx.reader, chain) ? { escalatedToMe: true } : {}),
     ...(row === null ? {} : { ref: refOf(row.ref) }),
     open: row === null ? wait !== null : row.receipt === null,
     source,

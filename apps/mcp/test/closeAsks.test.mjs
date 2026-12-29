@@ -430,3 +430,18 @@ test("a thread is offered to close to whoever may edit its note, and to nobody o
   await close(w, "kim", [waitOf(w, PAIR)]);
   assert.equal(await may("nora"), false);
 });
+
+test("a reached lead resolves the same waiting turn once, with their own signature", async () => {
+  const w = await world();
+  w.env.CONTEXT_FOUR_MESSAGES = "on";
+  const { seedSeats } = await import("./orgSeats.mjs");
+  const chair = (id, kind, actor, parent, title) => ({ id, kind, actor, parent, title, areas: [], path: `organization/positions/${title}/about.md` });
+  seedSeats(w.team.sql, [chair("pos-1", "human", "unora", null, "founder"), chair("pos-2", "bot", "atlas", null, "builder"), chair("pos-3", "bot", "birch", "pos-1", "reviewer")]);
+  await w.put(HUSH, mailNote("Quiet", [{ at: ago(1500), from: "atlas", to: "birch", text: "[topic: Launch] Ready?", mailKind: "ask" }]));
+  const ask = waitOf(w, HUSH);
+  const done = await close(w, "nora", [ask], "Shipped");
+  assert.equal(done.results[0].outcome, "closed", JSON.stringify(done));
+  assert.equal(threadOf(w, HUSH).state, "closed");
+  assert.equal((await close(w, "nora", [ask])).results[0].outcome, "already");
+  assert.deepEqual(receipts(w).map(r => [r.by, r.for_whom, r.reason]), [["unora", "birch", "Shipped"]]);
+});

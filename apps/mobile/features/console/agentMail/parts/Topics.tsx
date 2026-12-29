@@ -271,7 +271,7 @@ export function AskRows({
   const drawn = useRows();
   // A thread opening beside the list makes every row narrower: those past the first screen just after it is drawn.
   const later = useDeferredValue(narrow);
-  const mineHead = (count?: number, end?: ReactNode) => <Head words="Needs your answer" count={count} end={end} first inset={narrow ? space.x3 : 0} />;
+  const mineHead = (count?: number, end?: ReactNode) => <Head words="Your turn" count={count} end={end} first inset={narrow ? space.x3 : 0} />;
   if (asks.sections === null) {
     return (
       <>
@@ -285,8 +285,6 @@ export function AskRows({
   const others = orderAsks([...directs, ...team]);
   const { answers, accepts, stale } = mineGroups(you);
   const answerCount = answers.length;
-  const hasAnswers = answerCount > 0 || first !== null || you.length === 0;
-  const onlyStale = !hasAnswers && !accepts.length;
   const paged = asks.next !== null;
   const line = (ask: AskRow, mine: boolean, at: number) => {
     if (at >= drawn) return null;
@@ -301,17 +299,14 @@ export function AskRows({
   };
   return (
     <>
-      {hasAnswers ? mineHead(paged || first !== null || !answerCount ? undefined : answerCount, all("answers")) : null}
+      {mineHead(paged || first !== null || !you.length ? undefined : you.length, all("answers", "accepts", "stale"))}
       {first}
       {you.length === 0 && first === null ? <Text style={[styles.muted, narrow && styles.inset, { fontSize: look.sub }]}>Nothing left to answer.</Text> : null}
       {answers.map((each, at) => line(each, true, at))}
-      {accepts.length === 0 ? null : <Head words="Needs your acceptance" count={paged ? undefined : accepts.length} first={!hasAnswers} end={all("accepts")} inset={narrow ? space.x3 : 0} />}
       {accepts.map((each, at) => line(each, true, answerCount + at))}
-      {stale.length === 0 ? null : <Head words="No response requested" count={paged ? undefined : stale.length} first={onlyStale} end={all("stale")} inset={narrow ? space.x3 : 0} />}
       {stale.map((each, at) => line(each, true, answerCount + accepts.length + at))}
-      {off.length === 0 ? null : <Head words="Later" count={off.length} inset={narrow ? space.x3 : 0} />}
       {orderLater(off).map((each, at) => line(each, true, you.length + at))}
-      {others.length === 0 ? null : <Head words="Waiting on others" count={asks.counts === null ? undefined : asks.counts.directs + asks.counts.team} end={all("directs", "team")} inset={narrow ? space.x3 : 0} />}
+      {others.length === 0 ? null : <Head words="Escalations" count={asks.counts === null ? undefined : asks.counts.directs + asks.counts.team} end={all("directs", "team")} inset={narrow ? space.x3 : 0} />}
       {others.map((each, at) => line(each, false, you.length + off.length + at))}
       {asks.failed ? <DidNotLoad what="The rest" retry={onRetry} /> : asks.loading && asks.next !== null ? <Loading style={listInset} words="Loading more" /> : null}
     </>

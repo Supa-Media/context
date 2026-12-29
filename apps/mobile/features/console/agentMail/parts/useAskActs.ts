@@ -294,7 +294,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
       const cant = kind === "close" && endsOfAsk(ask, me) === "cant";
-      const assignment = kind === "close" && ask.by === "assignee" && !ask.interaction?.stale;
+      const assignment = !ask.escalatedToMe && kind === "close" && ask.by === "assignee" && !ask.interaction?.stale;
       const words = (drafts[key(ask.ask, kind)] ?? "").trim();
       const mine = (was: AskActs["at"]) => was?.ask === ask.ask;
       setRefused(null);

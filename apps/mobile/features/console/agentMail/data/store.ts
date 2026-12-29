@@ -33,6 +33,7 @@ export class MailStore {
   private state: MailState;
   private readonly listeners = new Set<() => void>();
   private stopLive: (() => void) | null = null;
+  private escalation: ReturnType<typeof setTimeout> | null = null;
   private poll: ReturnType<typeof setInterval> | null = null;
   /** The thread on screen, whose new messages land at its end. */
   private watching: string | null = null;
@@ -134,6 +135,7 @@ export class MailStore {
       this.stopLive?.();
       this.stopLive = null;
       this.stopPoll();
+      if (this.escalation !== null) clearTimeout(this.escalation);
       this.paced.close();
       // Reads still on their way land nowhere.
       for (const [name, turn] of this.turn) this.turn.set(name, turn + 1);
@@ -361,6 +363,15 @@ export class MailStore {
     }
   }
 
+  // A reporting deadline can pass without a single live event.
+  private checkEscalation(ms?: number): void {
+    if (this.escalation !== null) clearTimeout(this.escalation);
+    this.escalation = ms === undefined ? null : setTimeout(() => {
+      if (this.isAway) this.missedAway = true;
+      else void this.readAsks();
+    }, Math.max(1000, Math.min(ms, 86400000)));
+  }
+
   async readAsks(more = false): Promise<void> {
     const had = this.state.asks;
     if (more && (had.loading || had.next === null)) return;
@@ -368,10 +379,12 @@ export class MailStore {
     this.set({ asks: { ...this.state.asks, loading: true, failed: false } });
     try {
       let page = await this.api.asks(more ? had.next : null);
+      const due = page.escalationIn;
       // Read again as far as it was read before, so rows somebody scrolled to or picked don't leave under them.
       const far = more || had.sections === null ? 0 : rowsOf(had.sections).length;
       while (page.next !== null && rowsOf(page).length < far && current()) page = joined(page, await this.api.asks(page.next));
       if (!current()) return;
+      if (!more) this.checkEscalation(due);
       const old = this.state.asks.sections;
       const stay = staying(page, this.leaving);
       const put = (of: Section) => (more && old !== null ? join(old[of], stay[of], askKey) : stay[of]);
@@ -381,7 +394,10 @@ export class MailStore {
       });
       this.keep();
     } catch {
-      if (current()) this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      if (current()) {
+        if (!more) this.checkEscalation(POLL_MS);
+        this.set({ asks: { ...this.state.asks, loading: false, failed: true } });
+      }
     }
   }
 

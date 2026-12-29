@@ -43,7 +43,7 @@ import { toolCommentNote } from "../tools/notes/comment.js";
 import { toolMailNote } from "../tools/notes/mail.js";
 import { appSigner, sentLineOf, wantsSentLine } from "../tools/notes/mailPerson.js";
 import { listed } from "../tools/notes/mailRoleTo.js";
-import { fourMessagesOn } from "../tools/notes/fourMessages.js";
+import { ESCALATION, fourMessagesOn } from "../tools/notes/fourMessages.js";
 import { AS_IS, MORE, SETTLES, landed } from "../tools/notes/moreLines.js";
 import { MAX_ASKS, MAX_REASON } from "../workspaceStore/askCloses.js";
 import { readAskPolicy } from "./askPolicy.js";
@@ -134,7 +134,7 @@ export async function open(store, session, acting, { asIs = false } = {}) {
       const [line, ...more] = some.map((each) => ({ ...each, ...(bot === null ? {} : { as: bot }), ...(byHand ? {} : { used: 0 }) }));
       const result = await toolMailNote(...at, { path, mail: line, [SETTLES]: true, ...(asIs ? { [AS_IS]: true } : {}), ...(more.length === 0 ? {} : { [MORE]: more }) }, session);
       return { result, at: Date.parse(sentLineOf(result)?.at ?? "") };
-    });
+    }, lines.some(line => line[ESCALATION]));
   // A bot's replies may each be signed for somebody else, so those go one by one.
   const commentAll = async (path, replies) =>
     await inOneSave(replies, async (some) => {
@@ -199,7 +199,7 @@ async function writeAll(act, open, how) {
   for (const said of open) {
     const threads = notes.get(said.noteId) ?? new Map();
     notes.set(said.noteId, threads);
-    const key = `${said.source}:${said.thread}`;
+    const key = `${said.source}:${said.thread}:${!!said.escalatedToMe}:${!!said.approval}`;
     threads.set(key, [...(threads.get(key) ?? []), said]);
   }
   const waiting = [...notes.values()].map((threads) => [...threads.values()]);
@@ -309,6 +309,12 @@ export async function closeAsks(store, session, { asks, reason, cant = false, ac
   // owes it ("can't" where they say so), which the send itself says and delivers (`tools/notes/fourMessages.js`).
   const four = !quiet && !wakeAsker && fourMessagesOn(store.env);
   const tell = (said, batch) => {
+    // A reached lead signs their own resolution. Leave sibling turns intact.
+    if (said.escalatedToMe && !said.approval && !cant && !byRule && !quiet && !wakeAsker) {
+      if (said.source === "comment" && said.comment !== null) return { comment: { thread: said.comment, text: words }, told: true };
+      if (!said.live || said.owing.some(ask => !batch.has(ask))) return {};
+      return { mail: { close: said.thread, reason: words, [ESCALATION]: true }, told: true, wake: true };
+    }
     // Closing an approval is never a yes, and its line says so.
     const lead = said.approval ? "Closed without an answer" : "Closed this ask";
     if (said.source === "comment" && said.comment !== null && four) return { comment: said.accepts ? { thread: said.comment, resolve: true } : { thread: said.comment, text: cant ? `Can't: ${words}` : words }, told: true };
