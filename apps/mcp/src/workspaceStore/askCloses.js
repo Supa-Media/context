@@ -13,9 +13,10 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { escalation, reached } from "./mailRows/escalations.js";
 import { hasLeft } from "./asks/list.js";
 import { FINISHED } from "./projectFinished.js";
-import { acceptsComment, askerOf, isApproval } from "./mailRows/asks.js";
+import { acceptsComment, askerOf, isApproval, settledIn } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
 import { threadKeyOf } from "./mailRows/seen.js";
@@ -68,6 +69,14 @@ function mayKnowReview(ctx, row) {
   return ctx.reader.actors.includes(row.owed_by) || (seat !== null && (ctx.reader.mine.has(seat.id) || ctx.reader.team.has(seat.id)));
 }
 
+function settledWait(ctx, thread) {
+  const debtor = debtorOf(ctx.sql, ctx.reader, thread.waiting_on);
+  const seat = seatOfRow(ctx.reader.seats, { position: debtor.position, owed_by: debtor.by });
+  if (!seat && !ctx.reader.actors.includes(debtor.by)) return false;
+  const wait = { id: thread.id, noteId: thread.note_id, at: thread.since, seat };
+  return settledIn(ctx, [wait])(wait);
+}
+
 /** An ask as it stands: `{ row, wait, thread, path }`, or null where there is none this reader may know of. */
 function find(ctx, ask) {
   const { sql } = ctx;
@@ -82,7 +91,7 @@ function find(ctx, ask) {
   const thread = key === null ? null : threadRow(sql, ask.slice(5));
   const path = thread === null ? null : ctx.pathOf(thread.note_id);
   if (path === null || !ctx.sees(path)) return null;
-  const waits = thread.state === "waiting" && text(thread.waiting_on) && thread.archived === null;
+  const waits = thread.state === "waiting" && text(thread.waiting_on) && thread.archived === null && !settledWait(ctx, thread);
   return { row: null, wait: waits ? { ...debtorOf(sql, ctx.reader, thread.waiting_on), since: thread.since } : null, path, thread };
 }
 
@@ -90,7 +99,7 @@ function find(ctx, ask) {
 function openIn(ctx, noteId, short, thread) {
   const rows = all(ctx.sql.exec("SELECT rowid AS ref, position, owed_by FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ? AND receipt IS NULL", noteId, short));
   const open = rows.map((row) => refOf(row.ref));
-  if (thread === null || thread.state !== "waiting" || !text(thread.waiting_on)) return open;
+  if (thread === null || thread.state !== "waiting" || !text(thread.waiting_on) || settledWait(ctx, thread)) return open;
   // Who the thread waits on may have no obligation: closing the thread would end that wait too.
   const { by, position } = debtorOf(ctx.sql, ctx.reader, thread.waiting_on);
   return rows.some((row) => row.owed_by === by || (position !== null && row.position === position)) ? open : [...open, `wait-${thread.id}`];
@@ -114,9 +123,15 @@ export function describe(ctx, ask) {
   const short = row?.thread ?? threadKeyOf(thread.id).id;
   const as = row ?? { source, note_id: noteId, opened_at: thread.since };
   const mail = source === "mail";
+  const seat = seatOfRow(ctx.reader.seats, row ?? { position: wait?.position, owed_by: wait?.by });
+  const chain = escalation(ctx.reader, seat, as.opened_at, Date.now());
   return {
     ask,
     found: true,
+    ...(reached(ctx.reader, chain) ? {
+      escalatedToMe: true,
+      turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null,
+    } : {}),
     ...(row === null ? {} : { ref: refOf(row.ref) }),
     open: row === null ? wait !== null : row.receipt === null,
     source,
