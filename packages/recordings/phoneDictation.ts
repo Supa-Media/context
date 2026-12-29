@@ -52,7 +52,9 @@ export function phoneEngine(recorder: PhoneRecorder, toText: (spoken: Spoken, go
   /** Closed with nothing typed or sent: deleted here, or by `finish` where it had already begun. */
   const putAway = (mine: NonNullable<typeof press>) => {
     over(mine);
-    void mine.ready.then((on) => (on && !mine.ending ? recorder.drop() : undefined));
+    // The recorder serializes its verbs. Queue cleanup before a subsequent
+    // start, even when the previous permission request has not resolved.
+    void recorder.drop().catch(() => {});
   };
   const finish = (atLimit = false) => {
     const mine = press;
@@ -82,6 +84,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: (spoken: Spoken, go
     available: true,
     unavailable: "",
     open(handlers) {
+      if (press) putAway(press);
       const mine: NonNullable<typeof press> = { handlers, ending: false, gone: new AbortController(), settled: () => {}, ready: Promise.resolve(false) };
       press = mine;
       mine.settled = untilTurnedOff(() => {
@@ -102,10 +105,7 @@ export function phoneEngine(recorder: PhoneRecorder, toText: (spoken: Spoken, go
               return false;
             }
             // Put away while the phone was still asking for the microphone.
-            if (press !== mine) {
-              void recorder.drop();
-              return false;
-            }
+            if (press !== mine) return false;
             if (!mine.ending) {
               tell("listening");
               mine.timer = setTimeout(() => finish(true), MOST_MS);

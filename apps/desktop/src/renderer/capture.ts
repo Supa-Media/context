@@ -58,7 +58,7 @@
  * capture goes on exactly as it did before any of this existed.
  */
 
-import { SEGMENT_MS } from "@context/recordings/chunks";
+import { ELECTRON_SEGMENT_MS as SEGMENT_MS } from "@context/recordings/chunks";
 import { hasLiveAudio } from "../core/capture/displayMedia.ts";
 
 /** What we ask for, best first. The browser's own answer is what gets sent. */

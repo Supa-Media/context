@@ -199,9 +199,13 @@ export function createRecordingSDK(host) {
         return session;
       },
       async replay(chunks) {
-        for (const chunk of chunks) await enqueue(chunk);
+        let incomplete = false;
+        for (const chunk of chunks) {
+          try { await enqueue(chunk); }
+          catch { incomplete = true; }
+        }
         update();
-        return recording;
+        return incomplete ? Object.freeze({ ...recording, transcription: "blocked" }) : recording;
       },
     };
   }

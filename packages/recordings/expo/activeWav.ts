@@ -60,7 +60,7 @@ export function recover(dir: Directory, file: File, account: string, spool: Audi
       const length = Math.min(limit, alignToFrame(size - cursor, format));
       const pcm = readRange(file, cursor, length);
       if (!pcm || pcm.length !== length) throw Error("Recording unavailable");
-      const durationMs = pcmDurationMs(length, format);
+      const durationMs = Math.max(1, pcmDurationMs(length, format));
       const kept = spool.keep({ meetingId: dir.name, account, index, offsetMs, durationMs, localOnly },
         { kind: "bytes", bytes: wavFile(pcm, format), mimeType: WAV_MIME }, epoch);
       if (!kept) throw Error("Recording storage unavailable");

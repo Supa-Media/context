@@ -197,7 +197,7 @@ export async function connectNativeDriver(scope: RecordingScope) {
         if (scope.onLevel) meter = setInterval(() => {
           try {
             scope.onLevel?.(state.device?.getStatus().metering ?? null, null,
-              state.chunkStartOffsetMs + Date.now() - state.chunkStartedAtMs);
+              openedAtOffset + Date.now() - state.chunkStartedAtMs);
           } catch { /* Meter only. */ }
         }, 100);
       }
@@ -249,7 +249,15 @@ export async function connectNativeDriver(scope: RecordingScope) {
         timer = setInterval(() => {
           rotation = rotation.then(async () => {
             if (ending || recovering) return;
-            if (!store.isCurrent()) { clearInterval(timer); stopMeter(); await driver.releaseDevice(); return; }
+            if (!store.isCurrent()) {
+              clearInterval(timer);
+              stopMeter();
+              state.activeWav?.interrupted?.();
+              state.activeWav = undefined;
+              store.interrupted(recording.id);
+              await driver.releaseDevice();
+              return;
+            }
             if (ios) slice(false);
             else {
               await seal();

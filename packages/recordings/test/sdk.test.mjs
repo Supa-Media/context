@@ -184,3 +184,15 @@ test("a missing tail blocks only the incomplete recording after successful chunk
   const recovered = await createRecordingSDK(f.host).recover();
   assert.deepEqual(recovered.map(r => r.transcription), ["blocked", "complete"]);
 });
+
+test("a zero duration legacy tail cannot block the following recording", async () => {
+  const f = fixture();
+  await f.sdk.start(options);
+  const [row] = await f.host.pending();
+  f.host.pending = async () => [
+    { ...row, chunks: [{ source: "microphone", sequence: 1, startMs: 1, endMs: 1, localHandle: "file", mimeType: "audio/wav" }] },
+    { ...row, recording: { ...row.recording, id: "another" } },
+  ];
+  const results = await createRecordingSDK(f.host).recover();
+  assert.deepEqual(results.map(item => item.transcription), ["blocked", "complete"]);
+});

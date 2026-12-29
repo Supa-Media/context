@@ -1,3 +1,5 @@
+// Electron streams directly to the gateway with only three in-flight slots.
+export const ELECTRON_SEGMENT_MS = 20_000;
 export const SEGMENT_MS = 10_000;
 
 /**

@@ -231,6 +231,8 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
           discarded = true;
           listeners.clear();
           await stop();
+          if (!scope.isCurrent()) throw Error("Recording scope changed");
+          if (bind) await bridge.recordingQueue!(native, "discard");
           if (queue) {
             await queue(id, "discard");
             await documents.remove(id);

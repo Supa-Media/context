@@ -14,17 +14,19 @@ export function createDictation(options: DictationOptions = {}): DictationEngine
     options,
   );
   let active = native;
+  let stopping = false;
   return {
     available: true, unavailable: "", requiresConsent: false,
     open(handlers) {
       active = native;
+      stopping = false;
       native.open({ ...handlers, error(reason) {
-        if (reason !== "unsupported" || !browser.available) return handlers.error(reason);
+        if (stopping || reason !== "unsupported" || !browser.available) return handlers.error(reason);
         active = browser;
         browser.open(handlers);
       } });
     },
-    finalize() { active.finalize(); },
-    abandon() { active.abandon(); },
+    finalize() { stopping = true; active.finalize(); },
+    abandon() { stopping = true; active.abandon(); },
   };
 }

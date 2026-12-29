@@ -144,16 +144,21 @@ export function deviceStorage(scope: RecordingScope, spool: AudioSpool, docs: Do
       const row = rows(chunk.recordingId).find(r => saved(r).localHandle === chunk.localHandle);
       if (row) await spool.confirm(row);
     },
-    async pending(elsewhere: ReadonlySet<string> = new Set()) {
+    async pending(elsewhere: ReadonlySet<string> = new Set(), candidates?: ReadonlySet<string>,
+      canRecoverTail?: (id: string) => boolean) {
       check();
       if (attachment) return [];
       const skip = new Set([...live, ...elsewhere].flatMap(id => ["microphone", "system", "mixed"]
         .map(source => trackId(id, source as Source))));
-      await spool.restore?.(skip);
+      await spool.restore?.(skip, candidates && ((track, partial) => {
+        const id = track.split("_")[0]!;
+        return candidates.has(id) && (!partial || canRecoverTail?.(id) === true);
+      }));
       const interrupted = new Set(spool.interruptedWavs?.() ?? []);
       const keys = new Set(await docs.keys());
       const pending = [];
       for (const id of keys) {
+        if (candidates && !candidates.has(id)) continue;
         if (!/^[a-f0-9-]{36}$/.test(id) || live.has(id) || elsewhere.has(id) || removed.has(id)) continue;
         const json = await docs.get("stop-" + id) ?? await docs.get(id);
         if (!json) continue;

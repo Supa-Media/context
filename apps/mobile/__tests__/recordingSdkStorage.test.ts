@@ -24,6 +24,9 @@ test("unsealed speech recovers in the original workspace and a durable receipt p
   expect(await first.pending()).toEqual([]);
   expect(await createBrowserStorage({ ...scope, workspaceId: "other" }).pending()).toEqual([]);
   const next = createBrowserStorage(scope);
+  // A second tab may not claim a still-growing checkpoint.
+  expect(await next.pending()).toEqual([]);
+  await first.finish({ ...recording, capture: "stopped" });
   const pending = await next.pending();
   expect(pending[0]?.chunks[0]?.endMs).toEqual(200);
   const recordingId = recording.id;
@@ -41,7 +44,9 @@ test("a sealed slice supersedes its checkpoints, then discard clears the recordi
   const first = createBrowserStorage(scope);
   await first.begin(recording);
   await first.checkpoint(recording, position, 0, new Uint8Array(3200));
+  expect(await createBrowserStorage(scope).pending()).toEqual([]);
   await first.save(recording, { ...position, endMs: 900, mimeType: "audio/webm" }, new Blob(["speech"]));
+  await first.finish({ ...recording, capture: "stopped" });
   const next = createBrowserStorage(scope);
   const pending = await next.pending();
   expect(pending[0]?.chunks).toHaveLength(1);
@@ -201,4 +206,27 @@ test.each([false, true])("recovery remains independent when a duration write fai
   docs.set(span + ".part", "");
   await store.discard(recording);
   expect([...docs.keys()].some(key => key.includes(recording.id))).toBe(false);
+});
+
+test("discard of an attached local meeting waits for the bound native queue", async () => {
+  const host = fakeDesktopBridge({ capabilities: { mic: true, localSpeech: true }, started: { transcribesAt: "device" } });
+  let bound = "";
+  const actions: string[] = [];
+  Object.defineProperty(globalThis, "desktop", { configurable: true, value: Object.freeze({
+    ...host.bridge,
+    async recordingQueue(id: string, action: string) { actions.push(action + ":" + id); return null; },
+  }) });
+  try {
+    const sdk = await createRecordings({ ...scope, attachment: {
+      id: () => "mtg_" + "a".repeat(20), epoch: 1, claim: () => true, release() {},
+      async bindLocalQueue(id) { bound = id; },
+      spool: { list: () => [], keep: () => null, async read() { return ""; }, confirm() {},
+        forgetMeeting() { actions.push("forget"); }, moveAccount() {}, forgetAll: () => ({ left: 0 }) },
+      async commit({ chunkId }) { return { chunkId, revision: "1" }; },
+    } });
+    const take = await sdk.start({ sources: ["microphone"], locale: "en", transcription: { mode: "local-only" } });
+    await take.discard();
+    expect(bound).toMatch(/^rec_/);
+    expect(actions).toEqual(["discard:" + bound, "forget"]);
+  } finally { Reflect.deleteProperty(globalThis, "desktop"); }
 });

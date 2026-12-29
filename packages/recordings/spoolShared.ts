@@ -51,7 +51,7 @@ export interface AudioSpool {
   protectAndroid?(source: string, placement: ChunkPlacement, epoch: number): { close(): void; interrupted(): void };
   protectWav?(source: string, placement: ChunkPlacement, epoch: number): ActiveWav | null;
   /** Browser storage has asynchronous commits and a key-only startup scan. */
-  restore?(elsewhere?: ReadonlySet<string>): Promise<void>;
+  restore?(elsewhere?: ReadonlySet<string>, eligible?: (track: string, partial: boolean) => boolean): Promise<void>;
   /** A signed-in browser's provisional 100 ms mono PCM, hidden from live drains. */
   checkpoint?(placement: ChunkPlacement, part: number, pcm: Uint8Array, epoch: number): Promise<boolean>;
   written?(chunk: SpooledChunk): Promise<boolean>;

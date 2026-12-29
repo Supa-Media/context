@@ -14,7 +14,9 @@ export function indexedDocuments(name: string): Documents {
     }).catch(error => { db = undefined; throw error; });
     const database = await db;
     return new Promise<T>((resolve, reject) => {
-      const tx = database.transaction("entries", mode);
+      const tx = mode === "readwrite"
+        ? database.transaction("entries", mode, { durability: "strict" })
+        : database.transaction("entries", mode);
       const request = work(tx.objectStore("entries"));
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error ?? Error("Recording storage failed"));
@@ -46,7 +48,8 @@ export function createBrowserStorage(scope: RecordingScope) {
     currentTypingEpoch: () => scope.isCurrent() ? 0 : -1, homeOf: id => id,
     isMeetingId: validTrack, OtherAccountError: Error, database: name + ".audio",
   });
-  const storage = deviceStorage(scope, spool, indexedDocuments(name));
+  const docs = indexedDocuments(name);
+  const storage = deviceStorage(scope, spool, docs);
   // A second tab must never promote a live checkpoint to a final slice.
   // The browser releases the recording lock automatically on renderer death.
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
@@ -77,9 +80,14 @@ export function createBrowserStorage(scope: RecordingScope) {
       try { await storage.discard(recording); } finally { release(recording.id); }
     },
     async pending() {
+      if (scope.attachment) return [];
+      // The recorder holds its lock before publishing its unique journal ID.
+      // Snapshot candidates first. New recordings cannot enter this scan.
+      const keys = new Set(await docs.keys());
       const held = (await locks?.query())?.held ?? [];
-      return storage.pending(new Set(held.flatMap(lock =>
-        lock.name?.startsWith(prefix) ? [lock.name.slice(prefix.length)] : [])));
+      const active = new Set(held.flatMap(lock =>
+        lock.name?.startsWith(prefix) ? [lock.name.slice(prefix.length)] : []));
+      return storage.pending(active, keys, id => !!locks || keys.has("stop-" + id));
     },
     async checkpoint(recording, position, part, bytes) {
       if (!spool.checkpoint) return;

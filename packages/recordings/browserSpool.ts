@@ -132,7 +132,7 @@ export function createBrowserSpool(
   }
 
   return {
-    async restore(elsewhere) {
+    async restore(elsewhere, eligible) {
       const account = currentAccount();
       if (!account || !factory) return;
       const epoch = currentTypingEpoch();
@@ -142,6 +142,7 @@ export function createBrowserSpool(
       for (const key of keys) {
         const row = parse(isMeetingId, key);
         if (row?.account !== account || elsewhere?.has(row.meetingId)) continue;
+        if (eligible && !eligible(row.meetingId, row.part !== undefined)) continue;
         if (row.part === undefined) {
           held.set(row.key, row);
           continue;
