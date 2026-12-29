@@ -158,3 +158,46 @@ describe("your own words already in what arrives, and the same line goes on afte
     expect(late("# Trip\ncall Sam", "# Trip\ncall Samantha", "# Trip\ncall ")).toBe("# Trip\ncall Samantha");
   });
 });
+
+describe("your own words already in what arrives, and somebody else changed another part of the line (CTO and failures/data-integrity reviews of e5c247ba1)", () => {
+  const late = (shown: string, incoming: string, since: string) => withLateWords({ shown, incoming, own: ["# Trip\n"], agreed: since })?.text ?? incoming;
+  test("somebody changed an apostrophe earlier on the line", () => {
+    expect(late("# Trip\nLet's go Sam", "# Trip\nLet’s go Sam", "# Trip\nLet's go")).toBe("# Trip\nLet’s go Sam");
+  });
+  test("somebody changed a letter earlier on the line, typed at the end", () => {
+    expect(late("# Trip\ncall x Sam", "# Trip\ncall X Sam", "# Trip\ncall x")).toBe("# Trip\ncall X Sam");
+  });
+  test("somebody changed a letter earlier on the line, typed in the middle", () => {
+    expect(late("# Trip\ncall x Sam today", "# Trip\ncall X Sam today", "# Trip\ncall x today")).toBe("# Trip\ncall X Sam today");
+  });
+  test("somebody continued a line typed as a new line", () => {
+    expect(late("# Trip\ncall\n", "# Trip\ncall now\n", "# Trip\n")).toBe("# Trip\ncall now\n");
+  });
+  test("somebody put words before a word typed at the end of the line", () => {
+    expect(late("# Trip\nhello world", "# Trip\nhello brave world", "# Trip\nhello")).toBe("# Trip\nhello brave world");
+  });
+  test("somebody deleted the tail and the space after a word typed mid-line", () => {
+    expect(late("# Trip\ncall x Sam today", "# Trip\ncall x Sam", "# Trip\ncall x today")).toBe("# Trip\ncall x Sam");
+  });
+  test("somebody changed an earlier word on the line of a mid-line insert", () => {
+    expect(late("# Trip\ncall Sam the office", "# Trip\nphone Sam the office", "# Trip\ncall the office")).toBe("# Trip\nphone Sam the office");
+  });
+  test("somebody changed an earlier word on the line of an end-of-line insert", () => {
+    expect(late("# Trip\ncall the office Sam", "# Trip\nphone the office Sam", "# Trip\ncall the office")).toBe("# Trip\nphone the office Sam");
+  });
+  test("somebody put a word before a mid-line insert", () => {
+    expect(late("# Trip\ncall Sam the office", "# Trip\ncall big Sam the office", "# Trip\ncall the office")).toBe("# Trip\ncall big Sam the office");
+  });
+  test("somebody deleted the tail after a mid-line insert, including its typed trailing space", () => {
+    expect(late("# Trip\ncall Sam the office", "# Trip\ncall Sam", "# Trip\ncall the office")).toBe("# Trip\ncall Sam");
+  });
+  test("somebody changed the tail after a mid-line insert", () => {
+    expect(late("# Trip\ncall Sam today", "# Trip\ncall Sam tomorrow", "# Trip\ncall today")).toBe("# Trip\ncall Sam tomorrow");
+  });
+  test("somebody changed an apostrophe and added to the end of the line", () => {
+    expect(late("# Trip\nLet's go Sam", "# Trip\nLet’s go Sam!", "# Trip\nLet's go")).toBe("# Trip\nLet’s go Sam!");
+  });
+  test("somebody changed an earlier word and added to the end of the line", () => {
+    expect(late("# Trip\ncall Sam the office", "# Trip\nphone Sam the office!", "# Trip\ncall the office")).toBe("# Trip\nphone Sam the office!");
+  });
+});

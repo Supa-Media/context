@@ -71,3 +71,10 @@ test("the room already has my words with somebody else's word after them: they a
     screen: "# Trip\ncall Sam now",
   });
 });
+
+test("the room already has my words and a peer changed an earlier word on their line (failures/data-integrity review of e5c247ba1)", () => {
+  expect(bind("# Trip\nalpha gamma Sam\n", "# Trip\nalpha beta Sam\n", "# Trip\nalpha beta\n")).toEqual({
+    room: "# Trip\nalpha gamma Sam\n",
+    screen: "# Trip\nalpha gamma Sam\n",
+  });
+});

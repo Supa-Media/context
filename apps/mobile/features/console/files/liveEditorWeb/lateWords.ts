@@ -74,12 +74,88 @@ export function withLateWords(given: {
 /** Most lengths tried for the part of one insert already there: a long paste is checked at its first ends only. */
 const ENDS_TRIED = 200;
 
+/** The length of the text both strings start with. */
+function sharedStart(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n += 1;
+  return n;
+}
+
+/** The length of the text both strings end with. */
+function sharedEnd(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && n < b.length && a[a.length - 1 - n] === b[b.length - 1 - n]) n += 1;
+  return n;
+}
+
+/** The insert, and its words without trailing spaces or line ends when those came after them. */
+function insertsOf(text: string): string[] {
+  const trimmed = text.trimEnd();
+  return trimmed !== text && trimmed !== "" ? [text, trimmed] : [text];
+}
+
+/** Whether two parts of a line are the same up to about one changed letter or word. */
+function alike(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1;
+  const shared = start + end;
+  return shared >= 1 && shared * 2 >= Math.min(a.length, b.length);
+}
+
+/** Whether `before` is where `head` was: the same text, or what somebody changed it to. */
+function headMatches(before: string, head: string): boolean {
+  if (head === "" || before === "") return before === head;
+  if (before.startsWith(head)) {
+    // Somebody put a word in at the caret before what was typed; more than one word is somebody else's sentence.
+    const gap = before.slice(head.length).trim();
+    return gap === "" || !/\s/.test(gap);
+  }
+  return head.startsWith(before) || alike(before, head);
+}
+
+/** Whether `after` is where `tail` was: the same text, what somebody changed it to, or what is left of it. */
+function tailMatches(after: string, tail: string): boolean {
+  if (tail === "") return after === "";
+  return after.startsWith(tail) || tail.startsWith(after) || alike(after, tail);
+}
+
+const WORD = /[\p{L}\p{N}]/u;
+
+/**
+ * Whether `line` already holds `insert`, typed at `head` before it and `tail` after it on its line. What was typed
+ * counts where it was typed: at the start of the line under the same head, or at the end of the line under the same
+ * tail when somebody changed the head before it; trailing spaces or a line end may be gone, leaving its words.
+ */
+function alreadyInLine(head: string, insert: string, tail: string, line: string): boolean {
+  const typed = head + insert + tail;
+  for (const part of insertsOf(insert)) {
+    if (part.includes("\n") || part.trim() === "") continue;
+    if (sharedStart(typed, line) >= head.length + part.length) return true;
+    if (sharedEnd(typed, line) >= typed.length - head.length) return true;
+    for (let at = line.indexOf(part); at !== -1; at = line.indexOf(part, at + 1)) {
+      const after = line.slice(at + part.length);
+      // A word is only a word where it stands in the line, not letters inside somebody else's word.
+      if (WORD.test(part[0]!) && at > 0 && WORD.test(line[at - 1]!)) continue;
+      if (WORD.test(part[part.length - 1]!) && after !== "" && WORD.test(after[0]!)) continue;
+      const before = line.slice(0, at);
+      // The head before it, unchanged (or changed), or the tail after it when the head was rewritten.
+      if (headMatches(before, head) || (tail !== "" && tailMatches(after, tail))) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * `since` with the start of each insert typed into `shown` that `incoming` already has. It counts as had where it was
  * typed: from the start of its line, over as many lines as it runs, it is `incoming`'s text from the start of a line
  * a few lines under the same line as here, or at the same line number. All of the insert counts when all of it is
- * there, with the line going on past it or not; a shorter start counts only where the rest of its line follows as it
- * was. A match anywhere else in the note doesn't count, nor a one-character start of a longer insert.
+ * there, with the line going on past it or not, or when the same words are already on the line with the head before
+ * or the tail after them changed; a shorter start counts only where the rest of its line follows as it was. A match
+ * anywhere else in the note doesn't count, nor a one-character start of a longer insert.
  */
 function heldSince(since: string, shown: string, incoming: string): string {
   const starts = [0];
@@ -104,6 +180,14 @@ function heldSince(since: string, shown: string, incoming: string): string {
       // The line above may have had a few lines put under it since.
       const near = above === null ? j === 0 : [1, 2, 3].some((back) => j - back >= 0 && lineAt(j - back) === above);
       if (!near && j !== lineNo) return;
+      /*
+        The whole insert is already on the line where it was typed, with somebody else's change before or after it
+        on that line (CTO and failures/data-integrity reviews of e5c247ba1). None of it is put in again.
+      */
+      if (edit.text.length > held && edit.text.trim() !== "" && alreadyInLine(head, edit.text, tail, lineAt(j))) {
+        held = edit.text.length;
+        return;
+      }
       let same = 0;
       while (same < typed.length && from + same < incoming.length && typed[same] === incoming[from + same]) same += 1;
       /*
