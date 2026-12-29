@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stopAgent, trackAgent } from "../src/workspaceStore/helperCache.js";
+import { serveBotRows } from "../src/workspaceStore/botSpend.js";
 import { protocol } from "./machineWorld.mjs";
 import { setup } from "./machineBotHelpersWorld.mjs";
 import { logged, WS } from "./texBotWorld.mjs";
@@ -222,6 +223,37 @@ test("without a cache-stopped earlier part the assign keeps resumeSession and br
   assert.equal(nextFrame.resumeSession, "session_in");
   assert.equal(nextFrame.brief, "Part two.");
   assert.equal(s.w.machines.run(next.runId).resumed, true);
+});
+
+test("a settled Flash charge stops and resumes the eligible helper through serveBotRows without changing spend limits", async () => {
+  const s = await setup();
+  const { runId } = await start(s, { system: "Who you are.", brief: "Use Flash." });
+  await session(s, runId, "sess_flash");
+  const sql = s.w.sql;
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_flash_charges (run TEXT NOT NULL, nonce TEXT NOT NULL, bot TEXT NOT NULL, owner TEXT NOT NULL, version TEXT NOT NULL, attribution TEXT NOT NULL, started INTEGER NOT NULL, status TEXT NOT NULL, micro_usd INTEGER, finished INTEGER, PRIMARY KEY (run, nonce)) WITHOUT ROWID");
+  const store = { sql, machines: s.w.machines, machineSockets: s.w.sockets, rows: { home: () => "object" }, areaRoutines: { bots: { agentCacheFloor: () => 50 } }, transact: (work) => work() };
+  const judge = { clearance: "member" };
+  let answer;
+  let lines = [];
+  for (const letter of "abcdefghijklmno") {
+    const nonce = letter.repeat(22);
+    sql.exec("INSERT INTO ws_flash_charges (run, nonce, bot, owner, version, attribution, started, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')", runId, nonce, "ledger", "user_nora", "v1", JSON.stringify({ part: "helper", projects: [], run: runId }), s.w.clock.at);
+    const fields = { own: true, audience: "member", runId, nonce, cardId: "ledger", ownerId: "user_nora", version: "v1", bot: "ledger", act: "settle", microUsd: 1000, tokens: { fresh: 30000, cacheWrite: 0, cacheRead: 0, output: 1 } };
+    const result = await logged(() => serveBotRows(store, "ws.botspend.flash", fields, judge));
+    answer = result.answer;
+    lines = result.lines;
+  }
+  assert.deepEqual(answer.cacheStop, { calls: 15, percent: 0 });
+  assert.ok(lines.some((line) => JSON.parse(line).event === "helper_cache_stop"));
+  const stopped = s.w.machines.run(runId);
+  assert.deepEqual(stopped.cacheStopped, { calls: 15, percent: 0, at: s.w.clock.at });
+  assert.ok(stopped.stoppedAt);
+  assert.equal(stopped.cacheStop, undefined);
+  assert.deepEqual(s.sent().at(-1), { type: "cancel", runId, reason: "stopped" });
+  // The ledger and daily counts are the same normal sums, and the floor itself is untouched.
+  assert.equal(sql.exec("SELECT micro_usd FROM ws_bot_spend WHERE bot = 'ledger'").toArray()[0].micro_usd, 15000);
+  assert.equal(sql.exec("SELECT micro_usd FROM ws_bots_total").toArray()[0].micro_usd, 15000);
+  assert.equal(store.areaRoutines.bots.agentCacheFloor(), 50);
 });
 
 test("a manual or Tex cancel of a cache-stopped part stays terminal", async () => {
