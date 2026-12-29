@@ -550,3 +550,18 @@ test("through the real workspace object: new mail for a Tex bot reaches the gate
     if (toTex === 1) assert.deepEqual([asked[0].workspaceId, asked[0].bot, asked[0].owner, asked[0].message.note], [WS, "ledger", "@nora", "bots/nora/ledger/mail/ada.md"]);
   }
 });
+
+test("only staff bot runs get an opaque stable origin and mail row id", async t => {
+  quiet(t);
+  const w = gateway();
+  const mailOriginId = "note-1:1795604400000";
+  await w.message({ mailOriginId });
+  assert.equal(w.seen.told[0].originId, undefined);
+  assert.equal(w.seen.told[0].mailOriginId, undefined);
+  const resolve = w.deps.resolve;
+  w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
+  await w.message({ mailOriginId });
+  const call = w.seen.told[1];
+  assert.equal(call.originId, call.grants[0]);
+  assert.equal(call.mailOriginId, mailOriginId);
+});

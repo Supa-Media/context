@@ -23,6 +23,7 @@
  */
 
 import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
+import { editsPinnedContext } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { sessionFacts } from "../http/noteRunDoor.js";
 import { attachLinkCalls } from "../http/routing.js";
@@ -235,6 +236,11 @@ export async function giveToTex(call, env, deps = {}) {
           env.TEXTING.botRun({
             grantToken: opened.grant.accessToken,
             grants: opened.mine.grants,
+            ...(editsPinnedContext(opened.session) ? {
+              originId: call.again ?? opened.mine.grants[0],
+              ...(typeof call.mailOriginId === "string" && /^[A-Za-z0-9-]{1,128}:\d+(~\d+)?$/.test(call.mailOriginId)
+                ? { mailOriginId: call.mailOriginId } : {})
+            } : {}),
             expiresAt: opened.grant.expiresAt ?? null,
             bot,
             session: sessionFacts(opened.session),
@@ -326,10 +332,12 @@ const CAP_NOTICE = {
 };
 
 /** This hand-over in the workspace's own object, without the message's words, or null when it could not be kept. */
-async function keepGiven(tools, env, { workspaceId, bot, message }, opened, again = null) {
+async function keepGiven(tools, env, { workspaceId, bot, message, mailOriginId }, opened, again = null) {
   const workspace = tools.openWorkspace(env, workspaceId);
   const run = opened.mine.grants[0];
   const { text: _words, ...facts } = message;
+  // texGiven replays these facts after a lost turn on a different grant.
+  if (mailOriginId && editsPinnedContext(opened.session)) facts.mailOriginId = mailOriginId;
   const kept = await workspace?.texGiven({ act: "given", run, bot, owner: opened.mine.owner, again, message: facts }).catch(() => null);
   if (kept?.ok !== true) return null;
   // What Agent Mail shows of the bot (`workspaceStore/texSigns.js`). One that can't be kept never holds up a message.

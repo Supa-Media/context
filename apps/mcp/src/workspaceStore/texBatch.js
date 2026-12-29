@@ -57,7 +57,10 @@ const word = (value) => (typeof value === "string" && value !== "" ? value : nul
 export const placeOf = (item) => `${item?.note ?? ""}\n${item?.thread ?? ""}`;
 
 /** A kept item as a message again: mail says no kind. */
-const messageFrom = ({ type, ...item }, bot) => ({ ...item, ...(type === "mail" ? {} : { type }), bot });
+const messageFrom = ({ type, mailOriginId, ...item }, bot) => {
+  const message = { ...item, ...(type === "mail" ? {} : { type }), bot };
+  return mailOriginId ? Object.defineProperty(message, "mailOriginId", { value: mailOriginId }) : message;
+};
 
 /**
  * `open(bot, card)` is what the bot's own list shows, as `placeOf` names each, or null when it can't be read;
@@ -81,7 +84,7 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
   const itemsOf = (botId) => all(sql.exec("SELECT id, item, listed FROM ws_tex_waiting WHERE bot_id = ? ORDER BY id", botId)).map((row) => ({ id: Number(row.id), item: JSON.parse(row.item), listed: Number(row.listed) === 1 }));
 
   function keep(botId, message, card) {
-    const kept = itemOf(message);
+    const kept = itemOf(message, { keepOrigin: true });
     const item = JSON.stringify(kept);
     const listed = open(cardMailName(card), card)?.includes(placeOf(kept)) === true;
     if (all(sql.exec("SELECT id FROM ws_tex_waiting WHERE bot_id = ? AND item = ? LIMIT 1", botId, item)).length === 0) {
