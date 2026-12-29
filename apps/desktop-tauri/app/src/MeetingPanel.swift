@@ -51,7 +51,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
     var lastCheck = Date.distantPast
     var hits = 0, misses = 0
     var call = false
-    var ignored = false
+    var ignored = ""
     var lastFrame = ""
 
     func create() {
@@ -87,7 +87,7 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         if let height = data["height"] as? Double {
             resize(height)
         } else if data["action"] as? String == "dismiss" {
-            ignored = true
+            ignored = key
             window.orderOut(nil)
         } else if pending == nil {
             pending = data
@@ -126,10 +126,10 @@ private final class Panel: NSObject, WKScriptMessageHandler, WKNavigationDelegat
         }
         let offer = scheduled ?? episode ?? (call ? "call" : "")
         let recording = data["recording"] as? Bool == true
-        if offer.isEmpty { ignored = false }
-        if recording && !offer.isEmpty { ignored = true }
+        if offer != ignored { ignored = "" }
+        if recording && !offer.isEmpty { ignored = offer }
         let id = live?["id"] as? String ?? ""
-        let next = id.isEmpty ? (recording || ignored ? "" : offer) : "live:" + id
+        let next = id.isEmpty ? (recording || ignored == offer ? "" : offer) : "live:" + id
         if next != key {
             pending = nil
             window.orderOut(nil)

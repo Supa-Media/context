@@ -17,7 +17,7 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
   const id = snapshot.live?.session.id ?? "";
   const preview = useMeetingPreview(enabled ? id : "");
   const dark = useTheme().scheme === "dark";
-  const chat = useAppChat({ workspaceId, endpoint, enabled: enabled && !!id });
+  const chat = useAppChat({ workspaceId, endpoint, floating: true, enabled: enabled && !!id });
   const now = useRef({ chat, preview, start, join, dark });
   useEffect(() => { now.current = { chat, preview, start, join, dark }; });
 
@@ -25,7 +25,7 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
     if (!enabled || !panel) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
-    let pending: { text: string; before: Set<string> } | undefined;
+    let pending: { msgId?: string; expires: number } | undefined;
     let answer = "";
     const tick = async () => {
       const live = meetings.getSnapshot().live;
@@ -33,18 +33,17 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
       const current = now.current;
       const view = current.chat;
       if (pending) {
-        const sent = pending;
-        const fresh = view.lines.filter(row => "id" in row && !sent.before.has(row.id));
-        const index = fresh.findIndex(row => row.who === "me" && row.text === sent.text);
-        const next = index >= 0 ? fresh[index + 1] : undefined;
-        if (view.error || next) {
-          answer = view.error || (next?.who === "tex" && next.text) || "See the conversation in Tex.";
+        const { msgId, expires } = pending;
+        const index = view.lines.findIndex(row => "id" in row && row.id === msgId);
+        const next = index >= 0 ? view.lines[index + 1] : undefined;
+        if (view.error || next || Date.now() > expires) {
+          answer = view.error || (next?.who === "tex" && (!next.replyTo || next.replyTo.id === msgId) && next.text) || "See the conversation in Tex.";
           pending = undefined;
         }
       }
       const session = live?.session;
       const state = {
-        id, dark: current.dark, answer, busy: !!pending,
+        id, capture: live?.localQueue ?? id, dark: current.dark, answer, busy: !!pending,
         paused: session?.state === "paused",
         time: live ? clock(recordElapsedMs(live, Date.now())) : "",
         words: session?.transcript.slice(-4).map(part => part.text).join(" ").slice(-600) ?? "",
@@ -69,9 +68,11 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
         }
         const ask = meetingQuestion(action.text, latest.title, latest.attendees.map(a => a.name || "").filter(Boolean),
           latest.transcript.map(part => part.text).join("\n"), preview);
-        pending = { text: ask.text, before: new Set(chat.lines.map(row => "id" in row ? row.id : "")) };
+        const turn: { msgId?: string; expires: number } = { expires: Date.now() + 90000 };
+        pending = turn;
         answer = "Asking Tex…";
         chat.send(ask.text, {
+          accepted: msgId => { turn.msgId = msgId; },
           files: [new File([ask.attachment], "live-transcript.txt", { type: "text/plain" })],
           seen: { selection: ask.selection },
         });

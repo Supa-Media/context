@@ -21,15 +21,35 @@ struct Frame {
 
 static PANEL: Mutex<Option<Frame>> = Mutex::new(None);
 
+struct Start {
+    owner: Option<Owner>,
+    at: Instant,
+    event: Option<String>,
+}
+static START: Mutex<Option<Start>> = Mutex::new(None);
+
+pub fn start(shell: &Shell, event: Option<String>) {
+    *START.lock().unwrap() = Some(Start {
+        owner: shell.connection.owner(),
+        at: Instant::now(),
+        event,
+    });
+    window::show(shell);
+}
+
 pub fn update(shell: &Shell, state: Value) -> Option<Value> {
     let id = state["id"].as_str()?;
     let generation = shell.page.generation();
     let owner = shell.connection.owner();
-    if !id.is_empty() && !shell.page.owns_capture(&generation, id) {
+    if !id.is_empty()
+        && !shell
+            .page
+            .owns_capture(&generation, state["capture"].as_str()?)
+    {
         return None;
     }
     let mut held = PANEL.lock().unwrap();
-    let action = held
+    let mut action = held
         .as_mut()
         .filter(|f| {
             f.owner == owner
@@ -39,6 +59,15 @@ pub fn update(shell: &Shell, state: Value) -> Option<Value> {
         })
         .map(|f| f.action.take())
         .unwrap_or(Value::Null);
+    if let Some(start) = START.lock().unwrap().take() {
+        if start.owner == owner
+            && start.at.elapsed() < Duration::from_secs(15)
+            && id.is_empty()
+            && !shell.recording()
+        {
+            action = json!({"action":"start","id":"","event":start.event});
+        }
+    }
     *held = Some(Frame {
         owner,
         generation,
@@ -83,9 +112,10 @@ fn draw(shell: &Arc<Shell>) {
     let mut data = json!({"watch":watch, "episode":detected, "scheduled":calendar::prompt(shell),
         "recording":shell.recording()});
     if let Some(f) = held.as_ref() {
-        if let Some(id) = f.state["id"].as_str().filter(|s| !s.is_empty()) {
+        if let Some(id) = f.state["capture"].as_str().filter(|s| !s.is_empty()) {
             if shell.page.owns_capture(&generation, id) && shell.recording() {
                 data["live"] = f.state.clone();
+                data["live"].as_object_mut().unwrap().remove("capture");
             }
         }
         data["dark"] = f.state["dark"].clone();
@@ -105,14 +135,14 @@ fn draw(shell: &Arc<Shell>) {
         parsed
     };
     let Ok(action) = parsed else { return };
-    let start = action["action"] == "start" && !shell.recording();
+    if action["action"] == "start" && !shell.recording() {
+        drop(held);
+        start(shell, action["event"].as_str().map(str::to_owned));
+        return;
+    }
     if let Some(f) = held.as_mut() {
         if action["id"] == f.state["id"] && f.action.is_null() {
             f.action = action;
         }
-    }
-    drop(held);
-    if start {
-        window::show(shell);
     }
 }

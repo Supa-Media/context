@@ -91,6 +91,11 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
         .unwrap()
         .asked
         .insert(meeting.id.clone());
+    #[cfg(target_os = "macos")]
+    if take_notes && !shell.recording() && !shell.flags.fake {
+        crate::meeting_panel::start(shell, Some(meeting.id));
+        return;
+    }
     if let Some(call) = &meeting.conference_url {
         window::open_in_browser(call);
     }
@@ -100,6 +105,11 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
 }
 
 pub fn record(shell: &Arc<Shell>, meeting: Option<Meeting>) {
+    #[cfg(target_os = "macos")]
+    if !shell.flags.fake {
+        crate::meeting_panel::start(shell, meeting.map(|m| m.id));
+        return;
+    }
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(why) = shell.services().capture.record_from_tray(meeting).await {

@@ -1,3 +1,4 @@
+import { expect, test } from "@jest/globals";
 import { meetingQuestion, overlayAction } from "../features/meetings/overlay";
 
 test("Tex gets this meeting and all speech, with a separately marked interim result", () => {
@@ -18,4 +19,11 @@ test("only the current widget controls the session and only a click can start", 
   expect(overlayAction({ id: "", action: "start" }, "")).toEqual({ action: "start" });
   expect(overlayAction({ id: "new", action: "ask", text: "  " }, "new")).toBeNull();
   expect(overlayAction({ id: "new", action: "ask", text: " Next? " }, "new")).toEqual({ action: "ask", text: "Next?" });
+});
+
+test("the Mac can join only the scheduled event named by a start click", () => {
+  expect(overlayAction({ id: "", action: "start", event: "call" }, "")).toEqual({ action: "start", event: "call" });
+  expect(overlayAction({ id: "", action: "ask", text: "Hi" }, "")).toBeNull();
+  expect(overlayAction({ id: "m", action: "stop" }, "m")).toEqual({ action: "stop" });
+  expect(overlayAction({ id: "m", action: "ask", text: "a".repeat(4001) }, "m")).toBeNull();
 });
