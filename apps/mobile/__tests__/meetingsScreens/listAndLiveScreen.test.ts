@@ -86,6 +86,15 @@ describe("the list says what it knows and no more", () => {
     mounted.unmount();
   });
 
+  test("an unreadable recording keeps the list from claiming there are no meetings", async () => {
+    await configure();
+    meetings.set({ ...meetings.getSnapshot(), unreadable: 1 });
+    const mounted = mount(createElement(MeetingsListScreen));
+    expect(mounted.container.textContent).toContain("1 meeting on this device could not be read.");
+    expect(has(mounted.container, "meetings-none")).toBe(false);
+    mounted.unmount();
+  });
+
   test("an account with nothing recorded gets the empty state, once it is known", async () => {
     await configure();
     const mounted = mount(createElement(MeetingsListScreen));

@@ -178,6 +178,7 @@ export function MeetingsListScreen({
           Meetings
         </PageTitle>
 
+        {startError ? <Text variant="meta" style={styles.unreadable}>{startError}</Text> : null}
         {snapshot.status !== "ready" ? (
           // Loading is not "no meetings". Drawing the empty state here would
           // tell somebody with fifty recordings that they have none, for as
@@ -192,15 +193,6 @@ export function MeetingsListScreen({
             <MeetingsTable from={from} onOpenMeeting={(id) => router.push(meetingHref(id))} onOpenNote={(href) => router.push(href)} />
           </>
         )}
-
-        {startError ? <Text variant="meta" style={styles.unreadable}>{startError}</Text> : null}
-        {snapshot.unreadable > 0 ? (
-          <Text variant="meta" style={styles.unreadable}>
-            {snapshot.unreadable === 1
-              ? "1 meeting on this device could not be read."
-              : `${snapshot.unreadable} meetings on this device could not be read.`}
-          </Text>
-        ) : null}
 
         {snapshot.durabilityReason !== null ? (
           <Text variant="meta" style={styles.unreadable}>
