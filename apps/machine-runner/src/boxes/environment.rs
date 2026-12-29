@@ -68,6 +68,12 @@ pub fn leave_full_runs_of(value: Option<&str>) -> &'static str {
     }
 }
 
+/// Passes only the runner's own BOT_LEAVE_FULL_RUNS into a cleared worker environment, normalized. Never called for
+/// the keeper.
+pub fn forward_leave_full_runs(cmd: &mut Command, value: Option<&str>) {
+    cmd.env(BOT_LEAVE_FULL_RUNS, leave_full_runs_of(value));
+}
+
 /// The environment a box gets: every note variable unchanged except BOT_LEAVE_FULL_RUNS, which always comes from the
 /// runner's own value, so a note cannot turn the switch on or off.
 pub fn with_leave_full_runs(environment: &RunEnvironment, value: Option<&str>) -> RunEnvironment {

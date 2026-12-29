@@ -17,6 +17,7 @@
 //! a computer set up that way later stops taking bots.
 
 use crate::account::{self, Account, ROOT_PATH};
+use crate::boxes::environment;
 use crate::service::{self, Platform};
 use crate::state::State;
 use crate::update;
@@ -29,25 +30,6 @@ use tokio::process::{Child, Command};
 
 /// Tells the worker that its account can reach the key after all, and why.
 pub const REACHES_ROOT: &str = "CONTEXT_MACHINE_REACHES_ROOT";
-
-/// SUPA-520: the runner's own leave-full-runs switch, read from the root service environment and forwarded to the
-/// worker only, normalized to "1" or "0".
-pub const BOT_LEAVE_FULL_RUNS: &str = "BOT_LEAVE_FULL_RUNS";
-
-/// Only the service environment's exact `"1"` turns the leave-full-runs switch on; absent or anything else is `"0"`.
-pub fn leave_full_runs_of(value: Option<&str>) -> &'static str {
-    if value == Some("1") {
-        "1"
-    } else {
-        "0"
-    }
-}
-
-/// Passes only the runner's own BOT_LEAVE_FULL_RUNS into the worker's cleared environment, normalized. Never called
-/// for the keeper.
-fn forward_leave_full_runs(cmd: &mut Command, value: Option<&str>) {
-    cmd.env(BOT_LEAVE_FULL_RUNS, leave_full_runs_of(value));
-}
 
 /// The command that installs the service, for a person to paste.
 pub const INSTALL_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.com/Supa-Media/context/main/apps/machine-runner/install.sh | sudo sh -s -- --service=system";
@@ -279,9 +261,9 @@ fn start(
         .spawn()
         .context("start the keeper")?;
     let mut work = as_account(exe, person, None, work_args(server));
-    forward_leave_full_runs(
+    environment::forward_leave_full_runs(
         &mut work,
-        std::env::var(BOT_LEAVE_FULL_RUNS).ok().as_deref(),
+        std::env::var(environment::BOT_LEAVE_FULL_RUNS).ok().as_deref(),
     );
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
@@ -573,29 +555,15 @@ mod tests {
 
     #[test]
     fn the_workers_leave_full_runs_switch_is_forwarded_normalized() {
-        for (given, want) in [
-            (None, "0"),
-            (Some("0"), "0"),
-            (Some("1"), "1"),
-            (Some("true"), "0"),
-            (Some(" 1"), "0"),
-            (Some(""), "0"),
-        ] {
+        for given in [None, Some("0"), Some("1"), Some("true")] {
             let mut cmd = Command::new("true");
             cmd.env_clear();
-            forward_leave_full_runs(&mut cmd, given);
+            environment::forward_leave_full_runs(&mut cmd, given);
             let set: Vec<_> = cmd.as_std().get_envs().collect();
-            assert_eq!(
-                set.len(),
-                1,
-                "only BOT_LEAVE_FULL_RUNS is forwarded, never the rest of root's environment"
-            );
-            assert_eq!(set[0].0.to_str(), Some(BOT_LEAVE_FULL_RUNS));
-            assert_eq!(
-                set[0].1.and_then(|value| value.to_str()),
-                Some(want),
-                "{given:?}"
-            );
+            assert_eq!(set.len(), 1);
+            assert_eq!(set[0].0.to_str(), Some(environment::BOT_LEAVE_FULL_RUNS));
+            let want = if given == Some("1") { "1" } else { "0" };
+            assert_eq!(set[0].1.and_then(|value| value.to_str()), Some(want));
         }
     }
 

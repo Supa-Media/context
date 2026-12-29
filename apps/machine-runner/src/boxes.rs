@@ -35,7 +35,7 @@ use tokio::process::Command;
 
 pub mod disk;
 pub mod door;
-mod environment;
+pub(crate) mod environment;
 mod filter;
 pub mod image;
 pub mod room;
