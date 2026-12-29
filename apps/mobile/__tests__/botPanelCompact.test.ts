@@ -85,12 +85,12 @@ describe("the status line's reason", () => {
 });
 
 describe("the panel", () => {
-  test("a Context managed bot says so under its name, with its spend, and no tabs", async () => {
+  test("a Context managed bot says so under its name, with its spend, and three views", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 1)) });
     expect(strip(one("bot-panel-seat", container).textContent)).toBe("Context managed · Claude Code");
     expect(strip(one("bot-panel", container).textContent)).not.toContain("Cloudflare ·");
     expect(all("bot-spend", container)).toHaveLength(1);
-    expect(container.querySelectorAll("[role=tab]")).toHaveLength(0);
+    expect(container.querySelectorAll("[role=tab]")).toHaveLength(3);
     expect(all("bot-panel-hint", container)).toHaveLength(0);
   });
 

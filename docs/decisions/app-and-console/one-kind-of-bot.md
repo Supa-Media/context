@@ -97,10 +97,9 @@ move. What holds it, each with a test in `apps/mcp/test/botStore.test.mjs` or `o
 
 ## The bot panel
 
-The [one bot panel](./one-bot-panel.md) gains two sections, **Work** and **How it runs**, only when
-the card says `system: tex`. A bot still on the runner keeps the runner's panel: the new
-rows write lines its runner reads as "not mine to start", so showing them early would stop the bot. The brief's mocks drew
-these as Activity and Setup tabs; the panel lost its tabs on the same day, so they are sections of it.
+The [one bot panel](./one-bot-panel.md) uses Overview, Settings and Work for both systems.
+Only a card with `system: tex` gets the Tex work list and plan editor. A bot still on the runner
+keeps the runner’s controls and helper threads.
 
 - `areas/TexBotView.tsx` fills the sections for the Bots page, the office and Agent Mail alike.
 - How it runs writes card lines and nothing else (`botAnswers.ts`), so an agent makes the same change by writing the card.
@@ -110,7 +109,7 @@ these as Activity and Setup tabs; the panel lost its tabs on the same day, so th
 - Its chat says the same status, from the same function (`texBotStatus`). The chat read the webhook's health and said
   "Not set up" of a bot whose panel said it answers.
 - Work asks `POST /app/bots/run` with `{ op: "work", bot }` and expects `{ threads }` as `workList.cjs` shapes them.
-  A gateway that does not know the ask answers 400, and there is no Work section.
+  A gateway that does not know the ask answers 400, and Work reports that the list is unavailable.
 - An offered answer is sent back word for word, so one that is too long is left out and never cut.
 - Only the bot's person gets buttons. The panel hides them; the gateway must refuse them.
 
