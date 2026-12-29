@@ -19,6 +19,7 @@ import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
 import { HOMES } from "./api.js";
 import { TEX_HELPER_OP, serveTexHelper } from "./texHelpers.js";
+import { privateOwnerMail } from "./privateOwnerMail.js";
 import { signsOf } from "./texSigns.js";
 import { TEX_LIMIT_OP, serveTexLimit } from "./texLimits.js";
 
@@ -78,7 +79,7 @@ export function texGiven(store, { now = Date.now } = {}) {
       sql.exec("DELETE FROM ws_tex_given WHERE at <= ?", at - KEEP_MS);
       sql.exec("INSERT INTO ws_tex_given (run, bot_id, bot, owner, again, message, at) VALUES (?, ?, ?, ?, ?, ?, ?)", run, botId, bot, owner, word(again), kept, at);
       sql.exec("DELETE FROM ws_tex_given WHERE bot_id = ? AND run NOT IN (SELECT run FROM ws_tex_given WHERE bot_id = ? ORDER BY at DESC, rowid DESC LIMIT ?)", botId, botId, MAX_GIVEN);
-      return { ok: true };
+      return { ok: true, ...(privateOwnerMail(store, card, message) ? { privateOwnerMail: true } : {}) };
     },
 
     /** Tex did not take it, so the message goes on the way any untaken one does. */

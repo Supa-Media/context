@@ -32,6 +32,7 @@
  * which leave only where the bot reads the note at its own clearance (`hookClearance.js`, GB-276).
  */
 
+import { linesOf } from "./mailRows/shapes.js";
 import mail from "../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import projectMail from "../../../../packages/shared/src/projectMail.cjs";
@@ -50,7 +51,7 @@ import { fourMessagesHere } from "./mailRows/switch.js";
 import { owesAfter, toldToStop } from "./mailStanding.js";
 import { newJoins, owedTo } from "./mailRedeliver.js";
 
-const { parseMail, SILENT_KINDS } = mail;
+const { SILENT_KINDS } = mail;
 const { isSettledNote } = mailThreads;
 const { mailJoinName } = areaBots;
 const { isNotePath } = fileKinds;
@@ -231,7 +232,7 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
     const object = objects.get(`notes/${noteId}.md`);
     if (!object?.body) return;
     const text = new TextDecoder().decode(object.body);
-    const events = parseMail(text).events;
+    const { events, ids } = linesOf(text);
     // A group's bots, from its front matter: who its lines reach. A person in it reads the page, and nothing wakes them.
     const members = isGroupNote(row.path) ? groupMembersOf(text).filter((each) => !isPersonMember(each)) : null;
     // A bot that just joined is handed the asks it was named in here before (`mailRedeliver.js`, Hermes t_yrxi).
@@ -274,7 +275,16 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
       const previous = told.get(key);
       if (!previous || message.urgent) told.set(key, message);
     };
-    for (const line of fresh) noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members });
+    for (const line of fresh) {
+      // The same opaque ID as the Mail row, carried only by the direct internal
+      // handoff. A hook or an ordinary runner serializing this message never gets it.
+      const person = takePersonLine(sql, noteId, line);
+      const identify = message => {
+        if (person && object.etag) Object.defineProperty(message, "mailProof", { value: { account: person, etag: object.etag } });
+        wake(Object.defineProperty(message, "mailOriginId", { value: noteId + ":" + ids.get(line) }));
+      };
+      noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake: identify, members, person });
+    }
     for (const message of told.values()) {
       // Its webhook's answer decides delivered (seen) or a retry with backoff (`askStates.js`, change 4).
       const reply = tell(message);
@@ -305,10 +315,9 @@ export function botMailWatch(sql, { rows, objects, facts, tell, unified = () => 
   }
 
   /** One mail line in a save: it answers its writer's asks in its thread, and is kept and told to whom it is for. */
-  function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null }) {
+  function noticeLine({ noteId, row, area, events, lines, line, bot, folderBot, threadOf, wake, members = null, person }) {
     // The bots its positions reach: one per position it is owed by (`[also: …]` names more than its `to`).
     const at = Date.parse(line.at);
-    const person = takePersonLine(sql, noteId, line);
     const due = answerBy(facts, line, at, person);
     // "Merged" on an answered thread: kept in the note, owed by nobody and waking nobody (SUPA-459).
     // A person's line signed with a mail name is a person's all the same (`personLines.js`): delivered as ever.

@@ -887,6 +887,10 @@ test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
+test/privateOwnerMail.test.mjs
+test/texThreads.test.mjs
+test/threadNotice.test.mjs
+test/threadV1.test.mjs
 test/texSigns.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
