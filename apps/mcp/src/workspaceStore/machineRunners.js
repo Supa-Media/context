@@ -9,6 +9,7 @@
 
 import nodeRunner from "../../../../packages/shared/src/texContract/nodeRunner.cjs";
 import { botMachineOrder, botOf, dedicatedTo, loginAsk, WORK_FOLDER } from "./machines.js";
+import { healthView } from "./machineHealth.js";
 import { heldByMemoryAlone, memoryRoom, takesLogins, worksAsOwn } from "./machineRoom.js";
 import { takesNode } from "./nodeRuns.js";
 
@@ -33,7 +34,7 @@ function toolsOf(machine, bot, loginTools) {
 }
 
 /** What one computer can do for `bot` now, or null when it may not know the computer is there. */
-function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
+function runnerFor(machines, machine, bot, online, { loginTools, ...asked }, now) {
   const own = worksAsOwn(machine, bot.ownerId);
   const tools = toolsOf(machine, bot, loginTools);
   const ask = { bot, tool: tools[0] ?? "claude", folder: WORK_FOLDER, ...asked };
@@ -56,6 +57,11 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
     repos: null,
     pays: "computer",
     memoryMb: machine.facts?.memoryMb ?? null,
+    // From the runner's last status: null until one reports them (an older runner never does).
+    load: machine.status?.load ?? null,
+    freeDiskMb: machine.status?.freeDiskMb ?? null,
+    // Timestamped health readings with units and freshness; missing, stale or offline readings are never healthy.
+    health: healthView(machine.status?.health ?? null, { online, now }),
     resumes: true,
     online,
     room: heldByMemoryAlone(machine) ? null : Math.max(0, machine.limits.slots - kept - live.length),
@@ -72,12 +78,12 @@ function runnerFor(machines, machine, bot, online, { loginTools, ...asked }) {
  * `want.machineId` is the card's: `any`, or one machine's id. `want.environment`, `version` and `logins` are what a start
  * would ask with (`loginAsk`), and `want.loginTools` the tools the bot's environment has a login for. Reads only.
  */
-export function machineRunners(machines, online, rawBot, { machineId = "any", loginTools, ...want } = {}) {
+export function machineRunners(machines, online, rawBot, { machineId = "any", loginTools, now = Date.now(), ...want } = {}) {
   const bot = botOf(rawBot);
   if (bot === null) return [];
   const asked = { ...loginAsk(want), loginTools: Array.isArray(loginTools) ? loginTools : [] };
   return botMachineOrder(machines.list(), bot.ownerId)
     .filter((machine) => (machineId === "any" ? machine.ownerId === bot.ownerId : machine.id === machineId))
-    .map((machine) => runnerFor(machines, machine, bot, online(machine.id) === true, asked))
+    .map((machine) => runnerFor(machines, machine, bot, online(machine.id) === true, asked, now))
     .filter((runner) => runner !== null);
 }

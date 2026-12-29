@@ -102,8 +102,9 @@ Reversing any of this fails a test in `src/boxes/tests.rs`, `src/boxes/room.rs`,
 full checks.
 
 How often long work waits is in the log: `computer_full` for each start refused for room, with the long work and turns
-running then, and `freeMb` on every `tex_bot_runners` line. Context doesn't know the processor's load; a runner would
-have to send it.
+running then, and `freeMb` on every `tex_bot_runners` line. A newer runner on a server that advertises the capability
+reports its one-minute processor load and free disk, and with its own `healthReports` opt-in bounded CPU, memory,
+root-disk and top-process readings through the `healthV1` status view; both flags default off (SUPA-316).
 
 ## One full plan never stops the server
 

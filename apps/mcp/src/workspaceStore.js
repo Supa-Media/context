@@ -748,7 +748,7 @@ export class WorkspaceStore {
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
-      arm: () => this.armFor("acceptwait"),
+      arm: () => this.armFor("acceptwait"), healthOn: () => this.env?.CONTEXT_HEALTH_REPORTING === "on",
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
