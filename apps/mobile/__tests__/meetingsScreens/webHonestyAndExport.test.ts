@@ -39,6 +39,7 @@ jest.mock("expo-router", () => {
 import {
   OnPage,
   choose,
+  press,
   has,
   configure,
   fakeGateway,
@@ -194,6 +195,18 @@ describe("a meeting can be got off the device", () => {
   function revokeClipboard(): void {
     Reflect.deleteProperty(globalThis.navigator as unknown as object, "clipboard");
   }
+
+  test("pending removal offers retry without copying a placeholder", async () => {
+    await configure();
+    const id = await meetings.start({ title: "Private" });
+    const remove = jest.spyOn(meetings.config!.store, "remove").mockRejectedValue(Error("blocked"));
+    await meetings.discard(id);
+    remove.mockRestore();
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    press(mounted.container, "meeting-actions");
+    expect(has(document.body, "meeting-copy")).toBe(false);
+    expect(has(document.body, "meeting-discard")).toBe(true);
+  });
 
   test("what lands on the clipboard is the note the gateway would have written", async () => {
     await configure();

@@ -316,9 +316,9 @@ function PageActions({ record, live, touch, onCopy, onGone }: { record: MeetingR
     ? [{ id: "discard-yes", label: "Discard for good", detail: record.typedOnly ? "These typed notes will be deleted." : "You’ll lose the recording, transcript and any unsaved typed notes.", danger: true, testID: "meeting-discard-confirm" }]
     : [
         ...(live && record.typedOnly && !touch ? [{ id: "finish" as const, label: "Finish notes", testID: "meeting-finish-notes" }] : []),
-        { id: "copy", label: "Copy text", leading: <InkIcon name="copy" />, testID: "meeting-copy" },
+        ...(record.discarding ? [] : [{ id: "copy" as const, label: "Copy text", leading: <InkIcon name="copy" />, testID: "meeting-copy" }]),
         // A part added to a note has nothing of its own on screen to throw away but the sound; the note is kept.
-        ...(live || record.discarding ? [{ id: "discard" as const, label: record.typedOnly ? "Discard notes" : "Discard recording", leading: <InkIcon name="trash" />, separatorBefore: true, testID: "meeting-discard" }] : []),
+        ...(live || record.discarding ? [{ id: "discard" as const, label: record.typedOnly ? "Discard notes" : "Discard recording", leading: <InkIcon name="trash" />, separatorBefore: !record.discarding, testID: "meeting-discard" }] : []),
       ];
   return (
     <MoreMenu
