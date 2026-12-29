@@ -539,6 +539,9 @@ test("OpenRouter in an environment stays scoped, follows selection, and disconne
   await saveCredential(store, { bot: "ledger", billing: "subscription", secret: OWN_CLAUDE });
   const { answer, logs } = await run();
   assert.equal(answer.run?.step, "claude-code/openrouter", answer.skip);
+  assert.equal(answer.run.environmentAccount, undefined, "OpenRouter is not a Claude subscription account");
+  const ranked = await run(store, { fallbacks: ["codex"] });
+  assert.equal(ranked.answer.run.more, false, "the previous Claude sign-in cannot take a paid run");
   assert.equal(answer.run.secrets.find((item) => item.host === "openrouter.ai").value, "Bearer " + secret);
   assert.equal(JSON.stringify(logs).includes(secret), false);
   assert.equal((await run(store, {}, {}, { step: answer.run.step })).answer.run?.step, answer.run.step);

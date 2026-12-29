@@ -119,8 +119,14 @@ export async function chooseSignIn({ order, primary, primaryReady, ready, body, 
       }
       authLog("ok", place === OWN ? "credential_opened" : "environment_credential_opened");
       let more = place === ENVIRONMENT && opened.hasOtherHealthy === true;
-      for (const later of pinned === null ? chain.slice(index + 1) : []) more ||= await canTake(later, rests);
-      return { settings: each, adapter: tried, credential: opened, signIn: place, step: `${each.harness}/${place === OWN ? OWN : opened.account}`, more: pinned === null && more };
+      for (const later of pinned === null ? chain.slice(index + 1) : []) {
+        // A matching per-bot key and the environment's paid key are mutually exclusive.
+        if (each.billing === "openrouter-key" && later.each === each) continue;
+        more ||= await canTake(later, rests);
+      }
+      // A paid key needs a renewal step but is never rested as a Claude account.
+      const slot = place === OWN ? OWN : each.billing === "openrouter-key" ? "openrouter" : opened.account;
+      return { settings: each, adapter: tried, credential: opened, signIn: place, step: `${each.harness}/${slot}`, more: pinned === null && more };
     }
     return { refused: refused ?? { reason: "no key", extra: { limitUsd } } };
   };

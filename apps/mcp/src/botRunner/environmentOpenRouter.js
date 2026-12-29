@@ -110,5 +110,5 @@ export async function openEnvironmentOpenRouter(store, name, bot, owner) {
   if (!entry) return null;
   const secret = await checkedSecret(...scope(store), entry.id, (meta) => mayUse(meta, owner, name, user));
   const token = secret?.runner?.token;
-  return shaped(token) ? { token, billing: BILLING, account: "openrouter" } : null;
+  return shaped(token) ? { token, billing: BILLING } : null;
 }
