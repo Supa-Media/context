@@ -53,7 +53,7 @@ export function validPr(pr) {
   return text;
 }
 
-export const runnerName = (pr) => `context-bot-runner-pr${validPr(pr)}`;
+export const runnerName = (pr) => `context-runner-pr${validPr(pr)}`;
 export const standinName = (pr) => `context-standin-pr${validPr(pr)}`;
 export const gatewayName = (pr) => `context-mcp-pr${validPr(pr)}`;
 export const emulatorsName = (pr) => `context-emulators-pr${validPr(pr)}`;
@@ -122,8 +122,9 @@ export function previewRunnerConfigProblems(config, { pr, labelled }) {
   const prText = validPr(pr);
   const problems = [];
   if (config === null || typeof config !== "object" || Array.isArray(config)) return ["runner config is not an object"];
-  const expectName = `context-bot-runner-pr${prText}`;
+  const expectName = runnerName(prText);
   if (config.name !== expectName) problems.push(`runner config name must be "${expectName}"`);
+  if (config.main !== "src/index.js") problems.push('runner config main must be "src/index.js"');
   if (config.workers_dev !== false) problems.push("runner preview must disable workers_dev");
   if (config.containers !== undefined) problems.push("runner preview must have no containers");
   if (config.triggers !== undefined) problems.push("runner preview must have no triggers or cron");
@@ -152,12 +153,12 @@ export function previewRunnerConfigProblems(config, { pr, labelled }) {
     if (!ALLOWED_SERVICE_BINDINGS.includes(entry.binding)) problems.push(`runner preview service binding "${entry.binding}" is not on the allowlist`);
     if ("environment" in entry) problems.push("runner preview service binding must not name an environment");
     if (entry.binding === "GATEWAY") {
-      if (entry.service !== `context-mcp-pr${prText}` || entry.entrypoint !== "BotRunnerGate") {
+      if (entry.service !== gatewayName(prText) || entry.entrypoint !== "BotRunnerGate") {
         problems.push("runner preview GATEWAY must bind this pull request's own gateway");
       }
     }
     if (entry.binding === "GITHUB_STANDIN") {
-      if (entry.service !== `context-standin-pr${prText}`) problems.push("runner preview GITHUB_STANDIN must bind this pull request's own stand-in");
+      if (entry.service !== standinName(prText)) problems.push("runner preview GITHUB_STANDIN must bind this pull request's own stand-in");
     }
   }
   const serviceNames = services.map((entry) => entry?.binding);
@@ -205,6 +206,7 @@ export function previewRunnerConfigProblems(config, { pr, labelled }) {
 /**
  * Render the runner's generated preview wrangler config from main's template. `template` is the parsed
  * wrangler.jsonc. Fails if `env.preview` is missing: the top level is production and must never be a fallback.
+ * The output keeps an `env.preview` section so `wrangler deploy --env preview` reads only the validated preview.
  */
 export function renderPreviewRunnerConfig(template, { pr, labelled }) {
   const prText = validPr(pr);
@@ -215,9 +217,9 @@ export function renderPreviewRunnerConfig(template, { pr, labelled }) {
   const cloned = JSON.parse(JSON.stringify(preview));
   const text = JSON.stringify(cloned).split("__PREVIEW__").join(prText);
   const config = JSON.parse(text);
-  config.name = `context-bot-runner-pr${prText}`;
-  config.workers_dev = false;
+  config.name = runnerName(prText);
   config.main = "src/index.js";
+  config.workers_dev = false;
   config.compatibility_date = template.compatibility_date;
   config.compatibility_flags = template.compatibility_flags;
   config.migrations = template.migrations;
@@ -226,14 +228,63 @@ export function renderPreviewRunnerConfig(template, { pr, labelled }) {
   config.services = Array.isArray(config.services) ? config.services : [];
   config.services = config.services.filter((entry) => entry?.binding !== "GITHUB_STANDIN");
   if (labelled) {
-    config.services.push({ binding: "GITHUB_STANDIN", service: `context-standin-pr${prText}` });
+    config.services.push({ binding: "GITHUB_STANDIN", service: standinName(prText) });
   }
   config.vars = { ...(config.vars ?? {}) };
   delete config.vars.QA_DRIVER;
   if (labelled) config.vars.QA_DRIVER = "1";
   const problems = previewRunnerConfigProblems(config, { pr: prText, labelled });
   if (problems.length > 0) throw new Error(`generated runner preview config refused: ${problems.join("; ")}`);
-  return JSON.stringify(config, null, 2) + "\n";
+  const root = {
+    name: runnerName(prText),
+    main: "src/index.js",
+    compatibility_date: template.compatibility_date,
+    compatibility_flags: template.compatibility_flags,
+    workers_dev: false,
+    env: { preview: config },
+  };
+  return JSON.stringify(root, null, 2) + "\n";
+}
+
+/** The stand-in Worker's generated config: private, one module, no bindings, no vars, no token. */
+export function renderStandinConfig(template, pr) {
+  const prText = validPr(pr);
+  if (!template || typeof template !== "object" || Array.isArray(template)) throw new Error("stand-in template is not an object");
+  if (template.workers_dev !== false) throw new Error("stand-in template must disable workers_dev");
+  if (template.routes !== undefined || template.route !== undefined) throw new Error("stand-in template must have no routes");
+  if (template.services !== undefined || template.durable_objects !== undefined || template.containers !== undefined) throw new Error("stand-in template must have no bindings or containers");
+  if (template.vars !== undefined) throw new Error("stand-in template must have no vars");
+  const preview = {
+    name: standinName(prText),
+    main: template.main ?? "index.mjs",
+    compatibility_date: template.compatibility_date,
+    workers_dev: false,
+    observability: { enabled: true },
+  };
+  const root = {
+    name: standinName(prText),
+    main: preview.main,
+    compatibility_date: template.compatibility_date,
+    workers_dev: false,
+    env: { preview },
+  };
+  return JSON.stringify(root, null, 2) + "\n";
+}
+
+/** Problems in one generated stand-in preview config. Empty when it is private with no bindings or vars. */
+export function standinConfigProblems(config, { pr }) {
+  const prText = validPr(pr);
+  const problems = [];
+  const section = config?.env?.preview;
+  if (section === undefined || section === null || typeof section !== "object" || Array.isArray(section)) return ["stand-in config has no env.preview section"];
+  if (section.name !== standinName(prText)) problems.push(`stand-in config name must be "${standinName(prText)}"`);
+  if (section.workers_dev !== false) problems.push("stand-in preview must disable workers_dev");
+  if (section.services !== undefined || section.durable_objects !== undefined || section.containers !== undefined) problems.push("stand-in preview must have no bindings or containers");
+  if (section.vars !== undefined && Object.keys(section.vars).length > 0) problems.push("stand-in preview must have no vars");
+  if (section.routes !== undefined || section.route !== undefined) problems.push("stand-in preview must have no routes");
+  if (section.triggers !== undefined) problems.push("stand-in preview must have no triggers");
+  if (config.containers !== undefined) problems.push("stand-in root must have no containers");
+  return problems;
 }
 
 /**
@@ -247,13 +298,13 @@ export function renderEmulatorsPreviewConfig(templateRoot, { pr, labelled }) {
     throw new Error("packages/emulators/wrangler.jsonc has no env.preview section");
   }
   const config = { ...JSON.parse(JSON.stringify(templateRoot)), env: { preview: JSON.parse(JSON.stringify(preview)) } };
-  const declares = (services) => Array.isArray(services) && services.some((entry) => entry?.binding === "PREVIEW_RUNNER" || /^context-bot-runner-pr\d+$/.test(String(entry?.service ?? "")));
+  const declares = (services) => Array.isArray(services) && services.some((entry) => entry?.binding === "PREVIEW_RUNNER" || /^context-runner-pr\d+$/.test(String(entry?.service ?? "")));
   if (declares(templateRoot.services) || declares(preview.services)) {
     throw new Error("checked-in emulators config must not declare a preview runner binding");
   }
   delete config.env.preview.services;
   if (labelled) {
-    config.env.preview.services = [{ binding: "PREVIEW_RUNNER", service: `context-bot-runner-pr${prText}` }];
+    config.env.preview.services = [{ binding: "PREVIEW_RUNNER", service: runnerName(prText) }];
   }
   return JSON.stringify(config, null, 2) + "\n";
 }

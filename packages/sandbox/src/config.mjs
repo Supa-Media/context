@@ -520,14 +520,13 @@ export function withPreviewRunnerBinding(text, { pr, labelled } = {}) {
   const preview = root?.env?.preview;
   if (!preview || typeof preview !== "object" || Array.isArray(preview)) throw new Error("the emulators env.preview section is missing");
   for (const services of [root.services, preview.services]) {
-    if (Array.isArray(services) && services.some((entry) => entry?.binding === "PREVIEW_RUNNER" || /^context-bot-runner-pr\d+$/.test(String(entry?.service ?? "")))) {
+    if (Array.isArray(services) && services.some((entry) => entry?.binding === "PREVIEW_RUNNER" || /^context-runner-pr\d+$/.test(String(entry?.service ?? "")))) {
       throw new Error("the emulators config must not declare a preview runner binding");
     }
   }
   if (!labelled) return text;
   if (!PR_PATTERN.test(String(pr))) throw new Error("--pr must be a positive whole number");
-  const name = `pr${pr}`;
-  preview.services = [...(Array.isArray(preview.services) ? preview.services : []), { binding: "PREVIEW_RUNNER", service: `context-bot-runner-${name}` }];
+  preview.services = [...(Array.isArray(preview.services) ? preview.services : []), { binding: "PREVIEW_RUNNER", service: `context-runner-pr${pr}` }];
   return JSON.stringify(root, null, 2) + "\n";
 }
 

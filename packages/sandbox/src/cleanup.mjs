@@ -40,7 +40,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { deleteConvexPreview, emptyAndDeleteBucket, keyCountLine, listAccountTokens, previewTokenOf, revokePreviewTokens, verifyGone } from "./teardown.mjs";
-import { deleteRunnerPreview } from "../../../infra/bot-runner/previewTeardown.mjs";
+import { deleteRunnerPreview } from "../../../scripts/lib/previewRunnerTeardown.mjs";
 
 // The optional -preview suffix is the stray Worker name left by the secret bug (see deploy-preview.yml).
 const PREVIEW_WORKER = /^context-(mcp|agent|router|emulators)-pr([1-9][0-9]{0,6})(?:-preview)?$/;
@@ -55,7 +55,7 @@ const PAGE_SIZE = 100;
 export const SWEEP_EMPTY_MS = 5 * 60_000;
 /** Each Worker's checkout, where its own wrangler is installed. */
 // The Tex Worker is deployed from Supa-Media/tex; it is deleted from the gateway's folder, by name.
-export const WORKER_DIRS = { router: "infra/router", agent: "apps/mcp", mcp: "apps/mcp", emulators: "packages/emulators" };
+export const WORKER_DIRS = { router: "infra/router", agent: "apps/mcp", mcp: "apps/mcp", emulators: "packages/emulators", runner: "infra/bot-runner", standin: "infra/preview-standin" };
 /** Deleted in this order: a Worker bound by another goes after it. */
 const DELETE_ORDER = ["router", "agent", "mcp", "emulators"];
 const API = "https://api.cloudflare.com/client/v4";
@@ -253,7 +253,7 @@ export async function deletePreview(env, n, { log = console.log, runWrangler = w
   // SUPA-432 route 2: the preview runner and its stand-in exist only on a labelled pull request. Delete them
   // too when present (and any Durable Object namespace or fallback container they left). A preview without them
   // makes no extra call, so ordinary previews and their tests are unchanged.
-  const runnerNames = [`context-bot-runner-pr${n}`, `context-standin-pr${n}`];
+  const runnerNames = [`context-runner-pr${n}`, `context-standin-pr${n}`];
   const listed = await api.request("GET", `/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`);
   const scripts = Array.isArray(listed) ? listed : [];
   if (scripts.some((script) => runnerNames.includes(script?.id ?? script))) {

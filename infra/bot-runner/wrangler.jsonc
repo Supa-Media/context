@@ -85,7 +85,7 @@
     // config adds GITHUB_STANDIN and QA_DRIVER=1 only for a labelled pull request; it never reads this section
     // from a branch. No secrets are bound.
     "preview": {
-      "name": "context-bot-runner-pr__PREVIEW__",
+      "name": "context-runner-pr__PREVIEW__",
       "workers_dev": false,
       "durable_objects": {
         "bindings": [{ "name": "BOT_RUNNER_DO", "class_name": "BotRunnerKept" }]

@@ -14,10 +14,12 @@ import {
   previewRunnerConfigProblems,
   renderEmulatorsPreviewConfig,
   renderPreviewRunnerConfig,
+  renderStandinConfig,
+  standinConfigProblems,
   validateRunnerArtifact,
   sha256Hex,
-} from "../previewTrust.mjs";
-import { deleteRunnerPreview, cloudflareApi } from "../previewTeardown.mjs";
+} from "../../../scripts/lib/previewRunnerTrust.mjs";
+import { deleteRunnerPreview, cloudflareApi } from "../../../scripts/lib/previewRunnerTeardown.mjs";
 
 const REPO = new URL("../../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, REPO), "utf8");
@@ -32,8 +34,12 @@ const ok = validateRunnerArtifact({ files: artifactFiles, manifest: goodManifest
 
 test("T2: the labelled runner config carries only the allowlisted bindings, no containers, and the preview-only extras", () => {
   assert.equal(ok.ok, true, ok.problems.join("; "));
-  const labelled = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true }));
-  assert.deepEqual(labelled.containers, undefined);
+  const root = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true }));
+  assert.equal(root.name, "context-runner-pr432");
+  assert.equal(root.containers, undefined);
+  assert.equal(root.triggers, undefined);
+  const labelled = root.env.preview;
+  assert.deepEqual(root.containers, undefined);
   assert.deepEqual(labelled.triggers, undefined);
   assert.deepEqual(labelled.routes, undefined);
   assert.deepEqual(labelled.durable_objects.bindings, [{ name: "BOT_RUNNER_DO", class_name: "BotRunnerKept" }]);
@@ -43,13 +49,13 @@ test("T2: the labelled runner config carries only the allowlisted bindings, no c
   ]);
   assert.equal(labelled.vars.QA_DRIVER, "1");
   for (const name of BACKGROUND_VARS) assert.equal(labelled.vars[name], "0", name);
-  assert.equal(labelled.name, "context-bot-runner-pr432");
+  assert.equal(labelled.name, "context-runner-pr432");
   assert.equal(labelled.workers_dev, false);
   assert.deepEqual(previewRunnerConfigProblems(labelled, { pr: 432, labelled: true }), []);
 });
 
 test("T2: an unlabelled runner config has no GITHUB_STANDIN and no QA_DRIVER", () => {
-  const config = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: false }));
+  const config = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: false })).env.preview;
   assert.deepEqual(config.services.map((entry) => entry.binding), ["GATEWAY"]);
   assert.equal(config.vars.QA_DRIVER, undefined);
   assert.doesNotMatch(JSON.stringify(config), /GITHUB_STANDIN|QA_DRIVER/);
@@ -67,26 +73,37 @@ test("T2: a missing env.preview section fails closed and never falls back to pro
   const noPreview = structuredClone(runnerTemplate);
   delete noPreview.env.preview;
   assert.throws(() => renderPreviewRunnerConfig(noPreview, { pr: 432, labelled: true }), /env\.preview/);
-  const bad = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true }));
+  const bad = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true })).env.preview;
   bad.containers = [{ class_name: "BotRunner", image: "./Dockerfile" }];
   assert.ok(previewRunnerConfigProblems(bad, { pr: 432, labelled: true }).some((problem) => problem.includes("containers")));
-  const cron = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true }));
+  const cron = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true })).env.preview;
   cron.triggers = { crons: ["17 13 * * *"] };
   assert.ok(previewRunnerConfigProblems(cron, { pr: 432, labelled: true }).some((problem) => problem.includes("cron")));
-  const extra = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true }));
+  const extra = JSON.parse(renderPreviewRunnerConfig(runnerTemplate, { pr: 432, labelled: true })).env.preview;
   extra.services.push({ binding: "OTHER", service: "context-mcp" });
   assert.ok(previewRunnerConfigProblems(extra, { pr: 432, labelled: true }).some((problem) => problem.includes("allowlist")));
 });
 
+test("T2: the stand-in config is private, has env.preview, and carries no bindings or vars", () => {
+  const template = parseJsonc(read("infra/preview-standin/wrangler.jsonc"));
+  const config = JSON.parse(renderStandinConfig(template, 432));
+  assert.equal(config.name, "context-standin-pr432");
+  assert.equal(config.env.preview.name, "context-standin-pr432");
+  assert.deepEqual(standinConfigProblems(config, { pr: 432 }), []);
+  assert.equal(config.containers, undefined);
+  assert.equal(config.env.preview.services, undefined);
+  assert.equal(config.env.preview.vars, undefined);
+});
+
 test("T2/T5: the emulators config binds the runner only when labelled, and no checked-in config does", () => {
   const checkedIn = JSON.stringify(emulatorsTemplate);
-  assert.doesNotMatch(checkedIn, /PREVIEW_RUNNER|context-bot-runner/);
+  assert.doesNotMatch(checkedIn, /PREVIEW_RUNNER|context-runner/);
   const unlabelled = JSON.parse(renderEmulatorsPreviewConfig(emulatorsTemplate, { pr: 432, labelled: false }));
-  assert.doesNotMatch(JSON.stringify(unlabelled), /PREVIEW_RUNNER|context-bot-runner/);
+  assert.doesNotMatch(JSON.stringify(unlabelled), /PREVIEW_RUNNER|context-runner/);
   const labelled = JSON.parse(renderEmulatorsPreviewConfig(emulatorsTemplate, { pr: 432, labelled: true }));
-  assert.deepEqual(labelled.env.preview.services, [{ binding: "PREVIEW_RUNNER", service: "context-bot-runner-pr432" }]);
+  assert.deepEqual(labelled.env.preview.services, [{ binding: "PREVIEW_RUNNER", service: "context-runner-pr432" }]);
   const bad = structuredClone(emulatorsTemplate);
-  bad.env.preview.services = [{ binding: "PREVIEW_RUNNER", service: "context-bot-runner-pr1" }];
+  bad.env.preview.services = [{ binding: "PREVIEW_RUNNER", service: "context-runner-pr1" }];
   assert.throws(() => renderEmulatorsPreviewConfig(bad, { pr: 432, labelled: false }), /must not declare/);
 });
 
@@ -104,10 +121,10 @@ test("T3: a tampered bundle, an extra manifest field or an extra artifact file i
 
 function fakeCloudflare({ keepNamespace = false, failNamespaceDelete = false } = {}) {
   const state = {
-    scripts: new Set(["context-bot-runner-pr432", "context-standin-pr432"]),
-    namespaces: [{ id: "ns1", script: "context-bot-runner-pr432", class: "BotRunnerKept" }],
-    containers: new Set(["context-bot-runner-pr432"]),
-    images: new Set(["context-bot-runner-pr432:latest"]),
+    scripts: new Set(["context-runner-pr432", "context-standin-pr432"]),
+    namespaces: [{ id: "ns1", script: "context-runner-pr432", class: "BotRunnerKept" }],
+    containers: new Set(["context-runner-pr432"]),
+    images: new Set(["context-runner-pr432:latest"]),
   };
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
@@ -160,19 +177,19 @@ test("T4: teardown deletes the runner Worker, its Durable Object storage and any
   assert.equal(fake.state.namespaces.length, 0);
   assert.equal(fake.state.containers.size, 0);
   assert.equal(fake.state.images.size, 0);
-  assert.deepEqual(deleted.workers.sort(), ["context-bot-runner-pr432", "context-standin-pr432"]);
+  assert.deepEqual(deleted.workers.sort(), ["context-runner-pr432", "context-standin-pr432"]);
   assert.ok(logs.some((line) => line.includes("preview runner, stand-in, Durable Object storage and container are gone")));
 
   // If a namespace cannot be deleted, the check fails and names it.
   const stuck = fakeCloudflare({ keepNamespace: true, failNamespaceDelete: true });
   const failed = await deleteRunnerPreview({ env: { CLOUDFLARE_ACCOUNT_ID: "acct" }, pr: 432, api: stuck.api, log: () => {} });
-  assert.ok(failed.leftovers.some((line) => line.includes("Durable Object namespace context-bot-runner-pr432")));
+  assert.ok(failed.leftovers.some((line) => line.includes("Durable Object namespace context-runner-pr432")));
 
   // The cleanup workflow runs teardown on label removal and on close.
   const cleanup = read(".github/workflows/preview-cleanup.yml");
   assert.match(cleanup, /pull_request:\s*\n\s*types:\s*\[[^\]]*closed[^\]]*unlabeled[^\]]*\]/);
   assert.match(cleanup, /github\.event\.label\.name == 'preview-runner'/);
-  assert.match(cleanup, /preview-config\.mjs teardown --pr "\$PR_NUMBER"/);
+  assert.match(cleanup, /scripts\/preview-runner\.mjs teardown --pr "\$PR_NUMBER"/);
   assert.match(cleanup, /PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}/);
   assert.match(cleanup, /cleanup\.mjs delete "\$PR_NUMBER" --unless-deploying/);
 });
@@ -190,7 +207,14 @@ test("T1: the runner deploy job has one checkout of main pinned by SHA and never
   assert.doesNotMatch(job, /working-directory:\s*\.preview-branch/);
   // The runner deploy job holds keys only in steps that run main's scripts; the trust guard passes on the file.
   assert.deepEqual(workflowProblems("deploy-preview.yml", deploy), []);
-  assert.match(job, /preview-config\.mjs verify-artifact/);
+  assert.match(job, /scripts\/preview-runner\.mjs prepare/);
+  assert.match(job, /scripts\/preview-runner\.mjs finish/);
+  // Every preview Worker deploy stays a pr<N> name under --env preview, and the emulators preview waits for the
+  // runner Worker before it is given the generated PREVIEW_RUNNER binding.
+  assert.match(deploy, /wrangler deploy .*--env preview --name "context-runner-pr\$PR"/);
+  assert.match(deploy, /wrangler deploy .*--env preview --name "context-standin-pr\$PR"/);
+  assert.match(deploy, /\n {2}deploy:\n[\s\S]*?needs: \[resolve, build-runner, deploy-runner\]/);
+  assert.match(deploy, /config\.mjs render .*--preview-runner/);
 });
 
 test("T5: production and staging configs carry no QA route, no GITHUB_STANDIN and no QA_DRIVER", () => {
@@ -200,17 +224,27 @@ test("T5: production and staging configs carry no QA route, no GITHUB_STANDIN an
     assert.ok(section, "production and staging sections exist");
     const text = JSON.stringify({ ...section, name: section.name, env: undefined });
     assert.doesNotMatch(text, /GITHUB_STANDIN|QA_DRIVER|\/__qa/);
-    assert.doesNotMatch(text, /context-bot-runner-pr|context-standin-pr/);
+    assert.doesNotMatch(text, /context-runner-pr|context-standin-pr/);
   }
   assert.doesNotMatch(JSON.stringify(root.containers ?? []), /standin|preview-runner/i);
   const emulators = read("packages/emulators/wrangler.jsonc");
-  assert.doesNotMatch(emulators, /PREVIEW_RUNNER|context-bot-runner/);
+  assert.doesNotMatch(emulators, /PREVIEW_RUNNER|context-runner/);
   // No file under infra/bot-runner or apps/mcp/src/botRunner declares a production or staging QA route.
   const runner = readdirSync(new URL("infra/bot-runner/src/", REPO)).filter((file) => /\.(?:m?js|cjs)$/.test(file));
   for (const file of runner) {
     const source = read(`infra/bot-runner/src/${file}`);
     if (/\b__qa\b/.test(source)) {
-      assert.ok(file === "index.js" || file === "runner.js" || file === "githubCalls.js", `unexpected __qa reference in ${file}`);
+      assert.ok(file === "index.js" || file === "runner.js" || file === "githubCalls.js" || file === "qaDriver.js", `unexpected __qa reference in ${file}`);
     }
   }
+});
+
+test("T5: the QA driver secret is allowlisted on preview Workers only, and the deploy script never prints it", () => {
+  const guards = read("packages/sandbox/src/guards.mjs");
+  assert.match(guards, /"QA_DRIVER_SECRET"/);
+  const script = read("scripts/preview-runner.mjs");
+  assert.match(script, /"secret", "put", "QA_DRIVER_SECRET"/);
+  assert.match(script, /"secret", "list", "--format", "json"/);
+  assert.match(script, /packages\/sandbox\/src\/guards\.mjs"\), "worker-secrets", name/);
+  assert.doesNotMatch(script, /console\.log\([^)]*secret/);
 });

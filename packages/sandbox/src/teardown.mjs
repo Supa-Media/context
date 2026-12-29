@@ -168,7 +168,7 @@ export async function verifyGone(env, n, { api, tokenApi = api, storageAccounts,
   const account = env.CLOUDFLARE_ACCOUNT_ID;
   const workerNames = new Set(["mcp", "agent", "router", "emulators"].flatMap((k) => [`context-${k}-pr${n}`, `context-${k}-pr${n}-preview`]));
   // SUPA-432 route 2 preview runner and stand-in.
-  for (const name of [`context-bot-runner-pr${n}`, `context-standin-pr${n}`]) workerNames.add(name);
+  for (const name of [`context-runner-pr${n}`, `context-standin-pr${n}`]) workerNames.add(name);
   const list = async (path) => {
     const result = await api.request("GET", path);
     return Array.isArray(result) ? result : (result?.workflows ?? result?.buckets ?? result?.indexes ?? result?.databases ?? []);

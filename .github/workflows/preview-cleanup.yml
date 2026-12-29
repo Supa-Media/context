@@ -124,7 +124,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && github.event.action == 'unlabeled' && github.event.label.name == 'preview-runner' }}
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: node infra/bot-runner/preview-config.mjs teardown --pr "$PR_NUMBER"
+        run: node scripts/preview-runner.mjs teardown --pr "$PR_NUMBER"
 
       # A closed pull request's preview (including the preview runner) is deleted now, unless its deploy is still
       # running; that run's own last step deletes it when it ends.

@@ -8,7 +8,7 @@
  * The no-container route is the only route used. Container cleanup is present for the route 2a fallback so a failed
  * experiment cannot leave a container behind, never to claim the container intercept was tested.
  */
-import { standinName, runnerName, validPr } from "./previewTrust.mjs";
+import { standinName, runnerName, validPr } from "./previewRunnerTrust.mjs";
 
 export const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
