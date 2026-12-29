@@ -19,7 +19,7 @@
 
 import { call } from "../machines/jobCalls.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
-import { LOGIN_VERSION } from "../workspaceStore/loginRuns.js";
+import { instructionServer, LOGIN_VERSION } from "../workspaceStore/loginRuns.js";
 import { keptForAll } from "../workspaceStore/machineRoom.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { loginsFor, readForLogins } from "./computerLogins.js";
@@ -29,8 +29,10 @@ export const isLoginsAsk = (ask) => OPS.has(ask?.op);
 export function validLoginsAsk(ask) {
   const approve = ask.op === "logins-approve";
   const all = Object.hasOwn(ask, "all");
+  const keep = Object.hasOwn(ask, "keepInstructions");
+  if (keep && (!approve || all || ask.keepInstructions !== true)) return false;
   if (all && (ask.all !== true || ask.op === "logins-status")) return false;
-  if (Object.keys(ask).length !== (approve ? 3 : 2) + Number(all)) return false;
+  if (Object.keys(ask).length !== (approve ? 3 : 2) + Number(all) + Number(keep)) return false;
   return !approve || (typeof ask.version === "string" && LOGIN_VERSION.test(ask.version));
 }
 
@@ -52,6 +54,7 @@ async function serverOf(props, owner, { env, workspaceId, callWorkspace }) {
   const { computer } = botRunner.runSettings(props);
   if (computer === null || computer === botRunner.ANY_COMPUTER) return null;
   const found = await callWorkspace(env, workspaceId, "ws.machine.get", { id: computer });
+  if (found?.ok && instructionServer(found.machine, owner) && !keptForAll(found.machine)) return "private";
   if (found?.ok !== true || !keptForAll(found.machine)) return null;
   return found.machine.ownerId === owner ? "own" : "theirs";
 }
@@ -62,6 +65,7 @@ export async function loginsAct(ask, store, session, env, card, { person, mcpOwn
   if (!withdraws && card === null) return refused("Add the bot first.");
   if (ask.op !== "logins-status" && !person && !mcpOwner) return refused(`Only the person themselves can ${withdraws ? "take this back" : "approve this"}, in Context's app. Give them a link to the bot's page.`);
   if (ask.all === true && !person && !mcpPerson) return refused("Only the owner's own connection can change shared approvals.");
+  if (ask.keepInstructions && (!person && !mcpPerson || ask.all || ask.op !== "logins-approve")) return refused("Only the owner can retain access for instruction edits on one bot.");
   const shared = person || (mcpPerson && ask.all === true);
   const owner = store?.actor?.userId;
   const { workspaceId } = store?.actor ?? {};
@@ -85,18 +89,20 @@ export async function loginsAct(ask, store, session, env, card, { person, mcpOwn
     // Where one approval covers all of this person's bots, it is what is shown; elsewhere each bot has its own.
     const all = server === "own" && read.wide !== undefined;
     const byAll = all && Number.isSafeInteger(kept.all);
-    const approved = byAll ? !kept.others || kept.version === read.version : kept.version === read.version;
+    const approved = (byAll && !kept.others) || kept.version === read.exactVersion ||
+      (read.instruction && kept.instructionScope === read.version && read.version === read.instruction.scope) === true;
     // One approved with the others has no yes of its own to compare: what ended theirs is the environment.
     const before = all && !byAll && typeof kept.version !== "string" && Number.isSafeInteger(kept.before) ? kept.before : null;
     const changed = approved ? null : byAll ? "others" : before !== null ? "environment" : typeof kept.version !== "string" ? null : changedOf(kept.parts, read.parts);
-    return [{ on: true, version: read.version, approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: read.environment?.flash ? ["openrouter.ai", ...logins.hosts.filter((host) => host !== "api.anthropic.com")] : logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all && (person || mcpPerson) ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
+    return [{ on: true, version: read.exactVersion, ...(read.instruction && (server === "own" || server === "private") ? { keepInstructions: approved && kept.instructionScope === read.instruction.scope } : {}), approved, changed, approvedAt: byAll ? kept.all : before !== null ? before : Number.isSafeInteger(kept.at) ? kept.at : null, environment: read.environment?.name ?? null, ...(read.environment?.payer ? { environmentOwner: `@${read.environment.owner}` } : {}), hosts: read.environment?.flash ? ["openrouter.ai", ...logins.hosts.filter((host) => host !== "api.anthropic.com")] : logins?.hosts ?? [], repos: read.environment?.repos ?? [], ...(server === "theirs" ? { theirServer: true } : {}), ...(all && (person || mcpPerson) ? { all: true } : {}), ...(byAll ? { byAll: true } : {}), ...(kept.any === true ? { backAll: true } : {}) }, 200];
   }
-  if (read.version !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
+  if (read.exactVersion !== ask.version) return refused("The bot's card or its environment changed since you opened this. Look at it again, then approve.");
   const server = await serverOf(read.props, owner, { env, workspaceId, callWorkspace }).catch(() => undefined);
   if (server === undefined) return refused(BUSY);
   const all = server === "own" && read.wide !== undefined;
+  if (ask.keepInstructions && ((server !== "own" && server !== "private") || !read.instruction)) return refused("Instruction changes require a paid bot on your own dedicated server.");
   if (ask.all === true && !all) return refused("Shared approval requires your own server and an eligible environment. Check logins-status again.");
-  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(all && shared ? { wide: read.wide } : {}) }).catch(() => null);
+  const kept = await callWorkspace(env, workspaceId, "ws.machine.logins", { act: "approve", ...of, version: ask.version, parts: read.parts, ...(ask.keepInstructions ? { instruction: read.instruction } : {}), ...(all && shared ? { wide: read.wide } : {}) }).catch(() => null);
   if (kept?.ok !== true) return refused(BUSY);
   // A run that waits for this starts now; one nobody could tell starts at its next try.
   await computers({ action: "approved", bot: ask.bot, owner: card.owner }).catch(() => null);

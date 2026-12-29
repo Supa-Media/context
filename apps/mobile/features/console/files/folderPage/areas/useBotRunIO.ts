@@ -124,6 +124,8 @@ export interface BotLogins {
   readonly byAll?: boolean;
   /** Taking it back takes back every bot's. */
   readonly backAll?: boolean;
+  /** Approval for this bot follows instruction edits by the owner's bots and connected AI clients. */
+  readonly keepInstructions?: boolean;
 }
 
 /** A network secret as the gateway lists it: Cloudflare adds `header` to the bot's requests to `host`. */
@@ -297,7 +299,7 @@ export function botRunIOOver(ask: Ask): BotRunIO {
       // Off, or a gateway that doesn't know the ask: there is no row to draw.
       if (body?.on === false || answer?.status === 400) return null;
       if (body === null || typeof body.version !== "string") return refusalOf(answer, "Check your connection, then try again.");
-      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}) };
+      return { version: body.version, approved: body.approved === true, changed: body.changed === "card" || body.changed === "environment" || body.changed === "both" || body.changed === "github" || body.changed === "others" ? body.changed : null, approvedAt: typeof body.approvedAt === "number" ? body.approvedAt : null, environment: textOr(body.environment), ...(typeof body.environmentOwner === "string" ? { environmentOwner: body.environmentOwner } : {}), hosts: textsOf(body.hosts), repos: textsOf(body.repos), ...(body.theirServer === true ? { theirServer: true } : {}), ...(body.all === true ? { all: true } : {}), ...(body.byAll === true ? { byAll: true } : {}), ...(body.backAll === true ? { backAll: true } : {}), ...(body.approved === true && body.keepInstructions === true ? { keepInstructions: true } : {}) };
     },
     loginsApprove: async (bot, version) => {
       const answer = await botLoginsApprove.call(call, { bot, version });

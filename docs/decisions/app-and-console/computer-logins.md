@@ -219,3 +219,20 @@ Settlement posts the receipt, both totals and project usage together.
 A lost acknowledgement retries settlement once, never the model request.
 Withdrawal still preserves the charge. A fresh approval and deadline check
 precedes release of the final event or the buffered response.
+
+### Keeping one paid bot approved through instruction edits
+
+An owner can use `logins-approve` with the current exact `logins-status` version and
+`keepInstructions: true` for one Flash bot on their own dedicated, isolated server.
+This authorizes future body changes from the owner's own connections, including their
+bots. Use it only where those writers are trusted to direct paid work. The app shows
+the effective setting. Ordinary approval restores exact-card behavior. Withdrawal still
+ends access. This setting cannot accompany shared approval.
+
+Each new launch checks the same workspace, owner, bot, machine, note identity,
+path, frontmatter, parsed properties, environment and GitHub access. The workspace
+checks the current card revision and saver history again at admission. Other editors,
+collaborative saves and moves require review. An exact approval still works during
+the saver settlement interval. A changed card can interrupt an existing paid turn.
+The next launch reads the new instructions. Spending limits and per-request checks
+remain in force.

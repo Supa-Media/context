@@ -98,7 +98,10 @@ export const approvedOn = (at: number, zone?: string): string => {
 };
 
 /** What the approval lets the bot do there. */
-export const loginsLets = (bot: string, environment: string | null, theirServer = false): string => {
+export const loginsLets = (bot: string, environment: string | null, theirServer = false, keepInstructions = false): string => {
+  if (keepInstructions && !theirServer && environment !== null) {
+    return `Lets ${bot} run on your server with its current settings and ${theEnvironment(environment)}, setup script included. Your bots and connected AIs can edit its instructions without asking again. Edits in the app, edits by other people and changes to its settings or environment need your approval again.`;
+  }
   const where = theirServer ? "the server its card names" : "your computer";
   const lets =
     environment === null
@@ -200,7 +203,7 @@ export function BotLoginsEditor({ io, bot, name, control, onCard, onEnvironment,
     <View style={styles.box} testID="bot-run-logins">
       {status === null || status === undefined || control.problem !== null ? null : (
         <>
-          <RowText style={styles.words} testID="bot-run-logins-lets">{forAll ? loginsLetsAll(status.environment ?? "") : loginsLets(name, status.environment, status.theirServer)}</RowText>
+          <RowText style={styles.words} testID="bot-run-logins-lets">{forAll ? loginsLetsAll(status.environment ?? "") : loginsLets(name, status.environment, status.theirServer, status.keepInstructions)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-given">{loginsGiven(status, forAll)}</RowText>
           <RowText style={styles.words} testID="bot-run-logins-github">{loginsGithub(status, forAll)}</RowText>
           {!githubGiven(status) ? null : (

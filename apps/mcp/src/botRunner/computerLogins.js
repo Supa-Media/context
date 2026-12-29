@@ -10,6 +10,8 @@
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
 
+import { call } from "../machines/jobCalls.js";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { OPENROUTER_MODEL } from "../../../../infra/bot-runner/src/openRouter.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
@@ -77,7 +79,24 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
   // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
   const wide = flash || environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
-  return { version, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
+  // Owner opt-in for a single paid card. Keep the exact review challenge distinct
+  // from the existing grant presented to admission and checked again on revocation.
+  const exactVersion = version;
+  let instruction, retained;
+  if (flash && settings.computer && settings.computer !== botRunner.ANY_COMPUTER) {
+    const { workspaceId, userId: ownerId } = store.actor;
+    const bot = botFolders.cardMailName({ props, slug: card.path.split("/").at(-2) });
+    const header = /^\uFEFF?---\r?\n[\s\S]*?\n---[ \t]*\r?(?:\n|$)/.exec(note.text)?.[0];
+    if (header && bot) {
+      const scope = await sha256Hex(JSON.stringify(["instruction-consent:v1", workspaceId, ownerId, bot, card.path, note.noteId, header, props, name, words, github]));
+      instruction = { scope, machineId: settings.computer, note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
+      const answer = await (callWorkspace ?? call)(env, workspaceId, "ws.machine.logins", {
+        act: "instruction-version", ownerId, bot, instruction,
+      }).catch(() => null);
+      if (answer?.ok && typeof answer.version === "string") retained = answer.version;
+    }
+  }
+  return { version: retained ?? version, exactVersion, instruction, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */

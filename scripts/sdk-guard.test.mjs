@@ -123,6 +123,19 @@ test("model key MCP handoffs never carry billing or a pasted value", async () =>
   assert.deepEqual(botEnvironmentDisconnect.mcp(ask).arguments.args.bot_run, { op: "environment-disconnect", ...scope, harness: "openrouter" });
 });
 
+test("the SDK carries instruction consent for a single approval through both transports", async () => {
+  const { botLoginsApprove, botLoginsWithdraw, botLoginsStatus } = await import("../packages/sdk/index.js");
+  const input = { bot: "builder", version: "a".repeat(64), keepInstructions: true };
+  const expected = { op: "logins-approve", ...input };
+  assert.deepEqual(botLoginsApprove.call(value => value, input), expected);
+  assert.deepEqual(botLoginsApprove.mcp(input).arguments.args.bot_run, expected);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, all: true }), TypeError);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, keepInstructions: false }), TypeError);
+  for (const binding of [botLoginsWithdraw, botLoginsStatus]) {
+    assert.throws(() => binding.mcp({ bot: input.bot, keepInstructions: true }), TypeError);
+  }
+});
+
 test("SDK preserves explicit shared approval and withdrawal only", async () => {
   const { botLoginsApprove, botLoginsWithdraw, botRestart } = await import("../packages/sdk/index.js");
   const input = { bot: "builder", all: true };
