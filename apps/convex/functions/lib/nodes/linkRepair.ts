@@ -46,7 +46,7 @@ export async function repairLinks(
   only?: readonly string[],
   inbound?: boolean,
   queued?: readonly string[],
-  { onRewritten, movedOn = [], expire }: { onRewritten?: (path: string) => void; movedOn?: readonly string[]; expire?: true } = {},
+  { onRewritten, movedOn = [], queuedAt, expire }: { onRewritten?: (path: string) => void; movedOn?: readonly string[]; queuedAt?: number; expire?: true } = {},
 ): Promise<LinkRepairResult> {
   // A repair was given up on: the object empties its log of moves alone (`apps/mcp/src/workspaceStore/linkSweep.js`).
   if (expire === true) {
@@ -61,7 +61,7 @@ export async function repairLinks(
   // Where the object logs moves, every link that is a path is followed from its log, for this move and any other, and
   // the rewrite below keeps to bare names. No folder is guessed for a link while the log is kept.
   const links = linksInObject(store);
-  const now = pairsNow(pairs, movedOn);
+  const now = pairsNow(pairs, movedOn, queuedAt);
   const followed = links === null ? null : await repairMovedLinks(links, { clearance, rules: () => loadPrivacyState(store), onRewritten, pairs: now });
   if (links !== null && followed !== null) {
     const { notes, links: moved, failed: waiting, behind } = followed;

@@ -22,7 +22,7 @@ export type SaveNames = (path: string, rewrite: Rewrite) => Promise<number | nul
 const TRIES = 3;
 
 /** Where each pair's note is now, kept up with the log as a repair reads it. */
-export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[]) {
+export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], queuedAt?: number) {
   // Moved on by a later entry: the log that said where may be gone, so nothing is said of it here.
   const gone = new Set(movedOn);
   const at = new Map<string, string>();
@@ -32,15 +32,18 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[]) {
   const unlogged = new Set<string>();
 
   /** The place a pair's note went to, by a log that may hold the pair's own move. */
-  const first = (rows: readonly MoveRow[], base: number) => {
+  const first = (rows: readonly MoveRow[], base: number, started?: number) => {
     const replay = moveReplay(rows as never);
+    // Queued before the log started (or the log never emptied yet): its move is not in the log at all, rather
+    // than one the log emptied away. `started` is the log's start time; without it, only an empty log says so.
+    const early = queuedAt !== undefined && typeof started === "number" ? queuedAt <= started : base === 0;
     for (const [from, to] of at) {
       const away = rows.filter((row) => under(from, row.from));
       const own = away.filter((row) => !row.lost && row.to !== null && row.to + from.slice(row.from.length) === to);
       // Moved off that name and never to this one, or more than once: two notes, or moves the object heard of as one.
       const here = away.length === 0 ? replay.forward(to, base) : own.length === 1 && away.length === 1 ? replay.forward(to, own[0]!.seq) : null;
       set(from, here);
-      if (base === 0 && away.length === 0) unlogged.add(from);
+      if (early && away.length === 0) unlogged.add(from);
     }
   };
   const set = (from: string, here: unknown) => {
@@ -52,9 +55,9 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[]) {
     /** The number to ask for the moves since, or `undefined` before the first answer. */
     since: () => tip ?? undefined,
     /** Take in what one answer said has moved. Answers whether any pair changed. */
-    follow({ moved, base, tip: next }: { moved: readonly MoveRow[]; base: number; tip: number }): boolean {
+    follow({ moved, base, tip: next, started }: { moved: readonly MoveRow[]; base: number; tip: number; started?: number }): boolean {
       const before = JSON.stringify([...at]);
-      if (tip === null) first(moved, base);
+      if (tip === null) first(moved, base, started);
       // Emptied by somebody else since it was last read: what moved in between is not known.
       else if (base > tip) at.clear();
       else if (moved.length > 0) {

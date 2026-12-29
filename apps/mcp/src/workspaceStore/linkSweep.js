@@ -153,7 +153,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     waiting({ skip = [], limit = PAGE_NOTES, since = null, of = null } = {}) {
       if (busy() || !current()) return { behind: true };
       const found = of === null ? scan(Math.max(1, Math.min(PAGE_NOTES, limit)), new Set(skip)) : { notes: notesAt(of), more: false, done: false };
-      const stamp = { tip: stateOf(sql, "seq"), base: stateOf(sql, "base"), losses: stateOf(sql, "losses") };
+      const stamp = { tip: stateOf(sql, "seq"), base: stateOf(sql, "base"), losses: stateOf(sql, "losses"), started: stateOf(sql, "startedAt") };
       const moved = rowsPast(sql, since ?? stamp.base);
       if (found.done && holdsRows()) empty(false);
       const notes = [];

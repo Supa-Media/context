@@ -257,6 +257,18 @@ describe("links follow a move by the log", () => {
     expect(w.textOf("projects/b/y.md")).toBe("[z](./z.md)\n");
   });
 
+  test("two moves queued before the log starts: an emptied log between them still follows links to the second", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/w.md", "projects/c/w.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    w.restart("on");
+    // A logged move lands before either queued entry is repaired; repairing the first empties the log.
+    await w.move("projects/a/z.md", "projects/c/z.md");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+  });
+
   test("but not where another note has taken the old name since", async () => {
     const w = await movedWorld({ "projects/x.md": "X\n", "projects/a/y.md": "Y\n", "projects/n.md": "N\n", "projects/b/about.md": "B\n" }, { flag: "off" });
     const n = w.idAt("projects/n.md");
