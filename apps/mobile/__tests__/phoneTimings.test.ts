@@ -279,3 +279,25 @@ describe("a message sent in Agent Mail", () => {
     expect(queue.takeTimings(10).map(({ name }) => name)).toEqual(["mail-shown"]);
   });
 });
+
+test("performance emits only fixed labels for a tap, return and empty root", () => {
+  const { watchPerformance, watchPageRoot } = require("../features/observability/timing/pagePerformance") as typeof import("../features/observability/timing/pagePerformance");
+  const stop = watchPerformance();
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.appendChild(root);
+  const leave = watchPageRoot("/note/private");
+  screens.pageOpened("/note/private");
+  pass(1800);
+  touch(0, 0);
+  pass(40);
+  screens.pageOpened("/mail/elsewhere");
+  pass(1800);
+  screens.pageOpened("/note/private");
+  pass(1800);
+  const waits = queue.takeTimings(20).filter((item) => item.kind === "wait");
+  expect(waits).toMatchObject([{ name: "page-root", end: "failed" }, { name: "tap-frame" }, { name: "page-return" }]);
+  leave();
+  root.remove();
+  stop();
+});

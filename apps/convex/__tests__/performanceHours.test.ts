@@ -23,3 +23,22 @@ test("only fixed action names leave the deployment", () => {
   expect(result.rows?.[0]?.action).toBe("notes");
   expect(result.rows?.[2]).toMatchObject({ action: "saved", p95: "", hits: 0 });
 });
+
+test("malformed analytics only degrades the performance report", async () => {
+  const { usageTimings } = await import("../functions/lib/usagePeopleTimings");
+  const timings = await usageTimings({ CLOUDFLARE_ANALYTICS_TOKEN: "test", CLOUDFLARE_ANALYTICS_ACCOUNT_ID: "a".repeat(32) }, now,
+    async (_url, init) => Response.json({ data: String(init?.body).includes("context_calls") ? [null] : [] }), now);
+  expect(timings.performance?.error).toBeTruthy();
+  expect(timings.error).toBeNull();
+});
+
+test("release comparisons require sufficient adjacent samples and a version change, with no raw version exported", () => {
+  const before = { ...base, timestamp: "2026-12-29 20:30:00", build: "a".repeat(36) };
+  const after = { ...base, ms: 201, build: "b".repeat(36) };
+  const points = [...Array(20).fill(before), ...Array(19).fill(after)];
+  expect(performanceHours(points, now).rows?.some(r => r.action === "release")).toBe(false);
+  const report = performanceHours([...points, after, { ...base, name: "page-root", state: "failed" }], now);
+  expect(report.rows?.find(r => r.action === "release")).toMatchObject({ n: 1, failed: 1 });
+  expect(report.rows?.find(r => r.action === "blank")).toMatchObject({ n: 2, failed: 2 });
+  expect(JSON.stringify(report)).not.toContain(before.build);
+});

@@ -1,4 +1,4 @@
-import { watchPerformance } from "./timing/pagePerformance";
+import { watchPerformance, watchPageRoot } from "./timing/pagePerformance";
 import { useEffect, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { usePathname } from "expo-router";
@@ -69,6 +69,8 @@ export function Observability({ children }: { children: ReactNode }) {
   useEffect(() => {
     trackScreen(pathname);
     pageOpened(pathname);
+    if (Platform.OS === "web") return watchPageRoot(pathname);
+    return undefined;
   }, [pathname]);
 
   if (Platform.OS === "web") return children;

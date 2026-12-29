@@ -670,10 +670,16 @@ test("hourly performance replays by key and retains history without fabricating 
   const w = await usageWorld({ exported });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.body.last.outcome, "ok", JSON.stringify(armed.body));
-  for (const next of [exported.performance, { rows: [] }, { error: "unavailable" }]) {
+  for (const next of [exported.performance, exported.performance, { rows: [] }, { error: "unavailable" }, { rows: [null] }]) {
     exported.performance = next;
+    const bad = Boolean(next.error || next.rows[0] === null);
+    const session = w.clock.now.toString(16).padStart(16, "0");
+    exported.vitals = [{ at: w.clock.now, kind: "load", platform: "web", ms: 91, session }];
     w.clock.now += 3600000;
     await dataObject(w, "pAlice").instance.alarm();
+    const { sources } = (await status(w, w.alice, ["data/usage/about.md"])).body;
+    if (bad) assert.match(sources[0].line, /^Partly synced: .*Performance timings unavailable/);
+    assert.ok((await w.usage.sheet("app")).rows.some((item) => item.session === session));
     const sheet = await w.usage.sheet("performance");
     assert.deepEqual(sheet.rows.map((r) => [r.hour, r.n, r.p95]), [[hour, "8", "610"]]);
   }

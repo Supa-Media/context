@@ -1,5 +1,5 @@
 import { preferences } from "../preferences";
-import { noteTiming } from "./queue";
+import { noteTiming, now } from "./queue";
 
 // Only remember a bounded set of in-memory fingerprints for content routes in this app session.
 // No address, fingerprint or page identity is included in a timing.
@@ -33,4 +33,15 @@ export function nextFrame(at: number): void {
   requestAnimationFrame(() => {
     if (watching) noteTiming({ kind: "wait", name: "tap-frame", end: "ok" }, at);
   });
+}
+
+/** A structural blank on web and desktop. No DOM content or attribute is collected. */
+export function watchPageRoot(path: string): () => void {
+  if (typeof document === "undefined" || !preferences().crashReports || !/^\/(console|note|mail)\//.test(path)) return () => {};
+  const at = now();
+  const timer = setTimeout(() => {
+    const root = document.getElementById("root");
+    if (root) noteTiming({ kind: "wait", name: "page-root", end: root.childElementCount ? "ok" : "failed" }, at);
+  }, 1500);
+  return () => clearTimeout(timer);
 }

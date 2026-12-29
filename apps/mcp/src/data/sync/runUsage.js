@@ -23,6 +23,7 @@
  * word reaches a sheet: the export never carried one.
  */
 
+import { usageAppSheets } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -191,36 +192,7 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "weight", type: "number" },
     ],
   },
-  // The app's own vitals (Start time, Load time, Clean sessions): one row per app session per kind, by a random
-  // session id the app made at launch (`apps/convex/functions/appVitals.ts`).
-  performance: {
-    file: "performance.csv",
-    optional: true,
-    key: "id",
-    date: "hour",
-    keepDays: 30,
-    columns: [
-      { name: "id", type: "text" },
-      { name: "hour", type: "date" },
-      { name: "action", type: "text" },
-      { name: "platform", type: "text" },
-      ...["samples", "n", "hits", "failed", "frozen", "p50", "p95"].map((name) => ({ name, type: "number" })),
-    ],
-  },
-  app: {
-    file: "app.csv",
-    key: "id",
-    date: "at",
-    keepDays: 30,
-    columns: [
-      { name: "id", type: "text" },
-      { name: "at", type: "date" },
-      { name: "platform", type: "text" },
-      { name: "kind", type: "text" },
-      { name: "ms", type: "number" },
-      { name: "session", type: "text" },
-    ],
-  },
+  ...usageAppSheets,
   // Tex onboarding (`apps/convex/functions/texOnboarding.ts`, `docs/decisions/data-and-metrics/onboarding-funnel.md`):
   // one row per setup step outcome, connect moment (started, returned, finished, failed) and change in a fact Tex
   // reports. Codes and numbers only. 400 days, as sign-ups keep.
@@ -655,7 +627,8 @@ async function runUsageOnce(deps) {
   // Staff (SUPA-188): kept, but every activity row of theirs is marked, so a count can leave them out.
   const staff = await testPersonIds(key, exported.staffPeople);
   const rows = await usageRows(exported, { key, held: { activity: keyed("activity"), signups: keyed("signups") }, now, staff });
-  const hours = exported.performance?.rows;
+  const supplied = exported.performance?.rows;
+  const hours = Array.isArray(supplied) && supplied.every((row) => row && USAGE_SHEETS.performance.columns.every(({ name }) => ["string", "number"].includes(typeof row[name]))) ? supplied : null;
   rows.performance = Array.isArray(hours) ? hours.map((row) => Object.fromEntries(USAGE_SHEETS.performance.columns.map(({ name }) => [name, String(row[name] ?? "")]))) : [];
   rows.guestChats = guestChatRows(exported.guestChats);
   rows.guestStretch = guestStretchRows(exported.guestStretch, stretch);
