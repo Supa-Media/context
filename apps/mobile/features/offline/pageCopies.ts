@@ -159,6 +159,15 @@ function mirrorRemove(jobId: string): void {
   if (left.length !== jobs.length) writeMirror(left);
 }
 
+/** Sign-out and account switch clear the synchronous owed-clear hint too; a failed clear writes it again. */
+export function forgetPageCopyOwedMirror(): void {
+  try {
+    browserStorage()?.removeItem(MIRROR_KEY);
+  } catch {
+    // Blocked storage: the store's owed marker still holds.
+  }
+}
+
 function isSpec(value: unknown): value is ClearSpec {
   if (!value || typeof value !== "object") return false;
   const spec = value as Record<string, unknown>;

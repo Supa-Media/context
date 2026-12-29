@@ -60,7 +60,6 @@ export function memoryStore(): KeyValueStore {
   return {
     durable: false,
     get: async (key) => held.get(key) ?? null,
-    getOrThrow: async (key) => held.get(key) ?? null,
     set: async (key, value) => {
       held.set(key, value);
     },

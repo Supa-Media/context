@@ -23,7 +23,7 @@ import { forgetMirrorStatus } from "./mirrorStatus";
 import { forgetDownloadChoices } from "./downloadChoice";
 import { forgetMirrorLists } from "./mirrorLists";
 import { forgetPageCache } from "../console/files/folderPage/pageCache";
-import { forgetPageCopies } from "./pageCopies";
+import { forgetPageCopies, forgetPageCopyOwedMirror } from "./pageCopies";
 import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
 import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
@@ -271,6 +271,8 @@ function forgetInMemory(): void {
   forgetMirrorLists();
   // And what folder pages were drawn from, held in memory (`pageCache.ts`).
   forgetPageCache();
+  // The synchronous owed-clear hint in this browser's storage (`pageCopies.ts`).
+  forgetPageCopyOwedMirror();
   forgetNoteLedes();
   forgetTexPages();
   forgetOrgDrafts();
@@ -406,7 +408,11 @@ async function clearEverything(): Promise<ForgetResult> {
  */
 export async function forgetOpenedPages(): Promise<void> {
   forgetPageCache();
-  await forgetPageCopies().catch(() => warnStoreUnusable("signed out elsewhere"));
+  const left = await forgetPageCopies().catch(() => {
+    warnStoreUnusable("signed out elsewhere");
+    return -1;
+  });
+  if (left === 0) forgetPageCopyOwedMirror();
 }
 
 /**

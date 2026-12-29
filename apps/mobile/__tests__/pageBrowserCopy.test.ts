@@ -20,8 +20,16 @@ import { pageStore } from "./pageCopies/pageStore";
 
 let mockOn = true;
 let mockStore: PageCopyStore | null = null;
+let mockDataHost: FolderPageHost | undefined;
 jest.mock("../features/offline/browserCopy", () => ({ useBrowserCopy: () => mockOn }));
 jest.mock("../features/offline/pageCopyStore", () => ({ openPageCopyStore: async () => mockStore }));
+jest.mock("../features/console/files/data/DataFolderPageEntry", () => ({
+  DataFolderPage: (props: { host: FolderPageHost }) => {
+    mockDataHost = props.host;
+    return null;
+  },
+  isDataPage: (folder: string) => folder === "data" || folder.startsWith("data/"),
+}));
 
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,6 +43,7 @@ import { drawSavedPage, KEEP_AFTER_MS, readOnlyHost } from "../features/console/
 import { usePageSaved } from "../features/console/files/folderPage/useSavedRows";
 import { areasFolderNow } from "../features/console/files/jobIcons/jobFoldersNow";
 import type { FolderListSource, ListNote, ListSource } from "../features/console/files/listBlock/model";
+import type { RowNesting } from "../features/console/files/NestedRows";
 import type { FolderListing } from "../features/console/files/types";
 import { endSession } from "../features/offline/epoch";
 import { forgetPageCopies, pageCopiesUnclear, pageCopySession, retryPageCopyClears } from "../features/offline/pageCopies";
@@ -89,6 +98,7 @@ async function open(
   folder = CAFE,
   phoneButtons?: ReactNode,
   gestures?: { menu?: FolderMenu; drag?: FolderDrag },
+  nesting?: RowNesting,
 ) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -108,6 +118,7 @@ async function open(
             ...(phoneButtons === undefined ? {} : { phoneButtons }),
             ...(gestures?.menu === undefined ? {} : { menu: gestures.menu }),
             ...(gestures?.drag === undefined ? {} : { drag: gestures.drag }),
+            ...(nesting === undefined ? {} : { nesting }),
           }),
         }),
       );
@@ -369,6 +380,23 @@ describe("a page opened before", () => {
     });
     expect(seen).toBe(false);
     act(() => root.unmount());
+  });
+
+  test("a data page stays read-only while its saved copy is active", async () => {
+    mockDataHost = undefined;
+    await putPageCopy(
+      { workspaceId: "ws_test", scope: "private", folder: "data" },
+      { read: { notes: [{ path: "data/about.md", properties: {}, updatedAt: 1 }], complete: true }, bodies: [] },
+    );
+    const server = served();
+    await drawSavedPage(server.source, "data");
+    expect(folderIsSaved(server.source, "data")).toBe(true);
+    const listing: FolderListing = { path: "data", folderDefault: "team", entries: [], truncated: false, manifestUsable: true };
+    const view = await open(server.page, listing, "data", undefined, undefined, { listingOf: () => undefined, loadListing: () => {} });
+    expect(mockDataHost).toBeDefined();
+    expect(mockDataHost!.source.setProperty).toBeUndefined();
+    expect(mockDataHost!.editing).toBeUndefined();
+    view.close();
   });
 
   test("with the flag off nothing is kept or drawn", async () => {
