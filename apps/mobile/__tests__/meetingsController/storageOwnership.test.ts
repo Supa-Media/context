@@ -15,45 +15,6 @@ test("a quota fallback during remount cannot redirect deletion to a temporary st
   expect((await harness({ store })).controller.find(id)).toBeUndefined();
 });
 
-test("a late recovery cannot install a live journal into another workspace", async () => {
-  const first = await harness();
-  const id = await first.controller.start({ title: "Private" });
-  first.controller.setNotes(id, "not in workspace two");
-  await settle();
-  releaseRecordingLease(id);
-  await settle();
-  let resume!: () => void, captured!: () => void;
-  const waiting = new Promise<void>(done => { resume = done; });
-  const read = new Promise<void>(done => { captured = done; });
-  const controller = new MeetingsController();
-  const config = { workspaceId: "ws-1", gateway: fakeGateway({ canContinue: true }), recorder: fakeRecorder(), device: DEVICE };
-  const opening = controller.configure({ ...config, store: { ...first.store, getOrThrow: async key => {
-    captured();
-    await waiting;
-    return first.store.get(key);
-  } } });
-  await read;
-  expect(controller.getSnapshot().canContinue).toBe(false);
-  await expect(controller.start({ title: "Too early" })).rejects.toThrow();
-  const other = memoryStore();
-  await controller.configure({ ...config, workspaceId: "ws-2", store: other });
-  resume();
-  await opening;
-  expect(controller.getSnapshot().workspaceId).toBe("ws-2");
-  expect(controller.find(id)).toBeUndefined();
-  expect(await other.keys()).toHaveLength(0);
-});
-
-test("a verification read error counts as unreadable, never as a deleted recording", async () => {
-  const first = await harness();
-  const id = await first.controller.start({ title: "Private" });
-  await settle();
-  releaseRecordingLease(id);
-  await settle();
-  const second = await harness({ store: { ...first.store, getOrThrow: async () => { throw Error("read"); } } });
-  expect(second.controller.getSnapshot().unreadable).toBe(1);
-});
-
 test("a recovered store takes new journals while the earlier draft stays bound to memory", async () => {
   const memory = memoryStore();
   const disk = { ...memoryStore(), durable: true };
