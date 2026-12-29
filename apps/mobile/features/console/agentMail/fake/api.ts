@@ -74,7 +74,8 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
   const isOff = (each: FakeThread) => each.waiting_on === ME && (off.get(`ob-${each.thread}`) ?? 0) > now();
   /** Those on a page that aren't settled. */
   let onPages = [...pages];
-  const asks = () => threads.filter((each) => each.waiting_on !== null && each.closed !== true);
+  // Preloaded team rows represent already escalated turns. Fresh answers start a new clock.
+  const asks = () => threads.filter((each) => each.waiting_on !== null && each.closed !== true && !(each.waiting_on !== ME && last(each).from === ME && last(each).answer !== undefined));
   /** As `endsFor` in the gateway's `mailRows/reads.js` says it. */
   const endsOf = (each: FakeThread): Ends | null => {
     if (each.closed === true) return null;

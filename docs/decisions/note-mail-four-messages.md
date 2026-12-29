@@ -121,3 +121,9 @@ answers already given still wait for whoever asked.
 Mail, comment and project receipts keep their existing identities. The SDK projects each open receipt as an interaction. Lifecycle work carries the step's expected action. A direct human assignment stays with that person. A finished project awaits acceptance separately. Explicitly withdrawn requests remain inspectable until the original assignment is cleared.
 
 Formal approvals take precedence over explicit expectations, which take precedence over inferred wording. For eligible personal requests the gateway may refine the SDK label using a bounded model call. Only labels and scoped digests are cached in worker memory. Missing or slow inference leaves the SDK default intact. Changing a label cannot authorize an action, finish work, or change routing. Replies use the original transport and protected decisions stay at their source.
+
+A reached manager can resolve ordinary escalated mail in Needs you. The
+existing close action verifies the chart, age, edit rights and policy first.
+Only that internal action can mark the line as an escalation resolution,
+signed by the person acting. A plain mail close keeps its usual rules.
+See the reached lead test in closeAsks.test.mjs.
