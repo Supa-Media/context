@@ -279,7 +279,10 @@ fn start(
         .spawn()
         .context("start the keeper")?;
     let mut work = as_account(exe, person, None, work_args(server));
-    forward_leave_full_runs(&mut work, std::env::var(BOT_LEAVE_FULL_RUNS).ok().as_deref());
+    forward_leave_full_runs(
+        &mut work,
+        std::env::var(BOT_LEAVE_FULL_RUNS).ok().as_deref(),
+    );
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -588,7 +591,11 @@ mod tests {
                 "only BOT_LEAVE_FULL_RUNS is forwarded, never the rest of root's environment"
             );
             assert_eq!(set[0].0.to_str(), Some(BOT_LEAVE_FULL_RUNS));
-            assert_eq!(set[0].1.and_then(|value| value.to_str()), Some(want), "{given:?}");
+            assert_eq!(
+                set[0].1.and_then(|value| value.to_str()),
+                Some(want),
+                "{given:?}"
+            );
         }
     }
 

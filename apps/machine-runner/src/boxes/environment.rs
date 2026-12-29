@@ -72,7 +72,8 @@ pub fn leave_full_runs_of(value: Option<&str>) -> &'static str {
 /// runner's own value, so a note cannot turn the switch on or off.
 pub fn with_leave_full_runs(environment: &RunEnvironment, value: Option<&str>) -> RunEnvironment {
     let mut next = environment.clone();
-    next.variables.retain(|variable| variable.name != BOT_LEAVE_FULL_RUNS);
+    next.variables
+        .retain(|variable| variable.name != BOT_LEAVE_FULL_RUNS);
     next.variables.push(Variable {
         name: BOT_LEAVE_FULL_RUNS.into(),
         value: leave_full_runs_of(value).into(),
@@ -231,7 +232,10 @@ mod tests {
                     .filter(|variable| variable.name == BOT_LEAVE_FULL_RUNS)
                     .collect();
                 assert_eq!(switches.len(), 1, "exactly one switch");
-                assert_eq!(switches[0].value, want, "runner {runner:?}, note {note_value:?}");
+                assert_eq!(
+                    switches[0].value, want,
+                    "runner {runner:?}, note {note_value:?}"
+                );
                 let colour = applied
                     .variables
                     .iter()
