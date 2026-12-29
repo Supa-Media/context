@@ -22,7 +22,7 @@
  * what a message is and where: never its words.
  */
 
-import { threadDue, notifyThreads } from "./threadNotifications.js";
+import { threadDue, notifyThreads, privateNotifier } from "./threadNotifications.js";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { itemOf, waitOf } from "../botRunner/deliver.js";
 import { cardOnTex, onlyComputerOf } from "../botRunner/onTex.js";
@@ -248,7 +248,8 @@ export function texBatch(store, { tell, open = () => null, computerFree = () => 
 }
 
 /** The workspace object's own wiring (`workspaceStore.js`): what is open is the bot's own list, at its person's clearance. */
-export function texBatchHere(store, { tell, arm }) {
+export function texBatchHere(store, { tell, arm, runnerCards, getGate }) {
+  store.notifyThread = privateNotifier({ rows: store.rows, runnerCards, getGate });
   const open = (bot, card) => {
     try {
       const reader = handleReader(store, store.commentPings, cardOwner(card), Date.now());

@@ -1,5 +1,7 @@
 /** A private wake is a pointer, never a copy of the request. Only the verified
  * Tex callback receives one. Its acceptance is not an acknowledgement. */
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
+import { cardOnOurModels } from "../botRunner/onTex.js";
 import { hasTable } from "./hasTable.js";
 
 const MINUTE = 60_000;
@@ -32,16 +34,35 @@ export async function notifyThreads(store, at) {
   await Promise.all(due.map(async row => {
     // Claim synchronously before I/O. A crash is retried. A newer correction
     // or an acknowledgement during the call supersedes this lease.
-    const where = " WHERE owner=? AND id=? AND request=? AND ticket=?";
     const keys = [row.owner, row.id, row.request, row.ticket];
     const tries = row.tries + 1;
     const next = tries >= 8 ? null : at + Math.min(15, 2 ** tries) * MINUTE;
-    sql.exec("UPDATE ws_thread_notifications SET due=?, tries=?" + where, next, tries, ...keys);
+    sql.exec("UPDATE ws_thread_notifications SET due=?, tries=? WHERE owner=? AND id=? AND request=? AND ticket=?", next, tries, ...keys);
     try {
       const taken = await store.notifyThread?.(JSON.parse(row.destination));
       if (taken === true && next !== null && hasTable(sql, TABLE)) {
-        sql.exec("UPDATE ws_thread_notifications SET due=?" + where + " AND tries=?", at + 10 * MINUTE, ...keys, tries);
+        sql.exec("UPDATE ws_thread_notifications SET due=? WHERE owner=? AND id=? AND request=? AND ticket=? AND tries=?", at + 10 * MINUTE, ...keys, tries);
       }
     } catch { /* Fresh authorization will be required on the next attempt. No public fallback. */ }
   }));
+}
+
+export function privateNotifier({ rows, runnerCards, getGate }) {
+  // A private thread notice stays pending on its own ticket until acknowledged.
+  // Never route it through ordinary mail delivery, a webhook or a computer.
+  return async ({ bot, botId, userId, ticket, thread, requestId }) => {
+    try {
+      const gate = getGate();
+      const card = runnerCards(bot);
+      if (!gate || !card || !cardOnOurModels(card) || rows.byPath(card.path)?.noteId !== botId) return false;
+      const body = JSON.stringify({
+        workspaceId: rows.workspaceId(), bot, botId, userId, owner: botFolders.cardOwner(card),
+        threadNotice: { ticket, thread, requestId }, message: { type: "thread_notice" },
+      });
+      const response = await gate.fetch("https://tex-bots/message", {
+        method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(60_000),
+      });
+      return response.ok && (await response.json())?.answer === "taken";
+    } catch { return false; }
+  };
 }
