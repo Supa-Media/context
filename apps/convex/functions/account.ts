@@ -290,6 +290,9 @@ export async function deleteWorkspaceCascade(
   await ctx.scheduler.runAfter(0, internal.functions.usage.purgeWorkspaceHourly, { workspaceId });
   // Tex's notes live in the workspace's Durable Object, not its bucket: wiped too (`texStoreWipe.ts`).
   await ctx.scheduler.runAfter(0, internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
+  // The SearchStore keeps a copy of the workspace's note text and indexes; the Tex wipe does not reach it, so it is
+  // wiped explicitly and retried until verified empty (SUPA-461 design.md 2.6 R4, `searchStoreWipe.ts`).
+  await ctx.scheduler.runAfter(0, internal.functions.searchStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
   // A managed-storage copy parks a second encrypted bucket credential. Remove
   // it before its source binding so no orphan can survive account deletion;
   // a move INTO storage we run names a managed bucket of its own, which is
