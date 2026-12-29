@@ -256,11 +256,10 @@ export const provisionManagedStorage = internalAction({
       );
       return { ok: true };
     }
-    const duplicate = await ctx.runMutation(
+    await ctx.runMutation(
       internal.functions.managedProvisioning.recordManagedProvisioning,
       { workspaceId: args.workspaceId, state: "running" },
     );
-    if (duplicate) return { ok: false };
     if (standing.ownMoveInProgress) return await fail("MOVE_IN_PROGRESS");
     if (standing.migrationStatus !== undefined) {
       const resumed: boolean = await ctx.runMutation(
@@ -309,7 +308,6 @@ export const provisionManagedStorage = internalAction({
         they are asked for together: one after another they were a second of
         every new workspace's setup (t114, 2026-12-01).
       */
-      let newManagedBucket = true;
       const [permissionGroupId] = await Promise.all([
         resolvePermissionGroupId({
           apiToken,
@@ -333,7 +331,6 @@ export const provisionManagedStorage = internalAction({
           ) {
             throw error;
           }
-          newManagedBucket = false;
         }),
       ]);
 
@@ -387,7 +384,6 @@ export const provisionManagedStorage = internalAction({
         await ctx.runMutation(
           internal.functions.managedProvisioning.completeManagedProvisioning,
           {
-            newManagedBucket,
             workspaceId: args.workspaceId,
             actorUserId: standing.ownerId,
             endpoint: r2Endpoint(accountId, "default"),
@@ -479,7 +475,7 @@ export const recordManagedProvisioning = internalMutation({
     ),
     errorCode: v.optional(v.string()),
   },
-  returns: v.union(v.null(), v.literal("running")),
+  returns: v.null(),
   handler: async (ctx, args) => recordManagedProvisioningHandler(ctx, args),
 });
 
@@ -857,7 +853,6 @@ export const runManagedStorageMigration = internalAction({
  */
 export const completeManagedProvisioning = internalMutation({
   args: {
-    newManagedBucket: v.optional(v.boolean()),
     workspaceId: v.id("workspaces"),
     actorUserId: v.id("users"),
     endpoint: v.string(),
