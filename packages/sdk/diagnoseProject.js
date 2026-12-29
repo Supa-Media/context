@@ -66,9 +66,15 @@ function needsApproval(row) {
 
 // See lifecycleEvidence.js and seatCheck.js. A comment alone cannot prove delivery.
 const pullRequest = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/i;
-function version(link = "") {
+function version(link = "", build = false) {
   const pr = link.match(pullRequest)?.[0]?.toLowerCase();
   if (!pr) return null;
+  // Squash receipts record two versions. Reviews apply to the PR head.
+  if (build) {
+    const receipt = link.split(pullRequest)[1];
+    const head = /^[\s—-]*merged as [a-f0-9]{7,40};\s*head ([a-f0-9]{7,40})(?=$|[\s.,;)])/i.exec(receipt);
+    if (head) return { pr, commit: head[1].toLowerCase() };
+  }
   const commit = /(?:^|[\s@/])([0-9a-f]{7,40})(?=$|\s|[.,;)])/i.exec(link.replace(pullRequest, " "))?.[1]?.toLowerCase();
   return { pr, commit };
 }
@@ -99,8 +105,9 @@ export function diagnoseProject(properties, text) {
   const status = clean(properties.status).toLowerCase();
   const finished = /^(done|finished|closed|completed)\b/.test(status);
   const open = rows.filter((row) => !completed(row));
-  const weights = rows.filter((row) => !["skipped", "historical"].includes(row.state));
-  const build = version(weights.find((r) => r.id.toLowerCase() === "code")?.link);
+  const weights = rows.filter((row) => !["skipped", "historical"].includes(row.state)
+    && !(row.type === "monitoring" && row.owner && dated(row.due)));
+  const build = version(weights.find((r) => r.id.toLowerCase() === "code")?.link, true);
   const recorded = weights.filter((r) => evidenced(r, build));
   const estimated = weights.every((row) => /^\d+$/.test(row.estimate_min) && Number.isSafeInteger(+row.estimate_min));
   const minutes = (list) => list.reduce((n, row) => n + Number(row.estimate_min), 0);
@@ -136,6 +143,8 @@ export function diagnoseProject(properties, text) {
   }
   if (finished && open.some((r) => !monitor(r) || !r.owner || !dated(r.due) || !["waiting", "active"].includes(r.state)))
     return result("inconsistent", "Closed with unfinished work", "Reconcile project status and lifecycle.");
+  if (finished && (!weights.length || recorded.length !== weights.length))
+    return result("unknown", "Closed with incomplete evidence", "Check the recorded approval or delivery proof.");
   const name = clean(row.step);
   const ask = String(properties.ask || "");
   if (row.state === "parked") return result("paused", "Step parked", "Check the recorded restart condition.");
