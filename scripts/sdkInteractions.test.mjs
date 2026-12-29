@@ -18,6 +18,7 @@ test("same request, same expectation across media and participants", () => {
     ["May the bot check the preview?", "approval"],
     ["Four checks only a person can run. 1) Tell me what happens.", "work"],
     ["What time can you meet to test the build?", "response"],
+    ["When can you run tests?", "response"],
     ["Any thoughts?", "response"],
   ]) for (const source of ["mail", "comment", "project", "lifecycle"]) {
     const value = interactionOf({ ask: "ob-1", topic, source, waiting_on: "@ada" });
