@@ -45,16 +45,37 @@ const cleanNote = (note) => typeof note === "string" && NOTE.test(note) && !note
 const PROJECT = /(?:^|[\s(`"'[])(?:archive\/)?projects\/(?:backlog\/)?(?!backlog\/)([a-z0-9][a-z0-9-]{0,79})\//g;
 const projectsIn = (text) => [...String(text ?? "").matchAll(PROJECT)].map(([, folder]) => folder);
 
+/** A helper work token: the thread's own t-<group>, or a fresh t-<number> for a cache-stop relaunch. */
+export const WORK_TOKEN = new RegExp("^t-[1-9][0-9]{0,5}$");
+
 /**
  * The header a helper's requests to its model carry, so what it uses is counted on its projects (`answerCount.js`): the
- * folders of the rows it was given, else those its name, description or brief says.
+ * folders of the rows it was given, else those its name, description or brief says. A cache-stop relaunch passes its
+ * own `token` so the box cache guard counts and can stop the fresh attempt separately, while the visible thread stays
+ * t-<group>.
  */
-export function workHeader(group, tasks) {
+export function workHeader(group, tasks, token = "t-" + group) {
   const rows = (Array.isArray(tasks) ? tasks : []).filter(Boolean);
   const given = rows.flatMap((each) => projectsIn(each.note));
   const [first] = rows;
   const folders = given.length ? given : projectsIn([first?.name, first?.description, first?.brief].join("\n"));
-  return ["x-context-work: t-" + group, ...[...new Set(folders)].slice(0, 5)].join(" ");
+  return ["x-context-work: " + (WORK_TOKEN.test(token ?? "") ? token : "t-" + group), ...[...new Set(folders)].slice(0, 5)].join(" ");
+}
+
+/**
+ * A fresh work token for a relaunched helper, distinct from every group and attempt token already taken in this box
+ * run. High numbers keep attempt scopes clear of the low group numbers; it scans for the first free one.
+ */
+export function freshWorkToken(taken) {
+  for (let n = 900_000; n <= 999_999; n += 1) {
+    const token = "t-" + n;
+    if (!taken.has(token)) { taken.add(token); return token; }
+  }
+  for (let n = 1; n <= 899_999; n += 1) {
+    const token = "t-" + n;
+    if (!taken.has(token)) { taken.add(token); return token; }
+  }
+  throw Error("No helper work token left");
 }
 
 /** The pull request a command opened, "owner/repo#12", from the command and what it printed; null for any other command. */

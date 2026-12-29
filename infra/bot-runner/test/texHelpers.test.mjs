@@ -29,7 +29,7 @@ test("a helper starts, says how it is, and ends with its answer once nothing of 
   assert.deepEqual([ok, /^bx_[0-9a-f]{32}$/.test(runId), deadline], [true, true, NOW + MAX_PART_MS]);
   assert.equal((await w.status(runId)).state, "starting");
   await w.tick();
-  assert.deepEqual(w.box.assigned, [{ group: "1", name: "Fix the page", brief: "Fix the page.", size: "small", session: SESSION }]);
+  assert.deepEqual(w.box.assigned, [{ group: "1", name: "Fix the page", brief: "Fix the page.", size: "small", session: SESSION, deadline: NOW + MAX_PART_MS }]);
   w.box.said[1] = { assigned: true, state: "running", lastProgressAt: NOW, steps: [{ text: "Read it", state: "done" }, { text: "x", state: "odd" }], pr: "acme/app#12", session: SESSION };
   await w.tick();
   const { state, run } = await w.status(runId);
@@ -43,6 +43,23 @@ test("a helper starts, says how it is, and ends with its answer once nothing of 
   const after = await w.status(runId);
   assert.deepEqual([after.state, after.run.result, after.run.pr], ["ended", { outcome: "finished", answer: "Done.", session: SESSION }, "acme/app#12"]);
   assert.equal([...w.tex.data.keys()].some((key) => key.startsWith("brief:") || key.startsWith("helper:")), false, "its words are not kept");
+});
+
+test("a cache-stopped helper ends once on its terminal box result and keeps the cache-stop mapping", async () => {
+  const w = world();
+  const { runId } = await w.ask({ brief: "Fix the page." });
+  await w.tick();
+  // The box relaunches a stopped helper internally: the thread is still running and has no result yet.
+  w.box.said[1] = { assigned: true, state: "running", steps: [], session: SESSION, result: null };
+  await w.tick();
+  assert.equal((await w.status(runId)).state, "running");
+  w.box.said[1] = { assigned: true, state: "done", steps: [], session: SESSION, result: { status: "failed", reason: "cache-stop", report: "Low prompt cache use stopped this helper. Resume saved work in a smaller context. Do not repeat the prompt or mail another bot to recover." } };
+  await w.tick();
+  const ended = await w.status(runId);
+  assert.equal(ended.state, "ended");
+  assert.deepEqual([ended.run.result.outcome, ended.run.result.error, ended.run.result.retry], ["error", "cache-stop", false]);
+  await w.tick();
+  assert.equal((await w.status(runId)).state, "ended");
 });
 
 test("a start sent again is one helper: at once, after it runs, after it ended, and over a restart", async () => {

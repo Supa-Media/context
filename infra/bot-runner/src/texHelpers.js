@@ -415,7 +415,7 @@ async function hand(runner, helper) {
   if (!now || now.state === "ended" || now.stop) return;
   const brief = await runner.storage.get("brief:" + helper.runId);
   if (typeof brief !== "string") return;
-  await exec(runner, assignCommand(helper.group), { stdin: JSON.stringify({ name: helper.title, brief, ...(helper.size ? { size: helper.size } : {}), ...(helper.resumeSession ? { session: helper.resumeSession } : {}) }) });
+  await exec(runner, assignCommand(helper.group), { stdin: JSON.stringify({ name: helper.title, brief, ...(helper.size ? { size: helper.size } : {}), ...(helper.resumeSession ? { session: helper.resumeSession } : {}), ...(Number.isSafeInteger(helper.deadline) ? { deadline: helper.deadline } : {}) }) });
 }
 
 async function sendMessages(runner, helper) {
