@@ -115,8 +115,9 @@ function corrects(now: string, typed: string): boolean {
   const a = bare(typed);
   const b = bare(now);
   if (a === "" || b === "") return false;
+  // A decimal point or minus sign may be the only difference between two amounts.
+  if (/\p{N}/u.test(a + b)) return now === typed;
   if (a === b) return true;
-  if (/\p{N}/u.test(a + b)) return false;
   let same = 0;
   while (same < a.length && a[same] === b[same]) same += 1;
   if (a.length === b.length) return a[same] === b[same + 1] && a[same + 1] === b[same] && a.slice(same + 2) === b.slice(same + 2);
