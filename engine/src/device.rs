@@ -3,14 +3,16 @@
 use crate::{Command, Engine, Error, Result, Role};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     fs,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 use uuid::Uuid;
 
 pub struct Device {
     root: PathBuf,
-    active: Option<(String, Engine)>,
+    writers: HashMap<String, Arc<Mutex<Engine>>>,
 }
 
 fn folder(path: &Path) -> Result<()> {
@@ -59,7 +61,10 @@ fn checked(path: &Path) -> Result<()> {
 
 impl Device {
     pub fn new(root: PathBuf) -> Self {
-        Self { root, active: None }
+        Self {
+            root,
+            writers: HashMap::new(),
+        }
     }
     pub fn catalog(&self) -> Result<Value> {
         if !self.root.try_exists()? {
@@ -152,10 +157,24 @@ impl Device {
         checked(&path)?;
         Engine::open_read_only(path)
     }
-    pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
+    /// Native callers and runner sessions share one queue for this workspace.
+    /// Keep handles held by a session across local workspace switches.
+    pub fn writer(&mut self, id: &str) -> Result<Arc<Mutex<Engine>>> {
         if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() != Ok(id) {
             return Err(Error::Forbidden);
         }
+        self.writers
+            .retain(|key, handle| key == id || Arc::strong_count(handle) > 1);
+        if let Some(writer) = self.writers.get(id) {
+            return Ok(writer.clone());
+        }
+        let path = self.root.join(id);
+        checked(&path)?;
+        let writer = Arc::new(Mutex::new(Engine::open(path)?));
+        self.writers.insert(id.to_owned(), writer.clone());
+        Ok(writer)
+    }
+    pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         let command: Command = serde_json::from_value(request)
             .map_err(|_| Error::Invalid("Invalid command".into()))?;
         if !matches!(
@@ -170,15 +189,9 @@ impl Device {
         ) {
             return Err(Error::Forbidden);
         }
-        if self.active.as_ref().is_none_or(|(key, _)| key != id) {
-            let path = self.root.join(id);
-            checked(&path)?;
-            self.active = Some((id.to_owned(), Engine::open(path)?));
-        }
-        self.active
-            .as_mut()
-            .ok_or(Error::NotFound)?
-            .1
+        self.writer(id)?
+            .lock()
+            .map_err(|_| Error::Forbidden)?
             .execute(Role::Owner, command)
     }
 }

@@ -1,22 +1,73 @@
 //! A live selection of top-level entries. Only the root itself can be
 //! explicitly shared. Descendants still honor private ancestors. Resolve
 //! ancestry, visibility and content in the same SQLite snapshot.
-use crate::{body, index, tree, Command, Engine, Error, Result, Role};
+use crate::{body, index, tree, Command, Engine, Error, Node, Result, Role};
+use rusqlite::{Connection, TransactionBehavior};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+fn visible(db: &Connection, roots: &HashSet<String>, id: &str) -> Result<Node> {
+    let chain = tree::ancestors(db, id, Role::Owner)?;
+    if !chain.first().is_some_and(|root| roots.contains(&root.id))
+        || chain.iter().skip(1).any(|node| node.private)
+    {
+        return Err(Error::NotFound);
+    }
+    tree::with_path(chain)
+}
+
 impl Engine {
+    /// Check both ends of a move in the same transaction as the mutation.
+    /// The caller supplies a live consent guard, acquired after SQLite work
+    /// and held through commit. Losing access rolls back the entire mutation.
+    pub fn write_shared<G>(
+        &mut self,
+        roots: &HashSet<String>,
+        command: Command,
+        consent: impl FnOnce() -> Result<G>,
+    ) -> Result<Value> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let get = |id: &str| visible(&tx, roots, id);
+        let descendant_note = |id: &str| -> Result<()> {
+            let node = get(id)?;
+            if node.kind != "note" || node.parent.is_none() || roots.contains(id) {
+                return Err(Error::Forbidden);
+            }
+            Ok(())
+        };
+        match &command {
+            Command::Create {
+                parent: Some(parent),
+                private: false,
+                ..
+            } => {
+                get(parent)?;
+            }
+            Command::Save { id, .. } => {
+                get(id)?;
+            }
+            Command::Move {
+                id,
+                parent: Some(parent),
+                ..
+            } => {
+                descendant_note(id)?;
+                get(parent)?;
+            }
+            Command::Delete { id, .. } => descendant_note(id)?,
+            _ => return Err(Error::Forbidden),
+        }
+        let result = Self::apply(&tx, Role::Owner, command)?;
+        let _guard = consent()?;
+        tx.commit()?;
+        Ok(result)
+    }
+
     pub fn read_shared(&mut self, roots: &HashSet<String>, command: Command) -> Result<Value> {
         let tx = self.db.transaction()?;
-        let get = |id: &str| {
-            let chain = tree::ancestors(&tx, id, Role::Owner)?;
-            if !chain.first().is_some_and(|root| roots.contains(&root.id))
-                || chain.iter().skip(1).any(|node| node.private)
-            {
-                return Err(Error::NotFound);
-            }
-            tree::with_path(chain)
-        };
+        let get = |id: &str| visible(&tx, roots, id);
         match command {
             Command::List { parent: None } => {
                 let mut items = tree::list(&tx, None, Role::Owner)?;

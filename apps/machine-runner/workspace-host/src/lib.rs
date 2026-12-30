@@ -1,12 +1,13 @@
-//! Read-only device host for the local relay preview. No job runner, listeners,
+//! Device host for a selected set of notes. No job runner, listeners,
 //! persisted consent or cloud registration. One Host per authenticated connection.
 //! The transport must drop Host on disconnect and recheck Consent::allowed before
 //! forwarding a buffered reply.
 use context_engine::{Command, Engine, Error, Role};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, MutexGuard},
 };
 use uuid::Uuid;
 
@@ -65,17 +66,24 @@ impl Consent {
     }
 
     pub fn allowed(&self, actor: &str, grant: &str) -> bool {
-        self.0.lock().is_ok_and(|state| {
-            matches!(&*state, State::Sharing(reader) if reader.actor == actor && reader.grant == grant)
-        })
+        self.authorize(actor, grant).is_ok()
+    }
+
+    fn authorize(&self, actor: &str, grant: &str) -> context_engine::Result<MutexGuard<'_, State>> {
+        let state = self.0.lock().map_err(|_| Error::Forbidden)?;
+        match &*state {
+            State::Sharing(reader) if reader.actor == actor && reader.grant == grant => Ok(state),
+            _ => Err(Error::Forbidden),
+        }
     }
 }
 
 pub struct Host {
     machine: String,
     workspace: String,
-    engine: Engine,
-    roots: Option<std::collections::HashSet<String>>,
+    engine: Arc<Mutex<Engine>>,
+    roots: Option<HashSet<String>>,
+    editable: bool,
     consent: Consent,
 }
 
@@ -89,35 +97,66 @@ impl Host {
         if !valid(machine) || !valid(workspace) {
             return Err(Error::Forbidden);
         }
-        Self::bind(Engine::open_read_only(path)?, machine, workspace, None)
+        Self::bind(
+            Arc::new(Mutex::new(Engine::open_read_only(path)?)),
+            machine,
+            workspace,
+            None,
+            false,
+        )
     }
 
     pub fn selected(
-        mut engine: Engine,
-        machine: &str,
-        workspace: &str,
-        roots: std::collections::HashSet<String>,
-    ) -> context_engine::Result<(Self, Consent)> {
-        if roots.is_empty()
-            || engine
-                .read_shared(&roots, Command::List { parent: None })?
-                .as_array()
-                .map(Vec::len)
-                != Some(roots.len())
-        {
-            return Err(Error::Forbidden);
-        }
-        Self::bind(engine, machine, workspace, Some(roots))
-    }
-
-    fn bind(
         engine: Engine,
         machine: &str,
         workspace: &str,
-        roots: Option<std::collections::HashSet<String>>,
+        roots: HashSet<String>,
+    ) -> context_engine::Result<(Self, Consent)> {
+        Self::selected_writer(Arc::new(Mutex::new(engine)), machine, workspace, roots)
+    }
+
+    /// A read grant on the same serialized engine used by the local owner.
+    pub fn selected_writer(
+        engine: Arc<Mutex<Engine>>,
+        machine: &str,
+        workspace: &str,
+        roots: HashSet<String>,
+    ) -> context_engine::Result<(Self, Consent)> {
+        Self::bind(engine, machine, workspace, Some(roots), false)
+    }
+
+    /// Only the local owner chooses this mode. The wire cannot change it.
+    pub fn editable(
+        engine: Arc<Mutex<Engine>>,
+        machine: &str,
+        workspace: &str,
+        roots: HashSet<String>,
+    ) -> context_engine::Result<(Self, Consent)> {
+        Self::bind(engine, machine, workspace, Some(roots), true)
+    }
+
+    fn bind(
+        engine: Arc<Mutex<Engine>>,
+        machine: &str,
+        workspace: &str,
+        roots: Option<HashSet<String>>,
+        editable: bool,
     ) -> context_engine::Result<(Self, Consent)> {
         if !valid(machine) || !valid(workspace) {
             return Err(Error::Forbidden);
+        }
+        if let Some(ids) = &roots {
+            if ids.is_empty()
+                || engine
+                    .lock()
+                    .map_err(|_| Error::Forbidden)?
+                    .read_shared(ids, Command::List { parent: None })?
+                    .as_array()
+                    .map(Vec::len)
+                    != Some(ids.len())
+            {
+                return Err(Error::Forbidden);
+            }
         }
         let consent = Consent(Arc::new(Mutex::new(State::Off)));
         let host = Self {
@@ -125,6 +164,7 @@ impl Host {
             workspace: workspace.into(),
             engine,
             roots,
+            editable,
             consent: consent.clone(),
         };
         Ok((host, consent))
@@ -146,18 +186,39 @@ impl Host {
         let Ok(command) = serde_json::from_str::<Command>(req.command) else {
             return (400, Value::Null);
         };
-        match command {
-            Command::List { .. } | Command::Read { .. } => (),
+        let write = match command {
+            Command::List { .. } | Command::Read { .. } => false,
             Command::Query { ref text, .. }
-                if text.as_ref().is_some_and(|s| !s.trim().is_empty()) => {}
+                if text.as_ref().is_some_and(|s| !s.trim().is_empty()) =>
+            {
+                false
+            }
+            Command::Create { .. }
+            | Command::Save { .. }
+            | Command::Move { .. }
+            | Command::Delete { .. }
+                if self.editable =>
+            {
+                true
+            }
             _ => return (403, Value::Null),
-        }
-        // Do not hold the consent lock during SQLite work. Revocation takes
-        // effect even if the read is blocked behind a busy database.
-        let result = match &self.roots {
-            Some(roots) => self.engine.read_shared(roots, command),
-            None => self.engine.execute(Role::Guest, command),
         };
+        // A request could have lost access while waiting its turn. Do not
+        // hold the consent lock while queued or waiting to enter SQLite.
+        let Ok(mut engine) = self.engine.lock() else {
+            return (503, Value::Null);
+        };
+        if !self.consent.allowed(req.actor, req.grant) {
+            return (403, Value::Null);
+        }
+        let result = match &self.roots {
+            Some(roots) if write => engine.write_shared(roots, command, || {
+                self.consent.authorize(req.actor, req.grant)
+            }),
+            Some(roots) => engine.read_shared(roots, command),
+            None => engine.execute(Role::Guest, command),
+        };
+        drop(engine);
         if !self.consent.allowed(req.actor, req.grant) {
             return (403, Value::Null);
         }
@@ -165,6 +226,7 @@ impl Host {
             Ok(value) => (200, json!({"result":value})),
             Err(Error::NotFound | Error::Forbidden) => (404, Value::Null),
             Err(Error::Invalid(_)) => (400, Value::Null),
+            Err(Error::Conflict(_)) => (409, Value::Null),
             Err(_) => (503, Value::Null),
         }
     }

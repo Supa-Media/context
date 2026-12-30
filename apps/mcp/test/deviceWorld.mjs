@@ -4,7 +4,7 @@ import { deviceRelay } from "../src/workspaceStore/deviceRelay.js";
 
 export function deviceWorld(deps = {}) {
   const people = new Map(["owner", "reader", "other"].map((userId) => [
-    userId, { userId, role: userId === "owner" ? "owner" : "member", personalWorkspaceId: "ws_" + userId, at: 1 },
+    userId, { userId, role: userId === "owner" ? "owner" : userId === "reader" ? "editor" : "member", personalWorkspaceId: "ws_" + userId, at: 1 },
   ]));
   const sockets = [];
   const calls = [];
@@ -39,15 +39,16 @@ export function deviceWorld(deps = {}) {
   } };
   const request = async (operation, { grant = {}, headers = {}, body = {}, slug = null } = {}) => {
     const host = ["audience", "socket"].includes(operation);
+    const rpc = operation === "rpc";
     const controlPlane = { resolveSession: async () => ({
-      grantId: "grant_mac", clientId: host ? "mcp_desktop" : "context_console",
+      grantId: "grant_mac", clientId: host ? "mcp_desktop" : rpc ? "mcp_client" : "context_console",
       actorUserId: host ? "owner" : "reader", defaultWorkspaceId: "ws_team",
-      scopes: host ? ["context:write", "context:private"] : ["context:read"],
-      workspaces: [{ workspaceId: "ws_team", slug: "team", role: host ? "owner" : "member", kind: "shared", grantedNames: [] }],
+      scopes: host ? ["context:write", "context:private"] : ["context:read", "context:write"],
+      workspaces: [{ workspaceId: "ws_team", slug: "team", role: host ? "owner" : "editor", kind: "shared", grantedNames: [] }],
       expiresAt: Date.now() + 3600000, ...grant,
     }) };
     const origin = "https://gateway.test";
-    const path = "/device-workspace/" + operation;
+    const path = rpc ? "/mcp/device" : "/device-workspace/" + operation;
     const req = new Request(origin + path, {
       method: host ? "GET" : "POST",
       headers: {
@@ -55,9 +56,14 @@ export function deviceWorld(deps = {}) {
         ...(operation === "socket" ? { Upgrade: "websocket", "x-device-id": "mac", "x-share-id": "share", "x-reader-id": "reader", "x-workspace-id": "ws_team" } : {}),
         ...headers,
       },
-      body: host ? undefined : JSON.stringify({ workspaceId: "ws_team", shareId: "share", command: { op: "list" }, ...body }),
+      body: host ? undefined : rpc ? JSON.stringify(body) : JSON.stringify({ workspaceId: "ws_team", shareId: "share", command: { op: "list" }, ...body }),
     });
     return await handleDeviceWorkspace(req, env, { path, slug, origin }, { controlPlane });
   };
-  return { relay, request, config, people, sockets, calls };
+  const mcp = async (name, args, grant = {}) => {
+    const response = await request("rpc", { grant, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } } });
+    if (!response.ok) throw new Error("MCP transport " + response.status);
+    return (await response.json()).result;
+  };
+  return { relay, request, mcp, config, people, sockets, calls };
 }

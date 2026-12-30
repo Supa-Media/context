@@ -2,7 +2,7 @@
 //! the native credential, or the local reader grant.
 use context_connection::{gateway_base, Credential, Owner, TokenSource};
 use context_engine::Engine;
-use context_mac_link::{Dialler, Failed};
+use context_mac_link::{Dialler, Failed, WorkspaceRoute};
 use context_settings::DEFAULT_GATEWAY_ENDPOINT;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,6 +18,8 @@ mod wire;
 
 #[derive(Deserialize, Serialize)]
 struct Reader {
+    #[serde(default)]
+    editable: bool,
     id: String,
     name: String,
 }
@@ -72,6 +74,10 @@ pub struct Selection {
     workspace: String,
     reader: String,
     roots: HashSet<String>,
+    #[serde(default)]
+    editable: bool,
+    #[serde(default)]
+    mcp: bool,
 }
 
 struct Active {
@@ -129,7 +135,7 @@ impl Shares {
     pub fn start(
         &self,
         tokens: Arc<dyn TokenSource>,
-        engine: Engine,
+        engine: Arc<Mutex<Engine>>,
         selection: Selection,
     ) -> Result<Value, u16> {
         let owner = tokens.owner().ok_or(401u16)?;
@@ -138,6 +144,8 @@ impl Shares {
             workspace,
             reader,
             roots,
+            editable,
+            mcp,
         } = selection;
         let name = {
             let cache = self.1.lock().unwrap();
@@ -151,13 +159,20 @@ impl Shares {
                 .find(|w| w.id == workspace)
                 .ok_or(403u16)?;
             let person = team.readers.iter().find(|r| r.id == reader).ok_or(403u16)?;
+            if editable && !person.editable {
+                return Err(403);
+            }
             format!("{} in {}", person.name, team.name)
         };
-        let choice = json!({"workspace":workspace,"reader":reader,"roots":roots,"name":name});
+        let choice = json!({"workspace":workspace,"reader":reader,"roots":roots,"name":name,"editable":editable,"mcp":mcp});
         let machine = Uuid::new_v4().to_string();
         let share = Uuid::new_v4().to_string();
-        let (host, consent) =
-            Host::selected(engine, &machine, &workspace, roots).map_err(|_| 400u16)?;
+        let (host, consent) = if editable {
+            Host::editable(engine, &machine, &workspace, roots)
+        } else {
+            Host::selected_writer(engine, &machine, &workspace, roots)
+        }
+        .map_err(|_| 400u16)?;
         let grant = consent.approve(&reader).ok_or(400u16)?;
         let status = Arc::new(Mutex::new("connecting"));
         let mut active = self.0.lock().unwrap();
@@ -171,6 +186,8 @@ impl Shares {
             workspace,
             reader,
             share,
+            editable,
+            mcp,
             grant,
             host: Arc::new(Mutex::new(host)),
             status: status.clone(),
@@ -199,12 +216,24 @@ struct Link {
     workspace: String,
     reader: String,
     share: String,
+    editable: bool,
+    mcp: bool,
     grant: String,
     host: Arc<Mutex<Host>>,
     consent: Consent,
     status: Arc<Mutex<&'static str>>,
 }
 impl Link {
+    fn route(&self) -> WorkspaceRoute<'_> {
+        WorkspaceRoute {
+            workspace: &self.workspace,
+            reader: &self.reader,
+            machine: &self.machine,
+            share: &self.share,
+            editable: self.editable,
+            mcp: self.mcp,
+        }
+    }
     fn allowed(&self) -> bool {
         self.tokens.owner().as_ref() == Some(&self.owner)
             && self.consent.allowed(&self.reader, &self.grant)
@@ -229,14 +258,7 @@ impl Link {
                 break;
             }
             match dial
-                .workspace(
-                    &held.base_url,
-                    &held.token,
-                    &self.workspace,
-                    &self.reader,
-                    &self.machine,
-                    &self.share,
-                )
+                .workspace(&held.base_url, &held.token, self.route())
                 .await
             {
                 Ok(socket) => match self.serve(socket).await {

@@ -110,7 +110,7 @@ pub async fn device_request(
                 .state::<Mutex<Device>>()
                 .lock()
                 .map_err(|_| 503u16)?
-                .reader(&selection.id)
+                .writer(&selection.id)
                 .map_err(|_| 400u16)?;
             return shares.start(shell.connection.clone(), db, selection);
         }

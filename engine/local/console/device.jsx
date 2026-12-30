@@ -136,7 +136,7 @@ export function DevicePage({
             {nativeDevice && (
               <Text>
                 Work offline on this Mac. Keep a separate backup. If you share
-                notes, others can read them only while this Mac is awake,
+                notes, others have access only while this Mac is awake,
                 online, and running Context with this window open.
               </Text>
             )}

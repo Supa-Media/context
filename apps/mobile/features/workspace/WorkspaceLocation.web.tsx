@@ -45,7 +45,7 @@ export function WorkspaceLocation({ onCloud, openLocal, onLeave, deviceSharing }
   const c = useColors();
   const ink = useMemo(locationInk, []);
   const availability = deviceSharing
-    ? "Others can read what you share only while this Mac is awake, online, and running Context. You can always work offline."
+    ? "Others can access shared notes only while this Mac is awake, online, and running Context. You can always work offline."
     : offlineOnly;
   const group = useId().replace(/[^a-z0-9]/gi, "");
 

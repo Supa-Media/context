@@ -1,9 +1,10 @@
 /**
- * A device workspace is an opt-in live read from a Mac. The existing shared
+ * A device workspace is an opt-in live session from a Mac. The existing shared
  * workspace provides the membership boundary only. It keeps no device notes.
- * The desktop connects with its OAuth grant. Only the signed-in console reads.
+ * The desktop connects with its OAuth grant. A named reader can also use MCP when explicitly allowed.
  * No bearer, URL, command or answer is logged or stored on the object.
  */
+import { serveDeviceMcp } from "../mcp/device.js";
 import { createControlPlane } from "../controlPlane.js";
 import { forbiddenResponse, unauthorizedResponse } from "../oauth.js";
 import { SCOPE_PRIVATE, SCOPE_READ, SCOPE_WRITE, SessionRefusal } from "../session.js";
@@ -16,7 +17,9 @@ const socket = "/device-workspace/socket";
 const audience = "/device-workspace/audience";
 const list = "/device-workspace/list";
 const read = "/device-workspace/read";
-export const DEVICE_PATHS = new Set([socket, audience, list, read]);
+const write = "/device-workspace/write";
+const mcp = "/mcp/device";
+export const DEVICE_PATHS = new Set([socket, audience, list, read, write, mcp]);
 
 const reply = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const forbidden = () => reply({ error: "forbidden" }, 403);
@@ -83,7 +86,7 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
     session = await resolvePresentedSession(request, { pathToken: null, path, slug: null, controlPlane });
   } catch (error) {
     if (!(error instanceof SessionRefusal)) return offline();
-    return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error);
+    return error.status === 403 ? forbiddenResponse(origin, null, error) : unauthorizedResponse(origin, null, error, path === mcp ? "/device" : "");
   }
   const { actorUserId: actor, actorClientId: client, grantScopes: scopes, grantId, expiresAt } = session;
   if (session.room || session.texChatId || session.helper || session.seatRun || !validId(actor)) return forbidden();
@@ -91,27 +94,36 @@ export async function handleDeviceWorkspace(request, env, { path, slug, origin }
   // self-declared application name. Reserved bot/job grants cannot host.
   if (hosting) {
     if (!client?.startsWith("mcp_") || !scopes.includes(SCOPE_WRITE) || !scopes.includes(SCOPE_PRIVATE)) return forbidden();
-  } else if (client !== "context_console" || !scopes.includes(SCOPE_READ)) return forbidden();
-  const workspaces = session.workspaces.filter((w) => validId(w.workspaceId) && w.kind === "shared" && !w.setupOnly && !w.homeOnly);
+  } else if (!scopes.includes(SCOPE_READ) || (path === mcp ? !client?.startsWith("mcp_") : client !== "context_console")) return forbidden();
+  const workspaces = session.workspaces.filter((w) => validId(w.workspaceId) && w.kind === "shared" && !w.setupOnly && !w.homeOnly && !w.people &&
+    ["member", "editor", "owner"].includes(w.role));
+  const writable = (row) => scopes.includes(SCOPE_WRITE) && ["owner", "editor"].includes(row.role);
+  // Both transports use exactly the same audience, scope clamp and command validators.
+  const access = async (operation, body) => {
+    if (!validId(body?.workspaceId)) return invalid();
+    const row = workspaces.find((w) => w.workspaceId === body.workspaceId);
+    if (!row) return forbidden();
+    const identity = { workspace: row.workspaceId, actor, viaMcp: path === mcp, canWrite: writable(row) };
+    if (operation === "list") return await forward(env, identity, "list");
+    if (operation === "write" && !identity.canWrite) return forbidden();
+    if (!validId(body.shareId) || !validCommand(body.command, operation)) return invalid();
+    return await forward(env, identity, operation, { share: body.shareId, command: body.command });
+  };
   try {
     if (path === audience) return await choices(env, workspaces, actor, grantId);
-    const body = hosting ? null : await readBody(request);
-    const workspace = hosting ? request.headers.get("x-workspace-id") : body?.workspaceId;
-    if (!validId(workspace)) return invalid();
+    if (path === mcp) return await serveDeviceMcp(request, session, workspaces, writable, access);
+    if (!hosting) return await access(path === list ? "list" : path === write ? "write" : "read", await readBody(request));
+    const workspace = request.headers.get("x-workspace-id");
     const row = workspaces.find((w) => w.workspaceId === workspace);
-    if (!row) return forbidden();
-    if (hosting) {
-      if (row.role !== "owner" || !Number.isFinite(expiresAt)) return forbidden();
-      const machine = request.headers.get("x-device-id");
-      const reader = request.headers.get("x-reader-id");
-      const share = request.headers.get("x-share-id");
-      if (![machine, reader, share].every(validId) || actor === reader) return invalid();
-      const deadline = Math.min(Date.now() + LEASE_MS, expiresAt);
-      return await forward(env, { workspace, actor, reader, machine, share, deadline, grantId }, "socket");
-    }
-    if (path === list) return await forward(env, { workspace, actor }, "list");
-    if (!validId(body.shareId) || !validCommand(body.command)) return invalid();
-    return await forward(env, { workspace, actor }, "read", { share: body.shareId, command: body.command });
+    if (!row || row.role !== "owner" || !Number.isFinite(expiresAt)) return forbidden();
+    const machine = request.headers.get("x-device-id");
+    const reader = request.headers.get("x-reader-id");
+    const share = request.headers.get("x-share-id");
+    if (![machine, reader, share].every(validId) || actor === reader) return invalid();
+    const deadline = Math.min(Date.now() + LEASE_MS, expiresAt);
+    const editable = request.headers.get("x-device-access") === "edit";
+    const allowMcp = request.headers.get("x-device-mcp") === "allow";
+    return await forward(env, { workspace, actor, reader, machine, share, deadline, grantId, editable, mcp: allowMcp }, "socket");
   } catch {
     return offline();
   }

@@ -19,7 +19,7 @@ test("audience and hosting require shared workspace ownership, private write, an
   const { request, people, calls, config } = deviceWorld();
   const audience = await parse(request("audience"));
   assert.deepEqual(audience, { workspaces: [{ id: "ws_team", name: "@team", readers: [
-    { id: "reader", name: "@reader" }, { id: "other", name: "@other" },
+    { id: "reader", name: "@reader", editable: true }, { id: "other", name: "@other", editable: false },
   ] }] });
   assert.equal((await request("socket", { headers: { Authorization: "" } })).status, 401);
   assert.equal((await request("socket", { slug: "team" })).status, 404);
@@ -49,8 +49,8 @@ test("audience and hosting require shared workspace ownership, private write, an
 test("only the invited, signed-in member can discover the share and read", async () => {
   const w = await opened();
   const ws = w.sockets[0];
-  assert.deepEqual(JSON.parse(ws.sent[0]), { type: "ready", share: "share" });
-  assert.deepEqual(await list(w), [{ deviceId: "mac", shareId: "share" }]);
+  assert.deepEqual(JSON.parse(ws.sent[0]), { type: "ready", share: "share", editable: false, mcp: false });
+  assert.deepEqual(await list(w), [{ deviceId: "mac", shareId: "share", editable: false }]);
   assert.deepEqual(await list(w, { actorUserId: "other" }), []);
   assert.equal((await w.request("list", { grant: { clientId: "mcp_other" } })).status, 403);
   assert.equal((await w.request("read", { grant: { actorUserId: "other" }, body: { actor: "reader" } })).status, 503);
@@ -59,11 +59,11 @@ test("only the invited, signed-in member can discover the share and read", async
     assert.equal((await w.request("read", { body: { command } })).status, 400);
   }
   assert.equal(ws.sent.length, 1);
-  for (const op of ["list", "read", "query"]) {
-    const answer = w.request("read", { body: { command: { op } } });
+  for (const command of [{ op: "list" }, { op: "read", id: "note" }, { op: "query", text: "hello" }]) {
+    const answer = w.request("read", { body: { command } });
     await setImmediate();
     const frame = JSON.parse(ws.sent.at(-1));
-    assert.deepEqual(frame, { type: "read", actor: "reader", workspace: "ws_team", machine: "mac", share: "share", id: frame.id, command: { op } });
+    assert.deepEqual(frame, { type: "read", actor: "reader", workspace: "ws_team", machine: "mac", share: "share", id: frame.id, command });
     w.relay.message(ws, JSON.stringify({ type: "result", status: 200, data: { result: "hello" }, id: frame.id }));
     const response = await answer;
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -99,7 +99,7 @@ test("ping, lease renewal, stale sockets and disconnect", async () => {
   w.relay.message(ws, "device:ping");
   assert.equal(ws.sent.at(-1), "device:pong");
   w.config.time += 45_000;
-  assert.deepEqual(await list(w), [{ shareId: "share", deviceId: "mac" }]);
+  assert.deepEqual(await list(w), [{ shareId: "share", deviceId: "mac", editable: false }]);
   w.config.time += LEASE_MS + 1;
   assert.deepEqual(await list(w), []);
   assert.equal(ws.code, 4410);
@@ -130,7 +130,7 @@ test("the gateway requires a bearer for every device endpoint", async () => {
   const env = { CONTROL_PLANE_URL: "https://control.example.test", GATEWAY_SECRET: "fake-secret" };
   for (const path of DEVICE_PATHS) {
     const req = new Request("https://gateway.test" + path, {
-      method: path.endsWith("list") || path.endsWith("read") ? "POST" : "GET",
+      method: !path.endsWith("audience") && !path.endsWith("socket") ? "POST" : "GET",
       headers: path.endsWith("socket") ? { Upgrade: "websocket" } : {},
     });
     assert.equal((await route(req, env, { waitUntil() {} })).status, 401, path);

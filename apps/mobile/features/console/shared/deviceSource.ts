@@ -4,16 +4,32 @@
  * This deliberately bypasses file caches, downloads and offline mutation queues.
  */
 export type DeviceCommand = { op: "list"; parent?: string } | { op: "read"; id: string } | { op: "query"; text: string };
+export type DeviceChange =
+  | { op: "save"; id: string; expected: number; markdown: string }
+  | {
+      op: "create";
+      parent: string;
+      name: string;
+      kind: "note";
+      markdown: string;
+    }
+  | { op: "create"; parent: string; name: string; kind: "folder" }
+  | { op: "move"; id: string; expected: number; parent: string; name: string }
+  | { op: "delete"; id: string; expected: number };
 export interface Entry {
+  version?: number;
+  parent?: string | null;
   id: string;
   name: string;
   path: string;
   kind: "note" | "folder";
 }
 export type DeviceAnswer =
-  | { kind: "shares"; shares: string[] }
+  | { kind: "shares"; shares: string[]; editable?: string[] }
   | { kind: "entries"; entries: Entry[] }
   | { kind: "note"; entry: Entry; markdown: string }
+  | { kind: "written"; entry?: Entry }
+  | { kind: "uncertain" | "conflict" }
   | { kind: "offline" | "denied" | "failed" | "missing" };
 
 const failed = { kind: "failed" } as const;
@@ -26,7 +42,10 @@ function readEntry(row: unknown): Entry | null {
   if (!record(row) || !id(row.id) || !(row.private === false || (row.private === true && row.parent === null))) return null;
   const { name, path, kind } = row;
   if (typeof name !== "string" || typeof path !== "string" || (kind !== "note" && kind !== "folder")) return null;
-  return { id: row.id, name, path, kind };
+  const entry: Entry = { id: row.id, name, path, kind };
+  if (typeof row.version === "number" && Number.isSafeInteger(row.version) && row.version >= 1) entry.version = row.version;
+  if (id(row.parent) || row.parent === null) entry.parent = row.parent;
+  return entry;
 }
 
 function parse(answer: unknown, command?: DeviceCommand): DeviceAnswer {
@@ -34,11 +53,14 @@ function parse(answer: unknown, command?: DeviceCommand): DeviceAnswer {
   if (!command) {
     if (answer.ok !== true || !Array.isArray(answer.shares)) return failed;
     const shares: string[] = [];
+    const editable: string[] = [];
     for (const row of answer.shares) {
       if (!record(row) || !id(row.shareId) || !id(row.deviceId)) return failed;
+      if (shares.includes(row.shareId)) return failed;
       shares.push(row.shareId);
+      if (row.editable === true) editable.push(row.shareId);
     }
-    return { kind: "shares", shares: [...new Set(shares)] };
+    return editable.length ? { kind: "shares", shares, editable } : { kind: "shares", shares };
   }
   const result = answer.result;
   if (command.op === "read") {
@@ -57,47 +79,75 @@ function parse(answer: unknown, command?: DeviceCommand): DeviceAnswer {
   return { kind: "entries", entries };
 }
 
+const uncertain = { kind: "uncertain" } as const;
+
+function acknowledgment(answer: unknown, change: DeviceChange): DeviceAnswer {
+  if (!record(answer) || !record(answer.result)) return uncertain;
+  if (change.op === "delete") return answer.result.deleted === change.id ? { kind: "written" } : uncertain;
+  const entry = readEntry(answer.result);
+  if (!entry?.version || entry.kind !== (change.op === "create" ? change.kind : "note")) return uncertain;
+  if (change.op !== "create" && (entry.id !== change.id || entry.version !== change.expected + 1)) return uncertain;
+  if (change.op !== "save" && entry.parent !== change.parent) return uncertain;
+  return { kind: "written", entry };
+}
+
 export function deviceSource(
   endpoint: string,
   workspaceId: string,
   token: (refresh: false | { rejected: string }) => Promise<string>,
   send: typeof fetch = globalThis.fetch,
 ) {
-  async function ask(signal: AbortSignal, target?: { shareId: string; command: DeviceCommand }): Promise<DeviceAnswer> {
+  type Target = { route: "read"; shareId: string; command: DeviceCommand } | { route: "write"; shareId: string; command: DeviceChange };
+  async function ask(signal: AbortSignal, target?: Target): Promise<DeviceAnswer> {
     if (signal.aborted || !id(workspaceId) || (target && !id(target.shareId))) return failed;
+    const write = target?.route === "write";
+    let sent = false;
     try {
       const url = new URL(endpoint);
       if (url.protocol !== "https:") return failed;
-      const route = target ? "read" : "list";
+      const route = target?.route ?? "list";
       const post = (access: string) =>
         send(`${url.origin}/device-workspace/${route}`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
+          headers: {
+            Authorization: `Bearer ${access}`,
+            "Content-Type": "application/json",
+          },
           cache: "no-store",
           credentials: "omit",
           redirect: "error",
-          body: JSON.stringify({ workspaceId, ...target }),
+          body: JSON.stringify({ workspaceId, shareId: target?.shareId, command: target?.command }),
           signal,
         });
       const access = await token(false);
       if (signal.aborted) return failed;
+      sent = true;
       let reply = await post(access);
-      if (reply.status === 401 && !signal.aborted) {
+      if (!write && reply.status === 401 && !signal.aborted) {
         const replacement = await token({ rejected: access });
         if (signal.aborted) return failed;
         reply = await post(replacement);
       }
       if (reply.status === 401 || reply.status === 403) return { kind: "denied" };
       if (reply.status === 404 && target) return { kind: "missing" };
+      // The computer may already have committed. Never repeat a write, even
+      // after a lost reply. Ask the user to check the latest version first.
+      if (target?.route === "write") {
+        if (reply.status === 409) return { kind: "conflict" };
+        if (reply.status === 400 || reply.status === 413) return failed;
+        if (!reply.ok || signal.aborted) return uncertain;
+        return acknowledgment(await reply.json(), target.command);
+      }
       if (reply.status === 503 || reply.status === 504) return { kind: "offline" };
       if (!reply.ok || signal.aborted) return failed;
       return parse(await reply.json(), target?.command);
     } catch {
-      return { kind: "offline" };
+      return write && sent ? uncertain : { kind: "offline" };
     }
   }
   return {
     list: (signal: AbortSignal) => ask(signal),
-    read: (shareId: string, command: DeviceCommand, signal: AbortSignal) => ask(signal, { shareId, command }),
+    write: (shareId: string, command: DeviceChange, signal: AbortSignal) => ask(signal, { route: "write", shareId, command }),
+    read: (shareId: string, command: DeviceCommand, signal: AbortSignal) => ask(signal, { route: "read", shareId, command }),
   };
 }

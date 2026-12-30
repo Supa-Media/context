@@ -71,6 +71,8 @@ fn fixture(dir: &std::path::Path) -> (Engine, Link, Arc<SignedIn>) {
         workspace: "team".into(),
         reader: "reader".into(),
         share: "session".into(),
+        editable: false,
+        mcp: false,
         grant,
         host: Arc::new(Mutex::new(host)),
         status: Arc::new(Mutex::new("connecting")),
@@ -138,7 +140,7 @@ async fn a_live_socket_reads_only_selected_items_then_ends_on_signout() {
         let _ = ws.next().await;
     });
     let socket = Dialler::default()
-        .workspace(&gateway, "synthetic", "team", "reader", "mac", "session")
+        .workspace(&gateway, "synthetic", link.route())
         .await
         .unwrap();
     let end = tokio::time::timeout(Duration::from_secs(10), link.serve(socket))
@@ -178,16 +180,35 @@ async fn gateway_to_mac_and_back() {
         .parse::<u16>()
         .unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let (mut local, mut link, _) = fixture(dir.path());
-    let rows = local
-        .execute(Role::Owner, context_engine::Command::List { parent: None })
+    let (_, mut link, _) = fixture(&dir.path().join("link"));
+    let mut device = context_engine::device::Device::new(dir.path().join("catalog"));
+    let workspace = device.create("Disposable", None).unwrap();
+    let note = device
+        .execute(
+            &workspace,
+            json!({"op":"create", "name":"Allowed.md",
+        "kind":"note","private":true,"markdown":"test"}),
+        )
+        .unwrap();
+    let folder = device
+        .execute(
+            &workspace,
+            json!({"op":"create","name":"Projects",
+        "kind":"folder","private":true}),
+        )
         .unwrap();
     link.workspace = "ws_team".to_string();
-    let (host, consent) = Host::selected(
-        Engine::open_read_only(dir.path()).unwrap(),
+    link.editable = true;
+    link.mcp = true;
+    let (host, consent) = Host::editable(
+        device.writer(&workspace).unwrap(),
         &link.machine,
         &link.workspace,
-        [rows[0]["id"].as_str().unwrap().to_owned()].into(),
+        [
+            note["id"].as_str().unwrap().to_owned(),
+            folder["id"].as_str().unwrap().to_owned(),
+        ]
+        .into(),
     )
     .unwrap();
     link.grant = consent.approve(&link.reader).unwrap();
@@ -197,16 +218,39 @@ async fn gateway_to_mac_and_back() {
         .workspace(
             &format!("http://127.0.0.1:{port}"),
             "synthetic",
-            &link.workspace,
-            &link.reader,
-            &link.machine,
-            &link.share,
+            link.route(),
         )
         .await
         .unwrap();
-    let end = tokio::time::timeout(Duration::from_secs(32), link.serve(socket))
-        .await
-        .unwrap();
+    let interactive = std::env::var("CONTEXT_DEVICE_DEMO").as_deref() == Ok("1");
+    let end = tokio::time::timeout(
+        Duration::from_secs(if interactive { 720 } else { 65 }),
+        link.serve(socket),
+    )
+    .await
+    .unwrap();
     assert!(child.wait().unwrap().success());
     assert!(matches!(end, wire::End::Stop));
+    if interactive {
+        return;
+    }
+    let read = json!({"op":"read","id":note["id"]});
+    let final_note = device.execute(&workspace, read.clone()).unwrap();
+    let stale = device.execute(
+        &workspace,
+        json!({"op":"save","id":note["id"],"expected":1,"markdown":"old draft"}),
+    );
+    assert!(matches!(stale, Err(context_engine::Error::Conflict(_))));
+    drop(link);
+    drop(device);
+    let mut restarted = context_engine::device::Device::new(dir.path().join("catalog"));
+    assert_eq!(restarted.execute(&workspace, read).unwrap(), final_note);
+    restarted
+        .execute(
+            &workspace,
+            json!({"op":"save","id":note["id"],"expected":3,"markdown":"local offline"}),
+        )
+        .unwrap();
+    assert_eq!(final_note["markdown"], "Saved over MCP");
+    assert_eq!(final_note["node"]["version"], 3);
 }

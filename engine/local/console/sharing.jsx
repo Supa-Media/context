@@ -2,6 +2,8 @@
 import { useEffect, useState, useRef } from "react";
 import {
   SettingsRow,
+  RowButton,
+  RowButtons,
   SettingsGroup,
 } from "@app/console/settings/rows/SettingsRow";
 import { Button } from "@app/design/components/Button";
@@ -9,7 +11,7 @@ import { Text } from "@app/design/components/Text";
 import { FieldBox } from "@app/design/components/FieldBox";
 
 const availability =
-  "Others can read only while this Mac is awake, online, and running Context. Closing the local window stops sharing.";
+  "Others have access only while this Mac is awake, online, and running Context. Closing the local window stops sharing.";
 const stateNames = {
   connecting: "Connecting…",
   offline: "Offline. Trying to reconnect…",
@@ -20,6 +22,8 @@ export function Sharing({ request, ws }) {
   const [status, setStatus] = useState(null);
   const [data, setData] = useState(null);
   const [team, setTeam] = useState(null);
+  const [editable, setEditable] = useState(false);
+  const [mcp, setMcp] = useState(false);
   const [reader, setReader] = useState(null);
   const [roots, setRoots] = useState([]);
   const [filter, setFilter] = useState("");
@@ -108,7 +112,11 @@ export function Sharing({ request, ws }) {
         <>
           <SettingsRow
             title={stateNames[status.state]}
-            value={status.name || "One person · Read-only"}
+            value={[
+              status.name,
+              status.editable ? "Can edit" : "Read only",
+              status.mcp ? "MCP allowed" : "MCP off",
+            ].join(" · ")}
             wrap
           />
           <Button
@@ -160,13 +168,17 @@ export function Sharing({ request, ws }) {
                 }
               />
               {!reader ? (
-                <SettingsGroup title="Choose a reader">
-                  {pick(team.readers, null, setReader)}
+                <SettingsGroup title="Choose a person">
+                  {pick(team.readers, null, (person) => {
+                    setReader(person);
+                    setEditable(false);
+                    setMcp(false);
+                  })}
                 </SettingsGroup>
               ) : (
                 <>
                   <SettingsRow
-                    title="Read-only access"
+                    title="Shared with"
                     value={reader.name}
                     onPress={
                       busy
@@ -175,6 +187,43 @@ export function Sharing({ request, ws }) {
                             setReader(null);
                             setRoots([]);
                           }
+                    }
+                  />
+                  <SettingsRow
+                    title="Access"
+                    value={
+                      editable
+                        ? "Can edit notes and add, move or delete notes in shared folders"
+                        : "Read only"
+                    }
+                    wrap
+                    control={
+                      reader.editable === true ? (
+                        <RowButton
+                          disabled={busy}
+                          label={editable ? "Make read only" : "Allow editing"}
+                          onPress={() => setEditable(!editable)}
+                        />
+                      ) : undefined
+                    }
+                  />
+                  <SettingsRow
+                    title="MCP apps"
+                    value={
+                      mcp
+                        ? reader.name +
+                          "’s authorized apps can " +
+                          (editable ? "read and edit" : "read") +
+                          " these notes"
+                        : "Off"
+                    }
+                    wrap
+                    control={
+                      <RowButton
+                        disabled={busy}
+                        label={mcp ? "Turn off MCP" : "Allow MCP"}
+                        onPress={() => setMcp(!mcp)}
+                      />
                     }
                   />
                   <Text>
@@ -212,42 +261,54 @@ export function Sharing({ request, ws }) {
                     </Text>
                   )}
                   {!shown.length && <Text>No notes or folders found.</Text>}
-                  <Button
-                    disabled={!roots.length || busy}
-                    label={
-                      busy
-                        ? "Connecting…"
-                        : roots.length
-                          ? "Share " +
-                            roots.length +
-                            (roots.length === 1 ? " item" : " items") +
-                            " with " +
-                            reader.name
-                          : "Share selected items"
-                    }
-                    onPress={() =>
-                      run(async () => {
-                        const result = await request("startSharing", {
-                          id,
-                          workspace: team.id,
-                          reader: reader.id,
-                          roots,
-                        });
-                        setStatus(result);
-                        setData(null);
-                      })
-                    }
-                  />
+                  <RowButtons>
+                    <RowButton
+                      kind="primary"
+                      disabled={!roots.length || busy}
+                      label={
+                        busy
+                          ? "Connecting…"
+                          : roots.length
+                            ? "Share " +
+                              roots.length +
+                              (roots.length === 1 ? " item" : " items") +
+                              " with " +
+                              reader.name
+                            : "Share selected items"
+                      }
+                      onPress={() =>
+                        run(async () => {
+                          const result = await request("startSharing", {
+                            id,
+                            workspace: team.id,
+                            reader: reader.id,
+                            roots,
+                            editable,
+                            mcp,
+                          });
+                          setStatus(result);
+                          setData(null);
+                        })
+                      }
+                    />
+                    <RowButton
+                      label="Cancel"
+                      disabled={busy}
+                      onPress={() => setData(null)}
+                    />
+                  </RowButtons>
                 </>
               )}
             </>
           )}
-          <Button
-            kind="quiet"
-            label="Cancel"
-            disabled={busy}
-            onPress={() => setData(null)}
-          />
+          {!reader && (
+            <Button
+              kind="quiet"
+              label="Cancel"
+              disabled={busy}
+              onPress={() => setData(null)}
+            />
+          )}
         </>
       )}
       {failure && <div role="alert">{failure}</div>}

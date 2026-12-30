@@ -16,7 +16,7 @@ pub(super) enum End {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Read {
+struct Operation {
     #[serde(rename = "type")]
     kind: String,
     id: String,
@@ -28,8 +28,14 @@ struct Read {
 }
 impl Link {
     async fn answer(&self, text: &str) -> Option<String> {
-        let ask: Read = serde_json::from_str(text).ok()?;
-        if ask.kind != "read" || ask.share != self.share || ask.id.len() > 128 || !self.allowed() {
+        let ask: Operation = serde_json::from_str(text).ok()?;
+        // Both the envelope and command must agree. A read cannot carry a mutation.
+        let permitted = match ask.command.get("op")?.as_str()? {
+            "read" | "query" | "list" => ask.kind == "read",
+            "save" | "create" | "move" | "delete" => self.editable && ask.kind == "write",
+            _ => false,
+        };
+        if !permitted || ask.share != self.share || ask.id.len() > 128 || !self.allowed() {
             return None;
         }
         let host = self.host.clone();
@@ -66,7 +72,12 @@ impl Link {
         let Ok(ready) = serde_json::from_str::<Value>(&text) else {
             return End::Stop;
         };
-        if ready["type"] != "ready" || ready["share"] != self.share || !self.allowed() {
+        if ready["type"] != "ready"
+            || ready["editable"].as_bool().unwrap_or(false) != self.editable
+            || ready["mcp"].as_bool().unwrap_or(false) != self.mcp
+            || ready["share"] != self.share
+            || !self.allowed()
+        {
             return End::Stop;
         }
         *self.status.lock().unwrap() = "online";

@@ -36,6 +36,15 @@ pub struct Dialler {
     tls: OnceLock<Arc<ClientConfig>>,
 }
 
+pub struct WorkspaceRoute<'a> {
+    pub workspace: &'a str,
+    pub reader: &'a str,
+    pub machine: &'a str,
+    pub share: &'a str,
+    pub editable: bool,
+    pub mcp: bool,
+}
+
 impl Dialler {
     pub async fn dial(&self, gateway: &str, token: &str) -> Result<Socket, Failed> {
         let url = socket_url(gateway).ok_or(Failed::Unreachable)?;
@@ -48,27 +57,26 @@ impl Dialler {
         &self,
         gateway: &str,
         token: &str,
-        workspace: &str,
-        reader: &str,
-        machine: &str,
-        share: &str,
+        route: WorkspaceRoute<'_>,
     ) -> Result<Socket, Failed> {
         let base = socket_url(gateway).ok_or(Failed::Unreachable)?;
         let url = format!(
             "{}/device-workspace/socket",
             base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
         );
-        self.open(
-            url,
-            token,
-            &[
-                ("x-workspace-id", workspace),
-                ("x-reader-id", reader),
-                ("x-device-id", machine),
-                ("x-share-id", share),
-            ],
-        )
-        .await
+        let mut headers = vec![
+            ("x-workspace-id", route.workspace),
+            ("x-reader-id", route.reader),
+            ("x-device-id", route.machine),
+            ("x-share-id", route.share),
+        ];
+        if route.editable {
+            headers.push(("x-device-access", "edit"));
+        }
+        if route.mcp {
+            headers.push(("x-device-mcp", "allow"));
+        }
+        self.open(url, token, &headers).await
     }
 
     async fn open(

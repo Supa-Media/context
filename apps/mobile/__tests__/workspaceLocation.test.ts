@@ -119,10 +119,10 @@ test("a browser on a Mac starts on the cloud form without a picker", () => {
 
 test("a sharing-capable Mac explains exactly when others can connect", async () => {
   render({ shell, openLocalWorkspaces: mockOpen, deviceSharing: true });
-  expect(container.textContent).not.toContain("Others can read");
+  expect(container.textContent).not.toContain("Others can access");
   await press("workspace-location-mac");
   expect(container.textContent).toContain(
-    "Others can read what you share only while this Mac is awake, online, and running Context. You can always work offline.",
+    "Others can access shared notes only while this Mac is awake, online, and running Context. You can always work offline.",
   );
   expect(container.textContent).not.toContain("Sharing isn’t available yet");
   expect(mockMutation).not.toHaveBeenCalled();

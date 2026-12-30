@@ -19,7 +19,25 @@ const size = (text) => encoder.encode(text).length;
 
 export const validId = (value) => typeof value === "string" && /^[a-z0-9_-]{1,64}$/i.test(value);
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-export const validCommand = (command) => record(command) && ["list", "query", "read"].includes(command.op) && size(JSON.stringify(command)) <= 65536;
+const nodeId = (value) => typeof value === "string" && value.length > 0 && value.length <= 256;
+export function validCommand(command, operation = "read") {
+  if (!record(command) || size(JSON.stringify(command)) > 65536) return false;
+  const { op, expected, id, name, markdown, parent, kind } = command;
+  const only = (...keys) => Object.keys(command).every((key) => key === "op" || keys.includes(key));
+  if (operation === "read") {
+    if (op === "list") return only("parent") && (parent === undefined || nodeId(parent));
+    if (op === "read") return only("id") && nodeId(id);
+    return op === "query" && only("text") && typeof command.text === "string" && command.text.trim().length > 0;
+  }
+  if (operation !== "write") return false;
+  const destination = nodeId(parent) && typeof name === "string" && name.length > 0;
+  if (op === "create") return only("parent", "name", "kind", "markdown") && destination &&
+    ((kind === "note" && (markdown === undefined || typeof markdown === "string")) || (kind === "folder" && markdown === undefined));
+  if (!nodeId(id) || !Number.isSafeInteger(expected) || expected < 1) return false;
+  if (op === "save") return only("id", "expected", "markdown") && typeof markdown === "string";
+  if (op === "move") return only("id", "expected", "name", "parent") && destination;
+  return op === "delete" && only("id", "expected");
+}
 const result = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
 const refused = () => result({ error: "forbidden" }, 403);
 const invalid = () => result({ error: "invalid_request" }, 400);
@@ -41,6 +59,8 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
   const { members } = store;
   const shared = () => members.home() === ACCESS_HOMES.OBJECT && members.getMeta("identity")?.kind === "shared";
   const owner = (id) => shared() && members.member(id)?.role === "owner";
+
+  const editor = (id) => ["editor", "owner"].includes(members.member(id)?.role);
 
   function closed(ws) {
     for (const pending of waiting.values()) if (pending.ws === ws) pending.finish(offline());
@@ -68,7 +88,7 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     if (held.deadline <= now()) return close(ws, 4410);
     if (now() - held.seen > STALE_MS) return close(ws, 4410);
     const invited = members.member(held.reader);
-    if (!invited || !owner(held.actor) || members.member(held.actor)?.at !== held.ownerAt || invited.at !== held.readerAt) return close(ws);
+    if (!invited || (held.editable && !editor(held.reader)) || !owner(held.actor) || members.member(held.actor)?.at !== held.ownerAt || invited.at !== held.readerAt) return close(ws);
     return true;
   }
 
@@ -92,6 +112,9 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     const { actor, reader, machine, share, grantId, deadline } = route;
     if (![reader, machine, share].every(validId) || actor === reader || !Number.isFinite(deadline)) return invalid();
     if (!owner(actor) || !members.member(reader) || !(await liveGrant(route))) return refused();
+    const editable = route.editable === true;
+    const mcp = route.mcp === true;
+    if (editable && !editor(reader)) return refused();
     const invited = members.member(reader);
     if (!owner(actor) || !Number.isFinite(members.member(actor)?.at) || !Number.isFinite(invited?.at) || deadline <= now()) return refused();
     for (const ws of open()) {
@@ -106,10 +129,10 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     const server = pair[1];
     state.acceptWebSocket(server, [TAG]);
     server.serializeAttachment({
-      tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
+      editable, mcp, tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
       ownerAt: members.member(actor).at, readerAt: invited.at, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
     });
-    server.send(JSON.stringify({ type: "ready", share }));
+    server.send(JSON.stringify({ type: "ready", share, editable, mcp }));
     return deps.upgraded?.(pair[0]) ?? new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -123,12 +146,12 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     for (const { userId } of people) {
       const handle = profiles.get(userId)?.handle;
       if (!handle || !members.member(userId)) continue;
-      readers.push({ id: userId, name: "@" + handle.replace(/^@/, "") });
+      readers.push({ id: userId, editable: editor(userId), name: "@" + handle.replace(/^@/, "") });
     }
     return result({ id: workspace, name: "@" + members.getMeta("identity").slug, readers });
   }
 
-  function ask(ws, held, command) {
+  function ask(ws, held, command, type) {
     const id = crypto.randomUUID();
     return new Promise((resolve) => {
       const timer = setTimeout(() => finish(offline()), deps.timeoutMs ?? 20_000);
@@ -139,7 +162,7 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
       }
       waiting.set(id, { ws, finish });
       try {
-        ws.send(JSON.stringify({ type: "read", id, actor: held.reader, machine: held.machine, workspace: held.workspace, share: held.share, command }));
+        ws.send(JSON.stringify({ type, id, actor: held.reader, machine: held.machine, workspace: held.workspace, share: held.share, command }));
       } catch {
         finish(offline());
       }
@@ -153,19 +176,21 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
     if (request.method !== "POST") return invalid();
     if (route.operation === "audience") return await audience(route);
     if (!shared() || !members.member(route.actor)) return refused();
-    const invited = open().filter((ws) => current(ws) && facts(ws).reader === route.actor);
+    const writable = (ws) => route.canWrite === true && facts(ws).editable === true && editor(route.actor);
+    const invited = open().filter((ws) => current(ws) && facts(ws).reader === route.actor && (!route.viaMcp || facts(ws).mcp === true));
     if (route.operation === "list") {
       const ready = await Promise.all(invited.map(async (ws) => await allowed(ws) ? ws : null));
-      const shares = ready.filter((ws) => ws && current(ws)).map((ws) => ({ shareId: facts(ws).share, deviceId: facts(ws).machine }));
+      const shares = ready.filter((ws) => ws && current(ws)).map((ws) => ({ shareId: facts(ws).share, deviceId: facts(ws).machine, editable: writable(ws) }));
       return result({ ok: true, shares });
     }
-    if (route.operation !== "read") return invalid();
+    if (!["read", "write"].includes(route.operation)) return invalid();
     const { share, command } = await request.json();
-    if (!validId(share) || !validCommand(command)) return invalid();
+    if (!validId(share) || !validCommand(command, route.operation)) return invalid();
     const ws = invited.find((ws) => facts(ws)?.share === share);
     if (!ws || !(await allowed(ws))) return offline();
+    if (route.operation === "write" && !writable(ws)) return refused();
     if (waiting.size >= MAX_WAITING) return result({ error: "busy" }, 429);
-    const response = await ask(ws, facts(ws), command);
+    const response = await ask(ws, facts(ws), command, route.operation);
     return (await allowed(ws)) ? response : offline();
   }
 
@@ -191,8 +216,10 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
       pending.finish(result({ result: answer.data.result }));
     } else if (answer.status === 403) pending.finish(refused());
     else if (answer.status === 404) pending.finish(result({ error: "not_found" }, 404));
+    else if (answer.status === 409) pending.finish(result({ error: "conflict" }, 409));
     else if (answer.status === 413) pending.finish(result({ error: "too_large" }, 413));
-    else pending.finish(invalid());
+    else if (answer.status === 400) pending.finish(invalid());
+    else pending.finish(offline());
   }
   return { fetch, owns: (ws) => facts(ws) !== null, message, closed };
 }
