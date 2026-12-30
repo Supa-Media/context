@@ -406,3 +406,34 @@ test("an ask with an extra field, a wrong id or too many words is refused", () =
   ]) assert.equal(askOf(path, JSON.stringify(body)), null, `${path} ${JSON.stringify(body).slice(0, 120)}`);
   assert.equal(WHO.bot, "ledger");
 });
+
+test("a helper box opens and renews with the runner's GitHub routing props on the GitHub injects", async (t) => {
+  let starts = 0;
+  const w = world({
+    env: { GITHUB_READ_CACHE: "1", GITHUB_CALL_RESERVE: "log" },
+    start: () => {
+      starts += 1;
+      return {
+        secrets: [
+          { host: "mcp.example.invalid", header: "Authorization", value: SECRET },
+          { host: "api.github.com", header: "Authorization", value: `Bearer fake-gh-${starts}` },
+          { host: "github.com", header: "Authorization", value: `Bearer fake-git-${starts}` },
+        ],
+      };
+    },
+  });
+  await w.ask();
+  await w.tick();
+  const boxId = w.tex.data.get("texBox").id;
+  for (const [host, prefix] of [["api.github.com", "Bearer fake-gh-"], ["github.com", "Bearer fake-git-"]]) {
+    const props = w.box.hosts.get(host);
+    assert.deepEqual([props.value, props.runnerKey, props.runKey, props.cacheEnabled, props.reserveMode], [prefix + "1", "tex-runner-1", boxId, true, "log"], host);
+  }
+  t.mock.timers.setTime(NOW + REFRESH_MS + 1);
+  await w.tick();
+  assert.equal(starts, 2);
+  for (const [host, prefix] of [["api.github.com", "Bearer fake-gh-"], ["github.com", "Bearer fake-git-"]]) {
+    const props = w.box.hosts.get(host);
+    assert.deepEqual([props.value, props.runnerKey, props.runKey, props.cacheEnabled, props.reserveMode], [prefix + "2", "tex-runner-1", boxId, true, "log"], host);
+  }
+});

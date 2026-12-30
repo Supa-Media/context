@@ -32,7 +32,7 @@ import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { boxOf } from "./box.js";
 import { cacheStep, openCache } from "./boxCache.js";
 import { countOf } from "./answerCount.js";
-import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
+import { egressPlan, githubPropsOf, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
   itemsOf, leftoverCommand, loginScreenCommand, mcpConfigOf, parseExit, parseResult, pollCommand,
@@ -42,6 +42,7 @@ import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcri
 import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { createGithubState, githubFetch, invalidateGithubAnswers } from "./githubCalls.js";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within, whyFailed } from "./within.js";
@@ -83,6 +84,23 @@ export class BotRunner extends DurableObject {
 
   get storage() {
     return this.ctx.storage;
+  }
+
+  /** The stateless outbound entrypoint calls back here so GitHub answers stay in this bot's runner object. */
+  githubCall(request, props) {
+    const url = new URL(request.url);
+    if (url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== "api.github.com") return new Response("Refused.", { status: 403 });
+    const preview = this.env.QA_DRIVER === "1" || props.preview === true;
+    const standin = props.standin ?? this.env.GITHUB_STANDIN ?? null;
+    if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
+    this.githubState ??= createGithubState();
+    return githubFetch(request, { ...props, state: this.githubState, preview, standin });
+  }
+
+  invalidateGithub() {
+    this.githubState ??= createGithubState();
+    invalidateGithubAnswers(this.githubState);
+    return true;
   }
 
   async read(key, fallback = null) {
@@ -491,7 +509,8 @@ export class BotRunner extends DurableObject {
       const container = boxOf(this.ctx);
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(),
+        githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -820,7 +839,8 @@ export class BotRunner extends DurableObject {
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
     if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run)));
+    const github = githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId ?? run.generation);
+    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run), github));
     const failed = refreshFailed(answer, swap);
     log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
     if (!failed) await mark({ refreshTries: 0 });
@@ -845,7 +865,8 @@ export class BotRunner extends DurableObject {
     const rateLimited = Boolean(ended?.run?.environmentAccount && hitLimit(ended?.result));
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
-    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept) : null;
+    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept, Date.now(),
+      githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ended.run.countId ?? ended.run.generation)) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
     if (boxOf(this.ctx).running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
@@ -894,7 +915,7 @@ export class BotRunner extends DurableObject {
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
     try {
-      registerEgress(box, plan);
+      registerEgress(box, plan, githubPropsOf(this.env, this.ctx.id?.toString() ?? "", crypto.randomUUID()));
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;
