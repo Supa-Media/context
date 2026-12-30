@@ -31,9 +31,10 @@ import { remapFolderIcons, remapIcons } from "@context/shared/src/folderIcons.cj
 import type { Clearance } from "../clearance";
 import { FileOpError, notFound } from "../fileOps/errors";
 import { folderVisibleAtScope } from "../fileOps/listing";
-import { assertDestinationsVisible, assertMoveDestinationsVisible } from "../fileOps/moveRules";
+import { assertMoveDestinationsVisible } from "../fileOps/moveRules";
 import { hidesBeneath } from "./builtJudge";
 import { loadPrivacyState } from "../fileOps/privacyState";
+import { MOVE_REFUSALS, type MoveRefusal } from "../fileOps/refusals";
 import type { FileStore } from "../fileOps/store";
 import { followInProjection, type ProjectionClient } from "../fileOps/search";
 import type { MoveResult } from "../fileOps/moving";
@@ -46,6 +47,9 @@ import { afterArchiveMove, archivePlanFor, type ArchivePlan } from "./archiveFol
 import { clearanceOf } from "../clearance";
 import { handedEtagAt, rowEtagFor } from "./handedVersion";
 import { queueLinkRepair } from "./linkRepair";
+
+/** A move its mover may not make, over who could open it then (`narrowRowsForMoves`). */
+export const narrowingRefusal = (code: MoveRefusal): Error => new FileOpError(code, MOVE_REFUSALS[code]);
 
 /** The refusal a row move answers with, in the words the console and agents already get for each case. */
 export function refusal(reason: RowMoveRefusal, to: string, visibleTarget: boolean): Error {
@@ -86,7 +90,7 @@ async function busyOrHidden(args: RowMoveArgs): Promise<Error> {
   if (state.invalid) return new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
   if (!canSee(from, clearance.scope, state.rules, state.overrides, clearance.names)) return notFound();
   try {
-    assertDestinationsVisible([to], clearance, state.rules, state.overrides);
+    assertMoveDestinationsVisible([{ destination: to }], clearance, state);
   } catch (error) {
     return error as Error;
   }
@@ -158,11 +162,14 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   }
   const pairs = planned.files.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
   assertMoveDestinationsVisible(pairs.filter((pair) => !isPlumbing(pair.source)), clearance, state);
-  if (folderBuilt) assertDestinationsVisible([to], clearance, state.rules, state.overrides);
+  if (folderBuilt) assertMoveDestinationsVisible([{ destination: to }], clearance, state);
 
   // In rows mode the rows are the truth and the rules are not carried: a folder that would widen keeps its
   // narrowing on its own row, which the move then carries (`narrowMove`). The file's own rules are left alone.
-  if (rowsTruth) await ctx.runMutation(internal.functions.nodesAccess.narrowMove, { workspaceId, from, to });
+  if (rowsTruth) {
+    const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMove, { workspaceId, from, to, owner: clearance.scope === "private", names: [...clearance.names] });
+    if (refused !== null) throw narrowingRefusal(refused);
+  }
   const carried = rowsTruth
     ? { etag: state.etag, added: { folders: [], notes: [] } }
     : await carryPrivacy(store, from, to);

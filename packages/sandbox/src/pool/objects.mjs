@@ -67,6 +67,7 @@ export const OBJECTS_VERSIONS = Object.freeze({
       SEARCH_TEST_SET: "SearchTestSet",
       BOT_STORE: "BotStore",
       SEARCH_STORE: "SearchStore",
+      USAGE_BATCH: "UsageBatch",
     }),
   }),
 });

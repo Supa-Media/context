@@ -272,7 +272,17 @@ export function personRows(sql, options = {}) {
     return { revoked: true, grantId: row.grantId };
   }
 
+  // Personal metadata is outside the snapshot tables. Replacing shared rows cannot reset the mark.
+  const sharedSeenAt = () => {
+    const value = meta("person.sharedSeenAt");
+    return value === null ? null : Number(value);
+  };
   const self = {
+    sharedSeenAt,
+    markSharedSeen(at) {
+      const previous = sharedSeenAt();
+      if (previous === null || at > previous) setMeta("person.sharedSeenAt", String(at));
+    },
     put,
     remove,
     list,

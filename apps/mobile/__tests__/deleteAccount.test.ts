@@ -5,6 +5,8 @@
 import { describe, expect, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { DownloadRow } from "../features/console/settings/DownloadRow";
+import type { ConsoleData } from "../features/console/types";
 import { DeleteAccountCard } from "../features/console/settings/DeleteAccountCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,7 +99,14 @@ describe("deleting an account", () => {
           { id: "ws-here", slug: "mine", current: true },
           { id: "ws-other", slug: "side-project", current: false },
         ],
-        onDownload: () => downloads.push("here"),
+        downloadRow: createElement(DownloadRow, {
+          testID: "delete-account-download",
+          data: {
+            selectedContextId: "ws-here",
+            contexts: [{ id: "ws-here", slug: "mine" }],
+            files: { download: () => downloads.push("here") },
+          } as unknown as ConsoleData,
+        }),
         onOpen: (id: string) => opened.push(id),
       },
     );
@@ -105,7 +114,7 @@ describe("deleting an account", () => {
       click(host.querySelector('[data-testid="delete-account-open"]')!);
       expect(calls).toBe(0);
       expect(host.textContent).toContain("This erases your account");
-      expect(host.textContent).toContain("@mine");
+      expect(host.textContent).toContain("mine-");
       expect(host.textContent).toContain("@side-project");
       click(host.querySelector('[data-testid="delete-account-download"]')!);
       click(host.querySelector('[data-testid="delete-account-open-side-project"]')!);
@@ -118,13 +127,13 @@ describe("deleting an account", () => {
     }
   });
 
-  test("warns that the download leaves out images and attachments, before the final press", () => {
+  test("asks people to check downloaded images and save other attachments, before the final press", () => {
     const { host, root } = mount(async () => {});
     try {
       click(host.querySelector('[data-testid="delete-account-open"]')!);
       const explanation = host.querySelector('[data-testid="delete-account-explanation"]')!;
       const sentence =
-        "The download has your notes and sheets only. Images and attachments are not included.";
+        "Download notes and images separately. Check both ZIPs before deleting. Save other attachments separately.";
       const words = explanation.textContent ?? "";
       // Once, after the erasure sentence it qualifies and before the final Delete button.
       expect(words.split(sentence)).toHaveLength(2);

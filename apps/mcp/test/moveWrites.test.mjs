@@ -582,3 +582,68 @@ test("a move sets its flush alarm before waiting for durable writes, so one flus
   assert.equal(answer.ok, true, JSON.stringify(answer));
   assert.deepEqual(order, ["alarm set", "settle"]);
 });
+
+async function migrateMeetings(store, dryRun, configured = false) {
+  const res = await serveWorkspaceStore(store, new Request("https://ws.test/call", {
+    method: "POST", headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.write.meetingMonths" })) },
+    body: JSON.stringify({ workspaceId: WS, dryRun, configured }),
+  }));
+  return res.json();
+}
+
+test("private Meetings carries its existing groups and files loose recordings exactly once", async () => {
+  const { store, mirror } = await ready();
+  store.rows.setHome("object");
+  const file = "2026-12-30-sync-ffmt0td1.md";
+  store.rows.put([
+    { id: "calls", path: "inbox/meetings", role: "meetings", kind: "folder", at: 1 },
+    { id: "dec", path: "inbox/meetings/2026-12", kind: "folder", at: 1 },
+    { id: "call", path: "inbox/meetings/" + file, kind: "file", storageKey: "notes/call.md", etag: "etag", at: 1 },
+  ]);
+  assert.equal((await migrateMeetings(store, false)).ok, false); // inherited team access
+  await push(store, setOf(6, []));
+  assert.equal((await migrateMeetings(store, true)).files, 1);
+  assert.equal(mirror.count(), 0);
+  assert.equal(pathOf(store, "calls"), "inbox/meetings");
+  assert.equal((await migrateMeetings(store, false)).files, 1);
+  assert.equal(pathOf(store, "calls"), "meetings");
+  assert.equal(pathOf(store, "call"), "meetings/2026-12/" + file);
+  assert.equal(pathOf(store, "dec"), "meetings/2026-12");
+  assert.equal(store.access.set().rows.find(r => r.token === "calls").base, "private");
+  const count = mirror.count();
+  assert.equal((await migrateMeetings(store, false, true)).files, 0);
+  assert.equal(mirror.count(), count);
+});
+
+test("an empty personal tree gets an explicit private destination, a twin blocks adoption", async () => {
+  const { store } = await ready();
+  store.rows.setHome("object");
+  store.rows.put([{ id: "twin", path: "Meetings", kind: "folder", at: 1 }]);
+  assert.equal((await migrateMeetings(store, false)).ok, false);
+  const { store: clean } = await ready();
+  clean.rows.setHome("object");
+  assert.equal((await migrateMeetings(clean, false)).ok, true);
+  assert.equal(clean.rows.byPath("meetings").role, "meetings");
+  assert.equal(clean.access.set().rows.find(r => r.path === "meetings").base, "private");
+});
+
+test("meeting migration refuses a shared descendant, a collision or an unrelated untagged tree", async () => {
+  for (const scenario of ["grant", "collision", "ordinary"]) {
+    const { store, mirror } = await ready();
+    store.rows.setHome("object");
+    const name = "2026-01-03-sync-ffmt0td1.md";
+    const path = "inbox/meetings/" + name;
+    store.rows.put([
+      { id: "old", path: "inbox/meetings", kind: "folder", at: 1 },
+      { id: "note", path, kind: "file", storageKey: "notes/one.md", etag: "one", at: 1 },
+      ...(scenario === "grant" ? [] : [{ id: "extra", kind: "file", storageKey: "notes/two.md", etag: "two", at: 1,
+        path: "inbox/meetings/" + (scenario === "collision" ? "2026-01/" + name : "journal.md") }]),
+    ]);
+    await push(store, setOf(6, scenario === "grant" ? [
+      { token: "note", kind: "file", path, base: "private", grantees: [{ kind: "user", id: U1, role: "view" }] },
+    ] : []));
+    assert.equal((await migrateMeetings(store, false)).ok, false, scenario);
+    assert.equal(pathOf(store, "note"), path);
+    assert.equal(mirror.count(), 0);
+  }
+});

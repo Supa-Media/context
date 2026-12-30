@@ -36,8 +36,9 @@ import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
 import { accessDigest } from "../../mcp/src/workspaceStore/access.js";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
+import { emptyDifferences, explainConnections, isLocalTextDifference } from "./lib/accessObjects/comparison";
 import { accessDoor, type AccessDoor, type AccessScope } from "./lib/accessObjects/door";
-import { PERSON_TABLES, WORKSPACE_TABLES, type AccessTable } from "./lib/accessObjects/expected";
+import { inboxSkipCounts, PERSON_TABLES, WORKSPACE_TABLES, type AccessTable } from "./lib/accessObjects/expected";
 import type { AccessHome } from "./lib/accessObjects/home";
 import { failureOf } from "./lib/workspaceObjects/failures";
 import { accessFailureKind, tally } from "./lib/accessObjects/failure";
@@ -68,6 +69,8 @@ export interface Expected {
   tables: Tables;
   skipped: number;
   sharedSkipped?: number;
+  inboxSkips?: Record<string, number>;
+  connectionSkipped?: number;
   /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
 }
@@ -90,6 +93,8 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
       sharedSkipped: person.sharedToMe.skipped,
+      inboxSkips: person.sharedToMe.skippedByReason,
+      connectionSkipped: person.connections.skipped,
       naming: person.naming,
     };
   }
@@ -147,16 +152,24 @@ export async function compareTables(
     }
     return { table, convex: mine.count, object: theirs.count, match: mine.count === theirs.count && mine.sha === theirs.sha };
   };
+  // Incomplete reads must still block a switch. Only the table that
+  // actually lost rows failed, unless the source cannot identify it.
+  const incomplete = (source: Expected, tables: TableParity[]) => {
+    const known = (source.sharedSkipped ?? 0) + (source.connectionSkipped ?? 0);
+    return tables.map((row) => known !== source.skipped ||
+      (row.table === "sharedToMe" && source.sharedSkipped) ||
+      (row.table === "connections" && source.connectionSkipped) ? { ...row, match: false } : row);
+  };
   const first = await read();
   const results: TableParity[] = [];
   for (const table of TABLES_OF[scope]) results.push(await once(first, table));
-  if (first.skipped > 0) return results.map((result) => ({ ...result, match: false }));
+  if (first.skipped > 0) return incomplete(first, results);
   if (results.every((result) => result.match)) return results;
   await options.wait(options.recheckMs);
   const again = await read();
   const settled: TableParity[] = [];
   for (const result of results) settled.push(result.match ? result : await once(again, result.table as AccessTable));
-  if (again.skipped > 0) return settled.map((result) => ({ ...result, match: false }));
+  if (again.skipped > 0) return incomplete(again, settled);
   return settled;
 }
 
@@ -292,6 +305,7 @@ const parityCounts = v.object({
   notReady: v.number(),
   unreachable: v.number(),
   /** Per table: how many scopes differ there. */
+  differences: v.record(v.string(), v.number()),
   connectionCounts: v.object({ textOnly: v.number(), moreInObject: v.number(), fewerInObject: v.number(), sameSize: v.number() }),
   tablesDiffer: v.object({ members: v.number(), invites: v.number(), reach: v.number(), sharedToMe: v.number(), connections: v.number() }),
   refused: v.optional(v.string()),
@@ -304,7 +318,7 @@ export const parity = internalAction({
   args: { cursor: v.optional(v.string()), only: v.optional(v.string()), refreshShared: v.optional(v.boolean()) },
   returns: parityCounts,
   handler: async (ctx, { cursor, only, refreshShared }) => {
-    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, connectionCounts: { textOnly: 0, moreInObject: 0, fewerInObject: 0, sameSize: 0 }, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
+    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, differences: { ...emptyDifferences(), ...inboxSkipCounts() }, connectionCounts: { textOnly: 0, moreInObject: 0, fewerInObject: 0, sameSize: 0 }, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
     const state = await startState(ctx, cursor, only);
     if (state === "NO_WORKSPACE") return { ...counts, refused: "NO_WORKSPACE", cursor: "", done: true };
     const started = Date.now();
@@ -315,7 +329,8 @@ export const parity = internalAction({
       if (found === null) continue;
       for (const scope of found.scopes) {
         try {
-          if ((await homeOf(ctx, workspaceId, scope)) === "convex") continue;
+          const home = await homeOf(ctx, workspaceId, scope);
+          if (home === "convex") continue;
           counts.scopes += 1;
           const door = doorFor(ctx, workspaceId, scope);
           if (door === "unreachable" || door === "notReady") {
@@ -324,21 +339,55 @@ export const parity = internalAction({
           }
           let complete = true;
           let textOnly = false;
+          let inboxSkips: Expected["inboxSkips"];
+          let last: Expected = { tables: {}, skipped: 0 };
           const tables = await compareTables(scope, async () => {
             const source = await expectedFor(ctx, workspaceId, scope, found.personId, Date.now());
+            last = source;
+            if (source.inboxSkips) inboxSkips = source.inboxSkips;
             if (source.skipped > 0) complete = false;
             return source;
           }, door, { recheckMs: RECHECK_MS, wait: sleep, textOnly: (value) => { textOnly = value; } });
           await ctx.runMutation(internal.functions.accessObjectsRows.recordAccessParity, { workspaceId, scope, parity: { at: Date.now(), tables }, refreshShared: refreshShared === true && complete });
+          // Preserve the full, strict switch record above. After cutover a
+          // local texting session has no counterpart in the replicated set.
+          const localOnly = isLocalTextDifference(home, textOnly, last.connectionSkipped ?? 0);
+          if (!complete) counts.differences.incomplete++;
+          // Count the last incomplete inbox read once and never propagate dynamic keys to the public workflow.
+          if (inboxSkips) {
+            for (const key of Object.keys(inboxSkipCounts()) as (keyof ReturnType<typeof inboxSkipCounts>)[]) {
+              counts.differences[key] += inboxSkips[key] ?? 0;
+            }
+          }
+          let different = false;
           for (const table of tables) {
             if (table.match) continue;
+            if (table.table === "connections" && localOnly) {
+              counts.connectionCounts.textOnly++;
+              continue;
+            }
+            different = true;
             counts.tablesDiffer[table.table as AccessTable] += 1;
             if (table.table === "connections") {
-              const key = textOnly ? "textOnly" : table.object > table.convex ? "moreInObject" : table.object < table.convex ? "fewerInObject" : "sameSize";
+              if (!last.connectionSkipped) {
+                const delta = await explainConnections(door.table("connections"), last.tables.connections ?? [], table.object, Date.now(), {
+                  decider: async () => await door.personDecider?.(found.personId ?? "") ?? null,
+                  check: async (rows) => {
+                    const facts = await ctx.runQuery(internal.functions.accessObjectsRows.workspaceFacts, {
+                      workspaceId, checkGrants: rows.map(row => row.grantId as Id<"oauthGrants">),
+                      observed: rows.map(({ clientId, workspaceId, scopes, expiresAt }) => ({ clientId, workspaceId, scopes, expiresAt })),
+                    });
+                    if (!facts || facts.personId !== found.personId || !("renewalCheck" in facts) || facts.renewalCheck.home !== home) return undefined;
+                    return facts.renewalCheck;
+                  },
+                });
+                for (const name of Object.keys(delta) as (keyof typeof delta)[]) counts.differences[name] += delta[name];
+              }
+              const key = table.object > table.convex ? "moreInObject" : table.object < table.convex ? "fewerInObject" : "sameSize";
               counts.connectionCounts[key] += 1;
             }
           }
-          if (tables.every((table) => table.match)) counts.clean += 1;
+          if (!different && complete) counts.clean += 1;
           else counts.differing += 1;
         } catch (error) {
           counts.unreachable += 1;

@@ -18,6 +18,7 @@ import { judgedReader } from "./members.js";
 import { serveThreads } from "./sharedThreads.js";
 import { membersTokensOf, setupHeldRules } from "./setupRules.js";
 import { AUDIENCES, WorkspaceRowRefused } from "./rows.js";
+import { mirrorInventory } from "./mirrorRecovery.js";
 import { changed, pathsTouched, renamedBy } from "./treeChanged.js";
 import { chatRulesFrom, chatTokens } from "./chatRules.js";
 import { isPersonCall, servePersonCall } from "./personServe.js";
@@ -254,7 +255,7 @@ function answerFacts(store, fields) {
   // A folder is seen as the listing shows it (`folderVisibleAtScope`), over the same rules and the reader's clearance.
   const folderSees = (path) => judge.parsed !== null && folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
   // Held rules nobody can judge by (no rules, or a member the object does not know) are the control plane's to answer.
-  if ((fields.ask === "jobs" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
+  if ((fields.ask === "jobs" || fields.ask === "folderSurvey" || fields.ask === "forwarding" || fields.ask === "botCard" || fields.ask === "orgAreas") && judge.parsed === null) return { served: false };
   // The ledger is not a note fact: its copy is kept beside them (`forwardingRows.js`).
   if (fields.ask === "forwarding") return store.forwarding ? store.forwarding.answer(fields, sees, folderSees, judge) : { served: false };
   if (fields.ask === "queryNotes" && fields.stamp !== store.rows.queryStamp(judge)) return { served: true, error: "retry_query" };
@@ -305,6 +306,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   }
   // Write ops: the change and its mirror entry land in one transaction; they check and pin their workspace themselves (`serveWrites.js`).
   // `timing` is the object's `fetch`'s view of the call (`serveWrites.js` `timesOf`).
+  if ((op === "ws.write.folderJob" || op === "ws.write.meetingMonths") && await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);
@@ -557,6 +559,9 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => namesTaken(rows, store.sql, fields)));
       case "ws.facts":
+        if (fields.ask === "queryNotes" && store.sdkBudget) {
+          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("facts", fields.surface, repeat => answerFacts(store, { ...fields, repeat }), fields.query)));
+        }
         return Response.json(await settledAnswer(store, () => answerFacts(store, fields)));
       case "ws.orient.survey":
         // `orient`'s map of this workspace for one reader, drawn here (`orientSurvey.js`): the listing and the facts it
@@ -626,6 +631,10 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
       case "ws.rows.manifest":
       case "ws.rows.children":
       case "ws.rows.tree":
+        if (op === "ws.rows.manifest" && fields.queryStamp === true && store.sdkBudget) {
+          return Response.json(await settledAnswer(store, () => store.sdkBudget.query("manifest", fields.surface,
+            () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null)), fields)));
+        }
         if (op === "ws.rows.tree" && rows.home() !== HOMES.OBJECT) return Response.json({ served: false });
         return Response.json(await settledAnswer(store, () => ROW_PAGES[op](rows, fields, judgeFor(rows, fields, store.members ?? null))));
       case "ws.trash.list": // The Trash page's list (members only, as `listTrash` is), or what the emptying erases next (`trashList.js`).
@@ -662,6 +671,8 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
         if (rows.home() !== HOMES.OBJECT || !store.sql) return Response.json({ served: false });
         // This view exposes names and sort metadata only. Version repair belongs to file reads.
         return Response.json(await settledAnswer(store, () => listingAnswer(store, fields)));
+      case "ws.rows.mirrorInventory":
+        return Response.json(mirrorInventory(store, fields.copy));
       case "ws.rows.list":
         return Response.json(rows.list(fields));
       case "ws.rules.put": {
@@ -683,6 +694,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
           members: membersState(store),
         });
       case "ws.home":
+        if (fields.expectedHome !== undefined && fields.expectedHome !== rows.home()) return Response.json({ error: "home_changed" }, { status: 409 });
         rows.setHome(fields.home);
         store.moveLinks?.refresh();
         return Response.json({ home: rows.home() });

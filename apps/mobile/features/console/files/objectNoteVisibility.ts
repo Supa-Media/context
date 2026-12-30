@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { objectServes } from "./fileBrowser/objectServes";
 import { sendObjectOp, type ObjectMoveTarget } from "./objectFileOps";
 import type { Visibility } from "./types";
 
@@ -39,6 +40,7 @@ export async function objectNoteVisibility(
   target: ObjectMoveTarget,
   body: ObjectVisibilityBody,
 ): Promise<ObjectVisibility | null> {
+  if (!objectServes(target.workspaceId)) return null;
   const answer = await sendObjectOp(target, "/files/visibility", body);
   if (answer === null) return null;
   const { status } = answer;

@@ -6,7 +6,7 @@
  * `shares.shared-with-me-in-objects` flag, the rows come from one non-live ask per change of the person's object's
  * `shared_to_me` rows, and fall back to the live query whenever that path is not served.
  *
- * Sabotage (temporary local edits, reverted): `withoutHiddenGrants` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
+ * Sabotage (temporary local edits, reverted): `the grant filter` returning `items` → "a grant the object judging its workspace refuses" fails. `withObjectTitles` returning `items` unchanged → "the object's title is
  * shown over the list's own" fails. `signal` ignoring the flag (`on` forced true) → "flag off" fails.
  */
 
@@ -18,7 +18,7 @@ let mockAsks = 0;
 let mockOneShots = 0;
 let mockLiveArgs: unknown[] = [];
 let mockFlags: string[] = [];
-let mockObject: { served: boolean; rows: unknown } = { served: false, rows: undefined };
+let mockObject: { pending?: boolean; served: boolean; rows: unknown } = { served: false, rows: undefined };
 let mockObjectIds: unknown[] = [];
 
 const mockClient = {
@@ -48,7 +48,13 @@ jest.mock("convex/react", () => {
     useConvex: () => mockClient,
     useAction: (reference: never) => {
       const name = getFunctionName(reference);
-      return () => {
+      return (args: { list?: boolean }) => {
+        if (args.list) {
+          if (name !== TITLES) throw new Error("Unexpected list action");
+          mockOneShots += 1;
+          const rows = mockOneShotAnswers.get(LIST);
+          return rows instanceof Error ? Promise.reject(rows) : Promise.resolve({ items: rows });
+        }
         mockAsks += 1;
         const answer = mockAnswers.get(name);
         if (answer === "never") return new Promise(() => {});
@@ -62,7 +68,7 @@ jest.mock("../features/flags/useFlag", () => ({ useFlag: (id: string) => mockFla
 jest.mock("../features/access/useObjectAccess", () => ({
   useObjectAccess: (_side: string, id: unknown) => {
     mockObjectIds.push(id);
-    return { served: mockObject.served, rows: mockObject.rows, run: async () => undefined };
+    return { ...mockObject, run: async () => undefined };
   },
 }));
 
@@ -159,11 +165,24 @@ afterEach(() => {
 describe("@shared's titles from the workspace objects", () => {
   test("a grant the object judging its workspace refuses is left out; shares and other grants stay", async () => {
     mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("kept", "Kept"), grant("taken", "Taken")]);
-    mockAnswers.set(TITLES, { titles: [], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
+    mockAnswers.set(TITLES, { titles: [], allowed: [{ workspaceId: "ws_b", noteId: "kept" }], hidden: [{ workspaceId: "ws_b", noteId: "taken" }] });
     mount();
     await settle();
     expect(titlesOf()).toEqual(["Plan", "Kept"]);
   });
+
+  test.each([new Error("offline"), "never", [], { titles: [], hidden: [], allowed: [] }])(
+    "unchecked grants stay out of the list and badge on fallback %#", async (reply) => {
+      jest.useFakeTimers();
+      mockAnswers.set(LIST, [share("plan.md", "Plan"), grant("taken", "Taken")]);
+      mockAnswers.set(TITLES, reply);
+      mount();
+      await settle();
+      act(() => jest.advanceTimersByTime(TITLE_WAIT_MS));
+      expect(titlesOf()).toEqual(["Plan"]);
+      expect(mockLast?.listed).toEqual(seen);
+    },
+  );
 
   test("the object's title is shown over the list's own, and the rows wait for it", async () => {
     mockAnswers.set(LIST, [share("plan.md", null), share("old.md", "Old")]);
@@ -173,6 +192,14 @@ describe("@shared's titles from the workspace objects", () => {
     await settle();
     expect(titlesOf()).toEqual(["Launch week plan", "Old"]);
     expect(mockAsks).toBe(1);
+  });
+
+  test("an empty inbox needs no title or grant lookups", async () => {
+    mockAnswers.set(LIST, []);
+    mount();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(mockAsks).toBe(0);
   });
 
   test("a failed ask keeps the list's own titles", async () => {
@@ -254,13 +281,48 @@ describe("Shared with me from the person's object (flag)", () => {
     expect(mockObjectIds.every((id) => id === null)).toBe(true);
   });
 
+  test("workspace discovery and socket startup do not open the live list", async () => {
+    arrange();
+    mockAnswers.delete(WORKSPACES);
+    mockObject = { pending: false, served: false, rows: undefined };
+    const render = mount();
+    await settle();
+    expect(mockLiveArgs).toEqual([]);
+    mockAnswers.set(WORKSPACES, [ME]);
+    mockObject.pending = true;
+    render();
+    await settle();
+    expect(mockLiveArgs).toEqual([]);
+    mockObject = { served: true, rows: ["r1"] };
+    render();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
+    expect(mockLiveArgs).toEqual([]);
+  });
+
+  test("a stuck workspace lookup falls back and a late object takes over", async () => {
+    jest.useFakeTimers();
+    arrange();
+    mockAnswers.delete(WORKSPACES);
+    const render = mount();
+    expect(mockLiveArgs).toEqual([]);
+    act(() => { jest.advanceTimersByTime(2000); });
+    await settle();
+    expect(titlesOf()).toEqual(["Live"]);
+    mockAnswers.set(WORKSPACES, [ME]);
+    render();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
+  });
+
   test("flag on and served: rows come from the one-shot query, and the live list is then skipped", async () => {
     arrange();
     const rerender = mount();
     await settle();
     expect(titlesOf()).toEqual(["Shot"]);
     expect(mockOneShots).toBe(1);
-    // The live list is asked only until the one-shot answers.
+    expect(mockLiveArgs).toEqual([]);
+    expect(mockAsks).toBe(0);
     const asked = mockLiveArgs.length;
     rerender();
     expect(mockLiveArgs.length).toBe(asked);
@@ -283,6 +345,20 @@ describe("Shared with me from the person's object (flag)", () => {
     await settle();
     expect(mockOneShots).toBe(2);
     expect(titlesOf()).toEqual(["Shot"]);
+  });
+
+  test("an identical signal in a different personal workspace cannot reuse the previous result", async () => {
+    arrange();
+    const rerender = mount();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
+    mockAnswers.set(WORKSPACES, [{ ...ME, workspaceId: "another" }]);
+    mockOneShotAnswers.set(LIST, []);
+    rerender();
+    expect(seen).toBeUndefined();
+    await settle();
+    expect(seen).toEqual([]);
+    expect(mockOneShots).toBe(2);
   });
 
   test("flag on but the object does not serve the topic: live query, no one-shot", async () => {

@@ -40,6 +40,7 @@ import { Icon } from "../../design/components/Icon";
 import { Menu } from "../../design/components/Menu";
 import { useMenuAnchor } from "../../design/components/menuAnchor";
 import type { Anchor } from "../../design/components/popoverPlacement";
+import { Loading } from "../../design/components/Loading";
 import { Text } from "../../design/components/Text";
 import { useColors, useThemedStyles } from "../../design/theme";
 import { densityFor } from "../../app/frame";
@@ -90,6 +91,7 @@ export function ShareDialog({
   context = { slug: null, kind: null, viewerIsOwner: true },
   footExtra,
   grants,
+  grantStatus,
   HandleProbe,
 }: ShareDialogProps) {
   const colors = useColors();
@@ -277,6 +279,22 @@ export function ShareDialog({
       onPress={() => copyAndClose({ kind: openLink === undefined ? "team" : "link", path })}
     />
   );
+
+  // Until grants are known, even the general access description can be misleading.
+  if (grantStatus !== undefined) {
+    return (
+      <Dialog title={`Share “${name}”`} accessibleName={`Share ${raw}`} onClose={onClose} sheet={compact} testID="share-dialog">
+        {grantStatus === "loading" ? (
+          <Loading words="Checking who has access" />
+        ) : (
+          <Text variant="meta">We couldn’t check who has access. Close and reopen Share to try again.</Text>
+        )}
+        <DialogActions>
+          <Button label="Done" kind="primary" onPress={onClose} testID="share-done" />
+        </DialogActions>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

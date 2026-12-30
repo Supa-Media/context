@@ -86,14 +86,15 @@ test("the note demo waits to be seen, can be stopped, and under reduce motion on
   await expect(button).toHaveText("Pause", { timeout: 15_000 });
 });
 
-test("a note demo that could not be fetched says Play, and plays once it can be", async ({ page }) => {
-  await page.route("**/*.mp4", (route) => route.abort());
+test("a note demo that could not be fetched says Play, and plays once it can be", async ({ page, context, baseURL }) => {
+  // `static-server.mjs` refuses it: WebKit does not show a video's own requests to `page.route`.
+  await context.addCookies([{ name: "e2e-no-clips", value: "1", url: baseURL! }]);
   await page.goto("/");
   await show(page, ".sp-four .sp-ui");
   await expect(page.locator(".sp video")).toHaveAttribute("poster", /-last\.webp$/, { timeout: 15_000 });
   const button = page.locator(".sp-replay");
   await expect(button).toHaveText("Play");
-  await page.unroute("**/*.mp4");
+  await context.clearCookies();
   await button.click();
   await expect(button).toHaveText("Pause", { timeout: 15_000 });
 });
@@ -107,7 +108,14 @@ test("words whose faces come late during the opening still get shelves measured 
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator(".sp[data-opening=play]")).toBeVisible({ timeout: 15_000 });
   hold = false;
-  const floor = (tab: Page) => tab.locator(".sp").evaluate((el) => [...el.querySelectorAll<SVGElement>(".sp-shelf")].map((shelf) => shelf.style.top).join());
+  // How far each shelf stands from the top of its section, and how tall that is.
+  const floor = (tab: Page) =>
+    tab.locator(".sp").evaluate((el) =>
+      [...el.querySelectorAll<SVGElement>(".sp-shelf")]
+        .map((shelf) => [parseFloat(shelf.style.top), (shelf.parentElement as HTMLElement).offsetHeight])
+        .map(([top, high]) => `${Math.round(top!)} of ${high}`)
+        .join(),
+    );
   await page.evaluate(() => document.fonts.ready);
   // In another tab of the visit the opening is over, so its shelves are measured once, with every face there.
   const settled = await page.context().newPage();
@@ -115,7 +123,7 @@ test("words whose faces come late during the opening still get shelves measured 
   await settled.goto("/");
   await expect(settled.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
   await settled.evaluate(() => document.fonts.ready);
-  await expect.poll(() => floor(page), { timeout: 5_000 }).toBe(await floor(settled));
+  await expect(async () => expect(await floor(page)).toBe(await floor(settled))).toPass({ timeout: 5_000 });
 });
 
 test("a sign-up mistake is said on a card over the drawings, and moves nothing", async ({ page }) => {

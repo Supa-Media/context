@@ -225,7 +225,7 @@ export async function fillProjectIdsPage(store, { dryRun = false, budgetMs = FIL
   const empty = { served: false, total: 0, had: 0, numbered: 0, skipped: 0, left: 0, duplicates: 0, first: null, last: null };
   if (typeof store?.objectFacts !== "function") return empty;
   const roots = await projectRootsOf(store);
-  const answer = await store.objectFacts({ ask: "projectIds", roots, label: prefixOf(store) });
+  const answer = await store.objectFacts({ ask: "projectIds", roots, label: prefixOf(store), purpose: dryRun ? "preview" : "backfill" });
   if (!answer || !Array.isArray(answer.projects)) return empty;
   const numbers = answer.projects.map((project) => projectIdNumber(project.id)).filter((n) => n !== null);
   const counts = new Map();

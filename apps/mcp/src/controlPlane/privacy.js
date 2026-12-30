@@ -55,6 +55,13 @@ export function createPrivacyMethods({ post }) {
         async resolveHandles(handles) {
           return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "resolveHandles", handles }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });
         },
+        /**
+         * Who a move or an archive would newly open something to (`lib/nodes/opening.ts`): read only.
+         * `{ok: true, opening: {readers: {chat, names, others, all, leaves} | null, refused?} | null}`.
+         */
+        async opening({ action, items }) {
+          return await post("/gateway/privacy", { ...credential, expectedWorkspaceId, op: "opening", action, items }, { timeoutMs: CONTROL_PLANE_WRITE_TIMEOUT_MS });
+        },
         async addGrantees(change) {
           return await post("/gateway/privacy", {
             ...credential,

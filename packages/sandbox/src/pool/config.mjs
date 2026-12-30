@@ -116,6 +116,7 @@ const OWN_CLASSES = [
   ["SEARCH_BENCH", "SearchBench", "v16-search-bench"],
   ["BOT_STORE", "BotStore", "v18-bot-store"],
   ["SEARCH_STORE", "SearchStore", "v19-search-store"],
+  ["USAGE_BATCH", "UsageBatch", "v20-usage-batch"],
 ];
 const RESERVED = new RegExp(`\\b(?:${[OBJECTS_MARKER, ...Object.entries(OBJECTS_VERSIONS).flatMap(([version, { className }]) => [className, `preview-objects-${version}`])].join("|")})\\b`);
 

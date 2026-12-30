@@ -25,22 +25,22 @@ export function saveFile(
   if (typeof document === "undefined" || typeof URL?.createObjectURL !== "function") {
     return false;
   }
-  /*
-    A copy into a plain `ArrayBuffer`, because `bytes` may be a view onto a
-    larger buffer and `new Blob([view])` is only correct for the whole of it on
-    some engines. One allocation on a path that has already built the archive.
-  */
-  const copy = new Uint8Array(bytes.length);
-  copy.set(bytes);
-  const url = URL.createObjectURL(new Blob([copy.buffer], { type: contentType }));
   const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.rel = "noopener";
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  return true;
+  if (!("download" in anchor)) return false;
+  // The ZIP owns its whole buffer. Avoid another archive-sized allocation.
+  const buffer = bytes.buffer instanceof ArrayBuffer && bytes.byteLength === bytes.buffer.byteLength
+    ? bytes.buffer : new Uint8Array(bytes).buffer;
+  const url = URL.createObjectURL(new Blob([buffer], { type: contentType }));
+  try {
+    anchor.href = url;
+    anchor.download = name;
+    anchor.rel = "noopener";
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    return true;
+  } finally {
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
 }

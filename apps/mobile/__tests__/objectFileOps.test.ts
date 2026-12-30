@@ -3,6 +3,7 @@ import { ConvexError } from "convex/values";
 
 import {
   OBJECT_FILE_OP_TIMEOUT_MS,
+  objectArchive,
   objectMove,
   objectRestore,
   objectCopy,
@@ -13,13 +14,12 @@ import {
 import { setObjectServes } from "../features/console/files/fileBrowser/objectServes";
 
 /**
- * Trash and restore sent straight to the gateway when the workspace's object
- * serves its tree (`features/console/files/objectFileOps.ts`).
+ * Trash and restore sent straight to the gateway (`features/console/files/objectFileOps.ts`).
  *
  * What the module answers, and what the caller does with it:
  *  - 200: the moved result, the same shape the Convex action returns;
- *  - `null` (fall back to the Convex action): the object does not serve the
- *    workspace, the origin is unknown, a mint failed, the network failed or
+ *  - `null` (fall back to the Convex action): the gateway says the object does
+ *    not serve the workspace, the origin is unknown, a mint failed, the network failed or
  *    timed out, a 5xx, a 401 that a re-mint did not cure, or an answer nobody
  *    listed;
  *  - a thrown `ConvexError` with the file action's own code (the same one the
@@ -187,13 +187,26 @@ describe("trash through the gateway", () => {
     expect(sent).toHaveLength(2);
   });
 
-  test("a workspace the object does not serve never calls fetch or mints", async () => {
+  test("the gateway is asked while the live tree's socket is closed: a queued change sent as the connection comes back", async () => {
+    // `objectServes` is true only while that socket is open, for the workspace on screen (2026-12-30).
     setObjectServes(WS, false);
-    const t = target();
-    await expect(objectTrash(t, { path: "1-projects/a.md" })).resolves.toBeNull();
-    await expect(objectRestore(t, { from: ".context/trash/s/a.md", to: "a.md" })).resolves.toBeNull();
-    expect(globalThis.fetch).not.toHaveBeenCalled();
-    expect(t.mint).not.toHaveBeenCalled();
+    replies = [{ status: 200, body: MOVED }, { status: 200, body: MOVED }, { status: 200, body: MOVED }];
+    await expect(objectTrash(target(), { path: "1-projects/a.md" })).resolves.toEqual(MOVED);
+    await expect(objectMove(target(), { from: "1-projects/a.md", to: "b.md" })).resolves.toEqual(MOVED);
+    await expect(objectArchive(target(), { path: "1-projects/a.md" })).resolves.toEqual(MOVED);
+  });
+
+  test("a change nobody could ask the object about says so; one it handed to Convex does not", async () => {
+    const unanswered = jest.fn();
+    replies = [{ status: 409, body: { error: "not_object" } }];
+    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
+    await objectTrash(target({ onUnanswered: unanswered, origin: null }), { path: "a.md" });
+    expect(unanswered).not.toHaveBeenCalled();
+    replies = ["network", { status: 503, body: { error: "unavailable" } }, { status: 401 }, { status: 401 }];
+    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
+    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
+    await objectTrash(target({ onUnanswered: unanswered }), { path: "a.md" });
+    expect(unanswered).toHaveBeenCalledTimes(3);
   });
 
   test("a workspace with no gateway origin never calls fetch", async () => {
@@ -237,6 +250,13 @@ describe("restore through the gateway", () => {
 });
 
 describe("moves through the gateway", () => {
+  test("a move the gateway refuses says why, and is not sent to Convex", async () => {
+    replies = [{ status: 403, body: { error: "move_not_allowed" } }];
+    const error = await refusalOf(objectMove(target(), { from: "1-projects/a.md", to: "2-areas/a.md" }));
+    expect(error.data).toMatchObject({ code: "MOVE_NOT_ALLOWED", message: "You can't move this here, because some people here can't open it." });
+    expect(sent).toHaveLength(1);
+  });
+
   test("a 200 returns the moved result, posted to /files/move with the expected etag", async () => {
     const moved = { kind: "moved", from: "1-projects/a.md", to: "1-projects/b.md", paths: ["1-projects/b.md"], etag: "e2" };
     replies = [{ status: 200, body: moved }];
@@ -254,6 +274,34 @@ describe("moves through the gateway", () => {
     replies = [{ status: 409, body: { error: "changed", currentEtag: "e3" } }];
     const error = await refusalOf(objectMove(target(), { from: "a.md", to: "b.md", expectedEtag: "e1" }));
     expect(error.data).toMatchObject({ code: "CONFLICT", currentEtag: "e3" });
+  });
+});
+
+describe("archive through the gateway", () => {
+  test("is a move whose place the object names", async () => {
+    const archived = { kind: "moved", from: "1-projects/a.md", to: "4-archive/1-projects/a.md", paths: ["4-archive/1-projects/a.md"] };
+    replies = [{ status: 200, body: archived }];
+    await expect(objectArchive(target(), { path: "1-projects/a.md", expectedEtag: "e1" })).resolves.toEqual(archived);
+    expect(sent[0]!.url).toBe(`${ORIGIN}/files/move`);
+    expect(JSON.parse(sent[0]!.init.body!)).toEqual({ from: "1-projects/a.md", archive: true, expectedEtag: "e1" });
+  });
+
+  test.each([
+    [409, "archived", "PATH_INVALID", /already in the archive/],
+    [409, "no_archive", "ARCHIVE_UNAVAILABLE", /no archive folder/],
+    [403, "archive_hidden", "ARCHIVE_UNAVAILABLE", /not been shared with you/],
+    [403, "move_not_allowed", "MOVE_NOT_ALLOWED", /can't archive this/],
+    [404, "not_found", "FILE_NOT_FOUND", /not there/],
+  ])("%s %s is said in an archive's words", async (status, error, code, words) => {
+    replies = [{ status, body: { error } }];
+    const refusal = await refusalOf(objectArchive(target(), { path: "a.md" }));
+    expect(refusal.data.code).toBe(code);
+    expect(refusal.data.message).toMatch(words);
+  });
+
+  test("a folder doing a job (409 protected) is left to Convex, which says why", async () => {
+    replies = [{ status: 409, body: { error: "protected" } }];
+    await expect(objectArchive(target(), { path: "1-projects" })).resolves.toBeNull();
   });
 });
 

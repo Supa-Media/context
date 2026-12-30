@@ -8,6 +8,7 @@
 
 import { attachLinkCalls } from "./routing.js";
 import { attachChangeReporters } from "../controlPlane/changeReporters.js";
+import { sendCounters } from "../usage/batch.js";
 import { markPersonActive } from "../usage/mark.js";
 import { countPersonNote, countPersonUse } from "../observability/callCounts.js";
 import { deferredWork } from "../mcp/usage.js";
@@ -147,9 +148,9 @@ export function decorateRequestStore(store, { session, env, controlPlane, ctx, r
         ? new Promise((resolve) => setTimeout(resolve, 0))
             .then(events)
             .then(({ events: counted = [], hourly = [] } = {}) =>
-              controlPlane.reportUsage(counted, hourly),
+              sendCounters(env, controlPlane, counted, hourly),
             )
-        : controlPlane.reportUsage(events);
+        : sendCounters(env, controlPlane, events);
       store.defer(
         sent.catch(() => {
           // A counter that could not be written changes nothing about the

@@ -18,7 +18,7 @@ import { WorkspaceMark } from "../../WorkspaceMark";
 import { selectedContext, type ConsoleContext, type ConsoleData } from "../../types";
 import { AppearancePicker } from "../panels/AppearancePicker";
 import { QuietHoursSource } from "../panels/TexHabits";
-import { downloadEverything } from "../downloadEverything";
+import { DownloadRow } from "../DownloadRow";
 import { LiveRowValueSource, type LiveRowValues } from "../liveRowValues";
 import { RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import type { SettingsSectionKey, SettingsSectionSpec } from "../sections";
@@ -256,7 +256,7 @@ function HomeRowView({
     case "appearance":
       return <SettingsRow {...base} control={<AppearancePicker />} testID={`settings-row-${row.id}`} />;
     case "download":
-      return <SettingsRow {...base} control={<RowButton label="Download" onPress={() => downloadEverything(data)} testID="settings-download" />} testID={`settings-row-${row.id}`} />;
+      return <DownloadRow data={data} testID="settings-download" />;
     case "signOut":
       return <SettingsRow {...base} control={<RowButton label="Sign out" onPress={() => onSignOut?.()} testID="settings-sign-out" />} testID={`settings-row-${row.id}`} />;
   }

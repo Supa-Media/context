@@ -39,6 +39,10 @@ export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
  * `record`, false from the Lab's try-outs, answers the same and writes no counted row (`reportCountedSearch`): a
  * try-out is not a real search, so it does not count in the search-quality numbers.
  *
+ * `onPick` is told what a language model that picked the leader read, or why none did, as counts (`search/topPick.js`).
+ * `leaves` names, by its path in its workspace, a note this search leaves out though the person may see it (a bot
+ * position's records); it goes with the notes they may not see, before the ranking.
+ *
  * The answer carries `searched` (who actually answered, this workspace first, by its `@name`, else "their own
  * workspace") and `unreached` (the names that could not be opened, read or searched).
  */
@@ -56,7 +60,7 @@ export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
 
-export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true } = {}) {
+export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined, onPick = undefined } = {}) {
   store.lastSearch = null;
   // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
   store.searchRowPending = true;
@@ -75,7 +79,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     };
     // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
     const chosen = config ?? store.searchConfig
-    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, ...(chosen ? { config: chosen } : {}), log: keep });
+    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
     logStepTimes(steps);
     if (record) reportCountedSearch(store, answer.hits.map((hit) => hit.key));
     return answer;
@@ -100,10 +104,8 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
   const memory = await positionMemorySearch(store, asked);
   if (memory.refusal) return toolError(memory.refusal);
   const { prefix, keep } = memory;
-  const searched = await findNotes(store, scope, rules, overrides, query, prefix, { boost, askerFirstPerson });
-  const kept = searched.hits.filter((hit) => keep(hit.key));
-  const left = searched.hits.length - kept.length;
-  const found = left ? { ...searched, hits: kept, matchCount: Math.max(kept.length, searched.matchCount - left) } : searched;
+  // Left out before anything is ranked: one taken off a finished list would leave a gap where it had pushed a note out.
+  const found = await findNotes(store, scope, rules, overrides, query, prefix, { boost, askerFirstPerson, leaves: (path) => !keep(path) });
   // Busy is never "no matches": an unserved word search, or a meaning-only search that could not run, says it could
   // not search (SUPA-461 design.md 2.5). Word hits still come back when only meaning is busy.
   if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);

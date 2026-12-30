@@ -112,6 +112,10 @@ describe("a folder as one file", () => {
     expect(Object.values(extract(archive))).toEqual(["hello"]);
   });
 
+  test("rejects a file count that wraps around in a ZIP32 footer", () => {
+    expect(() => buildZip(Array(65536).fill({ path: "x.md", bytes: utf8("x") }))).toThrow(ZipTooLarge);
+  });
+
   test("an empty note is an entry, not a gap", () => {
     const archive = buildZip([
       { path: "a.md", bytes: utf8("") },

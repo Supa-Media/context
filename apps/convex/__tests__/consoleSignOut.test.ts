@@ -219,6 +219,35 @@ describe("around the edges", () => {
     expect(errorCode(await captureError(() => t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, args)))).toBe("NOT_AUTHENTICATED");
   });
 
+  test("a sign-out finishing after a console row was reused leaves the new session alone", async () => {
+    const { t, alice, here, there, shared, tokenHere } = await world();
+    const before = await grantOf(t, tokenHere);
+    await signedInAs(t, alice, here).action(api.auth.signOut, {});
+    const [job] = await jobs(t);
+    const next = await signedInAs(t, alice, there).action(api.functions.agentGrant.mintConsoleGrant, {
+      workspaceId: shared,
+      consoleInstanceId: "page-here",
+    });
+    expect((await grantOf(t, next.accessToken))._id).toBe(before._id);
+    await t.mutation(internal.functions.accessTakeAway.finish, { id: job!._id, signedOutIds: [before._id] });
+    expect((await grantOf(t, next.accessToken)).status).toBe("active");
+  });
+
+  test("expiry after the object revokes still records that revocation in the copy", async () => {
+    const { t, alice, here, tokenHere, tokenThere } = await world();
+    await signedInAs(t, alice, here).action(api.auth.signOut, {});
+    const [job] = await jobs(t);
+    const grant = await grantOf(t, tokenHere);
+    const revoke = async () => {
+      vi.setSystemTime(grant.accessTokenExpiresAt! + 1);
+      return { revoked: true };
+    };
+    const open = () => ({ access: { connections: { revoke }, phones: { signedOut: async () => ({ removed: true }) } } }) as unknown as TakeAwayObject;
+    expect(await t.action(async (ctx) => await runTakeAway(ctx, job!._id, open))).toBe("done");
+    expect((await grantOf(t, tokenHere)).status).toBe("revoked");
+    expect((await grantOf(t, tokenThere)).status).toBe("active");
+  });
+
   test("an object that does not answer, or does not hold the token yet, is asked again until it has ended it", async () => {
     const { t, alice, here, tokenHere, hold } = await world();
     hold(true);

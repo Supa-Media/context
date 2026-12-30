@@ -16,6 +16,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { GROUP_FOLDER, GROUP_MAX, GROUP_MIN, GROUP_NAME_MAX, groupId, groupMember, groupMembers, groupMembersOf, groupNameFrom, groupNameOf, groupNoteText, groupPath, groupSlug, losesLetters, sameGroupName, isGroupNote, isPersonMember } from "../../mail/botGroups.js";
+import { addressable } from "../../mail/addressable.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { botCards, speakerOf, speakersOf } from "./botCards.js";
@@ -147,7 +148,13 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   const target = await botGroupTarget(store, scope, rules, overrides, args, { mailboxName: box?.name ?? null });
   if (target === null) return null;
   if (target.error) return toolError(target.error);
-  const to = typeof args.mail.to === "string" && args.mail.to.trim() !== mail.EVERYONE ? memberNamed(target.members, args.mail.to) : mail.EVERYONE;
+  const asked = typeof args.mail.to === "string" && args.mail.to.trim() !== mail.EVERYONE ? args.mail.to : null;
+  let to = asked === null ? mail.EVERYONE : memberNamed(target.members, asked);
+  // Tex is no group member, but a line may name it once it has joined the note's mail, as in any note (SUPA-515).
+  if (to === null && asked !== null && mail.mailName(asked) === "tex") {
+    const events = mail.parseMail((await textAt(store, scope, rules, overrides, target.path)) ?? "").events;
+    if (addressable(events).includes("tex")) to = "tex";
+  }
   // An ask opened again goes back to whoever it was on, in the group or not.
   if (to === null && args[SETTLES] !== true) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
   const { group: _group, members: _members, ...request } = args.mail;

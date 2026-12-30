@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the stand-in server and requests are loose on purpose */
 /**
  * Two people add words at the same spot of a note while sync is refused for
  * one of them (QA, SUPA-368). Each one's words must come back whole. The
@@ -8,13 +7,14 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import * as Y from "yjs";
 import { commitUpdate, readDocument, replaceText } from "../../../packages/collaboration/src/index.js";
-import { DurableCollaborationController } from "../features/console/collaboration/durable";
+import { DurableCollaborationController, type CollaborationTransport, type DurableControllerOptions } from "../features/console/collaboration/durable";
 import { applyTextDiff } from "../features/console/collaboration/textEdits";
 import { UnseenWords } from "../features/console/collaboration/unseenWords";
 import { fromBase64, toBase64 } from "../features/console/presence/sharedDoc";
 
 const PATH = "a.md";
 const realImmediate = setImmediate;
+type SyncRequest = Parameters<CollaborationTransport["request"]>[1];
 type Refusal = "503" | "limit" | "answers lost" | "none";
 
 /** The server's storage: the few calls its merge code makes. */
@@ -41,7 +41,7 @@ function bucket() {
 
 /** A note, and what `writer` had already put in it before this person opened it. */
 async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void, legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null }) {
-  const server = bucket() as any;
+  const server = bucket() as ReturnType<typeof bucket> & Parameters<typeof readDocument>[0];
   await server.put(PATH, start);
   const write = async (own: Y.Doc, change: (text: Y.Text) => void) => {
     const now = await readDocument(server, PATH);
@@ -56,19 +56,19 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   const device = new Map<string, string>();
   let refusal: Refusal = "none";
   let connected = true;
-  const requests: any[] = [];
+  const requests: SyncRequest[] = [];
   let shown = base;
   let holdDraw = false;
   let pendingDraw = base;
   const draw = (text: string) => { pendingDraw = text; if (!holdDraw) shown = text; };
   let controller: DurableCollaborationController;
-  const answer = async (request: any) => {
+  const answer = async (request: SyncRequest) => {
     await new Promise((done) => setTimeout(done, 60));
     if (refusal === "503") throw new Error("503");
     const reply = request.replacement !== undefined
       ? await replaceText(server, PATH, { expectedEtag: request.replacement.expectedEtag, text: request.replacement.text })
       : request.update !== undefined
-        ? await commitUpdate(server, PATH, { documentId: request.documentId, update: request.update })
+        ? await commitUpdate(server, PATH, { documentId: request.documentId!, update: request.update })
         : await readDocument(server, PATH);
     if (refusal === "answers lost") throw new TypeError("Failed to fetch");
     return { applied: true, pendingDependencies: false, ...reply };
@@ -80,7 +80,7 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
       legacyDraft,
       transport: {
         mint: async () => { if (refusal === "limit") throw new Error("429"); return "t"; },
-        request: async (_token: string, request: unknown) => { requests.push(request); return answer(request); },
+        request: async (_token: string, request: SyncRequest) => { requests.push(request); return answer(request); },
       },
       store: {
         get: async (key: string) => device.get(key) ?? null,
@@ -88,7 +88,7 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
         remove: async (key: string) => { device.delete(key); },
       },
       onText: draw, onState: (state: { text: string }) => { draw(state.text); },
-    } as any);
+    } as unknown as DurableControllerOptions);
     void controller.start();
     await wait(100);
   };
@@ -142,12 +142,12 @@ test("offline-started replacement is marked unseen, while a legacy adopted draft
   note.connection(true);
   note.sync();
   await wait(200);
-  expect(note.requests.find((request) => request.replacement)?.replacement.unseen).toBe(true);
+  expect(note.requests.find((request) => request.replacement)?.replacement!.unseen).toBe(true);
 
   const legacy = await noteWith(HEAD, undefined, undefined, { baseline: HEAD, desired: `${HEAD} old draft`, baseEtag: "e1" });
   await legacy.open();
   await wait(200);
-  expect(legacy.requests.find((request) => request.replacement)?.replacement.unseen).toBeUndefined();
+  expect(legacy.requests.find((request) => request.replacement)?.replacement!.unseen).toBeUndefined();
 });
 
 const PAIRS: [string, string][] = [

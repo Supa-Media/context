@@ -38,7 +38,7 @@
 
 import { CODE_RESULT_TAG, isCodeResult } from "../../privacy/strangerNotes.js";
 import { extractFields } from "../indexer.js";
-import { fileNameOf, noteName } from "../noteName.js";
+import { fileNameOf, indexName } from "../noteName.js";
 
 /**
  * Characters per chunk, and the overlap between them.
@@ -94,10 +94,10 @@ export function projectNote(path, note, { folderNames = false } = {}) {
   const tags = [...fields.tags, ...(isCodeResult(path, content) ? [CODE_RESULT_TAG] : [])].join(" ");
   // The file's own name is a heading too, so "llc formation" finds `llc-formation.md` whose first heading says
   // something else (the search revamp, 2026-11-04). The title is the first heading where there is one; the name
-  // is otherwise nowhere in the index, since `path` is UNINDEXED. With `folderNames`, a note goes by its
-  // folder's name too (`noteName.js`): only for an index that projects a moved note again, as the workspace object's
+  // is otherwise nowhere in the index, since `path` is UNINDEXED. With `folderNames`, a note goes by the
+  // names of its folders too (`indexName`, `noteName.js`): only for an index that projects a moved note again, as the workspace object's
   // does. The search database rewrites a moved note's path alone (`follow.js`), so it would keep the old folder's name.
-  const name = folderNames ? noteName(path) : fileNameOf(path);
+  const name = folderNames ? indexName(path) : fileNameOf(path);
   const headings = name && name !== fields.title ? [name, fields.headings].filter(Boolean).join("\n") : fields.headings;
 
   const chunks = bodies.map((body, ord) => ({

@@ -120,3 +120,31 @@ test("...and a name held by another meeting's note, or one with no meeting-id, i
   const unread = claimStore({ treeNames: [CANDIDATE] });
   assert.notEqual(await unclaimedNotePath(unread.store, CANDIDATE, "mtg_claim_a"), CANDIDATE);
 });
+
+test("a Mac finalize without a folder follows private Meetings and retries reuse the claim", async () => {
+  const { fakeStore, handleMeetings } = await import("./meetings/fixtures.mjs");
+  const store = fakeStore({ conditionalWrite: true });
+  let jobs = 0;
+  store.treeFacts = async req => {
+    if (req.ask === "jobs") {
+      jobs++;
+      return { served: true, jobs: { meetings: "meetings" }, roots: ["meetings"] };
+    }
+    return { served: true, files: [], folders: [], props: [] };
+  };
+  const session = { workspaceId: "ws_personal", scope: "private", role: "owner", workspaceKind: "personal" };
+  const publishNote = async (_store, _scope, { path }) => ({ path, etag: "e1", visibility: "private" });
+  const call = async (path, body) => {
+    const request = new Request("https://mcp.context.test" + path, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    return (await handleMeetings(request, path, store, session, { publishNote })).json();
+  };
+  const id = "mtg_" + "c".repeat(20);
+  await call("/meetings/sessions", { id, title: "Test", startedAt: "2026-09-06T18:00:00.000Z", notes: "notes" });
+  const finish = "/meetings/sessions/" + id + "/finalize";
+  const result = await call(finish, {});
+  assert.equal(result.notePath, "meetings/2026-09/2026-09-06-test-cccccccc.md");
+  assert.equal((await call(finish, {})).notePath, result.notePath);
+  assert.equal(jobs, 1);
+});

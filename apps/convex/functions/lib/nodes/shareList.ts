@@ -22,6 +22,7 @@ import { getMembership } from "../workspaceAuth";
 import { accessVersionOf } from "./accessRows";
 import { MAX_DOMAINS_PER_WORKSPACE } from "../../workspaceDomains";
 import { nodeAt } from "./paths";
+import { copyStale } from "./treeCopyStop";
 import { accessRowFingerprint } from "@context/shared/src/accessRowFingerprint.cjs";
 
 const roleValidator = v.union(v.literal("view"), v.literal("edit"));
@@ -256,7 +257,9 @@ export async function shareListHandler(
   const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
   if (userId === null) return null;
   const frame = await shareFrameOf(ctx, args.workspaceId, userId);
-  if (frame === null) return null;
+  // A timeout or a flag rollback cannot make a stopped copy current. A revoked
+  // entry from that list must never be offered to an owner for a later save.
+  if (frame === null || await copyStale(ctx, args.workspaceId)) return null;
   const row = await rowAt(ctx, args.workspaceId, args.path);
   if (row === null) return null;
 

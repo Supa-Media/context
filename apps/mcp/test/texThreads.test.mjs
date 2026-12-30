@@ -20,7 +20,7 @@ async function fixture() {
   const session = {
     workspaceId: "wsTeam", workspaceKind: "shared", role: "owner", scope: "team",
     scopes: ["context:read", "context:write"], actorUserId: "u-ada", actorClientId: "context_bot_runner_ledger",
-    workspaces: [{ workspaceId: "staff", slug: "context-lc", role: "editor" }]
+    workspaces: []
   };
   const store = { actor: { name: "@ada" }, objectReading: { client: team.client, home: "object", scope: "team", names: [], workspaceId: "wsTeam", userId: "u-ada" } };
   const call = async (args, override = {}) =>
@@ -28,9 +28,11 @@ async function fixture() {
   return { team, store, session, call, save: command => call({ v: 1, op: "command", command }) };
 }
 
-test("tex_threads is staff only and checks the live assistant card on every access", async () => {
+test("tex_threads checks the account and the live assistant card on every access", async () => {
   const { call, save, team } = await fixture();
-  for (const override of [{ workspaces: [] },
+  assert.equal((await call(snapshot)).ok, true);
+  assert.equal((await callTexAction({ name: "tex_threads", arguments: snapshot }, {}, { actorClientId: "context_bot_runner_ledger.helper" })).isError, true);
+  for (const override of [{ onboarding: true }, { texChatId: "group" }, { helper: true }, { actorUserId: "another" },
     { actorClientId: "context_bot_runner_hidden" }, { actorClientId: "context_bot_runner_helper" },
     { actorClientId: "context-console" }, { actorClientId: "context_texts" }, { scopes: [] }]) {
     assert.deepEqual(await call(snapshot, override), unavailable);
@@ -202,7 +204,7 @@ test("bot request wakes survive eviction, retry privately and clear only the ack
   assert.equal(delivered[1].ticket, next.event.eventId);
   assert.equal(store.texBatch.wake(), again + 600000);
   assert.equal((await call(snapshot)).value.requests[0].pendingEventId, next.event.eventId);
-  assert.deepEqual(await call(ack(next.event.eventId), { workspaces: [] }), unavailable);
+  assert.deepEqual(await call(ack(next.event.eventId), { scopes: ["context:read"] }), unavailable);
   assert.equal((await call(ack(next.event.eventId))).ok, true);
   assert.equal(store.texBatch.wake(), null);
   assert.equal((await call(snapshot)).value.requests[0].pendingEventId, undefined);

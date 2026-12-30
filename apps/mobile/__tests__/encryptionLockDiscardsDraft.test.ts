@@ -89,7 +89,10 @@ jest.mock("convex/react", () => {
       bound[name] ??= (args: never) => actions[name]!(args);
       return bound[name];
     },
-    useQuery: () => undefined,
+    // An owner can use the controls once the access check has returned an empty list.
+    useQuery: (ref: never, args: unknown) => args !== "skip" && getFunctionName(ref).endsWith(":shareList")
+      ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
+      : undefined,
     useConvex: () => ({ query: async () => undefined }),
     useMutation: () => async () => undefined,
   };

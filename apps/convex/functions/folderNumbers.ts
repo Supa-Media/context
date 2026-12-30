@@ -10,6 +10,7 @@
  * again renames nothing that was already renamed.
  */
 
+import { meetingTarget, monthCounts, migrateMeetings } from "./lib/workspaces/meetingMonths";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -26,9 +27,9 @@ const DEFAULT_PAGE = 25;
 const PIN_SCAN = 500;
 
 export const plan = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: folderNumbersPlanValidator,
-  handler: async (ctx, { workspaceId }) => await planFolderNumbers(ctx.db, workspaceId),
+  args: { workspaceId: v.id("workspaces"), meetingMonths: v.optional(v.boolean()) },
+  returns: v.union(folderNumbersPlanValidator, v.null(), v.object({ home: v.string(), configured: v.boolean() })),
+  handler: async (ctx, { workspaceId, meetingMonths }) => meetingMonths ? await meetingTarget(ctx, workspaceId) : await planFolderNumbers(ctx.db, workspaceId),
 });
 
 /**
@@ -80,9 +81,10 @@ const countsValidator = v.object({
 });
 
 export const run = internalAction({
-  args: { dryRun: v.boolean(), cursor: v.optional(v.string()), limit: v.optional(v.number()) },
-  returns: countsValidator,
-  handler: async (ctx, { dryRun, cursor, limit }) => {
+  args: { meetingMonths: v.optional(v.boolean()), dryRun: v.boolean(), cursor: v.optional(v.string()), limit: v.optional(v.number()) },
+  returns: v.union(countsValidator, monthCounts),
+  handler: async (ctx, { dryRun, cursor, limit, meetingMonths }) => {
+    if (meetingMonths) return migrateMeetings(ctx, dryRun, cursor);
     const page: { workspaceIds: Id<"workspaces">[]; cursor: string; done: boolean } = await ctx.runQuery(
       internal.functions.folderNumbers.workspacePage,
       { ...(cursor === undefined ? {} : { cursor }), ...(limit === undefined ? {} : { limit }) },

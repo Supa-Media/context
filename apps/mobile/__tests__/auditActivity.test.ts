@@ -157,6 +157,14 @@ describe("the activity page", () => {
     expect(moved.days[0]?.rows[0]?.detail).toBe("to 1-projects");
   });
 
+  test.each([
+    ["4-archive/1-projects/plan.md", "to 4-archive/1-projects"],
+    [".context/trash/s/1-projects/plan.md", null],
+  ])("one note archived to %s is one note, not two", (to, detail) => {
+    const page = buildActivity([event({ action: "file.archive", paths: ["1-projects/plan.md", to] })], { filter: "all", showRoutine: false, now: NOW, names });
+    expect(page.days[0]?.rows[0]).toMatchObject({ sentence: { actor: "Nora", verb: "archived", subject: "plan" }, detail, notes: [] });
+  });
+
   test("a label that already says who stands alone and keeps the plugin's detail line", () => {
     const page = buildActivity(
       [event({ action: "plugin.network", paths: [], details: { pluginId: "p", host: "www.example.org", method: "GET", status: 200 } })],

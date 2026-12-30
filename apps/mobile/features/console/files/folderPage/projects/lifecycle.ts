@@ -133,9 +133,9 @@ export function parseLifecycle(text: string): LifecycleStep[] {
     : { ...step, state: "waiting" });
 }
 
-export const projectPause = (status: string): "parked" | "deferred" | null => {
+export const projectPause = (status: string): "parked" | "deferred" | "backlog" | null => {
   const value = status.trim().toLowerCase();
-  return value === "parked" || value === "deferred" ? value : null;
+  return value === "parked" || value === "deferred" || value === "backlog" ? value : null;
 };
 
 export const repairOwner = (step: LifecycleStep): string => step.builder?.trim() || step.owner;
@@ -143,13 +143,13 @@ export const repairOwner = (step: LifecycleStep): string => step.builder?.trim()
 export const isClosedStep = (step: LifecycleStep): boolean => step.state === "done" || step.state === "skipped" || step.state === "historical" || step.state === "cancelled";
 
 /** Status words in `about.md` that override lifecycle.csv derivation (Steve Jobs, t_iict, 2026-12-19). */
-const MANUAL_STATUS_OVERRIDES = new Set(["parked", "canceled"]);
+const MANUAL_STATUS_OVERRIDES = new Set(["parked", "canceled", "finished", "backlog"]);
 /** Verification steps checked for the `verifying` derived status. */
 const VERIFY_STEP_IDS = new Set(["ux", "qa", "live"]);
 
 /**
  * Derive a project's canonical status from its own `lifecycle.csv` steps (Steve Jobs, t_iict, 2026-12-19):
- * - `parked` and `canceled` in `about.md` are the ONLY manual overrides and win over derivation.
+ * - Explicit finished, backlog, parked and canceled decisions take precedence over stale rows.
  * - With no own lifecycle rows, falls back to `aboutStatus`.
  * - Every row `done` or `skipped` (or `historical`) -> `"finished"`.
  * - The `code` step is `done` and a verify step (`ux`, `qa`, `live`) is not closed -> `"verifying"`.

@@ -26,6 +26,7 @@ import {
   dropWordIndex,
   embedPendingPassages,
   indexWordChunks,
+  nameWordPassages,
   pendingEmbeddingCount,
   readNoteText,
   readOversizedNote,
@@ -33,6 +34,7 @@ import {
   retierWordPassages,
   wordTierKeyForPath,
 } from "./searchStoreOps.js";
+import { scheduleRefresh } from "./searchRefresh.js";
 import { searchStoreServing } from "./searchSplitFlags.js";
 import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
@@ -42,12 +44,12 @@ import {
   DEFAULT_PAGE,
   MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
-  SCHEMA_LAYOUT,
   busyAnswer,
   ensureSearchSchema,
   grepChunksOf,
   searchObjectName,
   searchStoreStub,
+  stampLayout,
   wordTierForReader,
 } from "./searchStoreParts.js";
 
@@ -58,9 +60,7 @@ export { AUTHORIZE_ROUNDS, AUTHORIZE_ROUND_SIZE, DEFAULT_PAGE, MAX_SHADOW_CANDID
 export const SYNC_PAGES_PER_CALL = 20;
 /** Alarm retry backoff on a pass that made no progress: 30 s doubling to 5 min. */
 const ALARM_BASE_MS = 30_000; const ALARM_MAX_MS = 5 * 60_000;
-
 export const SHADOW_MODES = Object.freeze(["grep", "word", "meaning"]);
-
 const encoder = new TextEncoder();
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
@@ -176,7 +176,9 @@ export class SearchStore {
             if (step.changed > 0 || (this.meta("word_retier_after") ?? "") !== beforeRetier) progressed = true;
             if (step.pending) workLeft = true;
           }
-          if (this.pendingEmbeddings() > 0) {
+          // A slice of names is progress of its own; the embedding waits for the slices, so its backoff still holds.
+          if (!nameWordPassages(this).done) progressed = workLeft = true;
+          else if (this.pendingEmbeddings() > 0) {
             const embedded = await this.embedPending();
             if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
             if (this.pendingEmbeddings() > 0) workLeft = true;
@@ -222,6 +224,7 @@ export class SearchStore {
     return await this.exclusive(async () => {
       // The wipe PR 3's deleteWorkspaceCascade calls must work even with shadow off, so deleted text never stays behind.
       if (op === "ss.wipe") return Response.json(this.wipe());
+      if (op === "ss.freshen") return await scheduleRefresh(this, workspaceId);
       if (op === "ss.grep" || op === "ss.word" || op === "ss.meaning") {
         if (!searchStoreServing(this.env)) return Response.json({ ...busyAnswer(op.slice(3), "split_off"), served: false, busy: true });
         this.ensure();
@@ -376,7 +379,7 @@ export class SearchStore {
   }
 
   /** Embeds pending passages in bounded groups; refuses marks per passage so one bad input never blocks the workspace. */
-  async embedPending(limit = 256) {
+  async embedPending(limit) {
     this.ensure(); return await embedPendingPassages(this, limit);
   }
   pendingEmbeddings() { this.ensure(); return pendingEmbeddingCount(this.sql); }
@@ -385,7 +388,7 @@ export class SearchStore {
   wipe(markDeleted = true) {
     this.ensure();
     for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
-    this.setMeta("layout", SCHEMA_LAYOUT);
+    stampLayout(this.sql);
     if (markDeleted) this.setMeta("wiped", "1");
     return { wiped: true, empty: this.isEmpty() };
   }

@@ -174,9 +174,10 @@ export type ShareDialogProps = {
   footExtra?: ReactNode;
   /**
    * The note's own list of people, groups and emails, each with view or edit (`useShareGrants`). Present for an
-   * owner where rows are the truth; absent, the dialog draws what it drew before lists existed.
+   * live owner once loaded. While grantStatus is set the recipient field stays closed.
    */
   grants?: ShareGrants;
+  grantStatus?: "loading" | "unavailable";
   /**
    * Asks whether a typed `@name` belongs to a person (`HandleProbe`). Absent where there is no control plane to
    * ask, and the field then offers no `@name` row at all rather than one for a name nobody may hold.

@@ -1,13 +1,15 @@
+import type { ConsoleData } from "../../types";
+import { DownloadRow } from "../DownloadRow";
 import { useState } from "react";
 import { RowButton, RowDetail, RowNote, RowProblem, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
 import { EXPORT_PROMISE, managedMigrationCopy, premiumStateOf, type PremiumView } from "./premium";
 import { foundingAtNoCharge } from "./founding";
 
 /** The native companion displays the current plan without selling it. */
-export function NativePlan({ view, onOpenStorage, onDownload }: {
+export function NativePlan({ view, onOpenStorage, downloadData }: {
   view: PremiumView;
   onOpenStorage?: () => void;
-  onDownload?: () => void;
+  downloadData?: ConsoleData;
 }) {
   const [working, setWorking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -62,8 +64,8 @@ export function NativePlan({ view, onOpenStorage, onDownload }: {
         {onOpenStorage ? (
           <SettingsRow icon="drive" title="Storage" control={<RowButton label="Open" accessibilityLabel="Storage settings" onPress={onOpenStorage} />} />
         ) : null}
-        {onDownload ? (
-          <SettingsRow icon="archive" title="Download a copy" value="All notes, as folders" control={<RowButton label="Download" accessibilityLabel="Download all notes" onPress={onDownload} />} />
+        {downloadData ? (
+          <DownloadRow data={downloadData} />
         ) : null}
         <RowDetail>
           <RowNote>{EXPORT_PROMISE}</RowNote>

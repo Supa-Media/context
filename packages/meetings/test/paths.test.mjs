@@ -93,6 +93,12 @@ function session(overrides = {}) {
 }
 
 export function runPathChecks(check) {
+  const top = { folder: "meetings" };
+  const monthly = meetingNotePath(session(), top);
+  check("private Meetings files by UTC month", monthly === "meetings/2026-03/2026-03-04-weekly-sync-8h9jkmnp.md");
+  check("monthly meetings can be read", isMeetingNotePath(monthly, top));
+  check("default readers see both homes, explicit readers stay scoped", isMeetingNotePath(monthly) && !isMeetingNotePath(monthly, { folder: "inbox/meetings" }));
+  check("a dated folder cannot hide a deeper file", !isMeetingNotePath(monthly.replace("weekly", "weekly/agenda"), top));
   /* ------------------------------ slugs --------------------------------- */
 
   check("a plain title slugifies", slugifyTitle("Weekly Sync") === "weekly-sync");

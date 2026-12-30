@@ -26,6 +26,7 @@ import { callKey, createPending, findPending, ALREADY_ASKED, shownBefore, takeDo
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { CALENDAR_TOOL, REFUSED, calendarCopy, calendarSummary, readCalendarChange, refusalFor } from "./calendarWrite.js";
+import { NOTE_RUN_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { emailCaller } from "./emailGate.js";
 import { offerFor, offerTarget } from "./offerFor.js";
 import { namesOwnAccount } from "./ownAccountTarget.js";
@@ -101,7 +102,8 @@ export async function calendarGate(supplied, { store, session, target }) {
     telling them to do it themselves: "it should've suggested the change and
     had me 👍 to approve it". Another AI's change still waits for the app.
   */
-  if ((texting || routineRun) && guests.length === 0) return null;
+  // Tex asked in a note's comments is the same Tex: their own event at once, one that tells somebody on their yes in the app.
+  if ((texting || routineRun || session.actorClientId === NOTE_RUN_CLIENT_ID) && guests.length === 0) return null;
   if (routineRun) {
     return toolError(
       `Not changed: this would tell ${guests.join(", ")}, and nobody is on the line in a routine to say yes. ` +

@@ -157,7 +157,10 @@ describe("a new note whose untitled name was taken", () => {
     let minted = 0;
     mockCache = new ConsoleGrantCache(`probe-${Math.random()}`);
     mockIssue.mockReset().mockImplementation(async () => { minted += 1; return { accessToken: `grant-${minted}`, expiresAt: Date.now() + 3_600_000, scopes: [] }; });
-    globalThis.fetch = (async () => ({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as Response)) as typeof fetch;
+    // Moves are the control plane's here: this workspace is not served by its object.
+    globalThis.fetch = (async (url: string) => String(url).endsWith("/files/move")
+      ? { ok: false, status: 409, json: async () => ({ error: "not_object" }) } as Response
+      : ({ ok: false, status: 404, json: async () => ({ error: "not_found" }) } as Response)) as typeof fetch;
     actions[fn("listFiles")] = async (args: never) => {
       const { path } = args as { path: string };
       if (path === FOLDER) await new Promise((r) => setTimeout(r, 2000));

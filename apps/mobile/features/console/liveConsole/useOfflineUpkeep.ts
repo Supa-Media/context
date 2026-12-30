@@ -13,6 +13,7 @@ import { mirrorActionsFor } from "./mirrorActions";
 import { useSendWaitingMail } from "./useSendWaitingMail";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { changesThroughGateway, treeThroughGateway, treeUrl } from "../../offline/gatewayTree";
+import { useObjectMoves } from "../files/useObjectMoves";
 import { queuedOpSender, storedNoteReader, queuedWriteSender, linkedReader } from "../files/queuedWrite";
 import type { WorkspaceSummary } from "./summaries";
 
@@ -60,15 +61,18 @@ export function useOfflineUpkeep({
   const archiveEntryAction = useAction(api.functions.files.archiveEntry);
   const trashEntryAction = useAction(api.functions.files.trashEntry);
   const createDirectoryAction = useAction(api.functions.files.createDirectory);
+  // Each context's own object is asked first, as the file list's moves are; Convex has never heard of a note made
+  // since its copy of the tree stopped.
+  const objectMoves = useObjectMoves();
   const sendQueuedOpTo = useMemo(
     () =>
       queuedOpSender({
-        moveEntry: moveEntryAction,
-        archiveEntry: archiveEntryAction,
-        trashEntry: trashEntryAction,
+        moveEntry: ({ workspaceId, ...body }) => objectMoves.move(workspaceId, body, () => moveEntryAction({ workspaceId, ...body })),
+        archiveEntry: ({ workspaceId, ...body }) => objectMoves.archive(workspaceId, body, () => archiveEntryAction({ workspaceId, ...body })),
+        trashEntry: ({ workspaceId, ...body }) => objectMoves.trash(workspaceId, body, () => trashEntryAction({ workspaceId, ...body })),
         createDirectory: createDirectoryAction,
       }),
-    [archiveEntryAction, createDirectoryAction, moveEntryAction, trashEntryAction],
+    [archiveEntryAction, createDirectoryAction, moveEntryAction, objectMoves, trashEntryAction],
   );
   const readNoteAction = useAction(api.functions.files.readNote);
   const readLinkedIn = useMemo(() => linkedReader(readNoteAction), [readNoteAction]);

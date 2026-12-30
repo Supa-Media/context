@@ -23,6 +23,7 @@
  * the only thing standing between a visitor and a button that lies.
  */
 
+import type { Downloads } from "../workspaceExport";
 import type { FolderJobsAnswer } from "../folderJobsView";
 import type { Clipboard } from "../clipboard";
 import type { OlderEditsView } from "../olderEdits/useOlderEditsState";
@@ -45,10 +46,12 @@ import type { ConflictReview } from "../useConflictReview";
 import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
 import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
+import type { OpeningNotice } from "../fileBrowser/openingNotice";
+import type { ArchiveHow, OpeningNoticeValues } from "../fileBrowser/useOpeningNotice";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
 
-export interface FileBrowser extends BesideEditing, TrashedEditing {
+export interface FileBrowser extends BesideEditing, TrashedEditing, Downloads {
   /**
    * Whether this console may change anything.
    *
@@ -243,8 +246,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
 
   editor: EditorState;
   setDraft: (text: string) => void;
-  /** Mark an open prose note as owned by the durable collaboration controller. */
-  setCollaborationOwned?: (path: string, owned: boolean) => void;
+  /** Mark an open prose note as owned by the durable collaboration controller, which is handed what `setDraft` still gets through `take`. */
+  setCollaborationOwned?: (path: string, owned: boolean, take?: (text: string) => void) => void;
   /** Update the editor from the durable controller without creating a legacy draft. */
   setCollaborationDraft?: (text: string) => void;
   setCollaborationState?: (state: {
@@ -568,22 +571,17 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    */
   dismissContextMove: (id: string) => void;
   duplicate: (path: string) => void;
+  /** `told`: the caller has already said who will newly be able to open it (`archiveOpens`). */
+  archive: (path: string, how?: ArchiveHow) => void;
   /**
-   * Put this note, or this whole folder, on the person's own disk.
-   *
-   * Non-negotiable #1's last step, and the one that was missing: the console
-   * could read a note and could not hand it to you, so getting your own
-   * writing out meant opening the bucket somewhere else. A folder comes as a
-   * `.zip` of every note in it **this caller can see** — the same set the
-   * listing shows, because the same manifest decides both.
-   *
-   * **Not gated on `canEdit`.** The exit is never gated and never degraded, so
-   * a read-only member and a viewer of the pinned context download exactly what
-   * they can read. It is a bulk read, not a write, and it asks the server
-   * nothing the row's own Open does not.
+   * The dialog asked before a copy, a move or an archive lets somebody new open something, while it waits for an
+   * answer. Drawn once, by the console's frame. Absent where nothing is shared.
    */
-  download: (path: string, kind: "file" | "folder") => void;
-  archive: (path: string) => void;
+  openingNotice?: OpeningNotice | null;
+  /** Who archiving these would newly let open them, as a sentence, or null for nobody. */
+  archiveOpens?: OpeningNoticeValues["archiveOpens"];
+  /** Asked before a move made outside this browser: false when the person said Cancel. */
+  mayMove?: OpeningNoticeValues["mayMove"];
   /** Recoverable delete: moves the entry into the archive-backed trash and offers Undo. */
   destroy: (path: string) => void;
   /**
@@ -608,7 +606,7 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
   /** `copyTo` for several paths — the ⌥-drop of a multi-selection. */
   copyManyTo: (paths: readonly string[], destinationFolder: string) => void;
   /** `archive` for several paths, or "Restore" for several archived ones. */
-  archiveMany: (paths: readonly string[]) => void;
+  archiveMany: (paths: readonly string[], how?: ArchiveHow) => void;
   restoreMany: (paths: readonly string[]) => void;
   /** `destroy` for several paths: one trip to the trash, one Undo. */
   destroyMany: (paths: readonly string[]) => void;
@@ -755,17 +753,6 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    */
   canSetVisibility: boolean;
 
-  /**
-   * Whether this console can hand a file to the device.
-   *
-   * **Not a permission.** Downloading is a read and non-negotiable #1 says the
-   * exit is never gated — a `member` in somebody else's context and a viewer of
-   * the pinned one both download what they can see. What this answers is
-   * whether there is a bucket behind the console at all: the landing page's
-   * demo has none, and its `FileBrowser` methods are no-ops, so a Download
-   * there would be a control that silently does nothing.
-   */
-  canDownload: boolean;
 
   /**
    * Whether a Share control exists at all.

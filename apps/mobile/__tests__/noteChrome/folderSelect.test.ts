@@ -105,7 +105,7 @@ describe("a phone's folder page acts on several notes at once", () => {
     const app = selecting();
     pickBoth(app);
     app.press(app.find("select-archive"));
-    expect(document.body.textContent).toContain("Archive 2 items");
+    expect(document.body.textContent).toContain("Archive these?These 2 items move into the archive");
   });
 
   test("Pin puts them on Home and says so, with an Undo", () => {

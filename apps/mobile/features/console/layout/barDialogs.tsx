@@ -53,34 +53,8 @@ export function consoleBarDialogs({
         `CreatePrompt`.
       */
       create={{ onNewMeeting: startMeeting, resume: resumeRow }}
-      /*
-        The share dialog raised from the toolbar is the one a phone
-        reaches, and it was drawing without the people or the groups —
-        which is how it came to be three paragraphs and a keyboard. Read
-        off the console's own single subscriptions; `groups.actions` is
-        absent for anybody who is not an owner, so the field offers no
-        group rows rather than a pick the server would refuse.
-      */
       access={{
         members: data.members?.members ?? [],
-        groups:
-          data.groups?.actions === undefined
-            ? undefined
-            : data.groups.groups.map((group) => ({
-                name: group.name,
-                label: group.label,
-                liveCount: group.members.filter((member) => member.live).length,
-              })),
-        onShareWithGroup:
-          data.groups?.actions === undefined
-            ? undefined
-            : (path, kind, group) => data.files.shareWithGroup(path, kind, group),
-        /*
-          The same three halves the pane passes, each present only where
-          this caller holds it. Built per path rather than once, because
-          narrowing a note names the note — see `removalHandler`.
-        */
-        groupSlug: current?.slug,
         /*
           Named audiences, from the one derivation every surface uses. The
           share sheet says "Everyone in @supa" rather than "Workspace",
@@ -93,13 +67,6 @@ export function consoleBarDialogs({
           // The pinned workspace, whose dialog offers All Context users beside Members.
           current?.offersAllContextUsers === true,
         ),
-        onCreateGroup:
-          data.groups?.actions === undefined
-            ? undefined
-            : (path, kind, label, userIds) =>
-                data
-                  .groups!.actions!.createWith(label, userIds)
-                  .then((name) => data.files.shareWithGroup(path, kind, name)),
         removalRouteFor: (path, kind) =>
           removalHandler({
             path,
@@ -108,7 +75,7 @@ export function consoleBarDialogs({
               data.files.setVisibility(target, targetKind, "private"),
             removeMember: data.members?.actions?.remove,
             openGroups:
-              data.groups?.actions === undefined || !insideContext
+              current?.role !== "owner" || data.demo || !insideContext
                 ? undefined
                 : () => {
                     setBarDialog(null);

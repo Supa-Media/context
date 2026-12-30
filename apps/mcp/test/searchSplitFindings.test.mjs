@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 import { durableSqlite } from "./durableSqlite.mjs";
 import { WorkspaceStore } from "../src/workspaceStore.js";
-import { HOMES } from "../src/workspaceStore/api.js";
+import { HOMES, workspaceClient } from "../src/workspaceStore/api.js";
 import { SEARCH_BUSY_MESSAGE } from "../src/workspaceStore/searchOutbox.js";
 import { parsedRules } from "../src/workspaceStore/serve.js";
 import { SearchStore } from "../src/searchStore.js";
@@ -362,4 +362,190 @@ test("a rollback retires an already scheduled search alarm without touching the 
   await w.search.alarm();
   assert.equal(calls, 0);
   assert.equal(w.alarms.length, 0);
+});
+
+test("the new store ranks word hits as the old one does: by folder names, and logs after the notes", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/reading-group/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  await w.addNote(2, { path: "shared/rota.md", body: "# Rota\nLuke missed the reading for his group.\n" });
+  for (let n = 10; n < 70; n += 1) await w.addNote(n, { path: `shared/retired/run-${n}.md`, body: "# Harbour plan\nharbour plan harbour plan\n" });
+  await w.addNote(3, { path: "shared/quay.md", body: "# Quay\nWe agreed the plan for the harbour after a long talk about boats and money.\n" });
+  const client = workspaceClient(w.gatewayEnv, "ws-1");
+  while ((await client.searchBuild()).waiting > 0);
+  const rules = parsedRules(GUEST_RULES);
+  for (const query of ["reading group luke", "harbour plan", "shepherd", "harbour plan zeppelin"]) {
+    const old = await objectSearchAnswer({ objectSearch: client }, "team", rules.rules, rules.overrides, query, "", { set() {} });
+    const now = (await w.ss("ss.word", { query, reader: GUEST })).body;
+    assert.deepEqual(now.hits.map((hit) => hit.key), old.hits.map((hit) => hit.key), query);
+  }
+  const first = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits[0]?.key;
+  assert.equal(await first("reading group luke"), "shared/reading-group/luke/untitled.md");
+  assert.equal(await first("harbour plan"), "shared/quay.md");
+  // Moved, it answers to its new folders alone.
+  await w.addNote(1, { path: "shared/supper-club/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  assert.equal(await first("supper club luke"), "shared/supper-club/luke/untitled.md");
+  assert.ok(!(await w.ss("ss.word", { query: "reading group luke", reader: GUEST })).body.hits.some((hit) => hit.key.includes("supper-club")));
+});
+
+test("a copy made before it held folder names is given them from the alarm, and answers meanwhile", async (t) => {
+  const w = world(t);
+  const last = "shared/reading-group/luke/untitled.md";
+  for (let n = 1; n <= 130; n += 1) await w.addNote(n, { path: `shared/quay/boat-${n}.md`, body: `# Boat ${n}\nMoored.\n` });
+  await w.addNote(131, { path: "private/reading-group/luke/secret.md", body: "# Untitled\nA shepherd alone.\n" });
+  // Rows are walked by id, so this is the last one.
+  await w.addNote(999, { path: last, body: "# Untitled\nA shepherd.\n" });
+  await w.addNote(998, { path: "shared/long/a.md", body: `# Long\n${"tide ".repeat(120_000)}\n` });
+  await w.addNote(997, { path: "shared/long/b.md", body: `# Long\n${"tide ".repeat(120_000)}\n` });
+  const keys = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits.map((hit) => hit.key);
+  assert.deepEqual(await keys("reading luke"), [last]);
+  const index = () => ["team", "private"].map((tier) => w.ssRows(`SELECT path, ord, title, headings, body FROM ss_word_${tier} ORDER BY path, ord`));
+  const whole = index();
+  assert.ok(whole[1].some((row) => row.path.startsWith("private/")) && !whole[0].some((row) => row.path.startsWith("private/")));
+  for (const tier of ["team", "private"]) w.search.sql.exec(`UPDATE ss_word_${tier} SET headings = 'untitled' WHERE ord = 0`);
+  w.search.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names'");
+  w.alarms.length = 0;
+  assert.deepEqual(await keys("reading luke"), []);
+  assert.ok(w.alarms.length > 0, "a word search of an unnamed copy arms the alarm");
+  assert.deepEqual(await keys("shepherd"), [last], "served meanwhile, never busy");
+  const named = () => w.ssRows("SELECT value FROM ss_meta WHERE name = 'word_names'").length === 1;
+  let slices = 0;
+  for (; !named() && slices < 20; slices += 1) await w.search.alarm();
+  // 100 notes, then the rest up to the first long one, then the second, then the last note.
+  assert.equal(slices, 4);
+  assert.deepEqual(await keys("reading luke"), [last]);
+  assert.deepEqual(index(), whole, "each note once, in its own tier's table, as a new copy has it");
+});
+
+test("a note that cannot be named keeps the words it had, and the rest are named", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/quay/one.md", body: "# One\nlantern\n" });
+  await w.addNote(2, { path: "shared/quay/two.md", body: "# Two\nbanana\n" });
+  const keys = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits.map((hit) => hit.key);
+  assert.deepEqual(await keys("lantern"), ["shared/quay/one.md"]);
+  w.search.sql.exec("UPDATE ss_word_team SET headings = 'x'");
+  w.search.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names'");
+  const { sql } = w.search;
+  w.search.sql = {
+    exec: (query, ...bound) => {
+      if (query.startsWith("INSERT INTO ss_word_team") && bound[0] === "shared/quay/one.md") throw new Error("disk");
+      return sql.exec(query, ...bound);
+    },
+  };
+  await w.search.alarm();
+  w.search.sql = sql;
+  assert.deepEqual(await keys("lantern"), ["shared/quay/one.md"]);
+  assert.deepEqual(await keys("quay banana"), ["shared/quay/two.md"]);
+});
+
+test("a filling workspace embeds one short pass per alarm, its groups side by side, and keeps what a failed pass got", async (t) => {
+  const calls = [];
+  let open = 0;
+  let most = 0;
+  let down = false;
+  const ai = {
+    run: async (_model, { text }) => {
+      const call = calls.push(text.length);
+      most = Math.max(most, (open += 1));
+      await new Promise((done) => setImmediate(done));
+      open -= 1;
+      if (down && call === 2) throw new Error("model down");
+      return { data: text.map(vectorFor) };
+    },
+  };
+  const w = world(t, { ai });
+  for (let n = 1; n <= 300; n += 1) await w.addNote(n, { path: `shared/n-${n}.md`, body: `# Note ${n}\nplain ${n}\n` });
+  await w.ss("ss.sync", { embed: false });
+  w.search.setMeta("workspaceId", "ws-1");
+  assert.equal(w.search.pendingEmbeddings(), 300);
+  down = true;
+  await w.search.alarm();
+  assert.deepEqual([calls, most], [[32, 32, 32, 32], 4], "one pass, four calls at once");
+  assert.equal(w.search.pendingEmbeddings(), 300 - 3 * 32, "the group that failed waits, the others are kept");
+  down = false;
+  for (let pass = 0; pass < 2; pass += 1) await w.search.alarm();
+  assert.equal(w.search.pendingEmbeddings(), 0);
+  assert.equal(calls.reduce((sum, each) => sum + each, 0), 300 + 32, "no passage is embedded twice");
+});
+
+test("a refused passage is settled in the pass that meets it, though another group's call fails", async (t) => {
+  let alone = 0;
+  const ai = {
+    run: async (_model, { text }) => {
+      const words = text.join(" ");
+      if (words.includes("outage")) throw new Error("model down");
+      if (words.includes("badword")) throw new Error("3030: invalid input");
+      if (text.length === 1) alone += 1;
+      return { data: text.map(vectorFor) };
+    },
+  };
+  const w = world(t, { ai });
+  const word = { 1: "badword", 40: "outage" };
+  for (let n = 1; n <= 64; n += 1) await w.addNote(n + 100, { path: `shared/n-${n}.md`, body: `# Note ${n}\n${word[n] ?? "plain"}\n` });
+  await w.ss("ss.sync", { embed: false });
+  const first = await w.search.embedPending();
+  assert.deepEqual([first.refused, first.embedded, first.pending, first.failure], [1, 31, 32, "model"]);
+  alone = 0;
+  assert.equal((await w.search.embedPending()).failure, "model");
+  assert.equal(alone, 0, "nothing is read one by one twice");
+});
+
+test("activity coalesces on the live SearchStore alarm and indexes an edit without another search", async (t) => {
+  const w = world(t);
+  assert.deepEqual(await w.split().freshen(), { scheduled: false }, "no first build on a write");
+  await w.addNote(1);
+  await w.ss("ss.word", { query: "hello", reader: GUEST });
+  await w.search.alarm();
+  w.alarms.length = 0;
+  await w.addNote(2, { path: "shared/lantern.md", body: "# Lantern" });
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(w.alarms, [Date.now() + 300_000]);
+  await w.search.alarm();
+  assert.ok(w.aiCalls.flat().some(text => text.includes("Lantern")));
+  assert.equal(w.search.pendingEmbeddings(), 0);
+  await w.ss("ss.wipe");
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+});
+
+test("a refresh never delays search catch-up and refuses rollback, an unavailable alarm and shadow alone", async (t) => {
+  const w = world(t);
+  await w.ss("ss.word", { query: "hello", reader: GUEST });
+  w.alarms.splice(0, w.alarms.length, Date.now() + 900);
+  assert.deepEqual(await w.split().freshen(), { scheduled: true });
+  assert.deepEqual(w.alarms, [Date.now() + 900]);
+  w.alarms.length = 0;
+  w.search.env.CONTEXT_SEARCH_SPLIT_ROLLBACK = "on";
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  w.search.env.CONTEXT_SEARCH_SPLIT_ROLLBACK = "off";
+  w.search.env.CONTEXT_SEARCH_SPLIT_SERVE = "off";
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  w.search.env.CONTEXT_SEARCH_SPLIT_SERVE = "on";
+  w.search.state.storage.setAlarm = async () => { throw new Error("unavailable"); };
+  assert.deepEqual(await w.split().freshen(), { scheduled: false });
+  assert.deepEqual(w.alarms, []);
+});
+
+test("the activity stamp carries only an acknowledged alarm for this workspace, with no reader or paths", async () => {
+  const { attachChangeReporters } = await import("../src/controlPlane/changeReporters.js");
+  const { createReportingMethods } = await import("../src/controlPlane/reporting.js");
+  const posts = [];
+  const control = createReportingMethods({ post: async (url, body) => posts.push([url, body]) });
+  const reading = { workspaceId: "ws-1", home: "object", behind: false };
+  for (const [changes, scheduled] of [
+    [{}, true],
+    [{ searchRollback: true }, false],
+    [{ meaningOn: false }, false],
+    [{ objectReading: { ...reading, behind: true } }, false],
+    [{ objectReading: { ...reading, workspaceId: "elsewhere" } }, false],
+    [{ searchSplit: { freshen: async () => ({ scheduled: "true" }) } }, false],
+    [{ searchSplit: { freshen: async () => { throw new Error("refused"); } } }, false],
+  ]) {
+    let sent;
+    const store = { objectReading: reading, meaningOn: true, defer: p => { sent = p; },
+      searchSplit: { freshen: async () => ({ scheduled: true }) }, ...changes };
+    attachChangeReporters(store, "ws-1", control);
+    store.reportActivity(false);
+    await sent;
+    assert.deepEqual(posts.pop(), ["/gateway/activity", { workspaceId: "ws-1", teamVisible: false, ...(scheduled ? { searchScheduled: true } : {}) }]);
+  }
 });

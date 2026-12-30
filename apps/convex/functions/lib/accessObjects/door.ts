@@ -24,11 +24,13 @@ export type AccessScope = "workspace" | "person";
 export type ObjectHome = "convex" | "object";
 
 export interface AccessTableDoor {
+  list?(input: { after: string | null; limit: number }): Promise<{ rows: unknown[]; next: string | null }>;
   snapshot(input: { epoch: string; rows: unknown[]; last: boolean; mode: "replace" | "merge" }): Promise<unknown>;
   digest(): Promise<{ count: number; sha: string; copied?: { count: number; sha: string } }>;
 }
 
 export interface AccessDoor {
+  personDecider?(personId: string): Promise<ObjectHome | null>;
   table(name: AccessTable): AccessTableDoor;
   /** Sets the object's switch for this scope; for a person, pins `userId` first. */
   setHome(home: ObjectHome, userId: string | null): Promise<void>;
@@ -64,6 +66,13 @@ export function accessDoor(client: unknown, scope: AccessScope): AccessDoor | nu
   if (!isTable(tables.reach) || !isTable(tables.sharedToMe) || !isTable(tables.connections)) return null;
   if (!isCallable(access.setHome) || !isCallable(access.pin)) return null;
   return {
+    personDecider: async (personId) => {
+      if (!isCallable(source.state)) return null;
+      const state = await source.state() as { access?: { person?: unknown; home?: unknown } };
+      const data = state?.access;
+      if (!personId || data?.person !== personId) return null;
+      return data.home === "object" || data.home === "convex" ? data.home : null;
+    },
     table: (name) => {
       const table = (tables as Record<string, unknown>)[name];
       if (!isTable(table)) throw new Error("access door: not a person table");

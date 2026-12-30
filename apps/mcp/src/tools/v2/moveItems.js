@@ -218,7 +218,12 @@ export async function moveItems(args, run, { budgetMs = MOVE_ITEMS_BUDGET_MS, no
     const index = folderIndexes[at];
     checks[index] = await safely("move_folder", { source: moves[index].source, destination: moves[index].destination, dry_run: true });
   });
+  // Something in the list would open to somebody new: said whole, once each, before anything moves.
+  const asks = [...new Set(checks.filter((result) => result?.asksPerson === true).map((result) => result.content[0].text))];
   const refusals = checks.filter((result) => result?.isError).length;
+  if (asks.length > 0 && checks.every((result) => !result?.isError || result.asksPerson === true)) {
+    return { ...toolError(`nothing moved\n${asks.join("\n")}`), ownOutcome: { applied: false, moved: 0, refused: refusals } };
+  }
   if (refusals > 0 || dryRun) {
     const head = refusals > 0
       ? `nothing moved: ${refusals} of ${moves.length} items cannot move as asked; fix or drop those and send the list again`

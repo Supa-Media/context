@@ -23,7 +23,7 @@ workspace asked at once:
 | Title and phrase (`title`), Lower logs and archive (`prior`) | rank | `titleWeight`, `phraseBonus`, `snippetPhraseBonus`, `logPrior`, `inboxPrior` |
 | Meaning-only budget (`budget`), Read snippets (`snippets`), Drop code passages (`code`) | filter | `extraNotes`, `looseReads`, `snippetChars` |
 | Merge across workspaces (`fuse`, only when several answered) | merge and rank across workspaces | `hits` and its own ranking knobs |
-| Rerank (`rerank`), Answer (`answer`) | rank the finished list ([reread](./reread.md)) | `rerankTop`, `rerankWeight`, `rerankChars`, `leadChars`, `rerankWait` |
+| Rerank (`rerank`), Answer (`answer`) | rank the finished list ([reread](./reread.md), [top pick](./top-pick.md)) | `rerankTop`, `rerankWeight`, `rerankChars`, `leadChars`, `rerankWait`, `judgeModel`, `judgeTop`, `judgeWait` |
 
 Merging is a step, not a wire: combining lists always needs a rule for scores, and a step holds that rule as
 settings a draft can change. Each row keeps its parts apart (`w`, `m`, `title`, `prior`; `search/stages.js`), so the

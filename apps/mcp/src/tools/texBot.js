@@ -114,6 +114,14 @@ async function botSettings({ store, session }, bot, deps) {
   return found.card === undefined ? no(found.why) : ok(settingsOf({ ...found.card, source: "bot", bot }));
 }
 
+/** A computer's health readings for the log: numbers and times, and how many processes it listed, never which. Null if none came. */
+function healthLine(health) {
+  if (!health || health.state === "missing") return null;
+  const { state, sampledAtMs, receivedAtMs, cpu, memory, rootDisk, processes } = health;
+  const space = ({ totalMiB, availableMiB, usedPercent }) => ({ totalMiB, availableMiB, usedPercent });
+  return { state, sampledAtMs, receivedAtMs, cpuPercent: cpu.percent, memory: space(memory), rootDisk: space(rootDisk), processes: processes.available ? processes.items.length : null };
+}
+
 /** Where a bot on Tex can run its threads. One that couldn't all be read is an error, never a shorter list. */
 async function runners({ store, session }, bot, { env = null } = {}, deps) {
   if (env === null) return toolError("No environment here. Call it over the TexMcp binding instead.");
@@ -121,7 +129,7 @@ async function runners({ store, session }, bot, { env = null } = {}, deps) {
   if (found.card === undefined) return no(found.why);
   try {
     const listed = await botRunners({ store: await asPerson(store, session, bot), session, env, bot, card: found.card }, deps);
-    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, freeMb, closed, load, freeDiskMb }) => ({ id, online, room, freeMb, closed, load: load ?? null, freeDiskMb: freeDiskMb ?? null })) });
+    log("tex_bot_runners", { workspaceId: session.workspaceId, bot, runners: listed.map(({ id, online, room, freeMb, closed, load, freeDiskMb, health }) => ({ id, online, room, freeMb, closed, load: load ?? null, freeDiskMb: freeDiskMb ?? null, health: healthLine(health) })) });
     return ok({ runners: listed });
   } catch {
     log("tex_bot_runners", { workspaceId: session.workspaceId, bot, why: "unread" });

@@ -17,6 +17,8 @@ export const workspaceObjectTables = {
     home: v.union(v.literal("bucket"), v.literal("dual"), v.literal("object")),
     /** When `home` was last set. */
     since: v.number(),
+    /** First stopped tree/access mirror. Remains set until verified recovery, independent of flag and membership. */
+    treeCopyStoppedAt: v.optional(v.number()),
     /** When every body and the rows were last copied whole. */
     backfilledAt: v.optional(v.number()),
     /** The rows digest last pushed to the object, and the rules' access version with it. */

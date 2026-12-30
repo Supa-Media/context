@@ -1,7 +1,7 @@
 /**
  * `POST /gateway/privacy`: the gateway's half of the access rows. The gateway's store writes one row's access
  * through `apps/mcp/src/store/privacyAuthority.js`, and each of that store's calls to the control plane arrives
- * here (`setAccess`, `addGrantees`, and `resolveHandles` for the gateway's handle cache). There is no `privacy.md` to write.
+ * here (`setAccess`, `addGrantees`, `opening`, and `resolveHandles` for the gateway's handle cache). There is no `privacy.md` to write.
  *
  * Both proofs, as `/gateway/binding`: the gateway secret (the factory) and the
  * person's access token. The workspace is the grant's, compared with the one
@@ -14,10 +14,21 @@ import type { Id } from "../../../_generated/dataModel";
 import type { ActionCtx } from "../../../_generated/server";
 import { hashToken } from "../crypto";
 import { json, stringField } from "../gatewayAuth";
+import { openingFor } from "../nodes/opening";
 import { addGranteesOp, setAccessOp } from "./privacySetAccess";
 
 /** The grant scope that may change a workspace's notes, and so its access. */
 const SCOPE_WRITE = "context:write";
+/** The one an owner's connection needs to act as an owner (`moves.ts`). */
+const SCOPE_PRIVATE = "context:private";
+
+const isPath = (value: unknown): value is string => typeof value === "string" && value !== "" && value.length <= 4_096;
+
+/** One thing moved, as the route takes it. */
+function isItem(value: unknown): value is { from: string; to?: string } {
+  const item = value as { from?: unknown; to?: unknown } | null;
+  return typeof item === "object" && item !== null && isPath(item.from) && (item.to === undefined || isPath(item.to));
+}
 
 export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string, unknown>): Promise<Response> {
   const refused = () => json({ ok: false });
@@ -28,6 +39,8 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
   // The id the gateway named is compared, never looked up: it must be the one the proof reaches.
   let reached: string | undefined;
   let actor: { userId: Id<"users">; role: "owner" | "editor" } | undefined;
+  /** An owner's connection that may not act as one. Only `opening` takes it, so it stays out of `actor`. */
+  let asEditor = true;
   if (accessToken !== null) {
     const session = await ctx.runQuery(internal.functions.controlPlane.resolveGrantByAccessToken, {
       hashedAccessToken: await hashToken(accessToken),
@@ -40,7 +53,10 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
     const writes = entry !== undefined && (entry.role === "owner" || entry.role === "editor") &&
       (session?.scopes ?? []).includes(SCOPE_WRITE);
     reached = writes ? entry.workspaceId : undefined;
-    if (writes && session) actor = { userId: session.actorUserId, role: entry.role as "owner" | "editor" };
+    if (writes && session) {
+      actor = { userId: session.actorUserId, role: entry.role as "owner" | "editor" };
+      asEditor = !session.scopes.includes(SCOPE_PRIVATE);
+    }
   }
   if (reached === undefined) return refused();
   const workspaceId = reached as Id<"workspaces">;
@@ -59,6 +75,17 @@ export async function gatewayPrivacyHandler(ctx: ActionCtx, body: Record<string,
     if (handles.length === 0 || handles.length > 100) return refused();
     const resolved = await ctx.runQuery(internal.functions.gatewayHandles.resolve, { workspaceId, handles, membersOnly: actor.role !== "owner" });
     return json({ ok: true, resolved });
+  }
+  if (op === "opening") {
+    // Who a move or an archive would newly open something to, so an AI client's person is told first; read only.
+    if (actor === undefined) return refused();
+    const { action } = body;
+    if (action !== "move" && action !== "archive") return refused();
+    if (!Array.isArray(body.items) || !body.items.every(isItem)) return refused();
+    const items = body.items.map(({ from, to }) => ({ from, ...(to === undefined ? {} : { to }) }));
+    const opening = await openingFor(ctx, { workspaceId, userId: actor.userId, action, items, asEditor });
+    // The marks for the app's Undo and its second look stay with the app.
+    return json({ ok: true, opening: opening === null ? null : { readers: opening.readers, ...(opening.refused === undefined ? {} : { refused: opening.refused }) } });
   }
   if (op === "addGrantees") {
     // People named on one row by an AI client, after the person's yes. The rows decide; owner only.
