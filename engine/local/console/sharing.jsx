@@ -97,6 +97,7 @@ export function Sharing({ request, ws }) {
       <SettingsRow
         key={row.id}
         title={row.name}
+        wrap
         chosen={chosen === row.id}
         onPress={busy ? undefined : () => onPress(row)}
       />
@@ -156,6 +157,7 @@ export function Sharing({ request, ws }) {
             <>
               <SettingsRow
                 title="Workspace"
+                wrap
                 value={team.name}
                 onPress={
                   busy
@@ -179,6 +181,7 @@ export function Sharing({ request, ws }) {
                 <>
                   <SettingsRow
                     title="Shared with"
+                    wrap
                     value={reader.name}
                     onPress={
                       busy
@@ -241,6 +244,7 @@ export function Sharing({ request, ws }) {
                     <SettingsRow
                       key={row.id}
                       title={row.name}
+                      wrap
                       value={row.kind === "folder" ? "Folder" : "Note"}
                       chosen={roots.includes(row.id)}
                       onPress={
@@ -271,9 +275,7 @@ export function Sharing({ request, ws }) {
                           : roots.length
                             ? "Share " +
                               roots.length +
-                              (roots.length === 1 ? " item" : " items") +
-                              " with " +
-                              reader.name
+                              (roots.length === 1 ? " item" : " items")
                             : "Share selected items"
                       }
                       onPress={() =>

@@ -552,7 +552,7 @@ function App() {
 }
 createRoot(document.getElementById("root")).render(
   <SafeAreaProvider>
-    <ThemeProvider scheme="light">
+    <ThemeProvider scheme={nativeDevice ? undefined : "light"}>
       <App />
     </ThemeProvider>
   </SafeAreaProvider>,

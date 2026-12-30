@@ -26,7 +26,7 @@ async function bundle() {
         return send(location.pathname+url.pathname,options);
       };
       createRoot(document.getElementById("root")).render(<SafeAreaProvider>
-        <ThemeProvider scheme="light"><DeviceNotes endpoint="https://fixture.invalid/mcp"
+        <ThemeProvider><DeviceNotes endpoint="https://fixture.invalid/mcp"
          workspaces={[{id:"ws_team",slug:"team",displayName:"Test workspace"}]}
          onBack={()=>location.reload()} /></ThemeProvider></SafeAreaProvider>);
     `,
