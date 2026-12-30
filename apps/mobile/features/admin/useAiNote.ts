@@ -1,3 +1,5 @@
+import { useAction } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 /**
  * One note of `@context-lc`'s `ai/` folder, read and saved in place on the AI
  * tab, through the same `readNote` and `writeNote` the note editor uses. A
@@ -32,7 +34,10 @@ export function useIo(): AiNoteIo {
   const readNote = useReadNote();
   // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
-  const { moveEntry, trashEntry } = useMoveAndTrash();
+  const { moveEntry, trashEntry } = useMoveAndTrash(
+    useAction(api.functions.files.moveEntry),
+    useAction(api.functions.files.trashEntry),
+  );
   return useMemo(() => provided ?? { readNote, writeNote, moveEntry, trashEntry }, [provided, readNote, writeNote, moveEntry, trashEntry]);
 }
 

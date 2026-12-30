@@ -25,7 +25,7 @@
  *    (`trashEmptying.ts`).
  *
  * Once every workspace has been looked through, each ten-minute pass is a read
- * of one row per keyed workspace.
+ * of the copy and its hide record for each completed workspace.
  */
 
 import { ConvexError, v } from "convex/values";

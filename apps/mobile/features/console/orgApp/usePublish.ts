@@ -1,3 +1,5 @@
+import { useAction } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 /**
  * Publish: the steps of `publishPlan.ts`, one after another, each a write an agent can make the same way: a note's
  * lines against what it said when it was read, a new note where there is none, a folder moved or put in the trash. It
@@ -140,7 +142,10 @@ export interface Publishing {
 export function usePublish(context: { readonly id: string; readonly role?: string }, data: Pick<OrgData, "seats" | "send">): Publishing {
   const read = useReadNote({ peek: true });
   const write = useWriteNote();
-  const { moveEntry: move, trashEntry: trash } = useMoveAndTrash();
+  const { moveEntry: move, trashEntry: trash } = useMoveAndTrash(
+    useAction(api.functions.files.moveEntry),
+    useAction(api.functions.files.trashEntry),
+  );
   const { busy, stuck } = useOrgDraft(context.id);
   const workspaceId = context.id as Id<"workspaces">;
 

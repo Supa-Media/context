@@ -245,7 +245,7 @@ export const stale = internalQuery({
 /**
  * Keep the common idle minute to one transaction. Bound each probe independently:
  * even a large outbox row must leave room for the other queue. When a probe fills,
- * let the original sweep handle that entire queue so the tail cannot starve.
+ * let the original sweep handle that queue beyond the initial probe.
  */
 export const sweep = internalMutation({
   args: {},

@@ -5,7 +5,6 @@ import { useMoveAndTrash } from "../features/console/files/useMoveAndTrash";
 
 const mockLegacy = jest.fn(async () => "deferred");
 jest.mock("react", () => ({ useMemo: (make: () => unknown) => make() }));
-jest.mock("convex/react", () => ({ useAction: () => mockLegacy }));
 jest.mock("../features/agent/useConsoleGrant", () => ({
   useConsoleGrant: () => async () => ({ accessToken: "grant" }),
 }));
@@ -24,7 +23,7 @@ test("moves and trash outside a file browser preserve the object receipt and ver
   const moved = { kind: "moved", from: "a.md", to: "b.md", paths: ["a.md"], etag: "v2" };
   const send = jest.fn(async () => ({ ok: true, status: 200, json: async () => moved }));
   globalThis.fetch = send as unknown as typeof fetch;
-  const actions = useMoveAndTrash();
+  const actions = useMoveAndTrash(mockLegacy, mockLegacy);
   const move = { from: "a.md", to: "b.md", expectedEtag: "v1" };
   const trash = { path: "a.md", expectedEtag: "v1" };
   await expect(actions.moveEntry({ workspaceId, ...move })).resolves.toMatchObject(moved);

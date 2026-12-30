@@ -33,7 +33,10 @@ export function useTaskHost(
   setDialog: (dialog: Dialog) => void,
 ): TaskHost | undefined {
   const writeNote = useWriteNote();
-  const { moveEntry, trashEntry } = useMoveAndTrash();
+  const { moveEntry, trashEntry } = useMoveAndTrash(
+    useAction(api.functions.files.moveEntry),
+    useAction(api.functions.files.trashEntry),
+  );
   const createDirectory = useAction(api.functions.files.createDirectory);
   const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths, mayMove } = files;
   const setProperties = source?.setProperties;
