@@ -14,15 +14,19 @@ import { useProjectActivity } from "./projectActivity";
 import { ProjectWorkTable, type WorkRow } from "./ProjectWorkRow";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { EmptyState } from "../../../../design/components/EmptyState";
-import { ListGroup, ListRow, ROW_FACE } from "../../../../design/components/ListRow";
-import { SideScroll } from "../../../../design/components/SideScroll";
-import type { StatusTone } from "../../../../design/components/StatusWords";
-import { SwipeChoice } from "../../../../design/components/sketch/SwipeChoice";
+import {
+  EmptyState,
+  ListGroup,
+  ListRow,
+  ROW_FACE,
+  SideScroll,
+  space,
+  SwipeChoice,
+  TextLink,
+  useThemedStyles,
+  type StatusTone,
+} from "@context/sdk/screens";
 import { GroupHead } from "../Board";
-import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles } from "../../../../design/theme";
 import { HolderFace } from "../../../orgApp/HolderFace";
 import { OwnerFace, type Face } from "../Glyphs";
 import type { FolderItem } from "../model";

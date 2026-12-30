@@ -14,13 +14,16 @@
 
 import { errorWords } from "../../browser/errorWords";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Button } from "../../../../design/components/Button";
-import { StatusWords } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
-import { TextField } from "../../../../design/components/Input";
-import { TextLink } from "../../../../design/components/TextLink";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
+import {
+  Button,
+  space,
+  StatusWords,
+  Text,
+  TextField,
+  TextLink,
+  useThemedStyles,
+  type Colors,
+} from "@context/sdk/screens";
 import { useEffect, useMemo, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import {
