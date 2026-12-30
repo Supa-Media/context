@@ -282,6 +282,23 @@ describe("the page", () => {
     expect(labels("projects-focus-row")).toEqual(["Spring rota, Stage · Finished, Activity Finished, Size unset · Progress unavailable, Assignee till-bot · CFO, Owner till-bot"]);
   });
 
+  test("stale active steps cannot return finished or backlog projects to a lead's work", async () => {
+    const files = ["finished", "backlog", "in progress"].flatMap((status, index) => [
+      [`projects/work-${index}/about.md`, `---\ntitle: Work ${index}\npriority: p0\nstatus: ${status}\nowner: oven-bot\nassignee: menu-bot\n---\n`] as const,
+      [`projects/work-${index}/lifecycle.csv`, "id,step,state\na,Build,active\n"] as const,
+    ]);
+    await mount(page(LEADS_CHART, files), store(files).listing("projects"));
+    expect(words("projects-focus-parked")).toEqual(["1 parked"]);
+    expect(words("projects-focus-finished")).toEqual(["1 finished"]);
+    await click(one("projects-focus-finished"));
+    expect(labels("projects-focus-row")[0]).toContain("Stage · Finished");
+    await click(one("projects-focus-parked"));
+    expect(labels("projects-focus-row")[0]).toContain("Stage · Backlog");
+    await click(at("projects-focus-place", "Kitchen lead"));
+    expect(words("projects-focus-row")).toHaveLength(1);
+    expect(one("projects-focus-row").textContent).toContain("Work 2");
+  });
+
   test("a lead's page is theirs alone, and a position under them has a page of its own", async () => {
     await open();
     await click(at("projects-focus-place", "Kitchen lead"));
