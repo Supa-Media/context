@@ -696,3 +696,37 @@ test("grep authorizes encrypted skips and hits together, including case-sensitiv
     assert.deepEqual(batches, [["shared/a.md", "shared/b.md"]]);
   }
 });
+
+test("the new store ranks word hits as the old one does: by folder names, and logs after the notes", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/reading-group/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  await w.addNote(2, { path: "shared/rota.md", body: "# Rota\nLuke missed the reading for his group.\n" });
+  for (let n = 10; n < 16; n += 1) await w.addNote(n, { path: `shared/retired/run-${n}.md`, body: "# Harbour plan\nharbour plan harbour plan\n" });
+  await w.addNote(3, { path: "shared/quay.md", body: "# Quay\nWe agreed the plan for the harbour after a long talk about boats and money.\n" });
+  const rules = parsedRules(GUEST_RULES);
+  for (const query of ["reading group luke", "harbour plan", "shepherd"]) {
+    const old = await objectSearchAnswer({ objectSearch: workspaceClient(w.gatewayEnv, "ws-1") }, "team", rules.rules, rules.overrides, query, "", { set() {} });
+    const now = (await w.ss("ss.word", { query, reader: GUEST })).body;
+    assert.deepEqual(now.hits.map((hit) => hit.key), old.hits.map((hit) => hit.key), query);
+  }
+  const first = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits[0]?.key;
+  assert.equal(await first("reading group luke"), "shared/reading-group/luke/untitled.md");
+  assert.equal(await first("harbour plan"), "shared/quay.md");
+  // Moved, it answers to its new folders alone.
+  await w.addNote(1, { path: "shared/supper-club/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  assert.equal(await first("supper club luke"), "shared/supper-club/luke/untitled.md");
+  assert.ok(!(await w.ss("ss.word", { query: "reading group luke", reader: GUEST })).body.hits.some((hit) => hit.key.includes("supper-club")));
+});
+
+test("a copy made before it held folder names is given them from the alarm, and answers meanwhile", async (t) => {
+  const w = world(t);
+  await w.addNote(1, { path: "shared/reading-group/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  const keys = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits.map((hit) => hit.key);
+  assert.deepEqual(await keys("reading luke"), ["shared/reading-group/luke/untitled.md"]);
+  w.search.sql.exec("UPDATE ss_word_team SET headings = 'untitled'");
+  w.search.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names'");
+  assert.deepEqual(await keys("reading luke"), []);
+  assert.deepEqual(await keys("shepherd"), ["shared/reading-group/luke/untitled.md"], "served meanwhile, never busy");
+  await w.search.alarm();
+  assert.deepEqual(await keys("reading luke"), ["shared/reading-group/luke/untitled.md"]);
+});

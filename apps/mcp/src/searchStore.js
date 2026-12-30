@@ -26,6 +26,7 @@ import {
   dropWordIndex,
   embedPendingPassages,
   indexWordChunks,
+  nameWordPassages,
   pendingEmbeddingCount,
   readNoteText,
   readOversizedNote,
@@ -43,6 +44,7 @@ import {
   MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
   SCHEMA_LAYOUT,
+  WORD_NAMES,
   busyAnswer,
   ensureSearchSchema,
   grepChunksOf,
@@ -176,6 +178,9 @@ export class SearchStore {
             if (step.changed > 0 || (this.meta("word_retier_after") ?? "") !== beforeRetier) progressed = true;
             if (step.pending) workLeft = true;
           }
+          const named = nameWordPassages(this);
+          if (named.changed > 0) progressed = true;
+          if (!named.done) workLeft = true;
           if (this.pendingEmbeddings() > 0) {
             const embedded = await this.embedPending();
             if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
@@ -386,6 +391,7 @@ export class SearchStore {
     this.ensure();
     for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
     this.setMeta("layout", SCHEMA_LAYOUT);
+    this.setMeta("word_names", WORD_NAMES);
     if (markDeleted) this.setMeta("wiped", "1");
     return { wiped: true, empty: this.isEmpty() };
   }

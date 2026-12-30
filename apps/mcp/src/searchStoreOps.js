@@ -11,6 +11,7 @@ import { MAX_READ_BACK_PIECE_BYTES, MAX_RESYNC_ROWS } from "./workspaceStore/sea
 import { bytesOf, popcount, quantized, signBits, unit, WORDS } from "./workspaceStore/meaningNumbers.js";
 import { projectNote } from "./search/d1/project.js";
 import {
+  WORD_NAMES,
   WORD_TABLE,
   WORD_TABLES_FOR_TIER,
   base64ToBytes,
@@ -151,7 +152,9 @@ export function indexWordChunks(sql, rowId, path, text, tierKey) {
   dropWordIndex(sql, rowId);
   if (tierKey !== "team" && tierKey !== "private") return;
   const table = WORD_TABLE[tierKey];
-  const projected = projectNote(path, { version: "", visibility: tierKey, content: text });
+  // The folders' names too, as `WorkspaceStore`'s index has them: a moved note is indexed again here (`storeItem`), so
+  // an old folder's name never stays.
+  const projected = projectNote(path, { version: "", visibility: tierKey, content: text }, { folderNames: true });
   for (const chunk of projected.chunks) {
     sql.exec(
       `INSERT INTO ${table} (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -209,6 +212,33 @@ export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
   }
   store.sql.exec("DELETE FROM ss_meta WHERE name IN ('word_retier', 'word_retier_after')");
   return { done: true, pending: false, changed };
+}
+
+/**
+ * Give a copy made before its word index held the folders' names (`WORD_NAMES`) those names, a bounded slice per call
+ * from the alarm, out of the text already here. Searches are served meanwhile: only a word that is in no more than a
+ * folder's name is missing until then.
+ */
+export function nameWordPassages(store, limit = WORD_RETIER_ROWS) {
+  if (store.meta("word_names") === WORD_NAMES) return { done: true, changed: 0 };
+  let after = store.meta("word_names_after") ?? "";
+  const rows = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT ?", after, limit));
+  let changed = 0;
+  for (const row of rows) {
+    after = String(row.row_id);
+    if (row.word_tier === null) continue;
+    const text = store.noteText(after, row.text, row.chunked);
+    if (text === null) continue;
+    indexWordChunks(store.sql, after, String(row.path), text, String(row.word_tier));
+    changed += 1;
+  }
+  if (rows.length === limit) {
+    store.setMeta("word_names_after", after);
+    return { done: false, changed };
+  }
+  store.setMeta("word_names", WORD_NAMES);
+  store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
+  return { done: true, changed };
 }
 
 export function pendingEmbeddingCount(sql) {

@@ -58,6 +58,8 @@ export const WORD_TABLE = Object.freeze({ team: "ss_word_team", private: "ss_wor
 export const WORD_TABLES_FOR_TIER = Object.freeze({ team: [WORD_TABLE.team], private: [WORD_TABLE.private, WORD_TABLE.team] });
 /** The word must not decide to choose a table by a caller. */
 export const SCHEMA_LAYOUT = "2";
+/** What names the word index files a note under (`search/noteName.js` `indexName`); a copy without it is given them (`nameWordPassages`). */
+export const WORD_NAMES = "folders";
 
 /** The FTS table a note's effective visibility belongs in, or `null` for an unknown visibility (index nothing). */
 export function wordTableForVisibility(visibility) {
@@ -137,7 +139,7 @@ export function ensureSearchSchema(sql) {
       sql.exec(`DROP TABLE IF EXISTS ${table}`);
     }
     for (const statement of SCHEMA) sql.exec(statement);
-    sql.exec("INSERT INTO ss_meta (name, value) VALUES ('layout', ?)", SCHEMA_LAYOUT);
+    sql.exec("INSERT INTO ss_meta (name, value) VALUES ('layout', ?), ('word_names', ?)", SCHEMA_LAYOUT, WORD_NAMES);
     return "reset";
   }
   for (const statement of SCHEMA) sql.exec(statement);
