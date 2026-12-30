@@ -72,9 +72,9 @@ async function spendWorld({ limit = "5" } = {}) {
   return { sql, store, cards, env, client, storeOf, usd, down: (value) => { down = value; } };
 }
 /** One `tex_model` call of a bot's run, against a person's meter that always allows. */
-async function model(w, args, { session = runOf("ledger"), name, send = async () => answer() } = {}) {
+async function model(w, args, { session = runOf("ledger"), name, record = async () => true, send = async () => answer() } = {}) {
   const asked = [];
-  const controlPlane = { startBuiltinTurn: async () => (asked.push("start"), { allowed: true }), recordBuiltinUsage: async () => (asked.push("meter"), true) };
+  const controlPlane = { startBuiltinTurn: async () => (asked.push("start"), { allowed: true }), recordBuiltinUsage: async (...args) => (asked.push("meter"), record(...args)) };
   const result = await texModelAction({ purpose: "bot-run", ...args }, session, { env: AI, controlPlane, store: w.storeOf(session, name), send: async (body) => (asked.push("sent"), await send(body)) });
   return { ...result, asked };
 }
@@ -126,6 +126,31 @@ test("a count that can't be read runs nothing, and one that can't be written han
   w.down(false);
   await model(w, { op: "meter", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } });
   assert.equal(w.usd(), 2);
+});
+
+test("after only the bot count committed, retry the person without charging the bot twice", async () => {
+  const w = await spendWorld();
+  const report = { op: "meter", reportId: "one", model: "anthropic/claude-sonnet-5-6", usage: { input: 1e6 } };
+  const receipts = [];
+  const record = async (_token, _workspace, fields) => {
+    receipts.push(fields.botReport);
+    return receipts.length > 1;
+  };
+  const { answer: lost } = await logged(() => model(w, report, { record }));
+  assert.equal(lost.isError, true);
+  assert.deepEqual(lost.structuredContent, { retryReport: "one" });
+  assert.equal(w.usd(), 2);
+  assert.ok(!(await model(w, report, { record })).isError);
+  assert.equal(w.usd(), 2);
+  assert.match(receipts[0], /^[0-9a-f]{64}$/);
+  assert.equal(receipts[1], receipts[0]);
+  await model(w, { ...report, reportId: "two" }, { record });
+  assert.notEqual(receipts[2], receipts[0]);
+  assert.equal(w.usd(), 4);
+  await model(w, report, { session: runOf("ledger", { accessToken: "another-run" }) });
+  assert.equal(w.usd(), 6);
+  await model(w, { ...report, usage: { input: 5e5 } });
+  assert.equal(w.usd(), 7);
 });
 
 test("rounds that were sent and say no cost are counted as an estimate, and reach the bot's limit", async () => {

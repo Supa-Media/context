@@ -297,7 +297,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
     async recordBuiltinUsage(
       accessToken,
       expectedWorkspaceId,
-      { input, output, cacheRead = 0, cacheWrite = 0, model, decision = 0, failed, ms, tryIt = false, background = false, noteRun = false, labRun = false },
+      { input, output, cacheRead = 0, cacheWrite = 0, model, decision = 0, failed, ms, botReport, tryIt = false, background = false, noteRun = false, labRun = false },
     ) {
       return required(await post("/gateway/builtin-model/usage", {
         ...(tryIt ? { tryIt: true } : {}),
@@ -311,6 +311,7 @@ export function createSessionMethods({ post, required, env = null, sessionObject
         cacheReadTokens: cacheRead,
         cacheWriteTokens: cacheWrite,
         model,
+        ...(botReport ? { botReport } : {}),
         decisionTokens: decision,
         failed,
         ms,
