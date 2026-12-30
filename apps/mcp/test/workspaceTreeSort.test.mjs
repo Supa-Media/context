@@ -100,6 +100,8 @@ test("a table made before the setting gains its two columns, and keeps its rows"
 
 test("a push without a creation time keeps the one held; a setting cleared by a push is cleared", { skip }, () => {
   const { store } = world();
+  // Pushed settings are taken until the workspace is on its object (`rows.js` `arrange`).
+  store.rows.setHome("dual");
   store.rows.put([row("f1", "projects", "folder", { role: "projects" })]);
   const [held] = store.rows.get(["f1"]);
   assert.equal(held.created, 50);
@@ -114,6 +116,7 @@ test("a row the object makes is made at the object's clock", { skip }, () => {
 
 test("a setting changes the digest, and a row with none keeps the digest it had", { skip }, async () => {
   const a = world().store.rows;
+  a.setHome("dual");
   const before = await a.digest();
   a.put([row("f4", "projects/launch/sub", "folder")]);
   // Created and the clock are not digested, so a push of the same row leaves the digest as it was.
@@ -124,6 +127,8 @@ test("a setting changes the digest, and a row with none keeps the digest it had"
 
 test("a listing carries each row's order and arrival, each folder's own setting, and the setting it draws by", { skip }, () => {
   const { sql, store } = world();
+  // Pushed settings are taken until the workspace is on its object (`rows.js` `arrange`).
+  store.rows.setHome("dual");
   const page = listing(sql, store, "projects");
   assert.equal(page.sort, "custom");
   const by = Object.fromEntries(page.entries.map((entry) => [entry.path, entry]));
@@ -185,11 +190,14 @@ test("a folder's setting reaches the folders beneath it that are watched", { ski
   const socket = accepted[accepted.length - 1];
   await tree.message(socket, JSON.stringify({ t: "watch", folders: ["projects/launch/sub"] }));
   assert.equal(socket.sent.at(-1).page.sort, undefined);
+  // Pushed settings are taken until the workspace is on its object (`rows.js` `arrange`).
+  store.rows.setHome("dual");
   await serveWorkspaceStore(store, new Request("https://x/", {
     method: "POST",
     headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.rows.put" })) },
     body: JSON.stringify({ rows: [row("f1", "projects", "folder", { role: "projects", sort: "edited-asc" })], workspaceId: "w1" }),
   }));
+  store.rows.setHome("object");
   await tree.flush();
   assert.equal(socket.sent.at(-1).page.sort, "edited-asc");
 });

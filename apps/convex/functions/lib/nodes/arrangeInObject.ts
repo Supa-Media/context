@@ -4,9 +4,9 @@
  * Written to Convex's rows alone once their copy has stopped (`copyStale`), an order never reached a note made since:
  * it had no row here. The object judges the caller by its own rules, so nothing here is filtered by Convex's.
  *
- * Where the copy is still kept, Convex's rows are written too, after the object. The object is asked even then: it
- * keeps an order it wrote over an older one pushed to it, so a workspace whose copy was stopped and is kept again (a
- * member past `TREE_COPY_STOP_MAX_MEMBERS`, or the flag off) would otherwise never take another.
+ * Where the copy is still kept, Convex's rows are written too, after the object. The object is asked even then: where
+ * it is the home, no push changes a held row's order or setting (`rows.js` `arrange`), so Convex's rows alone would
+ * change nothing anybody sees.
  */
 
 import { internal } from "../../../_generated/api";
@@ -43,7 +43,7 @@ export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, rea
     await inRows();
     return true;
   } catch (error) {
-    // The object has it and keeps its own over the copy's; the copy catches up with the row's next change.
+    // The object has it, is what the tree is drawn from, and keeps its own over the copy's.
     console.error("arrange_copy_behind", { workspaceId, message: error instanceof Error ? error.name : "unknown" });
     return false;
   }

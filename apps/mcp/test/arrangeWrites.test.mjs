@@ -3,7 +3,7 @@
 // and a hidden row keeps its place without being named.
 //
 // Sabotage: drop the `judge.sees` check and "a hidden row keeps its place" fails; drop `touched` in `serveWrites.js`
-// and "the open trees are told" fails; write with `rows.put` instead of `originate` and "an older push" fails.
+// and "the open trees are told" fails; drop `arranged` in `rows.js` `writeRow` and "no push undoes an order" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -41,6 +41,7 @@ function world() {
   rows.pinWorkspace(WS);
   rows.put(ROWS);
   rows.putRules(RULES);
+  rows.setHome("object");
   const mirror = mirrorOutbox(sql);
   const told = [];
   const store = { sql, rows, objects: texObjects(sql), members: workspaceMembers(sql), mirror, transact, flushMirror: async () => ({ done: true }), mirrorSoon: () => {}, onTreeChange: (change) => told.push(change) };
@@ -99,12 +100,38 @@ test("Apply to folders inside clears only the visible folders beneath", async ()
   assert.deepEqual([w.held("hid").sort, w.held("o").sort], [null, null]);
 });
 
-test("an older push from the control plane does not undo an order or a setting", async () => {
+test("no push undoes an order or a setting, however new, and the rest of the pushed row lands", async () => {
   const w = world();
-  await w.arrange({ folder: "projects", order: ["projects/b.md", "projects/a.md"], sort: "custom" });
-  w.rows.put([{ ...ROWS[0], at: 2, objectAt: 0 }, { ...ROWS[3], at: 2, objectAt: 0 }]);
-  assert.equal(w.held("d").sort, "custom");
-  assert.equal(w.held("a").order, 10);
+  // Moved in the object and confirmed by Convex, then arranged: the job set in Convex after that must still land.
+  const moved = w.rows.originate({ id: "in", fields: { role: null } }, 100);
+  await w.arrange({ folder: "projects", order: ["projects/b.md", "projects/launch"] });
+  await w.arrange({ folder: "projects/launch", sort: "custom" });
+  const later = Date.now() + 60_000;
+  w.rows.put([{ ...ROWS[1], sort: undefined, role: "projects", at: later, objectAt: moved.at }]);
+  assert.deepEqual([w.held("in").role, w.held("in").order, w.held("in").sort], ["projects", 10, "custom"]);
+  // Nor one that has seen the object's latest change to the row.
+  const saved = w.rows.originate({ id: "b", fields: { etag: "e2" } }, later);
+  w.rows.put([{ ...ROWS[4], etag: "e2", order: 70, at: later + 1, objectAt: saved.at }]);
+  assert.equal(w.held("b").order, 0);
+  // A whole copy keeps them too, and drops a row it does not name as before.
+  w.rows.snapshot({ epoch: "e", last: true, rows: ROWS.filter((row) => row.id !== "a").map((row) => ({ ...row, at: later + 2, objectAt: later + 2 })) });
+  assert.deepEqual([w.held("b").order, w.held("in").sort, w.held("a")], [0, "custom", undefined]);
+});
+
+test("away from its object, a workspace's rows are the control plane's to order", async () => {
+  const w = world();
+  w.rows.setHome("dual");
+  w.rows.put([{ ...ROWS[1], sort: "custom", order: 30, at: 5 }]);
+  assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
+});
+
+test("a level sent again writes only the rows whose place changed", async () => {
+  const w = world();
+  await w.arrange({ folder: "projects", order: ["projects/a.md", "projects/b.md", "projects/launch"], sort: "custom" });
+  w.told.length = 0;
+  assert.equal((await w.arrange({ folder: "projects", order: ["projects/b.md", "projects/a.md", "projects/launch"], sort: "custom" })).written, 2);
+  assert.equal((await w.arrange({ folder: "projects", order: ["projects/b.md", "projects/a.md", "projects/launch"], sort: "custom" })).written, 0);
+  assert.deepEqual(w.told.flatMap((change) => change.paths).sort(), ["projects/a.md", "projects/b.md"]);
 });
 
 test("a call that is not an arrangement of one folder's own rows is refused", async () => {

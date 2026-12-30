@@ -286,8 +286,9 @@ export function workspaceRows(sql) {
   const upsertValues = (id, values, at, ownAt, ownFields) =>
     sql.exec(UPSERT, id, values.note_id, values.path, values.kind, values.storage_key, values.etag, values.size, values.collaborates,
       values.uploaded, values.role, values.ord, values.archive_of, values.sort, values.created, at, ownAt, ownFields);
-  const writeRow = (row, held, owned) => {
+  const writeRow = (row, held, owned, arranged = null) => {
     const values = storedValues(row);
+    if (arranged !== null) Object.assign(values, { ord: arranged.ord, sort: arranged.sort });
     if (owned) for (const field of owned) if (Object.hasOwn(COLUMN, field)) values[COLUMN[field]] = held[COLUMN[field]];
     upsertValues(row.id, values, row.at, owned ? Number(held.own_at) : 0, owned ? held.own_fields : null);
   };
@@ -305,11 +306,13 @@ export function workspaceRows(sql) {
     },
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
-     * older than the object's own write to it keeps the fields the object wrote (see `originate`).
+     * older than the object's own write to it keeps the fields the object wrote (see `originate`). Where the object is
+     * the workspace's home, a row it holds keeps its order and Sort setting against every push (see `arrange`).
      */
     put(rows) {
       if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
       let kept = 0;
+      const here = this.home() === HOMES.OBJECT;
       for (const row of rows.map(checkRow)) {
         const held = heldRow(row.id);
         if (held && Number(held.at) > row.at) continue;
@@ -326,7 +329,7 @@ export function workspaceRows(sql) {
             path, held.path, row.at, held.path, held.path,
           );
         }
-        writeRow(row, held, owned);
+        writeRow(row, held, owned, here ? held : null);
         this.treeLog?.row(placeOf(held), { path, kind: owned?.has("kind") ? held.kind : row.kind });
         kept += 1;
       }
@@ -360,6 +363,24 @@ export function workspaceRows(sql) {
       // version a listing corrects (`rowVersions.js`).
       this.treeLog?.row(placeOf(held), placeOf(after));
       return rowOut(after);
+    },
+    /**
+     * How a live row is drawn: its `order` among its siblings, or a folder's `sort`. Answers whether anything changed.
+     *
+     * Not an `originate`: Convex is never told of these two, so claiming them there would hold the row's other fields
+     * (a folder's job, say) against every later push. They are instead the object's alone wherever it is the home, and
+     * `put` and `snapshot` keep them. The row's clock stays as it was, so a push already on its way still lands.
+     */
+    arrange(id, fields) {
+      const given = checkChange(fields);
+      if (given.some(([field]) => field !== "order" && field !== "sort")) throw new WorkspaceRowRefused("an arrangement is an order or a sort");
+      const held = heldRow(id);
+      if (held === null || Number(held.gone) !== 0) return false;
+      const values = { ord: held.ord, sort: held.sort, ...Object.fromEntries(given.map(([field, value]) => [COLUMN[field], stored(field, value)])) };
+      if (values.ord === held.ord && values.sort === held.sort) return false;
+      sql.exec("UPDATE ws_rows SET ord = ?, sort = ? WHERE id = ? AND gone = 0", values.ord, values.sort, id);
+      this.treeLog?.row(placeOf(held), placeOf(held));
+      return true;
     },
     /**
      * A row the object creates at its clock `now`. It must not exist yet (a tombstone holds its id too), and every
@@ -443,6 +464,10 @@ export function workspaceRows(sql) {
       // The swap drops every row, so the held ownership is read first and each staged row merges against its own
       // (`writeRow`, as `put` does), with no skip and no folder rewrite: the copy is the whole truth, not a push.
       const held = new Map(all(sql.exec("SELECT * FROM ws_rows WHERE own_at > 0")).map((row) => [row.id, row]));
+      // How the rows are drawn is the object's own where it is the home, whatever the copy says (`arrange`).
+      const arranged = new Map(
+        this.home() === HOMES.OBJECT ? all(sql.exec("SELECT id, ord, sort FROM ws_rows")).map((row) => [row.id, row]) : [],
+      );
       sql.exec("DELETE FROM ws_rows");
       // A row the object holds as its own, written back exactly as it was held.
       const keep = (row) =>
@@ -459,7 +484,7 @@ export function workspaceRows(sql) {
         copied.add(row.id);
         // A row the object removed and Convex has not yet seen removed stays removed.
         if (owned?.has("gone") && Number(before.gone) === 1) keep(before);
-        else writeRow(row, before, owned);
+        else writeRow(row, before, owned, arranged.get(row.id) ?? null);
       }
       // A row the object made or changed that Convex has not confirmed yet (its ownership is still held) is not in a
       // copy read before the mirror took it: it stays. Once a push confirms it, its ownership clears and a later copy

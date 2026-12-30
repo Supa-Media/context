@@ -5,8 +5,8 @@
  * `docs/decisions/app-and-console/folder-sort.md`): a row made since has no Convex copy to order.
  *
  * The caller is judged here, by the object's rules. A folder it cannot see answers as an absent one; a row it cannot
- * see is not written to and not named, so it keeps the place it had. Nothing goes to the mirror: an order takes no
- * access away and Convex keeps no copy of it, and the answer's `touched` paths tell the open trees.
+ * see is not written to and not named, so it keeps the place it had; a row already so is not written again. Nothing goes to the mirror: an order takes no
+ * access away, and the answer's `touched` paths tell the open trees.
  */
 
 import listingSort from "../../../../packages/shared/src/listingSort.cjs";
@@ -71,7 +71,7 @@ function arrange(ctx, body) {
 
   const touched = [];
   const write = (id, path, fields) => {
-    if (ctx.rows.originate({ id, fields }, ctx.now) !== null) touched.push(path);
+    if (ctx.rows.arrange(id, fields)) touched.push(path);
   };
   (body.order ?? []).forEach((path, index) => {
     const row = ctx.lookupLive(path);
