@@ -1,82 +1,58 @@
 /**
- * "Rerank" (`rerank` in search's config, `config/searchConfig.json`; a Rank step after `snippets`): a second, slower
- * look at one workspace's first rows. The word and meaning lists are each read once and merged by rank, so a note that
- * quotes the question word for word, or a workspace's first hit for a word it merely shares, can sit above the note the
- * question is about. A cross-encoder reads the query and each row's title and snippets side by side and scores how
- * well it answers; the row adds a part of its own for its place in that order (`r`, like `w` and `m`, under the path
- * prior), and keeps the score (`rerankScore`), which every workspace's rows share one scale on, so "Rank across
- * workspaces" (`fuse.js`) ranks every workspace's scores together, as it does meaning's.
+ * "Rerank" (`rerank` in search's config, `config/searchConfig.json`; the last Rank step, on the finished list): a
+ * second, slower look at the first notes an answer shows. Every step before it ranks by words shared and by closeness,
+ * so a note that says the question's words often can sit above the note the question is about. A cross-encoder reads
+ * the query beside each note's path, title, opening and matched snippet and says how likely it is to answer; the note then
+ * climbs `rerankWeight` places for each unit its log-odds are higher (`byAnswer`).
  *
- * It runs after `snippets` because that is where every row has text: a note only meaning found carries no more than
- * its path and closeness until then.
+ * It reads the finished list, once, rather than each workspace's rows: one model call however many workspaces answered,
+ * for the notes that can be shown and no others. It reads the path and the opening because the title and snippet alone
+ * made the order worse (docs/decisions/search/reread.md).
  *
- * Off on main until a Lab draft shows it raises right-note-first (search-hard and search-real's Dev part). It never
- * adds or drops a row: it reads only rows the search already found and the person may see, so privacy is the
- * search's. When the model fails or answers out of shape, the rows stand as they were.
+ * It never adds or drops a note: it reads only notes the search already found and the person may see, so privacy is
+ * the search's. When the model fails, is slow or answers out of shape, the list stands as it was.
  */
 
 import { unmarked } from "./evidence.js";
-import { ranked } from "./stages.js";
 import { objectMeaningSnippets } from "./meaning/objectMeaning.js";
 import { snippetFromText } from "./meaning/snippet.js";
+import { fileNameOf } from "./noteName.js";
 
 /** The Workers AI cross-encoder (`@cf/baai/bge-reranker-base`): { query, contexts: [{ text }] } → { response: [{ id, score }] }. */
 export const RERANK_MODEL = "@cf/baai/bge-reranker-base";
 
-/** The most characters of one row the reranker reads by default (`rerankChars`): its title and first snippet or two. */
-export const RERANK_CHARS = 400;
+/** A note's path as words: `projects/instant-pages/about.md` is "projects / instant pages / about". */
+const pathWords = (path) => [...path.split("/").slice(0, -1), fileNameOf(path)].join(" / ").replace(/-/g, " ");
 
-/** The most it may ever read of one row: about the model's 512 tokens. */
-export const RERANK_MOST_CHARS = 2000;
-
-/** What the reranker reads of one hit (`{ key, title, snippets }`): its title, then its snippets, plain. */
-export function rerankText(hit) {
-  const parts = [hit.title, ...(Array.isArray(hit.snippets) ? hit.snippets.map(unmarked) : [])].filter((text) => typeof text === "string" && text.trim());
-  const text = parts.length ? parts.join("\n") : String(hit.key ?? "");
-  return text.slice(0, RERANK_MOST_CHARS);
+/** What the reranker reads of one note, plain: its path in its workspace, its title, its opening and its snippets. */
+export function rerankText({ path, opening = "", title = "", snippets = [] }, chars) {
+  return [pathWords(path), title, opening, ...(Array.isArray(snippets) ? snippets : []).map(unmarked)]
+    .filter((text) => typeof text === "string" && text.trim())
+    .join("\n")
+    .slice(0, chars);
 }
 
 /**
- * A row's text (`stages.js`): a word hit's own, or what `snippets` read for a note only meaning found. When
- * `readLeads` laid a lead on (`leadChars` above 0), its note's opening goes between the title and that snippet: the
- * opening tells near-duplicate siblings apart, and the snippet keeps the passage that answers in a long note whose
- * answer is far past its opening (search-hard hard-25 and hard-28, 2026-12-06).
+ * The first `chars` characters of each note in one workspace, by path (passage 0, as `meaning/snippet.js` cuts it). One
+ * call to the workspace's object for all of them; a store not on its object reads each note. A note that could not be
+ * read has no opening and is read by its path and snippet. The paths are ones the search already found for the person.
  */
-const rowText = (entry) => {
-  const own = entry.word ?? entry.read ?? {};
-  if (!entry.lead) return rerankText({ key: entry.key, ...own });
-  const snippets = Array.isArray(own.snippets) ? own.snippets : [];
-  return rerankText({ key: entry.key, title: entry.lead.title ?? own.title, snippets: [...(entry.lead.snippets ?? []), ...snippets] });
-};
-
-/**
- * Each of the first `top` rows with `lead`: its note's title and the first `chars` characters of its body (passage 0,
- * as `meaning/snippet.js` cuts it), so near-duplicate notes are told apart by how they open, not by the words they
- * share with the query (Enterprise RAG triage, 2026-12-05). One call to the workspace's object for every row; a store
- * not on its object reads each note. A row whose note could not be read keeps no lead and is read as before. The rows
- * are ones the search already found and the person may see (`visible`), so this reads nothing new to them.
- */
-export async function readLeads(store, entries, top, chars) {
-  if (!Array.isArray(entries) || entries.length < 2 || !(chars > 0)) return entries;
-  const head = entries.slice(0, Math.min(top, entries.length));
-  const paths = head.map((entry) => entry.key);
-  let leads = await objectMeaningSnippets(store, paths.map((path) => ({ path, chunk: 0 })), chars);
-  if (leads === null) {
-    leads = new Map(
-      await Promise.all(
-        paths.map(async (path) => {
-          try {
-            const object = await store?.get?.(path);
-            return [path, object ? snippetFromText(path, await object.text(), 0, chars) : null];
-          } catch {
-            return [path, null];
-          }
-        }),
-      ),
-    );
-  }
-  const wanted = new Set(head);
-  return entries.map((entry) => (wanted.has(entry) && leads.get(entry.key) ? { ...entry, lead: leads.get(entry.key) } : entry));
+export async function readOpenings(store, paths, chars) {
+  if (paths.length === 0 || !(chars > 0)) return new Map();
+  const served = await objectMeaningSnippets(store, paths.map((path) => ({ path, chunk: 0 })), chars);
+  const read = served ?? new Map(
+    await Promise.all(
+      paths.map(async (path) => {
+        try {
+          const object = await store?.get?.(path);
+          return [path, object ? snippetFromText(path, await object.text(), 0, chars) : null];
+        } catch {
+          return [path, null];
+        }
+      }),
+    ),
+  );
+  return new Map([...read].map(([path, lead]) => [path, lead?.snippets?.[0] ?? ""]));
 }
 
 /**
@@ -98,7 +74,8 @@ export async function rerankScores(ai, query, texts) {
 
 /** Scores already read in this isolate, by query and text: the reranker answers the same for the same pair. */
 const KNOWN = new Map();
-const KNOWN_MOST = 4000;
+// A hundred searches' worth: each entry keeps the up to 900 characters it scored, in memory every request shares.
+const KNOWN_MOST = 1200;
 const pairKey = (query, text) => `${query}\u0000${text}`;
 function remember(key, score) {
   if (KNOWN.size >= KNOWN_MOST) KNOWN.delete(KNOWN.keys().next().value);
@@ -114,7 +91,9 @@ export function forgetRerankScores() {
  * Answers `{ scores, calls, sent, chars }` (scores by index of `texts`), or `{ skipped }` saying why there are none.
  */
 async function scoreTexts(ai, query, texts) {
-  const wanted = [...new Set(texts.filter((text) => !KNOWN.has(pairKey(query, text))))];
+  // Held here, not read back from `KNOWN` at the end: remembering the new scores can let the oldest ones go.
+  const held = new Map(texts.map((text) => [text, KNOWN.get(pairKey(query, text))]));
+  const wanted = [...held].filter(([, score]) => score === undefined).map(([text]) => text);
   if (wanted.length > 0) {
     let scores;
     try {
@@ -123,109 +102,49 @@ async function scoreTexts(ai, query, texts) {
       return { skipped: "the reranker failed" };
     }
     if (!scores) return { skipped: ai ? "the reranker answered out of shape" : "no model here" };
-    wanted.forEach((text, i) => remember(pairKey(query, text), scores[i]));
+    wanted.forEach((text, i) => {
+      held.set(text, scores[i]);
+      remember(pairKey(query, text), scores[i]);
+    });
   }
-  return { scores: texts.map((text) => KNOWN.get(pairKey(query, text))), calls: wanted.length ? 1 : 0, sent: wanted.length, chars: wanted.reduce((n, t) => n + t.length, 0) };
+  return { scores: texts.map((text) => held.get(text)), calls: wanted.length ? 1 : 0, sent: wanted.length, chars: wanted.reduce((n, t) => n + t.length, 0) };
 }
 
+/** A score from 0 to 1 as log-odds, so 0.99 beside 0.9 counts as the difference it is. */
+const logOdds = (score) => {
+  const p = Math.min(1 - 1e-6, Math.max(1e-6, score));
+  return Math.log(p / (1 - p));
+};
+
 /**
- * A row with the reranker's part laid on. The rows it scored are put in order of their scores, in the places those rows
- * held among the rows read; a row with no score (`scores[i]` null: a note only meaning found, when the reranker read
- * the word hits early and nothing late) keeps its place. Each row read adds `rerankWeight / (rrfK + place + 1)` as `r`.
+ * `items` in the order of their place less `weight` places for each unit of log-odds: near-equal scores keep the order
+ * the search gave (two near-copies of a note are its call, not the model's), and a note the model is much surer of rises.
  */
-function withParts(entries, head, scores, { rerankWeight, rrfK }) {
-  const scored = head.map((_, i) => i).filter((i) => typeof scores[i] === "number");
-  const byScore = [...scored].sort((a, b) => scores[b] - scores[a] || a - b);
-  const placeOf = head.map((_, i) => i);
-  scored.forEach((slot, k) => {
-    placeOf[byScore[k]] = slot;
-  });
-  const place = new Map(head.map((e, i) => [e, placeOf[i]]));
-  const scoreOf = new Map(head.map((e, i) => [e, scores[i]]));
-  return ranked(
-    entries.map((e) => {
-      if (!place.has(e)) return e;
-      const score = scoreOf.get(e);
-      return { ...e, r: rerankWeight / (rrfK + place.get(e) + 1), ...(typeof score === "number" ? { rerankScore: score } : {}) };
-    }),
-  );
+export function byAnswer(items, scores, weight) {
+  const at = items.map((item, place) => ({ item, place, stands: place - weight * logOdds(scores[place]) }));
+  return at.sort((a, b) => a.stands - b.stands || a.place - b.place).map(({ item }) => item);
 }
 
-/** A score the early step (`rerankWordHits`) laid on a row's word hit, or null; a row with a lead is read by it again. */
-const earlyScore = (entry) => (!entry.lead && typeof entry.word?.rerankScore === "number" ? entry.word.rerankScore : null);
-
 /**
- * Every workspace's rows with the reranker's part, in at most ONE model call: the first `rerankTop` rows of each list
- * (in the order the steps before left them). A row whose word hit "Rerank word hits" already scored keeps that score
- * and is not read again; the others are read now, each as at most `rerankChars` of its title and snippets, all
- * together, unless `readLate` is 0, when they keep their places unread (and the search adds no call here). Each read
- * row adds `rerankWeight / (rrfK + its place in its own list + 1)` as `r` and keeps `rerankScore`, and each list is
- * ranked again. A list of fewer than two rows, or null, is left as it is.
+ * The first `rerankTop` of `notes` (`{ hit, path, opening, side }`, in the search's order) read beside the query and
+ * put in the model's order, the rest after them as they were. Notes on different `side`s keep the places their sides
+ * held: a caller that named a workspace put its notes above or below the others' on purpose (`fuse.js` `boost`).
  *
- * Answers `{ lists, reranked }`: `reranked` is `{ calls, read, early, sent, chars, ms }` (calls 0 when every pair was
- * known or read early), or `{ skipped }` saying why every list stands as it was.
+ * Answers `{ hits, reranked }`: `reranked` is `{ calls, read, sent, chars, ms }`, or `{ skipped }` saying why the list
+ * stands as it was.
  */
-export async function rerankAcross(ai, query, lists, { rerankTop, rerankWeight, rrfK, rerankChars = RERANK_CHARS, readLate = 1 }, now = Date.now) {
-  if (typeof query !== "string" || !query.trim()) return { lists, reranked: { skipped: "no words to read beside" } };
-  const heads = lists.map((entries) => (Array.isArray(entries) && entries.length >= 2 ? entries.slice(0, Math.min(rerankTop, entries.length)) : []));
-  if (heads.every((head) => head.length === 0)) return { lists, reranked: { skipped: "fewer than two notes" } };
-  const early = heads.map((head) => head.map(earlyScore));
-  // A row with a lead (`readLeads`) is always read: asking for leads is asking for that read, whatever `readLate` says.
-  const texts = heads.map((head, w) => head.map((e, i) => (early[w][i] === null && (readLate || e.lead) ? rowText(e).slice(0, rerankChars) : null)));
-  const late = texts.flat().filter((text) => text !== null);
-  const known = early.flat().filter((score) => score !== null).length;
-  if (late.length + known === 0) return { lists, reranked: { skipped: "no row was read early, and none is read late" } };
+export async function rerankNotes(ai, query, notes, { rerankTop, rerankWeight, rerankChars }, now = Date.now) {
+  const stands = (skipped) => ({ hits: notes.map(({ hit }) => hit), reranked: { skipped } });
+  if (typeof query !== "string" || !query.trim()) return stands("no words to read beside");
+  const head = notes.slice(0, rerankTop);
+  if (head.length < 2) return stands("fewer than two notes");
   const started = now();
-  let got = { scores: [], calls: 0, sent: 0, chars: 0 };
-  if (late.length > 0) {
-    got = await scoreTexts(ai, query, late);
-    if (got.skipped) return { lists, reranked: { skipped: got.skipped } };
+  const got = await scoreTexts(ai, query, head.map(({ hit, path, opening }) => rerankText({ path, opening, title: hit.title, snippets: hit.snippets }, rerankChars)));
+  if (got.skipped) return stands(got.skipped);
+  const out = [...head];
+  for (const side of new Set(head.map((note) => note.side))) {
+    const places = head.map((_, i) => i).filter((i) => head[i].side === side);
+    byAnswer(places, places.map((i) => got.scores[i]), rerankWeight).forEach((from, k) => (out[places[k]] = head[from]));
   }
-  let k = 0;
-  const out = lists.map((entries, w) => {
-    if (!heads[w].length) return entries;
-    const scores = heads[w].map((_, i) => early[w][i] ?? (texts[w][i] !== null ? got.scores[k++] : null));
-    return withParts(entries, heads[w], scores, { rerankWeight, rrfK });
-  });
-  return { lists: out, reranked: { calls: got.calls, read: late.length + known, early: known, sent: got.sent, chars: got.chars, ms: now() - started } };
-}
-
-/** One list's rows with the reranker's part (`rerankAcross` for a single list): `{ entries, reranked }`. */
-export async function rerankEntries(ai, query, entries, settings, now = Date.now) {
-  if (!Array.isArray(entries) || entries.length < 2) return { entries, reranked: { skipped: "fewer than two notes" } };
-  const { lists, reranked } = await rerankAcross(ai, query, [entries], settings, now);
-  return { entries: lists[0], reranked: reranked.calls !== undefined ? { ...reranked } : reranked };
-}
-
-/**
- * "Rerank word hits" (`rerankWords` in search's config, off on main): the word search's first `rerankTop` hits in
- * every workspace read beside the query in ONE call as soon as the word search answers, while the meaning search is
- * still running, so the call's time hides behind it instead of adding to the search's. Each hit read keeps the score
- * as `rerankScore`, which rides on its row to "Rerank" (`rerankAcross` reads it there and does not read the note
- * again). The word search's hits are already only notes the person may see (`visibleNotes.js`). Never adds or drops a
- * hit; when the model fails, the hits stand unscored.
- *
- * Answers `{ byWords, reranked }`, `reranked` as `rerankAcross` says it.
- */
-export async function rerankWordHits(ai, query, byWords, { rerankTop, rerankChars = RERANK_CHARS }, now = Date.now) {
-  if (!byWords || typeof byWords !== "object") return { byWords, reranked: { skipped: "the word search found nothing" } };
-  if (typeof query !== "string" || !query.trim()) return { byWords, reranked: { skipped: "no words to read beside" } };
-  const names = Object.keys(byWords);
-  const heads = names.map((name) => {
-    const hits = byWords[name]?.hits;
-    return Array.isArray(hits) && hits.length >= 2 ? hits.slice(0, Math.min(rerankTop, hits.length)) : [];
-  });
-  const texts = heads.flatMap((head) => head.map((hit) => rerankText(hit).slice(0, rerankChars)));
-  if (texts.length === 0) return { byWords, reranked: { skipped: "fewer than two notes" } };
-  const started = now();
-  const got = await scoreTexts(ai, query, texts);
-  if (got.skipped) return { byWords, reranked: { skipped: got.skipped } };
-  let k = 0;
-  const out = { ...byWords };
-  names.forEach((name, w) => {
-    if (!heads[w].length) return;
-    const scoreOf = new Map(heads[w].map((hit) => [hit, got.scores[k++]]));
-    out[name] = { ...byWords[name], hits: byWords[name].hits.map((hit) => (scoreOf.has(hit) ? { ...hit, rerankScore: scoreOf.get(hit) } : hit)) };
-  });
-  return { byWords: out, reranked: { calls: got.calls, read: texts.length, sent: got.sent, chars: got.chars, ms: now() - started } };
+  return { hits: [...out, ...notes.slice(rerankTop)].map(({ hit }) => hit), reranked: { calls: got.calls, read: head.length, sent: got.sent, chars: got.chars, ms: now() - started } };
 }
