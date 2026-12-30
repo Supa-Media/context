@@ -338,6 +338,8 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
       const cache = cacheOf(source);
       directoryLoads.set(source, marker);
       try {
+        // The first Projects read can require a web chunk the device has never cached.
+        if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
         const [rows, fronts] = await Promise.all([

@@ -18,7 +18,7 @@
  * only what changed since (`changesThroughGateway`, SUPA-203).
  */
 
-import { postWithGrant } from "./gatewayFolderNotes";
+import { postWithGrant } from "./folderTransport";
 import { isObjectMarker } from "./mirrorListing";
 import type { ChangesPage, ManifestEntry, ManifestFolder, ManifestPage } from "./mirrorSync";
 import type { Visibility } from "../console/files/types";
