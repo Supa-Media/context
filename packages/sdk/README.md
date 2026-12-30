@@ -275,7 +275,7 @@ const rows = await queryProjects(input => queryNotes.call(send, input), "project
 const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
 ```
 
-Projects owns directory reads, lifecycle diagnosis and workflow rules. The older SDK imports remain available for compatibility. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
+Projects owns directory reads, lifecycle diagnosis and workflow rules. The SDK exports none of them, so it builds without Projects. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
 
 The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 

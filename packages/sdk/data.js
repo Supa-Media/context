@@ -31,7 +31,6 @@ export function defineAction({ id, description, path, action, fields, required =
 }
 
 export * from "./operations.js";
-export { diagnoseProject } from "./diagnoseProject.js";
 export * from "./interactions.js";
 
 export function createDataClient(send, options) {

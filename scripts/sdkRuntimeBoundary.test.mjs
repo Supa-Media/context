@@ -1,6 +1,6 @@
 // Included by SDK_CHECK on every pull request. Binding modules are the only
-// server composition roots. The SDK compatibility exports are separately
-// locked to a single named export in sdkApp.test.mjs.
+// server composition roots. The SDK has no exception:
+// it must also load with every app missing (sdkAppRemoval.test.mjs).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -50,8 +50,7 @@ function check(file, source, app = false) {
 }
 
 test("bundled app code stays behind host bindings and uses platform APIs", () => {
-  const sdk = [...files("packages/sdk")].filter(file =>
-    !/^packages\/sdk\/(workflow|diagnoseProject|projectDirectory)(\.d)?\.(js|ts)$/.test(file));
+  const sdk = [...files("packages/sdk")];
   const host = [...files(gateway + "apps")].filter(file => !file.startsWith(gateway + "apps/bindings/"));
   for (const file of [...sdk, ...host, ...core.map(f => gateway + f)]) check(file, readFileSync(file, "utf8"));
   for (const app of apps) {
