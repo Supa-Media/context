@@ -26,8 +26,8 @@ test("the phone's Checklist key leaves the caret in the new item", async ({ page
   await page.keyboard.type("milk");
   await page.keyboard.press("Enter");
   await page.keyboard.type("eggs");
-  await expect(page.locator(".cm-line", { has: page.getByRole("checkbox") }).filter({ hasText: /^eggs$/ })).toHaveCount(1);
-  expect(await lastLines(page, 2)).toEqual(["milk", "eggs"]);
+  await expect(page.locator(".cm-line", { has: page.getByRole("checkbox") }).filter({ hasText: /^ eggs$/ })).toHaveCount(1);
+  expect(await lastLines(page, 2)).toEqual([" milk", " eggs"]);
 });
 
 test.describe("with a pointer", () => {
@@ -40,6 +40,32 @@ test.describe("with a pointer", () => {
     await page.keyboard.type("two");
     await page.locator(".cm-lp-bullet").last().click();
     await page.keyboard.type("X");
-    expect(await lastLines(page, 2)).toEqual(["•one", "•Xtwo"]);
+    expect(await lastLines(page, 2)).toEqual(["• one", "• Xtwo"]);
   });
 });
+
+for (const prefix of ["- ", "1. ", "- [ ] "]) {
+  test(`the caret after ${prefix} sits on the same line as the first letter`, async ({ page }) => {
+    await startWriting(page);
+    await page.keyboard.type(prefix);
+    const line = page.locator(".cm-line").last();
+    const caret = await line.evaluate((row) => {
+      const selection = window.getSelection()!;
+      if (!row.contains(selection.anchorNode)) throw new Error("Caret left the item");
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
+      return { x: rect.left, center: rect.top + rect.height / 2, height: rect.height };
+    });
+    expect(caret.height).toBeGreaterThan(0);
+    await page.keyboard.type("x");
+    const letter = await line.evaluate((row) => {
+      const text = row.lastChild!;
+      const range = document.createRange();
+      range.setStart(text, text.textContent!.length - 1);
+      range.setEnd(text, text.textContent!.length);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left, center: rect.top + rect.height / 2 };
+    });
+    expect(Math.abs(caret.x - letter.x)).toBeLessThan(2);
+    expect(Math.abs(caret.center - letter.center)).toBeLessThan(3);
+  });
+}
