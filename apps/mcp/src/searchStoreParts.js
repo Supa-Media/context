@@ -61,6 +61,11 @@ export const SCHEMA_LAYOUT = "2";
 /** What names the word index files a note under (`search/noteName.js` `indexName`); a copy without it is given them (`nameWordPassages`). */
 export const WORD_NAMES = "folders";
 
+/** An empty copy is on this layout, and whatever it indexes from here has the folders' names. */
+export function stampLayout(sql) {
+  sql.exec("INSERT INTO ss_meta (name, value) VALUES ('layout', ?), ('word_names', ?)", SCHEMA_LAYOUT, WORD_NAMES);
+}
+
 /** The FTS table a note's effective visibility belongs in, or `null` for an unknown visibility (index nothing). */
 export function wordTableForVisibility(visibility) {
   if (visibility === "team") return WORD_TABLE.team;
@@ -139,7 +144,7 @@ export function ensureSearchSchema(sql) {
       sql.exec(`DROP TABLE IF EXISTS ${table}`);
     }
     for (const statement of SCHEMA) sql.exec(statement);
-    sql.exec("INSERT INTO ss_meta (name, value) VALUES ('layout', ?), ('word_names', ?)", SCHEMA_LAYOUT, WORD_NAMES);
+    stampLayout(sql);
     return "reset";
   }
   for (const statement of SCHEMA) sql.exec(statement);

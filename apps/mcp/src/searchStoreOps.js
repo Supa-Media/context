@@ -220,25 +220,23 @@ export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
  * folder's name is missing until then.
  */
 export function nameWordPassages(store, limit = WORD_RETIER_ROWS) {
-  if (store.meta("word_names") === WORD_NAMES) return { done: true, changed: 0 };
+  if (store.meta("word_names") === WORD_NAMES) return { done: true, read: 0 };
   let after = store.meta("word_names_after") ?? "";
   const rows = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT ?", after, limit));
-  let changed = 0;
   for (const row of rows) {
     after = String(row.row_id);
     if (row.word_tier === null) continue;
     const text = store.noteText(after, row.text, row.chunked);
     if (text === null) continue;
     indexWordChunks(store.sql, after, String(row.path), text, String(row.word_tier));
-    changed += 1;
   }
   if (rows.length === limit) {
     store.setMeta("word_names_after", after);
-    return { done: false, changed };
+    return { done: false, read: rows.length };
   }
   store.setMeta("word_names", WORD_NAMES);
   store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
-  return { done: true, changed };
+  return { done: true, read: rows.length };
 }
 
 export function pendingEmbeddingCount(sql) {

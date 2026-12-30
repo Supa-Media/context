@@ -43,13 +43,12 @@ import {
   DEFAULT_PAGE,
   MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
-  SCHEMA_LAYOUT,
-  WORD_NAMES,
   busyAnswer,
   ensureSearchSchema,
   grepChunksOf,
   searchObjectName,
   searchStoreStub,
+  stampLayout,
   wordTierForReader,
 } from "./searchStoreParts.js";
 
@@ -179,8 +178,7 @@ export class SearchStore {
             if (step.pending) workLeft = true;
           }
           const named = nameWordPassages(this);
-          if (named.changed > 0) progressed = true;
-          if (!named.done) workLeft = true;
+          [progressed, workLeft] = [progressed || named.read > 0, workLeft || !named.done];
           if (this.pendingEmbeddings() > 0) {
             const embedded = await this.embedPending();
             if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
@@ -390,8 +388,7 @@ export class SearchStore {
   wipe(markDeleted = true) {
     this.ensure();
     for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
-    this.setMeta("layout", SCHEMA_LAYOUT);
-    this.setMeta("word_names", WORD_NAMES);
+    stampLayout(this.sql);
     if (markDeleted) this.setMeta("wiped", "1");
     return { wiped: true, empty: this.isEmpty() };
   }
