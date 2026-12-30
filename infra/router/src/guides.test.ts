@@ -3,6 +3,7 @@
  * description, and its markdown is served beside it.
  */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LLMS_TEXT } from "./agentPrimer";
 import { GUIDE_PAGES } from "./guides";
@@ -24,6 +25,7 @@ describe("the guides", () => {
       ["/guides/where-notes-go", "Where your notes go in Context"],
       ["/guides/meeting-notes", "How to take meeting notes in Context"],
       ["/guides/websites", "How to make a website with Context"],
+      ["/guides/moving-from-mem", "Mem alternative: how to move from Mem to Context"],
       ["/guides/claude-code", "How to share notes between Claude Code and other AI tools"],
       ["/guides/mcp-configuration", "How to connect one set of notes to every AI tool you use"],
       ["/guides/zero-curation", "How to stop re-explaining your project to every AI"],
@@ -72,6 +74,15 @@ describe("the guides", () => {
 
   it.each(SEARCH_GUIDES)("$path calls Cursor by its new name", (guide) => {
     expect(guide.markdown).toContain("Grok Build (formerly Cursor)");
+  });
+
+  it("moving-from-mem names the import by the words on its buttons", () => {
+    const { markdown } = GUIDE_PAGES.find(({ path }) => path === "/guides/moving-from-mem")!;
+    const app = (file: string) => readFileSync(new URL(`../../../apps/mobile/features/console/storage/${file}`, import.meta.url), "utf8");
+    expect(app("SettingsStorageChoice.tsx")).toContain('title="Obsidian vault"');
+    expect(app("VaultImport.tsx")).toContain('title: "Keep in one folder"');
+    expect(app("VaultImport.tsx")).toContain('"Import complete"');
+    for (const words of ["**Obsidian vault**", "**Keep in one folder**", "**Import**", "**Choose**", "**Storage**", "**Import complete**"]) expect(markdown).toContain(words);
   });
 
   it("claude-code scopes automatic chat capture to the coding-tool plugin", () => {
