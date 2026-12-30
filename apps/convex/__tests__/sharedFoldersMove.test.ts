@@ -168,15 +168,12 @@ test("a folder holding something its mover cannot see answers the same wherever 
   expect(await f.openers("pair/hides/plain.md")).toEqual(["owner", "ann", "ben"]);
 });
 
-test("the copy switch changes no move: off and on give the same answers", async () => {
-  const f = await sharedFolders({ "pair/one.md": "# One\n", "pair/two.md": "# Two\n" });
-  // On is how it starts, with nothing recorded for it.
-  for (const [note, off] of [["one", false], ["two", true]] as const) {
-    if (off) await f.t.run(async (ctx) => await ctx.db.insert("featureFlags", { flagId: "files.copy-into-shared", mode: "off", updatedAt: 0, updatedBy: f.people.owner }));
-    expect(await refusal(f.move("ann", `pair/${note}.md`, `open/${note}.md`))).toBe("MOVE_NOT_ALLOWED");
-    await f.move("owner", `pair/${note}.md`, `client/${note}.md`);
-    expect(await f.openers(`client/${note}.md`)).toEqual(["owner", "ann", "guest"]);
-  }
+test("an editor who may copy into a listed folder still can't move a note out of one into the team's folder", async () => {
+  const f = await sharedFolders({ "pair/one.md": "# One\n" });
+  await f.copy("ann", "pair/one.md", "client/copy.md");
+  expect(await refusal(f.move("ann", "pair/one.md", "open/one.md"))).toBe("MOVE_NOT_ALLOWED");
+  await f.move("owner", "pair/one.md", "client/one.md");
+  expect(await f.openers("client/one.md")).toEqual(["owner", "ann", "guest"]);
 });
 
 test("an editor's archive: refused where they would lose the note, and made as before where they would not", async () => {

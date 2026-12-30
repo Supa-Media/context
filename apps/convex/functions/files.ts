@@ -241,14 +241,10 @@ export const authorizeFileAccess = internalQuery({
     minimum: v.union(v.literal("member"), v.literal("editor"), v.literal("owner")),
     // A body write a member may make through an edit grant (`lib/filesFns/memberWrite.ts`).
     memberWrite: v.optional(v.object({ path: v.string(), formBlocks: v.boolean() })),
-    // A copy: answers `copiesIntoShared` too.
-    copying: v.optional(v.boolean()),
   },
   returns: v.object({
     role: v.union(v.literal("owner"), v.literal("editor"), v.literal("member")),
     scope: v.union(v.literal("private"), v.literal("team")),
-    /** Whether `files.copy-into-shared` is on for them; answered only when `copying`. */
-    copiesIntoShared: v.optional(v.boolean()),
     /**
      * The `@name` rules this caller reaches, from live membership.
      *

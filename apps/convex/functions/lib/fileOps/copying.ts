@@ -36,7 +36,7 @@ import { copyPrivacy, copyTierWriter } from "./privacyRewrite";
  */
 export async function copyPath(
   store: FileStore,
-  options: { from: string; to: string; clearance: Clearance; intoShared?: boolean },
+  options: { from: string; to: string; clearance: Clearance },
 ): Promise<MoveResult> {
   const from = requirePath(options.from);
   const to = requirePath(options.to);
@@ -68,7 +68,7 @@ export async function copyPath(
   }));
 
   const plan = planCopyAccess(
-    { from, to, folder: sourceIsFolder, pairs, clearance: options.clearance, intoShared: options.intoShared === true },
+    { from, to, folder: sourceIsFolder, pairs, clearance: options.clearance },
     state,
   );
 
@@ -150,7 +150,7 @@ export async function copyPath(
 /** Copy beside itself under a free "… copy" name. */
 export async function duplicatePath(
   store: FileStore,
-  options: { path: string; clearance: Clearance; intoShared?: boolean },
+  options: { path: string; clearance: Clearance },
 ): Promise<MoveResult> {
   const path = requirePath(options.path);
   const parent = parentOf(path);
@@ -190,5 +190,5 @@ export async function duplicatePath(
   // overclaim this file has already made once.
   const taken = await namesInUse(store, parent);
   const destination = joinPath(parent, duplicateName(baseName(path), taken));
-  return await copyPath(store, { from: path, to: destination, clearance: options.clearance, intoShared: options.intoShared });
+  return await copyPath(store, { from: path, to: destination, clearance: options.clearance });
 }

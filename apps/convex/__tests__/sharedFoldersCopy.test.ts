@@ -115,25 +115,11 @@ describe("somebody on a folder's list who isn't an owner", () => {
     expect(await f.filesUnder("pair/bundle-2")).toEqual(["pair/bundle-2/plain.md"]);
   });
 
-  test("with the switch off cannot copy into a listed folder, and an owner's copy is made as with it on", async () => {
+  test("copies the team's notes in the team's folder but not one held back, and an owner's copy of that is private to owners", async () => {
     const f = await sharedFolders();
-    await f.t.run(async (ctx) => await ctx.db.insert("featureFlags", { flagId: "files.copy-into-shared", mode: "off", updatedAt: 0, updatedBy: f.people.owner }));
-    expect(await refusal(f.copy("ann", "pair/plain.md", "pair/a.md"))).toBe("FILE_NOT_FOUND");
     expect((await f.copy("ann", "open/plain.md", "open/a.md")).to).toBe("open/a.md");
     expect(await refusal(f.copy("ann", "pair/plain.md", "open/b.md"))).toBe("COPY_NOT_ALLOWED");
     await f.copy("owner", "pair/for-ann.md", "open/c.md");
     expect(await f.openers("open/c.md")).toEqual(["owner"]);
   });
-});
-
-test("a people-only rollout enables the named member and leaves the other member out", async () => {
-  const f = await sharedFolders();
-  const flagId = "files.copy-into-shared";
-  await f.t.run(async (ctx) => {
-    await ctx.db.insert("featureFlags", { flagId, mode: "people", updatedAt: 0, updatedBy: f.people.owner });
-    await ctx.db.insert("featureFlagPeople", { flagId, userId: f.people.ann, addedAt: 1, addedBy: f.people.owner });
-  });
-  expect(await refusal(f.copy("ben", "pair/plain.md", "pair/b.md"))).toBe("FILE_NOT_FOUND");
-  await f.copy("ann", "pair/plain.md", "pair/a.md");
-  expect(await f.openers("pair/a.md")).toEqual(["owner", "ann", "ben"]);
 });

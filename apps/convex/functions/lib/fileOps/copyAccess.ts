@@ -33,8 +33,6 @@ interface Copying {
   folder: boolean;
   pairs: readonly { source: string; destination: string }[];
   clearance: Clearance;
-  /** Whether someone who isn't an owner may copy into a folder shared by a list (`files.copy-into-shared`). */
-  intoShared: boolean;
 }
 
 /** Refuse a destination the caller may not add a note to, in the words for a note that is not there. */
@@ -45,7 +43,7 @@ function assertMayAdd(copying: Copying, state: PrivacyState): void {
     if (!canSee(destination, scope, state.rules, state.overrides, names)) throw notFound();
     if (scope === "private") continue;
     const folder = visibilityOf(destination, state.rules);
-    if (folder !== "team" && !(copying.intoShared && names.has(folder))) throw notFound();
+    if (folder !== "team" && !names.has(folder)) throw notFound();
     // A setting left at a free name: `assertDestinationsVisible` says why it is refused.
     if (hasOverride(state.overrides, destination)) throw notFound();
   }

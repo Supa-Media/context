@@ -119,13 +119,6 @@ test("a chat's note can't be copied out of its folder, and one copied in opens t
   expect(await w.read(w.cy, `${w.home}/e.md`)).toBe("FILE_NOT_FOUND");
 });
 
-test("with the switch off a member can't copy there, and what needed refusing still is", async () => {
-  const w = await chatWorld();
-  await w.t.run(async (ctx) => await ctx.db.insert("featureFlags", { flagId: "files.copy-into-shared", mode: "off", updatedAt: 0, updatedBy: w.staff }));
-  expect(await w.copy(w.bo, `${w.home}/plan.md`, `${w.home}/by-bo.md`)).toBe("FILE_NOT_FOUND");
-  expect(await w.copy(w.staff, `${w.home}/plan.md`, "1-projects/a.md")).toBe("COPY_NOT_ALLOWED");
-});
-
 test("somebody who isn't in the chat is told it is not there", async () => {
   const w = await chatWorld();
   expect(await w.copy(w.cy, GUIDE, `${w.home}/a.md`)).toBe("FILE_NOT_FOUND");

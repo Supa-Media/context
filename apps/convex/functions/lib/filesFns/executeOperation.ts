@@ -498,12 +498,11 @@ export async function executeOperation(
           from: operation.from,
           to: operation.to,
           clearance,
-          intoShared: operation.intoShared,
         });
         return { kind: "moved", ...copied };
       }
       case "duplicate": {
-        const copied = await duplicatePath(store, { path: operation.path, clearance, intoShared: operation.intoShared });
+        const copied = await duplicatePath(store, { path: operation.path, clearance });
         return { kind: "moved", ...copied };
       }
       case "archive": {
