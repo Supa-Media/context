@@ -82,7 +82,19 @@ pub fn remove(db: &Connection, id: &str) -> Result<()> {
 }
 
 pub fn update(db: &Connection, id: &str, markdown: &str) -> Result<()> {
-    write_index(db, id, frontmatter(markdown)?)
+    let parsed = match frontmatter(markdown) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            // Legacy exports may already have invalid YAML. Keep those notes
+            // editable as plain text, but reject damage to valid frontmatter.
+            match super::body(db, id, None) {
+                Ok(previous) if frontmatter(&previous).is_err() => (Map::new(), markdown),
+                Ok(_) | Err(Error::NotFound) => return Err(err),
+                Err(other) => return Err(other),
+            }
+        }
+    };
+    write_index(db, id, parsed)
 }
 
 // Imported Markdown predates the local editor. Preserve invalid YAML as full text

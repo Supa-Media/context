@@ -55,14 +55,16 @@ function Workspace({ ws, request, guard }) {
   const [selected, setSelected] = useState({ path: null, editor: emptyEditor });
   const [expanded, setExpanded] = useState(new Set());
   const [notice, say] = useState("");
-  const { attach, setDraft, save, send } = useWrites(
+  const { attach, setDraft, save, send, versionFor } = useWrites(
     ws,
     request,
     setSelected,
     say,
     guard,
+    api,
   );
   const generation = useRef(0);
+  const [renamed, setRenamed] = useState(null);
   const pages = useMemo(() => new Map(), [api]);
   const list = useCallback(
     (path) => {
@@ -107,14 +109,12 @@ function Workspace({ ws, request, guard }) {
   }, []);
   const select = useCallback(
     (path) => {
-      if (guard.current) {
-        save();
-        return false;
-      }
       if (!path) return deselect();
       const ticket = ++generation.current;
-      say("Opening…");
       (async () => {
+        if (guard.current && !(await save())) return;
+        if (ticket !== generation.current) return;
+        say("Opening…");
         const dirs = path.split("/");
         dirs.pop();
         const ancestors = dirs.map((_, i) => dirs.slice(0, i + 1).join("/"));
@@ -144,7 +144,7 @@ function Workspace({ ws, request, guard }) {
       });
       return true;
     },
-    [api, deselect, list, ws, ensureListing],
+    [api, deselect, list, ws, ensureListing, guard, save, attach],
   );
   const toggleFolder = useCallback(
     (path) => {
@@ -160,11 +160,11 @@ function Workspace({ ws, request, guard }) {
   );
   const search = useCallback(
     async (text, prefix) => {
-      const rows = await api.search({ workspaceId: ws.id, text });
+      const rows = text.trim()
+        ? await api.search({ workspaceId: ws.id, text: text.trim(), prefix })
+        : [];
       return {
-        hits: rows
-          .filter((r) => !prefix || r.path.startsWith(prefix))
-          .map((r) => ({ path: r.path, title: r.name, snippets: [] })),
+        hits: rows.map((r) => ({ path: r.path, title: r.name, snippets: [] })),
         indexMissing: false,
         indexIncomplete: false,
         reducedRecall: false,
@@ -175,7 +175,7 @@ function Workspace({ ws, request, guard }) {
   );
   const links = useMemo(() => knownNotePaths(listings), [listings]);
   const make = async (folder, name, kind = "note") => {
-    if (guard.current || !ws.editable) return;
+    if (!ws.editable || (guard.current && !(await save()))) return;
     try {
       let parent;
       if (folder) {
@@ -198,16 +198,13 @@ function Workspace({ ws, request, guard }) {
     }
   };
   const reshape = async (path, name, destination) => {
-    if (!ws.editable || guard.current) return;
+    if (!ws.editable || (guard.current && !(await save()))) return;
     try {
       const node = await api.resolve(path);
       if (!node) throw Error();
       const parent = destination ? (await api.resolve(destination))?.id : null;
       if (destination && !parent) throw Error();
-      const expected =
-        path === selected.path && selected.editor.etag
-          ? Number(selected.editor.etag.split("-").pop())
-          : node.version;
+      const expected = versionFor(node);
       const moved = await send({
         op: "move",
         id: node.id,
@@ -219,6 +216,11 @@ function Workspace({ ws, request, guard }) {
         selected.path === path || selected.path?.startsWith(path + "/")
           ? moved.path + selected.path.slice(path.length)
           : moved.path;
+      setRenamed((last) => ({
+        id: (last?.id ?? 0) + 1,
+        from: selected.path?.startsWith(path + "/") ? selected.path : path,
+        to: target,
+      }));
       pages.clear();
       api.invalidate();
       setListings(Object.create(null));
@@ -247,7 +249,12 @@ function Workspace({ ws, request, guard }) {
     cut: unsupported,
     paste: unsupported,
     copyTo: unsupported,
-    moveMany: unsupported,
+    renamed,
+    moveMany: (paths, destination) =>
+      paths.length === 1
+        ? reshape(paths[0], paths[0].split("/").pop(), destination)
+        : say("Move one item at a time on this device."),
+    moveToContext: unsupported,
     copyManyTo: unsupported,
     canEdit: ws.editable,
     readOnlyReason: ws.editable ? undefined : base.readOnlyReason,
@@ -257,11 +264,11 @@ function Workspace({ ws, request, guard }) {
       if (guard.current) save();
       return guard.current;
     },
-    createNote: make,
+    createNote: (folder, name) => make(folder, name),
     createFolder: (folder, name) => make(folder, name, "folder"),
     createUntitled: (folder, kind) =>
-      kind === "note"
-        ? make(folder, untitledName(listings, folder, "note", new Date()))
+      kind === "note" || kind === "folder"
+        ? make(folder, untitledName(listings, folder, kind, new Date()), kind)
         : say("Only Markdown notes are available locally."),
     listings,
     expanded,
@@ -345,10 +352,7 @@ function App() {
     setAdding(false);
     setError("");
   };
-  const login = async (e) => {
-    e.preventDefault();
-    const token = e.target.elements.token.value.trim();
-    e.target.reset();
+  const login = async (token) => {
     const call = async (op, args) => {
       const r = await fetch("/" + op, {
         method: "POST",
@@ -362,18 +366,25 @@ function App() {
         },
         body: JSON.stringify(args),
       });
-      if (r.status === 401 && op !== "catalog") location.reload();
+      if (r.status === 401 && op !== "catalog" && !guard.current)
+        location.reload();
       if (!r.ok)
         throw Object.assign(Error("Request unavailable"), { status: r.status });
       const data = await r.json();
       return op === "execute" ? data.result : data;
     };
     try {
-      await refresh(call, "supa");
+      await refresh(call, "supa-local");
     } catch {
       setError("Check the access code and try again.");
     }
   };
+  // The isolated desktop preload exposes only a boolean. The shell supplies
+  // authorization for this window's local requests outside the renderer.
+  const desktop = window.contextLocalDesktop === true;
+  useEffect(() => {
+    if (desktop) void login("desktop");
+  }, [desktop]);
   useEffect(() => {
     if (!session || session.owner) return;
     let live = true;
@@ -389,10 +400,29 @@ function App() {
       window.removeEventListener("focus", check);
     };
   }, [session]);
+  if (!session && desktop)
+    return (
+      <section className="local login">
+        {error ? (
+          <>
+            <p role="alert">Couldn’t connect to the local engine.</p>
+            <button onClick={() => location.reload()}>Retry</button>
+          </>
+        ) : (
+          <p role="status">Opening workspace…</p>
+        )}
+      </section>
+    );
   if (!session)
     return (
       <section className="local login">
-        <form onSubmit={login}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void login(e.target.elements.token.value.trim());
+            e.target.reset();
+          }}
+        >
           <small>Context · On this device</small>
           <h1>Open a workspace</h1>
           <label>
@@ -440,7 +470,8 @@ function App() {
           aria-label="Device workspaces"
           value={ws.id}
           onChange={(e) => {
-            if (guard.current) return;
+            if (guard.current)
+              return setError("Finish saving before switching workspaces.");
             setCode("");
             setAdding(false);
             setError("");
@@ -458,6 +489,7 @@ function App() {
         </select>
         <span>
           {ws.online ? "Reader access on · local test" : "This device only"}
+          {ws.editable ? " · Editable" : " · Read-only"}
         </span>
         {owner && (
           <button
@@ -474,15 +506,17 @@ function App() {
             {ws.online ? "Turn off access" : "Enable test reader"}
           </button>
         )}
-        <button
-          className="lock"
-          onClick={() => {
-            if (!guard.current) location.reload();
-            else setError("Finish saving before locking.");
-          }}
-        >
-          Lock
-        </button>
+        {!desktop && (
+          <button
+            className="lock"
+            onClick={() => {
+              if (!guard.current) location.reload();
+              else setError("Finish saving before locking.");
+            }}
+          >
+            Lock
+          </button>
+        )}
       </div>
       {adding && (
         <form className="local bar" onSubmit={create}>

@@ -11,8 +11,13 @@ export function localFiles(execute, workspaceId = "local") {
   function check(id) {
     if (id !== workspaceId) throw new Error("Unknown local workspace");
   }
-  function entry(node) {
+  function remember(node) {
+    const previous = nodes.get(node.path);
+    if (previous?.id === node.id && previous.version > node.version) return;
     nodes.set(node.path, node);
+  }
+  function entry(node) {
+    remember(node);
     return {
       ...rights,
       kind: node.kind === "note" ? "file" : "folder",
@@ -55,6 +60,7 @@ export function localFiles(execute, workspaceId = "local") {
     const result = await execute({ op: "read", id: node.id });
     if (result.node.path !== path || result.node.id !== node.id)
       throw new Error("The note moved. Reload the folder.");
+    remember(result.node);
     const etag = node.id + "-" + result.node.version;
     return {
       ...rights,
@@ -83,9 +89,15 @@ export function localFiles(execute, workspaceId = "local") {
     }
     return { results };
   }
-  async function search({ workspaceId: id, text, properties }) {
+  async function search({ workspaceId: id, text, properties, prefix }) {
     check(id);
-    return (await execute({ op: "query", text, properties })).map(entry);
+    const path = prefix?.replace(/\/$/, "");
+    const folder = path ? await resolve(path) : null;
+    if (path && folder?.kind !== "folder")
+      throw new Error("Folder unavailable");
+    return (
+      await execute({ op: "query", text, properties, folder: folder?.id })
+    ).map(entry);
   }
   return {
     listFiles,
@@ -93,6 +105,7 @@ export function localFiles(execute, workspaceId = "local") {
     readNotes,
     search,
     resolve,
+    remember,
     invalidate: () => nodes.clear(),
   };
 }

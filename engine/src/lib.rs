@@ -274,8 +274,8 @@ fn body(db: &Connection, id: &str, version: Option<i64>) -> Result<String> {
     db.query_row("SELECT markdown FROM revisions WHERE id=?1 AND (?2 IS NULL OR version=?2) ORDER BY version DESC LIMIT 1",params![id,version],|r|r.get(0)).optional()?.ok_or(Error::NotFound)
 }
 fn record(db: &Connection, n: &Node, markdown: &str) -> Result<()> {
-    insert_revision(db, n, markdown)?;
-    index::update(db, &n.id, markdown)
+    index::update(db, &n.id, markdown)?;
+    insert_revision(db, n, markdown)
 }
 fn insert_revision(db: &Connection, n: &Node, markdown: &str) -> Result<()> {
     db.execute(

@@ -2,7 +2,13 @@
 
 This experimental build imports the real React Native Web console from apps/mobile. It uses ConsoleFrame, BrowsePane, Explorer, the palette, the note editor and the editor reducer. It follows the shared console's visitor provider pattern. The static browser supplies inert capabilities. Browser reads, edits, tree updates and search go through the workspace adapter to Rust instead of using fixture notes. Only this build substitutes disconnected hooks for cloud auth and Convex. The shipped mobile, web and desktop entry points stay unchanged.
 
-## Start
+## Mac verification
+
+Follow [the desktop setup](desktop/README.md) to launch the existing Electron console window with a private profile and a writable Supa copy. The separate local entry point does not install or update Context. It opens **Supa · Local** by default. **Supa** stays read-only. Neither allows reader codes.
+
+The optional `--writable-copy` flag on the browser launcher uses the same storage. The first run makes a SQLite backup including committed WAL records, checks integrity and foreign keys and publishes it under `HOME/supa-local`. Keep the original directory in place. Relaunching with the same paths preserves changes. Use a fresh home to start over. Neither copy syncs. Avoid iCloud Drive or other synced folders for this plaintext data.
+
+## Browser start
 
 Use a checkout with the repository's pnpm dependencies installed, the engine Rust toolchain and Cargo dependencies cached, and Python 3.10+. Prepare a private imported workspace as described in ../README.md. Use a separate private directory outside this checkout for writable workspaces. Both locations contain plaintext.
 
@@ -21,6 +27,8 @@ The owner can enable a test reader for one new workspace. Use its temporary code
 ## Verification
 
 After building, run `node engine/local/console/smoke.cjs` with Playwright Chromium installed, or set CHROMIUM to a local Chromium executable. The test uses temporary data, blocks off-origin browser requests, drives the real editor and a second mobile-sized browser, revokes access, saves again, restarts the host, checks search and rejects a stale write. It does not require the private import.
+
+To test a private import, close other viewers and run `node engine/local/console/writable-smoke.cjs "/path/to/Supa"` after building. The test creates a temporary writable snapshot, edits a new note, restarts, searches for that edit, checks the original checksum and removes the test snapshot. Allow at least the size of the original database in free temporary storage.
 
 ## How a real device workspace would become reachable
 

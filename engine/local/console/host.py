@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from contextlib import ExitStack
 from getpass import getpass
+from copy_workspace import validate_folder, writable_copy
 
 here = Path(__file__).resolve().parent
 binary = here.parents[1] / "target/release/context"
@@ -145,7 +146,8 @@ class Console(BaseHTTPRequestHandler):
                                     name=w.name,
                                     online=bool(w.reader),
                                     editable=admin and w.id != "supa",
-                                    canShare=admin and w.id != "supa",
+                                    canShare=admin
+                                    and w.id not in ("supa", "supa-local"),
                                 )
                                 for w in allowed.values()
                             ],
@@ -188,7 +190,11 @@ class Console(BaseHTTPRequestHandler):
                 ws = allowed.get(args.get("id"))
                 if not ws:
                     return self.reply(403)
-                if self.path == "/access" and admin and ws.id != "supa":
+                if (
+                    self.path == "/access"
+                    and admin
+                    and ws.id not in ("supa", "supa-local")
+                ):
                     ws.reader = (
                         secrets.token_urlsafe(24) if args.get("allow") is True else None
                     )
@@ -215,6 +221,7 @@ if __name__ == "__main__":
     p.add_argument("copy", type=Path)
     p.add_argument("home", type=Path)
     p.add_argument("--port", type=int, default=7411)
+    p.add_argument("--writable-copy", action="store_true")
     args = p.parse_args()
     owner = os.environ.pop("LOCAL_CONSOLE_CODE", None) or getpass(
         "Local console code: "
@@ -224,6 +231,11 @@ if __name__ == "__main__":
     home = args.home.resolve()
     if here.parents[2] in [home, *home.parents]:
         raise SystemExit("Choose storage outside the checkout")
+    source = args.copy.resolve(strict=True)
+    if source == home or source in home.parents or home in source.parents:
+        raise SystemExit(
+            "Keep the import and writable workspaces in separate directories"
+        )
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     spaces = {}
     lock = threading.Lock()
@@ -235,13 +247,16 @@ if __name__ == "__main__":
             stack.callback(w.close)
             spaces[key] = w
 
-        register("supa", "Supa", args.copy.resolve())
+        if args.writable_copy:
+            register("supa-local", "Supa · Local", writable_copy(source, home))
+        register("supa", "Supa", source)
         for path in home.iterdir():
             if (
                 not path.is_symlink()
                 and len(path.name) == 32
                 and (path / "name").is_file()
             ):
+                validate_folder(path, source / "workspace.sqlite")
                 register(path.name, (path / "name").read_text(), path)
         with ThreadingHTTPServer(("127.0.0.1", args.port), Console) as s:
             print("Local console ready", s.server_port, flush=True)
