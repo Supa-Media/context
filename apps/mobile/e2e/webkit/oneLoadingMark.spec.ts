@@ -33,3 +33,34 @@ test("a staff page waits with one #, and folding its section passes it on", asyn
   await page.locator(".pn .tg").first().click();
   await expect.poll(shown).toEqual([1]);
 });
+
+/** Every # drawn on the page: its first stroke, as `hashStrokes.ts` writes it. */
+const HASH = 'path[d^="M41 11C38 36"]';
+
+test("setting up the folders has one #, by its words, and none on the folders", async ({ page }) => {
+  await page.goto("/e2e-fixture?screen=app-frame-visual&at=setting-up");
+  await expect(page.getByTestId("browse-laying-out-projects")).toBeVisible();
+  await expect(page.locator(HASH)).toHaveCount(1);
+  await expect(page.getByTestId("browse-laying-out-busy").locator(HASH)).toHaveCount(1);
+});
+
+test("a bot's panel waits for its work and its projects with one #", async ({ page }) => {
+  await page.goto("/e2e-fixture?screen=bots-page&tex=on&slow=1");
+  await page.getByTestId("areas-bot-Finance").click();
+  const panel = page.getByTestId("bot-panel");
+  await panel.getByTestId("project-controller-toggle").click();
+  await expect(panel.locator('[role="status"][aria-busy="true"]')).toHaveCount(2);
+  await expect(panel.locator(HASH)).toHaveCount(1);
+});
+
+test("files going up together share one #", async ({ page }) => {
+  await page.goto("/e2e-fixture?screen=agent-mail&at=files");
+  await page.getByText("Ives").first().click();
+  await page.getByText("Harbor money for May").first().click();
+  const asked = page.waitForEvent("filechooser");
+  await page.getByTestId("agent-mail-attach").first().click();
+  await (await asked).setFiles(["tides.txt", "berths.txt", "plan.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) })));
+  const shelf = page.getByTestId("agent-mail-shelf");
+  await expect(shelf.getByText("Uploading")).toHaveCount(3);
+  await expect(shelf.locator(HASH)).toHaveCount(1);
+});

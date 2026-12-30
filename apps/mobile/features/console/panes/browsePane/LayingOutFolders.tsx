@@ -52,10 +52,11 @@ export function LayingOutPage({
  * be now (`LayingOutPage`), and the folder descriptions are the fork's to
  * explain; here the names are enough.
  *
- * Every chip turns at once, and that is honest rather than lazy: the job writes
- * the folders and the first note (`index.md`) in one run and reports back once, so there
- * is no per-folder progress to show. Ticking them one by one would be a
- * progress bar about nothing.
+ * **One # for the line, none on the chips** (UI guide, section 7: one # to a
+ * page). The job writes the folders and the first note (`index.md`) in one run
+ * and reports back once, so there is no per-folder progress to show: a # on each
+ * chip was six of them turning together, about one thing. The chips are ticked
+ * together when it lands.
  *
  * **Chips only for the standard five.** A shared workspace can be laid out as a
  * business, a product company or a project (`features/workspace/presets.ts`), and the
@@ -76,14 +77,17 @@ export function LayingOutFolders({
   const rows = standard ? [...paraFolderLines().map(({ folder }) => folder), "index.md"] : [];
   return (
     <View style={styles.card} testID="browse-laying-out">
-      <Text style={styles.headline} role="status">
-        <Text style={styles.title}>{done ? "Your folders are ready" : "Setting up your folders"}</Text>
-        {done
-          ? shared
-            ? " — open to everyone in the workspace."
-            : " — each one private until you share it."
-          : " — this takes a few seconds."}
-      </Text>
+      <View style={styles.line}>
+        {done ? null : <Busy size={20} testID="browse-laying-out-busy" />}
+        <Text style={styles.headline} role="status">
+          <Text style={styles.title}>{done ? "Your folders are ready" : "Setting up your folders"}</Text>
+          {done
+            ? shared
+              ? " — open to everyone in the workspace."
+              : " — each one private until you share it."
+            : " — this takes a few seconds."}
+        </Text>
+      </View>
       <View style={styles.chips}>
         {rows.map((folder) => (
           <View key={folder} style={styles.chip} testID={`browse-laying-out-${folder}`}>
@@ -92,7 +96,7 @@ export function LayingOutFolders({
                 <Icon name="check" size={16} />
               </View>
             ) : (
-              <Busy size={12} />
+              <Icon name={folder.endsWith(".md") ? "file" : "folder"} size={16} />
             )}
             <Text style={styles.folder}>{folder}</Text>
           </View>
@@ -105,7 +109,9 @@ export function LayingOutFolders({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     card: { gap: space.x2 },
-    headline: { color: colors.text2, fontSize: t.ui },
+    /** On a phone the words take two lines, and the # sits beside the first. */
+    line: { flexDirection: "row", alignItems: "flex-start", gap: space.x2 },
+    headline: { flexShrink: 1, color: colors.text2, fontSize: t.ui },
     title: { fontWeight: "600", color: colors.text },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.x2 },
     chip: {

@@ -3,6 +3,7 @@
 import { useContext, useEffect, useReducer } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Busy } from "../../../design/components/Busy";
+import { useDrawsMark } from "../../../design/components/LoadingGroup";
 import { Button } from "../../../design/components/Button";
 import { Icon } from "../../../design/components/Icon";
 import { Text } from "../../../design/components/Text";
@@ -47,7 +48,7 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
       <Line words={file.name} />
       {state.is === "sending" ? (
         <View style={FIXED.how} role="status">
-          <Busy size={12} />
+          <SendingMark />
           <Line words="Uploading" quiet />
         </View>
       ) : state.is === "failed" ? (
@@ -63,6 +64,11 @@ function FileChip({ file, onOut }: { file: Upload; onOut: (() => void) | null })
       ) : null}
     </Chip>
   );
+}
+
+/** Several files going up at once share one #, as the page's other waits do; each still says "Uploading". */
+function SendingMark() {
+  return useDrawsMark().draws ? <Busy size={12} /> : null;
 }
 
 function Chip({ label, out, onOut, lead = null, testID, children }: { label: string; out: string; onOut: (() => void) | null; lead?: React.ReactNode; testID: string; children: React.ReactNode }) {

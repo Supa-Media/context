@@ -73,6 +73,13 @@ describe("the kit's Loading in a group", () => {
     expect(marks()).toEqual(["b"]);
   });
 
+  test("a group inside another is part of it, so the page still has one mark", () => {
+    const part = (id: string) => createElement(Loading, { key: id, words: `Loading ${id}`, testID: id });
+    act(() => root.render(createElement(LoadingGroup, null, part("a"), createElement(LoadingGroup, null, part("b"), part("c")))));
+    wait();
+    expect(marks()).toEqual(["a"]);
+  });
+
   test("outside a group each draws its own", () => {
     draw(["a", "b"], false);
     wait();

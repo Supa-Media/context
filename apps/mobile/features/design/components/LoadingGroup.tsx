@@ -12,6 +12,8 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
  *
  * Put one round a page whose parts load on their own. Never round the whole
  * app: a page kept mounted under another would hold the mark where nobody sees it.
+ * A group inside another is part of it (a bot's panel, alone in the side panel or
+ * drawn in the folder's own page), so the page still has one mark.
  */
 interface Wait {
   id: string;
@@ -28,6 +30,10 @@ interface Waits {
 const Group = createContext<Waits | null>(null);
 
 export function LoadingGroup({ children }: { children: ReactNode }) {
+  return useContext(Group) === null ? <OwnGroup>{children}</OwnGroup> : children;
+}
+
+function OwnGroup({ children }: { children: ReactNode }) {
   const [waits, setWaits] = useState<readonly Wait[]>([]);
   const join = useCallback((id: string, width: number) => {
     setWaits((was) => [...was, { id, width }]);

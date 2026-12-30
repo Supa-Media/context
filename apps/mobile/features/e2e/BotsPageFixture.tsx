@@ -111,6 +111,8 @@ function fakeLogins(): Pick<BotRunIO, "logins" | "loginsApprove" | "loginsWithdr
  * `?tex=on`: Finance is on Tex's system (SUPA-367), on Ada's Claude plan and her Mac, with a work list;
  * `?tex=offline` closes the Mac, `?tex=empty` has nothing in progress. Invented, like the rest.
  */
+/** `?slow=1`: what a bot is working on and its projects never answer, so its panel waits for both. */
+const SLOW = param("slow") === "1";
 const TEX = param("tex") === "first" || param("tex") === "only" ? null : param("tex");
 const TEX_CARD = { system: "tex", harness: "claude-code", runs_on: "computer", computer: "mac-1", billing: "subscription", model: "claude-sonnet-5-6" };
 function texWork(): unknown[] {
@@ -130,7 +132,7 @@ function fakeWork(): Pick<BotRunIO, "computers" | "work" | "workAct"> {
   };
   return {
     computers: async () => [{ id: "mac-1", name: "Ada's Mac", state: TEX === "offline" ? "offline" : "online", bots: "mine", canBots: true, mine: true }],
-    work: async (bot) => (bot === "finance" ? { items: workItemsOf({ threads })! } : null),
+    work: async (bot) => SLOW ? new Promise<never>(() => {}) : (bot === "finance" ? { items: workItemsOf({ threads })! } : null),
     workAct: async (_bot, id, act) => {
       const now = Date.now();
       if (act.do === "stop") change(id, { state: "failed", reason: "killed-stopped", endedAt: now });
@@ -402,7 +404,7 @@ export function useBotsFixtureHost(cards: readonly FixtureCard[] = CARDS) {
       me: ["@ada"],
       source: {
         queryNotes: async ({ folder }: NoteQueryInput) => {
-          if (directory === "waiting") return new Promise(() => {});
+          if (directory === "waiting" || SLOW) return new Promise(() => {});
           if (directory === "error") throw new Error("Offline");
           const rows = notes.filter(note => note.path.startsWith(folder + "/") && /^[^/]+\/about\.md$/.test(note.path.slice(folder.length + 1)));
           return { kind: "noteQuery", rows: rows.map(row => ({ ...row, noteId: row.path })), nextCursor: null };

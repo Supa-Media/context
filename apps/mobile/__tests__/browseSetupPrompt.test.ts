@@ -45,6 +45,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+import { HASH_STROKES } from "../features/design/components/hashStrokes";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
@@ -350,6 +351,9 @@ describe("a layout on its way is not a broken context", () => {
       expect(find(container, `browse-laying-out-${row}`)).not.toBeNull();
     }
     expect(container.querySelector('[aria-label="written"]')).toBeNull();
+    // One # for the line, and none on the chips: six turned together here.
+    expect(find(container, "browse-laying-out-busy")).not.toBeNull();
+    expect(container.innerHTML.split(HASH_STROKES[0]).length - 1).toBe(1);
     expect(container.textContent).not.toMatch(/privacy\.md is missing/);
     expect(find(container, "console-setup-prompt")).toBeNull();
     unmount();
