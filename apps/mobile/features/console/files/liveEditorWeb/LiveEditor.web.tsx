@@ -681,6 +681,7 @@ export function LiveEditor({
             canDictate: onDictate !== undefined,
             canList: view.current.state.facet(listHost)?.current != null,
             canComment: canComment(view.current.state),
+            cellSelected: menuAt.cell != null,
             canHighlight: noteUxOn(),
             spelling: menuAt.spelling ?? null,
             spellingHint: menuAt.spellingHint === true,

@@ -11,6 +11,8 @@
  */
 
 import type { EditorState } from "@codemirror/state";
+import { textForCell } from "../../livePreview/cellComments";
+import { tableNodeAt } from "../../livePreview/gridDialect";
 import { MARKER_RE, stripComments } from "@context/shared/src/comments.cjs";
 
 export interface TexAnchor {
@@ -42,7 +44,9 @@ export function texEditFor(state: EditorState, anchor: TexAnchor, raw: string): 
   // a model's: one copied from the note it read would land as a second thread
   // with a taken id, or as the thread's lines in the note's text (both seen on
   // a preview, 2026-11-21).
-  const replace = stripComments(raw);
+  const plain = stripComments(raw);
+  // In a table, a line break or a bare `|` in the new words would end the row or the cell they are in.
+  const replace = tableNodeAt(state, anchor.from) === null ? plain : textForCell(plain);
   const words = anchorWords(state, anchor);
   if (replace === words) return null;
   if (words === "" || replace.startsWith(words)) {

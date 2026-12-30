@@ -23,6 +23,7 @@
 import { ViewPlugin, type EditorView, type PluginValue, type ViewUpdate } from "@codemirror/view";
 import type { CommentThread } from "@context/shared/src/comments.cjs";
 import { commentUi, commentsParsed, setActiveThread } from "./extension";
+import { wordsBox } from "./cellSelection";
 import { avatar, el } from "./dom";
 import { MARGIN_PX, hasMargin, messages } from "./model";
 import { delegateLabel } from "./mentions";
@@ -160,7 +161,7 @@ class Margin implements PluginValue {
     const open = scroller.querySelector<HTMLElement>(":scope > .cm-cw");
     const openBox = open !== null && open.style.visibility !== "hidden" ? { top: open.offsetTop, height: open.offsetHeight } : null;
     const wants = this.threads().map(({ thread, from }) => {
-      const at = this.view.coordsAtPos(from, 1);
+      const at = wordsBox(this.view, from, thread.id);
       return { thread, id: thread.id, top: at ? at.top - box.top + scroller.scrollTop - 6 : 0, height: this.heightOf(thread.id) };
     });
     const placed = stack(wants, openBox, HEAD_PX);

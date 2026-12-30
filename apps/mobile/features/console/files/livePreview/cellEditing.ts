@@ -34,6 +34,7 @@ import {
   glyphOf,
   insertInCell,
   paintCell,
+  paintSource,
   placeCaret,
   regionOf,
   selectInCell,
@@ -231,7 +232,7 @@ export function makeCellEditable(
     cell.classList.add("cm-lp-grid-source");
     cell.classList.remove("cm-lp-grid-empty");
     if ((cell.textContent ?? "") === source) return;
-    cell.textContent = source;
+    paintSource(cell, source, dialectOf(wrap).cellHighlights?.(view.state, span) ?? []);
     placeCaret(cell, "end");
     revealed = true;
   });

@@ -90,7 +90,8 @@ export const writingTable = StateField.define<number | null>({
     }
     if (transaction.state.readOnly) return null;
 
-    if (transaction.docChanged) {
+    // A comment's markers going into (or out of) a cell are not somebody typing the pipes.
+    if (transaction.docChanged && !transaction.isUserEvent("input.comment")) {
       /*
         The caret after the change, not before it: the character just typed is
         what may have made these lines a table, and the node is read from the

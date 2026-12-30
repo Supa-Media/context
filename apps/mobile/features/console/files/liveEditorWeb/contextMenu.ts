@@ -19,7 +19,7 @@ import { insertFolderList } from "../listBlock/insert";
 import { listHost } from "../listBlock/model";
 import type { EditorHandlers, MenuOpen, MenuPoint } from "./contract";
 import { applySpellingFix, desktopSpeller, hasFinePointer, wordUnder, type SpellingFix } from "./spelling";
-import { canComment, startComment } from "../comments/extension";
+import { canComment, cellRange, startComment, startCommentOn } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
 import { checkerRunning, ignoreInNote, misspellingAt } from "../spelling/extension";
 import { learnWord } from "../spelling/store";
@@ -82,7 +82,9 @@ export function contextMenuListener({
     if (event.defaultPrevented) return;
     if (event.shiftKey) return;
 
-    const at = { x: event.clientX, y: event.clientY };
+    // Words chosen in a table's cell stay chosen, and are what Comment is then about.
+    const cell = created.state.field(cellRange, false) ?? null;
+    const at = { x: event.clientX, y: event.clientY, cell };
     /*
       `posAtCoords` measures, and measuring is the one thing that can fail
       here: it reads client rectangles off ranges, which a document that has
@@ -99,7 +101,7 @@ export function contextMenuListener({
     const selection = created.state.selection.main;
     const inSelection =
       !selection.empty && position !== null && position >= selection.from && position <= selection.to;
-    if (!inSelection && position !== null && !created.state.readOnly) {
+    if (cell === null && !inSelection && position !== null && !created.state.readOnly) {
       created.dispatch({ selection: { anchor: position } });
     }
 
@@ -118,6 +120,7 @@ export function contextMenuListener({
         */
         canDictate: handlers.current.onDictate !== undefined,
         canComment: canComment(created.state),
+        cellSelected: cell !== null,
         canList: created.state.facet(listHost)?.current != null,
         canHighlight: noteUxOn(),
       }).length === 0;
@@ -280,7 +283,8 @@ export function runEditorMenuAction(
   }
 
   if (id === "comment") {
-    startComment(current);
+    if (menuAt?.cell != null) startCommentOn(current, menuAt.cell);
+    else startComment(current);
     return;
   }
 

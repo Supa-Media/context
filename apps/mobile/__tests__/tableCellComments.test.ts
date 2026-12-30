@@ -1,0 +1,219 @@
+/**
+ * @jest-environment jsdom
+ *
+ * COMMENTS IN A TABLE'S CELL.
+ *
+ * Dev2, 2026-12-30: "i cant comment in a table? whats happenin". Each cell of a drawn table is a text box of its own,
+ * so the words selected in one were never the editor's selection and nothing offered to comment on them. Pinned here,
+ * in a mounted note: the selected words get a thread, the markers never show in the cell, typing keeps them, and the
+ * table stays a table throughout.
+ *
+ * Sabotage record (applied, run, observed failing, reverted, 2026-12-30): `cellRange` left out of
+ * `commentableSelection` fails the first test; `planCommentedCellEdit` replaced by `planCellEdit` fails "typing";
+ * the `commentsChanged` line taken out of `livePreview/extension.ts` fails "the open thread's words".
+ */
+
+import { afterEach, describe, expect, test } from "@jest/globals";
+import { Compartment, EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+
+import { editorExtensions } from "../features/console/files/editorSetup";
+import { addToThread, commentUi, commentableSelection, comments, commentsParsed, removeFromThread, sendComment, startComment } from "../features/console/files/comments/extension";
+import { texEditFor } from "../features/console/files/comments/tex/edit";
+import { cellRangeOf, planCommentedCellEdit } from "../features/console/files/livePreview/cellComments";
+import { selectInCell } from "../features/console/files/livePreview/gridDom";
+
+const DOC = "# Script\n\n| Time | Voice |\n| --- | --- |\n| 0:08 | One's in a chat with **Claude**. |\n| 0:15 | a \\| b |\n\nafter\n";
+
+function mount(doc = DOC, editable = true): EditorView {
+  const parent = document.createElement("div");
+  document.body.append(parent);
+  return new EditorView({
+    parent,
+    state: EditorState.create({
+      doc,
+      extensions: [
+        editorExtensions({ editable, editableCompartment: new Compartment(), handlers: { current: { onChange: () => {}, onSave: () => {} } } }),
+        EditorState.readOnly.of(!editable),
+        comments({ author: () => "@dev" }),
+      ],
+    }),
+  });
+}
+
+function cellOf(view: EditorView, row: number, column: number): HTMLElement {
+  return view.dom.querySelector<HTMLElement>(`[data-lp-row="${row}"][data-lp-column="${column}"]`)!;
+}
+
+/** Select words in a cell as a person does: into the cell, then across them. */
+function select(cell: HTMLElement, words: string): void {
+  cell.focus();
+  const at = cell.textContent!.indexOf(words);
+  selectInCell(cell, at, at + words.length);
+  document.dispatchEvent(new window.Event("selectionchange"));
+}
+
+function type(cell: HTMLElement, text: string): void {
+  cell.textContent = text;
+  cell.dispatchEvent(new window.Event("input", { bubbles: true }));
+}
+
+/** The note's text without its comments block. */
+const body = (view: EditorView) => view.state.doc.toString().split("\n```comments")[0]!;
+const line = (view: EditorView, start: string) => body(view).split("\n").find((one) => one.startsWith(start));
+
+function commented(words = "One's"): { view: EditorView; id: string } {
+  const view = mount();
+  select(cellOf(view, 0, 1), words);
+  expect(startComment(view)).toBe(true);
+  expect(sendComment(view, null, "Tighter?")).toBeNull();
+  return { view, id: view.state.field(commentsParsed).threads[0]!.id };
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  window.getSelection()?.removeAllRanges();
+});
+
+describe("a comment on words in a table's cell", () => {
+  test("the selected words are what there is to comment on, and nothing is after the cell is left", async () => {
+    const view = mount();
+    const cell = cellOf(view, 0, 1);
+    select(cell, "One's");
+    const range = commentableSelection(view.state)!;
+    expect(view.state.sliceDoc(range.from, range.to)).toBe("One's");
+    cell.blur();
+    window.getSelection()?.removeAllRanges();
+    await Promise.resolve();
+    expect(commentableSelection(view.state)).toBeNull();
+  });
+
+  test("⌘M in the cell starts it, sending writes it around those words, and the table stays drawn", () => {
+    const view = mount();
+    const cell = cellOf(view, 0, 1);
+    select(cell, "One's");
+    cell.dispatchEvent(new window.KeyboardEvent("keydown", { key: "m", ctrlKey: true, bubbles: true }));
+    expect(view.state.field(commentUi).draft).toMatchObject({ cell: true });
+    // The words are marked while the comment on them is written.
+    expect(cellOf(view, 0, 1).querySelector(".cm-cmt-hl-active")?.textContent).toBe("One's");
+    expect(sendComment(view, null, "Tighter?")).toBeNull();
+    const thread = view.state.field(commentsParsed).threads[0]!;
+    expect(thread).toMatchObject({ quote: "One's", anchored: true });
+    expect(line(view, "| 0:08")).toBe(`| 0:08 | <!--c:${thread.id}-->One's<!--/c:${thread.id}--> in a chat with **Claude**. |`);
+    expect(view.dom.querySelectorAll("table.cm-lp-grid-table")).toHaveLength(1);
+  });
+
+  test("the markers never show, in the cell drawn or typed in, and the words are highlighted in both", () => {
+    const { view, id } = commented();
+    const cell = cellOf(view, 0, 1);
+    expect(cell.textContent).toBe("One's in a chat with Claude.");
+    expect(cell.querySelector(`[data-comment="${id}"]`)?.textContent).toBe("One's");
+    cell.focus();
+    expect(cell.textContent).toBe("One's in a chat with **Claude**.");
+    expect(cell.querySelector(`[data-comment="${id}"]`)?.textContent).toBe("One's");
+  });
+
+  test("the open thread's words are marked as open, and a press opens and closes it", async () => {
+    const { view, id } = commented();
+    await Promise.resolve();
+    const words = () => cellOf(view, 0, 1).querySelector(`[data-comment="${id}"]`)!;
+    expect(words().classList.contains("cm-cmt-hl-active")).toBe(true);
+    cellOf(view, 0, 0).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(view.state.field(commentUi).active).toBeNull();
+    expect(words().classList.contains("cm-cmt-hl-active")).toBe(false);
+    words().dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(view.state.field(commentUi).active).toBe(id);
+  });
+
+  test("a thread resolved while its cell is typed in takes the highlight off those words", () => {
+    const { view, id } = commented();
+    const cell = cellOf(view, 0, 1);
+    cell.focus();
+    expect(addToThread(view, id, "resolved")).toBeNull();
+    expect(cell.querySelector(".cm-cmt-hl")).toBeNull();
+    expect(cell.textContent).toBe("One's in a chat with **Claude**.");
+  });
+
+  test("typing in the cell keeps the comment on its words, and the caret's cell keeps its element", () => {
+    const { view, id } = commented();
+    const cell = cellOf(view, 0, 1);
+    cell.focus();
+    type(cell, "One's in a long chat with **Claude**.");
+    expect(line(view, "| 0:08")).toBe(`| 0:08 | <!--c:${id}-->One's<!--/c:${id}--> in a long chat with **Claude**. |`);
+    type(cell, "One is in a long chat with **Claude**.");
+    type(cell, "So One is in a long chat with **Claude**.");
+    expect(line(view, "| 0:08")).toBe(`| 0:08 | So <!--c:${id}-->One is<!--/c:${id}--> in a long chat with **Claude**. |`);
+    expect(cellOf(view, 0, 1)).toBe(cell);
+  });
+
+  test("words deleted whole take the markers, and the thread stays without them", () => {
+    const { view } = commented();
+    const cell = cellOf(view, 0, 1);
+    cell.focus();
+    type(cell, "in a chat with **Claude**.");
+    expect(line(view, "| 0:08")).toBe("| 0:08 | in a chat with **Claude**. |");
+    expect(view.state.field(commentsParsed).threads[0]).toMatchObject({ anchored: false });
+    type(cell, "");
+    expect(line(view, "| 0:08")).toBe("| 0:08 |  |");
+  });
+
+  test("a deleted comment leaves the row as it was, with the note's caret at the table's end", () => {
+    const view = mount();
+    select(cellOf(view, 0, 1), "chat");
+    startComment(view);
+    sendComment(view, null, "Which?");
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf("a \\| b |") + 8 } });
+    const thread = view.state.field(commentsParsed).threads[0]!;
+    expect(removeFromThread(view, thread.id, 0, thread.events[0]!)).toBeNull();
+    expect(body(view).trimEnd()).toBe(DOC.trimEnd());
+    expect(view.dom.querySelectorAll("table.cm-lp-grid-table")).toHaveLength(1);
+  });
+
+  test("an edit above the table does not move the next comment", () => {
+    const view = mount();
+    view.dispatch({ changes: { from: 0, insert: "A line above.\n\n" } });
+    select(cellOf(view, 0, 1), "chat");
+    const range = commentableSelection(view.state)!;
+    expect(view.state.sliceDoc(range.from, range.to)).toBe("chat");
+    // The same lost offsets lost what was typed: the cell went back to its old words when it was left.
+    type(cellOf(view, 0, 0), "0:09");
+    expect(body(view)).toContain("| 0:09 | One's in a chat");
+  });
+
+  test("somebody who can only read sees the words marked and opens the thread", () => {
+    const { view: written, id } = commented();
+    const view = mount(written.state.doc.toString(), false);
+    const words = cellOf(view, 0, 1).querySelector(`[data-comment="${id}"]`)!;
+    expect(words.textContent).toBe("One's");
+    words.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+    expect(view.state.field(commentUi).active).toBe(id);
+  });
+});
+
+describe("the characters", () => {
+  const stateOf = (doc: string) => mount(doc).state;
+  const cell = "a \\| b";
+  const span = (doc: string) => ({ from: doc.indexOf(cell) - 1, to: doc.indexOf(cell) + cell.length + 1 });
+
+  test("a comment never lands inside an escaped pipe, which would end the cell", () => {
+    const state = stateOf(DOC);
+    const range = cellRangeOf(state, span(DOC), cell, 3, 6)!;
+    expect(state.sliceDoc(range.from, range.to)).toBe("\\| b");
+  });
+
+  test("a cell that no longer says what is on screen takes no comment", () => {
+    expect(cellRangeOf(stateOf(DOC), span(DOC), "something else", 0, 4)).toBeNull();
+  });
+
+  test("a cell with no comment is written as it always was", () => {
+    expect(planCommentedCellEdit(stateOf(DOC), span(DOC), "c")).toEqual({ changes: { ...span(DOC), insert: " c " } });
+  });
+
+  test("Tex's words go into a cell as one cell's text", () => {
+    const { view, id } = commented();
+    const anchor = view.state.field(commentsParsed).anchors.get(id)!;
+    const edit = texEditFor(view.state, anchor, "Two\nor | three")!;
+    view.dispatch({ changes: edit.changes });
+    expect(line(view, "| 0:08")).toContain("Two<br>or \\| three in a chat");
+  });
+});

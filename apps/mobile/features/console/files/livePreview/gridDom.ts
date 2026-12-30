@@ -13,6 +13,7 @@ import type { EditorView } from "@codemirror/view";
 import type { CellSpan, TableRegion } from "../tableEdit";
 import type { GridDialect } from "./gridDialect";
 import type { CellAlign, CellRun, TableGrid } from "./tableModel";
+import type { CommentHighlight } from "../comments/state";
 import { typeMark } from "../csvEmbed/typeMark";
 import { stopWritingTable } from "./writingTable";
 
@@ -65,7 +66,7 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
   // A csv block's headings sit left over every column, as the sheet's do; only the figures under them align.
   if (align !== null && glyph === undefined) cell.classList.add(`cm-lp-grid-${align}`);
 
-  if (runs.every((run) => run.text.trim() === "")) {
+  if (runs.every((run) => run.text.trim() === "" && !run.point)) {
     /*
       A dash rather than nothing — while reading. An empty cell drawn as empty
       is indistinguishable from a column that failed to render, and a reader has
@@ -83,6 +84,15 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
   }
 
   for (const run of runs) {
+    if (run.point) {
+      const mark = document.createElement("span");
+      mark.className = run.className?.includes("cm-cmt-hl-active") ? "cm-cmt-point cm-cmt-point-active" : "cm-cmt-point";
+      mark.textContent = "✦";
+      mark.setAttribute("aria-hidden", "true");
+      if (run.comment) mark.dataset.comment = run.comment;
+      cell.append(mark);
+      continue;
+    }
     // A `\n` is the hard break the author wrote as `<br>`; see `cellRuns`.
     const pieces = run.text.split("\n");
     pieces.forEach((piece, index) => {
@@ -94,9 +104,39 @@ export function paintCell(cell: HTMLElement, runs: readonly CellRun[], align: Ce
       }
       const span = document.createElement("span");
       span.className = run.className;
+      if (run.comment) span.dataset.comment = run.comment;
       span.textContent = piece;
       cell.append(span);
     });
+  }
+}
+
+/** A focused cell's own characters, with the commented ones still marked. One text node when none are. */
+export function paintSource(cell: HTMLElement, source: string, highlights: readonly CommentHighlight[]): void {
+  cell.textContent = source;
+  // Last first, each cut out of the text before it, so the offsets still to come stay true.
+  for (const { id, from, to, className } of [...highlights].sort((a, b) => b.from - a.from)) {
+    const text = cell.firstChild;
+    if (id === null || text === null || text.nodeType !== 3 || to > (text.textContent ?? "").length) continue;
+    const words = (text as Text).splitText(from);
+    words.splitText(to - from);
+    const span = document.createElement("span");
+    span.className = className;
+    span.dataset.comment = id;
+    words.replaceWith(span);
+    span.append(words);
+  }
+}
+
+const HIGHLIGHTS = ["cm-cmt-hl", "cm-cmt-hl-active", "cm-cmt-hl-resolved"];
+
+/** The marks in a cell being typed in, brought up to date by class alone: moving its nodes would move the caret. */
+export function remarkCell(cell: HTMLElement, highlights: readonly CommentHighlight[]): void {
+  for (const mark of cell.querySelectorAll<HTMLElement>("[data-comment]")) {
+    const now = highlights.find((one) => one.id === mark.dataset.comment);
+    const classes = now?.className.split(" ") ?? [];
+    for (const name of HIGHLIGHTS) mark.classList.toggle(name, classes.includes(name));
+    if (now === undefined) delete mark.dataset.comment;
   }
 }
 

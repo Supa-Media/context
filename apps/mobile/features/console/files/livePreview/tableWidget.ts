@@ -39,11 +39,13 @@ import {
   paddingOf,
   paintCell,
   regionOf,
+  remarkCell,
   spanOf,
 } from "./gridDom";
 import type { CellRun, TableGrid } from "./tableModel";
 import { showTableSource } from "./writingTable";
 import { engageEditor } from "./engagement";
+import { commentHighlights } from "../comments/state";
 import { csvViewAlign, proseColumns, tableAsCsv, tableRowCount } from "./tableCsvView";
 import { copyText } from "../csvEmbed/fenceWidget";
 import { icon } from "../csvEmbed/icons";
@@ -122,9 +124,19 @@ export class TableGridWidget extends WidgetType {
     down and rebuilt on every keystroke elsewhere in the note. When it does
     report itself new, `updateDOM` below keeps the element anyway, because the
     keystroke that changed the text is usually somebody typing *in* the grid.
+
+    Where the table starts counts too. An edit above it moves every offset the
+    element's listeners read (`drawnGrids`), and a grid that called itself the
+    same kept the old ones: what was then typed in a cell was looked for in the
+    wrong place and lost. `updateDOM` answers a move without repainting.
   */
   eq(other: TableGridWidget): boolean {
-    return other.grid.source === this.grid.source && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
+    return other.grid.from === this.grid.from && this.drawsLike({ grid: other.grid, canEdit: other.canEdit, live: other.live, dialect: other.dialect });
+  }
+
+  /** The same table on the screen, wherever in the note it now is. */
+  private drawsLike(other: { grid: TableGrid; canEdit: boolean; live: boolean; dialect: GridDialect }): boolean {
+    return other.grid.source === this.grid.source && other.grid.comments === this.grid.comments && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -173,6 +185,10 @@ export class TableGridWidget extends WidgetType {
     const drawn = drawnGrids.get(dom);
     const table = dom.querySelector("table");
     if (drawn === undefined || table === null) return false;
+    if (this.drawsLike(drawn)) {
+      drawnGrids.set(dom, { ...drawn, grid: this.grid });
+      return true;
+    }
 
     /*
       A repaint writes text into cells that are already wired up; it does not
@@ -207,7 +223,12 @@ export class TableGridWidget extends WidgetType {
     const active = dom.ownerDocument.activeElement;
     this.eachCell((row, column, runs) => {
       const cell = cellElement(dom, row, column);
-      if (cell === null || cell === active) return;
+      if (cell === null) return;
+      if (cell === active) {
+        // Its text is the person's; what is commented on in it is not.
+        remarkCell(cell, commentHighlights(view.state));
+        return;
+      }
       paintCell(cell, runs, this.align[column] ?? null, glyphOf(this.grid, row, column));
       this.labelCell(cell, row, column);
       this.markProse(cell, column);
