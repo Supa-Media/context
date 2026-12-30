@@ -209,22 +209,15 @@ export function useFileActions(deps: FileActionsDeps) {
   const resumeContextMoveAction = useAction(api.functions.contextMoves.resumeContextMove);
   const dismissContextMoveMutation = useMutation(api.functions.contextMoves.dismissContextMove);
   // Copy and Duplicate of a note go to the gateway too, which makes the copy and the object adopts it; a folder, or
-  // anything else the gateway leaves to Convex, answers null and takes the action. A workspace the object does not
-  // serve calls the action at once, exactly as before.
+  // anything else the gateway leaves to Convex, takes the action.
   const copyEntryAction = useAction(api.functions.files.copyEntry);
   const copyEntry = useCallback<typeof copyEntryAction>(
-    (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }).then((moved) => moved ?? copyEntryAction(args))
-        : copyEntryAction(args),
+    (args) => objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }, () => copyEntryAction(args)),
     [copyEntryAction, objectMoves],
   );
   const duplicateEntryAction = useAction(api.functions.files.duplicateEntry);
   const duplicateEntry = useCallback<typeof duplicateEntryAction>(
-    (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.duplicate(args.workspaceId, { path: args.path }).then((moved) => moved ?? duplicateEntryAction(args))
-        : duplicateEntryAction(args),
+    (args) => objectMoves.duplicate(args.workspaceId, { path: args.path }, () => duplicateEntryAction(args)),
     [duplicateEntryAction, objectMoves],
   );
   // Archive, trash and restore are moves too: the answer says where the folder went.

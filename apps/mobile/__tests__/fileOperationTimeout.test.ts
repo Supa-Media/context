@@ -213,8 +213,14 @@ describe("a file operation that never comes back", () => {
     expect(browser.busy).toBe(true);
   });
 
+  /** The workspace's object is asked before Convex, so Convex is asked a tick after the press (2026-12-30). */
+  const startDuplicate = async (path: string) => {
+    act(() => browser.duplicate(path));
+    await settle();
+  };
+
   test("a reply that lands after we stopped waiting cannot disturb the next operation", async () => {
-    act(() => browser.duplicate(NOTE_PATH));
+    await startDuplicate(NOTE_PATH);
     const abandoned = pending!;
 
     await act(async () => {
@@ -224,7 +230,7 @@ describe("a file operation that never comes back", () => {
     expect(browser.busy).toBe(false);
 
     // The person moves on and archives something else, successfully.
-    act(() => browser.duplicate(OTHER_PATH));
+    await startDuplicate(OTHER_PATH);
     act(() => pending!.resolve({ to: "other copy.md" }));
     await settle();
     expect(browser.busy).toBe(false);
@@ -242,7 +248,7 @@ describe("a file operation that never comes back", () => {
   });
 
   test("an operation that answers in time is unaffected, and its timer cannot fire later", async () => {
-    act(() => browser.duplicate(NOTE_PATH));
+    await startDuplicate(NOTE_PATH);
     act(() => {
       jest.advanceTimersByTime(1_000);
     });
@@ -265,7 +271,7 @@ describe("a file operation that never comes back", () => {
   });
 
   test("a real failure is still reported as a failure", async () => {
-    act(() => browser.duplicate(NOTE_PATH));
+    await startDuplicate(NOTE_PATH);
     act(() =>
       pending!.reject(
         new ConvexError({ code: "FILE_EXISTS", message: "There is already a copy." }),

@@ -1,5 +1,4 @@
 import { ConvexError } from "convex/values";
-import { objectServes } from "./fileBrowser/objectServes";
 
 /**
  * Trash, restore, moves, archives, copies and duplicates sent straight to the
@@ -94,13 +93,11 @@ export type ObjectDuplicateBody = { path: string };
 
 /** Copy one note (paste). A folder, or anything the gateway leaves to Convex, answers `null` like any fallback. */
 export async function objectCopy(target: ObjectMoveTarget, body: ObjectCopyBody): Promise<ObjectMoved | null> {
-  if (!objectServes(target.workspaceId)) return null;
   return sendObjectMove(target, "/files/copy", body);
 }
 
 /** Duplicate one note beside itself under a free "… copy" name. */
 export async function objectDuplicate(target: ObjectMoveTarget, body: ObjectDuplicateBody): Promise<ObjectMoved | null> {
-  if (!objectServes(target.workspaceId)) return null;
   return sendObjectMove(target, "/files/duplicate", body);
 }
 

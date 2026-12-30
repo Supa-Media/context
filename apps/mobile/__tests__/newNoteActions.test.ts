@@ -22,18 +22,23 @@ import { createRoot } from "react-dom/client";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockConvex: { name: string; args: unknown }[] = [];
+/** Stable, as Convex's own handles are. */
+const mockActions: Record<string, (args: unknown) => Promise<unknown>> = {};
 let mockAnswers: (name: string) => unknown = () => null;
 jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   return {
-    useAction: (ref: never) => async (args: unknown) => {
+    useAction: (ref: never) => (mockActions[getFunctionName(ref)] ??= async (args: unknown) => {
       mockConvex.push({ name: getFunctionName(ref), args });
       return mockAnswers(getFunctionName(ref));
-    },
+    }),
   };
 });
 const mockGrant = jest.fn(async (_args: unknown, _refresh?: unknown) => ({ accessToken: "tok" }));
-jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => (...args: [unknown, unknown]) => mockGrant(...args) }));
+jest.mock("../features/agent/useConsoleGrant", () => {
+  const mint = (...args: [unknown, unknown]) => mockGrant(...args);
+  return { useConsoleGrant: () => mint };
+});
 
 import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
@@ -50,11 +55,13 @@ let reply: () => unknown = () => null;
 let moves: ReturnType<typeof useEntryMoves>;
 let readImage: ReturnType<typeof useReadNoteImage>;
 let seen: unknown[] = [];
+let seenMoves: unknown[] = [];
 let root: ReturnType<typeof createRoot>;
 const Probe = () => {
   moves = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   readImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
   seen.push(readImage);
+  seenMoves.push(moves.moveEntry);
   return null;
 };
 
@@ -67,6 +74,7 @@ beforeEach(() => {
   };
   sent = [];
   seen = [];
+  seenMoves = [];
   globalThis.fetch = jest.fn(async (url: string, init: { body: string }) => {
     sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
     return reply();
@@ -141,10 +149,28 @@ describe("a picture in a note", () => {
     expect(await read()).toBeNull();
   });
 
-  test("keeps one reader across renders, so an effect listing it does not run again", () => {
+  test("is Convex's when the gateway is still sending after 20 seconds", async () => {
+    jest.useFakeTimers();
+    try {
+      globalThis.fetch = jest.fn(async (_url: string, init: { signal: AbortSignal }) => ({
+        status: 200,
+        blob: () => new Promise((_done, stop) => init.signal.addEventListener("abort", () => stop(new Error("aborted")))),
+      })) as unknown as typeof fetch;
+      mockAnswers = () => ({ bytes, contentType: "image/png" });
+      const answer = read();
+      await jest.advanceTimersByTimeAsync(20_000);
+      expect(await answer).toBe("data:image/png;base64,AQID");
+      expect(mockConvex).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("and a move keep one identity across renders, so an effect listing it does not run again", () => {
     act(() => root.render(createElement(Probe)));
     expect(seen.length).toBeGreaterThan(1);
     expect(new Set(seen).size).toBe(1);
+    expect(new Set(seenMoves).size).toBe(1);
   });
 });
 
