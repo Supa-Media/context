@@ -1,12 +1,4 @@
-// The app saving a whole note through the gateway, into the workspace object (`live/noteWriteRoute.js`).
-//
-// 2026-11-24 (Dev): "if we could migrate off and just use what the mcp uses that would be great", behind a flag
-// (`files.app-saves-in-objects`, launched to everyone and deleted on 2026-12-07).
-// Until then the app's whole-note saves (a new note, the offline outbox's drain) went through the control plane's
-// `files.writeNote`, so a note's text passed through Convex. These cases send what the app sends and check that the
-// save keeps that action's rules exactly, since the outbox depends on them, and that what the route does not settle
-// is handed back to the control plane rather than refused or written.
-//
+// App whole-note saves must preserve files.writeNote semantics or defer to the control plane.
 // Sabotage, confirmed (applied, run, named case failing, reverted):
 //  1. The workspace check dropped from `handleNoteWrite` → "a save named for another workspace…" fails.
 //  2. `replaceLiveText` swapped for `replaceNoteText` with `onlyCurrent: true` (write_note's merge) → "an offline edit
