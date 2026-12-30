@@ -37,7 +37,7 @@ import mail from "../../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../../packages/shared/src/texShared/mailThreads.cjs";
 import projectMail from "../../../../packages/shared/src/projectMail.cjs";
 import { projectIdNumber } from "../projects/projectPaths.js";
-import { namesIn } from "./ownedProjects.js";
+import { namesIn } from "./lineNames.js";
 import areaBots from "../../../../packages/shared/src/areaBots.cjs";
 import fileKinds from "../../../../packages/shared/src/fileKinds.cjs";
 import mailRoles from "../../../../packages/shared/src/mailRoles.cjs";

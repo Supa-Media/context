@@ -38,7 +38,7 @@
 
 import { PROJECT_PAGE } from "../projects/limits.js";
 import { noteMatches } from "./noteMatches.js";
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 import { propsOf } from "../tree/props.js";
 import { isProjectId, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 import { isWorkspaceObjectKey } from "./api.js";
@@ -290,7 +290,7 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
         if (apply(key)) reads += 1;
         sql.exec("DELETE FROM ws_project_dirty WHERE key = ?", key);
       } catch (error) {
-        if (error instanceof ProjectLimit) throw error;
+        if (error instanceof ReadLimit) throw error;
         const next = Number(tries) + 1;
         const wait = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** next);
         sql.exec("UPDATE ws_project_dirty SET tries = ?, next_at = ? WHERE key = ?", next, at + wait, key);
@@ -438,7 +438,7 @@ export function projectIndex({ sql, objects, read, filters = [], unread = null, 
 
   function liveRows(rows, withKeys) {
     const found = [];
-    if (rows.length > PROJECT_PAGE) throw new ProjectLimit();
+    if (rows.length > PROJECT_PAGE) throw new ReadLimit();
     for (const { key, id, etag, stored, path, at, top_key: storageKey, top_note: noteId } of rows) {
       // Behind its object: a write no mark saw. Not served; marked, so the next read applies it.
       if (etag == null || stored !== etag) {

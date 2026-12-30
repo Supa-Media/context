@@ -38,7 +38,8 @@ import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { indexCatalog } from "../apps/indexCatalog.js";
-import { projectWork, ProjectLimit } from "./projectWork.js";
+import { projectWork } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
 import { moveLinks, unreadNotes } from "./moveLinks.js";
@@ -219,7 +220,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     };
     const previous = repair ? oldLinks(note.key, repair.left + 1) : undefined;
     if (repair && (repair.left -= previous.length) < 0) {
-      if (projectRepair) throw new ProjectLimit("retry_query");
+      if (projectRepair) throw new ReadLimit("retry_query");
       return;
     }
     if (found === null || found.body === undefined) {
@@ -232,7 +233,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
     // Reserve the entire replacement before changing anything. The next
     // query can restart at this note without observing a partial repair.
     if (repair && (repair.left -= Math.min(links.length, LINK_ROWS)) < 0) {
-      if (projectRepair) throw new ProjectLimit("retry_query");
+      if (projectRepair) throw new ReadLimit("retry_query");
       return;
     }
     markStale();
@@ -399,7 +400,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false, catalog = i
       const props = [];
       let bytes = PROJECT_BYTES;
       function append(row) {
-        if (projectList && (bytes -= projectSize(row) + 1) < 0) throw new ProjectLimit();
+        if (projectList && (bytes -= projectSize(row) + 1) < 0) throw new ReadLimit();
         props.push(row);
       }
       for (const path of asked) {

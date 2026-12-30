@@ -16,10 +16,11 @@
 
 import { handlesKept } from "./mailRows/sameChat.js";
 import { fourMessagesHere } from "./mailRows/switch.js";
-import { shortWords } from "./lifecycleAsks.js";
+import { shortWords } from "./shortWords.js";
 import { obligations } from "./obligations.js";
 import { seatsFromNotes } from "./orgChart.js";
-import { isFinished, namesIn } from "./ownedProjects.js";
+import { namesIn } from "./lineNames.js";
+import { isFinished } from "./ownedProjects.js";
 import { botNamed, reachedPerson } from "./projectHandoff.js";
 
 /** The thread of a person's ask to accept a finished project, as `assignee` is the one of a project given to them. */

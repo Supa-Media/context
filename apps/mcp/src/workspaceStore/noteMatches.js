@@ -1,7 +1,7 @@
 // Additional property selectors share the note index's durable change marks,
 // version checks, live-path resolution and delete handling. The numbered ID
 // selector uses the existing indexed ID column and needs no additional writes.
-import { ProjectLimit } from "./projectWork.js";
+import { ReadLimit } from "./readLimit.js";
 
 export function matches(properties, where) {
   return properties != null && Object.hasOwn(properties, where.field) &&
@@ -42,7 +42,7 @@ export function noteMatches(sql, filters) {
       // note-walk-ok: retire at most one bounded page of old memberships.
       sql.exec("DELETE FROM ws_note_matches WHERE rowid IN (SELECT rowid FROM ws_note_matches WHERE rowid > 0 ORDER BY rowid LIMIT 512)");
       // note-walk-ok: one entry suffices to defer rebuilding until the next request.
-      if (sql.exec("SELECT 1 FROM ws_note_matches WHERE rowid > 0 LIMIT 1").toArray().length) throw new ProjectLimit("retry_query");
+      if (sql.exec("SELECT 1 FROM ws_note_matches WHERE rowid > 0 LIMIT 1").toArray().length) throw new ReadLimit("retry_query");
       cursor = "";
     }
     for (let page = 0; page < 4; page++) {
@@ -56,7 +56,7 @@ export function noteMatches(sql, filters) {
       sql.exec("UPDATE ws_note_build SET cursor = ? WHERE id = 1", cursor);
       if (cursor === "done") return;
     }
-    throw new ProjectLimit("retry_query");
+    throw new ReadLimit("retry_query");
   }
 
   return { schema, build, update };
