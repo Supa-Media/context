@@ -1,5 +1,5 @@
 import { CONSOLE_ROUTE, isInvitePath, type RouteDecision } from "../auth/redirect";
-import { WELCOME_ROUTE, isWelcomePath } from "./route";
+import { WELCOME_ROUTE, isWelcomePath, welcomeNextFrom } from "./route";
 
 /**
  * Picking an unfinished setup back up, at sign-in.
@@ -32,6 +32,25 @@ import { WELCOME_ROUTE, isWelcomePath } from "./route";
  *    renders — the same rule as `needsOnboarding`.
  */
 export const RESUME_STORAGE_HREF = `${WELCOME_ROUTE}?resume=storage`;
+
+/** The same step for somebody whose link needs storage: `next` is where they go once it is ready. */
+export function resumeStorageHref(next: string): string {
+  return withNext(RESUME_STORAGE_HREF, next);
+}
+
+/**
+ * Where a name picked on the one sign-in goes (`auth/oneSignIn/useAfterSignIn.ts`): on to the storage step of the
+ * first run, then to `next`. Picking a name makes a workspace with nowhere to keep notes, and `/welcome` is the only
+ * place that starts its storage. It is not `resume=storage`: nobody left anything half done, so no "Later" row.
+ */
+export function afterNamePickedHref(next: string): string {
+  return withNext(`${WELCOME_ROUTE}?resume=new`, next);
+}
+
+function withNext(href: string, next: string): string {
+  const back = welcomeNextFrom(next);
+  return back === null ? href : `${href}&next=${encodeURIComponent(back)}`;
+}
 
 export interface ResumeWorkspaceRow {
   workspaceId: string;

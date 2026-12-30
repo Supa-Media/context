@@ -65,7 +65,8 @@ export function WelcomeScreen() {
     `resume=storage` is the sign-in gate's (`resume.ts`): an owner whose
     personal workspace never got storage. It re-enters at the fork — the step
     that asks where notes live — rather than at a storage step whose route
-    they never chose.
+    they never chose. `resume=new` enters there too, for somebody who has just
+    picked their name on the sign-in page (`afterNamePickedHref`).
   */
   const fromLogin = resumeParam === "storage" && checkout === null;
   const resume =
@@ -73,7 +74,7 @@ export function WelcomeScreen() {
       ? "structure"
       : checkout !== null
         ? "storage"
-        : fromLogin
+        : fromLogin || resumeParam === "new"
           ? "fork"
           : undefined;
   const resuming = resume !== undefined;

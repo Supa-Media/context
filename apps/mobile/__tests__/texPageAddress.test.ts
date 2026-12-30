@@ -46,6 +46,7 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ getState: () => ({ index: mockNav.index }) }),
 }));
 jest.mock("convex/react", () => ({
+  useQueries: (spec: object) => ("binding" in spec ? { binding: mockAuth.binding } : {}),
   useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockAuth.signedIn }),
   useAction: () => async () => null,
@@ -55,7 +56,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => a
 jest.mock("../features/tex/useTexComputer", () => ({ useTexComputer: () => ({ phase: "idle" }) }));
 jest.mock("../features/tex/page/texPageSource", () => ({ gatewaySource: () => mockHomedSource() }));
 
-const mockAuth = { signedIn: true };
+const mockAuth: { signedIn: boolean; binding: unknown } = { signedIn: true, binding: { status: "connected" } };
 
 import { fixtureSource } from "../features/tex/page/texPageFixture";
 import type { TexPageSource } from "../features/tex/page/texPageSource";
@@ -91,6 +92,7 @@ beforeEach(() => {
   Object.assign(mockNav, { index: 0, canGoBack: true, backs: 0, replaced: [] });
   asked.length = 0;
   mockAuth.signedIn = true;
+  mockAuth.binding = { status: "connected" };
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -144,6 +146,28 @@ describe("/tex/group/<words>", () => {
     mockAuth.signedIn = false;
     await open({ words: "team-night-lamp", rest: ["routines"] });
     expect(mockRedirected).toEqual(["/login?next=%2Ftex%2Fgroup%2Fteam-night-lamp%2Froutines"]);
+  });
+});
+
+/*
+  Setup left before storage (a name picked on the sign-in page, then straight here): the gateway refuses the page.
+  SABOTAGE: treat a loading or failed answer as "none" and the second test fails.
+*/
+describe("a workspace with nowhere to keep notes yet", () => {
+  test("finishes setup first, and comes back here", async () => {
+    mockAuth.binding = null;
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toContain("/welcome?resume=storage&next=%2Ftex%2F%40nora");
+    expect(byTestId("tex-page-screen")).toBeNull();
+  });
+
+  test("an answer that is loading, failed or a troubled bucket moves nobody", async () => {
+    for (const binding of [undefined, new Error("offline"), { status: "error" }]) {
+      mockAuth.binding = binding;
+      await open({ handle: "@nora" });
+      expect(mockRedirected).toEqual([]);
+      expect(byTestId("tex-page-screen")).not.toBeNull();
+    }
   });
 });
 
