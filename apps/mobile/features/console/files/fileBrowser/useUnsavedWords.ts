@@ -20,6 +20,7 @@ import { typedOn } from "./useFollowRename";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { NoteReadsValues } from "./useNoteReads";
+import type { OpenNoteValues } from "./useOpenNote";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 
 /** Waits before each try. Past the third the line is up, and the last wait repeats. */
@@ -39,6 +40,8 @@ export interface FailedSave {
   error: FileError | null;
   /** What the note said when the words were typed, where that is known: a newer version still saying it is nobody's work. */
   over?: readonly string[];
+  /** `goneSoFar()` when the save went out: only a note that went somewhere after that took these words with it. */
+  after?: number;
   /** The note has been renamed or moved since, and its version may have changed with it: a retry reads it first. */
   moved?: boolean;
 }
@@ -53,6 +56,7 @@ interface Kept extends FailedSave {
 type UnsavedWordsDeps =
   & Pick<FileActionsValues, "archiveEntry" | "moveEntry" | "restoreTrashEntry" | "trashEntry" | "workspaceId" | "writeNote">
   & Pick<BrowserStateValues, "autosave" | "editor" | "editorRef" | "notFound" | "opening" | "renamed">
+  & Pick<OpenNoteValues, "openNote">
   & Pick<NoteReadsValues, "probeNotePath" | "readRaw">
   & Pick<OfflineQueueValues, "offline" | "offlineRef">;
 
@@ -62,14 +66,16 @@ const within = (path: string, at: string) => path === at || path.startsWith(`${a
 export function useUnsavedWords(deps: UnsavedWordsDeps) {
   const {
     archiveEntry: archiveOnServer, autosave, moveEntry: moveOnServer, restoreTrashEntry: restoreOnServer, trashEntry: trashOnServer, writeNote,
-    editor, editorRef, notFound, offline, offlineRef, opening, probeNotePath, readRaw, renamed, workspaceId,
+    editor, editorRef, notFound, offline, offlineRef, openNote, opening, probeNotePath, readRaw, renamed, workspaceId,
   } = deps;
   const [unsavedPaths, setUnsavedPaths] = useState<readonly string[]>(NONE);
   const kept = useRef(new Map<string, Kept>());
   /** Paths on their way somewhere else on the server: nothing is written to one until it has got there. */
   const leaving = useRef<string[]>([]);
   /** Where notes have gone since, oldest first (`null` is the trash), for a save sent before that answers after. */
-  const gone = useRef<{ from: string; to: string | null }[]>([]);
+  const gone = useRef<{ from: string; to: string | null; turn: number }[]>([]);
+  const turns = useRef(0);
+  const goneSoFar = useCallback(() => turns.current, []);
   /** Words whose note went to the trash without them, for when it is put back. */
   const trashed = useRef<FailedSave[]>([]);
   /** A closed console sends nothing more. What it kept is on the device. */
@@ -169,9 +175,10 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     }
     // The note may have moved since that save went out. One in the trash took its words with it.
     let at: string | null = failed.path;
-    for (const move of gone.current) if (at !== null && within(at, move.from)) at = move.to === null ? null : rekeyPath(at, move.from, move.to);
+    for (const move of gone.current) if (at !== null && failed.after !== undefined && move.turn > failed.after && within(at, move.from)) at = move.to === null ? null : rekeyPath(at, move.from, move.to);
     if (at === null) {
       trashed.current.push(failed);
+      offlineRef.current.rememberDraft({ path: failed.path, text: failed.text, baseEtag: failed.baseEtag, savedAt: Date.now() });
       return;
     }
     const path = at;
@@ -180,6 +187,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     const outcome = error === null ? "failed" : classifyWriteFailure(error).kind;
     const one: Kept = {
       ...failed,
+      after: undefined,
       path,
       over: failed.over ?? before?.over,
       tries: (before?.text === failed.text ? before.tries : 0) + 1,
@@ -264,7 +272,6 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   const settled = opening === null ? editor.path : null;
   useEffect(() => {
     if (settled !== null) {
-      gone.current = gone.current.filter((move) => !within(settled, move.from));
       trashed.current = trashed.current.filter((one) => one.path !== settled);
       const text = kept.current.get(settled)?.text;
       release(settled);
@@ -285,8 +292,12 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
       // Its heading may have followed its name.
       const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
       const shown = editorRef.current;
-      if (shown.path !== path || shown.draft !== one.text) void keepWords({ ...one, path, device, error: null, ...(over === undefined ? {} : { over, moved: true }) });
-      else resave(path, one.text);
+      if (shown.path === path && shown.draft === one.text) resave(path, one.text);
+      else void keepWords({ ...one, path, device, error: null, ...(over === undefined ? {} : { over, moved: true }) }).then(() => {
+        // Opened by the name it had, before its words were found to have moved: opened again, it has them.
+        const now = editorRef.current;
+        if (now.path === path && now.status === "clean" && now.draft !== one.text && openingRef.current === null) void openNote(path, path);
+      });
     }
   }, [keepWords, release]);
 
@@ -315,7 +326,8 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   };
   const wentTo = (workspace: string, from: string, to: string | null) => {
     if (workspace !== openWorkspace.current) return;
-    gone.current.push({ from, to });
+    turns.current += 1;
+    gone.current.push({ from, to, turn: turns.current });
     if (to !== null) return moveWords(from, to);
     for (const one of [...kept.current.values()]) if (within(one.path, from)) letGo(one);
   };
@@ -333,6 +345,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   /** Write kept words into their note now. False when they have nowhere to go; it throws when they may yet. */
   const putIn = async (workspace: Parameters<typeof writeNote>[0]["workspaceId"], one: Kept): Promise<boolean> => {
     let base = one.baseEtag;
+    let refused = false;
     for (let read = one.moved === true; ; read = true) {
       if (read) {
         // Its version can have moved on with nobody else's words in it: a rename, or this device's own save landing unheard.
@@ -342,7 +355,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
           throw new Error("The note could not be read.");
         }
         if (now.text === one.text) return true;
-        if (now.path !== one.path || now.etag === base || one.over?.includes(now.text) !== true) return false;
+        if (now.path !== one.path || (now.etag === base ? refused : one.over?.includes(now.text) !== true)) return false;
         base = now.etag;
       }
       try {
@@ -352,6 +365,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         const { kind } = classifyWriteFailure(toFileError(thrown));
         if (kind === "failed" || kind === "later") throw thrown;
         if (kind !== "conflict") return false;
+        refused = true;
       }
     }
   };
@@ -390,7 +404,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     }
   }, [release]);
 
-  return { unsavedPaths, keepWords, wordsSaved, queueWords, refusedHere, wentOn, saveAgainRef, archiveEntry, moveEntry, restoreTrashEntry, trashEntry };
+  return { unsavedPaths, goneSoFar, keepWords, wordsSaved, queueWords, refusedHere, wentOn, saveAgainRef, archiveEntry, moveEntry, restoreTrashEntry, trashEntry };
 }
 
 export type UnsavedWordsValues = ReturnType<typeof useUnsavedWords>;

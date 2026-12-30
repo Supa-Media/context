@@ -54,7 +54,8 @@ let unmount: () => void;
 let open: (workspaceId: string) => Promise<void>;
 
 const fn = (name: string) => `functions/files:${name}`;
-const etag = (path: string) => `${path}#${files.get(path)!.version}`;
+// A note keeps its version when it is moved, as on the server.
+const etag = (path: string) => `v${files.get(path)!.version}`;
 
 function mount(): void {
   const container = document.createElement("div");
@@ -534,6 +535,47 @@ describe("words kept for a note that then goes somewhere", () => {
     await everyWait();
     expect(files.get(NOTE)!.text).toBe("# plan\n\ntheirs\n");
     expect(words()).toEqual(["Unsaved words in plan"]);
+  });
+
+  test("renamed and then deleted before they were saved again, it takes them along", async () => {
+    await leaveUnsaved();
+    await act(async () => browser.rename(NOTE, "Launch"));
+    await settle();
+    await act(async () => browser.destroy(RENAMED));
+    await settle();
+    expect(files.get(`trash/${RENAMED}`)!.text).toBe(MINE);
+  });
+
+  test("are not taken for a deleted note's whose name it is given", async () => {
+    files.set(RENAMED, { text: "# old\n", version: 3 });
+    await leaveUnsaved();
+    await act(async () => browser.destroy(RENAMED));
+    files.delete(`trash/${RENAMED}`);
+    await settle();
+    await wait(1_000);
+    failWrites = down;
+    await act(async () => browser.rename(NOTE, "Launch"));
+    await settle();
+    await wait(1_000);
+    expect(JSON.stringify({ ...window.localStorage })).toContain("my words");
+    failWrites = () => null;
+    await everyWait();
+    expect(files.get(RENAMED)!.text).toBe(MINE);
+  });
+
+  test("renamed here and moved back by somebody else, they are saved where the note is", async () => {
+    await leaveUnsaved();
+    failWrites = down;
+    await act(async () => browser.rename(NOTE, "Launch"));
+    await settle();
+    files.set(NOTE, files.get(RENAMED)!);
+    files.delete(RENAMED);
+    const read = actions[fn("readNote")]!;
+    actions[fn("readNote")] = (args: never) => read({ ...(args as object), path: (args as { path: string }).path === RENAMED ? NOTE : (args as { path: string }).path } as never);
+    failWrites = () => null;
+    await everyWait();
+    expect(files.get(NOTE)!.text).toBe(MINE);
+    expect(words()).toEqual([]);
   });
 
   test("don't ask for a deleted note whose words had nowhere to go", async () => {

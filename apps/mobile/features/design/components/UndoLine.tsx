@@ -1,10 +1,12 @@
-import { memo } from "react";
+import { memo, useRef, useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { G, Path, Svg } from "react-native-svg";
 import { JOB_ICON_VIEW_BOX, inkFor } from "../../console/files/jobIcons/geometry";
-import { space } from "../tokens";
+import { radii, space } from "../tokens";
 import { texColors } from "../tokens/landingColors";
 import { useColors, useScheme, useThemedStyles, type Colors } from "../theme";
+import { useHoverTitle } from "../useHoverTitle";
+import { FocusRing } from "./FocusRing";
 import { Text } from "./Text";
 import { quietStrokes, type QuietIconName } from "./quietIcons";
 
@@ -55,8 +57,12 @@ export function UndoLine({
 }) {
   const styles = useThemedStyles(makeStyles);
   const tones = useThemedStyles(makeTones);
+  const [focused, setFocused] = useState(false);
+  // Two lines can cut a long name short: all of it is there on hover (guide section 7).
+  const words = useRef<View>(null);
+  useHoverTitle(words, whole || bare ? null : message);
   return (
-    <View style={[styles.line, style]} {...(announce ? { role: "status" as const, accessibilityLiveRegion: "polite" as const } : {})} testID={testID}>
+    <View ref={words} style={[styles.line, style]} {...(announce ? { role: "status" as const, accessibilityLiveRegion: "polite" as const } : {})} testID={testID}>
       {icon === undefined ? null : <QuietIcon name={icon} />}
       {bare ? null : (
         <Text variant="paneSub" {...(whole ? {} : { numberOfLines: 2 })} style={[styles.message, tones[tone]]}>
@@ -64,17 +70,21 @@ export function UndoLine({
         </Text>
       )}
       {onUndo === undefined ? null : (
-        <Text
-          variant="rowTitle"
-          role="button"
-          // Naming what is being undone: "Undo" read out on its own describes nothing.
-          accessibilityLabel={`${undoLabel}: ${message}`}
-          onPress={onUndo}
-          style={[styles.action, touch && styles.touch]}
-          testID={undoTestID}
-        >
-          {undoLabel}
-        </Text>
+        <View style={styles.way}>
+          <Text
+            variant="rowTitle"
+            role="button"
+            {...{ onFocus: () => setFocused(true), onBlur: () => setFocused(false) }}
+            // Naming what is being undone: "Undo" read out on its own describes nothing.
+            accessibilityLabel={`${undoLabel}: ${message}`}
+            onPress={onUndo}
+            style={[styles.action, touch && styles.touch]}
+            testID={undoTestID}
+          >
+            {undoLabel}
+          </Text>
+          <FocusRing visible={focused} radius={radii.sm} />
+        </View>
       )}
     </View>
   );
@@ -103,7 +113,8 @@ const makeStyles = (colors: Colors) =>
     message: { flexShrink: 1, minWidth: 0, color: colors.muted },
     // The action is a bold word, not a button: no box, no fill, no underline.
     // Padded so the word is a finger-sized target without drawing a box.
-    action: { fontWeight: "600", flexShrink: 0, color: colors.text, paddingVertical: space.x2 },
+    action: { fontWeight: "600", flexShrink: 0, color: colors.text, paddingVertical: space.x2, ...({ outlineStyle: "none" } as object) },
+    way: { flexShrink: 0 },
     // 13 above and below the word's 18 is the 44 a thumb needs.
     touch: { paddingVertical: 13, paddingHorizontal: space.x2, marginHorizontal: -space.x2 },
   });

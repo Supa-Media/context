@@ -52,14 +52,14 @@ type SavingDeps =
   & Pick<ListingsValues, "refresh">
   & Pick<NoteReadsValues, "readRaw">
   & Pick<TrashedNoteValues, "trashedRef">
-  & Pick<UnsavedWordsValues, "keepWords" | "refusedHere" | "saveAgainRef" | "wentOn" | "wordsSaved">;
+  & Pick<UnsavedWordsValues, "goneSoFar" | "keepWords" | "refusedHere" | "saveAgainRef" | "wentOn" | "wordsSaved">;
 
 /** Refused saves of one drawing merged in a row before the person is asked. */
 const MAX_DRAWING_MERGES = 5;
 
 export function useSaving(deps: SavingDeps) {
   const {
-    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, keepWords, offlineRef, refusedHere, saveAgainRef, wentOn, wordsSaved, openRun, saveLedger,
+    announceSaved, autosave, autosaveNowRef, collaborationPaths, dispatch, editor, editorRef, goneSoFar, keepWords, offlineRef, refusedHere, saveAgainRef, wentOn, wordsSaved, openRun, saveLedger,
     refresh, renamingRef, saveRuns, saveTimers, workspaceId, writeNote, trashedRef,
     setSelectedPath, unsentCreates, readRaw, readShared,
   } = deps;
@@ -228,7 +228,7 @@ export function useSaving(deps: SavingDeps) {
       const offline = offlineRef.current;
       // The open this text was typed in; see `afterLanding`.
       const session = typedIn ?? openRun.current;
-      const from = { workspaceId, device: offline, ...(editorRef.current.path === path ? { over: [editorRef.current.baseline] } : {}) };
+      const from = { workspaceId, device: offline, after: goneSoFar(), ...(editorRef.current.path === path ? { over: [editorRef.current.baseline] } : {}) };
       /*
         Whatever the timer was holding for this note is being written now, by
         this call. Leaving it armed would spend a second request writing the
