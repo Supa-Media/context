@@ -29,6 +29,7 @@ import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { openNote } from "../tools/notes/setArea.js";
 import { toolWriteNote } from "../tools/notes/write.js";
 import { PROVIDERS, providerSteps, savedLogins } from "./chain.js";
+import { canChangeOf, sharedHarnessOn } from "../botRunner/sharedHarness.js";
 import { withPayer } from "../botRunner/workspaceEnvironments.js";
 
 const { cardEnvironment, environmentRef } = botEnvironment;
@@ -129,8 +130,9 @@ async function orderOf({ props, path, bot, store, env, session, environment }) {
     sharing: sharesAccounts(props),
     environment,
     sharedLogins: shared,
-    // The Harness row tests the bot's own sign-in, so it can't change a bot that has none (SUPA-361).
-    harnessChanges: logins.own[main.harness] === true,
+    // A bot whose bot's own sign-in is what Setup tests can change its main provider; with the shared-login Harness
+    // flag on, any bot with a login (own or shared) can (SUPA-361).
+    harnessChanges: sharedHarnessOn(session) ? canChangeOf(props, logins) : logins.own[main.harness] === true,
   };
 }
 

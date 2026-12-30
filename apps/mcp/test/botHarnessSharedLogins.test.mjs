@@ -1,0 +1,409 @@
+/**
+ * SUPA-361 (projects/backlog/bot-harness-shared-logins): a bot that runs on its environment's shared logins can test
+ * and change its main provider in Harness, behind `bots.shared-harness`. Synthetic logins only; never a token in an
+ * answer, log or card.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { saveCredential } from "../src/botRunner/credential.js";
+import { connect } from "../src/botRunner/codexVault.js";
+import {
+  disconnectEnvironmentSignIn,
+  restEnvironmentAccount,
+  saveEnvironmentAntigravity,
+  saveEnvironmentClaude,
+  saveEnvironmentCodex,
+} from "../src/botRunner/environmentSignIns.js";
+import { serveRunnerGate } from "../src/botRunner/gate.js";
+import { handleBotRunDoor } from "../src/botOrder/doors.js";
+import { readSharedProbe } from "../src/botRunner/sharedHarness.js";
+import { noteProperties } from "../src/lists/properties.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { callTool } from "../src/tools/dispatch.js";
+import { createMemoryStore } from "./gmailSync/fixtures.mjs";
+import { withServedTree } from "./servedTree.mjs";
+
+const WS = "ws-test";
+const PATH = "bots/nora/ledger/about.md";
+const ENV_PATH = "bots/nora/environments/web.md";
+const ENV_NOTE = "---\nname: web\nnetwork: full\n---\n";
+const KEYS = { current: "k1", keys: { k1: Buffer.from(new Uint8Array(32).fill(7)).toString("base64") } };
+const FLAG = "bots.shared-harness";
+const claudeToken = (label) => `sk-ant-oat01-${label}-` + "c".repeat(40);
+const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+const chat = (label) => ({
+  access_token: `${part({ alg: "none" })}.${part({ exp: Math.floor(Date.now() / 1000) + 86400, label })}.synthetic-signature`,
+  refresh_token: `rt-${label}-` + "f".repeat(30),
+  account_id: `acct-${label}`,
+});
+const google = { data: "sealed-profile-blob", models: [{ id: "gemini-4-neon-medium" }, { id: "gemini-3-pro" }] };
+const BASE = [
+  "holder: Ledger", "kind: agent", "bot: claude", 'belongs_to: "@nora"', "mail_name: ledger",
+  "runs_on: cloudflare", "harness: claude-code", "billing: subscription", "model: claude-sonnet-5-5", "environment: web",
+];
+const cardOf = (...lines) =>
+  `---\n${[...BASE.filter((line) => !lines.some((own) => own.split(":")[0] === line.split(":")[0])), ...lines].join("\n")}\n---\n\n# Ledger\n\nKeeps the books.\n`;
+
+function runnerAnswer(url, init, calls, probe) {
+  if (String(url).includes("/wham/accounts/check")) {
+    return Response.json({ accounts: [{ id: init.headers["ChatGPT-Account-Id"], workspace_backend_origin: "NO_CONSTRAINT", account_routing_override: "NO_CONSTRAINT" }] });
+  }
+  if (String(url).includes("/backend-api/codex/models")) {
+    return Response.json({ models: [{ slug: "gpt-5.4", visibility: "list" }, { slug: "gpt-5.4-mini", visibility: "list" }] });
+  }
+  const path = new URL(url).pathname;
+  const body = init?.body ? JSON.parse(init.body) : {};
+  calls?.push({ path, body });
+  if (path === "/status") return Response.json({ state: "idle", active: null });
+  if (path === "/probe") return Response.json({ ok: probe.ok });
+  if (path === "/next-run") return Response.json({ ok: true });
+  if (path === "/antigravity") {
+    if (body.op === "test" && probe.ok) {
+      return Response.json({ state: "connected", data: google.data, models: [{ id: body.model }], quota: [{ group: "default", buckets: [{ id: "hourly", remaining: 0.9 }] }] });
+    }
+    return Response.json({ state: "failed" });
+  }
+  return Response.json({ error: "unknown" });
+}
+
+async function world({ card = cardOf("fallbacks: [codex, google]"), flags = [FLAG], own = false, shared = true, name = "@nora", sharedGoogle = true } = {}) {
+  const base = createMemoryStore();
+  await base.put(PATH, card);
+  await base.put(ENV_PATH, ENV_NOTE);
+  const store = withPrivacyAuthority(withServedTree(base), {
+    rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "bots", visibility: "team" }], notes: [] },
+    async setAccess(change) {
+      return { ok: true, version: (change.expectedVersion ?? 1) + 1 };
+    },
+  });
+  store.encryptionKey = KEYS;
+  const ids = { clientId: "client-1", userId: name === "@nora" ? "user_nora" : "user_kim", grantId: "grant-1", workspaceId: WS };
+  store.actor = { ...ids, workspaceKind: "shared", role: "owner", name };
+  const served = store.treeFacts;
+  store.treeFacts = async (request) => (request.ask === "jobs" ? { served: true, jobs: { areas: "areas", projects: "projects" }, roots: ["areas", "projects"] } : served(request));
+  store.treeEntries = async () => (await base.list({})).objects;
+  store.objectReading = undefined;
+  const calls = [];
+  const probe = { ok: true };
+  store.env = {
+    CONTEXT_BOT_RUNNER: "on",
+    CONTEXT_UNIFIED_INBOX: "team",
+    BOT_RUNNER: { fetch: async (url, init) => runnerAnswer(url, init, calls, probe) },
+  };
+  const session = { workspaceId: WS, workspaceSlug: "team", scope: "team", scopes: ["context:read", "context:write"], flags, actorClientId: ids.clientId, actorUserId: ids.userId, grantId: ids.grantId };
+  if (own) {
+    await saveCredential(store, { bot: "ledger", name: "Ledger", billing: "subscription", secret: claudeToken("own") });
+    await connect(store, "ledger", chat("own"));
+  }
+  if (shared) {
+    await saveEnvironmentClaude(store, "web", claudeToken("shared1"));
+    await saveEnvironmentClaude(store, "web", claudeToken("shared2"));
+    await saveEnvironmentCodex(store, "web", chat("shared"));
+    if (sharedGoogle) await saveEnvironmentAntigravity(store, "web", "k".repeat(44), google);
+  }
+  const call = (ask) => callTool("set_area", { bot_run: ask }, store, "team", { session });
+  const app = async (ask, who = {}) => {
+    const response = await handleBotRunDoor(
+      new Request("https://mcp.example.invalid/app/bots/run", { method: "POST", body: JSON.stringify(ask) }),
+      store,
+      { ...session, actorClientId: "context_console", ...who },
+      store.env,
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  const text = async () => (await store.get(PATH)).text();
+  return { store, session, call, app, text, calls, probe };
+}
+
+const said = (result) => result.content.map((each) => each.text).join("\n");
+const answer = (result) => (assert.notEqual(result.isError, true, said(result)), JSON.parse(said(result)));
+
+/** What the real runner gate starts for one run, its logs silenced. */
+async function nextRun(store, props) {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    const response = await serveRunnerGate(
+      new Request("https://gate/runner/start", { method: "POST", body: JSON.stringify({ workspaceId: WS, bot: "ledger", owner: "@nora", spentUsd: 0, raisedUsd: 0, inject: true, codex: true, antigravity: true }) }),
+      {
+        CONTEXT_BOT_RUNNER: "on",
+        CONTEXT_UNIFIED_INBOX: "team",
+        PUBLIC_ORIGIN: "https://mcp.example.invalid",
+        BOT_RUNNER: { fetch: async (url, init) => runnerAnswer(url, init, null, { ok: true }) },
+      },
+      {
+        controlPlane: { botRunGrant: async () => ({ grant: { accessToken: "cat_" + "a".repeat(64) } }), botRunEnd: async () => ({ status: "ended" }) },
+        resolve: async () => ({ workspaceId: WS, workspaceSlug: "team", actorUserId: "user_nora", flags: [FLAG], scope: "private" }),
+        openStore: async () => Object.assign(Object.create(store), { actor: { ...store.actor } }),
+        attach: () => {},
+        findCard: async () => ({ path: PATH, props, name: "Ledger", owner: "@nora", mine: true }),
+        bind: async () => ({ ok: true }),
+        callTool: async () => ({ content: [] }),
+        readNote: async () => ({ content: [{ type: "text", text: `path: x\n\n${ENV_NOTE}` }] }),
+        openSecrets: async () => [],
+        extraSecrets: async () => [],
+        fetcher: async () => new Response("{}", { status: 500 }),
+      },
+    );
+    return (await response.json()).run;
+  } finally {
+    console.log = log;
+  }
+}
+
+const noSecrets = (value) => assert.doesNotMatch(JSON.stringify(value), /sk-ant|rt-|acct-|sealed-profile|shared1|shared2|"key"/, "no token or account id leaves the gateway");
+
+test("a shared-only Claude bot lists Codex models, passes the test and switches; the next run is Codex", async () => {
+  const { store, app, text, calls } = await world();
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.equal(status.shared.claude.count, 2);
+  assert.equal(status.shared.codex.count, 1);
+  assert.equal(status.shared.google.count, 1);
+  assert.deepEqual(status.own, { claude: false, codex: false, google: false });
+  assert.equal(status.canChange, true);
+  assert.equal(status.environment, "web");
+  assert.equal(status.connected, false, "today's own-sign-in field still reports no own connection");
+  noSecrets(status);
+
+  const models = await app({ op: "models", bot: "ledger", harness: "codex" });
+  assert.equal(models.status, 200, JSON.stringify(models.body));
+  assert.deepEqual(models.body.models, ["gpt-5.4", "gpt-5.4-mini"]);
+  noSecrets(models.body);
+
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4-mini" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["codex", "claude", "google"]);
+  assert.equal(tested.body.tries[0].model, "gpt-5.4-mini");
+  assert.equal(tested.body.cardHadFallbacks, true);
+  assert.equal(tested.body.sharedOnly, true);
+  noSecrets(tested.body);
+  const probe = await readSharedProbe(store, "ledger");
+  assert.ok(probe && probe.testId === tested.body.testId);
+  assert.equal(probe.provider, "shared");
+  assert.ok(Number.isFinite(probe.connectedAt));
+  assert.equal(probe.token, undefined);
+  assert.doesNotMatch(JSON.stringify(probe), /sk-ant|rt-|acct-/);
+
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.deepEqual([switched.body.current.harness, switched.body.current.model], ["codex", "gpt-5.4-mini"]);
+  const props = noteProperties(await text());
+  assert.deepEqual([props.harness, props.model, props.billing], ["codex", "gpt-5.4-mini", "subscription"]);
+  assert.deepEqual(props.fallbacks, ["claude", "google"]);
+  assert.equal(props.claude_model, "claude-sonnet-5-5");
+  assert.equal(await readSharedProbe(store, "ledger"), null, "the probe is cleared after a switch");
+  noSecrets(await text());
+  const run = await nextRun(store, props);
+  assert.equal(run.harness, "codex");
+  assert.equal(run.model, "gpt-5.4-mini");
+  assert.equal(run.step, "codex/account-1");
+  assert.ok(calls.some((call) => call.path === "/probe" && call.body.harness === "codex"));
+});
+
+test("a shared-only bot switches back to Claude and to and from Google", async () => {
+  const { store, app, text } = await world();
+  // Claude -> Codex
+  let tested = (await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  let switched = await app({ op: "switch", bot: "ledger", testId: tested.testId, revision: tested.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+
+  // Codex -> Google
+  tested = await app({ op: "test", bot: "ledger", harness: "antigravity", model: "gemini-4-neon-medium" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.match(tested.body.testId, /^agy-/);
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["google", "codex", "claude"]);
+  switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision, harness: "antigravity" });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  let props = noteProperties(await text());
+  assert.deepEqual([props.harness, props.model, props.billing], ["antigravity", "gemini-4-neon-medium", "subscription"]);
+  assert.equal(props.antigravity_account, undefined, "a shared Google login saves no account id");
+  assert.deepEqual(props.fallbacks, ["codex", "claude"]);
+  let run = await nextRun(store, props);
+  assert.equal(run.harness, "antigravity");
+  assert.equal(run.step, "antigravity/account-1");
+  assert.equal(run.profile.key.length > 0, true);
+
+  // Google -> Claude
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.equal(status.previous, "claude-sonnet-5-5");
+  tested = await app({ op: "test", bot: "ledger", harness: "claude-code", model: status.previous });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.equal(tested.body.tries[0].model, "claude-sonnet-5-5");
+  switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  props = noteProperties(await text());
+  assert.deepEqual([props.harness, props.model, props.billing], ["claude-code", "claude-sonnet-5-5", "subscription"]);
+  assert.deepEqual(props.fallbacks, ["google", "codex"]);
+  run = await nextRun(store, props);
+  assert.equal(run.harness, "claude-code");
+  assert.equal(run.step, "claude-code/account-1");
+});
+
+test("Claude with [codex, google] moved to Google gives Google, Claude, Codex", async () => {
+  const { store, app, text } = await world({ card: cardOf("fallbacks: [codex, google]") });
+  const tested = await app({ op: "test", bot: "ledger", harness: "antigravity", model: "gemini-4-neon-medium" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["google", "claude", "codex"]);
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision, harness: "antigravity" });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  const props = noteProperties(await text());
+  assert.deepEqual(props.fallbacks, ["claude", "codex"]);
+  const order = await app({ op: "order", bot: "ledger" });
+  assert.equal(order.status, 200, JSON.stringify(order.body));
+  assert.deepEqual([order.body.main.id, ...order.body.backups.map((row) => row.id)], ["google", "claude", "codex"]);
+  const run = await nextRun(store, props);
+  assert.equal(run.harness, "antigravity");
+  assert.equal(run.model, "gemini-4-neon-medium");
+});
+
+test("no fallbacks line, shared only: Claude moved to Codex answers Codex then Claude, and saves that", async () => {
+  const { store, app, text } = await world({ card: cardOf() });
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["codex", "claude"]);
+  assert.equal(tested.body.cardHadFallbacks, false);
+  assert.equal(tested.body.sharedOnly, true);
+  assert.equal(tested.body.oldMain, "claude");
+  assert.equal(tested.body.newMain, "codex");
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  const props = noteProperties(await text());
+  assert.deepEqual(props.fallbacks, ["claude"]);
+  const run = await nextRun(store, props);
+  assert.equal(run.harness, "codex");
+  assert.equal(run.step, "codex/account-1");
+});
+
+test("a save after a later limit on the tested login goes through", async () => {
+  const { store, app } = await world();
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  // Every shared ChatGPT login hits its limit after the test passed.
+  const login = (await readSharedProbe(store, "ledger")).account;
+  await restEnvironmentAccount(store, "web", "codex", login, { durationMs: 60_000 });
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.equal(switched.body.current.harness, "codex");
+});
+
+test("each refused save answers its own words", async () => {
+  // 1. Replaced by another tab's test.
+  const one = await world();
+  const first = (await one.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  const second = (await one.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4-mini" })).body;
+  assert.notEqual(first.testId, second.testId);
+  let refused = await one.app({ op: "switch", bot: "ledger", testId: first.testId, revision: first.revision });
+  assert.deepEqual([refused.status, refused.body.message], [409, "This test is no longer valid. Test again. Your bot is unchanged."]);
+
+  // 2. Over five minutes old.
+  const two = await world();
+  const old = (await two.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  const realNow = Date.now;
+  Date.now = () => realNow() + 6 * 60 * 1000;
+  try {
+    refused = await two.app({ op: "switch", bot: "ledger", testId: old.testId, revision: old.revision });
+    assert.deepEqual([refused.status, refused.body.message], [409, "This test is no longer valid. Test again. Your bot is unchanged."]);
+  } finally {
+    Date.now = realNow;
+  }
+
+  // 3. The bot changed elsewhere.
+  const three = await world();
+  const changed = (await three.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  await three.store.put(PATH, cardOf("fallbacks: [codex, google]", "daily_limit: 20"));
+  refused = await three.app({ op: "switch", bot: "ledger", testId: changed.testId, revision: changed.revision });
+  assert.deepEqual([refused.status, refused.body.message], [409, "This bot's setup changed. Check the current provider, then test again."]);
+
+  // 4. The login was removed or reconnected.
+  const four = await world();
+  const gone = (await four.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  await saveEnvironmentCodex(four.store, "web", chat("reconnected"), { account: "account-1" });
+  refused = await four.app({ op: "switch", bot: "ledger", testId: gone.testId, revision: gone.revision });
+  assert.deepEqual([refused.status, refused.body.message], [409, "The login you tested was removed or reconnected. Test again."]);
+
+  const five = await world();
+  const removed = (await five.app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" })).body;
+  await disconnectEnvironmentSignIn(five.store, "web", "codex");
+  refused = await five.app({ op: "switch", bot: "ledger", testId: removed.testId, revision: removed.revision });
+  assert.deepEqual([refused.status, refused.body.message], [409, "The login you tested was removed or reconnected. Test again."]);
+
+  // The same words for Google's shared path.
+  const six = await world();
+  const googleTest = (await six.app({ op: "test", bot: "ledger", harness: "antigravity", model: "gemini-4-neon-medium" })).body;
+  await disconnectEnvironmentSignIn(six.store, "web", "antigravity");
+  refused = await six.app({ op: "switch", bot: "ledger", testId: googleTest.testId, revision: googleTest.revision, harness: "antigravity" });
+  assert.deepEqual([refused.status, refused.body.message], [409, "The login you tested was removed or reconnected. Test again."]);
+});
+
+test("all shared logins at their limit says when to try again and changes nothing", async () => {
+  const { store, app, text } = await world();
+  const before = await text();
+  const until = Date.now() + 3_600_000;
+  await restEnvironmentAccount(store, "web", "codex", "account-1", { durationMs: until - Date.now() });
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.equal(tested.status, 409);
+  assert.match(tested.body.message, /^The shared ChatGPT logins have hit their limits\./);
+  assert.ok(Math.abs(tested.body.retryAt - until) < 1000);
+  assert.equal(await text(), before);
+});
+
+test("with its own sign-in and no fallbacks line, a test lists no backup for Claude moved to Codex", async () => {
+  const { store, app, text } = await world({ card: cardOf(), own: true });
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["codex"]);
+  assert.equal(tested.body.cardHadFallbacks, false);
+  assert.equal(tested.body.sharedOnly, false);
+  assert.equal(await readSharedProbe(store, "ledger"), null, "its own sign-in path was used");
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  const props = noteProperties(await text());
+  assert.equal(props.harness, "codex");
+  assert.equal(props.fallbacks, undefined);
+  assert.equal(props.claude_model, "claude-sonnet-5-5");
+});
+
+test("with a fallbacks line, an own-sign-in bot moves its old main to the front", async () => {
+  const { app, text } = await world({ card: cardOf("fallbacks: [codex, google]"), own: true });
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.equal(tested.status, 200, JSON.stringify(tested.body));
+  assert.deepEqual(tested.body.tries.map((row) => row.id), ["codex", "claude", "google"]);
+  const switched = await app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
+  assert.equal(switched.status, 200, JSON.stringify(switched.body));
+  assert.deepEqual(noteProperties(await text()).fallbacks, ["claude", "google"]);
+});
+
+test("another person's logins never open, and a bot's own connection is not switchable", async () => {
+  const { store, app, text } = await world({ shared: false, own: false });
+  const other = Object.assign(Object.create(store), { actor: { ...store.actor, userId: "user_kim" } });
+  await saveEnvironmentClaude(other, "web", claudeToken("theirs"));
+  await saveEnvironmentCodex(other, "web", chat("theirs"));
+  await saveEnvironmentAntigravity(other, "web", "j".repeat(44), google);
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.deepEqual([status.shared.claude.count, status.shared.codex.count, status.shared.google.count], [0, 0, 0]);
+  assert.equal(status.canChange, false);
+  const models = await app({ op: "models", bot: "ledger", harness: "codex" });
+  assert.equal(models.status, 409);
+  assert.doesNotMatch(JSON.stringify(models.body), /sk-ant|theirs|sealed/);
+  const before = await text();
+  // A connection bound as one of the owner's bots cannot switch, even with the flag on.
+  store.objectReading = { home: "object", scope: "private", workspaceId: WS, names: [], client: { mail: { bound: async () => ({ served: true, bots: [{ bot: "ledger" }] }) } } };
+  const result = await callTool("set_area", { bot_run: { bot: "ledger", op: "switch", testId: "00000000-0000-0000-0000-000000000000", revision: "r" } }, store, "team", { session: { ...store.actor, workspaceId: WS, workspaceSlug: "team", scopes: ["context:read", "context:write"], flags: [FLAG] } });
+  assert.equal(result.isError, true);
+  assert.equal(await text(), before);
+});
+
+test("with the flag off, status and refusals match today's", async () => {
+  const { app } = await world({ flags: [] });
+  const status = (await app({ op: "status", bot: "ledger", harness: "codex" })).body;
+  assert.equal(Object.hasOwn(status, "shared"), false);
+  assert.equal(Object.hasOwn(status, "own"), false);
+  assert.equal(Object.hasOwn(status, "canChange"), false);
+  assert.equal(Object.hasOwn(status, "environment"), false);
+  const models = await app({ op: "models", bot: "ledger", harness: "codex" });
+  assert.deepEqual([models.status, models.body.message], [409, "Connect ChatGPT in the bot’s Setup and try again."]);
+  const tested = await app({ op: "test", bot: "ledger", harness: "codex", model: "gpt-5.4" });
+  assert.deepEqual([tested.status, tested.body.message], [409, "Connect ChatGPT in the bot’s Setup and try again."]);
+  const switched = await app({ op: "switch", bot: "ledger", testId: "00000000-0000-0000-0000-000000000000", revision: status.revision });
+  assert.deepEqual([switched.status, switched.body.message], [409, "Setup changed. Open the bot again and retest."]);
+});

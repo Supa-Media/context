@@ -33,3 +33,13 @@ once the own logins are gone.
 
 Reversing it: remove the card's `fallbacks:` line, or `CONTEXT_BOT_ENVIRONMENT_SIGN_INS=off` for every shared account.
 `apps/mcp/test/botSignInSteps.test.mjs` and `infra/bot-runner/test/fallback.test.mjs` fail if the code goes.
+
+## A bot on shared logins can change its main provider (SUPA-361, 2026-12-30)
+
+A bot that runs only on its environment's shared logins can test and change its main provider (Claude Code, Codex or Google) in Bot, Setup, Harness, and through `bot_run`, behind the rollback flag `bots.shared-harness` (off by default until QA passes). The fault: the Harness setup tested only the bot's own sign-in, and switching never updated `fallbacks:`, so a shared-login bot was refused and an old main dropped from its backups.
+
+- **One chain.** `apps/mcp/src/botRunner/switch.js`, `antigravity.js` and `botRunner/sharedHarness.js` ask the run's own `chooseSignIn` for the chosen provider; no second copy of the rule, and `gate.js` is unchanged. Bots with their own sign-in for that provider, or an API key, keep today's login path.
+- **Test result on the login used.** One sealed, tokenless vault slot per bot holds the test's card revision, environment, harness, account slot, connectedAt and version for five minutes; never a token. Reconnecting or disconnecting the login, editing the card, a later limit or another tab's test each answer their own words. A save after a later limit still goes through (the pinned step is not chosen again).
+- **The card save.** On a card with a `fallbacks:` line, or a bot on shared logins only, the old main becomes the first backup and the rest keep their order; a shared-only card without the line gets one. A shared Google switch saves no account id. Claude's model is the last one it used, else the one it would use as a backup. One card save, then the runner handoff.
+- **Status and Run order.** `status` answers each provider's shared-login counts (healthy, next free time), whether own sign-ins exist, the environment and whether the main provider can be changed; `order`'s "Change the main one in Harness" hint follows it. With the flag off, answers and Setup are today's.
+- **Proof.** `apps/mcp/test/botHarnessSharedLogins.test.mjs` covers the six switches, the card and fallback order, refused saves, limits, own-sign-in paths, isolation and flag-off answers; `apps/mobile/__tests__/botRunner.test.ts` holds the Setup states. Reversing it: turn the flag off (rollback) or revert the PR; cards already switched keep running on their ordinary card lines.
