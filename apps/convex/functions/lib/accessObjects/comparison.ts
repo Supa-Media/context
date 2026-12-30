@@ -9,7 +9,7 @@ export function isLocalTextDifference(home: AccessHome, copiedMatches: boolean, 
 /** Diagnostics only. A person object's list omits credentials. Never copy from
  * this projection or use it to decide access or a switch. Return counts only. */
 export function emptyDifferences() {
-  return { missingActive: 0, missingRevoked: 0, extraActive: 0, extraRevoked: 0, policy: 0, expiry: 0, display: 0, noVisibleDifference: 0, incomplete: 0, unclassified: 0 };
+  return { missingActive: 0, missingRevoked: 0, extraActive: 0, extraRevoked: 0, policy: 0, revokedInObject: 0, revokedInCopy: 0, target: 0, scopes: 0, machineMissing: 0, machineChanged: 0, expiry: 0, display: 0, noVisibleDifference: 0, incomplete: 0, unclassified: 0 };
 }
 
 type Listing = { grantId: string; clientId: string; workspaceId: string; status: string; scopes: string[]; machine: boolean | null; expiresAt: number; clientName: string | null; createdAt: number | null };
@@ -46,8 +46,15 @@ export async function explainConnections(table: AccessTableDoor, expected: unkno
         continue;
       }
       actual.delete(key);
-      if (found.status !== row.status || found.workspaceId !== row.workspaceId || found.clientId !== row.clientId ||
-          found.machine !== row.machine || JSON.stringify([...found.scopes].sort()) !== JSON.stringify([...row.scopes].sort())) delta.policy++;
+      const status = found.status !== row.status;
+      const target = found.workspaceId !== row.workspaceId || found.clientId !== row.clientId;
+      const scopes = JSON.stringify([...found.scopes].sort()) !== JSON.stringify([...row.scopes].sort());
+      const machine = found.machine !== row.machine;
+      if (status) delta[found.status === "revoked" ? "revokedInObject" : "revokedInCopy"]++;
+      if (target) delta.target++;
+      if (scopes) delta.scopes++;
+      if (machine) delta[found.machine == null ? "machineMissing" : "machineChanged"]++;
+      if (status || target || scopes || machine) delta.policy++;
       else if (found.expiresAt !== row.expiresAt) delta.expiry++;
       else if (found.clientName !== row.clientName || found.createdAt !== row.createdAt) delta.display++;
     }
