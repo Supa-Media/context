@@ -154,6 +154,27 @@ describe("where a renamed note's name leads now", () => {
   });
 });
 
+describe("a sealed note the log reached", () => {
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+
+  test("through a link's target only keeps its flag and marks, not flag 2", async () => {
+    const held = note("a/n.md", sealed, { record: { saved: 0, flag: 1, links: [["i./t.md", { since: 0, pin: ".context/trash/t.md" }], ["i./m.md", { mark: true }]] } });
+    const { links, calls } = object([held], { rows: [row(1, ".context/trash/t.md", "inbox/t.md")] });
+    const done = await repair(links);
+    expect(done).toMatchObject({ notes: 0, links: 0, failed: 0 });
+    expect(calls.settled).toHaveLength(1);
+    expect(calls.settled[0]!.record).toEqual({ saved: 1, flag: 1, links: [["i./m.md", { mark: true }]] });
+  });
+
+  test("by its own move while sealed leaves every link alone", async () => {
+    const held = note("b/n.md", sealed, { record: { saved: 0, flag: 0, links: [] } });
+    const { links, calls } = object([held], { rows: [row(1, "a/n.md", "b/n.md")] });
+    await repair(links);
+    expect(calls.settled).toHaveLength(1);
+    expect(calls.settled[0]!.record).toEqual({ saved: 1, flag: 2, links: [] });
+  });
+});
+
 describe("the save of a note's rewritten names", () => {
   const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
   const ROWS = [row(1, "a/foo.md", "b/foo.md")];

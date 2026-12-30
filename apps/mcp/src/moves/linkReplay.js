@@ -245,6 +245,17 @@ export function recordOf(outcomes, flag, tip) {
  */
 export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() });
 
+/**
+ * What is kept of a sealed note the log reached only through a link's target (a target moved, trashed or restored), not
+ * a move of the note itself: its leave-alone flag and marks stay, its pins and link numbers are let go (the ciphertext
+ * cannot be read now; the links are numbered again at decryption), and it no longer waits on the row.
+ */
+export const sealedWaiting = (note, tip) => ({
+  saved: tip,
+  flag: note.flag,
+  links: new Map([...note.links].filter(([, state]) => state.mark === true)),
+});
+
 /** A record as it crosses the wire, and back. */
 export const recordToWire = (note) => ({ saved: note.saved, flag: note.flag, links: [...note.links] });
 export const recordFromWire = (wire) => ({ saved: wire.saved, flag: wire.flag, links: new Map(wire.links) });

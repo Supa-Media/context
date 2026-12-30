@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { WorkspaceStore } from "../src/workspaceStore.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
-import { moveReplay, recordFromWire, recordToWire, sealedRecord, settleNote } from "../src/moves/linkReplay.js";
+import { moveReplay, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../src/moves/linkReplay.js";
 import { isEncryptedNote } from "../src/encryption/format.js";
 import { linkTargetOf, parseLinks } from "../src/links.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
@@ -134,9 +134,13 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
         const replay = moveReplay(read.rows);
         for (const note of read.notes) {
           const asked = [];
+          const wire = recordFromWire(note.record);
+          const movedOwn =
+            replay.back(note.path, wire.saved) !== note.path ||
+            read.rows.some((row) => row.seq > wire.saved && (under(note.path, row.from) || (row.to !== null && under(note.path, row.to))));
           const plan = (live) => isEncryptedNote(note.text)
-            ? { text: null, changed: 0, record: sealedRecord(read.tip), targets: [] }
-            : settleNote({ place: note.path, note: recordFromWire(note.record), text: note.text, replay, tip: read.tip, live });
+            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip), targets: [] }
+            : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });
           await between(note);

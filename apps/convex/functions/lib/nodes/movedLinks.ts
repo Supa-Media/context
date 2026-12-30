@@ -17,7 +17,7 @@ import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
 import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import type { pairsNow } from "./movedNames";
-import { moveReplay, recordFromWire, recordToWire, sealedRecord, settleNote } from "../../../../mcp/src/moves/linkReplay.js";
+import { moveReplay, recordFromWire, recordToWire, sealedRecord, sealedWaiting, settleNote, under } from "../../../../mcp/src/moves/linkReplay.js";
 
 export type MoveRow = { seq: number; from: string; to: string | null; lost: boolean };
 type Wire = { saved: number; flag: number; links: [string, unknown][] };
@@ -100,22 +100,30 @@ export async function repairMovedLinks(
     const replay = moveReplay(page.rows as never);
     const sees = (path: string) => canSee(path, clearance.scope, state.rules, state.overrides, clearance.names);
     const visibility = (path: string) => effectiveVisibility(path, state.rules, state.overrides);
-    const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) =>
-      // The links of an encrypted note are inside its ciphertext: it has none to follow, and a move while sealed
-      // leaves every link it holds alone if it is decrypted later.
-      isEncryptedNote(note.text)
-        ? { text: null, changed: 0, record: sealedRecord(tip), targets: [] }
-        : settleNote({
-            place: note.path,
-            note: recordFromWire(note.record as never),
-            text: note.text,
-            replay,
-            tip,
-            live,
-            rewrite: sees(note.path),
-            // Never to a name some of the note's own readers could not open (`reachableRenames`).
-            reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
-          });
+    // Whether the log carried this note's own place since its links were numbered: only then was it moved while sealed.
+    const movedOwn = (place: string, saved: number) =>
+      replay.back(place, saved) !== place ||
+      (page.rows as MoveRow[]).some((row) => row.seq > saved && (under(place, row.from) || (row.to !== null && under(place, row.to))));
+    const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
+      const wire = recordFromWire(note.record as never);
+      // The links of an encrypted note are inside its ciphertext: it has none to follow. A move of the note itself
+      // while sealed leaves every link it holds alone if it is decrypted later; a row that reached it only through a
+      // link's target leaves its flag and marks and lets its links be numbered at decryption.
+      if (isEncryptedNote(note.text)) {
+        return { text: null, changed: 0, record: movedOwn(note.path, wire.saved) ? sealedRecord(tip) : sealedWaiting(wire, tip), targets: [] };
+      }
+      return settleNote({
+        place: note.path,
+        note: wire,
+        text: note.text,
+        replay,
+        tip,
+        live,
+        rewrite: sees(note.path),
+        // Never to a name some of the note's own readers could not open (`reachableRenames`).
+        reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
+      });
+    };
 
     // Which of the notes these links mean stood there at that number: asked once for the page.
     const asked = new Set<string>();

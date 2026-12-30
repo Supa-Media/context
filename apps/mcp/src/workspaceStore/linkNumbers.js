@@ -213,7 +213,7 @@ function oldHead(old) {
  * trash). Asked for the place's folders alone, through the indexes, so a long log costs a lookup and not a read of
  * every row since.
  */
-function movedSince(sql, key, since) {
+export function movedSince(sql, key, since) {
   const place = placeOf(sql, key);
   if (place === null) return true;
   const folders = [];

@@ -753,6 +753,31 @@ test("a root link in a note moved while plaintext and sealed before repair still
   assert.deepEqual(w.opens("projects/c/n.md"), [k]);
 });
 
+test("a sealed note waiting only for a target's trash and restore is not left alone at decryption", async () => {
+  for (const touch of ["a repair", "the sweep"]) {
+    const w = await world({ [A]: "[out](../../inbox/t.md) [in](./k.md)\n", "projects/a/k.md": "k\n", [T]: "t\n" });
+    const k = w.idAt("projects/a/k.md");
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+    // The target is trashed and a repair pins the link to it; then the note is sealed and the target restored.
+    const trashed = await w.trash(T);
+    await w.repair();
+    await saveText(A, sealed);
+    await w.restore(trashed, T);
+    if (touch === "a repair") await w.repair();
+    else {
+      await w.client.links.expire();
+      for (let n = 0; n < 20 && w.stats().rows > 0; n += 1) (await new Promise((resolve) => setTimeout(resolve, 260)), w.raw.moveLinks.run());
+    }
+    await saveText(A, "[out](../../inbox/t.md) [in](./k.md)\n");
+    assert.deepEqual(w.marks(A), [], `${touch}: the note itself did not move while sealed, so no link is left alone`);
+    // A later move of the note follows its own relative link.
+    await w.move("projects/a", "archive/projects/a");
+    await w.repair();
+    assert.equal(w.opens(ARCHIVED)[1], k, touch);
+  }
+});
+
 test("a plaintext save read from stored pieces numbers its links without reading the old note whole", async () => {
   const w = await world({
     "projects/a/n.md": "[in](./k.md)\n",
