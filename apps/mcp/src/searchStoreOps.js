@@ -11,6 +11,7 @@ import { MAX_READ_BACK_PIECE_BYTES, MAX_RESYNC_ROWS } from "./workspaceStore/sea
 import { bytesOf, popcount, quantized, signBits, unit, WORDS } from "./workspaceStore/meaningNumbers.js";
 import { projectNote } from "./search/d1/project.js";
 import {
+  WORD_NAMES,
   WORD_TABLE,
   WORD_TABLES_FOR_TIER,
   base64ToBytes,
@@ -151,7 +152,9 @@ export function indexWordChunks(sql, rowId, path, text, tierKey) {
   dropWordIndex(sql, rowId);
   if (tierKey !== "team" && tierKey !== "private") return;
   const table = WORD_TABLE[tierKey];
-  const projected = projectNote(path, { version: "", visibility: tierKey, content: text });
+  // The folders' names too, as `WorkspaceStore`'s index has them: a moved note is indexed again here (`storeItem`), so
+  // an old folder's name never stays.
+  const projected = projectNote(path, { version: "", visibility: tierKey, content: text }, { folderNames: true });
   for (const chunk of projected.chunks) {
     sql.exec(
       `INSERT INTO ${table} (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -209,6 +212,42 @@ export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
   }
   store.sql.exec("DELETE FROM ss_meta WHERE name IN ('word_retier', 'word_retier_after')");
   return { done: true, pending: false, changed };
+}
+
+/** Most note text one naming slice indexes (always at least one note), so a run of long transcripts never holds the object. */
+export const WORD_NAME_BYTES = 512 * 1024;
+
+/**
+ * Give a copy made before its word index held the folders' names (`WORD_NAMES`) those names, a bounded slice per call
+ * from the alarm, out of the text already here, one note read at a time. Searches are served meanwhile: only a word that
+ * is in no more than a folder's name is missing until then.
+ */
+export function nameWordPassages(store, { limit = WORD_RETIER_ROWS, bytes = WORD_NAME_BYTES } = {}) {
+  if (store.meta("word_names") === WORD_NAMES) return { done: true };
+  let used = 0;
+  for (let read = 0; read < limit && used < bytes; read += 1) {
+    const after = store.meta("word_names_after") ?? "";
+    const row = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT 1", after))[0];
+    if (row === undefined) {
+      store.setMeta("word_names", WORD_NAMES);
+      store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
+      return { done: true };
+    }
+    const rowId = String(row.row_id);
+    // Passed before it is indexed: a note that cannot be indexed keeps its old words until its next edit and never holds up the rest.
+    store.setMeta("word_names_after", rowId);
+    const text = row.word_tier === null ? null : store.noteText(rowId, row.text, row.chunked);
+    if (text === null) continue;
+    used += text.length;
+    const index = () => indexWordChunks(store.sql, rowId, String(row.path), text, String(row.word_tier));
+    try {
+      // All or nothing: a note whose index fails keeps the words it had.
+      store.state.storage.transactionSync(index);
+    } catch {
+      continue;
+    }
+  }
+  return { done: false };
 }
 
 export function pendingEmbeddingCount(sql) {

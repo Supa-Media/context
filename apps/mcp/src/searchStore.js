@@ -26,6 +26,7 @@ import {
   dropWordIndex,
   embedPendingPassages,
   indexWordChunks,
+  nameWordPassages,
   pendingEmbeddingCount,
   readNoteText,
   readOversizedNote,
@@ -42,12 +43,12 @@ import {
   DEFAULT_PAGE,
   MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
-  SCHEMA_LAYOUT,
   busyAnswer,
   ensureSearchSchema,
   grepChunksOf,
   searchObjectName,
   searchStoreStub,
+  stampLayout,
   wordTierForReader,
 } from "./searchStoreParts.js";
 
@@ -176,7 +177,9 @@ export class SearchStore {
             if (step.changed > 0 || (this.meta("word_retier_after") ?? "") !== beforeRetier) progressed = true;
             if (step.pending) workLeft = true;
           }
-          if (this.pendingEmbeddings() > 0) {
+          // A slice of names is progress of its own; the embedding waits for the slices, so its backoff still holds.
+          if (!nameWordPassages(this).done) progressed = workLeft = true;
+          else if (this.pendingEmbeddings() > 0) {
             const embedded = await this.embedPending();
             if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
             if (this.pendingEmbeddings() > 0) workLeft = true;
@@ -385,7 +388,7 @@ export class SearchStore {
   wipe(markDeleted = true) {
     this.ensure();
     for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
-    this.setMeta("layout", SCHEMA_LAYOUT);
+    stampLayout(this.sql);
     if (markDeleted) this.setMeta("wiped", "1");
     return { wiped: true, empty: this.isEmpty() };
   }
