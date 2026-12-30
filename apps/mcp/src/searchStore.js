@@ -177,9 +177,9 @@ export class SearchStore {
             if (step.changed > 0 || (this.meta("word_retier_after") ?? "") !== beforeRetier) progressed = true;
             if (step.pending) workLeft = true;
           }
-          const named = nameWordPassages(this);
-          [progressed, workLeft] = [progressed || named.read > 0, workLeft || !named.done];
-          if (this.pendingEmbeddings() > 0) {
+          // A slice of names is progress of its own; the embedding waits for the slices, so its backoff still holds.
+          if (!nameWordPassages(this).done) progressed = workLeft = true;
+          else if (this.pendingEmbeddings() > 0) {
             const embedded = await this.embedPending();
             if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
             if (this.pendingEmbeddings() > 0) workLeft = true;

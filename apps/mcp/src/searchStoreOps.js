@@ -214,29 +214,34 @@ export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
   return { done: true, pending: false, changed };
 }
 
+/** Most note text one naming slice indexes (always at least one note), so a run of long transcripts never holds the object. */
+export const WORD_NAME_BYTES = 512 * 1024;
+
 /**
  * Give a copy made before its word index held the folders' names (`WORD_NAMES`) those names, a bounded slice per call
- * from the alarm, out of the text already here. Searches are served meanwhile: only a word that is in no more than a
- * folder's name is missing until then.
+ * from the alarm, out of the text already here, one note read at a time. Searches are served meanwhile: only a word that
+ * is in no more than a folder's name is missing until then.
  */
-export function nameWordPassages(store, limit = WORD_RETIER_ROWS) {
-  if (store.meta("word_names") === WORD_NAMES) return { done: true, read: 0 };
-  let after = store.meta("word_names_after") ?? "";
-  const rows = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT ?", after, limit));
-  for (const row of rows) {
-    after = String(row.row_id);
-    if (row.word_tier === null) continue;
-    const text = store.noteText(after, row.text, row.chunked);
+export function nameWordPassages(store, { limit = WORD_RETIER_ROWS, bytes = WORD_NAME_BYTES } = {}) {
+  if (store.meta("word_names") === WORD_NAMES) return { done: true };
+  let used = 0;
+  for (let read = 0; read < limit && used < bytes; read += 1) {
+    const after = store.meta("word_names_after") ?? "";
+    const row = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT 1", after))[0];
+    if (row === undefined) {
+      store.setMeta("word_names", WORD_NAMES);
+      store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
+      return { done: true };
+    }
+    const rowId = String(row.row_id);
+    // Passed before it is indexed: a note that cannot be indexed waits for its next edit and never holds up the rest.
+    store.setMeta("word_names_after", rowId);
+    const text = row.word_tier === null ? null : store.noteText(rowId, row.text, row.chunked);
     if (text === null) continue;
-    indexWordChunks(store.sql, after, String(row.path), text, String(row.word_tier));
+    used += text.length;
+    indexWordChunks(store.sql, rowId, String(row.path), text, String(row.word_tier));
   }
-  if (rows.length === limit) {
-    store.setMeta("word_names_after", after);
-    return { done: false, read: rows.length };
-  }
-  store.setMeta("word_names", WORD_NAMES);
-  store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
-  return { done: true, read: rows.length };
+  return { done: false };
 }
 
 export function pendingEmbeddingCount(sql) {

@@ -368,11 +368,13 @@ test("the new store ranks word hits as the old one does: by folder names, and lo
   const w = world(t);
   await w.addNote(1, { path: "shared/reading-group/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
   await w.addNote(2, { path: "shared/rota.md", body: "# Rota\nLuke missed the reading for his group.\n" });
-  for (let n = 10; n < 16; n += 1) await w.addNote(n, { path: `shared/retired/run-${n}.md`, body: "# Harbour plan\nharbour plan harbour plan\n" });
+  for (let n = 10; n < 70; n += 1) await w.addNote(n, { path: `shared/retired/run-${n}.md`, body: "# Harbour plan\nharbour plan harbour plan\n" });
   await w.addNote(3, { path: "shared/quay.md", body: "# Quay\nWe agreed the plan for the harbour after a long talk about boats and money.\n" });
+  const client = workspaceClient(w.gatewayEnv, "ws-1");
+  while ((await client.searchBuild()).waiting > 0);
   const rules = parsedRules(GUEST_RULES);
-  for (const query of ["reading group luke", "harbour plan", "shepherd"]) {
-    const old = await objectSearchAnswer({ objectSearch: workspaceClient(w.gatewayEnv, "ws-1") }, "team", rules.rules, rules.overrides, query, "", { set() {} });
+  for (const query of ["reading group luke", "harbour plan", "shepherd", "harbour plan zeppelin"]) {
+    const old = await objectSearchAnswer({ objectSearch: client }, "team", rules.rules, rules.overrides, query, "", { set() {} });
     const now = (await w.ss("ss.word", { query, reader: GUEST })).body;
     assert.deepEqual(now.hits.map((hit) => hit.key), old.hits.map((hit) => hit.key), query);
   }
@@ -387,13 +389,29 @@ test("the new store ranks word hits as the old one does: by folder names, and lo
 
 test("a copy made before it held folder names is given them from the alarm, and answers meanwhile", async (t) => {
   const w = world(t);
-  await w.addNote(1, { path: "shared/reading-group/luke/untitled.md", body: "# Untitled\nA shepherd.\n" });
+  const last = "shared/reading-group/luke/untitled.md";
+  for (let n = 1; n <= 130; n += 1) await w.addNote(n, { path: `shared/quay/boat-${n}.md`, body: `# Boat ${n}\nMoored.\n` });
+  await w.addNote(131, { path: "private/reading-group/luke/secret.md", body: "# Untitled\nA shepherd alone.\n" });
+  // Rows are walked by id, so this is the last one.
+  await w.addNote(999, { path: last, body: "# Untitled\nA shepherd.\n" });
+  await w.addNote(998, { path: "shared/long/a.md", body: `# Long\n${"tide ".repeat(120_000)}\n` });
+  await w.addNote(997, { path: "shared/long/b.md", body: `# Long\n${"tide ".repeat(120_000)}\n` });
   const keys = async (query) => (await w.ss("ss.word", { query, reader: GUEST })).body.hits.map((hit) => hit.key);
-  assert.deepEqual(await keys("reading luke"), ["shared/reading-group/luke/untitled.md"]);
-  w.search.sql.exec("UPDATE ss_word_team SET headings = 'untitled'");
+  assert.deepEqual(await keys("reading luke"), [last]);
+  const index = () => ["team", "private"].map((tier) => w.ssRows(`SELECT path, ord, title, headings, body FROM ss_word_${tier} ORDER BY path, ord`));
+  const whole = index();
+  assert.ok(whole[1].some((row) => row.path.startsWith("private/")) && !whole[0].some((row) => row.path.startsWith("private/")));
+  for (const tier of ["team", "private"]) w.search.sql.exec(`UPDATE ss_word_${tier} SET headings = 'untitled' WHERE ord = 0`);
   w.search.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names'");
+  w.alarms.length = 0;
   assert.deepEqual(await keys("reading luke"), []);
-  assert.deepEqual(await keys("shepherd"), ["shared/reading-group/luke/untitled.md"], "served meanwhile, never busy");
-  await w.search.alarm();
-  assert.deepEqual(await keys("reading luke"), ["shared/reading-group/luke/untitled.md"]);
+  assert.ok(w.alarms.length > 0, "a word search of an unnamed copy arms the alarm");
+  assert.deepEqual(await keys("shepherd"), [last], "served meanwhile, never busy");
+  const named = () => w.ssRows("SELECT value FROM ss_meta WHERE name = 'word_names'").length === 1;
+  let slices = 0;
+  for (; !named() && slices < 20; slices += 1) await w.search.alarm();
+  // 100 notes, then the rest up to the first long one, then the second, then the last note.
+  assert.equal(slices, 4);
+  assert.deepEqual(await keys("reading luke"), [last]);
+  assert.deepEqual(index(), whole, "each note once, in its own tier's table, as a new copy has it");
 });
