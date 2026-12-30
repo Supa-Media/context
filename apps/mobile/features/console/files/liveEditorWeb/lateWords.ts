@@ -204,6 +204,38 @@ function hunksOf(edits: readonly WordEdit[]): Hunk[] {
   });
 }
 
+/**
+ * Myers can align the space inside a competing pair with the original space
+ * after it: "1 here" -> "10 15 here" then has edits "10" and "15 " at
+ * different anchors. Join them only if the other editor replaced the same
+ * original word with that exact second alternative. Ordinary adjacent inserts
+ * must keep their own anchors, e.g. "call Sam" when a peer edits "call".
+ */
+function competingEdits(from: string, shown: string, incoming: string) {
+  const local = wordEdits(from, shown), remote = wordEdits(from, incoming);
+  function align(edits: WordEdit[], other: Hunk[]): WordEdit[] {
+    const byStart = new Map(other.map((h) => [h.from, h]));
+    const result: WordEdit[] = [];
+    for (const next of edits) {
+      const drop = result.at(-2), first = result.at(-1);
+      if (drop?.kind === "delete" && first?.kind === "insert" && next.kind === "insert") {
+        const peer = byStart.get(drop.at);
+        const end = drop.at + drop.count;
+        if (peer?.to === end && first.at === drop.at && next.at === end + 1 && from[end] === " " &&
+            /^\S+$/.test(first.text) && /^\S+$/.test(peer.text) && next.text === peer.text + " " &&
+            /^\S+$/.test(from.slice(drop.at, end))) {
+          first.text += " " + peer.text;
+          continue;
+        }
+      }
+      result.push(next);
+    }
+    return result;
+  }
+  const before = hunksOf(local);
+  return { changes: changesOf(align(local, hunksOf(remote))), hunks: hunksOf(align(remote, before)) };
+}
+
 const WORD = /[\p{L}\p{N}]/u;
 
 function typedCandidates(typed: string): string[] {
@@ -309,8 +341,7 @@ function heldTextOf(change: WordChange, hunks: readonly Hunk[]): string {
  * seeded property tests can confirm the hold path is exercised.
  */
 export function heldSince(since: string, shown: string, incoming: string): string {
-  const typedChanges = changesOf(wordEdits(since, shown));
-  const hunks = hunksOf(wordEdits(since, incoming));
+  const { changes: typedChanges, hunks } = competingEdits(since, shown, incoming);
   let base = since;
   let shift = 0;
   for (const change of typedChanges) {
@@ -379,8 +410,7 @@ function unchangedParts(a: number, b: number, hunks: readonly Hunk[]): { from: n
  * peer's replacement are placed beside it rather than dropped or split.
  */
 function mergeLateWords(since: string, shown: string, incoming: string): string {
-  const changes = changesOf(wordEdits(since, shown));
-  const hunks = hunksOf(wordEdits(since, incoming));
+  const { changes, hunks } = competingEdits(since, shown, incoming);
   const ops: { at: number; deleteCount: number; text: string; order: number }[] = [];
   let order = 0;
   const add = (at: number, deleteCount: number, text: string) => {
@@ -416,8 +446,18 @@ function mergeLateWords(since: string, shown: string, incoming: string): string 
     // word, keep the two whole alternatives. Splicing their letters could invent
     // a third word or number (e.g. two edits of 1 to 10 and 15 became 105).
     const peer = hunks.find((h) => h.from === a && h.to === b);
+    if (peer && /^\S+$/.test(since.slice(a, b)) && /^\S+ \S+$/.test(typed) && typed.split(" ").reverse().join(" ") === peer.text) {
+      // An older editor may have already written the same alternatives in local-first order.
+      add(peer.mappedStart, peer.text.length, typed.split(" ").sort().join(" "));
+      continue;
+    }
+    if (peer && /^\S+$/.test(since.slice(a, b)) && /^\S+$/.test(peer.text) && /^\S+ \S+$/.test(typed) && typed.endsWith(" " + peer.text)) {
+      add(peer.mappedStart, peer.text.length, typed);
+      continue;
+    }
     if (peer && /^\S+$/.test(since.slice(a, b)) && /^\S+$/.test(typed) && /^\S+$/.test(peer.text)) {
-      add(peer.mappedStart, 0, typed + " ");
+      // A fixed order lets either editor reach the same pair before seeing the other editor's merge.
+      add(peer.mappedStart, peer.text.length, [typed, peer.text].sort().join(" "));
       continue;
     }
     const overlaps = hunks.some((h) => h.from < b && h.to > a && !(h.from === a && h.to === a));

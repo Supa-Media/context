@@ -29,7 +29,7 @@ describe("edits to words already handed to the room", () => {
     const agreed = "call old office\n";
     const incoming = "call big office\n";
     const shown = "call new office\n";
-    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call new big office\n");
+    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe("call big new office\n");
   });
 
   test.each([
@@ -44,6 +44,17 @@ describe("edits to words already handed to the room", () => {
     const agreed = `value ${before} here\n`;
     const shown = `value ${local} here\n`;
     const incoming = `value ${peer} here\n`;
-    expect(withLateWords({ agreed, shown, incoming, own: [agreed] })?.text).toBe(`value ${local} ${peer} here\n`);
+    const merge = (visible: string, arrived: string) =>
+      withLateWords({ agreed, shown: visible, incoming: arrived, own: [agreed, visible] })?.text ?? arrived;
+    const combined = `value ${[local, peer].sort().join(" ")} here\n`;
+    const reversed = `value ${[local, peer].sort().reverse().join(" ")} here\n`;
+    expect(merge(combined, reversed)).toBe(combined);
+    expect(merge(reversed, combined)).toBe(combined);
+    expect(merge(shown, incoming)).toBe(combined);
+    expect(merge(incoming, shown)).toBe(combined);
+    for (const variant of [incoming, shown]) {
+      expect(merge(variant, combined)).toBe(combined);
+      expect(merge(combined, variant)).toBe(combined);
+    }
   });
 });
