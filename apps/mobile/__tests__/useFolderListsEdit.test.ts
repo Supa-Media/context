@@ -123,19 +123,3 @@ test("a list edit preserves the workspace object's version without reading a Con
     globalThis.fetch = saved;
   }
 });
-
-test("a member reads the logo through its card at the workspace gateway", async () => {
-  const saved = globalThis.fetch;
-  const send = jest.fn(async () => ({ status: 200, headers: { get: () => "image/png" }, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }));
-  globalThis.fetch = send as unknown as typeof fetch;
-  try {
-    const src = await sourceFor("member")!.readPicture!("areas/bots/helper.md", "logo.png");
-    expect(src).toBe("data:image/png;base64,AQID");
-    expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/attachment$/), expect.objectContaining({
-      body: JSON.stringify({ note: "areas/bots/helper.md", leaf: "logo.png" }),
-      headers: expect.objectContaining({ authorization: "Bearer ws_one" }),
-    }));
-  } finally {
-    globalThis.fetch = saved;
-  }
-});

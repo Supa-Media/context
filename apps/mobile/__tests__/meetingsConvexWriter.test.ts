@@ -238,10 +238,16 @@ describe("a meeting reaches the bucket through the path a note takes", () => {
     );
   });
 
-  test("and the default is the default when nobody was asked", async () => {
+  test("a stale personal choice cannot redirect a final", async () => {
+    const { gateway, calls } = writer();
+    await gateway.finalize({ kind: "personalInbox", contextSlug: "acme", folder: "projects" }, session());
+    expect(calls[0]!.path).toBe("meetings/2026-09/2026-09-06-design-review-mnpqrstv.md");
+  });
+
+  test("an unaddressed recording gets its UTC month", async () => {
     const { gateway, calls } = writer();
     await gateway.finalize(null, session());
-    expect(calls[0]!.path.startsWith("inbox/meetings/2026-09-06-")).toBe(true);
+    expect(calls[0]!.path.startsWith("meetings/2026-09/2026-09-06-")).toBe(true);
   });
 
   test("a folder that would not file at all falls back rather than losing the meeting", async () => {
@@ -378,6 +384,7 @@ describe("a refusal is classified so the queue does the right thing with it", ()
     ["STORAGE_FAILED", ERRORS.unavailable],
     ["STORAGE_NOT_CONNECTED", ERRORS.unavailable],
     ["STORAGE_UNUSABLE", ERRORS.unavailable],
+    ["MEETING_PRIVACY_REQUIRED", ERRORS.unavailable],
     ["PRIVACY_MANIFEST_BUSY", ERRORS.unavailable],
     ["FILE_NOT_FOUND", ERRORS.forbidden],
     ["INSUFFICIENT_ROLE", ERRORS.forbidden],
@@ -741,4 +748,17 @@ describe("the premise this file rests on", () => {
       "canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)",
     );
   });
+});
+
+test("a queued personal address cannot write into a different workspace", async () => {
+  const spy = spyWriteNote({});
+  const gateway = createConvexGateway({
+    writeNote: spy.write,
+    readNote: async () => { throw new Error("unexpected read"); },
+    resolveWorkspaceId: slug => slug === null ? "mine" : "other",
+  });
+  const to = { kind: "personalInbox", contextSlug: "acme", folder: "inbox/meetings" } as const;
+  await expect(gateway.checkpoint!(to, session(), null)).resolves.toBeNull();
+  await expect(gateway.finalize(to, session())).rejects.toMatchObject({ code: ERRORS.unavailable });
+  expect(spy.calls).toHaveLength(0);
 });

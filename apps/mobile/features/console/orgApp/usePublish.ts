@@ -1,5 +1,3 @@
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 /**
  * Publish: the steps of `publishPlan.ts`, one after another, each a write an agent can make the same way: a note's
  * lines against what it said when it was read, a new note where there is none, a folder moved or put in the trash. It
@@ -9,15 +7,17 @@ import { api } from "@context/convex/_generated/api";
  */
 import { noteHeading, noteProperties } from "../../../../mcp/src/lists.js";
 import { isNotePath } from "@context/shared/src/fileKinds.cjs";
+import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { useAction } from "convex/react";
 import { errorWords } from "../files/browser/errorWords";
 import { toFileError } from "../files/browser/errors";
 import { announceBucketWrite } from "../files/bucketWrites";
 import { metricOf } from "../files/data/metrics";
 import type { ListNote } from "../files/listBlock/model";
 import { ABOUT_NOTE } from "../files/paths";
+import { useEntryMoves } from "../files/useEntryMoves";
 import { useReadNote } from "../files/useReadNote";
-import { useMoveAndTrash } from "../files/useMoveAndTrash";
 import { useWriteNote } from "../files/useWriteNote";
 import { writePositionFields } from "../settings/organization/PositionNoteForm";
 import { chartForConfigure, linksAfterSeats } from "../settings/organization/seatSettings";
@@ -142,10 +142,7 @@ export interface Publishing {
 export function usePublish(context: { readonly id: string; readonly role?: string }, data: Pick<OrgData, "seats" | "send">): Publishing {
   const read = useReadNote({ peek: true });
   const write = useWriteNote();
-  const { moveEntry: move, trashEntry: trash } = useMoveAndTrash(
-    useAction(api.functions.files.moveEntry),
-    useAction(api.functions.files.trashEntry),
-  );
+  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   const { busy, stuck } = useOrgDraft(context.id);
   const workspaceId = context.id as Id<"workspaces">;
 
@@ -166,11 +163,11 @@ export function usePublish(context: { readonly id: string; readonly role?: strin
       told(path);
     },
     move: async (from, to) => {
-      await move({ workspaceId, from, to });
+      await moveEntry({ workspaceId, from, to });
       told(from, to);
     },
     trash: async (path) => {
-      await trash({ workspaceId, path });
+      await trashEntry({ workspaceId, path });
       told(path);
     },
   };

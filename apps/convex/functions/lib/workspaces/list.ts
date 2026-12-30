@@ -45,7 +45,7 @@ export async function listMyWorkspacesHandler(
       structureTemplate: workspace.structureTemplate,
       role: membership.role,
       icon: workspace.icon,
-      meetingsFolder: membership.role === "owner" ? workspace.meetingsFolder : undefined,
+      meetingsFolder: membership.role === "owner" && workspace.kind === "personal" ? "meetings" : undefined,
       /*
         The owner's stamp counts every line; everybody else's counts the
         `team` ones. Narrowed here rather than on the client, because a

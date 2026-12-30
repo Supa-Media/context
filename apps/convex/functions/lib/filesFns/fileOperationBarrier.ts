@@ -509,7 +509,7 @@ export async function runFileOperationHandler(
   if (args.operation.kind === "repairLinks") {
     const written = recordWrites(store);
     const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, expire: args.operation.expire });
+    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, queuedAt: args.operation.queuedAt, expire: args.operation.expire });
     if (written.size > 0) await announceTreeChange(ctx, store, announcement, { paths: [...written], narrows: false }, result, null);
     return result;
   }

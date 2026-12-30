@@ -1,5 +1,3 @@
-import { useAction } from "convex/react";
-import { api } from "@context/convex/_generated/api";
 /**
  * One note of `@context-lc`'s `ai/` folder, read and saved in place on the AI
  * tab, through the same `readNote` and `writeNote` the note editor uses. A
@@ -9,13 +7,15 @@ import { api } from "@context/convex/_generated/api";
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useAction } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
+import { useEntryMoves } from "../console/files/useEntryMoves";
 import { useReadNote } from "../console/files/useReadNote";
-import { useMoveAndTrash } from "../console/files/useMoveAndTrash";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { readScores, type ScoresRead } from "./aiCatalog";
 
-/** How a note is read and saved: the workspace gateway, unless a fixture provides others. */
+/** How a note is read and saved: the app's own calls, unless a fixture provides others. */
 export interface AiNoteIo {
   readNote(args: { workspaceId: Id<"workspaces">; path: string }): Promise<{ text: string; etag: string; readOnly: boolean }>;
   writeNote(args: { workspaceId: Id<"workspaces">; path: string; text: string; expectedEtag?: string }): Promise<{ etag: string }>;
@@ -34,10 +34,7 @@ export function useIo(): AiNoteIo {
   const readNote = useReadNote();
   // Through the gateway, the control plane when the gateway hands it back (`useWriteNote`).
   const writeNote = useWriteNote();
-  const { moveEntry, trashEntry } = useMoveAndTrash(
-    useAction(api.functions.files.moveEntry),
-    useAction(api.functions.files.trashEntry),
-  );
+  const { moveEntry, trashEntry } = useEntryMoves(useAction(api.functions.files.moveEntry), useAction(api.functions.files.trashEntry));
   return useMemo(() => provided ?? { readNote, writeNote, moveEntry, trashEntry }, [provided, readNote, writeNote, moveEntry, trashEntry]);
 }
 

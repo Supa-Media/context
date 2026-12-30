@@ -1,32 +1,32 @@
-import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
-import { SwipeChoice } from "../../design/components/sketch/SwipeChoice";
+import { StyleSheet } from "react-native";
 import { space } from "../../design/tokens";
-import { FlowGroup } from "../../flow/Flow";
+import { SelectField } from "../../design/components/SelectField";
 import { firstTouch } from "../../auth/firstTouch";
 import { useSignupChannel } from "../../auth/useSignupChannel";
 
 /**
- * "How did you hear about us?" under Claim on the handle screen (Dev2,
- * 2026-11-28, boards `signup-channel-chip/c1.png` and `c2.png`). Optional: one
- * tap records the answer as the account's sign-up channel
- * (`signupChannels.heard`), skipping it changes nothing.
+ * "How did you hear about us?" on the username page, above Continue (Dev2, 2026-11-28; the field, 2026-12-30).
+ * Optional: an answer is recorded as the account's sign-up channel (`signupChannels.heard`) as it is picked, and can
+ * be changed or taken back; skipping it changes nothing.
+ *
+ * The file keeps its first name, from when the answers were chips: `scripts/sdk-legacy.json` lists it by path.
  *
  * Shown only when nothing said where the person came from: this browser saw no
  * referrer, utm or ref, and the server has no channel but `direct` for the
  * account (`signupChannels.heardAsk`).
  */
 export const HEARD_CHOICES = [
-  { answer: "search", label: "Search" },
-  { answer: "ai", label: "ChatGPT or another AI" },
-  { answer: "x", label: "X" },
-  { answer: "friend", label: "A friend or invite" },
-  { answer: "other", label: "Other" },
+  { value: "search", label: "Search" },
+  { value: "ai", label: "ChatGPT or another AI" },
+  { value: "x", label: "X" },
+  { value: "friend", label: "A friend or invite" },
+  { value: "other", label: "Other" },
 ] as const;
 
-export type Answer = (typeof HEARD_CHOICES)[number]["answer"];
+export type Answer = (typeof HEARD_CHOICES)[number]["value"];
 
 /** Whether this browser's first touch said anything about where it came from. */
 export function touchSaidWhere(): boolean {
@@ -34,43 +34,43 @@ export function touchSaidWhere(): boolean {
   return touch !== undefined && (touch.referrer !== undefined || touch.source !== undefined || touch.medium !== undefined || touch.ref !== undefined);
 }
 
-export function HeardChips() {
+export function HeardField() {
   // The first run comes before the signed-in layout, so the touch is sent from here too (once per device).
   useSignupChannel();
   const ask = useQuery(api.functions.signupChannels.heardAsk, {});
   const answer = useMutation(api.functions.signupChannels.heard);
   if (touchSaidWhere() || ask === undefined || !ask.ask) return null;
-  return <HeardChipsView answered={ask.answered ?? null} onAnswer={(choice) => answer({ answer: choice })} />;
+  return <HeardFieldView answered={ask.answered ?? null} onAnswer={(choice) => answer({ answer: choice })} />;
 }
 
-/** The row itself, given the answer already on the account; the fixture draws it with no server behind it. */
-export function HeardChipsView({ answered, onAnswer }: { answered: Answer | null; onAnswer: (answer: Answer) => Promise<unknown> }) {
-  const [picked, setPicked] = useState<Answer | null>(null);
-  const chosen = picked ?? answered;
+/** The field itself, given the answer already on the account; the fixture draws it with no server behind it. */
+export function HeardFieldView({ answered, onAnswer }: { answered: Answer | null; onAnswer: (answer: Answer | null) => Promise<unknown> }) {
+  // The last tap here, `null` once a pick is taken back; `undefined` leaves it to the answer on the account.
+  const [picked, setPicked] = useState<Answer | null | undefined>(undefined);
+  const chosen = picked === undefined ? answered : picked;
+  const taps = useRef(0);
+
+  const choose = (next: Answer | null) => {
+    const tap = ++taps.current;
+    setPicked(next);
+    // Refused: show what the account holds, unless a later tap has already said something else.
+    void onAnswer(next).catch(() => {
+      if (tap === taps.current) setPicked(undefined);
+    });
+  };
 
   return (
-    <FlowGroup title="How did you hear about us?" aside="Optional" testID="welcome-heard">
-      <View style={styles.chips} role="radiogroup" aria-label="How did you hear about us?">
-        {HEARD_CHOICES.map((choice) => (
-          <SwipeChoice
-            key={choice.answer}
-            label={choice.label}
-            on={chosen === choice.answer}
-            radio
-            disabled={chosen !== null}
-            onPress={() => {
-              setPicked(choice.answer);
-              void onAnswer(choice.answer).catch(() => setPicked(null));
-            }}
-            testID={`welcome-heard-${choice.answer}`}
-          />
-        ))}
-      </View>
-    </FlowGroup>
+    <SelectField
+      label="How did you hear about us?"
+      optional
+      options={HEARD_CHOICES}
+      value={chosen}
+      onChange={choose}
+      style={styles.field}
+      testID="welcome-heard"
+    />
   );
 }
 
-// Plain words, the pick swiped with the highlighter (guide R9: choice chips are words, never capsules).
-const styles = StyleSheet.create({
-  chips: { marginTop: space.x1, marginLeft: -6, flexDirection: "row", flexWrap: "wrap", rowGap: 2 },
-});
+// The gap above is the field's own, so a page that does not ask keeps no hole.
+const styles = StyleSheet.create({ field: { marginTop: space.x6 } });

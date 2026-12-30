@@ -124,6 +124,9 @@ export function WelcomeScreen() {
     return <Redirect href={done} />;
   }
 
+  // The username page is the sign-in's own page, with no bar or title of the flow's (Dev2, 2026-12-30).
+  if (controller.step === "name") return <NameStep controller={controller} />;
+
   /*
     No storage question (SUPA-199 step 2): while the fork answers itself, the
     page is the setting-up screen the free start leads to anyway, with its
@@ -180,8 +183,9 @@ export function WelcomeChrome({
 
 function StepBody({ controller }: { controller: ReturnType<typeof useOnboarding> }) {
   switch (controller.step) {
+    // Drawn above, on a page of its own.
     case "name":
-      return <NameStep controller={controller} />;
+      return null;
     case "fork":
       if (controller.forkStage !== "ask") {
         return (

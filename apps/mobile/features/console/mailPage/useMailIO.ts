@@ -4,10 +4,9 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
-import { readWorkspaceImage } from "../files/readWorkspaceImage";
-import { dataUrlFor } from "../files/imageBytes";
 import { useWriteNote } from "../files/useWriteNote";
 import { useReadNote } from "../files/useReadNote";
+import { useReadNoteImage } from "../files/useReadNoteImage";
 import type { MailNoteIO } from "./MailThread";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../placeholderData";
@@ -16,7 +15,7 @@ import { askMailGateway, mailHitsAnswer, mailNotesUrl, mailReadsAnswer } from ".
 export function useMailIO(workspaceId: string): MailNoteIO {
   // Not a peek: a mail thread read counts as read, as the note browser's open does.
   const readNote = useReadNote();
-  const readNoteImage = useAction(api.functions.files.readNoteImage);
+  const readNoteImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
   const writeNote = useWriteNote();
   // Held in a ref, as the notes list holds it: a new grant function must not make a new IO and read every face again.
   const latest = useConsoleGrant();
@@ -28,20 +27,7 @@ export function useMailIO(workspaceId: string): MailNoteIO {
       read: (path) => readNote({ workspaceId: id, path }),
       write: (path, text, expectedEtag) => writeNote({ workspaceId: id, path, text, expectedEtag }),
       // A bot's logo, named on its card: read through the card, which is its gate, as the bots page reads it.
-      picture: async (notePath, leaf) => {
-        try {
-          const read = await readWorkspaceImage(
-            MCP_ENDPOINT,
-            async (refresh) => (await grant.current({ workspaceId: id }, refresh)).accessToken,
-            notePath,
-            leaf,
-            () => readNoteImage({ workspaceId: id, notePath, leaf }),
-          );
-          return dataUrlFor(read.bytes, read.contentType);
-        } catch {
-          return null;
-        }
-      },
+      picture: (notePath, leaf) => readNoteImage(id, notePath, leaf),
       pictureKey: (leaf) => `${workspaceId}|${leaf}`,
       // Opening a conversation is reading it: the read is kept, and who has read it comes back (`/files/mail` `{read}`).
       reads: async (path) => {

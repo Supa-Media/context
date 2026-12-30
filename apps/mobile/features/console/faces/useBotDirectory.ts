@@ -20,7 +20,7 @@ import type { FolderListSource, ListNote } from "../files/listBlock/model";
 import { cachedFolder, readFolder } from "../files/folderPage/pageCache";
 import { botCardsIn, botsFolder, legacyBotsFolder, peopleFolder } from "../files/folderPage/areas/seat";
 import { areasFolderNow } from "../files/jobIcons/jobFoldersNow";
-import { dataUrlFor } from "../files/imageBytes";
+import { useReadNoteImage } from "../files/useReadNoteImage";
 import { readPicture } from "./botPictures";
 import { savedMailCopy } from "../../offline/savedMail";
 import type { CacheScope } from "../../offline/keys";
@@ -106,7 +106,7 @@ export async function readBotFolders(
 }
 
 export function useBotDirectory(source: FolderListSource | undefined, workspaceId: string | null, scope: CacheScope | null = null): void {
-  const readNoteImage = useAction(api.functions.files.readNoteImage);
+  const readNoteImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
   const scheme = useScheme();
   const root = areasFolderNow();
   useEffect(() => setBotScheme(scheme), [scheme]);
@@ -125,15 +125,7 @@ export function useBotDirectory(source: FolderListSource | undefined, workspaceI
       const reads: Promise<unknown>[] = [];
       for (const bot of found) {
         if (bot.leaf === "") continue;
-        const read = async () => {
-          try {
-            if (source.readPicture) return await source.readPicture(bot.path, bot.leaf);
-            const image = await readNoteImage({ workspaceId: workspaceId as Id<"workspaces">, notePath: bot.path, leaf: bot.leaf });
-            return dataUrlFor(image.bytes, image.contentType);
-          } catch {
-            return null;
-          }
-        };
+        const read = () => readNoteImage(workspaceId as Id<"workspaces">, bot.path, bot.leaf);
         reads.push(readPicture({ key: `${workspaceId}|${bot.leaf}`, read }).then((src) => {
           const key = bot.keys[0] ?? bot.name;
           // One that can't be read is drawn as its character, unless a picture of it is already up.

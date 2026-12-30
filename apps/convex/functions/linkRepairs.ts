@@ -97,7 +97,7 @@ export const enqueue = internalMutation({
  */
 export const claim = internalMutation({
   args: { workspaceId: v.id("workspaces"), now: v.number() },
-  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())) })),
+  returns: v.union(v.null(), v.object({ id: v.id("linkRepairs"), pairs: v.array(pair), only: v.optional(v.array(v.string())), inbound: v.optional(v.literal(true)), queued: v.optional(v.array(v.string())), movedOn: v.optional(v.array(v.string())), queuedAt: v.number() })),
   handler: async (ctx, { workspaceId, now }) => {
     const queue = await queueOf(ctx, workspaceId);
     if (queue.some((entry) => leased(entry, now))) return null;
@@ -119,6 +119,7 @@ export const claim = internalMutation({
       return {
         id: entry._id,
         pairs: entry.pairs,
+        queuedAt: entry.createdAt,
         ...(movedOn.length === 0 ? {} : { movedOn }),
         ...(entry.only === undefined ? {} : { only: entry.only }),
         ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
@@ -185,6 +186,7 @@ export const repairWorkspace = internalAction({
             ...(entry.inbound === undefined ? {} : { inbound: entry.inbound }),
             ...(entry.queued === undefined ? {} : { queued: entry.queued }),
             ...(entry.movedOn === undefined ? {} : { movedOn: entry.movedOn }),
+            queuedAt: entry.queuedAt,
           },
         })) as { kind: string; notes?: number; links?: number; capped?: boolean; failed?: string[]; waiting?: number; behind?: true };
         if (result.kind !== "linksRepaired" || result.capped === true) {
