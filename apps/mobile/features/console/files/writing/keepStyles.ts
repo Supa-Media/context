@@ -325,8 +325,8 @@ function halfLiteral(state: EditorState, from: number, to: number): TransactionS
   return { changes: near.changes.compose(rest.changes), selection: { anchor: first ? rest.changes.mapPos(near.state.selection.main.head) : from } };
 }
 
-/** A pasted line with formatting in it, whose marks cannot sit as they are among words already in bold: not `2 * 3`, nor an address. */
-const isMarked = (text: string): boolean => /[*~=]/.test(text) && unitsOf(text).some((unit) => unit.style !== 0);
+/** A pasted line with formatting in it, whose marks cannot sit as they are among words already in bold: not `2*3*4`, nor an address. */
+const isMarked = (text: string): boolean => /[*~=]/.test(text) && unitsOf(text.replace(/(\d)\*(?=\d)/g, "$1x")).some((unit) => unit.style !== 0);
 
 /**
  * Two pieces of Markdown one after the other, each still read as it is on its

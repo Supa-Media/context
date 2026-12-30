@@ -474,6 +474,7 @@ describe("escaped marks, pasted lines and selections into code", () => {
     ["[|a|](https://x.y) b", "z", "[z|](https://x.y) b"],
     ["see [[|n|]] c", "[[m]]", "see [[m]]| c"],
     ["see [the |plan](https://x.y) now", "2 * 3", "see [the 2 * 3|plan](https://x.y) now"],
+    ["*see |now*", "2*3*4", "*see 2*3*4|now*"],
     ["**a|b** c", "__init__", "**a__init__|b** c"],
     ["**see |now**", "https://a.b/c_d=e", "**see https://a.b/c_d=e|now**"],
     ["a |*b*", "*i*", "a *i|b*"],
