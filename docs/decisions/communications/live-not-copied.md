@@ -110,7 +110,9 @@ them from Settings (`functions/oldCopies.ts`, `lib/oldCopies/`):
   `underHiddenRoot`): nothing is copied or erased, the note keeps its id and
   bytes, and the name is plumbing, so every listing, search and AI read
   drops it. A look every ten minutes (`oldCopies.catchUp`) starts each keyed
-  personal workspace not yet looked through; each run is one page, and hands
+  personal workspace not yet looked through. Completed cleanup versions are
+  indexed on the copy record. A new version includes older records again.
+  A blocked or interrupted pass stays eligible. Each run is one page and hands
   on to the next at once, so a workspace is done in minutes and no run nears
   an action's time limit (a first version made up to 60 passes in one hourly
   run, too slow for a large workspace). It counts what it hid for the

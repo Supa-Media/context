@@ -98,14 +98,21 @@ export const catchUp = internalMutation({
   args: { cursor: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, { cursor }) => {
-    const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
+    const page = await ctx.db.query("noteIdCopies")
+      .withIndex("by_hidden_version", q => q.lt("hiddenVersion", FOLDERS_VERSION))
+      .paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
       const workspace = await ctx.db.get(copies.workspaceId);
       if (workspace === null || workspace.kind !== "personal") continue;
       const record = await hideRecord(ctx, copies.workspaceId);
       // Looked through, and its channel folders hidden by the current version of that step.
       const foldersDone = (record?.foldersVersion ?? 0) >= FOLDERS_VERSION;
-      if (record !== null && record.state !== "hiding" && (foldersDone || record.state !== "hidden")) continue;
+      if (record !== null && record.state !== "hiding" && (foldersDone || record.state !== "hidden")) {
+        // No timers for completed work. A version bump automatically includes it again.
+        // Never checkpoint an in-progress, blocked or unexamined workspace.
+        await ctx.db.patch(copies._id, { hiddenVersion: FOLDERS_VERSION });
+        continue;
+      }
       // A pass is under way and hands on to the next itself.
       if (record?.passAt !== undefined && Date.now() - record.passAt < PASS_LEASE_MS) continue;
       // Off Convex (SUPA-93): a pass picks and moves rows in Convex's copy of the tree. Once that copy has stopped for a

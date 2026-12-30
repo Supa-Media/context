@@ -119,6 +119,18 @@ describe("hiding old copies", () => {
     });
     await f.t.mutation(internal.functions.oldCopies.catchUp, {});
     expect((await scheduled()).filter((job) => job.state.kind === "pending")).toEqual([]);
+    const remaining = () => f.t.run(ctx => ctx.db.query("noteIdCopies")
+      .withIndex("by_hidden_version", q => q.lt("hiddenVersion", 3)).collect());
+    expect((await remaining()).some(row => row.workspaceId === f.ws)).toBe(false);
+    // A newer cleanup must be able to pick up older completed work.
+    const record = await f.t.run(ctx => ctx.db.query("oldCopyHides").first());
+    await f.t.run(async ctx => {
+      const copies = await ctx.db.query("noteIdCopies").withIndex("by_workspace", q => q.eq("workspaceId", f.ws)).unique();
+      await ctx.db.patch(copies!._id, { hiddenVersion: 2 });
+      await ctx.db.patch(record!._id, { foldersVersion: 2 });
+    });
+    await f.t.mutation(internal.functions.oldCopies.catchUp, {});
+    expect((await scheduled()).some(job => job.state.kind === "pending")).toBe(true);
   });
 });
 
