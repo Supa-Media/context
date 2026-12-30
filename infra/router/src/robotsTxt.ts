@@ -7,6 +7,11 @@
  * training crawler stays at `Disallow: /`. Keep it byte for byte with that
  * list when updating it; `icons.test.ts` pins the rules that matter.
  *
+ * One group is ours: SemrushBot-FT, the free SEO checker, is allowed by name
+ * ahead of the SemrushBot-SWA block. On 2026-12-30 it read this file, never
+ * asked for the page and reported the site as blank, which fits it taking the
+ * SWA rule as its own.
+ *
  * The content signal is search=yes, ai-input=yes, ai-train=no (decided by
  * Sayo, 2026-11-28): search engines and AI answers may use the site, and
  * training on it is not allowed.
@@ -48,6 +53,10 @@ export const APEX_ROBOTS_TXT = `# As a condition of accessing this website, you 
 
 User-agent: *
 Content-Signal: search=yes,ai-input=yes,ai-train=no
+Allow: /
+
+# Free SEO checker
+User-agent: SemrushBot-FT
 Allow: /
 
 # Training crawlers
