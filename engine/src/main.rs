@@ -16,6 +16,7 @@ const HELP: &str = r#"Context local workspace
   context DIR exec           Read one JSON command from stdin
   context DIR export DEST    Export workspace to a local directory
   context DIR import SRC     Import workspace from a local directory
+  context DIR view [PORT]     Read-only workspace browser on 127.0.0.1
   context DIR serve [PORT]   Listen on 127.0.0.1 (default port 7400)
 
 Set CONTEXT_TOKEN before serving. Optionally set a distinct CONTEXT_GUEST_TOKEN
@@ -110,7 +111,7 @@ impl Tokens {
     }
 }
 
-fn handle(req: &mut Request, engine: &mut Engine, tokens: &Tokens) -> Reply {
+fn handle(req: &mut Request, engine: &mut Engine, tokens: &Tokens, viewer: bool) -> Reply {
     if req.url() != "/v1/execute" {
         return fail(404, "not_found", "Unknown endpoint");
     }
@@ -124,17 +125,40 @@ fn handle(req: &mut Request, engine: &mut Engine, tokens: &Tokens) -> Reply {
         return too_large();
     }
     match parse(req.as_reader()) {
+        Ok(command)
+            if viewer
+                && !matches!(
+                    command,
+                    Command::List { .. } | Command::Read { .. } | Command::Query { .. }
+                ) =>
+        {
+            engine_error(Error::Forbidden)
+        }
         Ok(command) => execute(engine, role, command),
         Err(reply) => reply,
     }
 }
 
-fn serve(dir: &str, port: u16) -> Reply {
+fn asset(path: &str) -> Option<(&'static str, &'static str)> {
+    Some(match path {
+        "/" => ("text/html", include_str!("../local/web/index.html")),
+        "/viewer.css" => ("text/css", include_str!("../local/web/viewer.css")),
+        "/viewer.mjs" => ("text/javascript", include_str!("../local/web/viewer.mjs")),
+        "/adapter.mjs" => ("text/javascript", include_str!("../local/web/adapter.mjs")),
+        _ => return None,
+    })
+}
+
+fn serve(dir: &str, port: u16, viewer: bool) -> Reply {
     let tokens = match Tokens::load() {
         Ok(tokens) => tokens,
         Err(reply) => return reply,
     };
-    let mut engine = match Engine::open(dir) {
+    let mut engine = match if viewer {
+        Engine::open_read_only(dir)
+    } else {
+        Engine::open(dir)
+    } {
         Ok(engine) => engine,
         Err(err) => return engine_error(err),
     };
@@ -142,9 +166,21 @@ fn serve(dir: &str, port: u16) -> Reply {
         Ok(server) => server,
         Err(err) => return fail(500, "internal", &format!("Cannot bind HTTP server: {err}")),
     };
-    eprintln!("Listening on http://{}/v1/execute", server.server_addr());
+    let endpoint = if viewer { "/" } else { "/v1/execute" };
+    eprintln!("Listening on http://{}{endpoint}", server.server_addr());
     for mut req in server.incoming_requests() {
-        let (status, body) = handle(&mut req, &mut engine, &tokens);
+        if viewer && req.method() == &Method::Get {
+            if let Some((mime, content)) = asset(req.url()) {
+                let response = Response::from_string(content)
+                    .with_header(Header::from_bytes("Content-Type", format!("{mime}; charset=utf-8")).unwrap())
+                    .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
+                    .with_header(Header::from_bytes("X-Content-Type-Options", "nosniff").unwrap())
+                    .with_header(Header::from_bytes("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'").unwrap());
+                let _ = req.respond(response);
+                continue;
+            }
+        }
+        let (status, body) = handle(&mut req, &mut engine, &tokens, viewer);
         let mut response = Response::from_string(body.to_string())
             .with_status_code(status)
             .with_header(Header::from_bytes("Content-Type", "application/json").unwrap())
@@ -188,9 +224,11 @@ fn run(args: &[String]) -> Reply {
                 Err(err) => engine_error(err),
             }
         }
-        [dir, action] if action == "serve" => serve(dir, 7400),
-        [dir, action, port] if action == "serve" => match port.parse() {
-            Ok(port) => serve(dir, port),
+        [dir, action] if matches!(action.as_str(), "serve" | "view") => {
+            serve(dir, 7400, action == "view")
+        }
+        [dir, action, port] if matches!(action.as_str(), "serve" | "view") => match port.parse() {
+            Ok(port) => serve(dir, port, action == "view"),
             Err(_) => fail(400, "invalid", "Expected a port between 0 and 65535"),
         },
         _ => fail(400, "invalid", "See context --help for usage"),
@@ -233,7 +271,7 @@ mod tests {
             for value in headers {
                 request = request.with_header(Header::from_bytes("Authorization", *value).unwrap());
             }
-            handle(&mut request.into(), &mut engine, &tokens).0
+            handle(&mut request.into(), &mut engine, &tokens, false).0
         };
         assert_eq!(post(&[]), 401);
         assert_eq!(post(&["Bearer x"]), 401);

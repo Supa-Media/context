@@ -1,5 +1,7 @@
 # Context Engine · local prototype
 
+See [Local workspace](local/README.md) to import a download, browse it read-only and measure local reads.
+
 One Rust library and one executable. The library owns consistency and permissions. The CLI and loopback HTTP server call the same [command contract](CONTRACT.md). This is an independent prototype. No Cloudflare account, Convex, external API or production data is needed.
 
 ## Run

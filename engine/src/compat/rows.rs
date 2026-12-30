@@ -30,6 +30,7 @@ pub(super) fn init(db: &Connection) -> Result<()> {
             at NUMERIC GENERATED ALWAYS AS (json_extract(data,'$.at')),
             path TEXT GENERATED ALWAYS AS (json_extract(data,'$.path'))
         );
+        CREATE INDEX IF NOT EXISTS compat_note_id ON compat_rows(json_extract(data, '$.noteId')) WHERE gone=0;
         CREATE INDEX IF NOT EXISTS compat_path ON compat_rows(path) WHERE gone=0;
         CREATE TABLE IF NOT EXISTS compat_stage (
             epoch TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(epoch,id)
@@ -154,6 +155,31 @@ fn page(db: &Connection, after: &str, limit: i64) -> Result<Vec<Value>> {
         db.prepare("SELECT data FROM compat_rows WHERE gone=0 AND id>?1 ORDER BY id LIMIT ?2")?;
     let items = stmt.query_map(params![after, limit], decode)?;
     Ok(items.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Select all matches, including duplicates. Path misses also consult
+/// ancestor folders when deciding whether the gateway must resolve them.
+pub(super) fn matching(db: &Connection, by: &str, asked: &[Value]) -> Result<Vec<Value>> {
+    let mut keys = std::collections::BTreeSet::new();
+    for item in asked {
+        let key = item
+            .as_str()
+            .ok_or_else(|| Error::Invalid("invalid lookup key".into()))?;
+        keys.insert(key);
+        if by == "path" {
+            for (i, _) in key.match_indices('/') {
+                keys.insert(&key[..i]);
+            }
+        }
+    }
+    let sql = match by {
+        "path" => "SELECT data FROM compat_rows WHERE gone=0 AND path IN (SELECT value FROM json_each(?1))",
+        "noteId" => "SELECT data FROM compat_rows WHERE gone=0 AND json_extract(data,'$.noteId') IN (SELECT value FROM json_each(?1))",
+        _ => return Err(Error::Invalid("unknown lookup".into())),
+    };
+    let mut stmt = db.prepare_cached(sql)?;
+    let rows = stmt.query_map([json!(keys).to_string()], decode)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub(super) fn all(db: &Connection) -> Result<Vec<Value>> {

@@ -82,7 +82,20 @@ pub fn remove(db: &Connection, id: &str) -> Result<()> {
 }
 
 pub fn update(db: &Connection, id: &str, markdown: &str) -> Result<()> {
-    let (props, body) = frontmatter(markdown)?;
+    write_index(db, id, frontmatter(markdown)?)
+}
+
+// Imported Markdown predates the local editor. Preserve invalid YAML as full text
+// without allowing malformed new edits to overwrite a valid indexed document.
+pub fn import(db: &Connection, id: &str, markdown: &str) -> Result<()> {
+    write_index(
+        db,
+        id,
+        frontmatter(markdown).unwrap_or_else(|_| (Map::new(), markdown)),
+    )
+}
+
+fn write_index(db: &Connection, id: &str, (props, body): (Map<String, Value>, &str)) -> Result<()> {
     remove(db, id)?;
     db.execute("INSERT INTO indexed_notes(id) VALUES (?1)", [id])?;
     let rid = db.last_insert_rowid();
@@ -166,4 +179,16 @@ mod tests {
         assert!(patch("hello", &json!(false)).is_err());
         Ok(())
     }
+}
+
+#[test]
+fn preserve_unparsable_header_without_treating_it_as_properties() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    init(&db)?;
+    let raw = "---\nnot: [closed\n---\nMeeting";
+    import(&db, "id", raw)?;
+    assert_eq!(query(&db, Some("meeting"), &Value::Null)?, vec!["id"]);
+    assert!(query(&db, None, &serde_json::json!({"not":"closed"}))?.is_empty());
+    assert!(patch(raw, &serde_json::json!({"key":true})).is_err());
+    Ok(())
 }

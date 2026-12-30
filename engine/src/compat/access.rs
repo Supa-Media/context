@@ -50,12 +50,14 @@ fn covers(path: &str, prefix: &str) -> bool {
 
 fn sees(path: &str, r: &Value, q: &Value) -> bool {
     if r.is_null()
-        || !path.is_ascii()
+        // Team rules support only ASCII folding. Private member reads do
+        // not depend on those rules, but still check reserved paths below.
+        || (!path.is_ascii() && q["scope"] != "private")
         || path.split('/').any(|p| p.is_empty() || p.starts_with('.'))
     {
         return false;
     }
-    let folded = path.to_ascii_lowercase();
+    let folded = path.to_lowercase();
     if folded == "scopes.yml"
         || ["tex/person:", "tex/chat:", "tex/bot:"]
             .iter()
@@ -232,7 +234,7 @@ pub(super) fn dispatch(db: &Connection, op: &str, q: &Value, options: &Value) ->
         .as_array()
         .filter(|v| (1..=500).contains(&v.len()))
         .ok_or_else(invalid)?;
-    let rows = super::rows::all(db)?;
+    let rows = super::rows::matching(db, by, asked)?;
     let mut matches = std::collections::HashMap::new();
     for row in &rows {
         if let Some(key) = row[by].as_str() {
@@ -334,6 +336,15 @@ mod tests {
         )
         .is_err());
         Ok(())
+    }
+    #[test]
+    fn private_member_unicode_paths_keep_reserved_names_hidden() {
+        let rules = json!({"folders":[{"prefix":"a","visibility":"team"}],"notes":[]});
+        let member = json!({"scope":"private"});
+        assert!(sees("a/résumé — review.md", &rules, &member));
+        assert!(!sees("a/résumé.md", &rules, &json!({"scope":"team"})));
+        assert!(!sees("a/.hidden/café.md", &rules, &member));
+        assert!(!sees("tex/person:é/note.md", &rules, &member));
     }
     #[test]
     fn restrictive_paths_override_shared_folder() {

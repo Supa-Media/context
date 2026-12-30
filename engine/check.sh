@@ -7,5 +7,7 @@ cargo clippy --locked --all-targets --features parity -- -D warnings
 cargo test --locked --features parity
 cargo build --locked --features parity
 python3 tests/smoke.py
+CONTEXT_LOCAL_TEST_DEBUG=1 python3 local/test_import.py
+node --test local/adapter.test.mjs
 node --test ../apps/mcp/test/workspaceStore.test.mjs
 node tests/parity.mjs

@@ -29,3 +29,8 @@ parity = ["dep:sha2"]
 name = "context-compat"
 path = "src/bin/context-compat.rs"
 required-features = ["parity"]
+
+[[bin]]
+name = "context-replay"
+path = "src/bin/context-replay.rs"
+required-features = ["parity"]

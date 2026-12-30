@@ -101,7 +101,7 @@ impl Engine {
                 prev = v;
             }
             if n.kind == "note" {
-                index::update(&tx, &n.id, &body(&tx, &n.id, None)?)?;
+                index::import(&tx, &n.id, &body(&tx, &n.id, None)?)?;
             }
         }
         tx.commit()?;

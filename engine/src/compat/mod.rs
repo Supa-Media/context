@@ -3,7 +3,7 @@
 //! access versions are distinct from the local editor's parent-linked tree.
 mod access;
 mod rows;
-use crate::{record, tree, Engine, Error, Result, Role};
+use crate::{insert_revision, tree, Engine, Error, Result, Role};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -87,7 +87,8 @@ fn put(db: &Connection, key: &str, q: &Value) -> Result<()> {
     } else {
         tree::create(db, None, note_name(key)?, "note", true)?
     };
-    record(db, &n, text)?;
+    insert_revision(db, &n, text)?;
+    crate::index::import(db, &n.id, text)?;
     let content = q["options"]["httpMetadata"]["contentType"]
         .as_str()
         .unwrap_or("text/markdown; charset=utf-8");

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+(
+  cd "$root"
+  cargo build --release --locked --target-dir target --bin context
+  if [[ ${1:-} == compare ]]; then
+    cargo build --release --locked --target-dir target --features parity --bin context-replay
+  fi
+)
+exec python3 -B "$root/local/offline.py" "$@"
