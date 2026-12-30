@@ -23,8 +23,14 @@ const codeMailsTo = (messages, email) =>
     return to.some((entry) => String(entry ?? "").toLowerCase().includes(email)) && CODE_SUBJECT.test(m.subject ?? "");
   });
 
-/** The server's own reason: Convex puts it in `data` and says only "Server Error" in the message. */
-export const reasonOf = (error) => String(error?.data?.code ?? error?.message ?? error).slice(0, 120);
+/**
+ * The server's own reason: Convex puts it in `data` and says only "Server Error" in the message. AgentMail's errors
+ * name the shared inbox, so addresses go before the cut: a cut one would slip past GitHub's secret masking.
+ */
+export const reasonOf = (error) =>
+  String(error?.data?.code ?? error?.message ?? error)
+    .replace(/[^\s"'/<>]+(?:@|%40)[^\s"'/<>]*/gi, "(address)")
+    .slice(0, 120);
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -35,7 +41,8 @@ export async function proveByMail(convex, email, { ref, listMail, pause = wait, 
   const started = await convex.action(ref("functions/emailProof:startEmailProof"), {});
   if (started.status !== "sent") throw new Error(`no confirmation code was sent: ${started.status}`);
   for (let i = 0; i < tries; i++) {
-    const mail = codeMailsTo(await listMail(), email).find((m) => !before.has(m.message_id));
+    // One failed read of the inbox is not the end of the wait.
+    const mail = codeMailsTo(await listMail().catch(() => []), email).find((m) => !before.has(m.message_id));
     if (mail) {
       const { status } = await convex.action(ref("functions/emailProof:confirmEmailProof"), { code: CODE_SUBJECT.exec(mail.subject)[1] });
       if (status !== "confirmed") throw new Error(`the mailed code was not accepted: ${status}`);
@@ -46,7 +53,7 @@ export async function proveByMail(convex, email, { ref, listMail, pause = wait, 
   throw new Error("the confirmation code's mail did not arrive");
 }
 
-/** The accounts of these runs still on staging, newest first, as staff see them. */
+/** The accounts of these runs still on staging, newest first, as staff see them: fifty at most (`listPeople`'s page). */
 export async function runAccountsLeft(staff, ref, search = "+ctx-e2e-") {
   const people = await staff.query(ref("functions/admin:listPeople"), { search });
   return people.flatMap((person) => {
@@ -61,19 +68,21 @@ export async function runAccountsLeft(staff, ref, search = "+ctx-e2e-") {
  */
 export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, log = console.log, pause = wait, looks = 30 }) {
   let clean = true;
+  const refused = new Set();
   for (const { convex, email } of [...accounts].reverse()) {
     try {
       await proveByMail(convex, email, { ref, listMail, pause });
       await convex.mutation(ref("functions/account:deleteAccount"), {});
     } catch (error) {
       clean = false;
+      refused.add(runAccountName(email));
       log(`  could not delete ${runAccountName(email) ?? "a run account"}: ${reasonOf(error)}`);
     }
   }
   if (staff === null) return clean;
   try {
     let mine = await runAccountsLeft(staff, ref, `+ctx-e2e-${run}-`);
-    for (let i = 0; clean && mine.length > 0 && i < looks; i++) {
+    for (let i = 0; mine.some((a) => !refused.has(a.name)) && i < looks; i++) {
       await pause(3000);
       mine = await runAccountsLeft(staff, ref, `+ctx-e2e-${run}-`);
     }
