@@ -55,7 +55,19 @@ function useListed(ask: () => Promise<unknown>) {
   // A -> B -> A must recheck A. Never reuse rows across a disconnect or account change.
   const request = useMemo(() => signal === null ? null : { signal }, [signal]);
   const [fetched, setFetched] = useState<{ request: object; items: SharedItem[] } | null>(null);
-  const live = useQueries(paused || request ? NO_QUERIES : LIST_QUERY).list as Listed;
+  // Avoid a second list and title check while locating and connecting to the personal object.
+  // A refusal, disconnect or failed check goes straight to the live query.
+  const connecting = on && !failed && (asked === undefined || (personal !== null && object.pending === true));
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!connecting) {
+      setExpired(false);
+      return;
+    }
+    const timer = setTimeout(() => setExpired(true), TITLE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [connecting]);
+  const live = useQueries(paused || request || (connecting && !expired) ? NO_QUERIES : LIST_QUERY).list as Listed;
   const latest = useRef(ask);
   latest.current = ask;
 

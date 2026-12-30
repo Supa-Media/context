@@ -18,7 +18,7 @@ let mockAsks = 0;
 let mockOneShots = 0;
 let mockLiveArgs: unknown[] = [];
 let mockFlags: string[] = [];
-let mockObject: { served: boolean; rows: unknown } = { served: false, rows: undefined };
+let mockObject: { pending?: boolean; served: boolean; rows: unknown } = { served: false, rows: undefined };
 let mockObjectIds: unknown[] = [];
 
 const mockClient = {
@@ -68,7 +68,7 @@ jest.mock("../features/flags/useFlag", () => ({ useFlag: (id: string) => mockFla
 jest.mock("../features/access/useObjectAccess", () => ({
   useObjectAccess: (_side: string, id: unknown) => {
     mockObjectIds.push(id);
-    return { served: mockObject.served, rows: mockObject.rows, run: async () => undefined };
+    return { ...mockObject, run: async () => undefined };
   },
 }));
 
@@ -279,6 +279,40 @@ describe("Shared with me from the person's object (flag)", () => {
     expect(mockLiveArgs.every((args) => JSON.stringify(args) === "{}")).toBe(true);
     expect(mockOneShots).toBe(0);
     expect(mockObjectIds.every((id) => id === null)).toBe(true);
+  });
+
+  test("workspace discovery and socket startup do not open the live list", async () => {
+    arrange();
+    mockAnswers.delete(WORKSPACES);
+    mockObject = { pending: false, served: false, rows: undefined };
+    const render = mount();
+    await settle();
+    expect(mockLiveArgs).toEqual([]);
+    mockAnswers.set(WORKSPACES, [ME]);
+    mockObject.pending = true;
+    render();
+    await settle();
+    expect(mockLiveArgs).toEqual([]);
+    mockObject = { served: true, rows: ["r1"] };
+    render();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
+    expect(mockLiveArgs).toEqual([]);
+  });
+
+  test("a stuck workspace lookup falls back and a late object takes over", async () => {
+    jest.useFakeTimers();
+    arrange();
+    mockAnswers.delete(WORKSPACES);
+    const render = mount();
+    expect(mockLiveArgs).toEqual([]);
+    act(() => { jest.advanceTimersByTime(2000); });
+    await settle();
+    expect(titlesOf()).toEqual(["Live"]);
+    mockAnswers.set(WORKSPACES, [ME]);
+    render();
+    await settle();
+    expect(titlesOf()).toEqual(["Shot"]);
   });
 
   test("flag on and served: rows come from the one-shot query, and the live list is then skipped", async () => {

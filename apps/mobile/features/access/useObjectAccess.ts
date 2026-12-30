@@ -8,7 +8,7 @@
  *   const convex = useQuery(api.functions.workspaces.listMembers, object.served || object.pending ? "skip" : { workspaceId });
  *   const members = object.served ? object.rows : convex;
  *
- * A workspace topic waits briefly for its first answer. A refusal, a
+ * A workspace topic or the personal inbox waits briefly for its first answer. A refusal, a
  * disconnect or a timeout hands that topic back to Convex.
  */
 
@@ -85,7 +85,7 @@ function join(key: string, side: AccessSide, workspaceId: Id<"workspaces">, orig
 export interface ObjectTopic<T> {
   /** Whether the object answers this topic now; when false, read Convex. */
   served: boolean;
-  /** Waiting for the first workspace answer. Ends on refusal, disconnect or timeout. */
+  /** Waiting for the first topic answer. Ends on refusal, disconnect or timeout. */
   pending?: boolean;
   rows: T | undefined;
   /** One write through the object; rejects with `AccessRefusal("not_served")` when the caller should ask Convex. */
@@ -102,11 +102,12 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
   const [answer, setAnswer] = useState<{ request: object; rows: T | undefined } | null>(null);
   const current = answer?.request === request ? answer : null;
   const rows = current?.rows;
-  const pending = side === "workspace" && request !== null && current === null;
+  const waitForTopic = side === "workspace" || topic === "shared_to_me";
+  const pending = waitForTopic && request !== null && current === null;
 
   useEffect(() => {
     if (!request || !workspaceId || origin === null) return;
-    const wait = side === "workspace"
+    const wait = waitForTopic
       ? setTimeout(() => setAnswer({ request, rows: undefined }), TOPIC_WAIT_MS)
       : undefined;
     const leave = join(request.key, side, workspaceId, origin, mint, request.topic, (next) => {
@@ -117,7 +118,7 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
       clearTimeout(wait);
       leave();
     };
-  }, [request, side, workspaceId, origin, mint]);
+  }, [request, side, workspaceId, origin, mint, waitForTopic]);
 
   const run = useCallback(
     (op: string, args?: Record<string, unknown>) => {

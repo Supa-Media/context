@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { TOPIC_WAIT_MS } from "../features/access/useObjectAccess";
+import { TOPIC_WAIT_MS, useObjectAccess } from "../features/access/useObjectAccess";
 import type { ObjectAccessOptions } from "../features/access/objectAccess";
 import { useMembers } from "../features/console/members/useMembers";
 
@@ -99,4 +99,21 @@ test("the first render after a workspace or sign-in change cannot reuse previous
   render();
   expect(mockSockets).toHaveLength(4);
   expect(mockQueries.at(-1)).toEqual(["ownership", "members", "invitations"]);
+});
+
+test("personal inbox waits only for its first answer and releases the fallback on a late reply", () => {
+  const states: string[] = [];
+  function Inbox() {
+    const topic = useObjectAccess("person", "personal" as never, "shared_to_me");
+    states.push(topic.pending ? "waiting" : topic.served ? "object" : "fallback");
+    return null;
+  }
+  act(() => root.render(createElement(Inbox)));
+  expect(states.at(-1)).toBe("waiting");
+  act(() => jest.advanceTimersByTime(TOPIC_WAIT_MS));
+  expect(states.at(-1)).toBe("fallback");
+  deliver("shared_to_me", []);
+  expect(states.at(-1)).toBe("object");
+  deliver("shared_to_me", undefined);
+  expect(states.at(-1)).toBe("fallback");
 });
