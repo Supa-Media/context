@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+if [[ $# != 3 || $3 != --writable-copy ]]; then
+  echo "Usage: $0 IMPORT HOME --writable-copy" >&2
+  exit 2
+fi
+
+# Never let electron/index.js initiate a download during an offline launch.
+electron="$here/../../../../apps/desktop/node_modules/electron"
+if [[ ! -s "$electron/path.txt" ]] || [[ ! -x "$electron/dist/$(cat "$electron/path.txt")" ]]; then
+  echo 'Install the desktop dependencies and run node apps/desktop/node_modules/electron/install.js while online first.' >&2
+  exit 1
+fi
+(
+  cd "$here/../../.."
+  cargo build --offline --locked --release --bin context --target-dir target
+)
+node "$here/../build.cjs"
+node "$here/build.cjs"
+exec python3 -B "$here/launch.py" "$electron/dist/$(cat "$electron/path.txt")" "$@"

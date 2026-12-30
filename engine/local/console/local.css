@@ -1,0 +1,104 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+#root,
+.console {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.console {
+  flex: 1;
+  position: relative;
+}
+body {
+  font:
+    15px "Instrument Sans",
+    sans-serif;
+  background: #f4f1ea;
+  color: #211d19;
+}
+.local input,
+.local button {
+  font: inherit;
+  border: 1px solid #ccc4b9;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: inherit;
+  background: #fffdf9;
+  max-width: 100%;
+}
+.local input {
+  min-width: 0;
+}
+.local button {
+  cursor: pointer;
+}
+.local button:hover {
+  border-color: #2a45cf;
+}
+.login {
+  margin: auto;
+  width: min(360px, 85vw);
+  padding: 24px 0;
+}
+.login h1 {
+  font:
+    600 32px Libron,
+    serif;
+  margin: 8px 0 24px;
+}
+.login button,
+.login input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  margin: 8px 0 16px;
+}
+.login button {
+  background: #2a45cf;
+  color: white;
+  border: none;
+}
+/* The frame already draws SaveMark. Announce routine changes only once. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#note-status:not(.spoken):not(:empty) {
+  position: absolute;
+  right: 24px;
+  top: 48px;
+  z-index: 10;
+  background: #fffdf9;
+  padding: 8px;
+}
+
+.device-page {
+  border: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 56px max(24px, calc((100% - 600px) / 2));
+  overflow: auto;
+}
+.device-create {
+  display: grid;
+  gap: 16px;
+}
+.local-meetings {
+  padding: 16px;
+  overflow: auto;
+  flex: 1;
+  min-width: 0;
+}

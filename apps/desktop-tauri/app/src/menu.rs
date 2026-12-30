@@ -52,8 +52,12 @@ fn context(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
         version: Some(app.package_info().version.to_string()),
         ..Default::default()
     };
-    SubmenuBuilder::new(app, "Context")
-        .about(Some(about))
+    let menu = SubmenuBuilder::new(app, "Context");
+    #[cfg(target_os = "macos")]
+    let menu = menu
+        .item(&item(app, "on-device", "Workspaces on This Mac…", None)?)
+        .separator();
+    menu.about(Some(about))
         .item(&item(app, "update", "Check for Updates...", None)?)
         .separator()
         .hide()
@@ -107,6 +111,8 @@ fn windows(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 
 fn chosen(shell: &Arc<Shell>, event: &MenuEvent) {
     match event.id().as_ref() {
+        #[cfg(target_os = "macos")]
+        "on-device" => crate::device::show(shell),
         "update" => shell.updates.check(shell),
         "quit" => shell.quit(),
         "reload" => window::reload(shell),

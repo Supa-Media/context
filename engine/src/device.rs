@@ -1,0 +1,161 @@
+//! One device account. The renderer sees opaque IDs, never disk paths.
+//! The native file picker is the only source of an import directory.
+use crate::{Command, Engine, Error, Result, Role};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+pub struct Device {
+    root: PathBuf,
+    active: Option<(String, Engine)>,
+}
+
+fn folder(path: &Path) -> Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)?;
+    Ok(())
+}
+
+fn checked(path: &Path) -> Result<()> {
+    if !path.symlink_metadata()?.is_dir() {
+        return Err(Error::Forbidden);
+    }
+    for name in [
+        "name",
+        "workspace.sqlite",
+        "workspace.sqlite-wal",
+        "workspace.sqlite-shm",
+        "workspace.sqlite-journal",
+    ] {
+        match path.join(name).symlink_metadata() {
+            Ok(m) => {
+                if !m.is_file() {
+                    return Err(Error::Forbidden);
+                }
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    if m.nlink() != 1 {
+                        return Err(Error::Forbidden);
+                    }
+                }
+            }
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && name.starts_with("workspace.sqlite-") => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(())
+}
+
+impl Device {
+    pub fn new(root: PathBuf) -> Self {
+        Self { root, active: None }
+    }
+    pub fn catalog(&self) -> Result<Value> {
+        if !self.root.try_exists()? {
+            folder(&self.root)?;
+        }
+        if !self.root.symlink_metadata()?.is_dir() {
+            return Err(Error::Forbidden);
+        }
+        let mut spaces = vec![];
+        for item in fs::read_dir(&self.root)? {
+            let item = item?;
+            let id = item.file_name().to_string_lossy().into_owned();
+            if Uuid::parse_str(&id).is_err() {
+                continue;
+            }
+            checked(&item.path())?;
+            let name = fs::read_to_string(item.path().join("name"))?;
+            spaces
+                .push(json!({"id":id,"name":name,"editable":true,"canShare":false,"online":false}));
+        }
+        spaces.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+        Ok(json!({"owner":true,"spaces":spaces}))
+    }
+    pub fn create(&mut self, name: &str, source: Option<&Path>) -> Result<String> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control) {
+            return Err(Error::Invalid("Invalid workspace name".into()));
+        }
+        if self.catalog()?["spaces"].as_array().is_some_and(|spaces| {
+            spaces.iter().any(|s| {
+                s["name"]
+                    .as_str()
+                    .is_some_and(|n| n.to_lowercase() == name.to_lowercase())
+            })
+        }) {
+            return Err(Error::Conflict("Workspace name already used".into()));
+        }
+        let id = Uuid::new_v4().to_string();
+        let staging = self.root.join(format!(".creating-{id}"));
+        folder(&staging)?;
+        let publish = || -> Result<()> {
+            if let Some(src) = source {
+                let from = Engine::open_read_only(src)?;
+                from.db
+                    .backup("main", staging.join("workspace.sqlite"), None)?;
+                let copy = Engine::open_read_only(&staging)?;
+                let integrity: String = copy
+                    .db
+                    .query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+                if integrity != "ok" || copy.db.prepare("PRAGMA foreign_key_check")?.exists([])? {
+                    return Err(Error::Invalid("Invalid workspace".into()));
+                }
+                copy.db.prepare("SELECT n.id,n.parent,n.kind,n.version,n.name,n.private,r.markdown FROM nodes n JOIN revisions r ON r.id=n.id")?;
+            }
+            let mut engine = Engine::open(&staging)?;
+            if source.is_none() {
+                engine.execute(Role::Owner,Command::Create{kind:"note".into(),name:"Welcome.md".into(),parent:None,private:true,markdown:Some("# Welcome\n\nThis workspace is stored on this Mac. Back it up before removing the app’s data.".into())})?;
+            }
+            drop(engine);
+            fs::write(staging.join("name"), name)?;
+            fs::rename(&staging, self.root.join(&id))?;
+            Ok(())
+        };
+        if let Err(err) = publish() {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(err);
+        }
+        Ok(id)
+    }
+    pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
+        if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() != Ok(id) {
+            return Err(Error::Forbidden);
+        }
+        let command: Command = serde_json::from_value(request)
+            .map_err(|_| Error::Invalid("Invalid command".into()))?;
+        if !matches!(
+            command,
+            Command::Read { .. }
+                | Command::List { .. }
+                | Command::Query { .. }
+                | Command::Create { .. }
+                | Command::Save { .. }
+                | Command::Move { .. }
+                | Command::History { .. }
+        ) {
+            return Err(Error::Forbidden);
+        }
+        if self.active.as_ref().is_none_or(|(key, _)| key != id) {
+            let path = self.root.join(id);
+            checked(&path)?;
+            self.active = Some((id.to_owned(), Engine::open(path)?));
+        }
+        self.active
+            .as_mut()
+            .ok_or(Error::NotFound)?
+            .1
+            .execute(Role::Owner, command)
+    }
+}
