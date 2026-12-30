@@ -1,0 +1,104 @@
+import type { FileActionsValues } from "./fileBrowser/useFileActions";
+import { archiveEntries, collectNotes, collectOldCopies, pathsUnder } from "./download";
+import { collectMessages, messagesFolderFor } from "./messagesDownload";
+import { collectChatLedgers, isHistoryView } from "./ledgerDownload";
+import { buildZipAsync } from "./zip";
+import { ExportProblem } from "./workspaceExport";
+
+type Reads = Pick<FileActionsValues,
+  "exportAccessAction" | "notePathsAction" | "readNotesAction" | "listOldCopiesAction" |
+  "readOldCopiesAction" | "readMessagesLogAction" | "listChatLedgersAction" |
+  "readChatLedgerAction" | "readBotStores" | "includeImages"
+>;
+
+const count = (n: number, noun: string, plural = noun + "s") =>
+  n.toLocaleString("en-US") + " " + (n === 1 ? noun : plural);
+
+/** Use the original workspace and the server's visible paths throughout, even after navigation. */
+export async function prepareArchive(
+  reads: Reads,
+  workspaceId: NonNullable<FileActionsValues["workspaceId"]>,
+  folder: string,
+  signal: AbortSignal,
+  report: (stage: string) => void,
+) {
+  function stage(words: string) {
+    signal.throwIfAborted();
+    report(words);
+  }
+  const whole = folder === "";
+  const plan = await reads.exportAccessAction({ workspaceId, folder });
+  signal.throwIfAborted();
+  let paths: string[] | null;
+  if (plan.mode === "rows") {
+    paths = plan.chunks?.flat() ?? null;
+  } else {
+    const answer = await reads.notePathsAction({ workspaceId, withSheets: true });
+    paths = answer.pathChunks?.flat() ?? answer.paths;
+  }
+  if (paths === null) throw new ExportProblem("Could not list all files. Try again.");
+  const wanted = [...new Set(pathsUnder(paths, folder).filter(p => !whole || !isHistoryView(p)))];
+  const progress = (done: number) => stage(`Preparing ${done.toLocaleString("en-US")} of ${count(wanted.length, "note")}`);
+  progress(0);
+  const notes = await collectNotes(wanted, async batch =>
+    (await reads.readNotesAction({ workspaceId, paths: batch })).results, { signal, progress });
+  const omissions: string[] = [];
+  const extra = [];
+  const details: string[] = [];
+  if (notes.missed.length) omissions.push(count(notes.missed.length, "note"));
+  if (whole) {
+    stage("Collecting old copies");
+    const old = await collectOldCopies(
+      () => reads.listOldCopiesAction({ workspaceId }).catch(() => null),
+      async batch => (await reads.readOldCopiesAction({ workspaceId, paths: batch })).results,
+      signal,
+    );
+    extra.push(...old.entries);
+    if (old.entries.length) details.push(count(old.entries.length, "old copy", "old copies"));
+    if (old.short) omissions.push("old copies");
+    if (old.missed.length) omissions.push(count(old.missed.length, "old copy", "old copies"));
+
+    stage("Collecting Messages");
+    const texts = await collectMessages(after => {
+      signal.throwIfAborted();
+      return reads.readMessagesLogAction({ workspaceId, ...(after === undefined ? {} : { after }) });
+    }, messagesFolderFor(notes.entries.map(entry => entry.path)));
+    extra.push(...texts.entries);
+    if (texts.entries.length) details.push(count(texts.entries.length, "Messages file"));
+    if (texts.short) omissions.push("Messages backup");
+
+    stage("Collecting chats");
+    const chat = await collectChatLedgers(() => {
+      signal.throwIfAborted();
+      return reads.listChatLedgersAction({ workspaceId });
+    }, (group, after) => {
+      signal.throwIfAborted();
+      return reads.readChatLedgerAction({ workspaceId, ...(group === undefined ? {} : { chat: group }), ...(after === undefined ? {} : { after }) });
+    });
+    extra.push(...chat.entries);
+    if (chat.short) omissions.push("some or all Tex chats");
+    stage("Collecting bot chats");
+    const bots = await reads.readBotStores(workspaceId, signal);
+    extra.push(...bots.entries);
+    if (chat.entries.length) details.push(count(chat.entries.length, "Tex chat"));
+    if (bots.entries.length) details.push(count(bots.entries.length, "bot chat"));
+    if (bots.short) omissions.push("some or all bot chats");
+  }
+
+  stage("Collecting images");
+  const images = await reads.includeImages(workspaceId, notes.entries, signal);
+  if (images.missed) omissions.push(count(images.missed, "image"));
+  if (!notes.entries.length && !extra.length && omissions.length) {
+    throw new ExportProblem("Could not read the files. Check your access and try again.");
+  }
+  stage("Building ZIP");
+  const entries = [...archiveEntries(images.entries, plan.mode === "rows" ? plan.access : null), ...extra];
+  const bytes = await buildZipAsync(entries, signal);
+  if (plan.mode === "rows") details.push("access.md");
+  details.unshift(count(notes.entries.length, "note"), count(images.entries.length - notes.entries.length, "image"));
+  const summary = [
+    count(entries.length, "file") + " in the ZIP (" + details.join(", ") + ").",
+    omissions.length ? "Could not include " + omissions.join(", ") + "." : "",
+  ].filter(Boolean).join(" ");
+  return { bytes, summary, partial: omissions.length > 0 };
+}

@@ -1,3 +1,4 @@
+import { useExportVisible } from "../../settings/DownloadRow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileBrowser } from "../../files/browser";
 import { contextMoveNotices } from "../../files/contextMoveNotice";
@@ -280,6 +281,7 @@ export function useBrowseNotices({
   );
 
   const hasNotice =
+    useExportVisible(files.workspaceExport) ||
     introVisible ||
     setupPromptVisible(setup) ||
     noBucket ||

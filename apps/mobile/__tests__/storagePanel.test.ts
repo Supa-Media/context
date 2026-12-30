@@ -65,6 +65,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { useDemoConsoleData } from "../features/console/useDemoConsoleData";
+import { WorkspaceExport } from "../features/console/files/workspaceExport";
 import { SettingsOverlay } from "../features/console/settings/SettingsOverlay";
 import type { ConsoleData, ConsoleStorage } from "../features/console/types";
 import {
@@ -230,6 +231,28 @@ describe("the exit is stated, and never mocked up", () => {
     act(() => button!.click());
     // The root folder: every note this person can open, as one archive.
     expect(download).toHaveBeenCalledWith("", "folder");
+  });
+
+  test("two presses in Settings show a single job before listing, and Cancel stays in Settings", () => {
+    const job = new WorkspaceExport();
+    const list = jest.fn(async () => ({ bytes: new Uint8Array(), summary: "", partial: false }));
+    const download = jest.fn(() => job.start("supa.zip", list, () => true));
+    const body = storagePane({ connected: true }, base => ({
+      ...base, demo: false, files: { ...base.files, download, workspaceExport: job },
+    }));
+    const button = find(body, "storage-download-all")!;
+    expect(body.textContent).toContain("Web images and other attachments");
+    act(() => { button.click(); button.click(); });
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    expect(body.textContent).toContain("Listing files");
+    act(() => job.hide());
+    expect(button.textContent).toBe("Show details");
+    act(() => button.click());
+    expect(body.textContent).toContain("Keep this tab open");
+    act(() => body.querySelector<HTMLElement>('[aria-label="Cancel download"]')!.click());
+    expect(body.textContent).toContain("No ZIP was sent");
+    expect(list).not.toHaveBeenCalled();
   });
 
   test("the landing page's demo offers no download, because nothing is behind it", () => {

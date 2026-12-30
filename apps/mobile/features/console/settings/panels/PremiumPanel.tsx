@@ -33,8 +33,8 @@ import { usePremium } from "./usePremium";
 import { useArming } from "../../useArming";
 import { FreeTierNudge, freeTierUsage } from "./FreeTierNudge";
 import { settingsSectionLabel, type SettingsSectionKey } from "../sections";
-import { RowButton, RowControls, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
-import { downloadEverything } from "../downloadEverything";
+import { RowButton, RowDetail, RowNote, SettingsGroup, SettingsPage, SettingsRow } from "../rows/SettingsRow";
+import { DownloadRow } from "../DownloadRow";
 
 
 /**
@@ -89,7 +89,7 @@ export function PremiumPanel({
 }) {
   const onOpenStorage = onSelect === undefined ? undefined : () => onSelect("storage");
   // Absent in the demo: there is no bucket behind it to download.
-  const onDownload = data.demo ? undefined : () => downloadEverything(data);
+  const downloadData = data.demo ? undefined : data;
   /*
     `useConvex` returns `undefined` rather than throwing when there is no
     provider in the tree; `useQueries` throws. So the question is asked here,
@@ -113,7 +113,7 @@ export function PremiumPanel({
         view={data.demo ? demoPremiumView() : unreadablePremiumView()}
         returned={returned}
         onOpenStorage={onOpenStorage}
-        onDownload={onDownload}
+        downloadData={downloadData}
       />
     );
   }
@@ -122,7 +122,7 @@ export function PremiumPanel({
       workspaceId={workspaceId}
       returned={returned}
       onOpenStorage={onOpenStorage}
-      onDownload={onDownload}
+      downloadData={downloadData}
     />
   );
 }
@@ -132,12 +132,12 @@ function PremiumLive({
   workspaceId,
   returned,
   onOpenStorage,
-  onDownload,
+  downloadData,
 }: {
   workspaceId: string;
   returned: CheckoutOutcome | null;
   onOpenStorage?: () => void;
-  onDownload?: () => void;
+  downloadData?: ConsoleData;
 }) {
   const view = usePremium({ workspaceId: workspaceId as Id<"workspaces"> });
   return (
@@ -145,7 +145,7 @@ function PremiumLive({
       view={view}
       returned={returned}
       onOpenStorage={onOpenStorage}
-      onDownload={onDownload}
+      downloadData={downloadData}
     />
   );
 }
@@ -163,13 +163,13 @@ export function PremiumBody({
   /** Test seam: the settling copy's later wording, without waiting for it. */
   slowAfter = CHECKOUT_SETTLING_SLOW_MS,
   onOpenStorage,
-  onDownload,
+  downloadData,
 }: {
   view: PremiumView;
   /** Opens Settings › Storage — the free tier's "bring your own" way out. */
   onOpenStorage?: () => void;
   /** Downloads every note as a .zip. Absent in the demo. */
-  onDownload?: () => void;
+  downloadData?: ConsoleData;
   /** What the return from Stripe said, or `null` for an ordinary visit. */
   returned?: CheckoutOutcome | null;
   slowAfter?: number;
@@ -209,7 +209,7 @@ export function PremiumBody({
       .finally(() => setWorking(false));
   };
 
-  if (Platform.OS !== "web") return <NativePlan view={view} onOpenStorage={onOpenStorage} onDownload={onDownload} />;
+  if (Platform.OS !== "web") return <NativePlan view={view} onOpenStorage={onOpenStorage} downloadData={downloadData} />;
 
   const status = view.status;
   const state = premiumStateOf(status?.status);
@@ -377,7 +377,7 @@ export function PremiumBody({
         function of what somebody is paying — see `CLAUDE.md`, non-negotiable
         #1, and the test that walks every state.
       */}
-      <TakeEverything onDownload={onDownload} />
+      <TakeEverything downloadData={downloadData} />
 
       {view.deleteTestWorkspace !== undefined ? (
         <SettingsRow
@@ -408,34 +408,24 @@ export function PremiumBody({
  * free plan. The whole promise is what a person deciding about money needs to
  * be able to read, so it is one press away rather than dropped.
  */
-function TakeEverything({ onDownload }: { onDownload?: () => void }) {
+function TakeEverything({ downloadData }: { downloadData?: ConsoleData }) {
   const [showHow, setShowHow] = useState(false);
+  const how = (
+    <RowButton
+      label={showHow ? "Close" : "How"}
+      expanded={showHow}
+      accessibilityLabel={showHow ? "Close how this works" : "How taking your notes works"}
+      onPress={() => setShowHow((open) => !open)}
+      testID="premium-exit-how"
+    />
+  );
   return (
     <View testID="premium-export-promise">
-      <SettingsRow
-        icon="archive"
-        title="Download everything"
-        value="Free on every plan, even after you cancel"
-        control={
-          <RowControls>
-            <RowButton
-              label={showHow ? "Close" : "How"}
-              expanded={showHow}
-              accessibilityLabel={showHow ? "Close how this works" : "How taking your notes works"}
-              onPress={() => setShowHow((open) => !open)}
-              testID="premium-exit-how"
-            />
-            {onDownload === undefined ? null : (
-              <RowButton
-                label="Download"
-                accessibilityLabel="Download every note you can open here, as a .zip"
-                onPress={onDownload}
-                testID="premium-download-all"
-              />
-            )}
-          </RowControls>
-        }
-      />
+      {downloadData ? (
+        <DownloadRow data={downloadData} testID="premium-download-all" how={how} />
+      ) : (
+        <SettingsRow icon="archive" title="Download everything" value="Free on every plan, even after you cancel" control={how} />
+      )}
       {showHow ? (
         <RowDetail>
           <RowNote>{EXPORT_PROMISE}</RowNote>

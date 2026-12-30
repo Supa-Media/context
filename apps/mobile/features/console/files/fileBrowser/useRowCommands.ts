@@ -13,12 +13,12 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toFileError } from "../browser";
-import { type ReadResult, archiveEntries, collectNotes, collectOldCopies, downloadNotice, pathsUnder } from "../download";
-import { collectMessages, messagesFolderFor } from "../messagesDownload";
-import { collectChatLedgers, isHistoryView } from "../ledgerDownload";
-import { buildZip, downloadName, fileDownload } from "../zip";
+import { downloadNotice } from "../download";
+import { prepareArchive } from "../prepareArchive";
+import { exportName, WorkspaceExport } from "../workspaceExport";
+import { downloadName, fileDownload } from "../zip";
 import { saveFile } from "../saveFile";
 import { afterPaste, planPaste, put } from "../clipboard";
 import {
@@ -329,9 +329,23 @@ export function useRowCommands(deps: RowCommandsDeps) {
    * on this path — nobody finds out until the bucket is gone — so the count is
    * said out loud.
    */
+  const [jobs] = useState(() => new Map<string, WorkspaceExport>());
+  useEffect(() => () => jobs.forEach(job => job.cancel()), [jobs]);
+  const workspaceExport = workspaceId === null ? undefined : jobs.get(workspaceId) ?? new WorkspaceExport();
+  if (workspaceId && workspaceExport) jobs.set(workspaceId, workspaceExport);
+  const slug = deps.options.slug ?? "context";
   const download = useCallback(
     (path: string, kind: "file" | "folder") => {
       if (workspaceId === null) return;
+      const reads = {
+        exportAccessAction, notePathsAction, readNotesAction, listOldCopiesAction, readOldCopiesAction,
+        readMessagesLogAction, listChatLedgersAction, readChatLedgerAction, readBotStores, includeImages,
+      };
+      if (kind === "folder" && (path === "" || path === "/")) {
+        workspaceExport?.start(exportName(slug), (signal, report) =>
+          prepareArchive(reads, workspaceId, "", signal, report), saveFile);
+        return;
+      }
       void (async () => {
         try {
           if (kind === "file") {
@@ -346,89 +360,16 @@ export function useRowCommands(deps: RowCommandsDeps) {
             return;
           }
 
-          // In rows mode the server says which notes the person may have and
-          // writes the access list beside them (`exportAccess`); in file mode it
-          // answers `file` and the archive is made from the notes list, as before.
-          const plan = await exportAccessAction({ workspaceId, folder: path });
-          let listedPaths: string[] | null;
-          let access: string | null = null;
-          if (plan.mode === "rows") {
-            listedPaths = plan.chunks === null ? null : plan.chunks.flat();
-            access = plan.access;
-          } else {
-            // With sheets: a folder's `.csv` files are part of its archive, and
-            // no other reader of this list asks for them (`notePathIndex`).
-            const answer = await notePathsAction({ workspaceId, withSheets: true });
-            listedPaths = answer.pathChunks?.flat() ?? answer.paths;
-          }
-          if (listedPaths === null) {
-            // The walk did not reach the end, so an archive built from it
-            // would be short with nothing saying so. Refused rather than
-            // written — see the header.
-            setNotice("That folder could not be listed to the end, so nothing was downloaded.");
-            return;
-          }
-          // The whole workspace writes the chat ledger whole below, so the Tex folder's history file (a view of it) is left out: the chat leaves once.
-          const wanted = pathsUnder(listedPaths, path).filter((p) => path !== "" || !isHistoryView(p));
-          // Said before the reads start, because a folder of two hundred notes
-          // is several round trips and a control that does nothing visible for
-          // four seconds reads as one that did nothing.
-          setNotice(
-            wanted.length === 1
-              ? "Downloading 1 note…"
-              : `Downloading ${wanted.length} notes…`,
-          );
-          const readBatch = async (batch: string[]) => {
-            const answer = await readNotesAction({ workspaceId, paths: batch });
-            return answer.results as readonly ReadResult[];
-          };
-          const notes = await collectNotes(wanted, readBatch);
-          // The whole workspace carries the old copies of mail and the rest too, for its owner.
-          const old = path === ""
-            ? await collectOldCopies(
-                () => listOldCopiesAction({ workspaceId }),
-                async (batch) => (await readOldCopiesAction({ workspaceId, paths: batch })).results as readonly ReadResult[],
-              )
-            : { entries: [], missed: [], short: false };
-          // And the texts the Mac app backed up, for its owner (`messagesDownload.ts`).
-          const texts = path === ""
-            ? await collectMessages(
-                (after) => readMessagesLogAction({ workspaceId, ...(after === undefined ? {} : { after }) }),
-                messagesFolderFor(notes.entries.map((entry) => entry.path)),
-              )
-            : { entries: [], short: false };
-          // And their chats with Tex, one record each, their group chats beside their own (`ledgerDownload.ts`).
-          const chat = path === ""
-            ? await collectChatLedgers(
-                () => listChatLedgersAction({ workspaceId }),
-                (group, after) => readChatLedgerAction({ workspaceId, ...(group === undefined ? {} : { chat: group }), ...(after === undefined ? {} : { after }) }),
-              )
-            : { entries: [], short: false };
-          // And the chats their bots keep, one file each (`botStoresDownload.ts`).
-          const bots = path === "" ? await readBotStores(workspaceId) : { entries: [], short: false };
-          const images = await includeImages(workspaceId, notes.entries);
-          const entries = [...archiveEntries(images.entries, access), ...old.entries, ...texts.entries, ...chat.entries, ...bots.entries];
-          const missed = [...notes.missed, ...old.missed];
-          const saved = saveFile(downloadName(path, ".zip"), buildZip(entries), "application/zip");
-          const shortLines = [
-            images.missed === 0 ? "" : images.missed === 1 ? "1 image is missing." : `${images.missed} images are missing.`,
-            "Web images and other attachments are not included.",
-            old.short ? "Your old copies of mail and calendar could not all be listed, so they are not in it." : "",
-            texts.short ? "Your Messages backup could not be read to the end, so it is not in it." : "",
-            chat.short ? "Your chats with Tex could not all be read to the end, so what could not is not in it." : "",
-            bots.short ? "Your bots' chats could not all be read to the end, so what could not is not in it." : "",
-          ].filter(Boolean).join(" ");
-          setNotice(
-            !saved
-              ? "This device cannot save a file. Open the console in a browser to download."
-              : `${downloadNotice("folder", notes.entries.length + (old.short ? 0 : old.entries.length), missed.length)} ${shortLines}`,
-          );
+          const result = await prepareArchive(reads, workspaceId, path, new AbortController().signal, setNotice);
+          setNotice(saveFile(downloadName(path, ".zip"), result.bytes, "application/zip")
+            ? "Sent to browser. " + result.summary + " Web images and other attachments are not included."
+            : "Open Context in a browser to download.");
         } catch (error) {
           setNotice(toFileError(error).message);
         }
       })();
     },
-    [exportAccessAction, includeImages, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
+    [workspaceExport, slug, exportAccessAction, includeImages, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
   );
 
   /** Close the open note when it is `path`, or inside it. */
@@ -552,7 +493,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
-  return { rename, duplicate, download, archive, destroy, paste, copyTo };
+  return { rename, duplicate, download, workspaceExport, archive, destroy, paste, copyTo };
 }
 
 export type RowCommandsValues = ReturnType<typeof useRowCommands>;
