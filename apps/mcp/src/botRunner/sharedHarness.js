@@ -15,7 +15,7 @@ import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
-import { readMeta, writeEntry } from "../vault/entries.js";
+import { deleteEntry, readMeta, writeEntry } from "../vault/entries.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
 import { openCodex } from "./codexVault.js";
@@ -377,12 +377,27 @@ export async function saveSharedProbe(store, bot, probe) {
   return probe.testId ?? null;
 }
 
-/** Remove the bot's shared-login test probe, or only when its testId matches. Best effort. */
+/** Remove the bot's shared-login test probe entry, or only when its testId matches. Best effort. */
 export async function clearSharedProbe(store, bot, testId = null) {
-  const current = await readSharedProbe(store, bot).catch(() => null);
-  if (current === null) return;
-  if (testId !== null && current.testId !== testId) return;
-  await saveSharedProbe(store, bot, null).catch(() => null);
+  const user = userOf(store);
+  const id = await probeIdOf(store, bot);
+  if (user === null || id === null || !store?.encryptionKey) return;
+  if (testId !== null) {
+    const current = await readSharedProbe(store, bot).catch(() => null);
+    if (current === null || current.testId !== testId) return;
+  }
+  const meta = await readMeta(store, store.encryptionKey, store.actor.workspaceId, id).catch(() => null);
+  if (meta?.createdBy !== user || meta?.sharedProbe?.bot !== bot) return;
+  await deleteEntry(store, id).catch(() => null);
+}
+
+/** Whether two reads of the same environment login are the same login: account slot, version and explicit connect time. */
+export function sameLoginState(first, second) {
+  if (first === null || first === undefined || second === null || second === undefined) return false;
+  if (first.account !== second.account) return false;
+  if (typeof first.version === "string" && first.version !== second.version) return false;
+  if (Number.isFinite(first.connectedAt) && Number.isFinite(second.connectedAt) && first.connectedAt !== second.connectedAt) return false;
+  return true;
 }
 
 /** The live environment login a shared probe names, or null when it is gone, disconnected or reconnected. */
@@ -390,9 +405,7 @@ export async function probeLoginState(store, environment, probe) {
   if (environment === null || typeof probe?.account !== "string") return null;
   const state = await environmentLoginState(environment.environmentStore, environment.name, probe.harness, probe.account).catch(() => null);
   if (state === null) return null;
-  if (typeof probe.version === "string" && state.version !== probe.version) return null;
-  if (Number.isFinite(probe.connectedAt) && Number.isFinite(state.connectedAt) && state.connectedAt !== probe.connectedAt) return null;
-  return state;
+  return sameLoginState({ account: probe.account, version: probe.version, connectedAt: probe.connectedAt }, state) ? state : null;
 }
 
 /** The probe a test operation saves: the card revision, the exact login used and when it was connected, no token. */

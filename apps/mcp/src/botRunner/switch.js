@@ -13,6 +13,7 @@ import { environmentLoginState, ownSignInPresent } from "./environmentSignIns.js
 import {
   PROVIDER_BY_HARNESS,
   chooseFor,
+  claudeModelFor,
   clearSharedProbe,
   environmentOfCard,
   loginsOf,
@@ -20,6 +21,7 @@ import {
   previewTest,
   probeLoginState,
   readSharedProbe,
+  sameLoginState,
   saveSharedProbe,
   sharedHarnessOn,
   sharedProbeOf,
@@ -114,14 +116,16 @@ export async function switchAct(ask, store, session, env, card, person) {
   const prior = current.harness==="antigravity" && !entry ?
     (await accounts(store,bot)).find(e=>e.meta.antigravity.ref===p.antigravity_account) : null;
   const connected = !!entry && !entry.meta.codex.off;
-  const previous = current.harness !== "claude-code" ? p.claude_model : current.model;
+  const previous = current.billing === shared.CLAUDE_SIGN_IN
+    ? claudeModelFor(p)
+    : current.harness !== "claude-code" ? p.claude_model : current.model;
   const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
     const ownClaude = harness === "claude-code";
     const connectedHere = ownClaude ? await claudeConnected(store, bot) : connected;
     let extra = {};
-    if (flagOn) {
+    if (flagOn && current.billing === shared.CLAUDE_SIGN_IN) {
       try {
         const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
         const logins = await loginsOf({ store, bot, environment });
@@ -195,6 +199,11 @@ export async function switchAct(ask, store, session, env, card, person) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("The login you tested was removed or reconnected. Test again.");
       }
+      const opened = await environmentLoginState(environment.environmentStore, environment.name, sharedProbe.harness, sharedProbe.account).catch(() => null);
+      if (!sameLoginState(sharedProbe, opened)) {
+        await clearSharedProbe(store, bot, sharedProbe.testId);
+        return refuse("The login you tested was removed or reconnected. Test again.");
+      }
       let logins = null;
       try { logins = await loginsOf({ store, bot, environment }); } catch { return refuse("Couldn’t check logins. Try again."); }
       const sharedOnly = !Object.values(logins.own).some(Boolean);
@@ -241,12 +250,15 @@ export async function switchAct(ask, store, session, env, card, person) {
     }
     let content;
     if (flagOn) {
-      let logins = null;
+      let sharedOnly = false;
       try {
         const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
-        logins = await loginsOf({ store, bot, environment });
-      } catch { return refuse("Couldn’t check logins. Try again."); }
-      const sharedOnly = !Object.values(logins.own).some(Boolean);
+        const logins = await loginsOf({ store, bot, environment });
+        sharedOnly = !Object.values(logins.own).some(Boolean);
+      } catch {
+        // The own-sign-in probe only needs this for the backup preview; fall back to today's line-preserving behavior.
+        sharedOnly = false;
+      }
       content = switchedCardFor({
         text: note.body,
         target: { harness: probe.harness, model: probe.model, billing: probe.billing, shared: false },
@@ -288,6 +300,8 @@ export async function switchAct(ask, store, session, env, card, person) {
           if (!models.length) return refuse("No supported models were available. Reconnect ChatGPT or check your plan.");
           return ok({ models });
         }
+        const login = environment === null ? null : await environmentLoginState(environment.environmentStore, environment.name, harness, selected.credential.account).catch(() => null);
+        if (login === null) return refuse("The login you tested was removed or reconnected. Test again.");
         if (harness === "codex") {
           let diagnostic;
           const report = (message) => { diagnostic = message; };
@@ -300,8 +314,8 @@ export async function switchAct(ask, store, session, env, card, person) {
         }
         const result = await callRunner(env, "/probe", { ...where, model, harness, ...harnessInjection({ ...selected.credential }, model) }, { timeoutMs: 80000 });
         if (!result?.ok) return refuse("The test failed. Check access and usage limits. Your bot is unchanged.");
-        const login = environment === null ? null : await environmentLoginState(environment.environmentStore, environment.name, harness, selected.credential.account).catch(() => null);
-        if (login === null) return refuse("The login you tested was removed or reconnected. Test again.");
+        const afterLogin = environment === null ? null : await environmentLoginState(environment.environmentStore, environment.name, harness, selected.credential.account).catch(() => null);
+        if (!sameLoginState(login, afterLogin)) return refuse("The login you tested was removed or reconnected. Test again.");
         const testId = crypto.randomUUID();
         const probe = sharedProbeOf({ testId, revision, path: card.path, harness, model, environment, login, until: Date.now() + 300000 });
         if (await saveSharedProbe(store, bot, probe) === null) return stale();

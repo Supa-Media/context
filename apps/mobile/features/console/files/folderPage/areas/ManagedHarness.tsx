@@ -50,7 +50,7 @@ export function ManagedHarness({
   const ownHere = sharedMode ? info.own?.[providerId] === true : false;
   const codex = target === "codex";
   const current = info.current ?? run;
-  const chosen = codex ? model : target === "claude-code" ? info.previous : sharedMode && !ownHere ? model : undefined;
+  const chosen = codex ? model : target === "claude-code" ? (sharedMode ? model || info.previous : info.previous) : sharedMode && !ownHere ? model : undefined;
   const size = compact ? "lg" : "sm";
   // The approved mock draws every control at 44px or more, on desktop and phone alike.
   const controlSize = sharedMode ? "lg" : size;
