@@ -1,3 +1,5 @@
+import { useMeetingOverlay } from "../../meetings/useMeetingOverlay";
+import { ownPersonalContext } from "../identity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME_ROUTE } from "../../onboarding/route";
 import { approvalsScope } from "../../approvals/scope";
@@ -226,6 +228,7 @@ export function useConsoleAside({
   const [openAsideAt, setOpenAsideAt] = useState<number | null>(null);
 
   const meetingsSnapshot = useMeetingsSnapshot();
+  useMeetingOverlay(data.demo || visitorMeetings ? null : ownPersonalContext(data.contexts)?.id ?? null, data.endpoint, startMeetingFlow, joinMeetingFlow, meetingsSnapshot);
 
   /*
     `/meetings` on a layout with a panel lands here with `?meetings=`. Open the
@@ -313,7 +316,7 @@ export function useConsoleAside({
           : { contextSlug: current.slug, path: editorPath, markdown: editorBaseline },
     });
     if (row === null) return null;
-    return { detail: row.detail, onResume: () => void resumeMeeting(row.input) };
+    return { detail: row.detail, path: row.input.continues.path, slug: row.input.destination?.contextSlug ?? null, onResume: () => void resumeMeeting(row.input) };
   }, [
     data.demo,
     data.files.canEdit,

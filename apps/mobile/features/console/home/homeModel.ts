@@ -34,6 +34,8 @@ import { baseName, displayName, folderLabel, isUnlistedFile, parentPath, restore
 
 export interface HomeNote {
   path: string;
+  /** Front matter can identify a meeting even after its note moves. */
+  noteType?: string | readonly string[];
   updatedAt?: number;
   title: string;
   /** The note's first paragraph, for the line under a recent note. */

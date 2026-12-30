@@ -357,3 +357,13 @@ test("cleanup transcripts keep refusal codes without disclosing private reposito
   assert.doesNotMatch(note, /private-project-fox/);
   assert.deepEqual(helperCounts(helpers).failures[0].cleanup, { repoIndex: 0, check: "locked" });
 });
+
+test("a cache stop in a failed CLI's stderr gives its coordinator a recovery note without raw diagnostics", async t => {
+  const { helperOutcome } = await pool(t);
+  const stderr = "403 box_cache_stop: extra details";
+  const stop = helperOutcome({ code: 1, stderr, report: "saved edits" });
+  assert.equal(stop.reason, "cache-stop");
+  assert.match(stop.report, /smaller context.*saved edits/s);
+  assert.doesNotMatch(stop.report, /extra details/);
+  assert.equal(helperOutcome({ code: 0, sawResult: true, report: "box_cache_stop" }).status, "done");
+});

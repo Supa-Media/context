@@ -457,6 +457,39 @@ describe("the redesigned steps, wired", () => {
     harness.unmount();
   });
 
+  test("reloading while the free bucket is being made, or after it failed, waits for it instead of asking for one of theirs", async () => {
+    for (const managedProvisioning of ["running", "failed"]) {
+      const results: Record<string, unknown> = {
+        ...happyDeployment(),
+        "functions/workspaces:listMyWorkspaces": [{ workspaceId: "w1", slug: "nora", kind: "personal", role: "owner" }],
+        "functions/storage:getStorageBinding": null,
+        "functions/billing:status": {
+          status: "none",
+          priceCents: 0,
+          currency: "usd",
+          interval: "month",
+          selected: { managedStorage: true, fastSearch: false },
+          active: { managedStorage: false, fastSearch: false },
+          freeManaged: true,
+          freeManagedAvailable: true,
+          freeManagedEligible: false,
+          managedProvisioning,
+          storageIsManaged: false,
+        },
+      };
+      const harness = mountOnboarding(results, { resume: "fork" });
+      await harness.notify();
+      expect(harness.current().step).toBe("storage");
+      expect(harness.current().managed?.mode).toBe("settling");
+      expect(harness.calls.map((call) => call.name)).not.toContain("functions/billing:startFreeManaged");
+      // The row lands: the run ends by itself.
+      results["functions/storage:getStorageBinding"] = { status: "unverified", scaffoldQueuedAt: 1 };
+      await harness.notify();
+      expect(harness.current().finished).toBe(true);
+      harness.unmount();
+    }
+  });
+
   async function throughTheReport(scaffoldReason: string, noteCount: number) {
     const results: Record<string, unknown> = {
       ...happyDeployment(),

@@ -30,6 +30,7 @@ import { INBOX_FOLDER } from "../meetings/destination";
 import { memoryStore } from "../offline/memory";
 import { densityFor } from "../app/frame";
 import type { ConsoleRoute } from "../console/nav";
+import { layoutWriting } from "../console/setup";
 import type { ConsoleData } from "../console/types";
 
 /**
@@ -341,6 +342,7 @@ export function AppFrameVisualFixture({
           <Explorer
             files={data.files}
             contextLabel={current === null ? "Your context" : atName(current.slug)}
+            settingUp={layoutWriting(data.storage, Date.now())}
             activity={data.activity}
             agents={data.agents}
             /*
@@ -439,7 +441,7 @@ export function AppFrameVisualFixture({
                 ? {
                     onJoin: () => {},
                     onNewMeeting: () => {},
-                    resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+                    resume: { path: "meetings/design-review.md", slug: null, onResume: () => {} },
                   }
                 : nextMeeting
                   ? { onJoin: () => {} }

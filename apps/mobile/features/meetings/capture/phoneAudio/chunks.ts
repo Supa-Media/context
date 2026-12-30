@@ -1,6 +1,6 @@
 import { File } from "expo-file-system";
 import type { RecorderError } from "../index";
-import { MAX_INFLIGHT_CHUNKS, chunkIdFor } from "../segments";
+import { MAX_INFLIGHT_CHUNKS, chunkIdFor } from "@context/recordings/chunks";
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { blockedByConsent, resolveTranscriber } from "../transcriber";
 import {
@@ -12,11 +12,11 @@ import {
   pcmBytesForMs,
   pcmDurationMs,
   wavFile,
-} from "../wav";
+} from "@context/recordings/wav";
 import type { RecorderInternals } from "./internals";
 import { CHUNK_FAILED, NO_TRANSCRIBER, SEND_BACKLOG } from "./messages";
-import { CHUNK_MIME, MAX_SLICE_MS } from "./recordingFormat";
-import { discard, readRange } from "./recordingFiles";
+import { CHUNK_MIME, MAX_SLICE_MS } from "@context/recordings/expo/recordingFormat";
+import { discard, readRange } from "@context/recordings/expo/recordingFiles";
 import type { Sender } from "./sender";
 
 /**
@@ -134,6 +134,7 @@ export function createChunks(
 
     const chunkId = chunkIdFor(rec.sessionKey, rec.chunkIndex);
     rec.chunkIndex += 1;
+    if (kept) rec.activeWav?.advance(rec.chunkIndex, rec.chunkStartOffsetMs, rec.pcmRead);
     if (kept === null) {
       dispatch({ base64: encodeBase64(wav), mimeType: WAV_MIME }, chunkId, offsetMs, durationMs);
       return true;

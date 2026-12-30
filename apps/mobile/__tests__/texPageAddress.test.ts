@@ -46,6 +46,7 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ getState: () => ({ index: mockNav.index }) }),
 }));
 jest.mock("convex/react", () => ({
+  useQueries: (spec: object) => ("binding" in spec ? { binding: mockAuth.binding, messages: mockAuth.messages } : {}),
   useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockAuth.signedIn }),
   useAction: () => async () => null,
@@ -55,10 +56,11 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => a
 jest.mock("../features/tex/useTexComputer", () => ({ useTexComputer: () => ({ phase: "idle" }) }));
 jest.mock("../features/tex/page/texPageSource", () => ({ gatewaySource: () => mockHomedSource() }));
 
-const mockAuth = { signedIn: true };
+const mockAuth: { signedIn: boolean; binding: unknown; messages: unknown } = { signedIn: true, binding: { status: "connected" }, messages: [] };
 
 import { fixtureSource } from "../features/tex/page/texPageFixture";
 import type { TexPageSource } from "../features/tex/page/texPageSource";
+import { markResumeAsked, resetResumeAsked, sessionEntry } from "../features/onboarding/resume";
 import { TexPageScreen } from "../features/tex/page/TexPageScreen";
 
 const asked: string[] = [];
@@ -91,6 +93,9 @@ beforeEach(() => {
   Object.assign(mockNav, { index: 0, canGoBack: true, backs: 0, replaced: [] });
   asked.length = 0;
   mockAuth.signedIn = true;
+  mockAuth.binding = { status: "connected" };
+  mockAuth.messages = [];
+  resetResumeAsked();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -144,6 +149,57 @@ describe("/tex/group/<words>", () => {
     mockAuth.signedIn = false;
     await open({ words: "team-night-lamp", rest: ["routines"] });
     expect(mockRedirected).toEqual(["/login?next=%2Ftex%2Fgroup%2Fteam-night-lamp%2Froutines"]);
+  });
+});
+
+/*
+  Setup left before storage (a name picked on the sign-in page, then straight here): the gateway refuses the page.
+  SABOTAGE: treat a loading or failed answer as "none" and the second test fails.
+*/
+describe("a workspace with nowhere to keep notes yet", () => {
+  test("a sign-in's landing goes to the console's front door, which finishes setup", async () => {
+    mockAuth.binding = null;
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toContain("/console");
+    expect(byTestId("tex-page-screen")).toBeNull();
+  });
+
+  test("not somebody already asked, so Later and the Tex row never go round in circles", async () => {
+    mockAuth.binding = null;
+    markResumeAsked();
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toEqual([]);
+  });
+
+  test("not when the console's front door would not ask: it would only drop them there", async () => {
+    mockAuth.binding = null;
+    // Setting up (`/welcome`), or a link to a note, was this session's first page.
+    sessionEntry("/welcome");
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toEqual([]);
+    // Said Later on another device this week, or the account has not answered yet.
+    resetResumeAsked();
+    for (const messages of [[{ message: "resume-storage", workspaceId: null, variant: null, seenAt: Date.now() }], undefined]) {
+      mockAuth.messages = messages;
+      await open({ handle: "@nora" });
+      expect(mockRedirected).toEqual([]);
+    }
+  });
+
+  test("a deeper link keeps its address", async () => {
+    mockAuth.binding = null;
+    await open({ handle: "@nora", view: "machines", code: "KQ7-4MP" });
+    await open({ words: "team-night-lamp" });
+    expect(mockRedirected).toEqual([]);
+  });
+
+  test("an answer that is loading, failed or a troubled bucket moves nobody", async () => {
+    for (const binding of [undefined, new Error("offline"), { status: "error" }]) {
+      mockAuth.binding = binding;
+      await open({ handle: "@nora" });
+      expect(mockRedirected).toEqual([]);
+      expect(byTestId("tex-page-screen")).not.toBeNull();
+    }
   });
 });
 

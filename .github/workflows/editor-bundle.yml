@@ -49,6 +49,7 @@ jobs:
             apps/mcp/src/sheets/**
             apps/mobile/features/console/faces/**
             apps/mobile/features/console/files/**
+            apps/mobile/features/meetings/format.ts
             apps/mobile/features/console/map/live/**
             apps/mobile/features/console/presence/**
             apps/mobile/features/chaos/figureGeometry.ts

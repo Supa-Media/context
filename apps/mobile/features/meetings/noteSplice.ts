@@ -4,6 +4,7 @@
  * lacks (`completeInto`), and the note saved as the meeting records
  * (`checkpointNote`). Split out of `convexGateway.ts`, the writer that uses it.
  */
+import { liveReceipt, liveBatch } from "./liveReceipt";
 import { missingMeetingPart } from "@context/meetings/missingPart";
 import { parseDuration, parseMeetingNote, RESUMED_PREFIX, splitTranscript, type MeetingPart } from "@context/meetings/note";
 import { toFileError } from "../console/files/browser";
@@ -46,6 +47,27 @@ export function createNoteSplicer(options: {
 }) {
   const { now } = options;
   const notePathFor = options.pathFor;
+  // Reading cannot consume proof of the last successful checkpoint. Only
+  // a write whose outcome is genuinely unknown interrupts that chain.
+  const confirmed = new WeakSet<string[]>();
+  type Attempt = Parameters<typeof options.writeNote>[0] & { checkpoint: MeetingCheckpoint };
+  let uncertainWrite: Attempt | undefined;
+  function refused(error: unknown) {
+    const code = toFileError(error).code;
+    return code === "CONFLICT" || code === "NOT_AUTHENTICATED" || code === "PRIVACY_MANIFEST_BUSY";
+  }
+  async function saveCheckpoint(input: Parameters<typeof options.writeNote>[0], checkpoint: MeetingCheckpoint) {
+    try {
+      const saved = await options.writeNote(input);
+      uncertainWrite = undefined;
+      return saved;
+    } catch (error) {
+      // A create conflict can be the retry of a prior commit. Only the
+      // version we actually submitted proves that attempt reached the note.
+      if (!refused(error)) uncertainWrite = { ...input, checkpoint };
+      throw error;
+    }
+  }
 
   /**
    * Add a resumed part to the note it continues, and answer with where it went.
@@ -104,16 +126,20 @@ export function createNoteSplicer(options: {
     workspaceId: string,
     path: string,
     session: MeetingSession,
-    how: { status: string; checkpoint?: MeetingCheckpoint | null },
+    how: { status: string; checkpoint?: MeetingCheckpoint | null; next?: MeetingCheckpoint; current?: () => boolean },
   ): Promise<string | null> {
     if (options.readNote === undefined) return null;
     assertOwnTranscript(session);
+    const prior = how.checkpoint?.segmentIds;
+    const continuous = prior !== undefined && confirmed.has(prior);
+    let prepared: string | undefined;
     return spliceInto(
       workspaceId,
       path,
       (text) => {
         const note = parseMeetingNote(text);
         if (note.frontmatter.type !== "meeting" || note.frontmatter["meeting-id"] !== session.id) return null;
+        prepared = undefined;
         let expected = session;
         let source = text;
         const status = note.frontmatter.status;
@@ -168,8 +194,23 @@ export function createNoteSplicer(options: {
           };
           // Keep the real heading, even if typed notes use the same heading.
           source = splitTranscript(text).head + "\n## Transcript\n";
+        } else {
+          const attempt = uncertainWrite?.workspaceId === workspaceId && uncertainWrite.path === path
+            ? uncertainWrite : undefined;
+          const committed = attempt?.text === text;
+          const old = committed ? attempt.checkpoint : how.checkpoint;
+          // ETags can be content hashes. A restored redaction can carry the same ETag.
+          const batch = liveBatch(text, session, old, continuous || committed);
+          if (batch) {
+            expected = batch.session;
+            source = batch.source;
+            prepared = liveReceipt(batch.base, session, how.status === "complete");
+          }
         }
         const part = missingMeetingPart(source, expected, { status: how.status });
+        // A verified live batch already selected exactly its new flags.
+        // Keep marks before the first word when rebuilding a whole turn.
+        if (part && prepared !== undefined) part.session.flags = expected.flags;
         if (part !== null && how.status === "complete") {
           console.warn(`meeting_note_completed meeting=${session.id} segments=${part.session.transcript.length}`);
         }
@@ -182,11 +223,22 @@ export function createNoteSplicer(options: {
         with the name. A heading somebody changed in the note is theirs.
       */
       (text) => {
+        text = prepared ?? text;
+        if (how.status !== "complete") return text;
         const was = how.checkpoint?.title;
         if (was === undefined || was === session.title) return text;
         return text.replace(`\n# ${was}\n`, `\n# ${session.title}\n`);
       },
       session.id,
+      how.next ? async input => {
+        try {
+          if (how.current?.() === false) throw Error("Meeting closed");
+          return await saveCheckpoint(input, how.next!);
+        } catch (error) {
+          if (prior && !refused(error)) confirmed.delete(prior);
+          throw error;
+        }
+      } : undefined,
     );
   }
 
@@ -203,6 +255,7 @@ export function createNoteSplicer(options: {
     to: MeetingAddress,
     session: MeetingSession,
     previous: MeetingCheckpoint | null,
+    current?: () => boolean,
   ): Promise<MeetingCheckpoint | null> {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
     const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
@@ -216,16 +269,35 @@ export function createNoteSplicer(options: {
     };
     const path = previous?.path ?? notePathFor(session, to);
     const title = previous?.title ?? session.title;
-    if (previous === null) {
+    const segmentWords = session.transcript.map(row => row.text);
+    const flagOffsets = (session.flags ?? []).map(flag => flag.at);
+    const segmentIds = session.transcript.map(row => row.id);
+    const next: MeetingCheckpoint = { path, title, segmentIds, segmentWords, flagOffsets };
+    // Resolve an uncertain create before another write can replace its
+    // evidence. Read failures leave the original attempt available.
+    let create = previous === null;
+    if (create && uncertainWrite?.workspaceId === workspaceId && uncertainWrite.path === path) {
       try {
-        await options.writeNote({ workspaceId, path, text: renderMeetingNote(live, { now: now() }) });
-        return { path, title };
+        await options.readNote({ workspaceId, path });
+        create = false;
+      } catch (error) {
+        if (toFileError(error).code !== "FILE_NOT_FOUND") throw asGatewayError(error);
+      }
+    }
+    if (create) {
+      if (current?.() === false) return null;
+      try {
+        await saveCheckpoint({ workspaceId, path, text: liveReceipt(renderMeetingNote(live, { now: now() }), session) }, next);
+        confirmed.add(segmentIds);
+        return next;
       } catch (error) {
         if (toFileError(error).code !== "CONFLICT") throw asGatewayError(error);
       }
     }
-    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: { path, title } });
-    return landed === null ? null : { path: landed, title };
+    const landed = await completeInto(workspaceId, path, live, { status: live.state, checkpoint: previous ?? { path, title }, next, current });
+    if (landed === null) return null;
+    confirmed.add(segmentIds);
+    return { ...next, path: landed };
   }
 
   /**
@@ -240,6 +312,7 @@ export function createNoteSplicer(options: {
     spliceOptions: { seam?: boolean; status?: string } = {},
     before: (text: string) => string = (text) => text,
     sessionId?: string,
+    save: typeof options.writeNote = options.writeNote,
   ): Promise<string | null> {
     const readNote = options.readNote!;
     for (let attempt = 0; attempt < CONTINUE_ATTEMPTS; attempt += 1) {
@@ -260,7 +333,7 @@ export function createNoteSplicer(options: {
 
       const text = continueMeetingNote(before(current.text), part, { now: now(), ...spliceOptions });
       try {
-        const landed = await options.writeNote({
+        const landed = await save({
           workspaceId,
           path: current.path,
           text,

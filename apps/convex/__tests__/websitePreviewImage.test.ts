@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { websitePreviewImage } from "@context/shared";
+import { previewImageField, websitePreviewImage } from "@context/shared";
 import { imageDimensions } from "../functions/lib/websites/imageDimensions";
 import { MAX_PUBLISHED_IMAGE_BYTES } from "../functions/lib/websites/images";
 import { analyzeSite } from "../functions/lib/websites/siteCheck";
@@ -35,6 +35,12 @@ const JPG = new Uint8Array([
 const front = (lines: string) => `---\n${lines}\n---\n\nWords.\n`;
 
 describe("the line", () => {
+  test("a favicon cannot point outside published pictures", () => {
+    for (const value of ["../secret.png", "https://example.com/pixel.png", "x.svg", "a/b.png"]) {
+      expect(previewImageField(front(`favicon: ${value}`))).toEqual({});
+    }
+  });
+
   test.each([
     [`image: ${HOME}`, HOME],
     [`image: "${HOME}"`, HOME],
@@ -105,6 +111,17 @@ async function site(home: string): Promise<Fixture> {
 }
 
 describe("the routes", () => {
+  test("a favicon travels with its page and leaves the preview and other pages alone", async () => {
+    const f = await site(`title: Home\nimage: ${OWN}\nfavicon: ![[${HOME}]]`);
+    const page = await post(f, "/site/page", { handle: "atlas", routePath: "/" });
+    expect(await page.json()).toMatchObject({ address: {
+      favicon: HOME, previewImage: OWN, images: { [HOME]: expect.stringMatching(/^data:image\/png;base64,/) },
+    } });
+    expect((await preview(f, "/")).cardType).toBe("image/jpeg");
+    const other = await post(f, "/site/page", { handle: "atlas", routePath: "/writing" });
+    expect(await other.json()).not.toHaveProperty("address.favicon");
+  });
+
   test("the home page's picture covers the site, and a page's own wins", async () => {
     const f = await site(`title: Home\nimage: ${HOME}`);
     const home = await preview(f, "/");

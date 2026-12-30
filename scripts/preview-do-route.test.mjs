@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseJsonc, renderConfig } from "../packages/sandbox/src/config.mjs";
 import { test } from "node:test";
 import { gatewayNeedsTex, previewNamespacePlan, routerWithoutTex } from "./preview-do-route.mjs";
+import { checkBPass } from "./preview-qa-github-call.mjs";
 
 const head = "a".repeat(40);
 const repository = "Supa-Media/context";
@@ -269,4 +270,32 @@ test("the cleanup step keeps an open pull request's preview and deletes a closed
   const unknown = runDeleteStep(null, true);
   assert.notEqual(unknown.status, 0);
   assert.equal(unknown.calls, "");
+});
+
+const qaRead = (body, overrides = {}) => ({ status: 200, standin: "present", body, ...overrides });
+const qa404 = { status: 404, standin: null, body: { error: "no such emulator", emulators: ["google", "resend"] } };
+
+test("check B on N fails when the QA route is unreachable (four 404s are not a cached log)", () => {
+  assert.equal(checkBPass("N", { first: qa404, second: qa404, control1: qa404, control2: qa404 }), false);
+});
+
+test("check B on N needs HTTP 200 and the stand-in header on every read", () => {
+  const same = { entry: 1 };
+  assert.equal(checkBPass("N", { first: qaRead(same), second: qaRead(same), control1: qaRead(same), control2: qaRead(same) }), true);
+  assert.equal(checkBPass("N", { first: qaRead(same, { status: 500 }), second: qaRead(same), control1: qaRead(same), control2: qaRead(same) }), false);
+  assert.equal(checkBPass("N", { first: qaRead(same), second: qaRead(same), control1: qaRead(same, { standin: null }), control2: qaRead(same) }), false);
+  assert.equal(checkBPass("N", { first: qaRead({ entry: 1 }), second: qaRead({ entry: 2 }), control1: qaRead(same), control2: qaRead(same) }), false);
+});
+
+test("check B on P needs two different log bodies, one control body, and the stand-in on all reads", () => {
+  const control = { entry: 3 };
+  assert.equal(checkBPass("P", {
+    first: qaRead({ entry: 1 }), second: qaRead({ entry: 2 }), control1: qaRead(control), control2: qaRead(control),
+  }), true);
+  assert.equal(checkBPass("P", {
+    first: qaRead(control), second: qaRead(control), control1: qaRead(control), control2: qaRead(control),
+  }), false);
+  assert.equal(checkBPass("P", {
+    first: qaRead({ entry: 1 }), second: qaRead({ entry: 2 }), control1: qaRead(control), control2: qaRead(control, { status: 403 }),
+  }), false);
 });

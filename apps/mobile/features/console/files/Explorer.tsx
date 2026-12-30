@@ -75,6 +75,7 @@ import { useExplorer } from "./explorer/useExplorer";
  */
 export function Explorer({
   files,
+  settingUp,
   contextLabel,
   onOpenPinned,
   onShare,
@@ -127,6 +128,7 @@ export function Explorer({
     closeFilter,
   } = useExplorer({
     files,
+    settingUp,
     contextLabel,
     onOpenPinned,
     onShare,

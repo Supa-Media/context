@@ -114,6 +114,7 @@ const BEFORE_ANDROID_PREP = {
     usesAppleSignIn: true,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      NSSpeechRecognitionUsageDescription: "Context uses speech recognition on this iPhone to transcribe meetings and type messages you dictate, even offline.",
       UIBackgroundModes: ["audio"],
     },
   },

@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { internalQuery, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { firstMeetingsFolder } from "./lib/workspaces/firstMeetingsFolder";
 import { refreshSnapshot } from "./lib/nodes/accessBackfill";
 import { accessVersionOf } from "./lib/nodes/accessRows";
 import { privacyEtagAt, readerViewFor, rulesForReaders } from "./lib/nodes/readerRules";
@@ -171,14 +172,15 @@ export const scaffoldFolderDefaults = internalMutation({
     kind: v.union(v.literal("personal"), v.literal("shared")),
     folders: v.array(v.string()),
     attempt: v.number(),
+    freshLayout: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, kind, folders: paths, attempt }): Promise<null> => {
+  handler: async (ctx, { workspaceId, kind, folders: paths, attempt, freshLayout }): Promise<null> => {
     const state = await ctx.db
       .query("nodeAccessState")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
       .unique();
-    if (state?.scaffoldDerived === true) return null;
+    if (state?.scaffoldDerived === true && !freshLayout) return null;
     const anyRow = await ctx.db
       .query("nodes")
       .withIndex("by_workspace_path", (q) => q.eq("workspaceId", workspaceId))
@@ -190,8 +192,14 @@ export const scaffoldFolderDefaults = internalMutation({
           kind,
           folders: paths,
           attempt: attempt + 1,
+          freshLayout,
         });
       }
+      return null;
+    }
+    const added = freshLayout && kind === "personal" && await firstMeetingsFolder(ctx, workspaceId);
+    if (state?.scaffoldDerived === true) {
+      if (added) await refreshSnapshot(ctx, workspaceId);
       return null;
     }
     const base = kind === "shared" ? "team" : "private";

@@ -133,6 +133,45 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
       }
       let writes = Promise.resolve();
       let started = false;
+      let revision = 0;
+      let preview = "";
+      const running = () => valid() && started && !closing && !discarded && recording.capture === "recording";
+      const partial = (text: string) => {
+        if (text === preview) return;
+        preview = text;
+        emit({ type: "partial", recordingId: id, source: "mixed", text });
+      };
+      let began = Date.now(), pausedAt = 0;
+      const level = (mic: number | null, system: number | null) => {
+        if (!valid()) return;
+        try { scope.onLevel?.(mic, system, (pausedAt || Date.now()) - began); }
+        catch { /* A broken meter must not keep the microphone open. */ }
+      };
+      const silence = () => {
+        revision++;
+        partial("");
+        level(null, null);
+      };
+      function stream(hasMic: boolean, hasSystem: boolean) {
+        began = Date.now();
+        const db = (level: number) => Number.isFinite(level) ? 60 * (Math.max(0, Math.min(1, level)) - 1) : null;
+        if (scope.onLevel) off.push(bridge.onLevel(sample => {
+          if (running()) level(hasMic ? db(sample.mic) : null, hasSystem ? db(sample.systemAudio) : null);
+        }));
+        if (!local || !bridge.recordingPreview) return;
+        let reading = false;
+        const timer = setInterval(async () => {
+          if (reading || !running()) return;
+          const before = revision;
+          reading = true;
+          try {
+            const row = await bridge.recordingPreview!(native);
+            if (running() && before === revision) partial([row?.mic, row?.system].filter(Boolean).join(" "));
+          } catch { /* The final transcript has a separate reliable delivery path. */ }
+          finally { reading = false; }
+        }, 250);
+        off.push(() => clearInterval(timer));
+      }
       try {
         off.push(bridge.onSegment(row => {
           if (!valid() || !row.id.startsWith(native + "-")) return;
@@ -162,6 +201,7 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         started = true;
         if (!valid() || opened.sessionId !== native || (!opened.mic && !opened.systemAudio) ||
             (local && opened.transcribesAt !== "device")) throw Error(opened.notice ?? "Desktop capture unavailable");
+        stream(opened.mic, opened.systemAudio);
         if (system && !opened.systemAudio) scope.onInput?.("unshared");
         if (opened.notice) scope.onInput?.("interrupted", opened.notice);
       } catch (error) {
@@ -174,6 +214,7 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
       const stop = () => {
         if (stopping) return stopping;
         closing = true;
+        silence();
         stopping = (async () => {
           try {
             const summary = await bridge.stopCapture();
@@ -217,11 +258,15 @@ export function shellRecordings(scope: RecordingScope, bridge: DesktopBridge, ca
         async pause() {
           if (!valid() || closing || recording.capture !== "recording") throw Error("Cannot pause");
           await bridge.pauseCapture();
+          pausedAt = Date.now();
           state({ capture: "paused" });
+          silence();
         },
         async resume() {
           if (!valid() || closing || recording.capture !== "paused") throw Error("Cannot resume");
           await bridge.resumeCapture();
+          began += Date.now() - pausedAt;
+          pausedAt = 0;
           state({ capture: "recording" });
         },
         drain: () => writes,

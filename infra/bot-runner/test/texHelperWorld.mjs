@@ -75,10 +75,10 @@ function boxOf() {
 }
 
 /** `start` answers one ask for a box: its fields go over a good answer's, or it is a `{ skip }`. */
-export function world({ start = () => ({}) } = {}) {
+export function world({ start = () => ({}), env: extraEnv = {} } = {}) {
   const objects = new Map();
   const gateway = { calls: [], live: new Set([ASKING]), made: 0, endFails: null, spendFails: null, counted: new Map() };
-  const env = { THREAD_RESUME: "0" };
+  const env = { THREAD_RESUME: "0", ...extraEnv };
   env.GATEWAY = {
     fetch: async (request) => {
       const path = new URL(request.url).pathname;
@@ -115,7 +115,7 @@ export function world({ start = () => ({}) } = {}) {
     return objects.get(name);
   }
   function wakeUp(made) {
-    const ctx = { storage: made.storage, container: made.box.container, exports: { InjectSecrets: ({ props }) => ({ props }), AllowHost: ({ props }) => ({ props }) }, waitUntil: () => undefined, blockConcurrencyWhile: (work) => work() };
+    const ctx = { id: { toString: () => "tex-runner-1" }, storage: made.storage, container: made.box.container, exports: { InjectSecrets: ({ props }) => ({ props }), AllowHost: ({ props }) => ({ props }) }, waitUntil: () => undefined, blockConcurrencyWhile: (work) => work() };
     made.runner = new BotRunner(ctx, env);
   }
   const tex = object("tex:ws_1:ledger");

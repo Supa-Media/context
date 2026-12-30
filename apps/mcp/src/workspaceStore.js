@@ -515,7 +515,7 @@ export class WorkspaceStore {
       return sent;
     });
     store.tellTexAgain = tellBot;
-    store.texBatch = texBatchHere(store, { tell: tellBot, arm: () => this.armFor("texbatch") });
+    store.texBatch = texBatchHere(store, { runnerCards, getGate: () => this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate, tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
@@ -748,7 +748,7 @@ export class WorkspaceStore {
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
-      arm: () => this.armFor("acceptwait"),
+      arm: () => this.armFor("acceptwait"), healthOn: () => this.env?.CONTEXT_HEALTH_REPORTING === "on",
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);

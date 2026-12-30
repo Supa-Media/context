@@ -1,8 +1,7 @@
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Dot } from "../../design/components/Dot";
 import { Glass } from "../../design/components/Glass";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
@@ -17,6 +16,7 @@ import type { MeetingRecord } from "../record";
 import { useMeetingShown } from "../shownMeeting";
 import { useMeetingPlace } from "../useMeetingPlace";
 import { useMeetingsSnapshot, useTick } from "../useMeetings";
+import { LiveWaveform } from "./LiveWaveform";
 import { usePillRoom } from "./pillRoom";
 
 /**
@@ -49,10 +49,10 @@ export function RecordingPill({ record, words = true, compact = false, onPress, 
   const paused = record.session.state === "paused";
   const ending = snapshot.ending === record.session.id;
   const elapsed = clock(meetingElapsedMs(record, now === 0 ? Date.now() : now));
-  const state = ending ? "Ending" : paused ? "Paused" : "Recording";
+  const state = ending ? "Ending" : snapshot.typedOnly ? "Typed notes" : paused ? "Paused" : "Recording";
   // Sound this phone is keeping because it could not send it yet: said here, and in full on the meeting.
   const counts = snapshot.audio[record.session.id];
-  const kept = Platform.OS !== "web" || (counts?.waiting ?? 0) > 0 ? barAudioBadge(counts, snapshot.offline) : null;
+  const kept = !snapshot.typedOnly && !snapshot.captureError && (record.session.transcription === "on-device" || Platform.OS !== "web" || (counts?.waiting ?? 0) > 0) ? barAudioBadge(counts, snapshot.offline, record.session.transcription === "on-device") : null;
   return (
     <Pressable
       onPress={onPress}
@@ -64,7 +64,7 @@ export function RecordingPill({ record, words = true, compact = false, onPress, 
       testID={testID}
     >
       {compact ? null : <Glass radius={PHONE_PILL / 2} shadow={shadows.glassKey} />}
-      <Dot tone={paused || ending ? "warn" : "crit"} />
+      {snapshot.typedOnly ? null : <LiveWaveform live={snapshot.capture?.audio === true && !paused && !ending} tone="accent" size={14} />}
       <Text style={[styles.clock, compact && styles.small]} testID={`${testID}-clock`}>
         {elapsed}
       </Text>
@@ -92,6 +92,7 @@ export function FloatingRecordingPill({ onOpen }: { /** Where the meeting is sho
   const shown = useMeetingShown();
   const room = usePillRoom();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const router = useRouter();
   const pathname = usePathname();
   const place = useMeetingPlace();
@@ -102,17 +103,19 @@ export function FloatingRecordingPill({ onOpen }: { /** Where the meeting is sho
   const covered = settingsFromQuery(useOptionalGlobalSearchParams<{ settings?: string | string[] }>().settings) !== null;
   if (live === null || ((carried || shown) && !covered)) return null;
   const href = place(live);
+  // An hour adds two figures to the clock, and Home's bar has keys at both ends.
+  const words = room === "words" && !(width > 0 && width < 375) && meetingElapsedMs(live, Date.now()) < 3_600_000;
   if (pathname === href && !covered) return null;
   const top = insets.top + (layout.phoneTopBar - PHONE_PILL) / 2;
   return (
     <View style={[styles.over, room === "beside" && styles.beside, { top }]} pointerEvents="box-none">
-      <RecordingPill record={live} words={room === "words"} onPress={() => (onOpen === undefined ? router.push(href) : onOpen(live.session.id))} />
+      <RecordingPill record={live} words={words} onPress={() => (onOpen === undefined ? router.push(href) : onOpen(live.session.id))} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  over: { position: "absolute", left: 0, right: 0, alignItems: "center", zIndex: 1 },
+  over: { position: "absolute", left: 0, right: space.x6, alignItems: "center", zIndex: 1 },
   // Search is a finger wide and stands 16 in from the edge.
   beside: { alignItems: "flex-end", right: space.x4 + layout.minTouchTarget + space.x2 },
 });

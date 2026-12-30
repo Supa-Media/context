@@ -89,11 +89,13 @@ async function helperGrant({ env, session, controlPlane, card, owner, bot, long 
   return { accessToken: opened.grant.accessToken, expiresAt: opened.grant.expiresAt, owner: opened.mine.owner };
 }
 
-export async function assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps = {} }) {
+export async function assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps = {}, askingRun = null }) {
   const turn = body.kind === "turn";
   if (!turn && body.kind !== "helper") return invalid("kind");
   if (turn && body.system === undefined) return invalid("system");
   const workTools = turn ? workToolsOf(body.workTools) : [];
+  // Only a validated 64-hex value computed from the asking grant reaches the assignment; anything else is absent.
+  const link = typeof askingRun === "string" && /^[0-9a-f]{64}$/.test(askingRun) ? askingRun : null;
   if (workTools === null) return invalid("workTools");
   if (body.machineId !== undefined && (typeof body.machineId !== "string" || !ID.test(body.machineId))) return invalid("machineId");
   const { key, answer } = await startOf(body);
@@ -174,7 +176,7 @@ export async function assignBotHelper(body, { env, session, controlPlane, origin
     place: machineId === ANY ? () => anyOwn(body, { env, workspaceId, bot, dedicated: needs, whole, turn }) : async () => machineId,
     kept,
     mint: ({ long }) => helperGrant({ env, session, controlPlane, card, owner: card.owner.replace(/^@/, ""), bot: name, long }, deps),
-    fields: { ...workOf(body), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { ...(environment.flash ? { flash: environment.flash, flashEntry: route.entry, cardId: read.cardId, cardEtag: read.cardEtag } : {}), owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [], ...(environment.payer ? { payer: environment.payer } : {}) } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
+    fields: { ...workOf(body), ...(link === null ? {} : { askingRun: link }), ...(body.system === undefined ? {} : { system: `${body.system}${github === "" ? "" : `\n\n${github.trim()}`}` }), ...(turn ? { turn: { id: body.turnId, tools: workTools } } : {}), brief, ...boxed, chatName: undefined, dedicated: needs, ...whole, logins: logins === null ? undefined : { url: `${origin.replace(/\/+$/, "")}/machines/out`, ...logins, whose: { ...(environment.flash ? { flash: environment.flash, flashEntry: route.entry, cardId: read.cardId, cardEtag: read.cardEtag } : {}), owner: card.owner.replace(/^@/, ""), repos: environment.repos ?? [], ...(environment.payer ? { payer: environment.payer } : {}) } }, settings: model === null || (body.tool === "codex") !== (settings.harness === "codex") ? {} : { [body.tool === "codex" ? "codexModel" : "claudeModel"]: model } },
     shown: (code) => (HIDDEN.has(code) ? "unknown_machine" : code),
   });
 }
