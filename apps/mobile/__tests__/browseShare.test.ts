@@ -59,12 +59,7 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 }));
 
 jest.mock("convex/react", () => ({ // useConvex feeds an owner picker, which nothing here opens
-  useQueries: () => ({}), useConvex: () => ({ query: async () => undefined }), useMutation: () => async () => ({ ok: true }),
-  // Link controls are available once the owner's access list has loaded.
-  useQuery: (ref: never, args: unknown) => args !== "skip" &&
-    jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")
-    ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
-    : undefined,
+  useQueries: () => ({}), useConvex: () => ({ query: async () => undefined }), useQuery: () => undefined, useMutation: () => async () => ({ ok: true }), // no share list here, so the old dialog
   useAction: () => async () => Promise.reject(new Error("not used in this test")),
 }));
 

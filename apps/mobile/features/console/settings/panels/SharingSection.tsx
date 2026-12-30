@@ -42,7 +42,7 @@ export function SharingSection({ data }: { data: ConsoleData }) {
 
       <SettingsGroup title="More">
         <SharedLinksPanel view={data.shares} />
-        <GroupsPanel view={data.groups} />
+        <GroupsPanel view={data.groups} members={data.members.members} slug={current?.slug.replace(/^@/, "") ?? ""} />
         <PrivacyExplain data={data} />
       </SettingsGroup>
     </SettingsPage>

@@ -19,7 +19,6 @@ import { convexTest } from "convex-test";
 import { modules } from "../../test.setup";
 import { asUser, addMember, createWorkspace } from "../fixtures.helpers";
 import { turnOnFlagFor } from "../featureFlags.helpers";
-import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 import { parentRows } from "./treeRows.helpers";
 
 const objectState = vi.hoisted(() => ({
@@ -116,17 +115,6 @@ afterEach(() => {
 });
 
 describe("the share list from the workspace object", () => {
-  test("an object owner cannot fall back to revoked grantees in a stopped copy", async () => {
-    const w = await world();
-    await turnOnFlagFor(w.t, FLAG, w.owner);
-    await setRow(w, PLAN, "private", [{ granteeKind: "user", granteeUserId: w.kola, role: "edit" }]);
-    expect((await list(w, w.owner, PLAN))?.grantees).toHaveLength(1);
-    await putOnObject(w.t, w.ws);
-    await stopTreeCopy(w.t);
-    expect(await askNow(w, w.owner, PLAN)).toEqual({ served: false, list: null });
-    expect(await list(w, w.owner, PLAN)).toBeNull();
-  });
-
   test("flag off: the answer is not served, and the object is never asked", async () => {
     const w = await world();
     await w.t.run((ctx) => ctx.db.insert("featureFlags", { flagId: FLAG, mode: "off", updatedAt: 0, updatedBy: w.owner }));

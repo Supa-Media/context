@@ -47,6 +47,24 @@ export interface ConsoleGroup {
 }
 
 export interface GroupActions {
+  create: (label: string) => Promise<void>;
+  /**
+   * Make a group and put people in it in one step, answering with the full
+   * name `privacy.md` will carry (no `@`).
+   *
+   * Its own action rather than the caller looping `create` then `addMember`,
+   * because the caller that needs it — the share sheet — then has to find the
+   * new group's id by re-reading a list that has not necessarily arrived. The
+   * control plane already returns the id from `createGroup`; this is the one
+   * place that stops throwing it away.
+   *
+   * Not atomic, and that is visible rather than hidden: a failure partway
+   * leaves a real group with some of the people in it, which the Groups panel
+   * shows and can finish. The alternative — rolling back a group somebody may
+   * already have pointed a folder at — is worse.
+   */
+  createWith: (label: string, userIds: readonly string[]) => Promise<string>;
+  addMember: (groupId: string, userId: string) => Promise<void>;
   removeMember: (groupId: string, userId: string) => Promise<void>;
   remove: (groupId: string) => Promise<void>;
 }

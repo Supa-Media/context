@@ -57,6 +57,8 @@ export function useGroups(options: {
   const results = useQueries(spec);
   const raw = results.groups;
 
+  const createGroup = useMutation(api.functions.groups.createGroup);
+  const addGroupMember = useMutation(api.functions.groups.addGroupMember);
   const removeGroupMember = useMutation(api.functions.groups.removeGroupMember);
   const deleteGroup = useMutation(api.functions.groups.deleteGroup);
 
@@ -78,6 +80,32 @@ export function useGroups(options: {
   const actions: GroupActions | undefined = useMemo(() => {
     if (workspaceId === null || !isOwner) return undefined;
     return {
+      create: async (label: string) => {
+        await createGroup({ workspaceId, label });
+      },
+      /*
+        The id comes straight back from `createGroup`, so the members go on
+        without re-reading `listGroups` — which, from the share sheet, would
+        mean waiting for a subscription to deliver a group made a moment ago.
+
+        Sequential rather than `Promise.all`: `addGroupMember` enforces
+        `MAX_MEMBERS_PER_GROUP`, and a parallel burst against a near-full group
+        would decide which of them failed by arrival order.
+      */
+      createWith: async (label: string, userIds: readonly string[]) => {
+        const { groupId, name } = await createGroup({ workspaceId, label });
+        for (const userId of userIds) {
+          await addGroupMember({ workspaceId, groupId, userId: userId as Id<"users"> });
+        }
+        return name;
+      },
+      addMember: async (groupId: string, userId: string) => {
+        await addGroupMember({
+          workspaceId,
+          groupId: groupId as Id<"workspaceGroups">,
+          userId: userId as Id<"users">,
+        });
+      },
       removeMember: async (groupId: string, userId: string) => {
         await removeGroupMember({
           workspaceId,
@@ -89,7 +117,7 @@ export function useGroups(options: {
         await deleteGroup({ workspaceId, groupId: groupId as Id<"workspaceGroups"> });
       },
     };
-  }, [workspaceId, isOwner, removeGroupMember, deleteGroup]);
+  }, [workspaceId, isOwner, createGroup, addGroupMember, removeGroupMember, deleteGroup]);
 
   const failed = raw instanceof Error ? raw : null;
 
