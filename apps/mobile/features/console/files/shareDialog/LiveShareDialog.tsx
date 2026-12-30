@@ -4,7 +4,7 @@ import { HandleProbe } from "./HandleProbe";
 import type { ShareDialogProps } from "./props";
 import { useShareGrants } from "./useShareGrants";
 
-type Props = Omit<ShareDialogProps, "grants"> & { workspaceId: string | null };
+type Props = Omit<ShareDialogProps, "grants" | "grantStatus"> & { workspaceId: string | null };
 
 /**
  * The share dialog with the note's own list, live (`useShareGrants`). Its own component so the subscription is
@@ -22,5 +22,11 @@ export function LiveShareDialog(props: Props) {
 
 function WithGrants({ workspaceId, ...props }: Props) {
   const grants = useShareGrants(workspaceId, props.path);
-  return <ShareDialog {...props} grants={grants} HandleProbe={HandleProbe} />;
+  // Only a live owner needs the list. An absent list must never switch a second
+  // recipient to the older link action while a successful save refreshes it.
+  const needsList = workspaceId !== null && props.context?.viewerIsOwner === true;
+  const grantStatus = needsList && grants == null
+    ? (grants === null ? "unavailable" : "loading")
+    : undefined;
+  return <ShareDialog {...props} grants={grants ?? undefined} grantStatus={grantStatus} HandleProbe={HandleProbe} />;
 }
