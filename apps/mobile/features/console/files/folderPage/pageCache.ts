@@ -322,7 +322,12 @@ function once<T>(
   // from before it. Two callers reacting to the same change share one read. A read whose callers have all gone is
   // never joined: its underlying request may ignore the abort and stay pending, and no new caller should inherit
   // its cancellation or its answer from before it was abandoned.
-  if (going !== undefined && !going.controller.signal.aborted && (!fresh || (source.changeEpoch !== undefined && going.epoch >= epoch))) {
+  if (
+    going !== undefined
+    && going.active > 0
+    && !going.controller.signal.aborted
+    && (!fresh || (source.changeEpoch !== undefined && going.epoch >= epoch))
+  ) {
     return waitFor<T>(going, options?.signal, () => detach(going));
   }
   if (options?.signal?.aborted === true) return Promise.reject(new ReadCancelled());

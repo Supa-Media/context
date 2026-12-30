@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { createFolderReadQueue, ReadCancelled } from "../features/console/files/folderReadQueue";
-import { cachedBody, cachedFolder, forgetPageCache, readAbout, readFolder } from "../features/console/files/folderPage/pageCache";
+import { cachedBody, cachedFolder, cachedFront, forgetPageCache, preloadFronts, readAbout, readFolder, readFronts } from "../features/console/files/folderPage/pageCache";
+import type { ListNote } from "../features/console/files/listBlock/model";
 import { folderListSource } from "../features/offline/folderListSource";
 import { announceBucketWrite } from "../features/console/files/bucketWrites";
 import { buildFixture, deferred, makeSource, newRecorder, sleep } from "./folderReadFixture";
@@ -109,6 +110,103 @@ describe("folder reads cancelled or superseded (SUPA-528)", () => {
       stop?.();
       await held.catch(() => undefined);
     }
+  });
+
+  test.each([false, true])("retrying a front-note read after its pending load was aborted starts a fresh load (queue enabled %s)", async (enabled) => {
+    forgetPageCache();
+    const queue = createFolderReadQueue({ enabled, limit: 1 });
+    const index = (path: string): ListNote => ({ path, updatedAt: 1, properties: {}, heading: null, lede: null });
+    let calls = 0;
+    let firstSignal: AbortSignal | undefined;
+    let secondSignal: AbortSignal | undefined;
+    const first = deferred<never>();
+    const second = deferred<ListNote[]>();
+    const source = folderListSource({
+      workspaceId: "ws-test",
+      scope: "team",
+      canEdit: false,
+      queue,
+      online: () => true,
+      openMirror: async () => null,
+      needed: async () => () => new Set<string>(),
+      io: {
+        folderNotes: async () => ({ available: false, notes: [], cursor: null, missing: [] }),
+        readNotes: async () => [],
+        readNote: async (at) => ({ path: at, text: "#", etag: "e", visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false }),
+        frontNotes: (_folders, options) => {
+          calls += 1;
+          if (calls === 1) {
+            firstSignal = options?.signal;
+            return first.promise;
+          }
+          secondSignal = options?.signal;
+          return second.promise;
+        },
+        writeNote: async (at) => ({ path: at }),
+      },
+    });
+    const controller = new AbortController();
+    const initial = readFronts(source, ["projects/p"], false, { priority: "page", signal: controller.signal });
+    const initialRejected = expect(initial).rejects.toBeInstanceOf(ReadCancelled);
+    for (let at = 0; at < 20 && calls === 0; at += 1) await sleep(0);
+    expect(calls).toBe(1);
+    controller.abort();
+    await initialRejected;
+    expect(firstSignal?.aborted).toBe(true);
+    // Retry while the aborted load ignores its signal and stays pending.
+    const retry = readFronts(source, ["projects/p"], false, { priority: "page" });
+    for (let at = 0; at < 20 && calls < 2; at += 1) await sleep(0);
+    expect(calls).toBe(2);
+    expect(secondSignal?.aborted).toBe(false);
+    first.reject(new Error("old front load failed"));
+    await sleep(0);
+    expect(cachedFront(source, "projects/p")).toBeUndefined();
+    second.resolve([index("projects/p/index.md")]);
+    await retry;
+    expect(cachedFront(source, "projects/p")?.map((note) => note.path)).toEqual(["projects/p/index.md"]);
+  });
+
+  test.each([false, true])("preloadFronts after an effect abort starts a fresh read instead of joining the abandoned entry (queue enabled %s)", async (enabled) => {
+    forgetPageCache();
+    const queue = createFolderReadQueue({ enabled, limit: 1 });
+    const index = (path: string): ListNote => ({ path, updatedAt: 1, properties: {}, heading: null, lede: null });
+    let calls = 0;
+    const first = deferred<never>();
+    const second = deferred<ListNote[]>();
+    const source = folderListSource({
+      workspaceId: "ws-test",
+      scope: "team",
+      canEdit: false,
+      queue,
+      online: () => true,
+      openMirror: async () => null,
+      needed: async () => () => new Set<string>(),
+      io: {
+        folderNotes: async () => ({ available: false, notes: [], cursor: null, missing: [] }),
+        readNotes: async () => [],
+        readNote: async (at) => ({ path: at, text: "#", etag: "e", visibility: "team" as const, inherited: "team" as const, exception: false, readOnly: false }),
+        frontNotes: () => {
+          calls += 1;
+          return calls === 1 ? first.promise : second.promise;
+        },
+        writeNote: async (at) => ({ path: at }),
+      },
+    });
+    const controller = new AbortController();
+    preloadFronts(source, ["projects/p"], { priority: "readAhead", signal: controller.signal });
+    for (let at = 0; at < 20 && calls === 0; at += 1) await sleep(0);
+    expect(calls).toBe(1);
+    // BrowsePane effect cleanup aborts, then its re-run asks again.
+    controller.abort();
+    preloadFronts(source, ["projects/p"], { priority: "readAhead" });
+    for (let at = 0; at < 20 && calls < 2; at += 1) await sleep(0);
+    expect(calls).toBe(2);
+    second.resolve([index("projects/p/index.md")]);
+    for (let at = 0; at < 20 && cachedFront(source, "projects/p") === undefined; at += 1) await sleep(0);
+    expect(cachedFront(source, "projects/p")?.map((note) => note.path)).toEqual(["projects/p/index.md"]);
+    first.reject(new Error("old preload failed"));
+    await sleep(0);
+    expect(cachedFront(source, "projects/p")?.map((note) => note.path)).toEqual(["projects/p/index.md"]);
   });
 
   test("a new caller never joins an aborted, still-pending read: it starts fresh and the old read's late failure caches no missing body", async () => {
