@@ -19,7 +19,20 @@ import { workItemsOf, type WorkAct, type WorkItem } from "./botWork";
 import { runOrderOf, type ProviderId, type RunOrder } from "./runOrder";
 import type { RunHealth, RunKey, RunNow, RunState, RunStatus } from "./runSetup";
 
-export type Refused = { readonly error: string };
+export type Refused = { readonly error: string; readonly retryAt?: number };
+
+export interface SharedLoginCount {
+  readonly count: number;
+  readonly healthy: number;
+  readonly nextAt: number | null;
+  readonly models?: readonly string[];
+}
+export interface TestedProvider {
+  readonly id: string;
+  readonly name: string;
+  readonly harness: string;
+  readonly model?: string;
+}
 
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 
@@ -46,6 +59,21 @@ export interface SetupAnswer {
   /** Browser/device details returned by environment-login-start. */
   url?: string;
   account?: string;
+  /** A shared-login limit's next free time, in milliseconds. */
+  retryAt?: number;
+  /** SUPA-361, behind bots.shared-harness: shared login counts per provider, own sign-ins, environment, changeability. */
+  shared?: { readonly claude: SharedLoginCount; readonly codex: SharedLoginCount; readonly google: SharedLoginCount };
+  own?: { readonly claude: boolean; readonly codex: boolean; readonly google: boolean };
+  environment?: string | null;
+  canChange?: boolean;
+  /** SUPA-361 shared mode: the Anthropic model a switch to shared Claude uses (status.previous stays exact). */
+  claudeTarget?: string;
+  /** What a passed test will try on the next run, main first. */
+  tries?: readonly TestedProvider[];
+  cardHadFallbacks?: boolean;
+  sharedOnly?: boolean;
+  oldMain?: string;
+  newMain?: string;
 }
 export type ManagedSetup = (body: Record<string, string>) => Promise<SetupAnswer>;
 
@@ -203,7 +231,11 @@ export function runStatusOf(body: unknown): RunStatus | null {
 /** What a refusal says: the gateway's own words, else a plain line. */
 export function refusalOf(answer: { status: number; body: unknown } | null, fallback: string): Refused {
   const said = record(answer?.body)?.message;
-  return { error: typeof said === "string" && said !== "" ? said : fallback };
+  const retryAt = record(answer?.body)?.retryAt;
+  return {
+    error: typeof said === "string" && said !== "" ? said : fallback,
+    ...(typeof retryAt === "number" && Number.isFinite(retryAt) ? { retryAt } : {}),
+  };
 }
 
 type Ask = (body: Record<string, unknown>) => Promise<{ status: number; body: unknown } | null>;

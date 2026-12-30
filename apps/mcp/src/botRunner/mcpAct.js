@@ -47,7 +47,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "openrouter-models" | "switch" | "disconnect" | "wake" | "restart" | "logins-status" | "logins-approve" | "logins-withdraw" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "openrouter-models" | "switch" | "disconnect" | "wake" | "restart" | "logins-status" | "logins-approve" | "logins-withdraw" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot). With bots.shared-harness on, status counts shared logins per provider and says canChange; models, test and switch work for a bot that only uses shared logins (no own sign-in for the chosen provider), testing on the login a run would use and saving the old main first in fallbacks.';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -64,7 +64,11 @@ export async function toolBotRun(store, raw, session) {
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
-  if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
+  if (status !== 200) {
+    if (body.error === "forbidden") return toolError("refused: this connection can't change how the bot runs");
+    const retry = Number.isFinite(body.retryAt) ? ` Try again after ${new Date(body.retryAt).toISOString()}.` : "";
+    return toolError(`refused: ${body.message ?? "not done"}${retry}`);
+  }
   if (ask.op.startsWith("environment-")) return toolText(JSON.stringify(environmentAnswerOf(ask, body)));
   return toolText(JSON.stringify(["codex", "antigravity", "claude-code"].includes(ask.harness) || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
