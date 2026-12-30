@@ -7,6 +7,10 @@ Never point a preview at production. Preview cleanup remains active. Its manual
 `batch` input permanently removes the listed PR environments and storage, even
 for open PRs. Use only the approved numbers from the latest sweep.
 
+## Manual dev slots
+
+The [two development slots](../scripts/dev-slots/README.md) on this dedicated branch use offline workerd storage and the test console. Each run tests an exact PR head and publishes a downloadable build. There is no hosted customer sign-in.
+
 ## Historical setup
 
 Every pull request from a branch in this repository gets its own live copy of
