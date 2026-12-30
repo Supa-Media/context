@@ -56,7 +56,7 @@ describe("joining a live room", () => {
     view.dispatch({ effects: StateEffect.appendConfig.of(collab.of([])) });
     view.dispatch({ selection: { anchor: value.length }, userEvent: "select.pointer" });
     const change = typed(value.length);
-    view.dispatch({ changes: change, selection: { anchor: change.from + change.insert.length }, userEvent: "input.type" });
+    view.dispatch({ changes: change, selection: { anchor: change.from + change.insert.length }, userEvent: change.insert === "" ? "delete.selection" : "input.type" });
     const doc = new Y.Doc();
     const text = doc.getText("note");
     text.insert(0, room);
