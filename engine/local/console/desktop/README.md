@@ -18,7 +18,9 @@ This opt-in build uses the Context Electron app's console window, keyboard short
    engine/local/console/desktop/run "$import" "$devices" --writable-copy
    ```
 
-3. **Verify persistence.** In **Supa · Local**, create a note with a distinctive phrase. Wait for the save acknowledgement, quit with Cmd-Q and repeat the launch command offline. Search for the phrase and reopen the note. Switch to **Supa** to confirm the original stays read-only and unchanged.
+3. **Verify persistence.** In **Supa · Local**, create a note with a distinctive phrase. Wait for the save acknowledgement, quit with Cmd-Q and repeat the launch command offline. Search for the phrase and reopen the note. Use the account menu at the foot of the explorer to switch to **Supa** to confirm the original stays read-only and unchanged.
+
+The account menu also contains **New workspace** and **Settings**. Settings shows storage and edit access. Press Escape to return to Notes. The right rail opens Search and meeting notes indexed with `type: meeting`. Calendar sync, capture and cloud apps are unavailable offline.
 
 The first launch snapshots the database into `$devices/supa-local`. Future launches reuse the snapshot. Keep both paths. The Python helper starts the loopback host on a fresh port and passes a temporary owner code to Electron through a pipe. The isolated desktop profile is removed on normal exit. Closing Terminal can interrupt a save.
 

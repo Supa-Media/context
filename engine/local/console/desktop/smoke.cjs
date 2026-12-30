@@ -10,7 +10,7 @@ app.once("browser-window-created", (_event, win) => {
         while (!document.querySelector(".console"))
           await new Promise(resolve => setTimeout(resolve, 50));
         if (window.desktop || window.require || window.process?.versions?.node ||
-            document.querySelector("select").value !== "supa-local") return false;
+            document.querySelector(".bar") || !document.querySelector('[data-testid="aside-strip"]') || document.querySelector(".console").dataset.workspace !== "supa-local") return false;
         const response = await fetch("/execute", {
           method: "POST",
           headers: {"Content-Type":"application/json",Authorization:"Bearer desktop"},

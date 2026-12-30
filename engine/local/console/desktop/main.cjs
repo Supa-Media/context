@@ -6,10 +6,6 @@ const {
 const {
   installApplicationMenu,
 } = require("../../../../apps/desktop/src/main/appMenu.ts");
-const {
-  SHELL_TITLE_BAND_PX,
-} = require("../../../../packages/desktop-bridge/src/layout.ts");
-
 const [, port, owner] = /^(\d+) ([a-f0-9]{64})$/.exec(readFileSync(0, "utf8"));
 const url = new URL(`http://127.0.0.1:${port}/`).href;
 app.setName("Context Local");
@@ -47,21 +43,7 @@ function openWindow() {
       detail: "Wait for the save or copy your text before closing.",
     });
   });
-  wc.on("did-finish-load", async () => {
-    if (process.platform === "darwin") {
-      await wc.insertCSS(`
-        #root::before {
-          content: "Context · On this device";
-          flex: 0 0 ${SHELL_TITLE_BAND_PX}px;
-          line-height: ${SHELL_TITLE_BAND_PX}px;
-          text-align: center;
-          font-size: 13px;
-          -webkit-app-region: drag;
-        }
-      `);
-    }
-    win.show();
-  });
+  wc.on("did-finish-load", () => win.show());
   wc.on("did-fail-load", (_event, _code, _reason, _address, mainFrame) => {
     if (mainFrame) {
       dialog.showErrorBox(

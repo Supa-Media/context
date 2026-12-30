@@ -1,3 +1,4 @@
+import { Device, DevicePage, Notes } from "./device";
 import { untitledName } from "@app/console/files/untitled";
 import { useWrites } from "./writes";
 import { ensureMarkdown } from "@app/console/files/paths";
@@ -41,7 +42,7 @@ const params = {
   connectAgent: null,
 };
 setHomeView("folders");
-function Workspace({ ws, request, guard }) {
+function Workspace({ ws, request, guard, ctx }) {
   const api = useMemo(
     () =>
       localFiles(
@@ -285,17 +286,6 @@ function Workspace({ ws, request, guard }) {
     openSearchResult: noop,
     readRaw: async (path) => api.readNote({ workspaceId: ws.id, path }),
   };
-  const ctx = {
-    id: ws.id,
-    slug:
-      ws.id === "supa"
-        ? "supa"
-        : ws.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "local",
-    displayName: ws.name,
-    role: "owner",
-    kind: "shared",
-    status: "ok",
-  };
   const data = useVisitorConsoleData(
     files,
     {
@@ -316,30 +306,35 @@ function Workspace({ ws, request, guard }) {
   const route = useMemo(
     () => ({
       kind: "context",
-      slug:
-        ws.id === "supa"
-          ? "supa"
-          : ws.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "local",
+      slug: ctx.slug,
       view: "browse",
     }),
-    [ws],
+    [ctx.slug],
   );
   return (
-    <>
-      <div id="note-status" role="status">
+    <Notes.Provider value={{ send, select }}>
+      <div
+        id="note-status"
+        role="status"
+        className={
+          ["Saving…", "Saved on this device", "Opening…"].includes(notice)
+            ? "spoken"
+            : ""
+        }
+      >
         {notice}
       </div>
       <ConsoleFrame data={data} route={route} router={router} params={params}>
         <BrowsePane data={data} />
       </ConsoleFrame>
-    </>
+    </Notes.Provider>
   );
 }
 function App() {
   const guard = useRef(false);
   const [session, setSession] = useState(null);
   const [error, setError] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState(null);
   const [code, setCode] = useState("");
   const request = useMemo(() => {
     if (!session) return null;
@@ -349,7 +344,7 @@ function App() {
     const { owner, spaces } = await request("catalog", {});
     const ws = spaces.find((x) => x.id === id) || spaces[0];
     setSession({ owner, spaces, ws, request });
-    setAdding(false);
+    if (page === "new") setPage(null);
     setError("");
   };
   const login = async (token) => {
@@ -435,15 +430,11 @@ function App() {
       </section>
     );
   const { owner, spaces, ws } = session;
-  const create = async (e) => {
-    if (guard.current) {
-      e.preventDefault();
-      return;
-    }
-    e.preventDefault();
+  const create = async (name) => {
+    if (guard.current) return;
     try {
       const { id } = await request("create", {
-        name: e.target.elements.workspace.value,
+        name,
       });
       setCode("");
       await refresh(request, id);
@@ -463,89 +454,66 @@ function App() {
       setError("Couldn’t change access. Check the device and try again.");
     }
   };
+
+  const used = new Set();
+  const contexts = spaces.map((space) => {
+    const base =
+      space.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "local";
+    let slug = base;
+    for (let i = 2; used.has(slug); i++) slug = base + "-" + i;
+    used.add(slug);
+    return {
+      id: space.id,
+      slug,
+      displayName: space.name,
+      role: "owner",
+      kind: "shared",
+      status: "ok",
+    };
+  });
+  const open = (next) => {
+    if (next && guard.current)
+      return setError("Finish saving before continuing.");
+    setPage(next);
+    setError("");
+    setCode("");
+  };
+  const switchTo = (slug) => {
+    if (guard.current)
+      return setError("Finish saving before switching workspaces.");
+    const target = spaces[contexts.findIndex((c) => c.slug === slug)];
+    if (!target) return;
+    open(null);
+    setSession({ ...session, ws: target });
+  };
   return (
-    <>
-      <div className="local bar">
-        <select
-          aria-label="Device workspaces"
-          value={ws.id}
-          onChange={(e) => {
-            if (guard.current)
-              return setError("Finish saving before switching workspaces.");
-            setCode("");
-            setAdding(false);
-            setError("");
-            setSession({
-              ...session,
-              ws: spaces.find((x) => x.id === e.target.value),
-            });
-          }}
-        >
-          {spaces.map((w) => (
-            <option value={w.id} key={w.id}>
-              {w.name}
-            </option>
-          ))}
-        </select>
-        <span>
-          {ws.online ? "Reader access on · local test" : "This device only"}
-          {ws.editable ? " · Editable" : " · Read-only"}
-        </span>
-        {owner && (
-          <button
-            onClick={() => {
-              setAdding(!adding);
-              setError("");
-            }}
-          >
-            ＋ New workspace
-          </button>
-        )}
-        {ws.canShare && (
-          <button onClick={access}>
-            {ws.online ? "Turn off access" : "Enable test reader"}
-          </button>
-        )}
-        {!desktop && (
-          <button
-            className="lock"
-            onClick={() => {
-              if (!guard.current) location.reload();
-              else setError("Finish saving before locking.");
-            }}
-          >
-            Lock
-          </button>
-        )}
+    <Device.Provider value={{ contexts, owner, switchTo, open }}>
+      <div className="console" data-workspace={ws.id}>
+        <Workspace
+          key={ws.id}
+          ws={ws}
+          request={request}
+          guard={guard}
+          ctx={contexts.find((c) => c.id === ws.id)}
+        />
       </div>
-      {adding && (
-        <form className="local bar" onSubmit={create}>
-          <input
-            aria-label="Workspace name"
-            autoFocus
-            name="workspace"
-            maxLength={48}
-            required
-            placeholder="Workspace name"
-          />
-          <button>Create on this device</button>
-          <button type="button" onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-        </form>
+      {page ? (
+        <DevicePage
+          {...{ page, ws, create, access, code, error, desktop }}
+          close={() => open(null)}
+          hide={() => setCode("")}
+        />
+      ) : (
+        error && (
+          <div role="alert" onClick={() => setError("")}>
+            {error}
+          </div>
+        )
       )}
-      {code && (
-        <div className="local bar">
-          Full read access to this workspace only. Use in another local tab.
-          <input aria-label="Reader code" readOnly value={code} />
-          <button onClick={() => setCode("")}>Hide code</button>
-        </div>
-      )}
-      {error && <div role="alert">{error}</div>}
-      <div className="console">
-        <Workspace key={ws.id} ws={ws} request={request} guard={guard} />
-      </div>
-    </>
+    </Device.Provider>
   );
 }
 createRoot(document.getElementById("root")).render(

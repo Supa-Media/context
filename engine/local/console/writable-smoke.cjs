@@ -113,7 +113,10 @@ async function open() {
   await page.click("button");
   await page.waitForSelector(".console");
   assert.equal((await ready).status(), 200);
-  assert.equal(await page.locator("select").first().inputValue(), id);
+  assert.equal(
+    await page.locator(".console").getAttribute("data-workspace"),
+    id,
+  );
   return page;
 }
 function operation(page, op) {
@@ -178,10 +181,7 @@ async function test() {
     0,
   );
   stage = "opening search";
-  await reopened
-    .getByText("Search notes and names", { exact: true })
-    .first()
-    .click();
+  await reopened.getByTestId("aside-strip-search").first().click();
   stage = "finding saved text after restart";
   const [searched] = await Promise.all([
     operation(reopened, "query"),

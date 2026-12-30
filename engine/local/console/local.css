@@ -22,8 +22,7 @@ body {
   color: #211d19;
 }
 .local input,
-.local button,
-.local select {
+.local button {
   font: inherit;
   border: 1px solid #ccc4b9;
   border-radius: 10px;
@@ -35,28 +34,11 @@ body {
 .local input {
   min-width: 0;
 }
-.local button,
-.local select {
+.local button {
   cursor: pointer;
 }
 .local button:hover {
   border-color: #2a45cf;
-}
-.bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding: 6px 16px;
-  border-bottom: 1px solid #ddd6ca;
-  flex-wrap: wrap;
-  font-size: 13px;
-}
-.bar span {
-  margin-right: auto;
-  color: #655f57;
-}
-.bar .lock {
-  margin-left: auto;
 }
 .login {
   margin: auto;
@@ -82,11 +64,41 @@ body {
   color: white;
   border: none;
 }
-#note-status:not(:empty) {
+/* The frame already draws SaveMark. Announce routine changes only once. */
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#note-status:not(.spoken):not(:empty) {
   position: absolute;
   right: 24px;
   top: 48px;
   z-index: 10;
   background: #fffdf9;
   padding: 8px;
+}
+
+.device-page {
+  border: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  box-sizing: border-box;
+  padding: 56px max(24px, calc((100% - 600px) / 2));
+  overflow: auto;
+}
+.device-create {
+  display: grid;
+  gap: 16px;
+}
+.local-meetings {
+  padding: 16px;
+  overflow: auto;
+  flex: 1;
+  min-width: 0;
 }

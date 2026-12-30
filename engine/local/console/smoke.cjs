@@ -75,7 +75,7 @@ async function test() {
       op: "create",
       name: "Example.md",
       kind: "note",
-      markdown: "Example",
+      markdown: "---\ntype: meeting\n---\nMeeting check",
     }),
   ]);
   await start();
@@ -97,12 +97,28 @@ async function test() {
     )[0],
     403,
   );
-  await page.getByText("＋ New workspace").click();
-  await page.fill("[name=workspace]", "Studio");
+  const menu = async (tab, item) => {
+    await tab.getByTestId("account-switcher").first().click();
+    await tab.getByTestId("switcher-" + item).click();
+  };
+  assert.equal(await page.locator(".bar").count(), 0);
+  await page.getByTestId("aside-strip-search").waitFor();
+  await page.getByTestId("aside-strip-meetings").click();
+  await page
+    .getByTestId("local-meetings")
+    .getByText("Example", { exact: true })
+    .click();
+  await page.getByText("Meeting check", { exact: false }).first().waitFor();
+  await page.getByTestId("aside-fold").click();
+  await menu(page, "settings");
+  await page.getByText("Read-only", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await menu(page, "new");
+  await page.fill('[aria-label="Workspace name"]', "Studio");
   await page.getByText("Create on this device").click();
   const welcome = page.getByText("Welcome", { exact: true }).first();
   await welcome.click();
-  const id = await page.locator("select").first().inputValue();
+  const id = await page.locator(".console").getAttribute("data-workspace");
   const editor = page.locator(".cm-content[contenteditable=true]").first();
   async function write(word) {
     await editor.click();
@@ -119,6 +135,7 @@ async function test() {
     );
   }
   await write("orchardcheck");
+  await menu(page, "settings");
   await page.getByText("Enable test reader").click();
   const code = await page.getByLabel("Reader code").inputValue();
   assert.equal(
@@ -137,13 +154,14 @@ async function test() {
   await page.getByText("Turn off access").click();
   await peer.waitForSelector("[name=token]");
   assert.equal((await api(code, "catalog", {}))[0], 401);
+  await page.keyboard.press("Escape");
   await write("offlineagain");
   await peer.close();
   await page.close();
   await stop();
   await start();
   const reopened = await login(secret);
-  await reopened.locator("select").first().selectOption(id);
+  await menu(reopened, "context-studio");
   await reopened.getByText("Welcome", { exact: true }).first().click();
   await reopened.waitForFunction(() =>
     document.body.innerText.includes("offlineagain"),

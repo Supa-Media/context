@@ -12,6 +12,28 @@ esbuild
       {
         name: "case",
         setup(b) {
+          // Restrict component substitutions to the offline application.
+          b.onResolve(
+            {
+              filter:
+                /\/(SwitcherMenu|MeetingsTabEntry|layout\/slots|desktop-bridge)$/,
+            },
+            ({ path: spec, importer }) => {
+              const from = path.basename(importer);
+              if (spec === "./layout/slots" && from === "ConsoleFrame.tsx")
+                return { path: path.join(__dirname, "slots.jsx") };
+              if (
+                spec === "@context/desktop-bridge" &&
+                from === "ShellTitleBandView.tsx"
+              )
+                return { path: path.join(__dirname, "lights.js") };
+              if (
+                (spec.endsWith("/SwitcherMenu") && spec.startsWith(".")) ||
+                (spec === "./MeetingsTabEntry" && from === "AsidePanel.tsx")
+              )
+                return { path: path.join(__dirname, "device.jsx") };
+            },
+          );
           b.onResolve(
             {
               filter:

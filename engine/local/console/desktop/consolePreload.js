@@ -4,3 +4,7 @@ require("electron").contextBridge.exposeInMainWorld(
   "contextLocalDesktop",
   true,
 );
+require("electron").contextBridge.exposeInMainWorld(
+  "contextLocalMac",
+  process.platform === "darwin",
+);
