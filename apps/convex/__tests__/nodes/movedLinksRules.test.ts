@@ -156,29 +156,35 @@ describe("where a renamed note's name leads now", () => {
 
 describe("a queued move against the log's start", () => {
   const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
-  const live = { live: async ({ paths }: { paths: string[] }) => ({ served: true, live: paths.map(() => false) }) } as unknown as LinksInObject;
+  const answering = (logged: boolean | undefined) =>
+    ({
+      live: async ({ paths }: { paths: string[] }) => ({
+        served: true,
+        live: paths.map(() => false),
+        ...(logged === undefined ? {} : { logged: paths.map(() => logged) }),
+      }),
+    }) as unknown as LinksInObject;
 
-  test("a queue time after the log's start is not taken as pre-log, even inside the 60 s skew window", async () => {
-    const pairs = pairsNow(PAIR, [], 1_000 + 59_999);
-    pairs.follow({ moved: [], base: 1, tip: 1, started: 1_000 });
+  test("a move the log held and emptied is not pre-log, even when the queue time reads before the start", async () => {
+    const pairs = pairsNow(PAIR, [], 500);
+    pairs.follow({ moved: [], base: 5, tip: 5, started: 1_000 });
+    expect([...(await pairs.beforeLog(answering(true)))]).toEqual([]);
     expect([...pairs.renames()]).toEqual([["a/foo.md", "b/foo.md"]]);
-    expect([...(await pairs.beforeLog(live))]).toEqual([]);
   });
 
-  test("a start time that is absent or zero is no evidence of a pre-log move", () => {
-    for (const started of [undefined, 0]) {
-      const pairs = pairsNow(PAIR, [], 2_000);
-      pairs.follow({ moved: [], base: 1, tip: 1, ...(started === undefined ? {} : { started }) });
-      expect([...pairs.renames()]).toEqual([["a/foo.md", "b/foo.md"]]);
-    }
+  test("a move the log never held is pre-log, even when the queue time reads after the start", async () => {
+    const pairs = pairsNow(PAIR, [], 5_000);
+    pairs.follow({ moved: [], base: 5, tip: 5, started: 1_000 });
+    expect([...(await pairs.beforeLog(answering(false)))]).toEqual([["a/foo.md", "b/foo.md"]]);
+    expect([...pairs.renames()]).toEqual([]);
   });
 
-  test("a queue time at or before the log's start is pre-log: followed by name, not a rename", async () => {
-    for (const queuedAt of [1_000, 999]) {
+  test("an object that does not answer whether it held the move falls back to the queue time and start", async () => {
+    for (const [queuedAt, started, pre] of [[500, 1_000, true], [1_500, 1_000, false], [5_000, undefined, false], [5_000, 0, false]] as const) {
       const pairs = pairsNow(PAIR, [], queuedAt);
-      pairs.follow({ moved: [], base: 1, tip: 1, started: 1_000 });
-      expect([...pairs.renames()]).toEqual([]);
-      expect([...(await pairs.beforeLog(live))]).toEqual([["a/foo.md", "b/foo.md"]]);
+      pairs.follow({ moved: [], base: 5, tip: 5, ...(started === undefined ? {} : { started }) });
+      expect([...(await pairs.beforeLog(answering(undefined)))], `${queuedAt} against ${started}`).toEqual(pre ? [["a/foo.md", "b/foo.md"]] : []);
+      expect([...pairs.renames()]).toEqual(pre ? [] : [["a/foo.md", "b/foo.md"]]);
     }
   });
 });

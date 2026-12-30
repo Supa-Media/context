@@ -24,6 +24,12 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_move_log (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
   // Where a row goes that the log itself would not take: the same shape, always lost.
   "CREATE TABLE IF NOT EXISTS ws_move_lost (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, at INTEGER NOT NULL)",
+  // The rows the log has emptied: kept only so a repair can tell a move the log held and emptied from one made before
+  // the log began, without comparing two clocks. Dropped with the log when the switch is off.
+  "CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS ws_move_log_src ON ws_move_log (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_lost_src ON ws_move_lost (src)",
+  "CREATE INDEX IF NOT EXISTS ws_move_old_src ON ws_move_old (src)",
   "CREATE TABLE IF NOT EXISTS ws_move_state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)",
   // One note's links (`linkNumbers.js`): the number they were written at, whether they are left alone, and a version.
   "CREATE TABLE IF NOT EXISTS ws_link_notes (key TEXT PRIMARY KEY, saved INTEGER NOT NULL, flag INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL)",
@@ -31,7 +37,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_link_state (key TEXT NOT NULL, link TEXT NOT NULL, since INTEGER, mark INTEGER NOT NULL DEFAULT 0, pin TEXT, PRIMARY KEY (key, link)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS ws_link_state_pin ON ws_link_state (pin) WHERE pin IS NOT NULL",
 ];
-const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_state", "ws_link_notes", "ws_link_state"];
+const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state"];
 
 export const moveLogKept = (sql) => typeof sql?.exec === "function" && hasTable(sql, "ws_move_state");
 

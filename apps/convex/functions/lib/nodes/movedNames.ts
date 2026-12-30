@@ -26,29 +26,38 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
   // Moved on by a later entry: the log that said where may be gone, so nothing is said of it here.
   const gone = new Set(movedOn);
   const at = new Map<string, string>();
-  for (const { from, to } of pairs) if (from !== to && !gone.has(to)) at.set(from, to);
+  const pairTo = new Map<string, string>();
+  for (const { from, to } of pairs) if (from !== to && !gone.has(to)) { at.set(from, to); pairTo.set(from, to); }
   let tip: number | null = null;
   // Pairs whose move the log never held, by the name they left: made before it began, so no link is followed for them.
   const unlogged = new Set<string>();
+  // Pairs the visible log cannot place once it has emptied: only the object knows whether it held and emptied the move,
+  // or never held it. Asked when the log is next read (`beforeLog`), never guessed from comparing two clocks.
+  const unknown = new Map<string, string>();
+  let earlyByClock = false;
 
   /** The place a pair's note went to, by a log that may hold the pair's own move. */
   const first = (rows: readonly MoveRow[], base: number, started?: number) => {
     const replay = moveReplay(rows as never);
-    // Queued before the log started (or the log never emptied yet): its move is not in the log at all, rather
-    // than one the log emptied away. An empty log (base === 0) says so by itself, and an older object that sends no
-    // `started` keeps that rule alone. A positive start time the queue time is not after says the same; a queue time
-    // after it is taken as after the log began, not as clock skew, and a stored 0 is no start time to compare with.
+    // For an object older than this change, which does not answer whether it held a move (`logged`): a logged move
+    // is one the log held and emptied, and an empty log (base === 0) says so by itself. Otherwise compare the queue
+    // time with the log's start, as best the two clocks allow.
     let early = base === 0;
     if (!early && queuedAt !== undefined && typeof started === "number" && Number.isFinite(started) && started > 0) {
       early = queuedAt <= started;
     }
+    earlyByClock = early;
     for (const [from, to] of at) {
       const away = rows.filter((row) => under(from, row.from));
       const own = away.filter((row) => !row.lost && row.to !== null && row.to + from.slice(row.from.length) === to);
       // Moved off that name and never to this one, or more than once: two notes, or moves the object heard of as one.
       const here = away.length === 0 ? replay.forward(to, base) : own.length === 1 && away.length === 1 ? replay.forward(to, own[0]!.seq) : null;
       set(from, here);
-      if (early && away.length === 0) unlogged.add(from);
+      if (away.length === 0) {
+        // A log that never emptied shows every move it held: absence from it means the move came before it began.
+        if (base === 0) unlogged.add(from);
+        else unknown.set(from, pairTo.get(from) ?? to);
+      }
     }
   };
   const set = (from: string, here: unknown) => {
@@ -75,13 +84,34 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
     renames: () => new Map([...at].filter(([from, to]) => from !== to && !unlogged.has(from))),
     /**
      * The moves made before the log began, whose links that are paths have to be followed by name too. Not where a note
-     * stands at the old name now: a link there may be that note's.
+     * stands at the old name now: a link there may be that note's. Asks the object, in the same call, whether it ever
+     * held each candidate's move (in its log or one it emptied): a move it held is not from before the log.
      */
     async beforeLog(links: LinksInObject): Promise<Map<string, string>> {
-      const early = [...at].filter(([from, to]) => from !== to && unlogged.has(from));
-      if (early.length === 0 || tip === null) return new Map();
-      const { live } = await links.live({ at: tip, paths: early.map(([from]) => from) });
-      return new Map(early.filter((_, index) => live[index] === false));
+      const ask = [...at].filter(([from, to]) => from !== to && (unknown.has(from) || unlogged.has(from)));
+      if (ask.length === 0 || tip === null) {
+        unknown.clear();
+        return new Map();
+      }
+      const answer = await links.live({
+        at: tip,
+        paths: ask.map(([from]) => from),
+        to: ask.map(([from, to]) => unknown.get(from) ?? pairTo.get(from) ?? to),
+      });
+      const logged = Array.isArray(answer?.logged) ? answer.logged : null;
+      for (let index = 0; index < ask.length; index += 1) {
+        const [from] = ask[index]!;
+        if (!unknown.has(from)) continue;
+        // A move the log held and emptied is not from before the log. An object that did not answer `logged` falls
+        // back to the clock comparison this change replaces.
+        const wasLogged = logged !== null ? logged[index] === true : !earlyByClock;
+        if (wasLogged) unlogged.delete(from);
+        else unlogged.add(from);
+      }
+      unknown.clear();
+      if (!Array.isArray(answer?.live)) return new Map();
+      const early = ask.filter(([from], index) => answer.live[index] === false && unlogged.has(from));
+      return new Map(early);
     },
   };
 }

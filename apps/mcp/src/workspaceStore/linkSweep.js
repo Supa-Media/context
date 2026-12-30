@@ -37,6 +37,29 @@ const SLICE_GAP_MS = 250;
 const RETRY_MS = 5 * 60 * 1000;
 
 /**
+ * Whether the log ever held the move of `from` to `dest`, by the row itself or a folder row above it, in the current
+ * log or one it has emptied. Asked for the old name's folders alone, through the index on `src`.
+ */
+function loggedMove(sql, from, dest) {
+  const folders = [];
+  for (let at = from; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) folders.push(at);
+  const marks = folders.map(() => "?").join(",");
+  const rows = all(
+    sql.exec(
+      `SELECT src, dst, lost FROM ws_move_log WHERE src IN (${marks})
+       UNION ALL SELECT src, dst, 1 AS lost FROM ws_move_lost WHERE src IN (${marks})
+       UNION ALL SELECT src, dst, lost FROM ws_move_old WHERE src IN (${marks})`,
+      ...folders, ...folders, ...folders,
+    ),
+  );
+  return rows.some((row) => {
+    if (Number(row.lost) === 1) return true;
+    if (row.dst === null) return false;
+    return `${row.dst}${from.slice(row.src.length)}` === dest;
+  });
+}
+
+/**
  * `sql` and `objects` are the object's; `current()` reads its link index up to date and says whether it is; `busy()`
  * says whether a move or an access change is on its way to or from the control plane.
  */
@@ -119,6 +142,9 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     const seq = stateOf(sql, "seq");
     // full-scan-ok: once each time the log empties.
     const rows = all(sql.exec("SELECT COUNT(*) AS n FROM ws_move_log"))[0].n;
+    // Keep what the log held, so a repair can still tell a logged move it emptied from one made before the log began.
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log");
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost");
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
     setState(sql, "base", seq);
@@ -169,15 +195,19 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       return { ...stamp, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
     },
 
-    /** Whether a file stood at each of `paths` at number `at`, by where it is now. */
-    live({ at, paths }) {
+    /**
+     * Whether a file stood at each of `paths` at number `at`, by where it is now; and, when `to` names a destination
+     * for each path, whether the log ever held that move (now or emptied before), by its own row or a folder row above
+     * it. A name that moved before the log began has no row there.
+     */
+    live({ at, paths, to = undefined }) {
       const replay = moveReplay(rowsPast(sql, at));
-      return {
-        live: paths.map((path) => {
-          const here = replay.forward(path, at);
-          return typeof here === "string" && all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", here)).length > 0;
-        }),
-      };
+      const live = paths.map((path) => {
+        const here = replay.forward(path, at);
+        return typeof here === "string" && all(sql.exec("SELECT 1 FROM ws_rows WHERE path = ? AND gone = 0 AND kind = 'file' LIMIT 1", here)).length > 0;
+      });
+      if (!Array.isArray(to) || to.length !== paths.length) return { live };
+      return { live, logged: paths.map((path, index) => loggedMove(sql, path, to[index])) };
     },
 
     /** Whether what a repair read of a note, and of the log, is still so. The note may have moved: the log says where. */

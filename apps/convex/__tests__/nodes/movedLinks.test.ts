@@ -21,6 +21,19 @@ const settle = async (w: Awaited<ReturnType<typeof movedWorld>>) => {
   expect(await w.queue()).toEqual([]);
 };
 
+/** Move the log's rows into the history of emptied rows and start the log past them, as `empty()` does. */
+const emptyLog = (w: Awaited<ReturnType<typeof movedWorld>>, startedAt?: number) => {
+  const seq = Number((w.raw.sql.exec("SELECT value FROM ws_move_state WHERE name = 'seq'").toArray()[0] as { value?: number } | undefined)?.value ?? 0);
+  w.raw.sql.exec("CREATE TABLE IF NOT EXISTS ws_move_old (seq INTEGER PRIMARY KEY, src TEXT NOT NULL, dst TEXT, lost INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)");
+  w.raw.sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log");
+  w.raw.sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost");
+  w.raw.sql.exec("DELETE FROM ws_move_log");
+  w.raw.sql.exec("DELETE FROM ws_move_lost");
+  w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('base', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", seq);
+  w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('settled', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", seq);
+  if (startedAt !== undefined) w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('startedAt', ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value", startedAt);
+};
+
 describe("links follow a move by the log", () => {
   test("a moved note's own relative links are followed, and so are the links to it", async () => {
     const w = await movedWorld({
@@ -269,24 +282,36 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
-  for (const [label, after] of [["inside the 60 s skew window", 1_000], ["past the skew window", 61_000]] as const) {
-    test(`a move queued after the log started, ${label}, is not taken as pre-log: the path link stays as written`, async () => {
-      const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+  for (const ahead of [1_000, 3_600_000]) {
+    test(`two moves queued before the log starts: a control-plane clock ${ahead} ms ahead of the log's start still follows the second`, async () => {
+      const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+      const y = w.idAt("projects/a/y.md");
       await w.move("projects/a/w.md", "projects/c/w.md");
       await w.move("projects/a/y.md", "projects/b/y.md");
       const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
       expect(queued).toBeDefined();
       w.restart("on");
-      // The queue time is this long after the log's start.
-      w.raw.sql.exec("UPDATE ws_move_state SET value = ? WHERE name = 'startedAt'", queued!.createdAt - after);
+      // The control plane's clock is ahead of the object's: the queued move reads as after the log began by raw times.
+      w.raw.sql.exec("UPDATE ws_move_state SET value = ? WHERE name = 'startedAt'", queued!.createdAt - ahead);
       // A logged move lands before either queued entry is repaired; repairing the first empties the log.
       await w.move("projects/a/z.md", "projects/c/z.md");
       await settle(w);
-      // The path link is left as written, not guessed from the old name.
-      expect(w.textOf("projects/x.md")).toContain("[y](/projects/a/y.md)");
-      expect(w.opens("projects/x.md")[0]).toBeNull();
+      expect(w.opens("projects/x.md")).toEqual([y, y]);
     });
   }
+
+  test("a move queued after the log started that the log then emptied is not taken as pre-log, even when the times read it as before the start", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" });
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
+    expect(queued).toBeDefined();
+    // The log is emptied before the queued entry is repaired, and its clock reads the move as before the log's start.
+    emptyLog(w, queued!.createdAt + 1_000);
+    await settle(w);
+    // A logged move whose row was emptied is not followed by path links: the old path stays as written.
+    expect(w.textOf("projects/x.md")).toContain("[y](/projects/a/y.md)");
+    expect(w.opens("projects/x.md")[0]).toBeNull();
+  });
 
   test("a move queued before the log starts, with no start time stored, still follows by its names", async () => {
     const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
@@ -299,15 +324,13 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
-  test("a move with the log already emptied and no start time stored is not taken as pre-log: the path link stays as written", async () => {
-    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
-    const y = w.idAt("projects/a/y.md");
+  test("a move the log held and emptied, with no start time stored, is not pre-log: the path link stays as written", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" });
     await w.move("projects/a/y.md", "projects/b/y.md");
-    w.restart("on");
-    // The log has started and emptied (base > 0) and its startedAt is missing or 0: no positive start time to compare.
+    emptyLog(w);
+    // The log has started and emptied (base > 0) and its startedAt is missing: no start time to compare, but the
+    // emptied row still says the log held this move.
     w.raw.sql.exec("DELETE FROM ws_move_state WHERE name = 'startedAt'");
-    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('base', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
-    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('seq', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
     await settle(w);
     expect(w.textOf("projects/x.md")).toContain("[y](/projects/a/y.md)");
     expect(w.opens("projects/x.md")[0]).toBeNull();
