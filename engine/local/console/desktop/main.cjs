@@ -17,7 +17,7 @@ app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("no-proxy-server");
 app.on("window-all-closed", () => app.quit());
 
-app.whenReady().then(() => {
+function openWindow() {
   installApplicationMenu();
   // The actual desktop console window uses this partition. The launcher
   // assigns a new temporary user-data directory before Electron starts.
@@ -71,4 +71,15 @@ app.whenReady().then(() => {
       app.exit(1);
     }
   });
-});
+}
+
+app
+  .whenReady()
+  .then(openWindow)
+  .catch(() => {
+    dialog.showErrorBox(
+      "Context Local",
+      "The local desktop window could not start.",
+    );
+    app.exit(1);
+  });
