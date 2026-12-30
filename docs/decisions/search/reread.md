@@ -2,7 +2,8 @@
 
 Decided 2026-12-30, from the search audit Dev2 asked for. The last step before a search answers ("Rerank", `rerank` in
 `searchConfig.json`, `search/rerank.js`) reads the first 30 notes of the finished list beside the query with a
-cross-encoder, in one call, moves the ones it is surer of up, and the first 12 are the answer.
+cross-encoder, in one call, and moves the ones it is surer of up. Across several workspaces the first 12 are
+then the answer.
 
 - **What it reads: the note's path, its title, its first 500 characters, then the matched snippet.** Until now a
   reranker read each workspace's first eight word hits by title and snippet alone. A snippet is the line that holds
@@ -14,13 +15,16 @@ cross-encoder, in one call, moves the ones it is surer of up, and the first 12 a
 - **It reads more notes than an answer shows** (`rerankTop` 30, `SPARE_NOTES` in `config/nodes.js`; at first it read
   the 12 shown). Searching eight workspaces at once, their first notes filled the list: a brand page second in its own
   workspace was in no list for "Tex brand guide", so nothing read it. The notes past the list are ones the merge ranked
-  and the person may see. They leave with the step: an answer is as long as it was and never names them.
+  and the person may see. A note a search leaves out (a bot position's records) goes before the ranking, or it would
+  climb on, push a note off and then be taken away. The rest leave with the step: an answer is as long as it was
+  and never names them.
 - **How much it counts: a note climbs one and a half places for each unit its log-odds are higher**
   (`byAnswer`). The size of the difference matters, not only the order: near-copies of a note score almost the same and
   keep the search's order. By order alone the hard set, which is made of near-copies, fell from 35 to 31 of 42.
 - **A named workspace keeps its places.** A search that boosts a workspace put its notes where they are on purpose, so
   each side is reordered among its own places.
-- **What it costs: one more call to the object of each workspace shown, and one to the model** in place of one per
+- **What it costs: one more call to the object of each workspace with a note among
+  the 30, and one to the model** in place of one per
   workspace searched. With no model there is neither.
 - **It never costs a search its answer.** With no model, a failure, or nothing within `rerankWait` (1,500 ms), the list
   goes on as it was, counted as `phase:search_rerank_skipped`. A bench run has no such wait: it asks many questions at

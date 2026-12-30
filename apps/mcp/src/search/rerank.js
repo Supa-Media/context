@@ -74,7 +74,7 @@ export async function rerankScores(ai, query, texts) {
 
 /** Scores already read in this isolate, by query and text: the reranker answers the same for the same pair. */
 const KNOWN = new Map();
-// A hundred searches' worth: each entry keeps the up to 900 characters it scored, in memory every request shares.
+// About forty searches' worth: each entry keeps the up to 900 characters it scored, in memory every request shares.
 const KNOWN_MOST = 1200;
 const pairKey = (query, text) => `${query}\u0000${text}`;
 function remember(key, score) {

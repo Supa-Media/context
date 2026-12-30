@@ -1,7 +1,7 @@
 /**
  * The rerank step (`src/search/rerank.js`, `rerank` in searchConfig.json, the last rank before the answer): the
  * finished list's first notes read beside the query by a cross-encoder, each by its path, title, opening and snippet, and put
- * in the model's order by how much surer it is. Never adds or drops a note, and the list stands when the model fails
+ * in the model's order by how much surer it is. Reads only notes the search found, and the list stands when the model fails
  * or is slow.
  *
  * Sabotage record (temporary local edits, reverted, 2026-12-30):
@@ -14,6 +14,9 @@
  *   scoreTexts reading its scores back from KNOWN              "a full score memory never loses…" fails
  *   fuseStep handing on no spare notes                         "a note crowded out…" fails
  *   rerankStep not cutting the list back                       "a note crowded out…" fails
+ *   answerStep keeping the merge's `crossWorkspace`            "a spare note climbs on…" fails
+ *   visibleStep ignoring `leaves`                              "a spare note climbs on…" fails
+ *   fuseStep dropping `private` from spare notes               "a spare note climbs on…" fails
  *   answerStep leaving `spare` in                              "a note crowded out…" fails
  *   rerankStep without its timer                               "a model slower than rerankWait…" fails
  */
@@ -209,6 +212,36 @@ test("a note crowded out of the list by other workspaces is read and can climb o
   assert.equal(keys(read.hits)[0], "@ops/right.md");
   assert.equal(read.hits.length, 12, "the list is as long as it was");
   for (const answer of [unread, read]) assert.ok(!("spare" in answer) && answer.hits.every((hit) => !("from" in hit)));
+});
+
+test("a spare note climbs on with what the merge knew of it, and a note the search leaves out is gone before the reread", async () => {
+  const mine = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`mine-${i}.md`, `# Renewal ${i}\n\nrenewal renewal renewal`]));
+  const buried = `${"Other words. ".repeat(80)} renewal`;
+  const rows = (folders) => ({ rules: { etag: "r", accessVersion: 1, folders, notes: [] } });
+  const seen = [];
+  const config = structuredClone(SEARCH_CONFIG);
+  config.nodes.find((n) => n.id === "fuse").settings.hits = 8;
+  const search = async (options = {}) => {
+    forgetRerankScores();
+    seen.length = 0;
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ "held/right.md": `# Lease\n\nThe one asked about. ${buried}` })), rows([{ prefix: "held", visibility: "private" }]));
+    const store = withPrivacyAuthority(
+      withServedTree(scanned(mine, {
+        ai: options.unread ? undefined : aiScoring((text) => (seen.push(text), text.includes("The one asked about") ? 0.999999 : 0.0001)),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rows([]),
+    );
+    return findNotes(store, "private", [], new Map(), "renewal", "", { config, leaves: options.leaves });
+  };
+  const unread = await search({ unread: true });
+  assert.deepEqual([unread.crossWorkspace, unread.hits.length], [false, 8], "every note shown is from this workspace");
+  const read = await search();
+  assert.deepEqual([read.hits[0].key, read.hits[0].private, read.crossWorkspace], ["@ops/held/right.md", true, true]);
+  const left = await search({ leaves: (path) => path === "held/right.md" });
+  assert.ok(!seen.some((text) => text.includes("The one asked about")), "it is never read");
+  assert.deepEqual([keys(left.hits), left.matchCount], [keys(unread.hits), unread.matchCount - 1], "and leaves no gap");
 });
 
 test("an opening is read only while the person may see the note there", async () => {
