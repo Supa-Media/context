@@ -54,6 +54,30 @@ describe("access switch record", () => {
     expect(await t.query(internal.functions.accessObjectsRows.accessOf, { workspaceId, scope: "person" })).toBe("dual");
   });
 
+  test("only an explicit refresh of a mismatched object list queues a push, never its connections", async () => {
+    const t = convexTest(schema, modules);
+    const workspaceId = await workspace(t, "personal");
+    const rows = internal.functions.accessObjectsRows;
+    const set = (home: "dual" | "object") => t.mutation(rows.recordAccess, { workspaceId, scope: "person", home, now: 1 });
+    const compare = (match: boolean, refreshShared = false) => t.mutation(rows.recordAccessParity, {
+      workspaceId, scope: "person", refreshShared, parity: { at: 2, tables: [
+        { table: "sharedToMe", convex: 1, object: 1, match },
+        { table: "connections", convex: 2, object: 1, match: false },
+      ] },
+    });
+    const pending = async () => (await t.query(internal.functions.accessObjectPush.pending, { workspaceId })).entries;
+    await set("dual");
+    await compare(false, true);
+    await set("object");
+    await compare(false);
+    await compare(true, true);
+    expect(await pending()).toEqual([]);
+    await compare(false, true);
+    expect((await pending()).map((entry) => entry.tables)).toEqual([["sharedToMe"]]);
+    const recorded = await t.query(rows.accessRecordFor, { workspaceId, scope: "person" });
+    expect(recorded.parity?.tables.every((table) => table.match)).toBe(false);
+  });
+
   test("copy time and parity are kept per scope", async () => {
     const t = convexTest(schema, modules);
     const workspaceId = await workspace(t, "personal");
