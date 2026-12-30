@@ -25,7 +25,8 @@
  *   `params._meta.search` is the turn's setup's search settings (`readTheSetup.js`), laid over this deployment's only
  *   where they narrow (`search/settings.js` `narrowSearchSettings`); an answer carries `_meta.untrusted` (and `outside`) true
  *   once the turn's ledger holds outsiders' words, for Tex's own ledger.
- *   A console grant's call (the app's own, a try or a note run) is refused unless it reads (`texMcpReadOnly.js`).
+ *   A console grant's call (the app's own, a try or a note run) is refused unless it reads, or is part of a note run
+ *   Context opened for the person's own ask (`texMcpReadOnly.js`, `tools/noteRunTurn.js`).
  *   A group chat that reads only its home is refused a call that would publish, share, change a row it holds to view,
  *   or move a note out of what it reads (`texMcpHomeOnly.js`).
  *   `params._meta.testChat` true marks a Lab test chat's turn, run in Tex's Worker on the developer's grant: its tool
@@ -71,7 +72,7 @@ import { isStagingDeveloperBotToolsList, isStagingDeveloperSession, stagingDevel
 import { toolsForSession } from "../tools/advertised.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusalFor } from "./texMcpReadOnly.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { addressChatHomeWhenNamed } from "../tools/texChatHome.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -225,7 +226,7 @@ export async function serveTexMcp(request, workerEnv, ctx, { tools = { call: cal
   }
   // The app's own grant, and a Lab test chat's turn on any grant, only read here (`texMcpReadOnly.js`): a write is
   // refused before anything is routed.
-  const readOnly = texMcpWriteRefusal(call.params, store, session, { legacy: call.legacy, meta: call.meta });
+  const readOnly = await texMcpWriteRefusalFor(call.params, store, session, { legacy: call.legacy, meta: call.meta });
   if (readOnly !== null) return answer(readOnly);
   const developer = stagingDeveloperRefusal(call.params, store, session, { legacy: call.legacy });
   if (developer !== null) return answer(developer);

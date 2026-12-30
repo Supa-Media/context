@@ -38,7 +38,7 @@ import { openTurnFor, unkept } from "../tools/texTurn.js";
 import { heldNow, raisedSince } from "../tools/texTurnMarks.js";
 import { mailTurnFromMeta } from "./texMailTurnMeta.js";
 import { narrowSearchSettings } from "../search/settings.js";
-import { texMcpTestChatActionRefusal, texMcpWriteRefusal } from "./texMcpReadOnly.js";
+import { texMcpTestChatActionRefusal, texMcpWriteRefusalFor } from "./texMcpReadOnly.js";
 import { stagingDeveloperActionRefusal, stagingDeveloperRefusal } from "./stagingDevelopers.js";
 import { texMcpHomeOnlyRefusal } from "./texMcpHomeOnly.js";
 import { activityHintOf } from "../live/activityHint.js";
@@ -122,7 +122,7 @@ async function openBatch(batch, { tools, store, session, env, workerEnv, control
       }
       // An outside service's call goes alone, so its outcome is one request's (`connectorCalls.js`).
       if (connectorOf(callOf({ method: "tools/call", params: entry.params })) !== null) return entryError(400, NOT_BATCHED);
-      const readOnly = texMcpWriteRefusal(entry.params, store, session, { legacy: entry.legacy, meta });
+      const readOnly = await texMcpWriteRefusalFor(entry.params, store, session, { legacy: entry.legacy, meta });
       if (readOnly !== null) return { result: readOnly };
       const developer = stagingDeveloperRefusal(entry.params, store, session, { legacy: entry.legacy });
       if (developer !== null) return { result: developer };

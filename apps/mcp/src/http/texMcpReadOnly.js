@@ -3,21 +3,23 @@
  *
  * Tex's Worker runs two things on the Context app's own grant (`context_console`) with a model choosing the tool
  * calls: a try from the AI tab (`/agent/try`, `tryItDoor.js`) and a run in a note's comments (`/tex/note-run`,
- * `noteRunDoor.js`). Both only read: a try leaves no trace in the person's notes, and a note run answers in the note's
- * run log, never in a note. In-process the gateway held that itself (a read-only session, a dispatcher that passed only
- * what it offered). Over the `TexMcp` binding the call's session is resolved here from the token, so here is where it
+ * `noteRunDoor.js`). A try only reads: it leaves no trace in the person's notes. A note run may write too, but only as
+ * part of the turn Context opened for that very ask (`tools/noteRunTurn.js`; Dev2, 2026-12-30). In-process the
+ * gateway held that itself (a read-only session, a dispatcher that passed only what it offered). Over the `TexMcp` binding the call's session is resolved here from the token, so here is where it
  * is held, never in Tex's code:
  *
  *   - a `tools/call` on a console grant is refused unless the tool it runs, after the six's translation, is a read
  *     (`registry.js` `toolIsWriting`: a definition marked `readOnlyHint`; an unknown name is a write);
  *   - by name, before it is routed, so a call addressed to another context (`context: "@context-lc"`), whose session is
  *     opened from the person's own membership there and not from this one, is refused all the same;
- *   - for every console grant, not only a try's: no flag Tex sends can lift it, and nothing Tex's Worker runs on the
- *     app's grant writes through a tool. Tex's own actions (`tex_ledger`, `tex_asks`, `tex_model`, ...) are not tool
+ *   - for every console grant, not only a try's: no flag Tex sends can lift it. The one call that passes names a turn
+ *     Context itself opened for a person's ask in a note's comments (`noteRunMayWrite`), read from Context's own
+ *     record and never from the call. Tex's own actions (`tex_ledger`, `tex_asks`, `tex_model`, ...) are not tool
  *     calls and keep their own checks.
  */
 
 import { toolIsWriting } from "../tools/registry.js";
+import { noteRunMayWrite } from "../tools/noteRunTurn.js";
 import { toolError } from "../tools/results.js";
 import { translateV2Params } from "../tools/v2/translate.js";
 
@@ -99,4 +101,15 @@ export function texMcpWriteRefusal(params, store, session, { legacy = false, met
   if (testChat && name === "asks" && ASKS_READS.has(call?.arguments?.op)) return null;
   if (testChat) return toolError("Not run: a Lab test chat's turn only reads through Context's door, and its writes are kept in the test chat.");
   return toolError("The Context app's own connection only reads through Tex's door, so this call is refused. Use a read, or make the change in the app.");
+}
+
+/**
+ * `texMcpWriteRefusal`, with the one exception: a call that is part of a note run Context opened for this person's own
+ * ask (`tools/noteRunTurn.js`). Asked only of a call that would be refused, so a read costs nothing more, and never of
+ * a test chat's turn, which only reads on any grant.
+ */
+export async function texMcpWriteRefusalFor(params, store, session, { legacy = false, meta = null } = {}) {
+  const refusal = texMcpWriteRefusal(params, store, session, { legacy, meta });
+  if (refusal === null || testChatTurn(meta, session)) return refusal;
+  return (await noteRunMayWrite(store, session, meta)) ? null : refusal;
 }
