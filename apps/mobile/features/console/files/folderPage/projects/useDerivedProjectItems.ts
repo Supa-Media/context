@@ -8,7 +8,7 @@
  * neither, never re-fetching all rows on `source.subscribe`.
  */
 
-import { diagnoseProject } from "@context/sdk/diagnoseProject";
+import { diagnoseProject } from "@context/projects/diagnoseProject";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";

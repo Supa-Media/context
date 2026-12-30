@@ -450,6 +450,7 @@ test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/projectsApp.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs

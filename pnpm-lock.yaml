@@ -215,6 +215,9 @@ importers:
       '@context/obsidian-runtime':
         specifier: workspace:*
         version: link:../../packages/obsidian-runtime
+      '@context/projects':
+        specifier: workspace:*
+        version: link:../../packages/projects
       '@context/recordings':
         specifier: workspace:*
         version: link:../../packages/recordings
@@ -718,6 +721,15 @@ importers:
       typescript:
         specifier: ~5.9.2
         version: 5.9.3
+
+  packages/projects:
+    dependencies:
+      '@context/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      '@context/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/recordings:
     devDependencies:

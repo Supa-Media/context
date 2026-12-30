@@ -286,7 +286,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
   return {
-    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sheets,
+    queryNotes: queryFolderFacts({ sql, key: KEY, read, stale, parsed, sources: { sheets },
       uncached, repairLimit: 2 * LINK_ROWS,
     }),
     /** Called inside the body transaction, never from the private Tex store. */

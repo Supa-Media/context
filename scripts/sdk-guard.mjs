@@ -54,6 +54,12 @@ export function inventory(definitions = tools) {
     const id = "tool:" + name;
     ids.push(id);
     function visit(prefix, schema) {
+      if (prefix === "tool:list_notes.query") {
+        const app = schema.properties?.app;
+        if (app?.type !== "string" || app.minLength !== 1 || app.maxLength !== 32 || app.enum !== undefined) {
+          throw Error("invalid query app ID schema");
+        }
+      }
       if (schema.items) {
         const items = Array.isArray(schema.items) ? schema.items : [schema.items];
         for (const item of items) visit(prefix + "[]", item);
@@ -107,10 +113,12 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     const tool = "tool:" + agent.tool;
     const operation = tool + "." + (action ?? field);
     if (agent.family === "fetch") {
-      const request = binding.mcp({ folder: "products", limit: 3 });
+      const sample = { folder: "products", limit: 3, app: "store_list" };
+      const request = binding.mcp(sample);
       const routed = translateFetch(request.arguments);
       if (request.name !== agent.family || routed.name !== agent.tool || routed.action !== agent.name ||
-          routed.arguments?.[field]?.limit !== 3) throw Error("missing MCP mapping for " + id);
+          routed.arguments?.[field]?.limit !== 3 || routed.arguments[field].app !== sample.app ||
+          binding.request(sample).query.app !== sample.app) throw Error("missing MCP mapping for " + id);
       if (typeof binding.call !== "function" || path !== FOLDER_NOTES_PATH) throw Error("missing implementation for " + id);
       // These selectors share the folder query's route, grant and client.
       // A new selector needs its own parity case before registration here.

@@ -1,8 +1,6 @@
 /** Read only the authorized folder keys. Compare the cached Markdown scalars
  * inside the workspace object so only one page of properties crosses the wire. */
-import { parseDuration } from "../../../../packages/meetings/src/note.js";
-import { diagnoseProject } from "../../../../packages/sdk/diagnoseProject.js";
-import { lifecycleCandidatesOf } from "./projectSheets.js";
+import { queryExtension, queryProperties } from "../queryExtensions.js";
 import { checkedQuery } from "../../../../packages/sdk/queryNotes.js";
 import { changeCount } from "./treeFilesCache.js";
 import { sha256Hex } from "../controlPlane/client.js";
@@ -14,17 +12,6 @@ function numeric(value) {
   if (typeof value !== "string" || !decimal.test(value)) return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-// An older client can extend the readable clock without updating the
-// numeric property. Compare, sort and project the same corrected value.
-function meetingProperties(props) {
-  const ms = props?.["duration-ms"];
-  if (props?.type !== "meeting" || typeof ms !== "string" || !/^\d{1,12}$/.test(ms)) return props;
-  const duration = parseDuration(props.duration, ms);
-  return Number.isSafeInteger(duration) && duration > Number(ms)
-    ? { ...props, "duration-ms": String(duration) }
-    : props;
 }
 
 function matches(value, op, expected) {
@@ -84,7 +71,7 @@ function reduction({ op, field }) {
   };
 }
 
-export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncached, repairLimit }) {
+export function queryFolderFacts({ sql, key, read, stale, parsed, sources, uncached, repairLimit }) {
   // Reuse the same keys and stale-fact repair as a list. A bounded batch
   // avoids both a query per row and holding the entire folder's JSON in memory.
   const statement = `SELECT r.path, r.note_id AS noteId, ${key} AS key, o.etag, o.size,
@@ -93,7 +80,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     LEFT JOIN objects o ON o.key = ${key}
     LEFT JOIN ws_facts f ON f.key = ${key}
     WHERE r.gone = 0 AND r.kind = 'file' AND r.path IN (SELECT value FROM json_each(?))`;
-  function build(allowed, permitted, { where, sort, select, diagnose, aggregate, linksTo }, progress) {
+  function build(allowed, permitted, extension, { where, sort, select, aggregate, linksTo }, progress) {
     const reduce = progress?.reduce ?? (aggregate && reduction(aggregate));
     const [column] = Object.keys(sort);
     const direction = sort[column] === "desc" ? -1 : 1;
@@ -148,7 +135,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
           if (!sealed) overflow.set(note.key, facts.properties);
         }
         if (sealed) continue;
-        const props = meetingProperties(facts?.properties);
+        const props = queryProperties(facts?.properties);
         if (!props) return fail("incomplete_properties");
         if (!terms.every(([k, op, v]) => matches(own(props, k), op, v))) continue;
         prepared.push({ note, props });
@@ -186,26 +173,7 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
       return value === null || Number.isFinite(value) ? { value, overflow } : fail("aggregate_overflow");
     }
     found.sort((a, b) => a.group - b.group || direction * compare(a.value, b.value) || compare(a.noteId, b.noteId));
-    // Include only reader-visible sheet versions in the snapshot, never a
-    // parent template. A visibility change must invalidate earlier pages.
-    if (diagnose) {
-      for (let start = 0; start < found.length; start += 32) {
-        const batch = found.slice(start, start + 32);
-        for (const item of batch) {
-          if (permitted.has(item.path)) item.sheet = permitted.get(item.path);
-        }
-        const paths = batch.map(item => item.sheet).filter(Boolean);
-        if (!paths.length) continue;
-        const versions = sheets.versions(paths);
-        for (const item of batch) {
-          const version = versions.get(item.sheet);
-          if (version) {
-            item.sheetEtag = version.etag;
-            item.cold = !version.told && !version.oversized;
-          }
-        }
-      }
-    }
+    extension?.annotate(sources, found, permitted);
     // Release the sort values before retaining an order between requests.
     return { found: found.map(({ group, value, ...row }) => row), overflow };
   }
@@ -217,32 +185,29 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
   return async function queryNotes({ folder, candidates, query, stamp, repeat, projections = [] }, sees, folderSees) {
     if (!Array.isArray(candidates) || candidates.length > QUERY_NOTES || !folderSees(folder)) return { served: false };
     const options = checkedQuery(query);
-    const { where, sort, limit, cursor, select, diagnose, aggregate, linksTo } = options;
+    const { where, sort, limit, cursor, select, aggregate, linksTo } = options;
+    const extension = queryExtension(options);
     const allowed = new Map();
-    const permitted = new Map();
-    for (const { path, noteId, sheetVisible } of candidates) {
+    for (const { path, noteId } of candidates) {
       if (!path.startsWith(folder + "/") || !sees(path) || allowed.has(path)) return { served: false };
       allowed.set(path, noteId);
-      if (diagnose && sheetVisible === true) {
-        const sheet = lifecycleCandidatesOf(path)?.paths[0];
-        if (sheet && sees(sheet)) permitted.set(path, sheet);
-      }
     }
+    const permitted = extension?.permissions(candidates, sees) ?? new Map();
     // A cursor never grants access. Compare both authorities' current choices
     // exactly, even for rows outside this page or filtered out of this query.
-    const identity = JSON.stringify([stamp, folder, where, sort, select, diagnose, aggregate, linksTo, [...allowed], [...permitted]]);
+    const identity = JSON.stringify([stamp, folder, where, sort, select, extension?.id, aggregate, linksTo, [...allowed], [...permitted]]);
     let index = last && last.identity === identity && last.changes === changeCount(sql) ? last.index : null;
     // A second call for the same authorized page (excluding the internal
-    // diagnosis enrichment pass). Never emit the identity, cursor or folder.
+    // enrichment pass). Never emit the identity, cursor or folder.
     if (index && !index.remaining && !projections.length && index.cursor === cursor && index.limit === limit &&
         typeof repeat === "function") repeat();
     if (!index || index.remaining) {
       last = null;
-      index = build(allowed, permitted, options, index);
+      index = build(allowed, permitted, extension, options, index);
       if ("served" in index) return index;
       if (!index.overflow.size && identity.length <= 512 * 1024 &&
           (index.found ?? []).reduce((n, r) => n + r.path.length + r.noteId.length + r.key.length +
-            r.version.length + (r.sheet?.length ?? 0) + (r.sheetEtag?.length ?? 0), 0) <= 768 * 1024) {
+            r.version.length + (extension?.retainedChars(r) ?? 0), 0) <= 768 * 1024) {
         const changes = changeCount(sql);
         if (changes !== null) last = { identity, changes, index };
       }
@@ -261,40 +226,24 @@ export function queryFolderFacts({ sql, key, read, stale, parsed, sheets, uncach
     const rows = [];
     const missing = [];
     let total = 0;
-    let texts;
-    for (const [i, { path, noteId, key, sheet, sheetEtag, cold }] of page.entries()) {
-      const props = meetingProperties(overflow.get(key) ?? JSON.parse(byKey.get(key)).properties);
+    const enrich = extension?.page(sources, page, projections);
+    for (const [i, { path, noteId, key }] of page.entries()) {
+      const props = queryProperties(overflow.get(key) ?? JSON.parse(byKey.get(key)).properties);
       const properties = select ? Object.fromEntries(select.filter(k => Object.hasOwn(props, k)).map(k => [k, props[k]])) : props;
-      const row = { noteId, path, properties };
-      if (diagnose) {
-        if (i % 32 === 0) {
-          const warm = page.slice(i, i + 32).filter(item => item.sheetEtag && !item.cold);
-          texts = sheets.ownPage(warm.map(item => item.sheet));
-        }
-        // Ask the gateway only for visible, current versions on this page.
-        // A cold read never changes the index, inboxes or the cursor digest.
-        let text = null;
-        if (sheetEtag && cold) {
-          if (missing.length >= 8) break;
-          const copy = projections.find(p => p.path === path && p.etag === sheetEtag);
-          if (typeof copy?.text === "string") text = copy.text;
-        } else if (sheetEtag) {
-          const current = texts.get(sheet);
-          if (current?.etag === sheetEtag) text = current.text;
-        }
-        row.diagnosis = diagnoseProject(props, text);
-      }
+      const extra = enrich?.(i, props, missing.length);
+      if (extra?.stop) break;
+      const row = { noteId, path, properties, ...extra?.fields };
       total += new TextEncoder().encode(JSON.stringify(row)).length + 1;
       if (total > RESPONSE_BYTES) {
         if (!rows.length) return fail("select_fewer_properties");
         break;
       }
-      if (cold && sheetEtag) missing.push({ path, etag: sheetEtag });
+      if (extra?.missing) missing.push(extra.missing);
       rows.push(row);
     }
     const end = offset + rows.length;
     if ((cursor || end < found.length) && !index.snapshot) index.snapshot = await sha256Hex(JSON.stringify([
-      folder, where, sort, select, ...(linksTo ? [linksTo] : []), found.map(row => diagnose ? [row.noteId, row.path, row.version, row.sheetEtag ?? null] : [row.noteId, row.path, row.version]),
+      folder, where, sort, select, ...(linksTo ? [linksTo] : []), found.map(row => extension ? [row.noteId, row.path, row.version, extension.version(row)] : [row.noteId, row.path, row.version]),
     ]));
     const snapshot = index.snapshot;
     if (cursor && (offset >= found.length || cursor !== offset + "." + snapshot)) return fail("stale_cursor");
