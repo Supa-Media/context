@@ -16,6 +16,7 @@ the note: "i hate the look of these popups why are they here", and of the same w
 - **A note somebody else moved is not followed.** A note has one draft on a device, and every way of following it that was
   tried could put two sets of words in one place and lose one (four review rounds, 2026-12-30). Its words stay
   under the old name, the person is asked at once, and **Open note** opens it where it is now with them.
+  Renaming or deleting the folder it was in leaves them there too, since only the old name leads to the note.
 - **The person is asked only when that isn't working**, after three quiet tries, or at once when trying again can't help
   because somebody else changed or moved the note. That line stays until it is dealt with, and pressing it is not enough:
   "Unsaved words in …" with **Open note**, or "Couldn't finish moving …" with **Try again**.

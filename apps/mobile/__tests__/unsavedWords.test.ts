@@ -539,14 +539,14 @@ describe("words kept for a note that then goes somewhere", () => {
 
   /** Words wait for `NOTE`, and somebody else moves it before they are tried again. */
   const AT = `${FOLDER}/moved.md`;
-  const movedByOthers = async () => {
+  const movedByOthers = async (to = AT) => {
     await leaveUnsaved();
-    files.set(AT, files.get(NOTE)!);
+    files.set(to, files.get(NOTE)!);
     files.delete(NOTE);
     const read = actions[fn("readNote")]!;
     actions[fn("readNote")] = (args: never) => {
       const { path } = args as { path: string };
-      return read({ ...(args as object), path: path === NOTE && !files.has(NOTE) ? AT : path } as never);
+      return read({ ...(args as object), path: path === NOTE && !files.has(NOTE) ? to : path } as never);
     };
   };
   const seconds = async (count: number) => { for (let n = 0; n < count; n += 5) await wait(5_000); };
@@ -570,6 +570,84 @@ describe("words kept for a note that then goes somewhere", () => {
     await act(async () => browser.toggleFolder(FOLDER));
     await select(AT);
     expect(browser.editor.draft).toBe(MINE);
+  });
+
+  const OUT = "2-areas/moved.md";
+  const openThem = async () => {
+    await act(async () => browser.toasts.find((line) => line.action === "Open note")!.undo!());
+    await settle();
+    await wait(1_000);
+  };
+
+  test.each([
+    ["renamed", "asked", async () => browser.rename(FOLDER, "Work")],
+    ["renamed", "not asked yet", async () => browser.rename(FOLDER, "Work")],
+    ["deleted", "asked", async () => browser.destroy(FOLDER)],
+    ["deleted", "not asked yet", async () => browser.destroy(FOLDER)],
+  ])("of a note somebody else took out of a folder outlive the folder being %s (%s)", async (_, asked, change) => {
+    await movedByOthers(OUT);
+    if (asked === "asked") await wait(RETRY_WAITS_MS[0]);
+    await act(async () => change());
+    await settle();
+    expect(files.has(OTHER)).toBe(false);
+    if (asked === "asked") expect(words()).toEqual(["Unsaved words in plan"]);
+    await everyWait();
+    expect(files.get(OUT)!.text).toBe("# plan\n");
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+    expect(words()).toEqual([]);
+  });
+
+  test("of a note taken out of a folder that is then renamed and deleted are still asked for", async () => {
+    await movedByOthers(OUT);
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    await act(async () => browser.destroy("Work"));
+    await settle();
+    await everyWait();
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+  });
+
+  test("of a note somebody else took out of a folder outlive the folder being deleted offline", async () => {
+    await movedByOthers(OUT);
+    await wait(RETRY_WAITS_MS[0]);
+    online(false);
+    await act(async () => browser.destroy(FOLDER));
+    await settle();
+    online(true);
+    await settle();
+    await everyWait();
+    expect(files.has(OTHER)).toBe(false);
+    expect(words()).toEqual(["Unsaved words in plan"]);
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: OUT, draft: MINE });
+  });
+
+  test.each([[false], [true]])("go with their folder, renamed before they were saved again (after a reload: %s)", async (reload) => {
+    await leaveUnsaved();
+    if (reload) {
+      unmount();
+      mount();
+      await settle();
+    }
+    await act(async () => browser.rename(FOLDER, "Work"));
+    await settle();
+    await everyWait();
+    expect(files.get("Work/plan.md")!.text).toBe(MINE);
+    expect(words()).toEqual([]);
+  });
+
+  test("of a note somebody else moved and locked stop being asked for once it is opened", async () => {
+    await movedByOthers();
+    await wait(RETRY_WAITS_MS[0]);
+    const read = actions[fn("readNote")]!;
+    actions[fn("readNote")] = async (args: never) => ({ ...(await read(args) as object), encrypted: true });
+    await openThem();
+    expect(browser.editor).toMatchObject({ path: AT, encrypted: true });
+    expect(words()).toEqual([]);
   });
 
   test("of a note somebody else moved are neither lost to typing there nor put over it", async () => {
