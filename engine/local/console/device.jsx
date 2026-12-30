@@ -135,8 +135,9 @@ export function DevicePage({
           >
             {nativeDevice && (
               <Text>
-                Only on this Mac. These notes are stored locally without cloud
-                sync. Keep a separate backup.
+                Work offline on this Mac. Keep a separate backup. If you share
+                notes, others can read them only while this Mac is awake,
+                online, and running Context with this window open.
               </Text>
             )}
             <FieldBox

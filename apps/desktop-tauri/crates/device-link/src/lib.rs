@@ -213,8 +213,17 @@ impl Link {
         let dial = Dialler::default();
         let mut delay = 1;
         while self.allowed() {
-            let Ok(held) = credential(self.tokens.as_ref()).await else {
-                break;
+            let held = match credential(self.tokens.as_ref()).await {
+                Ok(held) => held,
+                // A token refresh can fail during an outage. Never reuse an
+                // expired token or reconnect as a different account.
+                Err(401) if self.allowed() => {
+                    *self.status.lock().unwrap() = "offline";
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    delay = (delay * 2).min(30);
+                    continue;
+                }
+                Err(_) => break,
             };
             if held.owner != self.owner || !self.allowed() {
                 break;
