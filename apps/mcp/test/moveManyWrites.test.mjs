@@ -244,6 +244,20 @@ test("a merge too big for one transaction rolls back everything it had moved", a
   assert.equal(queued(store).length, 0);
 });
 
+test("a note held back from the caller in the place Archive has is never met by name: the whole folder goes, numbered", async () => {
+  for (const name of ["about.md", "other.md"]) {
+    const { store } = await ready();
+    const path = `archive/projects/p3/${name}`;
+    store.rows.put([{ id: "row-hush", noteId: noteId(960), path, kind: "file", storageKey: "notes/hush.md", etag: "e-hush", at: 2 }]);
+    const set = [...SET_ROWS, { token: noteId(960), kind: "file", path, base: "private", grantees: [] }];
+    const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
+    await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+    const answer = await merge(store, TEAM);
+    // The same whether or not the names meet, so the answer never says which name is taken.
+    assert.deepEqual([answer.ok, answer.to], [true, "archive/projects/p3 (2)"], JSON.stringify(answer));
+  }
+});
+
 test("without `merge`, a folder whose place in Archive is taken still arrives numbered", async () => {
   const { store } = await ready();
   const answer = await (await call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [] }, ...OWNER })).json();

@@ -145,9 +145,9 @@ function archiveTo(ctx, body, judge, ops) {
       if (checked.reason === "taken") continue;
       if (!checked.ok) return refused(checked);
       if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
-      // Merged only where the caller sees every folder inside both, since each is then named: one with a folder held
-      // back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
-      const inside = [...checked.rows, ...folders.filter((row) => under(row.path, first))];
+      // Merged only where the caller sees everything inside both, since a folder is then moved by name and a note's
+      // name met: one with a folder or a note held back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
+      const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
       const open = inside.every((row) => judge.sees({ path: row.path }));
       if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
     }
@@ -159,6 +159,11 @@ function archiveTo(ctx, body, judge, ops) {
 
 /** The `n`th name an archive tries for `path`: the name itself, then `launch (2)`. */
 const numbered = (path, n) => (n === 1 ? path : `${parentOf(path)}/${numberedName(path.slice(path.lastIndexOf("/") + 1), n)}`);
+
+/** Every row at `folder` or under it. */
+function liveUnder(sql, folder) {
+  return sql.exec("SELECT path FROM ws_rows WHERE gone = 0 AND (path = ? OR (path >= ? || '/' AND path < ? || '0'))", folder, folder, folder).toArray();
+}
 
 /** The rows directly in `folder`, by name. */
 function childrenOf(sql, folder) {
