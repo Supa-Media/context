@@ -222,6 +222,14 @@ impl Shell {
 
     /// Quit from a menu: a recording is ended first, then the runner.
     pub fn quit(self: &Arc<Self>) {
+        #[cfg(target_os = "macos")]
+        if crate::device::finish(self, crate::device::Finish::Quit) {
+            return;
+        }
+        self.quit_after_save();
+    }
+
+    pub(crate) fn quit_after_save(self: &Arc<Self>) {
         if self.stopping.swap(true, Ordering::SeqCst) {
             return;
         }

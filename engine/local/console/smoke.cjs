@@ -129,6 +129,8 @@ async function test() {
         r.request().postDataJSON().command.op === "save",
     );
     await page.keyboard.type(" " + word);
+    // Native close requests this before the autosave debounce elapses.
+    assert.equal(await page.evaluate(() => window.flushLocalNote()), true);
     assert.equal((await saved).status(), 200);
     await page.waitForFunction(() =>
       document.getElementById("note-status").innerText.includes("Saved"),
@@ -182,6 +184,14 @@ async function test() {
     )[0],
     409,
   );
+  const draft = reopened.locator(".cm-content[contenteditable=true]").first();
+  await draft.click();
+  await reopened.route("**/execute", (r) =>
+    r.fulfill({ status: 409, body: "{}" }),
+  );
+  await reopened.keyboard.insertText("recoverable");
+  assert.equal(await reopened.evaluate(() => window.flushLocalNote()), false);
+  assert.ok((await draft.innerText()).includes("recoverable"));
   assert.deepEqual(errors, []);
   console.log(
     "PASS local create, save, mobile-width reader, isolation, revocation, continued edits, host restart, search and stale write rejection",

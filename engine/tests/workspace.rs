@@ -91,11 +91,22 @@ fn device_workspace_copy_and_restart() -> Result<()> {
     device.execute(&id, save.clone())?;
     assert_eq!(device.execute(&id, save).unwrap_err().code(), "conflict");
     drop(device);
-    let mut device = Device::new(root);
+    let mut device = Device::new(root.clone());
     assert_eq!(device.catalog()?["spaces"][0]["id"], id);
     assert_eq!(device.execute(&id, read.clone())?["markdown"], "offline");
     assert_eq!(run(&mut source, read.clone())?["markdown"], "original");
     let other = device.create("New", None)?;
-    assert!(device.execute(&other, read).is_err());
+    assert!(device.execute(&other, read.clone()).is_err());
+    drop(device);
+    std::fs::remove_file(root.join(&other).join("name"))?;
+    let mut device = Device::new(root);
+    assert_eq!(device.catalog()?["unavailable"], 1);
+    assert_eq!(device.execute(&id, read)?["markdown"], "offline");
+    drop(source);
+    rusqlite::Connection::open(seed.join("workspace.sqlite"))?
+        .execute("DELETE FROM revisions", [])?;
+    assert!(device.create("Broken", Some(&seed)).is_err());
+    assert_eq!(device.catalog()?["spaces"].as_array().unwrap().len(), 1);
+    device.create("Another", None)?;
     Ok(())
 }

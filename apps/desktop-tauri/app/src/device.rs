@@ -54,7 +54,16 @@ pub fn show(shell: &Arc<Shell>) {
         .on_permission_request(|_, _| PermissionResponse::Deny)
         .on_download(|_, _| false)
         .build();
-    if opened.is_err() {
+    if let Ok(window) = opened {
+        let _ = crate::window::no_screen_capture(&window);
+        let held = shell.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                finish(&held, Finish::Close);
+            }
+        });
+    } else {
         dialogs::tell(
             shell,
             dialogs::Words {
@@ -161,4 +170,95 @@ pub async fn device_request(
     })
     .await
     .map_err(|_| 503u16)?
+}
+
+// Native destruction cannot wait for a JS beforeunload handler. Freeze edits
+// and wait for the exact save promise before destroying this webview.
+#[derive(Clone, Copy)]
+pub enum Finish {
+    Close,
+    Quit,
+    Reload,
+}
+
+pub fn finish(shell: &Arc<Shell>, action: Finish) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let Some(window) = shell.app.get_webview_window(LABEL) else {
+        return false;
+    };
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return true;
+    }
+    let shell = shell.clone();
+    tauri::async_runtime::spawn(async move {
+        let started=crate::window::ask(&window,"(() => {document.body.inert=true; window.localSaved = null; Promise.resolve(window.flushLocalNote?.() ?? true).then(ok=>window.localSaved=ok,()=>window.localSaved=false); return true;})()").await;
+        let mut saved = false;
+        if started == Some(Value::Bool(true)) {
+            for _ in 0..200 {
+                match crate::window::ask(&window, "window.localSaved").await {
+                    Some(Value::Bool(ok)) => {
+                        saved = ok;
+                        break;
+                    }
+                    Some(Value::Null) => {
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await
+                    }
+                    _ => break,
+                }
+            }
+        }
+        let done = saved
+            && match action {
+                Finish::Reload => window.reload().is_ok(),
+                Finish::Close => window.destroy().is_ok(),
+                Finish::Quit => {
+                    shell.quit_after_save();
+                    true
+                }
+            };
+        if !done {
+            let _ = window.eval("document.body.inert=false");
+            let _ = window.set_focus();
+            dialogs::tell(
+                &shell,
+                dialogs::Words {
+                    title: "Your workspace is still open",
+                    detail: "Check the last edit. Copy any unsaved text before closing.",
+                },
+            );
+        }
+        BUSY.store(false, Ordering::Release);
+    });
+    true
+}
+
+pub fn view_command(shell: &Arc<Shell>, command: &str) -> bool {
+    let Some(window) = shell
+        .app
+        .get_webview_window(LABEL)
+        .filter(|w| w.is_focused().unwrap_or(false))
+    else {
+        return false;
+    };
+    let step = match command {
+        "reload" => return finish(shell, Finish::Reload),
+        "zoom-in" => 0.5,
+        "zoom-out" => -0.5,
+        "zoom-reset" => 0.,
+        _ => return false,
+    };
+    static LEVEL: Mutex<f64> = Mutex::new(0.);
+    if let Ok(mut level) = LEVEL.lock() {
+        *level = if step == 0. {
+            0.
+        } else {
+            (*level + step).clamp(-6., 6.)
+        };
+        let factor = context_desktop_bridge::window::zoom_factor(*level);
+        let _ = window.set_zoom(factor);
+        let (width, height) = context_desktop_bridge::window::minimum_size(factor);
+        let _ = window.set_min_size(Some(tauri::LogicalSize::new(width, height)));
+    }
+    true
 }

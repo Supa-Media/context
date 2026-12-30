@@ -87,6 +87,7 @@ export function useWrites(ws, request, setSelected, say, guard, api) {
     [save, guard, dispatch, say, ws],
   );
   useEffect(() => {
+    window.flushLocalNote = save;
     const check = (e) => {
       if (guard.current) {
         e.preventDefault();
@@ -99,6 +100,7 @@ export function useWrites(ws, request, setSelected, say, guard, api) {
     window.addEventListener("blur", flush);
     window.addEventListener("beforeunload", check);
     return () => {
+      delete window.flushLocalNote;
       window.removeEventListener("blur", flush);
       window.removeEventListener("beforeunload", check);
       clearTimeout(timer.current);

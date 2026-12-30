@@ -343,11 +343,15 @@ function App() {
     return session.request;
   }, [session]);
   const refresh = async (request, id) => {
-    const { owner, spaces } = await request("catalog", {});
+    const { owner, spaces, unavailable } = await request("catalog", {});
     const ws = spaces.find((x) => x.id === id) || spaces[0];
     setSession({ owner, spaces, ws, request });
     if (page === "new") setPage(null);
-    setError("");
+    setError(
+      unavailable
+        ? "Some workspaces are incomplete. Restore them from your backup."
+        : "",
+    );
   };
   const login = async (token) => {
     const call = async (op, args) => {

@@ -153,7 +153,7 @@ export function DevicePage({
             {nativeDevice && (
               <Button
                 label="Import a local copy…"
-                variant="outline"
+                kind="quiet"
                 disabled={busy || !name.trim()}
                 onPress={() => submit(true)}
               />

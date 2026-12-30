@@ -283,7 +283,7 @@ fn fits_screen(shell: &Shell, (width, height): (f64, f64)) -> bool {
 /// would show its own picker. Its setting removes the function instead. This is
 /// before the first page exists, and `--smoke-load` asks the live page.
 #[cfg(target_os = "macos")]
-fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
+pub(crate) fn no_screen_capture(window: &WebviewWindow) -> tauri::Result<()> {
     use objc2::rc::Retained;
     use objc2::{msg_send, sel};
     use objc2_foundation::{NSObject, NSObjectProtocol};

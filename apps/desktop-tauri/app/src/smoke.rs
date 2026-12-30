@@ -55,6 +55,11 @@ pub fn report(shell: &Arc<Shell>) {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let page = ask_the_page(&shell).await;
+        #[cfg(target_os = "macos")]
+        if load && std::env::var_os("CONTEXT_SMOKE_DEVICE").is_some() && !device_check(&shell).await
+        {
+            end(1, "the packaged device workspace failed its write check");
+        }
         let held = shell.clone();
         // On the main thread, and after the event loop has begun.
         let _ = shell
@@ -157,4 +162,49 @@ fn judge(shell: &Arc<Shell>, load: bool, page: &Value) {
         0,
         "the app started, opened a window, and is exiting cleanly",
     );
+}
+
+/// Exercise the signed bundle with a fresh, synthetic profile before publishing.
+#[cfg(target_os = "macos")]
+async fn device_check(shell: &Arc<Shell>) -> bool {
+    if !shell.flags.custom_data_dir
+        || !shell.flags.fake
+        || shell.data_dir.join("device-workspaces").exists()
+    {
+        return false;
+    }
+    let held = shell.clone();
+    if shell
+        .app
+        .run_on_main_thread(move || crate::device::show(&held))
+        .is_err()
+    {
+        return false;
+    }
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(18) {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let Some(view) = shell.app.get_webview_window("device-workspaces") else {
+            continue;
+        };
+        let result=window::ask(&view,r#"(() => {
+            if (window.deviceCheck !== undefined) return window.deviceCheck;
+            if (!document.querySelector("dialog[open]")) return null;
+            window.deviceCheck = null;
+            const call = (op,args) => window.__TAURI_INTERNALS__.invoke("device_request", {op,args});
+            (async () => {
+                const {id} = await call("create",{name:"Verification"});
+                const exec=command=>call("execute",{id,command});
+                const note=await exec({op:"create",kind:"note",name:"Test.md",markdown:"first"});
+                await exec({op:"save",id:note.id,expected:note.version,markdown:"second"});
+                const read=await exec({op:"read",id:note.id});
+                window.deviceCheck=read.markdown==="second";
+            })().catch(()=>{window.deviceCheck=false});
+            return null;
+        })()"#).await;
+        if let Some(Value::Bool(ok)) = result {
+            return ok;
+        }
+    }
+    false
 }

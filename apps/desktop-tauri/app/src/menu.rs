@@ -110,6 +110,10 @@ fn windows(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
 }
 
 fn chosen(shell: &Arc<Shell>, event: &MenuEvent) {
+    #[cfg(target_os = "macos")]
+    if crate::device::view_command(shell, event.id().as_ref()) {
+        return;
+    }
     match event.id().as_ref() {
         #[cfg(target_os = "macos")]
         "on-device" => crate::device::show(shell),

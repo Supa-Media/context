@@ -69,19 +69,24 @@ impl Device {
             return Err(Error::Forbidden);
         }
         let mut spaces = vec![];
+        let mut unavailable = 0;
         for item in fs::read_dir(&self.root)? {
             let item = item?;
             let id = item.file_name().to_string_lossy().into_owned();
             if Uuid::parse_str(&id).is_err() {
                 continue;
             }
-            checked(&item.path())?;
-            let name = fs::read_to_string(item.path().join("name"))?;
+            let Ok(name) = checked(&item.path())
+                .and_then(|_| Ok(fs::read_to_string(item.path().join("name"))?))
+            else {
+                unavailable += 1;
+                continue;
+            };
             spaces
                 .push(json!({"id":id,"name":name,"editable":true,"canShare":false,"online":false}));
         }
         spaces.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        Ok(json!({"owner":true,"spaces":spaces}))
+        Ok(json!({"owner":true,"spaces":spaces,"unavailable":unavailable}))
     }
     pub fn create(&mut self, name: &str, source: Option<&Path>) -> Result<String> {
         let name = name.trim();
@@ -112,7 +117,14 @@ impl Device {
                 if integrity != "ok" || copy.db.prepare("PRAGMA foreign_key_check")?.exists([])? {
                     return Err(Error::Invalid("Invalid workspace".into()));
                 }
-                copy.db.prepare("SELECT n.id,n.parent,n.kind,n.version,n.name,n.private,r.markdown FROM nodes n JOIN revisions r ON r.id=n.id")?;
+                let missing = copy.db.prepare("SELECT 1 FROM nodes n WHERE n.kind='note' AND
+                  NOT EXISTS (SELECT 1 FROM revisions r WHERE r.id=n.id AND r.version<=n.version AND typeof(r.markdown)='text')
+                  LIMIT 1")?.exists([])?;
+                if missing {
+                    return Err(Error::Invalid("Missing note revision".into()));
+                }
+                copy.db
+                    .prepare("SELECT id,parent,kind,version,name,private FROM nodes")?;
             }
             let mut engine = Engine::open(&staging)?;
             if source.is_none() {
