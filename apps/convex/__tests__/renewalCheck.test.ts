@@ -70,3 +70,15 @@ test("a partial, ambiguous or ineligible batch never returns a check", async () 
   await addMember(t, workspaceId, other, "owner");
   expect(await check([id])).not.toHaveProperty("renewalCheck");
 });
+
+test("a change between the listing and the ownership read keeps authority unknown", async () => {
+  const { t, grant, workspaceId, shared } = await world();
+  const id = await grant();
+  const expiresAt = await t.run(async ctx => (await ctx.db.get("oauthGrants", id))!.accessTokenExpiresAt!);
+  const observed = { clientId: "ordinary", workspaceId: shared, scopes: ["context:read"], expiresAt };
+  const read = (row: typeof observed) => t.query(facts, { workspaceId, checkGrants: [id], observed: [row] });
+  expect(await read(observed)).toHaveProperty("renewalCheck");
+  for (const change of [{ workspaceId }, { clientId: "changed" }, { scopes: ["changed"] }, { expiresAt: expiresAt - 1 }]) {
+    expect(await read({ ...observed, ...change })).not.toHaveProperty("renewalCheck");
+  }
+});
