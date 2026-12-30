@@ -22,7 +22,6 @@ function matches(actual, expected) {
 }
 
 function supportedVersion(saved, current) {
-  if (typeof saved !== "string" || !/^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(saved)) return false;
   const old = saved.split(".").map(Number);
   const next = current.split(".").map(Number);
   return (old[0] - next[0] || old[1] - next[1] || old[2] - next[2]) <= 0;
@@ -46,6 +45,7 @@ export function installationRecord(app, saved) {
   if (saved === undefined) return current;
   compatible(data(saved, 4) && ["version", "schemaVersion", "indexes"].every(key => Object.hasOwn(saved, key)) &&
     Object.keys(saved).every(key => ["version", "schemaVersion", "indexes", "bindings"].includes(key)) &&
+    typeof saved.version === "string" && /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){2}$/.test(saved.version) &&
     data(saved.indexes, 32) && Object.values(saved.indexes).every(n => Number.isSafeInteger(n) && n > 0));
   let version = saved.schemaVersion;
   compatible(Number.isSafeInteger(version) && version >= 1);

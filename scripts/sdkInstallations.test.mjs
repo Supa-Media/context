@@ -128,6 +128,8 @@ test("an index change the migrations do not account for is still refused, with t
     [third, { ...saved, indexes: { titles: 1, dates: 1 } }, /index dates is not at the version/],
     [third, { ...saved, indexes: { titles: 1, other: 1 } }, /indexes changed without a migration/],
     [third, { ...saved, indexes: { titles: "1" } }, /damaged/],
+    [third, { ...saved, version: "junk" }, /damaged/],
+    [third, { ...saved, version: 1 }, /damaged/],
     [third, { ...saved, schemaVersion: 4 }, /newer release/],
     [{ ...third, migrations: third.migrations.slice(1) }, saved, /no upgrade from schema 1/],
     [{ ...third, migrations: third.migrations.slice(0, 1) }, saved, /no upgrade from schema 2/],
@@ -149,6 +151,7 @@ test("a manifest's index changes must chain and end at the versions it declares"
     steps([add], [{ ...raise, from: null }]), steps([add], [{ ...raise, to: 3 }]), steps([add], [{ ...raise, to: 1 }]),
     steps([add], [{ id: "dates", from: 1, to: null }]), steps([add], [raise, { id: "gone", from: null, to: 1 }]),
     steps([{ id: "dates", from: null, to: null }], [raise]), steps([add, add], [raise]), steps([], [raise]),
+    steps([{ id: "dates", from: 2, to: null }], [{ ...raise, from: null }]),
     steps([{ ...add, run: () => {} }], [raise]),
   ]) assert.throws(() => defineApp({ ...app, migrations }), TypeError);
 });

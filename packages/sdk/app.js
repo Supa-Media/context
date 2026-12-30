@@ -50,12 +50,11 @@ function workspaceDeclaration(index) {
 
 const versionOrNone = n => n === null || versionNumber(n);
 
-// `from: null` adds an index and `to: null` retires one. A version only goes
-// up, so a saved number never comes to mean an older declaration.
+// `from: null` adds an index and `to: null` retires one.
 function indexChange(item) {
   const change = record(item, ["id", "from", "to"]);
   check(identifier(change.id) && versionOrNone(change.from) && versionOrNone(change.to), "migration index");
-  check(change.to === null ? change.from !== null : change.to > (change.from ?? 0), "migration index");
+  check(change.from !== null || change.to !== null, "migration index");
   return Object.freeze(change);
 }
 
@@ -74,11 +73,17 @@ function migrationSteps(app) {
     check(kinds.every(key => step[key].length), "migration");
     return Object.freeze(step);
   }, step => step.from);
-  // Followed in order, the changes must end at the versions declared now.
+  // Followed in order, the changes must end at the versions declared now. A
+  // version only goes up, even past a retirement, so an old caller asking for
+  // a number can never be given a later declaration that reused it.
   const reached = new Map();
+  const highest = new Map();
   for (const { indexes = [] } of [...steps].sort((a, b) => a.from - b.from)) {
     for (const { id, from, to } of indexes) {
       check(!reached.has(id) || reached.get(id) === from, "migration index");
+      const top = Math.max(highest.get(id) ?? 0, from ?? 0);
+      check(to === null || to > top, "migration index");
+      highest.set(id, Math.max(top, to ?? 0));
       reached.set(id, to);
     }
   }
