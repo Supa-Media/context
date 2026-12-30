@@ -13,9 +13,9 @@ date the gateway, the console and the SDK itself all failed to build without
   `scripts/sdk-app-removal.json` names them. A new one fails the check, and so
   does leaving a file on the list after it stops needing the app.
 - **The check really takes the app away.** `scripts/sdkAppRemoval.test.mjs`
-  loads the SDK and bundles the gateway with the package missing. What breaks
-  in the gateway must be exactly the listed files, so an empty list means a
-  clean build. It runs in `pnpm check` with the other SDK tests.
+  loads the SDK and bundles the gateway with the package missing. Whatever
+  breaks in the gateway must be on the list or register the app, so with an
+  empty list only the registration files need it. It runs in `pnpm check` with the other SDK tests.
 
 - **An index change needs a declared upgrade.** A saved install names the index
   versions it was made with, and one no migration step accounts for is refused
@@ -35,20 +35,41 @@ date the gateway, the console and the SDK itself all failed to build without
 - **Turning it back on repairs nothing by itself and loses nothing.** A project
   made while it was off is numbered on its next save or by `project_ids`. An ID
   typed while it was off stays as written, so a copied note can hold a second
-  project's ID until someone
-  removes it in the editor (a tool's save puts it back); `project_ids` counts those. The next
-  new number passes over up to 32 in a row that notes already hold, found in the
-  ID index in the usual spellings (`ORBIT-2`, `orbit-2`, `Orbit-2`). Past that it gives none that time and carries on from there.
-  The counter never goes down. The index can miss a number while it is first
-  being built, or while about 2,000 changed notes wait for it; `project_ids` counts what slips by.
+  project's ID until someone removes it in the editor (a tool's save puts it
+  back); `project_ids` counts those. The next new number passes over up to 32 in
+  a row that notes already hold, found in the ID index in the usual spellings
+  (`ORBIT-2`, `orbit-2`, `Orbit-2`). Past that it gives none that time and
+  carries on from there. The counter never goes down. The index can miss a
+  number while it is first being built, or while about 2,000 changed notes wait
+  for it; `project_ids` counts what slips by.
 - **Stall alerts still run while Projects is off.** They run inside the
   workspace object, which cannot read the switch: that file is in the bucket.
   This is the next change, and the app's own text says so until then.
+- **An app imports only the SDK and shared helpers.** Never another app, the
+  server or the console: an app that needs another asks through the SDK, and
+  still works when the other is not installed. The same test checks every app
+  package, tests included, and a new package with a `manifest.js` has to join it.
+- **One place per side names an app.** The server registers apps in
+  `apps/mcp/src/apps/bindings/`, and the phone and web app in one list,
+  `apps/mobile/features/console/plugins/bundledApps.ts`, with the packages
+  declared in `apps/mobile/package.json`. Those files are not on the shrinking
+  list, because registering an app is their job. They hold wiring and no rules
+  of any app.
+- **Every app is on the list from the start, before it moves.** Meetings is
+  listed although it has no manifest yet, so nothing new ties itself to it while
+  Projects goes first. Its list shows that the SDK still needs it by one
+  remove: `packages/desktop-bridge` imports it, and the SDK's recording code
+  imports the bridge.
+
+Areas, Organization and the other apps that are still folders in the gateway
+are kept apart by `apps/mcp/test/appFolders.test.mjs`
+([gateway-app-folders](./gateway-app-folders.md)).
 
 What it does not cover: Projects code that sits in shared folders without
 importing the package (screens, tables, the gateway's `projects` folder), and
-the web and phone bundles, which only the import list stands for. An empty list
-is needed for independence and is not proof of it.
+the web and phone bundles, which only the import list stands for. Nor
+does it stop an import that reaches past an app's entry file into its private
+ones. An empty list is needed for independence and is not proof of it.
 
 ## What an app costs is measured before and after it moves
 

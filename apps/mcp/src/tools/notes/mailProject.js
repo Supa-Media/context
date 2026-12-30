@@ -3,7 +3,7 @@
  * note, `mail.md` in its own folder (`projects/<slug>/mail.md`, nested project folders alike;
  * `packages/shared/src/projectMail.cjs`), and mail about the project goes there instead of a mail folder somewhere else.
  *
- * - `write mail { to: "project:SUPA-12", text, topic }` finds the project by its id (`projectPathForId`, wherever it sits
+ * - `write mail { to: "project:SUPA-12", text, topic }` finds the project by its id (`noteForId`, wherever it sits
  *   now, so a moved project keeps its address), writes in its `mail.md` (made on the first line, with the project
  *   folder's visibility, `mailNoteMade.js`) and addresses the line to the project's **owner position**.
  * - A fresh line written straight into a project's `mail.md` with no reader named goes to the owner position the same
@@ -21,9 +21,9 @@ import mail from "../../../../../packages/shared/src/mail.cjs";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { factProps } from "../../tree/facts.js";
 import { normalizePath } from "../../notes/paths.js";
-import { frontNoteCandidates, projectHome } from "../../projects/projectPaths.js";
-import { projectPathForId } from "../../projects/projectIds.js";
-import { namesIn } from "../../workspaceStore/ownedProjects.js";
+import { frontNoteCandidates, frontNoteHome } from "../../lists/frontNotes.js";
+import { noteForId } from "../../apps/notes.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { botCardOf } from "./botBind.js";
 import { toolError } from "../results.js";
@@ -134,9 +134,9 @@ export async function prepareProjectMail(store, args) {
   let folder;
   if (typeof request.to === "string" && /^\s*project\s*:/i.test(request.to)) {
     if (id === null) return { result: toolError(`mail to a project is to: "project:<its id>", such as "project:SUPA-12"; "${request.to}" names no id`) };
-    const about = await projectPathForId(store, id);
+    const about = await noteForId(store, id);
     if (about === null) return { result: toolError(`refused: no project with id ${id} that you can see here. Check the id on its about.md`) };
-    folder = projectHome(about);
+    folder = frontNoteHome(about);
     if (folder === about) return { result: toolError(`refused: project ${id} is one note (${about}), not a folder, so it has no mail.md; move it into a folder of its own first`) };
     // The project's id as the path (the six tools' `write mail` fills it in for a path left out) is no path.
     if (given !== null && given.toUpperCase() !== id && given !== projectMailPath(folder)) return { result: toolError(`project ${id}'s mail is ${projectMailPath(folder)}; leave path out, or pass that one`) };

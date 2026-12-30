@@ -43,10 +43,8 @@ import { texSeatLine } from "./texSeat.js";
 import { orgAboutAnswer, orgGuideForConnection } from "./orgGuide.js";
 import { botCheckAnswer, recordCheckInSince, withHandovers, withLine } from "./botCheck.js";
 import { commentsOrientSection } from "../tools/commentsList.js";
-import { projectsMissingFields } from "../projects/lifecycleOnCreate.js";
-import { noInboxWords } from "../workspaceStore/lifecycleAsks.js";
+import { healthSections } from "../apps/notes.js";
 import { obligationsAnswer } from "./obligationsAnswer.js";
-import { projectRootsOf } from "../projects/projectIds.js";
 
 export { ORIENT_OTHER_WORKSPACE_WAIT_MS, surveyOtherContexts } from "./workspaces.js";
 
@@ -130,39 +128,8 @@ async function healthAnswer(store, scope, rules, overrides) {
         lines.join("\n")
     );
   }
-  const gaps = await projectFieldsSection(store, scope, rules, overrides).catch(() => null);
-  if (gaps) parts.push(gaps);
-  const noInbox = await lifecycleInboxSection(store).catch(() => null);
-  if (noInbox) parts.push(noInbox);
+  parts.push(...(await healthSections(store, scope, rules, overrides)));
   return parts.join("\n\n");
-}
-
-/** Projects the caller may see that leave out owner, priority or builder (SUPA-191, `projects/lifecycleOnCreate.js`). */
-async function projectFieldsSection(store, scope, rules, overrides) {
-  const found = await projectsMissingFields(store, { roots: await projectRootsOf(store), sees: (path) => canSee(path, scope, rules, overrides) });
-  if (found.length === 0) return null;
-  const SHOWN = 40;
-  const lines = found.slice(0, SHOWN).map(({ path, missing }) => `- ${path}: no ${missing.join(", ")}`);
-  if (found.length > SHOWN) lines.push(`- (+${found.length - SHOWN} more projects)`);
-  return (
-    "## Projects missing owner, priority or builder\n" +
-    "Every project names an owner, a priority (P0 to P4) and a builder in its front matter. These leave one out:\n" +
-    lines.join("\n")
-  );
-}
-
-/** Open lifecycle steps that wait on a name with no inbox (`workspaceStore/lifecycleAsks.js`), in sheets the caller may open. */
-async function lifecycleInboxSection(store) {
-  const found = typeof store?.objectBots?.lifecycleUnknown === "function" ? await store.objectBots.lifecycleUnknown() : [];
-  if (found.length === 0) return null;
-  const SHOWN = 40;
-  const lines = found.slice(0, SHOWN).map(({ path, stepName, name }) => `- ${path}, step ${JSON.stringify(stepName)}: ${noInboxWords(name)}`);
-  if (found.length > SHOWN) lines.push(`- (+${found.length - SHOWN} more)`);
-  return (
-    "## Lifecycle steps nobody receives\n" +
-    "An open step reaches its owner and approvers through their inboxes: a bot by its card, a person through their executive assistant. These names reach none, so fix the name in the sheet or give the person a card whose delegate: line names their executive assistant:\n" +
-    lines.join("\n")
-  );
 }
 
 /** Every `about` answer, each for the one thing it names. */

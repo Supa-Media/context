@@ -132,6 +132,7 @@ convex:
   - 'apps/mcp/src/activity/**'
   - 'apps/mcp/src/approvals/**'
   - 'apps/mcp/src/apps/bindings/catalog.js'
+  - 'apps/mcp/src/apps/bindings/query.js'
   - 'apps/mcp/src/apps/catalog.js'
   - 'apps/mcp/src/apps/indexCatalog.js'
   - 'apps/mcp/src/apps/installations.js'

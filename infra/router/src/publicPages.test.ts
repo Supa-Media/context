@@ -107,6 +107,12 @@ describe("/sitemap.xml", () => {
         "https://context.lc/guides/mcp-configuration.md",
         "https://context.lc/guides/zero-curation",
         "https://context.lc/guides/zero-curation.md",
+        "https://context.lc/compare/notion",
+        "https://context.lc/compare/notion.md",
+        "https://context.lc/compare/obsidian",
+        "https://context.lc/compare/obsidian.md",
+        "https://context.lc/compare/mem",
+        "https://context.lc/compare/mem.md",
       ]);
     }
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -204,6 +210,9 @@ describe("/llms.txt", () => {
         "https://context.lc/agents.md",
         "https://context.lc/claude",
         "https://context.lc/claude.md",
+        "https://context.lc/compare/mem.md",
+        "https://context.lc/compare/notion.md",
+        "https://context.lc/compare/obsidian.md",
         "https://context.lc/grokbot",
         "https://context.lc/grokbot.md",
         "https://context.lc/guides/claude-code.md",
@@ -221,8 +230,9 @@ describe("/llms.txt", () => {
       ].sort(),
     );
     for (const link of links) expect(SITEMAP_PATHS).toContain(link!.slice("https://context.lc".length));
-    // The one line that has to name Mem is the guide for people leaving it.
-    expect(LLMS_TEXT.replace(/^- \[Move from Mem to Context\].*$/m, "")).not.toMatch(FORBIDDEN);
+    // Other products are named only in the guide for people leaving Mem and in the list of comparisons (Dev2, 2026-12-30).
+    const rest = LLMS_TEXT.replace(/^- \[Move from Mem to Context\].*$/m, "").replace(/## Comparisons\n[\s\S]*?(?=\n## )/, "");
+    expect(rest).not.toMatch(FORBIDDEN);
   });
 });
 
@@ -415,7 +425,7 @@ describe("the look the pages share", () => {
   const PUBLIC = new URL("../../../apps/mobile/public", import.meta.url);
 
   it("serves every file a page loads, to a person and to a crawler that draws the page", async () => {
-    const pages = ["/guides", "/guides/start-here", "/guides/where-notes-go", "/guides/websites", "/mcp", "/claude", "/writing"];
+    const pages = ["/guides", "/guides/start-here", "/guides/where-notes-go", "/guides/websites", "/compare/mem", "/mcp", "/claude", "/writing"];
     const html = (await Promise.all(pages.map(async (path) => (await get(`https://context.lc${path}`, BROWSER)).text()))).join("\n");
     const files = new Set([...(html + NOT_FOUND_HTML).matchAll(/(?:href|src|srcset)="(\/[^"]+\.(?:css|js|svg))"/g)].map((match) => match[1]!));
     files.delete("/first-touch.js"); // the Worker's own

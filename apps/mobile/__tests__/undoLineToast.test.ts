@@ -136,4 +136,51 @@ describe("Toast as a line of text", () => {
   test("an action keeps the eight-second budget", () => {
     expect(TOAST_MS).toBe(8000);
   });
+
+  test("a line that stays is not taken down by the clock, nor by its own press", () => {
+    jest.useFakeTimers();
+    const undo = jest.fn();
+    const onDismiss = jest.fn();
+    mount(createElement(ToastHost, { toasts: [{ ...undoable, undo, stays: true }], onDismiss }));
+    act(() => { jest.advanceTimersByTime(TOAST_MS * 10); });
+    act(() => byTestId("toast-undo-moved").click());
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(onDismiss).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  test("new words in the same line have their own eight seconds", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const say = (message: string) => act(() => root.render(createElement(ToastHost, { toasts: [{ id: "down", message }], onDismiss })));
+    say("Downloading 1 of 9");
+    act(() => { jest.advanceTimersByTime(TOAST_MS - 1); });
+    say("Downloading 2 of 9");
+    act(() => { jest.advanceTimersByTime(TOAST_MS - 1); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(onDismiss).toHaveBeenCalledWith("down");
+    act(() => root.unmount());
+    jest.useRealTimers();
+  });
+
+  test("a line said while the window is hidden has its eight seconds once it is seen", () => {
+    jest.useFakeTimers();
+    const visible = (state: string) => act(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    visible("hidden");
+    const onDismiss = jest.fn();
+    mount(createElement(ToastHost, { toasts: [plain], onDismiss }));
+    act(() => { jest.advanceTimersByTime(TOAST_MS * 10); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    visible("visible");
+    act(() => { jest.advanceTimersByTime(TOAST_MS - 1); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(onDismiss).toHaveBeenCalledWith("saved");
+    jest.useRealTimers();
+  });
 });

@@ -26,7 +26,7 @@ type OlderEditsDeps =
   & Pick<FileActionsValues, "archiveEntry" | "createDirectory" | "listFiles" | "moveEntry" | "readNote" | "readNotesAction" | "trashEntry" | "workspaceId" | "writeNote">
   & Pick<BrowserStateValues, "selectedPath">
   & Pick<OfflineQueueValues, "listingsRef" | "offline">
-  & Pick<ListingsValues, "refresh" | "reportRefreshFailure">
+  & Pick<ListingsValues, "refresh">
   & Pick<OpenNoteValues, "select">;
 
 export function useOlderEdits(deps: OlderEditsDeps): { olderEdits: OlderEditsView | undefined } {
@@ -82,8 +82,8 @@ export function useOlderEdits(deps: OlderEditsDeps): { olderEdits: OlderEditsVie
   }, [shown, workspaceId]);
 
   const onSent = useCallback((path: string | null, touched: readonly string[]) => {
-    const { listingsRef, refresh, reportRefreshFailure, select } = latest.current;
-    void refresh(foldersToRefresh(touched, { loaded: Object.keys(listingsRef.current) })).catch(reportRefreshFailure);
+    const { listingsRef, refresh, select } = latest.current;
+    void refresh(foldersToRefresh(touched, { loaded: Object.keys(listingsRef.current) })).catch(() => {});
     if (path !== null) afterPushedPage(() => select(path));
   }, []);
   const view = useOlderEditsState({ io, online: offline.reachability === "online", onSent, onLost: requestSyncSheet });

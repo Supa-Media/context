@@ -15,7 +15,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { durableSqlite } from "./durableSqlite.mjs";
 import { aboutRowsChanged, aboutSaved } from "../src/workspaceStore/aboutSaved.js";
-import { shortWords } from "../src/workspaceStore/lifecycleAsks.js";
+import { shortWords } from "../src/workspaceStore/shortWords.js";
 import { holderOf, isPutOff, ownedProjects } from "../src/workspaceStore/ownedProjects.js";
 import { projectHolders } from "../src/workspaceStore/projectHolders.js";
 import { AWAY_MS, BOUNCES, BOUNCE_MS, LIMIT_MS, projectLimits, raisedAsk } from "../src/workspaceStore/projectLimits.js";

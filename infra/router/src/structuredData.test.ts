@@ -6,13 +6,14 @@
 
 import { describe, expect, it } from "vitest";
 import { agentDocFor, agentDocResponse, LLMS_FULL_TEXT } from "./agentDocs";
+import { COMPARE_PAGES } from "./compare";
 import { GUIDE_PAGES } from "./guides";
 import { publicPageFor, publicPageResponse, renderGuidePageHtml } from "./publicPages";
 import { howToJsonLd, pageFaqJsonLd, plainWords, questionsOf, stepsOf } from "./structuredData";
 
 type Node = Record<string, any>;
 
-const PAGES = ["/guides", "/mcp", "/shared-ai-memory", "/agents", "/claude", "/grokbot", ...GUIDE_PAGES.map(({ path }) => path)];
+const PAGES = ["/guides", "/mcp", "/shared-ai-memory", "/agents", "/claude", "/grokbot", ...[...GUIDE_PAGES, ...COMPARE_PAGES].map(({ path }) => path)];
 
 async function read(path: string): Promise<{ html: string; words: string; nodes: Node[] }> {
   const doc = agentDocFor(path);
@@ -86,7 +87,7 @@ describe("the structured data on public pages", () => {
   });
 
   it("puts a guide kept outside /guides straight under the homepage", () => {
-    const html = renderGuidePageHtml({ ...GUIDE_PAGES[0]!, path: "/compare/example", title: "Example" });
+    const html = renderGuidePageHtml({ ...GUIDE_PAGES[0]!, path: "/elsewhere/example", title: "Example" });
     const [trail] = ofType(nodesIn(html), "BreadcrumbList");
     expect((trail!.itemListElement as Node[]).map(({ name }) => name)).toEqual(["Context", "Example"]);
   });

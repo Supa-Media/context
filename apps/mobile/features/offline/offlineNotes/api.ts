@@ -315,6 +315,8 @@ export function buildOfflineNotesApi({
     },
 
     keptNewNotes: async () => (workspaceId === null || !maySend(store) ? [] : neverStoredDrafts(store, workspace)),
+    unsentDrafts: async () =>
+      workspaceId === null || !maySend(store) ? [] : (await draftsWithWords(store, workspace)).filter((draft) => draft.unsent === true),
     draftPaths: async () => {
       if (workspaceId === null || !maySend(store)) return [];
       const drafts = await draftsWithWords(store, workspace);
@@ -366,12 +368,32 @@ export function buildOfflineNotesApi({
       if (workspaceId === null) return;
       writeDraftDown(draft);
     },
+    maySave: () => stillMine(),
+    keepUnsent: async (draft) => {
+      if (workspaceId === null || !typing()) return null;
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path).catch(() => null));
+      // The note's draft holds all that was typed, which can be more than the save that failed was carrying.
+      const more = there !== null && there.text !== draft.text && there.unsent !== true;
+      if (more && there.baseEtag !== draft.baseEtag) return null;
+      // Signing out can have begun, and cleared this device, meanwhile.
+      if (!typing()) return null;
+      const kept: Draft = { ...draft, text: more ? there.text : draft.text, unsent: true };
+      draftHome.set(kept, workspace);
+      if (mine !== null && draftPending.current === mine) draftPending.current = kept;
+      await putDraft(store, workspace, kept).catch(() => {});
+      return kept.text;
+    },
     storeDraft: async (draft) => {
       // Refused rather than skipped: the caller removes the other copy once this answers.
       const cannot = "This device can't keep a draft right now.";
       if (workspaceId === null) throw new Error(cannot);
       // Looked at first: a name with other words is taken whether or not this device may write.
-      const there = await getDraft(store, workspace, draft.path);
+      // The newest typing may not be written down yet.
+      const waiting = draftPending.current;
+      const mine = waiting?.path === draft.path && (draftHome.get(waiting) ?? workspace) === workspace ? waiting : null;
+      const there = mine ?? (await getDraft(store, workspace, draft.path));
       const queued = find(outboxRef.current, draft.path);
       if (queued !== undefined || (there !== null && there.text !== draft.text && holdsWords(there))) {
         throw new NameTaken("Other words are kept under that name.");

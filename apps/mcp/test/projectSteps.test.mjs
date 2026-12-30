@@ -4,7 +4,7 @@
 // Sabotage, confirmed: making a formatter for each read failed "made once"; one formatter for every zone failed "own offset".
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseDue } from "../src/workspaceStore/projectSteps.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 
 const iso = (words, zone) => new Date(parseDue(words, zone)).toISOString();
 

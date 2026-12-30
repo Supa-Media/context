@@ -13,6 +13,19 @@ export function Empty() {
   );
 }
 
+/** A workspace with nowhere to keep notes: the page says so, with the one way on. */
+export function NoStorage({ onConnect }: { onConnect?: () => void }) {
+  return (
+    <View style={styles.middle} testID="browse-no-storage">
+      <EmptyState
+        icon="folder"
+        headline="No storage connected"
+        {...(onConnect === undefined ? {} : { action: { label: "Connect storage", onPress: onConnect, testID: "browse-connect-storage" } })}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   middle: { flexGrow: 1, justifyContent: "center" },
 });

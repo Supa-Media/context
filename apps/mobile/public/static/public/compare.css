@@ -1,0 +1,60 @@
+/* The comparison pages (/compare/…) and their links on /guides. Loaded after style.css and narrow.css, by those pages only. */
+
+/* The thing compared, Context, and the other app. */
+.ahead.plain p {
+  max-width: 760px;
+}
+.text .vs th:first-child,
+.text .vs td:first-child {
+  width: 24%;
+  color: var(--ink2);
+}
+.text .vs tbody th {
+  font-weight: 400;
+}
+.text .vs :is(th, td):not(:first-child) {
+  width: 38%;
+}
+.qs.vs-list {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* A comparison on a phone: each row is its name, with the two answers side by side under it. */
+@media (max-width: 599px) {
+  .text .vs tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--hair);
+  }
+  .text .vs :is(th, td),
+  .text .vs :is(th, td):not(:first-child) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .text .vs tbody th:first-child {
+    grid-column: 1 / -1;
+    width: auto;
+    margin-bottom: 2px;
+    font-size: 15px;
+  }
+  .text .vs thead td:first-child {
+    display: none;
+  }
+}
+@media (max-width: 879px) {
+  .qs.vs-list {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .vs-list a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .vs-list p {
+    margin-top: 0;
+  }
+}

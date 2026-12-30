@@ -82,12 +82,14 @@ describe("the tree's foot became the context root page's foot", () => {
     expect(app.find("context-foot")).toBeNull();
   });
 
-  test("and one with no bucket says so there, in one line with the counts", () => {
+  // The page itself says it, where the foot had one muted line (Dev2, 2026-12-30).
+  test("and one with no storage says so as the page", () => {
     const app = mountConsole({
       ...dataWith(AT_ROOT as never, { kind: "folder", path: "", name: "" }),
       storage: null,
     });
-    expect(app.find("context-foot")!.textContent).toBe("no bucket connected · 1 note, 0 folders");
+    expect(app.find("context-foot")).toBeNull();
+    expect(app.container.textContent).toContain("No storage connected");
   });
 
   test("a pointer layout draws no context foot", () => {
