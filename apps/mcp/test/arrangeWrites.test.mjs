@@ -126,6 +126,15 @@ test("away from its object, a workspace's rows are the control plane's to order"
   assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
 });
 
+test("an arrangement that arrives after the workspace left its object is refused, and marks nothing", async () => {
+  const w = world();
+  w.rows.setHome("dual");
+  const answer = await w.arrange({ folder: "projects", order: ["projects/b.md"] });
+  assert.deepEqual([answer.ok, answer.code], [false, "NOT_HOME"]);
+  w.rows.put([{ ...ROWS[4], order: 30, at: Date.now() + 60_000 }]);
+  assert.equal(w.held("b").order, 30);
+});
+
 test("a workspace moving onto its object: the last copy lands, but not over what was arranged there meanwhile", async () => {
   const w = world();
   // `b` was dragged in Convex just before the move, and `a` in the object just after it.

@@ -10,6 +10,7 @@
  */
 
 import listingSort from "../../../../packages/shared/src/listingSort.cjs";
+import { HOMES } from "./api.js";
 import { folderVisibleAtScope } from "./listing.js";
 import { judgeOf } from "./treeWrites.js";
 import { WriteOpRefused } from "./writeRefusal.js";
@@ -24,6 +25,7 @@ const ORDER_STEP = 10;
 const END = "\u{10FFFF}";
 
 const NOT_FOUND = Object.freeze({ answer: Object.freeze({ ok: false, code: "NOT_FOUND" }), change: null, narrows: false });
+const NOT_HOME = Object.freeze({ answer: Object.freeze({ ok: false, code: "NOT_HOME" }), change: null, narrows: false });
 const TOO_MANY = Object.freeze({ answer: Object.freeze({ ok: false, code: "TOO_MANY" }), change: null, narrows: false });
 
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 1024 && !value.includes("\0");
@@ -59,6 +61,9 @@ function heldInside(sql, folder) {
 
 function arrange(ctx, body) {
   checked(body);
+  // A call that crossed the workspace leaving its object: written here, it would be marked and then outlast every
+  // order the control plane is given from now on (`rows.js` `arrange`).
+  if (ctx.rows.home() !== HOMES.OBJECT) return { ...NOT_HOME };
   const judge = judgeOf(ctx, body);
   if (judge.parsed === null) return { ...NOT_FOUND };
   const seesFolder = (path) => folderVisibleAtScope(path, judge.clearance, judge.parsed.rules, judge.parsed.overrides);
