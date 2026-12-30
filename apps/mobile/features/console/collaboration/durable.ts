@@ -8,7 +8,7 @@ import { closeNote, endLive, openNote, setLive } from "./noteLease";
 import { authorized } from "./mintFor";
 import { maySend } from "../../offline/filed";
 import { captureQueuedRecovery } from "./queuedRecovery";
-import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow, type Persisted } from "./record";
+import { emptyRecord, isOfAnother, recordAfter, supersededKey, validRecord, type NoteNow } from "./record";
 import { isRetryable, isRevoked, isSyncRefused, isTurnedDown, isUnavailable } from "./refusals";
 import { goOnFrom, mergeTyping, UnseenWords } from "./unseenWords";
 
