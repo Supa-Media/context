@@ -257,13 +257,12 @@ describe("the homepage a crawler reads", () => {
     expect(html).not.toMatch(/Notion|Obsidian|\bTex\b/);
   });
 
-  it("names the MCP endpoint and OAuth in every description a card reads", async () => {
-    expect(HOME_DESCRIPTION).toContain("https://mcp.context.lc/mcp");
-    expect(HOME_DESCRIPTION).toMatch(/\bMCP\b/);
-    expect(HOME_DESCRIPTION).toMatch(/\bOAuth\b/);
-    expect(HOME_DESCRIPTION.length).toBeLessThanOrEqual(200);
+  it("gives every card the same description, short enough for a search result, and names the endpoint in the page", async () => {
+    expect(HOME_DESCRIPTION).toMatch(/\bMCP server\b/);
+    expect(HOME_DESCRIPTION.length).toBeLessThanOrEqual(170);
     expect(HOME_DESCRIPTION).not.toMatch(FORBIDDEN);
     const html = await (await get("https://context.lc/", OAI_SEARCHBOT)).text();
+    expect(html).toContain("https://mcp.context.lc/mcp");
     for (const tag of [
       `<meta name="description" content="${HOME_DESCRIPTION}">`,
       `<meta property="og:description" content="${HOME_DESCRIPTION}">`,

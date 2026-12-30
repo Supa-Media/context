@@ -21,8 +21,9 @@ describe("agent docs", () => {
       const html = await agentDocResponse(doc, "GET").text();
       const script = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/);
       expect(script).not.toBeNull();
-      const data = JSON.parse(script![1]!);
+      const [data, trail] = JSON.parse(script![1]!)["@graph"];
       expect(data["@type"]).toBe("WebPage");
+      expect(trail["@type"]).toBe("BreadcrumbList");
       expect(data.url).toBe(`https://context.lc/${doc}`);
       expect(html).toContain(`<h1>${data.name}</h1>`);
     }
@@ -71,7 +72,7 @@ describe("agent docs", () => {
     expect(AGENTS_MARKDOWN).not.toContain("API key to paste, and");
   });
 
-  it("llms-full.txt is the primer and both guides, in one plain-text file", async () => {
+  it("llms-full.txt is the primer, both setup guides and the other guides, in one plain-text file", async () => {
     const response = agentDocResponse("llms-full", "GET");
     expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
     const body = await response.text();

@@ -23,11 +23,12 @@ bare address the homepage website may own is that page's own card or a real
 404. Console and name-bearing addresses keep the frozen card and still ask
 nobody.
 
-### The MCP endpoint is on a page of its own, and in every description (2026-11-27)
+### The MCP endpoint is on a page of its own (2026-11-27)
 
 **Decision.** An assistant asked whether it can connect to context.lc has to
 find `https://mcp.context.lc/mcp` without running the app. So the homepage's
-description (meta, OpenGraph and Twitter) names the endpoint and OAuth,
+agent block names the endpoint and OAuth (its description did too until
+2026-12-30, see below),
 `llms.txt` opens with three lines (endpoint, transport, auth) ahead of its
 heading, and `/mcp` is a public, self-canonical page that says the same three
 things first, with `/mcp.md` as its markdown. Bare `/connect`, where someone
@@ -65,6 +66,29 @@ control plane as a workspace name; `worker.test.ts` pins the request body.
 **Tests.** `src/publicPages.test.ts`, `src/icons.test.ts` (robots),
 `src/preview/crawlersAndCards.test.ts` (User-Agents),
 `scripts/public-privacy.test.mjs` (legal documents).
+
+### Search data is read from the page, never written beside it (Dev2, 2026-12-30)
+
+**Decision.** The homepage's description is Dev2's own sentence, short enough
+for a search result to show whole; the endpoint stays in the page's agent
+block, on `/mcp` and in `llms.txt`. Every guide and
+agent page has a `BreadcrumbList`.
+A page's `## Questions` section becomes `FAQPage`, and a guide's `## 1. …`
+headings (or the ones its `steps` names) become `HowTo`, both read from the
+same markdown the page draws (`infra/router/src/structuredData.ts`). The
+company is described once, as Supa Media LLC, and `sameAs` holds only accounts
+confirmed to be ours. `llms-full.txt` includes every guide.
+
+Google stopped showing step results in 2023 and question results in May 2026.
+The data is for the other readers of it, Bing and the assistants, so do not
+expect Google's own test to report it; check it with validator.schema.org.
+
+**What a "simplification" would cost.** Questions typed a second time as data
+drift from the page, which search engines treat as spam. A rating or a social
+account nobody checked is a false statement about the company.
+
+**Tests.** `infra/router/src/structuredData.test.ts` compares every question,
+answer and step with the words on the page.
 
 ### The plain public pages share one design (Dev2, 2026-12-29)
 

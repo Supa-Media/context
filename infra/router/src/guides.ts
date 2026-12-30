@@ -17,7 +17,14 @@ export interface GuidePage {
   /** The search title and description. The page's own heading is in the markdown. */
   title: string;
   description: string;
+  /**
+   * The guide's words. A `## Questions` section with `###` questions, and
+   * numbered `## 1. …` headings, also become its question and step data
+   * (`structuredData.ts`).
+   */
   markdown: string;
+  /** Where the steps are when the headings have no numbers: the heading over a numbered list, or the headings that are steps. */
+  steps?: string | readonly string[];
 }
 
 const SHARE_WITH_CLAUDE_CODE = `# How to share notes between Claude Code and your other AI tools
@@ -245,6 +252,7 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     title: "Start here: what Context is and how to use it",
     description: "Context is a place for less chaos. What it is, what we believe, and four things to do first.",
     markdown: START_HERE,
+    steps: "Do these four things first",
   },
   {
     path: "/guides/where-notes-go",
@@ -278,6 +286,16 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     description:
       "Add one address to Claude, Claude Code, Codex, Grok Build and other AI tools, sign in to the same Context account, and they all read and write the same notes.",
     markdown: CONNECT_EVERY_TOOL,
+    steps: [
+      "Claude Code",
+      "Claude on the web or desktop",
+      "ChatGPT",
+      "Codex CLI",
+      "Gemini CLI",
+      "VS Code",
+      "Grok Build (formerly Cursor) and other tools",
+      "Check that it works",
+    ],
   },
   {
     path: "/guides/zero-curation",
