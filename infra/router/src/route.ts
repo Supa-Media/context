@@ -369,11 +369,11 @@ export function route(
   // To this host's `/login`, so a preview or staging keeps its own sign-in.
   if (isSignupGuess(url)) {
     const login = new URL("/login", url.origin);
-    // Forward only the first-touch fields already read by the sign-in page.
-    // Do not forward arbitrary query parameters, which may contain private data.
-    for (const key of ["utm_source", "utm_medium", "ref"]) {
+    // Only forward approved, non-identifying source codes.
+    const approvedSources = new Set(["x", "instagram", "tiktok", "google"]);
+    for (const key of ["utm_source", "ref"]) {
       const value = url.searchParams.get(key);
-      if (value !== null) login.searchParams.set(key, value);
+      if (value !== null && approvedSources.has(value)) login.searchParams.set(key, value);
     }
     return { kind: "redirect", location: login.toString() };
   }
