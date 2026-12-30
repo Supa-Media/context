@@ -20,7 +20,7 @@ import { askReader, awaits, owes } from "../commentOwed.js";
 import { isPerson } from "../commentPings.js";
 import { roleThreadOf } from "../commentRoleKeys.js";
 import { bodyLines, docAskKey } from "../docAskLines.js";
-import { shortWords } from "../lifecycleAsks.js";
+import { shortWords } from "../shortWords.js";
 import { lifecycleRequest } from "../ownSteps.js";
 import { obligations } from "../obligations.js";
 import { placeOf, refOf, seatOfRow, topicOf } from "../owedList.js";

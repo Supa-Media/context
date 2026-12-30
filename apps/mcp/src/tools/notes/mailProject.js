@@ -23,7 +23,7 @@ import { factProps } from "../../tree/facts.js";
 import { normalizePath } from "../../notes/paths.js";
 import { frontNoteCandidates, frontNoteHome } from "../../lists/frontNotes.js";
 import { noteForId } from "../../apps/notes.js";
-import { namesIn } from "../../workspaceStore/ownedProjects.js";
+import { namesIn } from "../../workspaceStore/lineNames.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { botCardOf } from "./botBind.js";
 import { toolError } from "../results.js";

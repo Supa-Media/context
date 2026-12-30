@@ -7,84 +7,16 @@
  * Pure: the stall watch (`projectStalls.js`) hands it a note's text and the time of its last update.
  */
 
+import { WORKSPACE_ZONE as PROJECT_ZONE, parseDue } from "./dueWords.js";
+
 /** When each project's page was last saved here (`projectStalls.js` writes it; its row in `projectIndex.js` reads it). */
 export const PROJECT_SAVES = "CREATE TABLE IF NOT EXISTS ws_project_saves (note_id TEXT PRIMARY KEY, at INTEGER NOT NULL)";
 /** Open lifecycle steps by their sheet's path (`lifecycleAsks.js`), as a project's row and a check-in look them up. */
 export const ASKS_BY_SHEET = "CREATE INDEX IF NOT EXISTS ws_lifecycle_asks_path ON ws_lifecycle_asks (path)";
-/** Where a due time that names no zone is read: the workspace's people write project times in Eastern Time. */
-export const PROJECT_ZONE = "America/New_York";
+/** A project's times are read as any due time here is (`dueWords.js`). */
+export { PROJECT_ZONE, parseDue };
 /** Steps one timeline is read for at most. */
 const MAX_STEPS = 60;
-
-const DUE = /^\s*(\d{4})-(\d{2})-(\d{2})(?:([ T]+)(\d{1,2})(?::(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*([AaPp][Mm])?)?(?:\s*(?:ET|EST|EDT))?(?:\b|(?=[Zz]))/;
-/** A zone named right after the time: `Z`, `UTC`, `GMT`, or an offset written against it (`+00:00`, `-0500`). */
-const ZONE_AFTER = /^(?:\s*(?:Z|UTC|GMT)\b|([+-])(\d{2}):?(\d{2})(?!\d))/i;
-
-/** One formatter a zone: making one costs far more than using it, and a check-in reads a due time for each project. */
-const clocks = new Map();
-function clockOf(zone) {
-  if (!clocks.has(zone)) clocks.set(zone, new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }));
-  return clocks.get(zone);
-}
-
-/** Minutes `zone` is ahead of UTC at `ms` (negative west of Greenwich). */
-function zoneOffsetMinutes(ms, zone) {
-  const parts = Object.fromEntries(
-    clockOf(zone)
-      .formatToParts(new Date(ms))
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, Number(part.value)]),
-  );
-  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute);
-  return Math.round((asUtc - Math.floor(ms / 60000) * 60000) / 60000);
-}
-
-/** The instant a wall-clock time in `zone` names. */
-function zonedInstant(year, month, day, hour, minute, zone) {
-  const guess = Date.UTC(year, month - 1, day, hour, minute);
-  const first = guess - zoneOffsetMinutes(guess, zone) * 60000;
-  return guess - zoneOffsetMinutes(first, zone) * 60000;
-}
-
-/** Minutes ahead of UTC that the words after a time name, or null when they name no zone. */
-function namedOffsetMinutes(rest, gap) {
-  const found = ZONE_AFTER.exec(rest);
-  if (found === null) return null;
-  const [, sign, hours, minutes] = found;
-  if (sign === undefined) return 0;
-  // `10:00-1100` after a space is a range of times, not an offset; ISO's `T` form is never a range.
-  if (sign === "-" && !gap.includes("T")) return null;
-  return (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
-}
-
-/**
- * The instant a due time names, or null when it names no date. A day alone is due at its end (11:59 PM); a time with
- * no AM or PM is read on the 24-hour clock. A time followed by `Z`, `UTC`, `GMT` or an offset is read in that zone,
- * not in `zone`.
- */
-export function parseDue(words, zone = PROJECT_ZONE) {
-  const match = DUE.exec(String(words ?? ""));
-  if (match === null) return null;
-  const [, y, mo, d, gap, h, mi, half] = match;
-  const year = Number(y);
-  const month = Number(mo);
-  const day = Number(d);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  let hour = 23;
-  let minute = 59;
-  if (h !== undefined) {
-    hour = Number(h);
-    minute = mi === undefined ? 0 : Number(mi);
-    if (half !== undefined) {
-      if (hour < 1 || hour > 12) return null;
-      hour = (hour % 12) + (half.toLowerCase() === "pm" ? 12 : 0);
-    }
-    if (hour > 23 || minute > 59) return null;
-  }
-  const offset = h === undefined ? null : namedOffsetMinutes(String(words).slice(match[0].length), gap);
-  if (offset !== null) return Date.UTC(year, month - 1, day, hour, minute) - offset * 60000;
-  return zonedInstant(year, month, day, hour, minute, zone);
-}
 
 /** One CSV line's cells, quotes honoured. */
 function csvCells(line) {

@@ -28,9 +28,8 @@ export interface VoiceHost {
    * Whether this console draws a floating control in the corner the microphone
    * used to own.
    *
-   * True in the real console at every pointer density. The corner's `+` went on
-   * Dec 9 2026, and the corner stays empty rather than taking the microphone
-   * back: two floating controls in one corner is the defect
+   * True in the real console at every pointer density, where `CreateButton`
+   * has the corner: two floating controls in one corner is the defect
    * `oneMicrophone.test.ts` exists for. Dictation is on the note's context menu.
    *
    * **It is a fact the host publishes rather than a density the editor
