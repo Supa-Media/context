@@ -3,13 +3,10 @@
  *
  * The share dialog's list (`features/console/files/shareDialog/useShareGrants.ts`). Behind `files.share-cards-in-objects`
  * the list is one non-live ask of the workspace's object per path, asked again after each saved write; the live
- * `nodesAccess.shareList` query stays on until the object first answers, and comes back for the path whenever the flag
- * is off, the object does not serve, or the ask fails. Flag off is the live query alone, and the object is never asked.
+ * `nodesAccess.shareList` query runs only with the flag off, after an unavailable object or after a timeout. Flag off is the live query alone, and the object is never asked.
  *
- * Sabotage (temporary local edits, reverted): `skipLive` forced false → "served answer replaces the live list" fails;
- * `asking` ignoring the flag → "flag off" fails; the `served` check dropped (a served:false answer used as a list) →
- * "served:false goes back to the live list" fails; `expectedRow` left out of the `setGrantees` call → "a save sends the
- * row's fingerprint" fails.
+ * Regression checks: starting a parallel query fails the served and denial cases.
+ * A late refusal must win even after a timeout opened the fallback.
  */
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
@@ -74,15 +71,15 @@ const list = (email: string, version = 1) => ({
 let seen: ShareGrants | undefined | "unset" = "unset";
 const unmounts: (() => void)[] = [];
 
-function Probe() {
-  seen = useShareGrants(WS, PATH);
+function Probe({ workspaceId }: { workspaceId: string }) {
+  seen = useShareGrants(workspaceId, PATH);
   return null;
 }
 
 function mount() {
   const container = document.createElement("div");
   const root = createRoot(container);
-  const rerender = () => act(() => root.render(createElement(Probe)));
+  const rerender = (workspaceId = WS) => act(() => root.render(createElement(Probe, { workspaceId })));
   rerender();
   unmounts.push(() => act(() => root.unmount()));
   return rerender;
@@ -101,6 +98,7 @@ const asksOf = (name: string) => mockAsks.filter((n) => n === name).length;
 
 afterEach(() => {
   while (unmounts.length > 0) unmounts.pop()!();
+  jest.useRealTimers();
   mockAnswers.clear();
   mockAskAnswers.clear();
   mockAsks = [];
@@ -121,7 +119,7 @@ describe("the share dialog's list", () => {
     expect(mockLiveArgs.every((args) => JSON.stringify(args) === JSON.stringify({ workspaceId: WS, path: PATH }))).toBe(true);
   });
 
-  test("flag on, served: the object's list replaces the live one, and the live query is then skipped", async () => {
+  test("flag on, served: the object alone answers without ever subscribing to the live query", async () => {
     mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
     mockAnswers.set(LIVE, list("live@example.test"));
     mockAskAnswers.set(ASK, { served: true, list: list("object@example.test") });
@@ -129,17 +127,51 @@ describe("the share dialog's list", () => {
     await settle();
     expect(emailsOf()).toEqual(["object@example.test"]);
     expect(asksOf(ASK)).toBe(1);
-    expect(mockLiveArgs[mockLiveArgs.length - 1]).toBe("skip");
+    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
-  test("flag on, before the first answer: the live list shows", async () => {
+  test("a delayed answer for a different workspace cannot replace an owner denial", async () => {
     mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
-    mockAnswers.set(LIVE, list("live@example.test"));
-    mockAskAnswers.set(ASK, "never");
+    let resolve!: (value: unknown) => void;
+    mockAskAnswers.set(ASK + "#1", new Promise(done => { resolve = done; }));
+    mockAskAnswers.set(ASK + "#2", { served: true, list: null });
+    const rerender = mount();
+    rerender("another-workspace");
+    await settle();
+    resolve({ served: true, list: list("owner@example.test") });
+    await settle();
+    expect(asksOf(ASK)).toBe(2);
+    expect(seen).toBeUndefined();
+    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
+  });
+
+  test("a served denial never opens a live fallback", async () => {
+    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
+    mockAnswers.set(LIVE, list("stale@example.test"));
+    mockAskAnswers.set(ASK, { served: true, list: null });
     mount();
     await settle();
+    expect(seen).toBeUndefined();
+    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
+  });
+
+  test("flag on, before the first answer: only a timeout opens the fallback", async () => {
+    jest.useFakeTimers();
+    mockFlags = [SHARE_CARDS_FROM_OBJECTS_FLAG];
+    mockAnswers.set(LIVE, list("live@example.test"));
+    let resolve!: (value: unknown) => void;
+    mockAskAnswers.set(ASK, new Promise(done => { resolve = done; }));
+    mount();
+    await settle();
+    expect(seen).toBeUndefined();
+    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
+    act(() => { jest.advanceTimersByTime(4000); });
     expect(emailsOf()).toEqual(["live@example.test"]);
     expect(mockLiveArgs[mockLiveArgs.length - 1]).toEqual({ workspaceId: WS, path: PATH });
+    resolve({ served: true, list: null });
+    await settle();
+    expect(seen).toBeUndefined();
+    expect(mockLiveArgs[mockLiveArgs.length - 1]).toBe("skip");
   });
 
   test("flag on, the object does not serve: the live list comes back, and the ask is not repeated", async () => {
@@ -183,6 +215,7 @@ describe("the share dialog's list", () => {
     expect(result).toBeNull();
     expect(asksOf(ASK)).toBe(2);
     expect((seen as ShareGrants).list.version).toBe(2);
+    expect(mockLiveArgs.every(args => args === "skip")).toBe(true);
   });
 
   test("a save sends the row's fingerprint as expectedRow, and none when the list had none", async () => {
