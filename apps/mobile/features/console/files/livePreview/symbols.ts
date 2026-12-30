@@ -30,6 +30,7 @@
 import {
   EditorSelection,
   EditorState,
+  Facet,
   RangeSet,
   StateEffect,
   StateField,
@@ -65,6 +66,24 @@ export function symbolsHidden(state: EditorState): boolean {
 /** The selection a mark's reveal follows: none at all while symbols are hidden. */
 export function markSelection(state: EditorState): Array<{ from: number; to: number }> {
   return symbolsHidden(state) ? [] : revealSelection(state);
+}
+
+/** The hidden marks that touch a stretch of the note, as the decorations have them. */
+const hiddenMarks = Facet.define<(state: EditorState, from: number, to: number) => readonly Span[]>();
+
+/** Where the marks of a decoration set can be asked for, by `hiddenMarksIn`. */
+export function hiddenMarksFrom(decorations: (state: EditorState) => DecorationSet, isHiddenMark: (value: Decoration) => boolean) {
+  return hiddenMarks.of((state, start, end) => {
+    const out: Span[] = [];
+    decorations(state).between(start, end, (from, to, value) => {
+      if (from < to && isHiddenMark(value)) out.push({ from, to });
+    });
+    return out;
+  });
+}
+
+export function hiddenMarksIn(state: EditorState, from: number, to: number): readonly Span[] {
+  return state.facet(hiddenMarks)[0]?.(state, from, to) ?? [];
 }
 
 type Span = { from: number; to: number };

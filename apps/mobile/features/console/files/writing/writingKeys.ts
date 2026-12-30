@@ -16,17 +16,20 @@ import {
   EditorSelection,
   EditorState,
   Prec,
+  Transaction,
   type Extension,
   type Line,
-  type Text,
   type TransactionSpec,
 } from "@codemirror/state";
-import { syntaxTree } from "@codemirror/language";
+import { indentLess, indentMore, insertNewlineAndIndent } from "@codemirror/commands";
 import { deleteMarkupBackward, insertNewlineContinueMarkupCommand } from "@codemirror/lang-markdown";
-import { EditorView, keymap, type Command } from "@codemirror/view";
+import { keymap, type Command, type EditorView } from "@codemirror/view";
 import { frontmatterRange } from "../livePreview/frontmatter";
-import { headingWords, itemAt, quoteWords } from "./lineOpening";
-import { columns, countsUp, itemLine, renumber, shiftItems, type ItemLine } from "./listLines";
+import { hiddenMarksIn, symbolsHidden } from "../livePreview/symbols";
+import { caretPlace, linksAt, pastStyles, stylesAt } from "./caretPlace";
+import { keepStyles } from "./keepStyles";
+import { blockAt, headingWords, inCode, itemAt, itemReader, quoteWords, wordsStart } from "./lineOpening";
+import { countsUp, itemLine, renumber, repeatsNumber, shiftItems, type ItemLine } from "./listLines";
 import { lineChanges, listText } from "./listText";
 
 /** The caret and its line, or `null` when words are selected or there are several carets. */
@@ -62,13 +65,15 @@ export function nestItems(inward: boolean): Command {
     const from = state.doc.lineAt(main.from);
     const to = state.doc.lineAt(main.to);
     if (!inList(state, main.from) || !inList(state, main.to)) return false;
+    // In a block of code under an item, the code moves and the item stays.
+    if (inCode(state, from) && inCode(state, to)) return (inward ? indentMore : indentLess)(view) || true;
     if (state.readOnly) return true;
-    const { first, lines } = listText(state.doc, from.number);
+    const { first, lines } = listText(state, from.number);
     const last = Math.min(to.number - first, lines.length - 1);
     // On an item's second line, it is the item that moves.
     let start = from.number - first;
     while (start > 0 && itemLine(lines[start]!) === null) start -= 1;
-    const changes = lineChanges(state.doc, first, lines, shiftItems(lines, start, last, inward));
+    const changes = lineChanges(state, first, lines, shiftItems(lines, start, last, inward));
     if (changes.length > 0) {
       const set = ChangeSet.of(changes, state.doc.length);
       edit(view, { changes: set, selection: state.selection.map(set, 1) });
@@ -78,37 +83,77 @@ export function nestItems(inward: boolean): Command {
 }
 
 function inList(state: EditorState, at: number): boolean {
-  if (itemAt(state, state.doc.lineAt(at)) !== null) return true;
-  for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(at, -1); node !== null; node = node.parent) {
-    if (node.name === "ListItem") return true;
-  }
-  return false;
+  return itemAt(state, state.doc.lineAt(at)) !== null || blockAt(state, at, ["ListItem"]) !== null;
 }
 
-/** The next item's opening, for a line that goes on from `item`. */
-function nextOpening(item: ItemLine): string {
-  const marker = item.marker.length > 1 ? `${Number(item.marker.slice(0, -1)) + 1}${item.marker.slice(-1)}` : item.marker;
+/** The next item's opening, for a line that goes on from `item`. A list that repeats one number goes on doing so. */
+function nextOpening(item: ItemLine, repeats: boolean): string {
+  const counts = item.marker.length > 1 && !repeats;
+  const marker = counts ? `${Number(item.marker.slice(0, -1)) + 1}${item.marker.slice(-1)}` : item.marker;
   return `${item.quote}${item.space}${marker} ${item.task ? "[ ] " : ""}`;
 }
 
-/** The item whose further line this is, with no blank line between, or `null`. */
-function itemAbove(state: EditorState, line: Line): ItemLine | null {
+/** The item whose words this line carries on, and its line's number, or `null`: not code, nor a paragraph of its own. */
+function itemAbove(state: EditorState, line: Line): { item: ItemLine; number: number } | null {
   if (line.text.trim() === "" || !/^[ \t]/.test(line.text)) return null;
-  for (let number = line.number - 1; number >= 1; number -= 1) {
-    const above = state.doc.line(number);
-    if (above.text.trim() === "") return null;
-    const item = itemAt(state, above);
-    if (item === null) continue;
-    const words = columns(/^[ \t]*/.exec(line.text)![0]);
-    return item.quote === "" && words > columns(item.space) ? item : null;
-  }
-  return null;
+  const words = blockAt(state, line.to, ["Paragraph", "Task", "FencedCode", "CodeBlock", "HTMLBlock", "Table", "ListItem"]);
+  if (words === null || (words.name !== "Paragraph" && words.name !== "Task") || words.parent?.name !== "ListItem") return null;
+  const opens = state.doc.lineAt(words.parent.from);
+  if (opens.number === line.number || state.doc.lineAt(words.from).number !== opens.number) return null;
+  const item = itemAt(state, opens);
+  return item === null || item.quote !== "" ? null : { item, number: opens.number };
 }
 
 /* ---------------------------------- Enter --------------------------------- */
 
 /** Never makes a tight list loose: a second Enter ends it, however short it is. */
 const continueMarkup = insertNewlineContinueMarkupCommand({ nonTightLists: false });
+
+/** The list with the line at `index` made two, its numbers put right if it counted before. */
+function opened(lines: readonly string[], index: number, upper: string, lower: string): string[] {
+  const now = [...lines.slice(0, index), upper, lower, ...lines.slice(index + 1)];
+  return countsUp(lines) ? renumber(now) : now;
+}
+
+/**
+ * Before a line is split: a caret at the end of bold words goes after their
+ * marks, and one inside them closes the marks on this line and opens them on
+ * the next, a web link's too. Emphasis cannot cross a paragraph, so `**one` over `two**` was two
+ * lines of stars.
+ */
+function closedStyles(state: EditorState): TransactionSpec | null {
+  const caret = caretLine(state);
+  if (caret === null || state.readOnly) return null;
+  const { line } = caret;
+  const at = pastStyles(state, caret.at);
+  const split = [...stylesAt(state, at), ...linksAt(state, at)]
+    .filter((each) => state.sliceDoc(each.from, at).trim() !== "")
+    .sort((a, b) => a.from - b.from);
+  if (split.length === 0) return at === caret.at ? null : { selection: { anchor: at } };
+  const closes = split.map((each) => state.sliceDoc(each.to, each.node.to)).reverse().join("");
+  const opens = split.map((each) => state.sliceDoc(each.node.from, each.from)).join("");
+  // A space at the split goes: a mark beside one is not a mark.
+  const before = state.sliceDoc(line.from, at);
+  const after = state.sliceDoc(at, line.to);
+  const from = at - (before.length - before.trimEnd().length);
+  const to = at + (after.length - after.trimStart().length);
+  return { changes: { from, to, insert: closes + opens }, selection: { anchor: from + closes.length } };
+}
+
+/** Enter, with the marks at the caret settled first. Both are one step to undo. */
+const enterAnywhere: Command = (view) => {
+  const spec = closedStyles(view.state);
+  if (spec === null) return enter(view);
+  const settled = view.state.update({ ...spec, filter: false });
+  const after = {
+    state: settled.state,
+    dispatch(next: Transaction | TransactionSpec) {
+      const split = next instanceof Transaction ? next : settled.state.update(next);
+      edit(view, { changes: settled.changes.compose(split.changes), selection: split.newSelection });
+    },
+  } as EditorView;
+  return enter(after) || insertNewlineAndIndent(after);
+};
 
 const enter: Command = (view) => {
   const { state } = view;
@@ -130,16 +175,16 @@ const enter: Command = (view) => {
     // At the start of an item's words, an empty item opens above it.
     if (offset === item.wordsFrom && line.text.slice(offset).trim() !== "") {
       const opening = line.text.slice(0, item.wordsFrom).replace(/\[[xX]\]/, "[ ]");
-      const { first, lines } = listText(state.doc, line.number);
+      const { first, lines } = listText(state, line.number);
       const index = line.number - first;
-      const now = renumber([...lines.slice(0, index), opening, nextOpening(item) + line.text.slice(offset), ...lines.slice(index + 1)]);
+      const now = opened(lines, index, opening, nextOpening(item, repeatsNumber(lines, index)) + line.text.slice(offset));
       const own = now[index + 1]!;
       const words = own.length - (line.text.length - offset);
       const kept = item.task ? own.slice(0, words).replace("[ ] ", line.text.slice(item.wordsFrom - 4, item.wordsFrom)) : own.slice(0, words);
       return edit(view, {
         changes: [
           { from: line.from, to: at, insert: now[index]! + lineBreak + kept },
-          ...lineChanges(state.doc, line.number + 1, lines.slice(index + 1), now.slice(index + 2)),
+          ...lineChanges(state, line.number + 1, lines.slice(index + 1), now.slice(index + 2)),
         ],
         selection: { anchor: line.from + now[index]!.length + lineBreak.length + kept.length },
       });
@@ -149,21 +194,26 @@ const enter: Command = (view) => {
 
   // An empty quoted line ends the quote, one level at a time.
   const quote = quoteWords(state, line);
-  if (quote !== null && line.text.slice(quote).trim() === "") return leaveQuote(view, line, quote);
+  if (quote !== null && line.text.slice(quote).trim() === "") {
+    if (!inCode(state, line)) return leaveQuote(view, line, quote);
+    // A blank line of quoted code is only a blank line.
+    const insert = lineBreak + line.text.slice(0, quote);
+    return edit(view, { changes: { from: at, insert }, selection: { anchor: at + insert.length } });
+  }
 
   if (closeFence(view, line, at)) return true;
 
   // From an item's second line (Shift-Enter), the next item.
   const above = offset === 0 ? null : itemAbove(state, line);
   if (above !== null) {
-    const { first, lines } = listText(state.doc, line.number);
+    const { first, lines } = listText(state, line.number);
     const index = line.number - first;
-    const now = renumber([...lines.slice(0, index), line.text.slice(0, offset).trimEnd(), nextOpening(above) + line.text.slice(offset).trimStart(), ...lines.slice(index + 1)]);
-    const opening = nextOpening(above);
+    const opening = nextOpening(above.item, repeatsNumber(lines, above.number - first));
+    const now = opened(lines, index, line.text.slice(0, offset).trimEnd(), opening + line.text.slice(offset).trimStart());
     return edit(view, {
       changes: [
         { from: line.from, to: line.to, insert: now[index]! + lineBreak + now[index + 1]! },
-        ...lineChanges(state.doc, line.number + 1, lines.slice(index + 1), now.slice(index + 2)),
+        ...lineChanges(state, line.number + 1, lines.slice(index + 1), now.slice(index + 2)),
       ],
       selection: { anchor: line.from + now[index]!.length + lineBreak.length + opening.length },
     });
@@ -206,8 +256,7 @@ function closeFence(view: EditorView, line: Line, at: number): boolean {
   const { state } = view;
   const match = /^([ \t]+)(`{3,}|~{3,})[ \t]*$/.exec(line.text);
   if (match === null || at !== line.to) return false;
-  let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(line.from + match[1]!.length, -1);
-  while (node !== null && node.name !== "FencedCode") node = node.parent;
+  const node = blockAt(state, line.from + match[1]!.length, ["FencedCode"]);
   if (node === null) return false;
   const opening = state.doc.lineAt(node.from);
   const open = /^([ \t]*)(`{3,}|~{3,})/.exec(opening.text);
@@ -244,11 +293,14 @@ const softBreak: Command = (view) => {
  * out a level; one at the margin becomes ordinary words. It never joins the
  * line above with the marker still in it, which is what deleting the character
  * before a bullet that is drawn as one object used to do.
+ *
+ * Only while the marker is an object: with Show Markdown on it is characters,
+ * and each is there to be deleted. So for the rest of this section and the next.
  */
 const unmark: Command = (view) => {
   const { state } = view;
   const caret = caretLine(state);
-  if (caret === null || state.readOnly) return false;
+  if (caret === null || state.readOnly || !symbolsHidden(state)) return false;
   const { line, offset } = caret;
   const item = itemAt(state, line);
   if (item !== null && offset > 0 && offset <= item.wordsFrom && offset >= item.markerFrom) {
@@ -260,6 +312,8 @@ const unmark: Command = (view) => {
   }
   const quote = quoteWords(state, line);
   if (quote !== null && offset === quote) {
+    // Quoted code joins the line above, which is still both.
+    if (inCode(state, line)) return edit(view, { changes: { from: line.from - 1, to: caret.at } });
     if (line.text.slice(quote).trim() === "") return leaveQuote(view, line, quote);
     const outer = outerQuote(line.text.slice(0, quote));
     const above = line.number > 1 ? quoteWords(state, state.doc.line(line.number - 1)) : null;
@@ -273,20 +327,25 @@ const unmark: Command = (view) => {
 const joinNext: Command = (view) => {
   const { state } = view;
   const caret = caretLine(state);
-  if (caret === null || state.readOnly) return false;
-  const { at, line } = caret;
+  if (caret === null || state.readOnly || !symbolsHidden(state)) return false;
+  const { line } = caret;
+  // The end of a line's last letter is its end, whatever marks close after it.
+  let at = caret.at;
+  for (const mark of hiddenMarksIn(state, at, line.to)) if (mark.from <= at) at = Math.max(at, mark.to);
   if (at !== line.to || line.number === state.doc.lines || line.text.trim() === "") return false;
   const next = state.doc.line(line.number + 1);
-  const words = itemAt(state, next)?.wordsFrom ?? headingWords(state, next) ?? quoteWords(state, next);
-  if (words === null) return false;
-  return edit(view, { changes: { from: at, to: next.from + words }, selection: { anchor: at } });
+  const words = wordsStart(state, next);
+  if (words === 0 && at === caret.at) return false;
+  // As a selection of them is deleted, so marks that meet at the join are put right (`keepStyles.ts`).
+  view.dispatch({ changes: { from: at, to: next.from + words }, selection: { anchor: at }, scrollIntoView: true, userEvent: "delete.selection" });
+  return true;
 };
 
 /** Delete to the start of the line, as far as an item's words go. */
 const deleteToWords: Command = (view) => {
   const { state } = view;
   const caret = caretLine(state);
-  if (caret === null || state.readOnly) return false;
+  if (caret === null || state.readOnly || !symbolsHidden(state)) return false;
   const { at, line, offset } = caret;
   const item = itemAt(state, line);
   if (item === null) return false;
@@ -302,7 +361,7 @@ const deleteToWords: Command = (view) => {
 function leftOfWords(extend: boolean): Command {
   return ({ state, dispatch }) => {
     const { main, ranges } = state.selection;
-    if (ranges.length !== 1 || (!extend && !main.empty)) return false;
+    if (ranges.length !== 1 || (!extend && !main.empty) || !symbolsHidden(state)) return false;
     const line = state.doc.lineAt(main.head);
     const item = itemAt(state, line);
     if (item === null || main.head !== line.from + item.wordsFrom || line.number === 1) return false;
@@ -324,6 +383,7 @@ function leftOfWords(extend: boolean): Command {
 const caretInWords = EditorState.transactionFilter.of((transaction) => {
   if (transaction.docChanged || transaction.selection === undefined || !transaction.isUserEvent("select")) return transaction;
   const state = transaction.startState;
+  if (!symbolsHidden(state)) return transaction;
   let moved = false;
   const ranges = transaction.selection.ranges.map((range) => {
     const line = state.doc.lineAt(range.head);
@@ -355,46 +415,65 @@ const keepCounting = EditorState.transactionFilter.of((transaction) => {
     if (from === -1) from = fromA;
   });
   if (from === -1) return transaction;
-  const was = nearestList(before.doc, before.doc.lineAt(from).number);
-  const now = nearestList(newDoc, newDoc.lineAt(Math.min(from, newDoc.length)).number);
-  if (was === null || now === null || !countsUp(was.lines)) return transaction;
+  const was = nearestList(before, before.doc.lineAt(from).number);
+  if (was === null || !countsUp(was.lines)) return transaction;
+  const now = nearestList(transaction.state, newDoc.lineAt(Math.min(from, newDoc.length)).number);
+  if (now === null) return transaction;
   const opened = itemLine(was.lines[0]!)?.marker ?? "";
   const start = was.first === now.first && opened.length > 1 ? Number(opened.slice(0, -1)) : undefined;
-  const changes = lineChanges(newDoc, now.first, now.lines, renumber(now.lines, new Set(), start));
+  const changes = lineChanges({ doc: newDoc }, now.first, now.lines, renumber(now.lines, new Set(), { start }));
   return changes.length === 0 ? transaction : [transaction, { changes, sequential: true }];
 });
 
 /** The numbered list on this line or the next, or `null`. */
-function nearestList(doc: Text, number: number): { first: number; lines: string[] } | null {
+function nearestList(state: EditorState, number: number): { first: number; lines: string[] } | null {
+  const { doc } = state;
+  const itemOf = itemReader(state);
   for (const at of [number, number + 1]) {
-    if (at <= doc.lines && itemLine(doc.line(at).text) !== null) {
-      const list = listText(doc, at);
+    if (at <= doc.lines && itemOf(doc.line(at)) !== null) {
+      const list = listText(state, at);
       return list.lines.some((line) => /^[ \t>]*\d{1,9}[.)][ \t]/.test(line)) ? list : null;
     }
   }
   return null;
 }
 
-/** A list pasted into an empty item of the same kind goes on from it, rather than inside it (`- - one`). */
-const pasteIntoItem = EditorView.clipboardInputFilter.of((text, state) => {
+/**
+ * A list pasted into an empty item of the same kind goes on from it, rather
+ * than inside it (`- - one`). Read off the paste itself, not the clipboard
+ * filter, which also runs for a drop and cannot say where that lands.
+ */
+const pasteIntoItem = EditorState.transactionFilter.of((transaction) => {
+  if (!transaction.isUserEvent("input.paste")) return transaction;
+  const state = transaction.startState;
   const caret = caretLine(state);
-  if (caret === null) return text;
-  const item = itemAt(state, caret.line);
-  if (item === null || caret.offset !== item.wordsFrom || caret.line.text.length !== item.wordsFrom) return text;
-  const [first = "", ...rest] = text.split(/\r\n?|\n/);
+  if (caret === null) return transaction;
+  const { at, line, offset } = caret;
+  const item = itemAt(state, line);
+  if (item === null || offset !== item.wordsFrom || line.text.length !== item.wordsFrom) return transaction;
+  const pasted: string[] = [];
+  transaction.changes.iterChanges((from, to, _from, _to, text) => pasted.push(from === at && to === at ? text.toString() : ""));
+  if (pasted.length !== 1) return transaction;
+  const text = goingOn(pasted[0]!, item);
+  if (text === pasted[0]) return transaction;
+  return [transaction, { changes: { from: at, to: at + pasted[0]!.length, insert: text }, selection: { anchor: at + text.length }, sequential: true }];
+});
+
+function goingOn(text: string, item: ItemLine): string {
+  const [first = "", ...rest] = text.split("\n");
   const pasted = itemLine(first);
   if (pasted === null || pasted.quote !== "" || pasted.marker.length > 1 !== item.marker.length > 1) return text;
   const words = first.slice(item.task || !pasted.task ? pasted.wordsFrom : pasted.wordsFrom - 4);
   const under = rest.map((line) => (line.startsWith(pasted.space) && line.trim() !== "" ? item.quote + item.space + line.slice(pasted.space.length) : line));
   return [words, ...under].join("\n");
-});
+}
 
 /** Every rule above. Installed before the Markdown language, whose own keys it answers ahead of. */
 export function writingKeys(): Extension {
   return [
     Prec.high(
       keymap.of([
-        { key: "Enter", run: enter, shift: softBreak },
+        { key: "Enter", run: enterAnywhere, shift: softBreak },
         { key: "Backspace", run: (view) => unmark(view) || deleteMarkupBackward(view) },
         { key: "Ctrl-Backspace", mac: "Alt-Backspace", run: unmark },
         { mac: "Cmd-Backspace", run: deleteToWords },
@@ -405,7 +484,10 @@ export function writingKeys(): Extension {
       ]),
     ),
     caretInWords,
+    caretPlace(),
+    // The last one here is asked first: the letters are settled, then the numbers of what is left.
     keepCounting,
+    keepStyles(),
     pasteIntoItem,
   ];
 }

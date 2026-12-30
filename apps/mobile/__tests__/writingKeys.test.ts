@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 /** An editor holding `text`, with `|` the caret, or two of them a selection. */
-function mount(text: string, editable = true): EditorView {
+function mount(text: string, editable = true, showMarkdown = false): EditorView {
   const parts = text.split("|");
   const anchor = parts[0]!.length;
   const head = parts.length > 2 ? anchor + parts[1]!.length : anchor;
@@ -34,6 +34,7 @@ function mount(text: string, editable = true): EditorView {
       selection: EditorSelection.range(anchor, head),
       extensions: editorExtensions({
         editable,
+        showMarkdown,
         editableCompartment: new Compartment(),
         handlers: { current: { onChange: () => {}, onSave: () => {} } },
       }),
@@ -289,4 +290,69 @@ describe("the list as lines", () => {
   test("an item nested between others leaves blank lines alone", () => {
     expect(shiftItems(["- a", "", "- b"], 2, 2, true)).toEqual(["- a", "", "  - b"]);
   });
+});
+
+describe("code, metadata and hand-written numbers are not a list's to change", () => {
+  test("Enter in code under an item, or after the list, is a new line there", () => {
+    expect(after("- a\n  ```|", "<Enter>")).toBe("- a\n  ```\n  |");
+    expect(after("- a\n  ```\n  foo(|x)\n  ```", "<Enter>")).toBe("- a\n  ```\n  foo(\n  |x)\n  ```");
+    expect(after("- a\n```\nif x:\n  foo(|x)\n```", "<Enter>")).toBe("- a\n```\nif x:\n  foo(\n  |x)\n```");
+    expect(after("1. Run:\n   ```sh|\n   ls\n   ```\n2. Next", "<Enter>")).toBe("1. Run:\n   ```sh\n   |\n   ls\n   ```\n2. Next");
+    expect(after("- a\nplain\n  indented |words", "<Enter>")).toBe("- a\nplain\n  indented \n  |words");
+  });
+  test("Tab in it moves the code, not the item", () => {
+    expect(after("- a\n  ```\n  x|\n  ```", "<Tab>")).toBe("- a\n  ```\n    x|\n  ```");
+  });
+  test("a blank line of quoted code stays in the quote", () => {
+    expect(after("> ```\n> a\n> |\n> b\n> ```", "<Enter>")).toBe("> ```\n> a\n> \n> |\n> b\n> ```");
+    expect(after("> ```\n> a\n> |b\n> ```", "<Backspace>")).toContain("> a|b");
+  });
+  test("years and repeated numbers stay as written", () => {
+    expect(after("2019. a\n2021. b\n2024. c\n- |d", "<Tab>")).toMatch(/^2019\. a\n2021\. b\n2024\. c\n +- \|d$/);
+    expect(after("2019. a\n2021. |b\n2024. c", "<Enter>")).toBe("2019. a\n2021. \n2022. |b\n2024. c");
+    expect(after("1. a\n1. |b\n1. c", "<Enter>")).toBe("1. a\n1. \n1. |b\n1. c");
+    expect(after("1. a\n   more|\n1. b\n1. c", "<Enter>")).toBe("1. a\n   more\n1. |\n1. b\n1. c");
+    const view = mount("2019. a\n2021. b\n2024. c\nd|");
+    runCommand(view, { name: "toggleLinePrefix", prefix: "1. " });
+    expect(view.state.doc.toString()).toBe("2019. a\n2021. b\n2024. c\n2025. d");
+  });
+  test("nor are numbers in code or front matter", () => {
+    const cut = (text: string, line: string): string => {
+      const view = mount(text);
+      const from = text.indexOf(line);
+      view.dispatch({ changes: { from, to: from + line.length }, userEvent: "delete.line" });
+      return view.state.doc.toString();
+    };
+    expect(cut("```\n1. a\n2. b\n3. c\n```", "2. b\n")).toBe("```\n1. a\n3. c\n```");
+    expect(cut("---\nsteps:\n  1. a\n  2. b\n  3. c\n---\n\nx", "  2. b\n")).toContain("1. a\n  3. c");
+    expect(cut("1. a\n2. b\n3. c", "2. b\n")).toBe("1. a\n2. c");
+    expect(after("1. a\n   ```\n   1. x\n   5. y\n   ```\n2. b\n3. |c", "<Tab>")).toBe("1. a\n   ```\n   1. x\n   5. y\n   ```\n2. b\n   1. |c");
+    expect(after("1. a|\n2. b\n3. c", "<Delete>")).toBe("1. a|b\n2. c");
+  });
+});
+
+describe("with Show Markdown on, the characters are there to be edited", () => {
+  test("the caret goes where it is put, and Backspace takes one", () => {
+    const view = mount("- [ ] one|", true, true);
+    view.dispatch({ selection: { anchor: 3 }, userEvent: "select.pointer" });
+    expect(view.state.selection.main.head).toBe(3);
+    const number = mount("12|. one", true, true);
+    expect(press(number, "Backspace") && number.state.doc.toString() === "one").toBe(false);
+  });
+});
+
+test("Quote keeps the two spaces that break a line", () => {
+  const view = mount("|one  \ntwo  \nthree|");
+  runCommand(view, { name: "toggleLinePrefix", prefix: "> " });
+  expect(view.state.doc.toString()).toBe("> one  \n> two  \n> three");
+});
+
+test("a list pasted into an empty item goes on from it, and one dropped elsewhere is whole", () => {
+  const put = (userEvent: string, at: number): string => {
+    const view = mount("- |\n\nend");
+    view.dispatch({ changes: { from: at, insert: "- x\n- y" }, selection: { anchor: at + 7 }, userEvent });
+    return shown(view);
+  };
+  expect(put("input.paste", 2)).toBe("- x\n- y|\n\nend");
+  expect(put("input.drop", 4)).toBe("- \n\n- x\n- y|end");
 });

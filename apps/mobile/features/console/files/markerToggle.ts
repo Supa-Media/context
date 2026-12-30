@@ -17,12 +17,15 @@
 import {
   ChangeSet,
   EditorSelection,
+  Text,
   type ChangeSpec,
   type SelectionRange,
 } from "@codemirror/state";
 import { GFM, parser as markdownParser } from "@lezer/markdown";
 import { highlightGrammar } from "./livePreview/highlightGrammar";
+import { frontmatterRange } from "./livePreview/frontmatter";
 import { isRunMarker, planTagToggle } from "./tagToggle";
+import { allStyled, changesOnly, proseOnly, restyle, styleBit, toUnits } from "./writing/inlineStyles";
 
 /**
  * The marker pairs, named once.
@@ -190,7 +193,7 @@ const BLOCK_LINES = 200;
  * break, and a paragraph rather than the document because a press should not
  * cost a parse of the whole note.
  */
-function blockAround(doc: string, from: number, to: number): { start: number; end: number } {
+export function blockAround(doc: string, from: number, to: number): { start: number; end: number } {
   let start = doc.lastIndexOf("\n", from - 1) + 1;
   let end = doc.indexOf("\n", to);
   if (end === -1) end = doc.length;
@@ -288,12 +291,55 @@ export function planToggle(
   after: string,
   mode: ToggleMode = "toggle",
 ): RangePlan {
+  const simple = planPair(doc, original, before, after, mode);
+  const bit = styleBit(before);
+  if (bit === null || original.empty) return simple;
+  return checked(doc, original, simple, bit, mode);
+}
+
+/**
+ * The simple plan, when it does what was asked and nothing else. When the
+ * selection half covers other formatting, or runs over several lines of tags,
+ * it does not, and the lines are written again from their letters instead
+ * (`writing/inlineStyles.ts`).
+ */
+function checked(doc: string, original: SelectionRange, simple: RangePlan, bit: number, mode: ToggleMode): RangePlan {
+  const segments = segmentsOf(doc, original.from, original.to);
+  if (segments.length === 0) return simple;
+  const { start, end } = blockAround(doc, segments[0].from, segments[segments.length - 1].to);
+  const text = doc.slice(start, end);
+  const pieces = toUnits(text, segments.map(({ from, to }) => ({ from: from - start, to: to - start })));
+  const untouched: RangePlan = { changes: [], range: original, removed: false };
+  if (pieces.length === 0) return untouched;
+  const on = mode === "add" || !allStyled(text, pieces, bit);
+  if (simple.removed !== on) {
+    const now = ChangeSet.of(simple.changes, doc.length);
+    const after = now.apply(Text.of(doc.split("\n"))).sliceString(now.mapPos(start, -1), now.mapPos(end, 1));
+    if (changesOnly(text, after, pieces, bit, on)) return simple;
+  }
+  const written = restyle(text, pieces, bit, on, (from, to) => from + blockPrefix(text.slice(from, to)));
+  // Better nothing than a line of stray marks: nobody asked for those.
+  if (written === null) return untouched;
+  const forward = original.anchor <= original.head;
+  const [from, to] = [start + written.from, start + written.to];
+  return {
+    changes: written.changes.map((change) => ({ from: start + change.from, to: start + change.to, insert: change.insert })),
+    range: forward ? EditorSelection.range(from, to) : EditorSelection.range(to, from),
+    removed: !on,
+  };
+}
+
+function planPair(doc: string, original: SelectionRange, before: string, after: string, mode: ToggleMode): RangePlan {
   // A pair of tags (`<u>`…`</u>`) is not a run to count: see `tagToggle.ts`.
   if (!isRunMarker(before)) return planTagToggle(doc, original, before, after, mode);
   if (original.empty) return planCaret(doc, original.head, before, after, mode);
 
   const segments = segmentsOf(doc, original.from, original.to);
-  if (segments.length === 0) return planCaret(doc, original.from, before, after, mode);
+  // Nothing in it can be formatted: code, a rule, metadata, or only spaces.
+  if (segments.length === 0) {
+    const blank = doc.slice(original.from, original.to).trim() === "";
+    return blank ? planCaret(doc, original.from, before, after, mode) : { changes: [], range: original, removed: false };
+  }
 
   const spans = spansAround(doc, segments[0].from, segments[segments.length - 1].to, before);
   const inside = segments.map((segment) =>
@@ -465,17 +511,20 @@ interface Segment {
  */
 const BLOCK_PREFIX = /^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)*/;
 
+/** How long the marks a line opens with are. */
+export const blockPrefix = (line: string): number => BLOCK_PREFIX.exec(line)?.[0].length ?? 0;
+
 /**
  * The selection cut into one segment per line, each clear of its line's block
  * prefix and trimmed of whitespace at both ends. Blank segments are dropped.
  */
-function segmentsOf(doc: string, from: number, to: number): Segment[] {
+export function segmentsOf(doc: string, from: number, to: number): Segment[] {
   const segments: Segment[] = [];
   let lineStart = doc.lastIndexOf("\n", from - 1) + 1;
   while (lineStart <= to) {
     let lineEnd = doc.indexOf("\n", lineStart);
     if (lineEnd === -1) lineEnd = doc.length;
-    const prefix = BLOCK_PREFIX.exec(doc.slice(lineStart, lineEnd))?.[0].length ?? 0;
+    const prefix = blockPrefix(doc.slice(lineStart, lineEnd));
     let start = Math.max(from, lineStart + prefix);
     let end = Math.min(to, lineEnd);
     while (start < end && /\s/.test(doc[start])) start += 1;
@@ -484,7 +533,9 @@ function segmentsOf(doc: string, from: number, to: number): Segment[] {
     if (lineEnd >= doc.length) break;
     lineStart = lineEnd + 1;
   }
-  return segments;
+  const front = doc.startsWith("---") ? (frontmatterRange(doc)?.to ?? 0) : 0;
+  const words = segments.filter((segment) => segment.from >= front);
+  return proseOnly(doc.slice(front), words.map(({ from, to: end }) => ({ from: from - front, to: end - front }))).map(({ from, to: end }) => ({ from: from + front, to: end + front }));
 }
 
 /**

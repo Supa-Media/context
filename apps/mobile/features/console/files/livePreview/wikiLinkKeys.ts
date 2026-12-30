@@ -14,6 +14,7 @@
 
 import { EditorSelection, Prec, type EditorState } from "@codemirror/state";
 import { keymap, type Command } from "@codemirror/view";
+import { symbolsHidden } from "./symbols";
 
 const BEFORE = /(?:^|[^!])\[\[[^[\]]+\]\]$/;
 const AFTER = /^\[\[[^[\]]+\]\]/;
@@ -33,6 +34,8 @@ export function wikiLinkStep(state: EditorState, back: boolean): number | null {
 
 function step(back: boolean): Command {
   return (view) => {
+    // With Show Markdown off there is no source to step into, only letters to delete.
+    if (symbolsHidden(view.state)) return false;
     const to = wikiLinkStep(view.state, back);
     if (to === null) return false;
     view.dispatch({ selection: EditorSelection.cursor(to) });

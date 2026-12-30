@@ -54,6 +54,8 @@ import { emojiInline } from "./emoji/emojiInline";
 import { editorName } from "./editorName";
 import { emojiTyping } from "./emoji/emojiComplete";
 import { wrapOnType } from "./wrapOnType";
+import { linkTyping } from "./writing/linkTyping";
+import { typedMarks } from "./writing/typedMarks";
 import { setHeading, toggleLineKind } from "./writing/lineKind";
 import { writingKeys } from "./writing/writingKeys";
 import { dictationExtension, insertDictated } from "./dictate";
@@ -462,10 +464,9 @@ function lineStateReporter(handlers: HandlerRef) {
  * change the inset without reconfiguring the editor: the facet is consulted at
  * measure time, so the next scroll uses the current value.
  *
- * Only the native half supplies one. A mobile browser shrinks the layout
- * viewport when the keyboard opens, so on web the scroller is already the size
- * of what can be seen and a margin here would push the caret up by a keyboard
- * that is not covering anything.
+ * A mobile browser shrinks the layout viewport when the keyboard opens, so on
+ * web only the row of keys over the keyboard is counted: a margin the size of
+ * the keyboard would push the caret up by one that is not covering anything.
  */
 export function coveredBottom(read: () => number): Extension {
   return EditorView.scrollMargins.of(() => {
@@ -542,9 +543,9 @@ const highlightKeymap = {
  * update listener, and an earlier draft of the web half did exactly that and
  * silently detached typing from `onChange`.
  *
- * `insetBottom` is the one option only one host passes, and the asymmetry is
- * real rather than an oversight: the keyboard covers a WKWebView and shrinks a
- * mobile browser's viewport. See `coveredBottom`.
+ * `insetBottom` is what lies over the foot of the note: the keyboard and the
+ * keys over it in a WKWebView, and only the keys in a mobile browser, which
+ * shrinks its page for the keyboard. See `coveredBottom`.
  */
 export function editorExtensions(options: {
   editable: boolean;
@@ -628,6 +629,8 @@ export function editorExtensions(options: {
   } = options;
   return [
     // Enter, Tab, Backspace and the caret in lists, quotes and headings. Ahead of the language's own keys.
+    // `[[` closes itself. Before the list keys: Enter inside one goes past it, in an item too.
+    linkTyping(),
     writingKeys(),
     markdownLanguage(),
     livePreview(),
@@ -692,6 +695,8 @@ export function editorExtensions(options: {
     emojiTyping(),
     // A mark typed over selected words wraps them: `[` twice links them. See `wrapOnType.ts`.
     wrapOnType(),
+    // A closing `**` or `==` takes the words it was meant for.
+    typedMarks,
     history(),
     EditorView.lineWrapping,
     placeholder(EDITOR_PLACEHOLDER),

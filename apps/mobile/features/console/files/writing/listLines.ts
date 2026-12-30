@@ -165,7 +165,7 @@ export function shiftItems(source: readonly string[], from: number, to: number, 
     }
     index = end;
   }
-  return moved.size === 0 ? lines : renumber(lines, moved);
+  return moved.size === 0 ? lines : renumber(lines, moved, { only: countsUp(source) ? undefined : moved });
 }
 
 /**
@@ -196,12 +196,35 @@ interface Counted {
   readonly flat: boolean;
 }
 
+/** Whether the item beside this one has the same number, as in a list written `1. 1. 1.` */
+export function repeatsNumber(lines: readonly string[], index: number): boolean {
+  const row = rowOf(lines[index]!);
+  for (const step of [-1, 1]) {
+    for (let at = index + step; at >= 0 && at < lines.length; at += step) {
+      const other = rowOf(lines[at]!);
+      if (endsList(other)) break;
+      if (other.item === null || other.at > row.at) continue;
+      if (other.at === row.at && other.item.marker === row.item!.marker) return true;
+      break;
+    }
+  }
+  return false;
+}
+
 /**
  * Numbered items counting up from the first of each list. `fresh` holds the
  * lines that have just become a different list's items: one that comes first
- * there starts at 1. A list numbered `1. 1. 1.` on purpose stays that way.
+ * there starts at 1, or at `start` for the first line of all. A list numbered
+ * `1. 1. 1.` on purpose stays that way.
+ *
+ * `only` is for a list numbered by hand, in years or clauses: the lines that
+ * may get another number. Every other one is the writer's.
  */
-export function renumber(source: readonly string[], fresh: ReadonlySet<number> = new Set(), start?: number): string[] {
+export function renumber(
+  source: readonly string[],
+  fresh: ReadonlySet<number> = new Set(),
+  { start, only }: { start?: number; only?: ReadonlySet<number> | undefined } = {},
+): string[] {
   const lines = [...source];
   let open: Counted[] = [];
   for (let index = 0; index < lines.length; index += 1) {
@@ -217,7 +240,7 @@ export function renumber(source: readonly string[], fresh: ReadonlySet<number> =
     const was = marker.length > 1 ? Number(marker.slice(0, -1)) : null;
     let now = was;
     let flat = was !== null;
-    if (was !== null) {
+    if (was !== null && (only === undefined || only.has(index))) {
       if (before !== null && before.now !== null && before.ends === ends) {
         flat = before.flat && before.was === was && !fresh.has(index);
         now = flat ? before.now : before.now + 1;

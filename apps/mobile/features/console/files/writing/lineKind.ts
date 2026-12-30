@@ -10,8 +10,8 @@
 
 import { ChangeSet, type EditorState, type Line } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { itemLine, remark, renumber } from "./listLines";
-import { lineChanges, listText } from "./listText";
+import { countsUp, itemLine, remark, renumber } from "./listLines";
+import { lineChanges, lineReader, listText } from "./listText";
 
 const HEADING = /^#{1,6}[ \t]+/;
 const QUOTE = /^(?: {0,3}>[ \t]?)+/;
@@ -30,7 +30,7 @@ function chosenLines(state: EditorState): Line[] {
 }
 
 function write(view: EditorView, first: number, was: readonly string[], now: readonly string[]): void {
-  const changes = ChangeSet.of(lineChanges(view.state.doc, first, was, now), view.state.doc.length);
+  const changes = ChangeSet.of(lineChanges(view.state, first, was, now), view.state.doc.length);
   if (changes.empty) return;
   // The caret goes after a marker put in where it stood, ready for the words.
   view.dispatch({ changes, selection: view.state.selection.map(changes, 1), scrollIntoView: true, userEvent: "input" });
@@ -46,7 +46,6 @@ function plain(text: string): { quote: string; words: string } {
 
 /** `- `, `1. ` or `- [ ] `: every chosen line that kind of item, or ordinary again if they all were. */
 function setList(view: EditorView, prefix: string): void {
-  const { doc } = view.state;
   const task = prefix.includes("[");
   const numbered = /\d/.test(prefix);
   const chosen = chosenLines(view.state);
@@ -58,11 +57,12 @@ function setList(view: EditorView, prefix: string): void {
   const off = chosen.every((line) => isKind(line.text));
 
   // Every line from the first chosen one's list to the last one's, so numbers and children follow.
-  const start = Math.min(chosen[0]!.number, listText(doc, chosen[0]!.number).first);
-  const tail = listText(doc, chosen.at(-1)!.number);
+  const read = lineReader(view.state);
+  const start = Math.min(chosen[0]!.number, listText(view.state, chosen[0]!.number, read).first);
+  const tail = listText(view.state, chosen.at(-1)!.number, read);
   const end = Math.max(chosen.at(-1)!.number, tail.first + tail.lines.length - 1);
   const was: string[] = [];
-  for (let number = start; number <= end; number += 1) was.push(doc.line(number).text);
+  for (let number = start; number <= end; number += 1) was.push(read(number));
 
   const now = [...was];
   const fresh = new Set<number>();
@@ -82,7 +82,7 @@ function setList(view: EditorView, prefix: string): void {
     }
     fresh.add(index);
   }
-  write(view, start, was, numbered ? renumber(now, fresh) : now);
+  write(view, start, was, numbered ? renumber(now, fresh, { only: countsUp(was) ? undefined : fresh }) : now);
 }
 
 /** `> ` on every chosen line, or off them all. */
@@ -95,7 +95,8 @@ function setQuote(view: EditorView): void {
   for (let number = first; number <= last; number += 1) was.push(view.state.doc.line(number).text);
   const quoted = (text: string): boolean => /^ {0,3}>/.test(text);
   const off = was.every((text) => quoted(text) || text.trim() === "") && was.some(quoted);
-  write(view, first, was, was.map((text) => (off ? text.replace(/^ {0,3}>[ \t]?/, "") : `> ${text}`.trimEnd() + (text === "" && was.length === 1 ? " " : ""))));
+  const quote = (text: string): string => (text.trim() === "" && was.length > 1 ? ">" : `> ${text}`);
+  write(view, first, was, was.map((text) => (off ? text.replace(/^ {0,3}>[ \t]?/, "") : quote(text))));
 }
 
 /**

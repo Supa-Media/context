@@ -40,10 +40,12 @@
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult, type CompletionSource } from "@codemirror/autocomplete";
 import { formCompletionSource } from "./formComplete";
 import { emojiCompletionSource, emojiCompletionTheme, emojiGlyphOption } from "./emoji/emojiComplete";
-import { EditorView } from "@codemirror/view";
+import type { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import type { NoteLinkRef } from "./noteLinks";
 import { noteChoices } from "./noteChoices";
+import { completionList, iconOption, optionClass, withIcon } from "./completionList";
+import { slashSource } from "./writing/slashMenu";
 
 export { MAX_CHOICES, noteChoices, type NoteChoice } from "./noteChoices";
 
@@ -85,10 +87,9 @@ export function noteLinkSource(ref: NoteLinkRef): CompletionSource {
         if (paths.length === 0) return null;
 
         const options: Completion[] = noteChoices(open.query, paths, ref.current.path).map(
-          (choice) => ({
+          (choice) => withIcon({
             label: choice.label,
             detail: choice.folder,
-            type: "text",
             apply: (view: EditorView, _completion: Completion, from: number, to: number) => {
               /*
                 The `]]` is written here rather than left to the person, and only
@@ -107,7 +108,7 @@ export function noteLinkSource(ref: NoteLinkRef): CompletionSource {
                 userEvent: "input.complete",
               });
             },
-          }),
+          }, "file"),
         );
         if (options.length === 0) return null;
 
@@ -148,89 +149,18 @@ export function editorCompletion(ref: NoteLinkRef | null, plugin?: CompletionSou
       override: [
         formCompletionSource(),
         emojiCompletionSource(),
+        slashSource(ref !== null),
         ...(ref === null ? [] : [noteLinkSource(ref)]),
         ...(plugin === undefined ? [] : [plugin]),
       ],
       // The list is rebuilt from the note paths on every keystroke, so there is
       // nothing to keep open across one.
       closeOnBlur: true,
-      addToOptions: [emojiGlyphOption],
+      addToOptions: [emojiGlyphOption, iconOption],
+      optionClass,
+      icons: false,
     }),
-    completionTheme,
+    completionList,
     emojiCompletionTheme,
   ];
 }
-
-/**
- * The list's own look.
- *
- * Drawn from the editor's CSS custom properties for the reason `noteLinks`'
- * theme states: the guest bundle runs inside a WebView handed a palette at
- * mount, so a colour imported from the design tokens here would be the
- * *build's* palette rather than the viewer's.
- */
-const completionTheme = EditorView.theme({
-  ".cm-tooltip.cm-tooltip-autocomplete": {
-    border: "1px solid var(--lp-code-bg)",
-    borderRadius: "8px",
-    background: "var(--lp-bg)",
-    color: "var(--lp-content)",
-    font: "13px/1.5 system-ui, sans-serif",
-    boxShadow: "0 6px 20px rgba(0,0,0,0.18)",
-    overflow: "hidden",
-  },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
-    fontFamily: "inherit",
-    maxHeight: "14em",
-    /* Narrower than a phone and no wider than a comfortable read — see the
-     * label's clamp below for what made a width necessary at all. */
-    maxWidth: "min(92vw, 34em)",
-  },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
-    padding: "5px 9px",
-    display: "flex",
-    gap: "10px",
-    alignItems: "baseline",
-  },
-  /*
-    A ROW STAYS INSIDE THE EDITOR, and it took a plugin to find out that it did
-    not.
-
-    Every completion this console wrote for itself is a note path or a form
-    keyword — a few words, and a row that never wanted a width. A plugin's
-    suggestion is whatever its own `renderSuggestion` drew, and Bible
-    Reference's is the verse: two hundred characters on one unwrapped line, so
-    the list grew to fit it and ran off the right of the screen with the text
-    clipped at the window edge. Reported as part of "this plugin shows up
-    weird", and it is the same class of bug as the callout beside it — our
-    surface assuming its own content.
-
-    Wrapped and clamped rather than ellipsised: a verse cut off at one line is
-    a suggestion nobody can tell from the next one, and three lines is enough to
-    choose by. The width is `min()` so the list is narrower than the editor on a
-    phone and never wider than a comfortable read on a laptop.
-  */
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li > .cm-completionLabel": {
-    display: "-webkit-box",
-    WebkitBoxOrient: "vertical",
-    WebkitLineClamp: "3",
-    overflow: "hidden",
-    whiteSpace: "normal",
-    overflowWrap: "anywhere",
-  },
-  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    background: "var(--lp-code-bg)",
-    color: "var(--lp-content)",
-  },
-  ".cm-completionDetail": {
-    marginLeft: "auto",
-    fontStyle: "normal",
-    fontSize: "0.85em",
-    color: "var(--lp-muted)",
-    /* A long folder truncates rather than pushing the name off the row. */
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    maxWidth: "60%",
-  },
-});

@@ -5,7 +5,7 @@
  */
 
 import { EDITOR_BUNDLE } from "../bundle.generated";
-import { layout, touchType } from "../../../../design/tokens";
+import { darkShadows, layout, lightShadows, touchType } from "../../../../design/tokens";
 import { pointerType } from "../../../../design/tokens/typeScale";
 import type { Colors } from "../../../../design/theme";
 import { themeOfGround } from "../../mockFrame/host";
@@ -70,6 +70,8 @@ export function themeVars(
     "--lp-line-strong": colors.lineStrong,
     // One step up from the note's ground: a callout card. See `.cm-lp-callout`.
     "--lp-raised": colors.surface2,
+    "--lp-menu": colors.menuSurface,
+    "--lp-menu-shadow": (themeOfGround(colors.ground) === "dark" ? darkShadows : lightShadows).popup,
     // An embedded CSV and the long-table tip (`csvEmbed/styles.ts`), as the web half declares them.
     "--lp-soft": colors.muted,
     "--lp-accent-text": colors.accentText,

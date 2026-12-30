@@ -223,13 +223,12 @@ export function mountEditor({
         */
         pluginSuggest: pluginSuggestSource(suggesters.current),
         /*
-          No `insetBottom`. A mobile browser shrinks the layout viewport when
-          the keyboard opens rather than drawing over the page, so the
-          scroller is already the size of what can be seen and a margin here
-          would push the caret up by a keyboard that is covering nothing.
-          The iOS half needs one because a WKWebView keeps its full height;
-          see `coveredBottom`.
+          A mobile browser shrinks the page when the keyboard opens, so the
+          keyboard itself needs no room here. The row of keys over it does: it
+          lies on the page, and the last lines of a long note were typed
+          underneath it. The iOS half counts the keyboard too; see `coveredBottom`.
         */
+        insetBottom: () => document.querySelector('[data-testid="note-accessory"]')?.getBoundingClientRect().height ?? 0,
       }),
       /*
         A plugin's read preview, on the same condition as its suggestions and
