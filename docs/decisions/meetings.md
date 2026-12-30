@@ -261,7 +261,7 @@ Moved to [Meeting summaries](./meetings/summaries.md): the model fills a tool an
 
 ## The meeting page (2026-12-27)
 
-Moved to [The meeting page](./meetings/meeting-page.md): the note page with a little added, one floating recorder, Resume beside the facts under the title, a recording pill at the top of every page, and one table of every meeting.
+Moved to [The meeting page](./meetings/meeting-page.md): the note page with a little added, Resume at the foot of the note, a recording pill at the top of every page, and one table of every meeting.
 
 ## Joining from the calendar (2026-10-27)
 

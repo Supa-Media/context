@@ -31,7 +31,6 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, un
 import { startCompletion, type CompletionSource } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { footRoom } from "./footRoom";
 import { typingSoon } from "./livePreview/typingSoon";
 import { parseOpening } from "./livePreview/parseOpening";
 import {
@@ -772,7 +771,6 @@ export function editorExtensions(options: {
     wrapOnType(),
     history(),
     EditorView.lineWrapping,
-    footRoom(),
     placeholder(EDITOR_PLACEHOLDER),
     // A new note's "Title" and the line under it (board 3). See `untitledTitle.ts`.
     untitledTitle(),

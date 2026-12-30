@@ -59,7 +59,7 @@ afterEach(() => {
   clearScheduledMeetings();
 });
 
-function mount(onOpenNote: (href: string, path: string) => void, onJoin: ((m: unknown) => void) | null = null, resume: { path: string; slug: string | null; onResume: () => void } | null = null) {
+function mount(onOpenNote: (href: string, path: string) => void, onJoin: ((m: unknown) => void) | null = null) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
@@ -74,7 +74,6 @@ function mount(onOpenNote: (href: string, path: string) => void, onJoin: ((m: un
         onOpenNote,
         onJoin: onJoin as never,
         pastFrom: [NORA],
-        resume,
       }),
     ),
   );
@@ -171,20 +170,6 @@ describe("the panel", () => {
     expect(panel.find("aside-no-meeting")).toBeNull();
   });
 
-  // SABOTAGE: putting the key on the newest row, whichever that is, fails this.
-  test("Resume is on the row of the meeting it carries on, and only there", () => {
-    const newer = { ...pastNote()[0]!, path: "meetings/newer.md", title: "Newer", when: "2026-10-14T10:00:00Z" };
-    mockPast = [newer, pastNote()[0]!];
-    let resumed = 0;
-    const onResume = () => void (resumed += 1);
-    const panel = mount(() => {}, null, { path: NOTE_PATH, slug: "@nora", onResume });
-    expect(panel.find("meetings-resume")!.getAttribute("aria-label")).toBe("Resume Ivy / Nora");
-    panel.press("meetings-resume");
-    expect(resumed).toBe(1);
-    expect(mount(() => {}, null, { path: NOTE_PATH, slug: "acme", onResume }).find("meetings-resume")).toBeNull();
-    expect(mount(() => {}).find("meetings-resume")).toBeNull();
-  });
-
   test("a recording whose note the server lists is one row, not two", () => {
     mockPast = pastNote();
     mockRecords = [
@@ -212,7 +197,7 @@ describe("the panel", () => {
     expect(panel.find("aside-meeting-row-m0")).not.toBeNull();
   });
 
-  test("the meeting next up has the one button, and it joins", () => {
+  test("only the meeting next up shows Join, and it joins", () => {
     const start = Date.now() + 30 * 60_000;
     setScheduledMeetings({
       status: "ready",
@@ -231,20 +216,10 @@ describe("the panel", () => {
     mockPast = [];
     const joined: unknown[] = [];
     const panel = mount(() => {}, (m) => joined.push(m));
-    expect(panel.find("scheduled-join-e1")?.textContent).toBe("Join and take notes");
+    expect(panel.find("scheduled-join-e1")?.textContent).toBe("Join");
+    expect(panel.text()).not.toContain("Join and take notes");
     panel.press("scheduled-join-e1");
     expect(joined).toHaveLength(1);
-  });
-
-  test("the first three of today's, and the rest behind one press", () => {
-    const at = (i: number) => new Date(Date.now() + (i + 1) * 600_000).toISOString();
-    setScheduledMeetings({ status: "ready", reconnect: [], meetings: [0, 1, 2, 3, 4].map((i) => ({ id: `e${i}`, title: `Call ${i}`, startsAt: at(i), endsAt: at(i + 1), attendees: [] }) as never) });
-    mockPast = [];
-    const panel = mount(() => {}, () => {});
-    expect([panel.find("scheduled-e2") !== null, panel.find("scheduled-e3")]).toEqual([true, null]);
-    expect(panel.find("aside-today-more")!.textContent).toBe("2 more today");
-    panel.press("aside-today-more");
-    expect([panel.find("scheduled-e4") !== null, panel.find("aside-today-more")]).toEqual([true, null]);
   });
 
   test("with nothing at all it says so in one short line", () => {

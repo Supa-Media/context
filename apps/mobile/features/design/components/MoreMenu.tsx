@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, View, type StyleProp, type ViewStyle } from "react-native";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Menu } from "./Menu";
@@ -9,13 +9,22 @@ import type { MenuItem } from "../../console/files/menu";
 import type { Anchor } from "./popoverPlacement";
 
 /** The ••• beside a row or at the top right of a page, holding what is not needed at a glance. */
-export function MoreMenu<Id extends string>({ items, onSelect, onDismiss, label = "More", touch = false, style, testID }: { items: MenuItem<Id>[]; onSelect: (id: Id) => void; /** Closed with nothing chosen. */ onDismiss?: () => void; label?: string; touch?: boolean; style?: StyleProp<ViewStyle>; testID: string }) {
+export function MoreMenu<Id extends string>({ items, onSelect, onDismiss, openAtOnce = false, label = "More", touch = false, style, testID }: { items: MenuItem<Id>[]; onSelect: (id: Id) => void; /** Closed with nothing chosen. */ onDismiss?: () => void; /** Already open when it arrives: a choice that asks a question of its own. */ openAtOnce?: boolean; label?: string; touch?: boolean; style?: StyleProp<ViewStyle>; testID: string }) {
   const trigger = useMenuAnchor();
   // Under a finger only words that lead somewhere are blue.
   const ink = useColors().text;
   const [at, setAt] = useState<Anchor | null>(null);
   // The menu says it closed after a choice as well; only closing with none is a dismissal.
   const chose = useRef(false);
+  useEffect(() => {
+    if (openAtOnce) {
+      // It came in place of the menu just pressed: the keyboard's place comes with it.
+      if (Platform.OS === "web" && document.activeElement === document.body) (trigger.ref.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>("button, [role=button]")?.focus();
+      trigger.measure(setAt);
+    }
+    // Only as it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <View ref={trigger.ref} style={style}>
       <Button

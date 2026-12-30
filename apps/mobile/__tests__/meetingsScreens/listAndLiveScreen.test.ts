@@ -131,7 +131,7 @@ describe("the list says what it knows and no more", () => {
     // No call link on the invite: the press records the room.
     expect(mounted.container.textContent).toContain("Take notes");
     expect(mounted.container.textContent).not.toContain("Join and take notes");
-    expect(has(mounted.container, "scheduled-ev-1")).toBe(true);
+    expect(has(mounted.container, "meeting-upcoming-ev-1")).toBe(true);
     mounted.unmount();
   });
 
@@ -673,10 +673,10 @@ describe("the live screen is a notepad with a recorder attached", () => {
     const mounted = mount(createElement(OnPage, { meetingId: id }));
 
     expect(mounted.container.querySelectorAll('[data-testid="meeting-level"]')).toHaveLength(1);
-    expect(field(mounted.container, "meeting-pause").querySelectorAll("svg path").length).toBeLessThan(5);
-    expect(field(mounted.container, "meeting-pause").textContent).toBe("Pause");
+    const bars = () => field(mounted.container, "meeting-pause").querySelector("[aria-hidden]") ?? field(mounted.container, "meeting-pause").firstElementChild!;
+    expect(bars().children).toHaveLength(2);
 
-    // And paused it is the way back.
+    // And paused it is the word.
     await act(async () => {
       await meetings.pause();
     });

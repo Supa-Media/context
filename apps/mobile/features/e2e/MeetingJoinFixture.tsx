@@ -168,7 +168,7 @@ export function MeetingJoinFixture({ view }: { view?: string }) {
             onOpenNote={() => {}}
             onJoin={() => {}}
             onNewMeeting={() => {}}
-            resume={{ path: "meetings/design-review.md", slug: null, onResume: () => {} }}
+            resume={{ detail: "Design review, stopped 2 min ago", onResume: () => {} }}
           />
         ) : (
           <MeetingsTab onOpenNote={() => {}} onJoin={() => {}} />

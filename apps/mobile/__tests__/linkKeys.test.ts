@@ -16,7 +16,7 @@ import { Pressable, Text } from "react-native";
 import { createRoot } from "react-dom/client";
 import { PressRow } from "../features/design/components/PressRow";
 import { TextLink } from "../features/design/components/TextLink";
-import { ListRow } from "../features/design/components/ListRow";
+import { MeetingRow } from "../features/console/aside/MeetingRows";
 import { listenForLinkKeys } from "../features/design/linkKeys";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,7 +74,7 @@ describe("Enter on a link", () => {
 
   test("opens a meeting row and a word drawn as a link, once each", () => {
     const join = jest.fn();
-    const row = mount(createElement(ListRow, { role: "link", title: "Standup", onPress: join, label: "Open the note for Standup", testID: "meeting" }));
+    const row = mount(createElement(MeetingRow, { when: "Now", title: "Standup", onPress: join, accessibilityLabel: "Join: Standup", end: null, testID: "meeting" }));
     key(row("meeting"), { key: "Enter" });
     expect(join).toHaveBeenCalledTimes(1);
 

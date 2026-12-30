@@ -316,7 +316,7 @@ export function useConsoleAside({
           : { contextSlug: current.slug, path: editorPath, markdown: editorBaseline },
     });
     if (row === null) return null;
-    return { detail: row.detail, path: row.input.continues.path, slug: row.input.destination?.contextSlug ?? null, onResume: () => void resumeMeeting(row.input) };
+    return { detail: row.detail, onResume: () => void resumeMeeting(row.input) };
   }, [
     data.demo,
     data.files.canEdit,

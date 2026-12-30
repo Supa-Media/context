@@ -1,7 +1,6 @@
 import { Linking, StyleSheet, View } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Dialog, DialogActions } from "../../design/components/Dialog";
-import { ListGroup, ListRow } from "../../design/components/ListRow";
 import { Text } from "../../design/components/Text";
 import { TextLink } from "../../design/components/TextLink";
 import { useThemedStyles, type Colors } from "../../design/theme";
@@ -21,7 +20,7 @@ import { MAC_APP_URL, browserName } from "../capture";
  * user activation, and this button is one; the original Record press is spent
  * on opening this card.
  *
- * "Use microphone only" (the quiet button, for nobody on a call) starts this one
+ * "Record the room" (the quiet button, for nobody on a call) starts this one
  * meeting without the picker. It is not a setting: the next meeting asks again, and the call's
  * audio stays on by default (Dev2, 2026-10-01; kept as an option on board m2).
  *
@@ -51,23 +50,34 @@ export function CallAudioPrimer({
       <Text variant="rowSub" style={styles.body}>
         {`${asker} will ask to share your screen. That's how a browser hears a call in your headphones.`}
       </Text>
-      {/* The two names are the picker's own words, in its own order. */}
-      <ListGroup>
-        <ListRow title="1. Pick Entire screen" />
-        <ListRow title="2. Turn on Also share system audio" />
-      </ListGroup>
+      <View style={styles.steps}>
+        <Text variant="rowSub" style={styles.body}>
+          {"Pick "}
+          <Text variant="rowSub" style={styles.strong}>
+            Entire screen
+          </Text>
+          {", then turn on "}
+          <Text variant="rowSub" style={styles.strong}>
+            Also share system audio
+          </Text>
+          .
+        </Text>
+      </View>
       <Text variant="rowSub" style={styles.muted}>
-        {"Only the sound is used, never your screen. The "}
+        Only the sound is used. Your screen is never recorded.
+      </Text>
+      <Text variant="foot" style={styles.muted}>
+        {"No prompt at all in the "}
         <TextLink
           label="Mac app"
           onPress={() => void Linking.openURL(MAC_APP_URL).catch(() => {})}
           testID="meeting-call-audio-primer-mac-app"
         />
-        {" doesn't ask at all."}
+        .
       </Text>
       <DialogActions>
         <Button
-          label="Use microphone only"
+          label="Record the room"
           variant="dialog"
           onPress={onRoom}
           testID="meeting-call-audio-primer-room"
@@ -86,5 +96,12 @@ export function CallAudioPrimer({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     body: { color: colors.text2 },
+    strong: { color: colors.text, fontWeight: "700" },
+    steps: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+      paddingVertical: 10,
+    },
     muted: { color: colors.muted },
   });

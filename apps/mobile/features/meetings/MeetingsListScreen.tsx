@@ -7,15 +7,13 @@ import { layout, space } from "../design/tokens";
 import { useColors, useThemedStyles } from "../design/theme";
 import { PhoneKey } from "../console/phoneShell/PhoneKeys";
 import { PageTitle } from "../design/components/PageTitle";
-import { ListGroup } from "../design/components/ListRow";
 import { GroupHeading } from "../design/components/ListRow";
-import { TextLink } from "../design/components/TextLink";
 import { Text } from "../design/components/Text";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
-import { ScheduledRow, TODAY_SHOWN } from "./components/ScheduledRow";
+import { ScheduledRow } from "./components/ScheduledRow";
 import { useTranscriptionConsentGate } from "./useTranscriptionConsent";
 import { joinStartInput } from "./join";
 import { useScheduledMeetings } from "./scheduled";
@@ -192,7 +190,6 @@ export function MeetingsListScreen({
             {sections.map((section) => (
               <Upcoming key={section.id} section={section} locale={locale} now={now === 0 ? Date.now() : now} onJoin={(meeting) => void join(meeting)} />
             ))}
-            {sections.length === 0 ? null : <GroupHeading>Past</GroupHeading>}
             <MeetingsTable from={from} onOpenMeeting={(id) => router.push(meetingHref(id))} onOpenNote={(href) => router.push(href)} />
           </>
         )}
@@ -237,16 +234,14 @@ function TopRow({ onNewMeeting }: { /** `null` while one is recording: there is 
 
 function Upcoming({ section, locale, now, onJoin }: { section: MeetingListSection; locale?: string; now: number; onJoin: (meeting: CalendarEvent) => void }) {
   const styles = useThemedStyles(makeStyles);
-  const [all, setAll] = useState(false);
-  const next = nextMeeting(section.upcoming, now, Number.POSITIVE_INFINITY);
   return (
     <View style={styles.section}>
-      <ListGroup title="Coming up">
-        {section.upcoming.slice(0, all ? undefined : TODAY_SHOWN).map((event) => (
-          <ScheduledRow key={event.id} meeting={event} now={now} next={next?.id === event.id} onJoin={onJoin} locale={locale} />
-        ))}
-      </ListGroup>
-      {all || section.upcoming.length <= TODAY_SHOWN ? null : <TextLink label={`${section.upcoming.length - TODAY_SHOWN} more today`} onPress={() => setAll(true)} testID="meetings-today-more" />}
+      <GroupHeading>{section.heading}</GroupHeading>
+      {section.upcoming.map((event) => (
+        <View key={event.id} testID={`meeting-upcoming-${event.id}`}>
+          <ScheduledRow meeting={event} now={now} next={nextMeeting(section.upcoming, now)?.id === event.id} onJoin={onJoin} locale={locale} />
+        </View>
+      ))}
     </View>
   );
 }

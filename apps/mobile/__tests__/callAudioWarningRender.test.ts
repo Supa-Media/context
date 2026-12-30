@@ -127,7 +127,7 @@ describe("the call-audio band", () => {
     mockWarning = MISSING;
     setBrowser(MAC_CHROME, "MacIntel");
     const container = mount();
-    expect(find(container, "band")?.textContent).toContain("with system audio on");
+    expect(find(container, "band")?.textContent).toContain("turn on Also share system audio");
     // Chrome on a Mac is pointed at macOS's own permission: with the switch on
     // and that permission off, the share comes back with a dead audio track.
     const mac = find(container, "band-mac")?.textContent ?? "";

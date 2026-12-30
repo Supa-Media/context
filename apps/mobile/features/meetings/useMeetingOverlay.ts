@@ -45,7 +45,6 @@ export function useMeetingOverlay(workspaceId: string | null, endpoint: string, 
       const state = {
         id, capture: live?.localQueue ?? id, dark: current.dark, answer, accepted, submission, busy: !!pending,
         paused: session?.state === "paused",
-        title: session?.title ?? "",
         time: live ? clock(recordElapsedMs(live, Date.now())) : "",
         words: session?.transcript.slice(-4).map(part => part.text).join(" ").slice(-600) ?? "",
         interim: current.preview.slice(-600),

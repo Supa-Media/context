@@ -58,16 +58,12 @@ export function useHoldsPlace(node: () => HTMLElement | null | undefined, now: s
   }, [now]);
 }
 
-/** The first control in `place` that can be pressed. */
-export const firstKey = (place: RefObject<View | null>) => elementOf(place)?.querySelector<HTMLElement>('button:not([disabled]), [role="button"]:not([aria-disabled="true"])') ?? null;
-
 /**
- * Keys that give way to other keys in the same place: Pause to Resume.
- * When the one the keyboard was on goes, the first there now has it, or `or`
- * where none is left.
+ * Keys that give way to other keys in the same place: Resume to Pause, End to
+ * Resume. When the one the keyboard was on goes, the first there now has it.
  * `now` is whatever changes when they do.
  */
-export function useKeysKeepPlace(place: RefObject<View | null>, now: unknown, or?: RefObject<View | null>): void {
+export function useKeysKeepPlace(place: RefObject<View | null>, now: unknown): void {
   const last = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const element = elementOf(place);
@@ -88,8 +84,8 @@ export function useKeysKeepPlace(place: RefObject<View | null>, now: unknown, or
     const had = last.current;
     if (had === null || had.isConnected || document.activeElement !== document.body) return;
     last.current = null;
-    (firstKey(place) ?? (or === undefined ? null : elementOf(or)))?.focus({ preventScroll: true });
-  }, [place, now, or]);
+    elementOf(place)?.querySelector<HTMLElement>('button:not([disabled]), [role="button"]:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+  }, [place, now]);
 }
 
 /** Spread on the page: focused by the page itself, never by Tab. */
