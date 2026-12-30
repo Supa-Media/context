@@ -10,7 +10,7 @@
  * the guest's bundle cannot hold.
  */
 
-import { setSelectedCompletion, type Completion } from "@codemirror/autocomplete";
+import { currentCompletions, setSelectedCompletion, type Completion } from "@codemirror/autocomplete";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, tooltips } from "@codemirror/view";
 import type { IconName } from "../../design/components/icons/names";
@@ -33,6 +33,29 @@ const typed = new WeakSet<Completion>();
 export function withIcon(completion: Completion, icon: IconName, { hint = false } = {}): Completion {
   icons.set(completion, icon);
   if (hint) typed.add(completion);
+  return completion;
+}
+
+/** The most of a folder a row says on a phone; the rest is cut from its middle. */
+const FOLDER_LETTERS = 28;
+
+/** A long folder with its middle left out: the end of it tells two notes of one name apart. */
+export function shortFolder(folder: string): string {
+  if (folder.length <= FOLDER_LETTERS) return folder;
+  const [first = "", ...rest] = folder.split("/");
+  let tail = "";
+  for (const part of rest.reverse()) {
+    if (`${first}/…/${part}${tail}`.length > FOLDER_LETTERS) break;
+    tail = `/${part}${tail}`;
+  }
+  return tail === "" ? `…${folder.slice(1 - FOLDER_LETTERS)}` : `${first}/…${tail}`;
+}
+
+/** What a row says in full, for when it is held under the pointer. */
+const whole = new WeakMap<Completion, string>();
+
+export function withWhole(completion: Completion, text: string): Completion {
+  whole.set(completion, text);
   return completion;
 }
 
@@ -69,7 +92,10 @@ const pointer = ViewPlugin.define((view) => {
   const move = (event: MouseEvent): void => {
     const row = (event.target as Element).closest?.(".cm-tooltip-autocomplete li[id]");
     const index = Number(/-(\d+)$/.exec(row?.id ?? "")?.[1] ?? NaN);
-    if (Number.isNaN(index) || row!.getAttribute("aria-selected") === "true") return;
+    if (Number.isNaN(index)) return;
+    const option = currentCompletions(view.state)[index];
+    if (option !== undefined && (row as HTMLElement).title === "") (row as HTMLElement).title = whole.get(option) ?? "";
+    if (row!.getAttribute("aria-selected") === "true") return;
     view.dispatch({ effects: setSelectedCompletion(index) });
   };
   view.dom.addEventListener("mousemove", move);
@@ -153,15 +179,15 @@ const theme = EditorView.theme({
   ".cm-completionDetail": {
     marginLeft: "auto",
     minWidth: "0",
-    flexShrink: "1000",
+    flexShrink: "0",
     fontStyle: "normal",
     fontSize: `${pointerType.label}px`,
     color: "var(--lp-soft)",
-    // A long folder truncates rather than pushing the name off the row.
+    // Beside a long name, which wraps: the folder is what tells two of them apart.
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    maxWidth: "60%",
+    maxWidth: "17em",
   },
   // Half a row at the foot says there is more under it.
   [TOUCH]: {

@@ -44,7 +44,7 @@ import { keymap, type EditorView } from "@codemirror/view";
 import { Prec, type Extension } from "@codemirror/state";
 import type { NoteLinkRef } from "./noteLinks";
 import { noteChoices } from "./noteChoices";
-import { completionList, iconOption, optionClass, withIcon } from "./completionList";
+import { completionList, iconOption, optionClass, shortFolder, withIcon, withWhole } from "./completionList";
 import { slashSource } from "./writing/slashMenu";
 
 export { MAX_CHOICES, noteChoices, type NoteChoice } from "./noteChoices";
@@ -87,9 +87,9 @@ export function noteLinkSource(ref: NoteLinkRef): CompletionSource {
         if (paths.length === 0) return null;
 
         const options: Completion[] = noteChoices(open.query, paths, ref.current.path).map(
-          (choice) => withIcon({
+          (choice) => withWhole(withIcon({
             label: choice.label,
-            detail: choice.folder,
+            detail: shortFolder(choice.folder),
             apply: (view: EditorView, _completion: Completion, from: number, to: number) => {
               /*
                 The `]]` is written here rather than left to the person, and only
@@ -108,7 +108,7 @@ export function noteLinkSource(ref: NoteLinkRef): CompletionSource {
                 userEvent: "input.complete",
               });
             },
-          }, "file"),
+          }, "file"), choice.folder === "" ? choice.label : `${choice.folder}/${choice.label}`),
         );
         if (options.length === 0) return null;
 

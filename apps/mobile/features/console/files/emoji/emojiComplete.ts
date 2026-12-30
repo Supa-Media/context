@@ -280,7 +280,7 @@ export const emojiCompletionTheme = EditorView.baseTheme({
     alignItems: "center",
     justifyContent: "center",
     width: "1.4em",
-    height: "1.4em",
+    height: "1em",
     flexShrink: "0",
     fontSize: "1.15em",
     alignSelf: "center",

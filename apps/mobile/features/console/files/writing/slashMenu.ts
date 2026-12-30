@@ -45,7 +45,7 @@ const CHOICES: readonly Choice[] = [
   { label: "Bulleted list", icon: "bulletList", typed: "-", also: "bullets ul unordered", on: "heading item quote", run: (view) => toggleLineKind(view, "- ") },
   { label: "Numbered list", icon: "numberList", typed: "1.", also: "ol ordered", on: "heading item quote", run: (view) => toggleLineKind(view, "1. ") },
   { label: "Quote", icon: "reply", typed: ">", also: "blockquote", on: "heading", run: (view) => toggleLineKind(view, "> ") },
-  { label: "Table", icon: "table", typed: "| |", also: "grid columns rows", on: "", run: (view) => void insertTable(view, 2, 3) },
+  { label: "Table", icon: "table", typed: "|---|", also: "grid columns rows", on: "", run: (view) => void insertTable(view, 2, 3) },
   { label: "Code block", icon: "brackets", typed: "```", also: "fence snippet", on: "", run: (view) => write(view, "```\n\n```", 4) },
   { label: "Divider", icon: "minus", typed: "---", also: "line rule hr separator", on: "", run: (view) => write(view, "---\n", 4) },
 ];
