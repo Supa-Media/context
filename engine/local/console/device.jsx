@@ -1,3 +1,4 @@
+import { Sharing } from "./sharing";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { SwitcherMenu as Account } from "@app/console/SwitcherMenu";
 import {
@@ -82,6 +83,7 @@ export function DevicePage({
   error,
   desktop,
   nativeDevice,
+  request,
 }) {
   const dialog = useRef(null);
   const colors = useColors();
@@ -175,6 +177,9 @@ export function DevicePage({
                 />
               )}
             </SettingsGroup>
+            {nativeDevice && request && (
+              <Sharing key={ws.id} ws={ws} request={request} />
+            )}
             {code && (
               <SettingsGroup title="Reader code">
                 <Text>

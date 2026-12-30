@@ -142,6 +142,16 @@ impl Device {
         }
         Ok(id)
     }
+    /// Only native code can bind a share to a device database. The reader
+    /// gets a separate read-only connection, never a path or the owner's handle.
+    pub fn reader(&self, id: &str) -> Result<Engine> {
+        if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() != Ok(id) {
+            return Err(Error::Forbidden);
+        }
+        let path = self.root.join(id);
+        checked(&path)?;
+        Engine::open_read_only(path)
+    }
     pub fn execute(&mut self, id: &str, request: Value) -> Result<Value> {
         if Uuid::parse_str(id).map(|u| u.to_string()).as_deref() != Ok(id) {
             return Err(Error::Forbidden);

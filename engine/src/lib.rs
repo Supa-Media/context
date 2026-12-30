@@ -1,6 +1,7 @@
 //! Local, single-workspace Context engine. All transports use Command.
 pub mod device;
 mod index;
+mod shared;
 mod tree;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};

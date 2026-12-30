@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { RESERVED_FIRST_SEGMENTS, splitWorkspacePath } from "../src/workspacePath.js";
+import { DEVICE_PATHS } from "../src/http/deviceWorkspace.js";
 import { MACHINE_PATHS } from "../src/machines/routes.js";
 import { LOGIN_OUT_PATH } from "../src/http/loginOut.js";
 import { MAC_SOCKET_PATH } from "../src/communications/macLink.js";
@@ -60,6 +61,7 @@ import { PHONES_PATH } from "../src/live/phonesRoute.js";
 
 /** Every route set `http/route.js` dispatches on by exact path, by name. */
 const ROUTE_SETS = {
+  DEVICE_PATHS,
   MACHINE_PATHS,
   LOGIN_OUT_PATH: [LOGIN_OUT_PATH],
   MAC_SOCKET_PATH: [MAC_SOCKET_PATH],

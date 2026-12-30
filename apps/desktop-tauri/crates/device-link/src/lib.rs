@@ -1,0 +1,258 @@
+//! Explicit, session-only sharing. The console never receives a database handle,
+//! the native credential, or the local reader grant.
+use context_connection::{gateway_base, Credential, Owner, TokenSource};
+use context_engine::Engine;
+use context_mac_link::{Dialler, Failed};
+use context_settings::DEFAULT_GATEWAY_ENDPOINT;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::task::JoinHandle;
+use uuid::Uuid;
+use workspace_host::{Consent, Host};
+mod wire;
+
+#[derive(Deserialize, Serialize)]
+struct Reader {
+    id: String,
+    name: String,
+}
+#[derive(Deserialize, Serialize)]
+struct Team {
+    id: String,
+    name: String,
+    readers: Vec<Reader>,
+}
+#[derive(Deserialize, Serialize)]
+struct Audience {
+    workspaces: Vec<Team>,
+}
+
+async fn credential(tokens: &dyn TokenSource) -> Result<Credential, u16> {
+    let held = tokens.credential().await.ok_or(401u16)?;
+    if Some(&held.base_url) != gateway_base(DEFAULT_GATEWAY_ENDPOINT).as_ref()
+        || tokens.owner().as_ref() != Some(&held.owner)
+    {
+        return Err(403);
+    }
+    Ok(held)
+}
+
+async fn choices(tokens: &dyn TokenSource) -> Result<(Owner, Audience), u16> {
+    let held = credential(tokens).await?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|_| 503u16)?;
+    let response = client
+        .get(format!("{}/device-workspace/audience", held.base_url))
+        .bearer_auth(&held.token)
+        .send()
+        .await
+        .map_err(|_| 503u16)?;
+    if !response.status().is_success() {
+        return Err(response.status().as_u16());
+    }
+    let choices: Audience = response.json().await.map_err(|_| 503u16)?;
+    if tokens.owner().as_ref() != Some(&held.owner) {
+        return Err(403);
+    }
+    Ok((held.owner, choices))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Selection {
+    pub id: String,
+    workspace: String,
+    reader: String,
+    roots: HashSet<String>,
+}
+
+struct Active {
+    owner: Owner,
+    consent: Consent,
+    status: Arc<Mutex<&'static str>>,
+    task: JoinHandle<()>,
+    choice: Value,
+}
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.consent.revoke();
+        self.task.abort();
+    }
+}
+
+#[derive(Default)]
+pub struct Shares(
+    Mutex<HashMap<String, Active>>,
+    Mutex<Option<(Owner, Audience)>>,
+);
+impl Shares {
+    pub async fn audience(&self, tokens: &dyn TokenSource) -> Result<Value, u16> {
+        let (owner, teams) = choices(tokens).await?;
+        let result = json!(teams);
+        *self.1.lock().unwrap() = Some((owner, teams));
+        Ok(result)
+    }
+    pub fn stop(&self, id: &str) {
+        self.0.lock().unwrap().remove(id);
+    }
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear();
+        self.1.lock().unwrap().take();
+    }
+    pub fn retain_owner(&self, current: Option<Owner>) {
+        self.0
+            .lock()
+            .unwrap()
+            .retain(|_, s| Some(&s.owner) == current.as_ref());
+    }
+    pub fn status(&self, id: &str) -> Value {
+        let mut all = self.0.lock().unwrap();
+        let Some(link) = all.get(id) else {
+            return json!({"state":"off"});
+        };
+        if link.task.is_finished() {
+            all.remove(id);
+            return json!({"state":"stopped"});
+        }
+        let mut result = link.choice.clone();
+        result["state"] = json!(*link.status.lock().unwrap());
+        result
+    }
+    pub fn start(
+        &self,
+        tokens: Arc<dyn TokenSource>,
+        engine: Engine,
+        selection: Selection,
+    ) -> Result<Value, u16> {
+        let owner = tokens.owner().ok_or(401u16)?;
+        let Selection {
+            id,
+            workspace,
+            reader,
+            roots,
+        } = selection;
+        let name = {
+            let cache = self.1.lock().unwrap();
+            let (_, teams) = cache
+                .as_ref()
+                .filter(|(who, _)| who == &owner)
+                .ok_or(403u16)?;
+            let team = teams
+                .workspaces
+                .iter()
+                .find(|w| w.id == workspace)
+                .ok_or(403u16)?;
+            let person = team.readers.iter().find(|r| r.id == reader).ok_or(403u16)?;
+            format!("{} in {}", person.name, team.name)
+        };
+        let choice = json!({"workspace":workspace,"reader":reader,"roots":roots,"name":name});
+        let machine = Uuid::new_v4().to_string();
+        let share = Uuid::new_v4().to_string();
+        let (host, consent) =
+            Host::selected(engine, &machine, &workspace, roots).map_err(|_| 400u16)?;
+        let grant = consent.approve(&reader).ok_or(400u16)?;
+        let status = Arc::new(Mutex::new("connecting"));
+        let mut active = self.0.lock().unwrap();
+        if active.get(&id).is_some_and(|s| !s.task.is_finished()) {
+            return Err(409);
+        }
+        let link = Link {
+            owner: owner.clone(),
+            tokens,
+            machine,
+            workspace,
+            reader,
+            share,
+            grant,
+            host: Arc::new(Mutex::new(host)),
+            status: status.clone(),
+            consent: consent.clone(),
+        };
+        let task = tokio::spawn(link.run());
+        active.insert(
+            id.clone(),
+            Active {
+                owner,
+                consent,
+                status,
+                task,
+                choice,
+            },
+        );
+        drop(active);
+        Ok(self.status(&id))
+    }
+}
+
+struct Link {
+    owner: Owner,
+    tokens: Arc<dyn TokenSource>,
+    machine: String,
+    workspace: String,
+    reader: String,
+    share: String,
+    grant: String,
+    host: Arc<Mutex<Host>>,
+    consent: Consent,
+    status: Arc<Mutex<&'static str>>,
+}
+impl Link {
+    fn allowed(&self) -> bool {
+        self.tokens.owner().as_ref() == Some(&self.owner)
+            && self.consent.allowed(&self.reader, &self.grant)
+    }
+    async fn run(self) {
+        let dial = Dialler::default();
+        let mut delay = 1;
+        while self.allowed() {
+            let Ok(held) = credential(self.tokens.as_ref()).await else {
+                break;
+            };
+            if held.owner != self.owner || !self.allowed() {
+                break;
+            }
+            match dial
+                .workspace(
+                    &held.base_url,
+                    &held.token,
+                    &self.workspace,
+                    &self.reader,
+                    &self.machine,
+                    &self.share,
+                )
+                .await
+            {
+                Ok(socket) => match self.serve(socket).await {
+                    wire::End::Stop => break,
+                    wire::End::Renew => {
+                        delay = 1;
+                        *self.status.lock().unwrap() = "connecting";
+                        continue;
+                    }
+                    wire::End::Lost => {}
+                },
+                Err(Failed::SignedOut) => {
+                    self.tokens.refused(&held.token).await;
+                    break;
+                }
+                Err(Failed::NotAllowed) => break,
+                Err(Failed::Unreachable) => {}
+            }
+            *self.status.lock().unwrap() = "offline";
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            delay = (delay * 2).min(30);
+        }
+        self.consent.revoke();
+    }
+}
+
+#[cfg(test)]
+mod tests;

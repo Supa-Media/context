@@ -1,0 +1,197 @@
+/**
+ * One outbound socket per shared device workspace and invited reader.
+ * Attachments hold routing and authorization facts only. An answer lives
+ * in memory until the corresponding HTTP call completes or times out.
+ * This is separate from machine jobs and the personal Messages socket.
+ */
+import { ACCESS_HOMES, ACCESS_OPS } from "./access.js";
+import { json } from "../http/responses.js";
+
+export const DEVICE_PATH = "/device-workspace";
+export const DEVICE_HEADER = "x-device-route";
+export const LEASE_MS = 15 * 60_000;
+const MAX_SOCKETS = 16;
+const MAX_WAITING = 16;
+const STALE_MS = 90_000;
+const TAG = "device-workspace";
+const encoder = new TextEncoder();
+const size = (text) => encoder.encode(text).length;
+
+export const validId = (value) => typeof value === "string" && /^[a-z0-9_-]{1,64}$/i.test(value);
+const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const validCommand = (command) => record(command) && ["list", "query", "read"].includes(command.op) && size(JSON.stringify(command)) <= 65536;
+const result = (value, status = 200) => json(value, status, { "Cache-Control": "no-store" });
+const refused = () => result({ error: "forbidden" }, 403);
+const invalid = () => result({ error: "invalid_request" }, 400);
+const offline = () => result({ error: "offline" }, 503);
+
+function facts(socket) {
+  try {
+    const held = socket.deserializeAttachment();
+    return held?.tag === TAG ? held : null;
+  } catch {
+    return null;
+  }
+}
+
+export function deviceRelay(state, store, profilesFor, deps = {}) {
+  const now = deps.now ?? (() => Date.now());
+  const waiting = new Map();
+  const open = () => state.getWebSockets(TAG).filter((ws) => ws.readyState === 1);
+  const { members } = store;
+  const shared = () => members.home() === ACCESS_HOMES.OBJECT && members.getMeta("identity")?.kind === "shared";
+  const owner = (id) => shared() && members.member(id)?.role === "owner";
+
+  function closed(ws) {
+    for (const pending of waiting.values()) if (pending.ws === ws) pending.finish(offline());
+  }
+
+  function close(ws, code = 4403) {
+    closed(ws);
+    try {
+      ws.serializeAttachment({ ...facts(ws), retired: true });
+    } catch {
+      // A closed socket no longer accepts attachments.
+    }
+    try {
+      ws.close(code, code === 4410 ? "renew" : "ended");
+    } catch {
+      // Already disconnected.
+    }
+    return false;
+  }
+
+  // Member clocks also invalidate a share if someone leaves and rejoins.
+  function current(ws) {
+    const held = facts(ws);
+    if (!held || held.retired || ws.readyState !== 1) return false;
+    if (held.deadline <= now()) return close(ws, 4410);
+    if (now() - held.seen > STALE_MS) return close(ws, 4410);
+    const invited = members.member(held.reader);
+    if (!invited || !owner(held.actor) || members.member(held.actor)?.at !== held.ownerAt || invited.at !== held.readerAt) return close(ws);
+    return true;
+  }
+
+  // The Mac's OAuth grant is owned by a different object. A grant that this
+  // object cannot positively verify must neither appear nor serve a read.
+  async function liveGrant({ actor, grantId }) {
+    const personId = members.member(actor)?.personalWorkspaceId;
+    if (!personId || !grantId) return false;
+    const person = store.reach(personId);
+    const answer = await person?.call(ACCESS_OPS.CONNECTIONS_ENDED, { personalWorkspaceId: personId, grantIds: [grantId] });
+    return answer?.all === true && answer.live?.includes(grantId) === true;
+  }
+
+  async function allowed(ws) {
+    if (!current(ws)) return false;
+    if (!(await liveGrant(facts(ws)))) return close(ws);
+    return current(ws);
+  }
+
+  async function accept(route) {
+    const { actor, reader, machine, share, grantId, deadline } = route;
+    if (![reader, machine, share].every(validId) || actor === reader || !Number.isFinite(deadline)) return invalid();
+    if (!owner(actor) || !members.member(reader) || !(await liveGrant(route))) return refused();
+    const invited = members.member(reader);
+    if (!owner(actor) || !Number.isFinite(members.member(actor)?.at) || !Number.isFinite(invited?.at) || deadline <= now()) return refused();
+    for (const ws of open()) {
+      if (!current(ws)) continue;
+      const held = facts(ws);
+      if (held.share !== share) continue;
+      if (actor !== held.actor || machine !== held.machine) return refused();
+      close(ws);
+    }
+    if (open().length >= MAX_SOCKETS) return result({ error: "busy" }, 429);
+    const pair = deps.pair?.() ?? new WebSocketPair();
+    const server = pair[1];
+    state.acceptWebSocket(server, [TAG]);
+    server.serializeAttachment({
+      tag: TAG, workspace: route.workspace, actor, reader, machine, share, grantId,
+      ownerAt: members.member(actor).at, readerAt: invited.at, deadline: Math.min(deadline, now() + LEASE_MS), seen: now(),
+    });
+    server.send(JSON.stringify({ type: "ready", share }));
+    return deps.upgraded?.(pair[0]) ?? new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async function audience({ workspace, actor, grantId }) {
+    if (!owner(actor) || !(await liveGrant({ actor, grantId })) || !owner(actor)) return refused();
+    const { rows } = members.list("members", { limit: 200 });
+    const people = rows.filter((row) => row.userId !== actor).map(({ userId, personalWorkspaceId }) => ({ userId, personalWorkspaceId }));
+    const profiles = await profilesFor(people);
+    if (!owner(actor)) return refused();
+    const readers = [];
+    for (const { userId } of people) {
+      const handle = profiles.get(userId)?.handle;
+      if (!handle || !members.member(userId)) continue;
+      readers.push({ id: userId, name: "@" + handle.replace(/^@/, "") });
+    }
+    return result({ id: workspace, name: "@" + members.getMeta("identity").slug, readers });
+  }
+
+  function ask(ws, held, command) {
+    const id = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => finish(offline()), deps.timeoutMs ?? 20_000);
+      function finish(reply) {
+        clearTimeout(timer);
+        waiting.delete(id);
+        resolve(reply);
+      }
+      waiting.set(id, { ws, finish });
+      try {
+        ws.send(JSON.stringify({ type: "read", id, actor: held.reader, machine: held.machine, workspace: held.workspace, share: held.share, command }));
+      } catch {
+        finish(offline());
+      }
+    });
+  }
+
+  async function fetch(request) {
+    const route = JSON.parse(request.headers.get(DEVICE_HEADER) ?? "null");
+    if (!validId(route?.workspace) || route.workspace !== store.rows.workspaceId() || !validId(route.actor)) return refused();
+    if (route.operation === "socket" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await accept(route);
+    if (request.method !== "POST") return invalid();
+    if (route.operation === "audience") return await audience(route);
+    if (!shared() || !members.member(route.actor)) return refused();
+    const invited = open().filter((ws) => current(ws) && facts(ws).reader === route.actor);
+    if (route.operation === "list") {
+      const ready = await Promise.all(invited.map(async (ws) => await allowed(ws) ? ws : null));
+      const shares = ready.filter((ws) => ws && current(ws)).map((ws) => ({ shareId: facts(ws).share, deviceId: facts(ws).machine }));
+      return result({ ok: true, shares });
+    }
+    if (route.operation !== "read") return invalid();
+    const { share, command } = await request.json();
+    if (!validId(share) || !validCommand(command)) return invalid();
+    const ws = invited.find((ws) => facts(ws)?.share === share);
+    if (!ws || !(await allowed(ws))) return offline();
+    if (waiting.size >= MAX_WAITING) return result({ error: "busy" }, 429);
+    const response = await ask(ws, facts(ws), command);
+    return (await allowed(ws)) ? response : offline();
+  }
+
+  function message(ws, raw) {
+    if (!current(ws)) return;
+    if (raw === "mac:ping") {
+      ws.serializeAttachment({ ...facts(ws), seen: now() });
+      ws.send("mac:pong");
+      return;
+    }
+    if (typeof raw !== "string" || size(raw) > 4 * 1024 * 1024 + 1024) return close(ws, 1008);
+    let answer;
+    try {
+      answer = JSON.parse(raw);
+    } catch {
+      return close(ws, 1008);
+    }
+    if (answer?.type !== "result" || !validId(answer.id)) return close(ws, 1008);
+    const pending = waiting.get(answer.id);
+    if (!pending || pending.ws !== ws) return;
+    if (answer.status === 200 && record(answer.data) && Object.hasOwn(answer.data, "result")) {
+      pending.finish(result({ result: answer.data.result }));
+    } else if (answer.status === 403) pending.finish(refused());
+    else if (answer.status === 404) pending.finish(result({ error: "not_found" }, 404));
+    else if (answer.status === 413) pending.finish(result({ error: "too_large" }, 413));
+    else pending.finish(invalid());
+  }
+  return { fetch, owns: (ws) => facts(ws) !== null, message, closed };
+}

@@ -200,3 +200,68 @@ fn replacing_a_reader_invalidates_the_previous_grant_even_on_the_same_device() {
         200
     );
 }
+
+#[test]
+fn sharing_one_explicit_root_never_opens_its_siblings_or_private_descendants() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Engine::open(dir.path()).unwrap();
+    let root = create(
+        &mut db,
+        json!({"op":"create","kind":"folder","name":"Selected","private":true}),
+    );
+    let secret = create(
+        &mut db,
+        json!({"op":"create","kind":"folder","name":"Hidden","private":true,"parent":root}),
+    );
+    let outside = create(
+        &mut db,
+        json!({"op":"create","kind":"folder","name":"Outside"}),
+    );
+    let mut add = |parent: &str| {
+        create(
+            &mut db,
+            json!({"op":"create","kind":"note","name":"Note.md","parent":parent,"markdown":"sample"}),
+        )
+    };
+    let visible = add(&root);
+    let hidden = add(&secret);
+    let sibling = add(&outside);
+    let (mut host, control) = Host::selected(
+        Engine::open_read_only(dir.path()).unwrap(),
+        "laptop",
+        "notes",
+        [root.clone()].into(),
+    )
+    .unwrap();
+    let grant = control.approve("reader").unwrap();
+    let mut call = |cmd: Value| host.handle(request(&grant, &cmd.to_string()));
+    let list = call(json!({"op":"list"})).1;
+    assert_eq!(list["result"].as_array().unwrap().len(), 1);
+    assert_eq!(list["result"][0]["id"], root);
+    assert_eq!(
+        call(json!({"op":"list","parent":root})).1["result"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    for id in [hidden, secret, sibling, outside.clone()] {
+        assert_eq!(call(json!({"op":"read","id":id})).0, 404);
+        assert_eq!(call(json!({"op":"list","parent":id})).0, 404);
+    }
+    let matches = call(json!({"op":"query","text":"sample"})).1;
+    assert_eq!(matches["result"].as_array().unwrap().len(), 1);
+    assert_eq!(matches["result"][0]["id"], visible);
+    assert_eq!(call(json!({"op":"read","id":visible})).0, 200);
+    db.execute(
+        Role::Owner,
+        serde_json::from_value(
+            json!({"op":"move","id":visible,"name":"Moved.md","parent":outside,"expected":1}),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(call(json!({"op":"read","id":visible})).0, 404);
+    control.revoke();
+    assert_eq!(call(json!({"op":"list"})).0, 403);
+}

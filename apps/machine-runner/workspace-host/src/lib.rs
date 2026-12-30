@@ -75,6 +75,7 @@ pub struct Host {
     machine: String,
     workspace: String,
     engine: Engine,
+    roots: Option<std::collections::HashSet<String>>,
     consent: Consent,
 }
 
@@ -88,11 +89,42 @@ impl Host {
         if !valid(machine) || !valid(workspace) {
             return Err(Error::Forbidden);
         }
+        Self::bind(Engine::open_read_only(path)?, machine, workspace, None)
+    }
+
+    pub fn selected(
+        mut engine: Engine,
+        machine: &str,
+        workspace: &str,
+        roots: std::collections::HashSet<String>,
+    ) -> context_engine::Result<(Self, Consent)> {
+        if roots.is_empty()
+            || engine
+                .read_shared(&roots, Command::List { parent: None })?
+                .as_array()
+                .map(Vec::len)
+                != Some(roots.len())
+        {
+            return Err(Error::Forbidden);
+        }
+        Self::bind(engine, machine, workspace, Some(roots))
+    }
+
+    fn bind(
+        engine: Engine,
+        machine: &str,
+        workspace: &str,
+        roots: Option<std::collections::HashSet<String>>,
+    ) -> context_engine::Result<(Self, Consent)> {
+        if !valid(machine) || !valid(workspace) {
+            return Err(Error::Forbidden);
+        }
         let consent = Consent(Arc::new(Mutex::new(State::Off)));
         let host = Self {
             machine: machine.into(),
             workspace: workspace.into(),
-            engine: Engine::open_read_only(path)?,
+            engine,
+            roots,
             consent: consent.clone(),
         };
         Ok((host, consent))
@@ -122,7 +154,10 @@ impl Host {
         }
         // Do not hold the consent lock during SQLite work. Revocation takes
         // effect even if the read is blocked behind a busy database.
-        let result = self.engine.execute(Role::Guest, command);
+        let result = match &self.roots {
+            Some(roots) => self.engine.read_shared(roots, command),
+            None => self.engine.execute(Role::Guest, command),
+        };
         if !self.consent.allowed(req.actor, req.grant) {
             return (403, Value::Null);
         }
