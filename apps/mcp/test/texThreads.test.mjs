@@ -31,7 +31,8 @@ async function fixture() {
 test("tex_threads checks the account and the live assistant card on every access", async () => {
   const { call, save, team } = await fixture();
   assert.equal((await call(snapshot)).ok, true);
-  for (const override of [{ onboarding: true }, { texChatId: "group" }, { helper: true }, { actorUserId: "another" }, { actorClientId: "context_bot_runner_ledger.helper" },
+  assert.equal((await callTexAction({ name: "tex_threads", arguments: snapshot }, {}, { actorClientId: "context_bot_runner_ledger.helper" })).isError, true);
+  for (const override of [{ onboarding: true }, { texChatId: "group" }, { helper: true }, { actorUserId: "another" },
     { actorClientId: "context_bot_runner_hidden" }, { actorClientId: "context_bot_runner_helper" },
     { actorClientId: "context-console" }, { actorClientId: "context_texts" }, { scopes: [] }]) {
     assert.deepEqual(await call(snapshot, override), unavailable);

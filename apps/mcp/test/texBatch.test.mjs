@@ -345,7 +345,7 @@ test("mail row IDs do not split legacy queue entries and a restricted note never
   }
   assert.equal(o.waiting(), 1);
   await o.end();
-  assert.equal(o.told[0].mailOriginId, undefined);
+  assert.equal(o.told[0].mailOriginId, mailOriginId);
   const resolve = o.w.deps.resolve;
   o.w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
   await o.say(Object.defineProperty(line(2, { from: "@ada" }), "mailOriginId", { value: mailOriginId }));
