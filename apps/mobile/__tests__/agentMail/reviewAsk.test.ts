@@ -151,6 +151,66 @@ describe("a formal review ask", () => {
     expect(find("review-approve")).toBeNull();
   });
 
+  test.each(["owed", "read"])("a failed %s read allows retry without claiming the reader lost access", async (action) => {
+    const authority = fakeReviewAuthority({ reviews: [review()], positions: ["pos-2"] });
+    let fail = true;
+    await show(1400, { mail: reviewMail(), more: { authority: async (request) => {
+      if (request.action === action && fail) throw new Error("Offline");
+      return authority.ask(request);
+    } } });
+    await press(topic("Release checklist"));
+    expect(find("review-retry")).not.toBeNull();
+    expect(find("review-not-yours")).toBeNull();
+    expect(find("review-gone")).toBeNull();
+    expect(find("review-approve")).toBeNull();
+    fail = false;
+    await press("review-retry");
+    expect(find("review-approve")).not.toBeNull();
+  });
+
+  test("missing authority does not present a lost review or allow decisions", async () => {
+    await show(1400, { mail: reviewMail() });
+    await press(topic("Release checklist"));
+    expect(find("review-read-error")).not.toBeNull();
+    expect(find("review-gone")).toBeNull();
+    expect(find("review-approve")).toBeNull();
+    await press("mail-close");
+    expect(find("review-pane")).toBeNull();
+  });
+
+  test("a partial approval leaves the next position to decide, even when the refresh needs a retry", async () => {
+    const authority = fakeReviewAuthority({ reviews: [review()], positions: ["pos-2"] });
+    let failed = false;
+    await show(1400, { mail: reviewMail(), more: { authority: async (request) => {
+      if (request.action === "owed" && authority.votes.length && !failed) {
+        failed = true;
+        return { ok: true, yours: [], team: [] };
+      }
+      const answer = await authority.ask(request);
+      if (request.action === "vote") Object.assign(authority.reviews.get(RV)!, {
+        status: "pending", owed: ["pos-3"], position: { id: "pos-3", title: "Finance lead" },
+      });
+      return answer;
+    } } });
+    await press(topic("Release checklist"));
+    await press("review-approve");
+    expect(find("review-approve")).toBeNull();
+    expect(find("review-result")!.textContent).toContain("Approved revision 4");
+    await press("review-retry");
+    expect(find("review-not-yours")).not.toBeNull();
+    expect(find("review-approve")).toBeNull();
+    expect(authority.votes).toHaveLength(1);
+  });
+
+  test("decline casts the current revision as the reader's position", async () => {
+    const authority = fakeReviewAuthority({ reviews: [review()], positions: ["pos-2"] });
+    await show(1400, { authority, mail: reviewMail() });
+    await press(topic("Release checklist"));
+    await press("review-decline");
+    expect(authority.votes[0]).toMatchObject({ id: RV, position: "pos-2", revision: 4, outcome: "decline" });
+    expect(find("review-approve")).toBeNull();
+  });
+
   test("a stale vote says why from the review read again, and the pane reloads the newer revision", async () => {
     const authority = fakeReviewAuthority({ reviews: [review()], positions: ["pos-2"] });
     await show(1400, { authority, mail: reviewMail() });

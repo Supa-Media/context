@@ -538,6 +538,7 @@ function Mail({ ports, onBack }: { ports: MailPorts; onBack: () => void }) {
   const threadPane =
     finding !== null ? finding : prompts.opened ? prompts.pane(split ? null : hide, split ? hide : null) : asked !== null && REVIEW_PATH.test(asked.page.path) ? (
       <ReviewAsk
+        key={asked.page.path}
         path={asked.page.path}
         askRow={given ?? null}
         authority={ports.authority ?? null}

@@ -4,8 +4,7 @@
  * the door's `owed` answer, never from an ask's `waiting_on`, which the wire folds to the reader.
  */
 
-import { useEffect, useRef, useState } from "react";
-import { Loading } from "../../../design/components/Loading";
+import { usePositionNames } from "../../mailPage/usePositionNames";
 import { owedFrom, type OwedItem } from "../../mailPage/owedInbox";
 import { ReviewPane } from "../../mailPage/ReviewPane";
 import type { OwedAsk } from "../../mailPage/useOwed";
@@ -58,34 +57,15 @@ export function ReviewAsk({
   onBack?: () => void;
   onClose?: () => void;
 }) {
-  const [found, setFound] = useState<{ item: OwedItem; mine: readonly string[] } | null>(null);
-  const row = useRef(askRow);
-  row.current = askRow;
-  useEffect(() => {
-    let live = true;
-    setFound(null);
-    if (authority === null) return;
-    void Promise.resolve(authority({ action: "owed" }))
-      .then((body) => {
-        if (!live) return;
-        const owed = owedFrom(body);
-        const item = owed === null ? null : ([...owed.yours, ...owed.team].find((each) => each.path === path) ?? null);
-        setFound({ item: item ?? owedItemOf(path, row.current), mine: owed?.positions ?? [] });
-      })
-      .catch(() => {
-        if (live) setFound({ item: owedItemOf(path, row.current), mine: [] });
-      });
-    return () => {
-      live = false;
-    };
-  }, [authority, path]);
-  if (authority !== null && found === null) return <Loading words="Reading the review" place="pane" />;
+  usePositionNames(authority);
   return (
     <ReviewPane
       key={path}
-      item={found?.item ?? owedItemOf(path, askRow)}
+      item={owedItemOf(path, askRow)}
       ask={authority}
-      mine={found?.mine ?? []}
+      mine={[]}
+      readSeats={readSeats}
+      closeLabel="Hide this panel"
       wide={wide}
       backTo="Needs you"
       onDecided={onDecided}
@@ -94,4 +74,14 @@ export function ReviewAsk({
       onClose={onClose}
     />
   );
+}
+
+// Re-read the obligation with every revision, including after a partial approval or handover.
+async function readSeats(ask: OwedAsk, path: string) {
+  const body = await ask({ action: "owed" });
+  const owed = owedFrom(body);
+  if (!owed || !body || typeof body !== "object" || !("positions" in body) || !Array.isArray(body.positions) ||
+      body.positions.length !== owed.positions.length) return null;
+  const item = [...owed.yours, ...owed.team].find((each) => each.source === "review" && each.path === path);
+  return { item, mine: owed.positions };
 }
