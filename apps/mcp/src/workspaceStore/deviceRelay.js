@@ -171,9 +171,10 @@ export function deviceRelay(state, store, profilesFor, deps = {}) {
 
   function message(ws, raw) {
     if (!current(ws)) return;
-    if (raw === "mac:ping") {
+    // The object auto-answers Messages pings without updating this lease.
+    if (raw === "device:ping") {
       ws.serializeAttachment({ ...facts(ws), seen: now() });
-      ws.send("mac:pong");
+      ws.send("device:pong");
       return;
     }
     if (typeof raw !== "string" || size(raw) > 4 * 1024 * 1024 + 1024) return close(ws, 1008);

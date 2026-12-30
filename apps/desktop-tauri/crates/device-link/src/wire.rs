@@ -77,10 +77,10 @@ impl Link {
             let msg = tokio::select! {
                 _=heartbeat.tick()=>{
                     if last.elapsed()>Duration::from_secs(60){return End::Lost}
-                    Message::Text("mac:ping".into())
+                    Message::Text("device:ping".into())
                 }
                 msg=ws.next()=>match msg{
-                    Some(Ok(Message::Text(line))) if line=="mac:pong"=>{last=Instant::now();continue}
+                    Some(Ok(Message::Text(line))) if line=="device:pong"=>{last=Instant::now();continue}
                     Some(Ok(Message::Text(line)))=>{
                         let Some(response)=self.answer(&line).await else{return End::Stop};
                         Message::Text(response)

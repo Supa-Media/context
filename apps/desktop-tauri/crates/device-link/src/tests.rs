@@ -118,8 +118,8 @@ async fn a_live_socket_reads_only_selected_items_then_ends_on_signout() {
             ws.send(Message::Text(ask.to_string())).await.unwrap();
             loop {
                 let msg = ws.next().await.unwrap().unwrap().into_text().unwrap();
-                if msg == "mac:ping" {
-                    ws.send(Message::Text("mac:pong".into())).await.unwrap();
+                if msg == "device:ping" {
+                    ws.send(Message::Text("device:pong".into())).await.unwrap();
                     continue;
                 }
                 let answer: Value = serde_json::from_str(&msg).unwrap();
