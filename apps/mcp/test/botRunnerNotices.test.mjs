@@ -21,7 +21,7 @@ const WS = "workspace1";
 const TOKEN = "cat_" + "a".repeat(64);
 const CLOUD = { runs_on: "cloudflare", harness: "claude-code", billing: "subscription", model: "claude-sonnet-5-5", daily_limit: "10" };
 const OWN = "bots/nora/ledger/mail/nora.md";
-const cardNote = (holder, handle) => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nbelongs_to: "@nora"\nreach: webhook\n---\n\n# ${holder}\n`;
+const cardNote = (holder, handle, mailName = handle, owner = "nora") => `---\nholder: ${holder}\nkind: agent\nbot: ${handle}\nmail_name: ${mailName}\nbelongs_to: "@${owner}"\nreach: webhook\n---\n\n# ${holder}\n`;
 const seat = (id, actor, parent = null) => ({ id, kind: "bot", actor, aliases: [], parent, areas: [], path: `organization/positions/${id}.md` });
 
 function sqlite() {
@@ -34,6 +34,7 @@ async function world({ seats = [], reportsTo = "Atlas" } = {}) {
   const base = createMemoryStore();
   await base.put("bots/nora/ledger/about.md", cardNote("Ledger", "ledger"));
   await base.put("bots/nora/atlas/about.md", cardNote("Atlas", "atlas"));
+  await base.put("bots/nora/big-wren/about.md", cardNote("Big Wren", "big-wren", "scout"));
   await base.put(OWN, "# Mail with Ledger\n");
   const folders = ["inbox", "bots"].map((prefix) => ({ prefix, visibility: "team" }));
   const store = withPrivacyAuthority(withServedTree(base), {
@@ -118,6 +119,64 @@ test("a manager bot with no position is asked in the note between the two bots; 
   const person = await world({ reportsTo: "@omar" });
   assert.doesNotMatch((await person.pause()).logged, /pause_mail_failed/);
   assert.equal((await person.lines("bots/nora/ledger/mail/omar.md")).length, 1);
+});
+
+test("a manager named as people call it is found by its card, and asked by its mail name", async () => {
+  for (const reportsTo of ["Big Wren", "big-wren", "scout"]) {
+    const seated = await world({ reportsTo, seats: [seat("pos-2", "scout"), seat("pos-7", "ledger", "pos-2")] });
+    assert.match((await seated.pause()).logged, /"event":"pause_mail",/, reportsTo);
+    assert.equal((await seated.lines("inbox/mail/direct/pos-2--pos-7.md"))[0]?.to, "role:pos-2", reportsTo);
+    const seatless = await world({ reportsTo });
+    assert.match((await seatless.pause()).logged, /"event":"pause_mail",/, reportsTo);
+    assert.equal((await seatless.lines("inbox/mail/direct/bot-ledger--bot-scout.md"))[0]?.to, "scout", reportsTo);
+  }
+  const nobody = await world({ reportsTo: "../../Some One" });
+  assert.match((await nobody.pause()).logged, /pause_mail_failed.*no bot of that name has a card here/, "never a path of its own making");
+  assert.equal((await nobody.lines(OWN)).length, 1, "and the person is still told");
+});
+
+test("of two people's bots that share a name, the paused bot's person's own is told", async () => {
+  const twins = async (options) => {
+    const made = await world({ reportsTo: "Big Wren", ...options });
+    // Omar's came first, so it signs with the plain name.
+    await made.base.put("bots/omar/big-wren/about.md", cardNote("Big Wren", "big-wren", "big-wren", "omar"));
+    return made;
+  };
+  const seated = await twins({ seats: [seat("pos-2", "big-wren"), seat("pos-3", "scout"), seat("pos-7", "ledger", "pos-3")] });
+  assert.match((await seated.pause()).logged, /"event":"pause_mail",/);
+  assert.equal((await seated.lines("inbox/mail/direct/pos-3--pos-7.md"))[0]?.to, "role:pos-3");
+  assert.equal((await seated.lines("inbox/mail/direct/pos-2--pos-7.md")).length, 0, "Omar's bot hears nothing");
+  const seatless = await twins();
+  assert.match((await seatless.pause()).logged, /"event":"pause_mail",/);
+  assert.equal((await seatless.lines("inbox/mail/direct/bot-ledger--bot-scout.md"))[0]?.to, "scout");
+});
+
+test("a manager's exact mail name is that bot, though other people's bots are called by the same word", async () => {
+  // The person's own Big Wren signs `scout`, and Omar has a bot called Scout.
+  const own = async (options) => {
+    const made = await world({ reportsTo: "scout", ...options });
+    await made.base.put("bots/omar/scout/about.md", cardNote("Scout", "scout", "scout-omar", "omar"));
+    return made;
+  };
+  // Nora has no Muse; Omar's signs `muse` and Pia's `muse-pia`.
+  const others = async (options) => {
+    const made = await world({ reportsTo: "muse", ...options });
+    await made.base.put("bots/omar/muse/about.md", cardNote("Muse", "muse", "muse", "omar"));
+    await made.base.put("bots/pia/muse/about.md", cardNote("Muse", "muse", "muse-pia", "pia"));
+    return made;
+  };
+  for (const [make, mailName, other] of [[own, "scout", "scout-omar"], [others, "muse", "muse-pia"]]) {
+    const seated = await make({ seats: [seat("pos-2", other), seat("pos-3", mailName), seat("pos-7", "ledger", "pos-3")] });
+    assert.match((await seated.pause()).logged, /"event":"pause_mail",/, mailName);
+    assert.equal((await seated.lines("inbox/mail/direct/pos-3--pos-7.md")).length, 1, mailName);
+    const seatless = await make();
+    assert.match((await seatless.pause()).logged, /"event":"pause_mail",/, mailName);
+    assert.equal((await seatless.lines(`inbox/mail/direct/bot-ledger--bot-${mailName}.md`))[0]?.to, mailName);
+  }
+  const shared = await world({ reportsTo: "Big Finch" });
+  await shared.base.put("bots/omar/big-finch/about.md", cardNote("Big Finch", "big-finch", "big-finch", "omar"));
+  await shared.base.put("bots/pia/big-finch/about.md", cardNote("Big Finch", "big-finch", "big-finch-pia", "pia"));
+  assert.match((await shared.pause()).logged, /pause_mail_failed.*two bots answer to that name/, "a shared name is never guessed");
 });
 
 test("an alert reaches the person, and a second one while its thread is open joins that thread", async () => {

@@ -7,7 +7,7 @@ import { OrganizationBrowserPage } from "../../files/OrganizationBrowserPage";
 import { organizationFolderContext } from "../../files/organizationFolderContext";
 import { FolderView } from "../../files/FolderView";
 import { NoteEditor } from "../../files/NoteEditor";
-import { noteRefOf, useMentionables, useTexInNote } from "../../files/comments/tex/useTexInNote";
+import { useNoteComments } from "../../files/comments/useNoteComments";
 import { texChatTarget } from "../../layout/slots";
 import { trashedViewOf } from "../../files/noteEditor/trashed";
 import { RoutineProvider } from "../../routines/RoutineHost";
@@ -18,7 +18,7 @@ import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
 import { Empty } from "./Empty";
-import { LayingOutPage } from "./LayingOutFolders";
+import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
@@ -51,6 +51,7 @@ import { useAnnounceOpenNote } from "../../map/live/announce";
 import { MapPage } from "../../map/live/ui/MapPageEntry";
 import { TrashPage } from "../../trash/TrashPage";
 import { useTrashRoute } from "../../trash/TrashRouteContext";
+import { HOME_LABEL, goToLevel } from "../../home/phoneBack";
 import { useMailSlot } from "../../mailPage/MailSlot";
 import { useOrgAppSlot } from "../../orgApp/OrgAppSlot";
 import { useVaultPage } from "../../vault/VaultPage";
@@ -153,7 +154,7 @@ export function BrowseDocument({
   const people = data.members?.members;
   const memberNames = useMemo(() => (people ?? []).map((member) => member.name ?? "").filter((name) => name !== ""), [people]);
   // Tex in this note: the person's own Tex and the open note's log; its @ menu the people (who can't open it marked), then the bots (`comments/tex/`).
-  const texInNote = useTexInNote({ tex: texChatTarget(data), note: noteRefOf(current?.id, files.editor), people: useMentionables(people, folderLists, { workspaceId: data.visitor !== undefined ? null : data.selectedContextId, slug: current?.slug, path: files.editor.path }) });
+  const texInNote = useNoteComments(data, current, folderLists);
   // Adding, nesting and moving a project's tasks, through the console's own writes (undefined for who may not write).
   const tasks = useTaskHost(files, local === undefined ? current?.id : undefined, folderLists, setFolderDialog);
   // The one editor, lent to a folder page's side peek: the note typed in there is the editor's note, in its room.
@@ -358,7 +359,7 @@ export function BrowseDocument({
         The Trash page (`?trash=1`), where a note would be: the tree stays
         beside it, and opening a trashed note shows it read-only with Restore.
       */
-      <DocumentPage>
+      <DocumentPage measure="note">
         <TrashPage
           workspaceId={trashRoute.workspaceId}
           compact={compact}
@@ -366,7 +367,11 @@ export function BrowseDocument({
             trashRoute.closeTrash();
             files.select(path);
           }}
-          onClose={trashRoute.closeTrash}
+          onClose={() => {
+            trashRoute.closeTrash();
+            // A phone's way out says Home, so it goes there, whatever note was under this page.
+            if (compact && files.selectedPath !== null) goToLevel({ folder: null, label: HOME_LABEL, view: "inbox" }, files);
+          }}
         />
       </DocumentPage>
     ) : mailSlot !== null ? mailSlot : meetingSlot !== null ? meetingSlot : orgSlot !== null ? orgSlot : mapRoute?.open && current !== null && current !== undefined ? (
@@ -427,18 +432,8 @@ export function BrowseDocument({
       */
       (pendingNote == null && files.opening === null) || (holding && compact && landing !== null) ? (
         layingOut !== null ? (
-          /*
-            The folders "Start fresh" promised, being written — drawn here,
-            where a note would be, in the column beside the sidebar. It was a
-            card in the notice band first, which spanned the whole pane and
-            pushed the workspace it was announcing off the screen.
-          */
-          <LayingOutPage
-            contextLabel={contextLabel}
-            done={layingOut === "done"}
-            standard={current?.structureTemplate !== "custom"}
-            shared={current?.kind === "shared"}
-          />
+          // The folders "Start fresh" promised, being written, where a note would be.
+          <LayingOutPage done={layingOut === "done"} shared={current?.kind === "shared"} />
         ) : !compact ? (
           <Empty />
         ) : landing === null && !onNotes ? null : (
@@ -608,6 +603,7 @@ export function BrowseDocument({
         onTitleCaret={files.setTitleCaret}
         titleNote={files.titleEdit?.path === files.editor.path ? files.titleEdit.note : null}
         titleFocus={files.titleFocus}
+        onTrash={files.canEdit && !files.editor.readOnly && files.editor.path !== null ? () => files.destroy(files.editor.path!) : undefined}
         // In the trash: read-only, Restore the way back (`trashed.tsx`).
         trashed={trashedViewOf(files, people)}
         nameEdit={trashedViewOf(files) === undefined ? noteNameEdit(files, files.editor.path, files.editor.readOnly) : undefined}

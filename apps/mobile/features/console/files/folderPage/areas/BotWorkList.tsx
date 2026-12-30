@@ -24,6 +24,7 @@ import { RowText } from "./RowText";
 import { pullLink, workFact, workStatus, workSummary, type WorkAct, type WorkItem } from "./botWork";
 
 export interface BotWorkListProps {
+  preview?: boolean;
   bot: string;
   items: readonly WorkItem[];
   /** Its person, who may answer, stop and approve. */
@@ -33,17 +34,31 @@ export interface BotWorkListProps {
   now?: number;
 }
 
-export function BotWorkList({ bot, items, mayAct, act, now = Date.now() }: BotWorkListProps) {
+export function BotWorkList({ bot, items, preview = false, mayAct, act, now = Date.now() }: BotWorkListProps) {
   const styles = useThemedStyles(makeStyles);
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [history, setHistory] = useState(false);
+  const term = preview ? "" : query.trim().toLowerCase();
+  const matches = term ? items.filter((item) => [item.name, item.pr, workStatus(item).words].some((part) => part?.toLowerCase().includes(term))) : items;
+  const current = matches.filter((item) => item.state !== "done" && item.state !== "failed");
+  const ended = matches.filter((item) => item.state === "done" || item.state === "failed").sort((a, b) => b.lastProgressAt - a.lastProgressAt);
+  const shown = preview ? [...current, ...ended].slice(0, 3) : history || term ? [...current, ...ended] : current;
   if (items.length === 0) return <EmptyState headline="Nothing in progress" detail={`Work you give ${bot} shows up here.`} testID="bot-work-empty" />;
   return (
     <View testID="bot-work">
       <Text variant="treeMeta" role="status" style={styles.muted} testID="bot-work-summary">
         {workSummary(items)}
       </Text>
+      {!preview ? <TextField label="Search work" labelHidden placeholder="Search work" value={query} onChangeText={setQuery} testID="bot-work-search" /> : null}
+      {term && !matches.length ? (
+        <Text variant="treeMeta" style={styles.muted}>
+          No matches
+        </Text>
+      ) : null}
+      {!preview && !term && ended.length > 0 ? <TextLink label={history ? "Hide finished" : `Show ${ended.length} finished`} onPress={() => setHistory(!history)} testID="bot-finished" /> : null}
       <ListGroup>
-        {items.map((item) => {
+        {shown.map((item) => {
           const status = workStatus(item);
           const on = open === item.id;
           const name = item.name === "" ? "Untitled work" : item.name;
@@ -109,13 +124,26 @@ function Inside({ item, mayAct, act }: { item: WorkItem; mayAct: boolean; act: (
           ))}
         </View>
       )}
-      {item.say === null && item.steps.length === 0 ? <Text variant="meta" style={styles.muted}>No steps yet.</Text> : null}
+      {item.say === null && item.steps.length === 0 ? (
+        <Text variant="meta" style={styles.muted}>
+          No steps yet.
+        </Text>
+      ) : null}
       {pull === null ? null : <TextLink label={pull.label} accessibilityLabel={`Open the pull request, ${pull.label}`} onPress={() => void Linking.openURL(pull.url)} testID={`bot-work-${item.id}-pull`} />}
       {!mayAct ? null : item.state === "waiting" ? (
         <>
           {item.options.length === 0 ? null : <View style={styles.acts}>{item.options.map((option) => button(option, { do: "answer", text: option }))}</View>}
           <View style={styles.answer}>
-            <TextField label={item.options.length === 0 ? "Your answer" : "Another answer"} size={size === "lg" ? "lg" : "md"} containerStyle={styles.field} value={text} onChangeText={setText} onSubmitEditing={reply} editable={!busy} testID={`bot-work-${item.id}-answer`} />
+            <TextField
+              label={item.options.length === 0 ? "Your answer" : "Another answer"}
+              size={size === "lg" ? "lg" : "md"}
+              containerStyle={styles.field}
+              value={text}
+              onChangeText={setText}
+              onSubmitEditing={reply}
+              editable={!busy}
+              testID={`bot-work-${item.id}-answer`}
+            />
             {/* `Button` places itself at the start, so the row can only line it up with the field through a box. */}
             <View>
               <Button label="Send" kind="quiet" size={size} disabled={busy || text.trim() === ""} onPress={reply} testID={`bot-work-${item.id}-send`} />
@@ -124,7 +152,11 @@ function Inside({ item, mayAct, act }: { item: WorkItem; mayAct: boolean; act: (
         </>
       ) : (
         <View style={styles.acts}>
-          {item.state === "review" ? [<SolidButton key="Looks good" {...press("Looks good", { do: "approve" })} />, button("Reopen", { do: "restart" })] : item.state === "working" ? button("Stop", { do: "stop" }) : button(item.state === "done" ? "Reopen" : "Start again", { do: "restart" })}
+          {item.state === "review"
+            ? [<SolidButton key="Looks good" {...press("Looks good", { do: "approve" })} />, button("Reopen", { do: "restart" })]
+            : item.state === "working"
+              ? button("Stop", { do: "stop" })
+              : button(item.state === "done" ? "Reopen" : "Start again", { do: "restart" })}
         </View>
       )}
       {problem === null ? null : (

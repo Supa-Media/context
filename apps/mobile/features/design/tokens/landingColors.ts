@@ -37,27 +37,28 @@ export const texColors = {
 } as const;
 
 /**
- * Page a, the homepage (`StoryPage.web`): the brand's blue and white (Dev,
- * 2026-12-26 and 27: "blue and white is cool", then "lets go with this for
- * now"). The same in light and dark, since the blue is the page.
+ * Page a, the homepage (`ShelfPage.web`): the app's own drawings on paper, in
+ * the brand's blue and yellow (approved by Dev2, 2026-12-30). The same in
+ * light and dark, since the paper is the page.
  */
-export const storyColors = {
+export const homeColors = {
   blue: texColors.light.ink,
+  paper: "#FBF8F1",
+  /** A field's inside, and words on blue. */
   white: "#FFFDF9",
+  yellow: "#FFE04A",
+  /** The pale blue a drawing is coloured in with. */
+  wash: "#C6D0F6",
+  tape: "#EADFBF",
   ink: "#1A1714",
-  /** Small print on white. */
-  ink2: "#635C52",
-  /** The outline of a field on white. */
-  hair: "#D9CFBC",
-  /** The note page's paper, behind the meeting note while it is written. */
-  note: "#FBF8F0",
-  /** What travels along a line to your notes. */
-  highlighter: "#FFEB4A",
-  /** A sign-up problem, on white. */
+  /** Small print and a field's hint. */
+  ink2: "#5A5349",
+  /** The outline of a field. */
+  hair: "rgb(20 32 112 / 0.22)",
+  /** A sign-up problem. */
   bad: "#9A2B1F",
-  /** The two people typing in the example note, in the app's own cursor colours. */
-  cursorMom: "#2B6CB0",
-  cursorSam: "#6B4FC0",
+  /** A picture taped to the page. */
+  lift: "0 0 0 1px rgb(26 23 20 / 0.1), 0 14px 34px -12px rgb(26 23 20 / 0.3)",
 } as const;
 
 /**

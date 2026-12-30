@@ -14,6 +14,7 @@
  * `planLine` says what a line is before any guard of `mail.js` runs, from the note's own lines and who the sender speaks
  * for. `null` leaves the line as it was sent. Off (`CONTEXT_FOUR_MESSAGES`), nothing here runs.
  */
+import { messageTypes, nextTurn } from "../../../../../packages/sdk/interactions.js";
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import commentAsks from "../../../../../packages/shared/src/commentAsks.cjs";
 import mailThreads from "../../../../../packages/shared/src/texShared/mailThreads.cjs";
@@ -29,7 +30,19 @@ const { isThanks } = commentAsks;
 
 export { fourMessagesOn };
 /** The kinds only these rules take; off, `mail.js` refuses them. */
-export const FOUR_KINDS = Object.freeze(["answer", "accept", "update"]);
+export const FOUR_KINDS = Object.freeze(messageTypes.filter(kind => kind !== "ask"));
+/** Only closeAsks issues this marker, after checking chart membership and policy. */
+export const ESCALATION = Symbol("resolved by a reached lead");
+
+export function resolutionOf(events, path, id, turn) {
+  const current = mailThreads.threadsOf(events, Date.now(), path).find(each => each.id === id);
+  if (current?.state !== "waiting" || current.waitingOn !== turn.who || Date.parse(current.since) !== turn.since) return { error: "The ask changed. Refresh and try again." };
+  // Ledger-backed asks already checked every open sibling in openIn.
+  // An initial wait alone has only the opening line until a reply arrives.
+  const shared = turn.waitOnly && (current.stillOwed || (current.since === current.at && events.some(event => event.at === current.at && event.also?.length)));
+  return { mailKind: shared ? "ack" : "close", to: EVERYONE };
+}
+
 /** `args[AS_SEAT]`: the position a reply by reference answers for (`mailPosition.js`), which its writer may only act for. */
 export const AS_SEAT = Symbol("as seat");
 /** `args[ASKS_PERSON]`: the `@handle` a bot's group line names (`mailBotGroup.js`), which can't be a line's reader. */
@@ -72,7 +85,8 @@ export async function planLine(store, { events, path, from, names, bot, person, 
   // What a person asked is theirs alone to accept: whoever writes for their position never does it for them.
   const askedBy = thread.askedBy ?? thread.from;
   const asker = live && (askedBy.startsWith("@") ? askedBy === from || names.includes(askedBy) : await mine(askedBy));
-  const owes = live && !answered && (await mine(thread.waitingOn));
+  const turn = live ? nextTurn(answered ? "answer" : "ask", { from: askedBy, to: thread.waitingOn }) : null;
+  const owes = turn?.next === "answer" && (await mine(turn.who));
   const stillOwes = owes || (live && (await owesBeside(events, thread, from, mine)));
   // A correction to their own answer is an answer again; a bot's plain word beside it moves nothing.
   const again = answered && (await mine(thread.answeredBy));

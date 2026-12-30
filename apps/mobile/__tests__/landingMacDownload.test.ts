@@ -1,33 +1,28 @@
 import { describe, expect, test } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { STORY_CSS } from "../features/landing/storyCss";
+import { SHELF_CSS } from "../features/landing/shelfCss";
 
 /**
- * The homepage footer's "Download for Mac" (Dev, 2026-10-20). It is one
- * address, `/download/mac`, which the router answers with the newest dmg
+ * "Download for Mac" in the homepage's top bar (Dev2, 2026-12-29: "the
+ * download button should be in the top nav bar"). It is one address,
+ * `/download/mac`, which the router answers with the newest dmg
  * (`infra/router/src/download.ts`), and it never shows on a phone, which
  * cannot install a Mac app.
  */
-const PAGE = readFileSync(join(__dirname, "../features/landing/StoryPage.web.tsx"), "utf8");
-const FOOTER = PAGE.slice(PAGE.indexOf('<footer className="sp-foot">'), PAGE.indexOf("</footer>"));
+const PAGE = readFileSync(join(__dirname, "../features/landing/ShelfPage.web.tsx"), "utf8");
+const BAR = PAGE.slice(PAGE.indexOf("<nav"), PAGE.indexOf("</nav>"));
 const ROUTER = readFileSync(join(__dirname, "../../../infra/router/src/download.ts"), "utf8");
 
-describe("the homepage footer's Mac download", () => {
+describe("the homepage bar's Mac download", () => {
   test("links the router's stable address, not a release with a version in it", () => {
-    expect(FOOTER).toMatch(/<a className="sp-mac" href="\/download\/mac">\s*Download for Mac\s*<\/a>/);
-    expect(FOOTER).not.toMatch(/github\.com|\d+\.\d+\.\d+/);
+    expect(BAR).toMatch(/<a className="sp-mac" href="\/download\/mac">\s*Download for Mac\s*<\/a>/);
+    expect(BAR).not.toMatch(/github\.com|\d+\.\d+\.\d+/);
     expect(ROUTER).toContain('"/download/mac":');
   });
 
-  test("sits between Pricing and Privacy", () => {
-    const order = ["Pricing", "Download for Mac", "Privacy", "Terms"].map((w) => FOOTER.indexOf(w));
-    expect(order.every((at) => at >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-  });
-
   test("is hidden unless there is a mouse, so a phone never shows it", () => {
-    expect(STORY_CSS).toContain(".sp-foot .sp-mac{display:none}");
-    expect(STORY_CSS).toContain("@media (hover:hover) and (pointer:fine){.sp-foot .sp-mac{display:inline-flex}}");
+    expect(SHELF_CSS).toContain(".sp-nav .sp-mac{display:none;");
+    expect(SHELF_CSS).toContain("@media (hover:hover) and (pointer:fine){.sp-nav .sp-mac{display:flex}}");
   });
 });

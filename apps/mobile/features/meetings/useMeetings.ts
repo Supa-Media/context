@@ -7,9 +7,10 @@ import { useReachability } from "../offline/reachability";
 import { openStore } from "../offline/store";
 import { createRecorderFor, setCaptureOffline, setTranscriptionClient } from "./capture";
 import { useWriteNote } from "../console/files/useWriteNote";
-import { createConvexGateway, readNoteThrough, writeNoteWith } from "./convexGateway";
+import { useReadNote } from "../console/files/useReadNote";
+import { createConvexGateway, writeNoteWith } from "./convexGateway";
 import { meetingsWriterFor } from "./desktopGateway";
-import { meetingWorkspaceId, type RoutableContext } from "./destination";
+import { automaticDestination, meetingWorkspaceId, type RoutableContext } from "./destination";
 import { type MeetingsGateway } from "./gateway";
 import { meetings, type MeetingsSnapshot } from "./controller";
 import { UNTITLED_MEETING } from "./session";
@@ -269,9 +270,9 @@ export function useMeetingsSetup(
   const reachability = useReachability();
   const snapshot = useMeetingsSnapshot();
 
-  const convex = useConvex();
   // A meeting's note saves as the editor's do: through the gateway (`useWriteNote`).
   const writeNote = useWriteNote();
+  const readNote = useReadNote();
 
   /*
     The list, where the gateway can read it at call time. A ref rather than a
@@ -317,34 +318,20 @@ export function useMeetingsSetup(
       meetingsWriterFor(
         createConvexGateway({
           writeNote: writeNoteWith(writeNote as never),
-          readNote: readNoteThrough(convex as never),
+          readNote: (args) => readNote(args as Parameters<typeof readNote>[0]),
           resolveWorkspaceId,
         }),
       ),
-    [options.gateway, convex, writeNote, resolveWorkspaceId],
+    [options.gateway, readNote, writeNote, resolveWorkspaceId],
   );
 
-  /*
-    The recorder is built before the controller is configured, and building it
-    can take a turn of the event loop.
-
-    Only one platform needs that: inside the desktop shell, what this machine
-    can capture is *asked* over the bridge, and no screen may claim a capability
-    the shell did not report. Everywhere else `createRecorderFor` resolves with
-    exactly what `createRecorder` returned, so a phone and a browser are
-    unchanged but for the microtask.
-
-    `cancelled` is not tidiness. The effect re-runs on a context switch and on a
-    sign-out, and a probe that answered after one of those would configure the
-    controller for the workspace somebody just left — which is the one thing
-    `configure` must never be told twice about, since it is what decides whose
-    meetings are on this device.
-  */
+  // Bind the SDK to this workspace. An async capability probe can finish
+  // after sign-out or a workspace switch, so discard stale answers.
   useEffect(() => {
     if (workspaceId === null) return;
     let cancelled = false;
     void (async () => {
-      const recorder = await createRecorderFor(platformFor());
+      const recorder = await createRecorderFor(workspaceId);
       if (cancelled) return;
       await meetings.configure({
         workspaceId,
@@ -353,6 +340,10 @@ export function useMeetingsSetup(
         recorder,
         device: { platform: platformFor(), appVersion: undefined },
         selfName: () => ownName(directory.current),
+        defaultDestination: () => {
+          const choice = automaticDestination({ contexts: directory.current });
+          return choice.kind === "destination" ? choice.destination : null;
+        },
       });
     })();
     return () => {

@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { savepoints } from "./durableSqlite.mjs";
+import { openFlashCharge, openFlashReceipt } from "../src/workspaceStore/flashCharge.js";
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
 import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
@@ -199,11 +200,12 @@ test("all the bots share one day's total: a key's answers and a run on Tex count
   const use = (usd) => ({ part: "turn", named: [], fresh: 1, cacheWrite: 0, cacheRead: 0, output: 1, microUsd: usd * 1e6 });
   assert.equal(await botsTotalHere(w.env, WS, box), null, "no line, no total");
   await assert.rejects(botsTotalHere({}, WS, box), "no workspace object is not no total");
+  w.store.areaRoutines.bots.agentCacheFloor = () => "50";
+  assert.equal((await botSpentHere(w.env, WS, box, { box: true })).agentCacheFloor, "50");
   w.store.areaRoutines.bots.dailyTotal = () => "$10";
   await countBoxUse(w.env, WS, { ...box, key: "use:1", use: use(4) });
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 0, "a card on a sign-in pays nothing");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...box, key: "use:2", use: use(4) });
   await countBoxUse(w.env, WS, { ...kim, key: "use:3", use: use(3) });
@@ -250,8 +252,7 @@ test("a bucket workspace has no total; dual, missing or unreadable home never do
   await w.client.setHome("dual");
   await assert.rejects(botsTotalHere(w.env, WS, box), "a dual workspace is not no total");
   await w.client.setHome("object");
-  w.cards[0].props = { daily_limit: "50", billing: "deepseek-key" };
-  w.cards[1].props = { daily_limit: "50", billing: "deepseek-key" };
+  for (const card of w.cards) card.props = { daily_limit: "50", billing: "deepseek-key" };
   seedTable(w.sql, day, 5_000_000);
   assert.equal((await botsTotalHere(w.env, WS, box)).paidUsd, 5, "a box-paid deploy day seed comes from the day's project rows when every bot is paid");
 
@@ -268,6 +269,7 @@ test("the total is the bots folder's own line, and a line that is no amount hold
   const asked = [];
   const directory = (props, row = {}) => botDirectory({ rows: { byPath: () => row }, areasRoot: () => "areas", facts: { props: ({ paths }) => (asked.push(...paths), { props }) } });
   assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { daily_total: 30 } }) }]).dailyTotal(), 30);
+  assert.equal(directory([{ path: "bots/about.md", props: JSON.stringify({ properties: { helper_cache_floor: 50 } }) }]).helperCacheFloor(), 50);
   assert.equal(directory([{ path: "bots/about.md", props: "{}" }]).dailyTotal(), null);
   assert.equal(directory([], null).dailyTotal(), null, "no such note");
   for (const unread of [[], [{ props: null }], [{ props: null, sealed: true }]]) assert.throws(() => directory(unread).dailyTotal(), /could not be read/);
@@ -513,15 +515,17 @@ async function flashWorld() {
   const { run } = await m.callWorkspaceOf(await m.request(assigned));
   assert.equal(run.cardId, LEDGER);
   const op = (letter, override = {}) => flashSpendHere(w.env, WS, { ...run, ...override }, { runId, nonce: letter.repeat(22) });
-  return { ...w, op, m };
+  return { ...w, op, m, runId };
 }
 
 test("Flash holds the original card across lost acknowledgement, name reuse and withdrawal", async () => {
   const w = await flashWorld();
   const first = w.op("a");
   const second = w.op("b");
-  const [admitted] = await Promise.all([first.begin(), assert.rejects(second.begin(), { code: "charge_unconfirmed" })]);
+  const [admitted, parallel] = await Promise.all([first.begin(), second.begin()]);
   assert.equal(admitted, true);
+  assert.equal(parallel, true);
+  await second.cancel();
   await assert.rejects(first.begin(), { code: "charge_unconfirmed" });
   const get = w.env.WORKSPACE_STORE.get;
   w.env.WORKSPACE_STORE.get = () => ({ fetch: async (request) => {
@@ -553,11 +557,31 @@ test("Flash rejects changed bindings, honors both caps, and holds unresolved cha
   assert.equal(await w.op("c").begin(), true);
   await w.op("c").cancel();
   const pending = w.op("d");
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await pending.begin(), true);
-  await pending.ambiguous();
-  await assert.rejects(w.op("e").begin(), { code: "charge_unconfirmed" });
+  const started = openFlashReceipt(w.sql, LEDGER, "user_nora").started;
+  assert.ok(Number.isSafeInteger(started));
+  await pending.ambiguous({ cause: "upstream", http: 502, fingerprint: "b".repeat(64) });
+  const proof = openFlashReceipt(w.sql, LEDGER, "user_nora");
+  assert.equal(openFlashReceipt(w.sql, LEDGER, "other"), "ambiguous");
+  assert.equal(proof.started, started);
+  assert.ok(proof.finished >= started);
+  assert.equal(proof.fingerprint, "b".repeat(64));
+  assert.equal(proof.cause, "upstream");
+  assert.equal(proof.http, 502);
+  await pending.ambiguous({ cause: "network", http: 500 });
+  assert.deepEqual(openFlashReceipt(w.sql, LEDGER, "user_nora"), proof);
+  assert.equal(openFlashReceipt(w.sql, MONEY, "user_nora"), null);
+  assert.equal(openFlashCharge(w.sql, LEDGER), "ambiguous");
+  assert.equal(openFlashCharge(w.sql, MONEY), null);
+  await assert.rejects(w.op("d").begin(), { code: "charge_unconfirmed" });
+  assert.equal(await w.op("e").begin(), true);
+  assert.deepEqual(openFlashReceipt(w.sql, LEDGER, "user_nora"), proof);
+  await w.op("e").cancel();
   assert.equal(w.sql.exec("SELECT status FROM ws_flash_charges WHERE bot = ? AND nonce = ?", LEDGER, "d".repeat(22)).toArray()[0].status, "ambiguous");
   await pending.settle(5, split);
+  assert.equal(openFlashReceipt(w.sql, LEDGER, "user_nora"), null);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
   assert.equal(await w.op("f").begin(), false);
 });
 
@@ -598,4 +622,78 @@ test("a list cannot choose a subscription when the server card requests paid bil
     const [result] = await m.app({ op: "logins-status" });
     assert.equal(result.error, "refused");
   }
+});
+
+test("Flash upgrades an existing pending charge and checks posted spend only at admission", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.dailyTotal = () => "10";
+  const a = w.op("a"), b = w.op("b");
+  assert.equal(await a.begin(), true);
+  const legacy = "CREATE UNIQUE INDEX IF NOT EXISTS ws_flash_unresolved ON ws_flash_charges(bot) WHERE status IN ('pending','ambiguous')";
+  w.sql.exec("DROP INDEX ws_flash_unresolved");
+  w.sql.exec(legacy);
+  assert.equal(await b.begin(), true);
+  w.sql.exec(legacy); // A rollback must still allow settlement with two open rows.
+  await b.settle(5, split);
+  assert.equal(await w.op("c").begin(), false);
+  await a.settle(2, split);
+  await a.settle(2, split);
+  assert.equal(w.usd(), 7);
+  assert.equal(spendingToday(w.store, Date.now()).paidUsd, 7);
+  assert.equal(projectDays(w.sql).find((use) => use.project === "bot:" + LEDGER).answers, 2);
+  assert.equal(openFlashCharge(w.sql, LEDGER), null);
+});
+
+for (const [scope, role] of [["helper", { kind: "helper" }], ["agent", {}], ["agent", { kind: "helper", turn: { id: "coordinator" } }], ["agent", { kind: "helper" }]]) {
+  test(`the ${scope} floor stops only the low-cache ${role.turn ? "coordinator" : role.kind ?? "standalone bot"} after settlement`, async () => {
+    const w = await flashWorld();
+    const sent = [];
+    w.store.machineSockets = { send: (_, message) => (sent.push(message), true), stopping: async () => {} };
+    w.store.areaRoutines.bots[scope + "CacheFloor"] = () => "50";
+    const machine = w.store.machines;
+    machine.update(w.runId, role);
+    const other = machine.start({ ...machine.run(w.runId), runId: "other", jobId: "another" });
+    const late = w.op("z");
+    assert.equal(await late.begin(), true);
+    for (const letter of "abcdefghijklmno") {
+      const call = w.op(letter);
+      assert.equal(await call.begin(), true);
+      const usage = { ...split, fresh: 100000 };
+      await call.settle(0.01, usage);
+      await call.settle(0.01, usage);
+      if (letter !== "o") assert.equal(sent.length, 0);
+    }
+    assert.deepEqual(sent, [{ type: "cancel", runId: w.runId, reason: "stopped" }]);
+    const stopped = machine.run(w.runId);
+    assert.deepEqual(stopped.cacheStop, { calls: 15, percent: 0 });
+    assert.ok(stopped.stoppedAt);
+    assert.equal(machine.run(other.runId).stoppedAt, undefined);
+    await assert.rejects(w.op("p").begin());
+    await late.settle(0.02, split);
+    assert.equal(w.usd(), 0.17);
+    assert.equal(sent.length, 1);
+  });
+}
+
+test("a bot turn cannot trip the helper stop even on a poor cache", async () => {
+  const w = await flashWorld();
+  w.store.areaRoutines.bots.helperCacheFloor = () => 50;
+  w.store.machines.update(w.runId, { kind: "helper", turn: { id: "coordinator" } });
+  for (const letter of "abcdefghijklmnop") {
+    const call = w.op(letter);
+    assert.ok(await call.begin());
+    await call.settle(0.01, { ...split, fresh: 150000 });
+  }
+  assert.equal(w.store.machines.run(w.runId).cacheStop, undefined);
+});
+
+test("an unreadable cache setting after admission never undoes incurred spend", async () => {
+  const w = await flashWorld();
+  w.store.machines.update(w.runId, { kind: "helper" });
+  const call = w.op("a");
+  assert.equal(await call.begin(), true);
+  w.store.areaRoutines.bots.helperCacheFloor = () => { throw new Error("unreadable"); };
+  await call.settle(0.01, split);
+  await call.settle(0.01, split);
+  assert.equal(w.usd(), 0.01);
 });

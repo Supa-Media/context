@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
@@ -7,13 +7,15 @@ import { layout, space } from "../design/tokens";
 import { useColors, useThemedStyles } from "../design/theme";
 import { PhoneKey } from "../console/phoneShell/PhoneKeys";
 import { PageTitle } from "../design/components/PageTitle";
+import { ListGroup } from "../design/components/ListRow";
 import { GroupHeading } from "../design/components/ListRow";
+import { TextLink } from "../design/components/TextLink";
 import { Text } from "../design/components/Text";
 import { Button } from "../design/components/Button";
 import { Icon } from "../design/components/Icon";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
-import { ScheduledRow } from "./components/ScheduledRow";
+import { ScheduledRow, TODAY_SHOWN } from "./components/ScheduledRow";
 import { useTranscriptionConsentGate } from "./useTranscriptionConsent";
 import { joinStartInput } from "./join";
 import { useScheduledMeetings } from "./scheduled";
@@ -98,19 +100,25 @@ export function MeetingsListScreen({
   const consent = useTranscriptionConsentGate({ capture: snapshot.capture });
   const consentGate = consent.gate;
 
+  const [startError, setStartError] = useState("");
+  const refused = useCallback((error: unknown) => {
+    setStartError(error instanceof Error && error.message === "A meeting is recording in another tab."
+      ? error.message : "Could not start the meeting. Try again.");
+  }, []);
   const start = useCallback(
     (title: string) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<void>((resolve) => {
+        setStartError("");
         consentGate(() => {
           void meetings
             .start({ title })
             .then((id) => {
               router.push(meetingHref(id));
               resolve();
-            }, reject);
+            }, error => { refused(error); resolve(); });
         });
       }),
-    [consentGate, router],
+    [consentGate, router, refused],
   );
 
   /*
@@ -125,10 +133,11 @@ export function MeetingsListScreen({
         void Linking.openURL(meeting.conferenceUrl).catch(() => {});
       }
       consentGate(() => {
-        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), () => {});
+        setStartError("");
+        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), refused);
       });
     },
-    [consentGate, router, snapshot.capture.systemAudioNeedsPicker],
+    [consentGate, router, refused, snapshot.capture.systemAudioNeedsPicker],
   );
 
   useEffect(() => {
@@ -171,6 +180,7 @@ export function MeetingsListScreen({
           Meetings
         </PageTitle>
 
+        {startError ? <Text variant="meta" style={styles.unreadable}>{startError}</Text> : null}
         {snapshot.status !== "ready" ? (
           // Loading is not "no meetings". Drawing the empty state here would
           // tell somebody with fifty recordings that they have none, for as
@@ -182,17 +192,10 @@ export function MeetingsListScreen({
             {sections.map((section) => (
               <Upcoming key={section.id} section={section} locale={locale} now={now === 0 ? Date.now() : now} onJoin={(meeting) => void join(meeting)} />
             ))}
+            {sections.length === 0 ? null : <GroupHeading>Past</GroupHeading>}
             <MeetingsTable from={from} onOpenMeeting={(id) => router.push(meetingHref(id))} onOpenNote={(href) => router.push(href)} />
           </>
         )}
-
-        {snapshot.unreadable > 0 ? (
-          <Text variant="meta" style={styles.unreadable}>
-            {snapshot.unreadable === 1
-              ? "1 meeting on this device was written by a newer version of the app and cannot be shown here."
-              : `${snapshot.unreadable} meetings on this device were written by a newer version of the app and cannot be shown here.`}
-          </Text>
-        ) : null}
 
         {snapshot.durabilityReason !== null ? (
           <Text variant="meta" style={styles.unreadable}>
@@ -234,14 +237,16 @@ function TopRow({ onNewMeeting }: { /** `null` while one is recording: there is 
 
 function Upcoming({ section, locale, now, onJoin }: { section: MeetingListSection; locale?: string; now: number; onJoin: (meeting: CalendarEvent) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const [all, setAll] = useState(false);
+  const next = nextMeeting(section.upcoming, now, Number.POSITIVE_INFINITY);
   return (
     <View style={styles.section}>
-      <GroupHeading>{section.heading}</GroupHeading>
-      {section.upcoming.map((event) => (
-        <View key={event.id} testID={`meeting-upcoming-${event.id}`}>
-          <ScheduledRow meeting={event} now={now} next={nextMeeting(section.upcoming, now)?.id === event.id} onJoin={onJoin} locale={locale} />
-        </View>
-      ))}
+      <ListGroup title="Coming up">
+        {section.upcoming.slice(0, all ? undefined : TODAY_SHOWN).map((event) => (
+          <ScheduledRow key={event.id} meeting={event} now={now} next={next?.id === event.id} onJoin={onJoin} locale={locale} />
+        ))}
+      </ListGroup>
+      {all || section.upcoming.length <= TODAY_SHOWN ? null : <TextLink label={`${section.upcoming.length - TODAY_SHOWN} more today`} onPress={() => setAll(true)} testID="meetings-today-more" />}
     </View>
   );
 }

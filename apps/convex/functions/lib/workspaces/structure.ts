@@ -31,7 +31,7 @@ export async function applyStructureHandler(
     workspaceId: Id<"workspaces">;
     template: "para" | "custom";
     folders?: { folder: string; description: string }[];
-    /** Set only by `layOutTextedWorkspace`: the owner signed up by text, so starter notes carry Tex's words. */
+    /** Set only by `layOutTextedWorkspace`: the owner signed up by text, so the starter note is marked Tex's. */
     signedUpByText?: boolean;
   },
 ): Promise<{ queued: boolean; template: string; folders: string[] }> {
@@ -156,7 +156,7 @@ export async function applyStructureHandler(
         template: args.template,
         folders,
         kind: workspace.kind,
-        // The three starter notes, behind `notes.starter-notes` (SUPA-205): decided here, where the flag is read.
+        // The starter note (SUPA-205): decided here, where the sign-up channel can be read.
         ...(starters === null ? {} : { starters }),
       },
       // Only ever true for a bucket we half-wrote ourselves. The scaffolder

@@ -21,22 +21,26 @@ export interface WebsitePreviewImage {
   leaf: string | null;
 }
 
-/** The field a resolved page carries it in: absent, never null, when the page names none. */
-export function previewImageField(markdown: string): { previewImage?: string } {
-  const leaf = websitePreviewImage(markdown)?.leaf ?? null;
-  return leaf === null ? {} : { previewImage: leaf };
+/** Optional, independent pictures from the published page's frontmatter. */
+export function previewImageField(markdown: string): { previewImage?: string; favicon?: string } {
+  const previewImage = websitePreviewImage(markdown)?.leaf;
+  const favicon = storedPicture(markdown, "favicon")?.leaf;
+  return { ...(previewImage ? { previewImage } : {}), ...(favicon ? { favicon } : {}) };
 }
 
 /** The page's `image:` line, or null when it has none (or an empty one). */
 export function websitePreviewImage(markdown: string): WebsitePreviewImage | null {
+  return storedPicture(markdown, "image");
+}
+
+function storedPicture(markdown: string, field: "image" | "favicon"): WebsitePreviewImage | null {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   if (lines[0] !== "---") return null;
   const closing = lines.indexOf("---", 1);
   if (closing < 0) return null;
   for (const line of lines.slice(1, closing)) {
-    const match = /^image:[ \t]*(.*)$/.exec(line);
-    if (match === null) continue;
-    const value = match[1]!.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+    if (!line.startsWith(field + ":")) continue;
+    const value = line.slice(field.length + 1).trim().replace(/^(["'])(.*)\1$/, "$2").trim();
     if (value === "") return null;
     const named =
       /^!?\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(value)?.[1] ??

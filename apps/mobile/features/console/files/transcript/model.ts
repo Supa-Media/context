@@ -4,6 +4,7 @@
  * somebody typed in a note of their own is theirs.
  */
 
+import { duration } from "../../../meetings/format";
 import { Text } from "@codemirror/state";
 
 export interface TranscriptSection {
@@ -40,12 +41,25 @@ function meetingLength(doc: Text): string | null {
   if (doc.line(1).text.trimEnd() !== "---") return null;
   let meeting = false;
   let length = "";
+  let exact: number | undefined;
+  let readableMs = 0;
   for (let at = 2; at <= Math.min(doc.lines, MOST_LINES); at += 1) {
     const { text } = doc.line(at);
-    if (text.trimEnd() === "---") return meeting ? length : null;
+    if (text.trimEnd() === "---") {
+      if (!meeting) return null;
+      return exact === undefined ? length : duration(Math.max(exact, readableMs));
+    }
+    const clock = /^duration-ms:\s*["']?(\d{1,12})["']?\s*$/.exec(text);
+    if (clock) exact = Number(clock[1]);
     if (/^type:\s*["']?meeting["']?\s*$/.test(text)) meeting = true;
     const kept = /^duration:\s*["']?(.*?)["']?\s*$/.exec(text);
-    if (kept !== null) length = lengthWords(kept[1]!);
+    if (kept !== null) {
+      length = lengthWords(kept[1]!);
+      const minutes = /^(?:(\d+)h )?(\d+)m$/.exec(kept[1]!);
+      if (minutes) readableMs = (Number(minutes[1] ?? 0) * 60 + Number(minutes[2])) * 60_000;
+      const seconds = /^(\d+)s$/.exec(kept[1]!);
+      if (seconds) readableMs = Number(seconds[1]) * 1000;
+    }
   }
   return null;
 }

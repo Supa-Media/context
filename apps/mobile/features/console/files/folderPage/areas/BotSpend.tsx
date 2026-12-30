@@ -16,7 +16,7 @@ import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { RowText } from "./RowText";
 import type { RunSettings } from "@context/shared/src/botRunner.cjs";
 import { EditFoot, Meter } from "./RunParts";
-import { spendOf, type RunNow } from "./runSetup";
+import { serverFlash, spendOf, type RunNow } from "./runSetup";
 
 export interface BotSpendProps {
   run: RunSettings;
@@ -38,6 +38,14 @@ export function BotSpend({ run, now, editable, onRaise }: BotSpendProps) {
     setProblem(await onRaise());
     setBusy(false);
   };
+  // computerAct returns a placeholder zero and cannot raise a computer's cap.
+  if (serverFlash(run)) {
+    return (
+      <View style={styles.spend} accessibilityLabel="Spend" testID="bot-spend">
+        <RowText style={styles.of} testID="bot-computer-limit">{`Daily limit ${spend.limit} · Check spend on ${run.billing === "openrouter-key" ? "OpenRouter" : "your provider"}`}</RowText>
+      </View>
+    );
+  }
   if (spend.unread) {
     return (
       <View style={styles.spend} accessibilityLabel="Spend" testID="bot-spend">
@@ -124,7 +132,7 @@ export function BotLimit({ run, now, editable, onLimit }: BotLimitProps) {
           )}
         </View>
       )}
-      {editing ? (
+      {editing && !serverFlash(run) ? (
         <Text variant="treeMeta" testID="bot-spend-tokens">
           {`Today: ${spend.tokens}${spend.of.endsWith(", estimated") ? " · estimated" : ""}`}
         </Text>

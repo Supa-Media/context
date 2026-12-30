@@ -150,8 +150,7 @@ export function liveToolListSection(tools, app = {}, actionsOf = () => null) {
   return (
     "## Context's tools as they are today\n\n" +
     `Trust this list over your app's copy, which may be older. ${unlistedArgumentAdvice(app)} ` +
-    "A tool listed here that your app does not offer needs Context reconnected (or a new chat) before you " +
-    "can call it.\n\n" +
+    "Missing tools may appear once you've reconnected Context or started a new chat.\n\n" +
     `\`*\` marks a required argument; \`{a, b}\` is an object with those keys.` +
     (shared
       ? ` Every tool also takes \`${SHARED_ARGUMENT}: "@name"\` to act in another workspace, and \`person_said\`: ` +

@@ -90,6 +90,7 @@ describe("its status", () => {
     const own = await panel({ run: io, props: card });
     expect(strip(one("bot-spend-amount", own.container).textContent)).toBe("$1");
     expect(all("bot-spend-raise", own.container)).toHaveLength(1);
+    await press(one("bot-tab-overview", own.container));
     expect(all("bot-work", own.container)).toHaveLength(1);
     const theirs = await panel({ run: io, props: card, me: "@tess" });
     expect(strip(one("bot-spend-amount", theirs.container).textContent)).toBe("$1");
@@ -122,16 +123,18 @@ describe("one solid button at a time", () => {
     expect(fill("bot-panel-chat")).toBe(solid);
   });
 
-  test("work to look over takes it from Chat, and a row opened after takes it from both", async () => {
+  test("switching from work to settings gives precedence to the current editor", async () => {
     const { container } = await panel({ run: texIO().io, props: TEX_CARD, openChat: () => undefined });
     const fill = (id: string) => getComputedStyle(one(id, container)).backgroundColor;
     const [solid, quiet] = [fill("bot-panel-chat"), fill("bot-panel-pause")];
+    await press(one("bot-tab-work", container));
     await press(one("bot-work-t-3", container));
     expect([fill("bot-panel-chat"), fill("bot-work-t-3-looks-good")]).toEqual([quiet, solid]);
+    await press(one("bot-tab-settings", container));
+    expect(all("bot-work-t-3-looks-good", container)).toHaveLength(0);
     await press(one("bot-answers-place", container));
-    expect([fill("bot-panel-chat"), fill("bot-work-t-3-looks-good"), fill("bot-answers-place-save")]).toEqual([quiet, quiet, solid]);
+    expect([fill("bot-panel-chat"), fill("bot-answers-place-save")]).toEqual([quiet, solid]);
     await press(one("bot-answers-place-cancel", container));
-    await press(one("bot-work-t-3", container));
     expect(fill("bot-panel-chat")).toBe(solid);
   });
 });
@@ -277,6 +280,7 @@ describe("Work is the work list", () => {
   test("answering, approving and stopping each send one act for that item", async () => {
     const { io, acts } = texIO();
     const { container } = await panel({ run: io, props: TEX_CARD });
+    await press(one("bot-tab-work", container));
     await press(one("bot-work-t-2", container));
     expect(strip(one("bot-work-t-2-open", container).textContent)).toContain("Which one?");
     await press(one("bot-work-t-2-software", container));
@@ -294,6 +298,7 @@ describe("Work is the work list", () => {
   test("a refused act says why on the item and keeps the list", async () => {
     const { io } = texIO();
     const { container } = await panel({ run: { ...io, workAct: async () => ({ error: "It already finished." }) }, props: TEX_CARD });
+    await press(one("bot-tab-work", container));
     await press(one("bot-work-t-1", container));
     await press(one("bot-work-t-1-stop", container));
     expect(strip(one("bot-work-t-1-open", container).textContent)).toContain("It already finished.");
@@ -309,13 +314,15 @@ describe("Work is the work list", () => {
   test("nothing in progress, no list to give, and a list that failed are three different things", async () => {
     const shown = async (work: BotRunIO["work"]) => {
       const { container } = await panel({ run: { ...texIO().io, work: work! }, props: TEX_CARD });
-        await act(async () => undefined);
+      await press(one("bot-tab-work", container));
+      await act(async () => undefined);
       return container;
     };
     expect(strip(one("bot-work-empty", await shown(async () => ({ items: [] }))).textContent)).toBe("Nothing in progressWork you give Steve Jobs shows up here.");
     const none = await shown(async () => null);
     expect(all("bot-work-empty", none)).toHaveLength(0);
     expect(all("bot-work", none)).toHaveLength(0);
+    await press(one("bot-tab-settings", none));
     expect(all("bot-answers", none)).toHaveLength(1);
     expect(all("bot-work-again", await shown(async () => ({ error: "No answer." })))).toHaveLength(1);
   });
@@ -338,8 +345,12 @@ test("a server Flash bot exposes its private OpenRouter setup only to its owner"
   const props = { ...TEX_CARD, only_my_computers: "on", billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
   const { container } = await panel({ run: texIO().io, props });
   await press(one("bot-run-row-keys", container));
-  expect(one("bot-answers-plan", container).textContent).toContain("OpenRouter");
+  expect(one("bot-answers-provider", container).textContent).toContain("OpenRouter");
   expect(one("bot-run-key-field", container).getAttribute("type")).toBe("password");
+  expect(one("bot-run-value-keys", container).textContent).toBe("None yet");
+  await press(one("bot-tab-overview", container));
+  expect(one("bot-computer-limit", container).textContent).toContain("Check spend on OpenRouter");
+  expect(all("bot-spend-raise", container)).toHaveLength(0);
   const other = await panel({ run: texIO().io, props, me: "@someone" });
   expect(all("bot-run-row-keys", other.container)).toHaveLength(0);
   const plan = await panel({ run: texIO().io, props: TEX_CARD });
@@ -389,4 +400,61 @@ test.each(["tex", "runner"])("the private Flash field on %s validates, retries w
   await click("row-keys");
   expect(input().value).toBe("");
   expect(writes).toEqual([]);
+});
+
+describe("setup stays in reach", () => {
+  test("a hundred finished items stay folded until requested, including a search", async () => {
+    const archive = Array.from({ length: 100 }, (_, index) => ({ id: "t-" + index, name: "Landing page " + index, state: "done", startedAt: index + 1, lastProgressAt: index + 2, endedAt: index + 2 }));
+    const { container } = await panel({ run: texIO(archive).io, props: TEX_CARD });
+    const go = (name: string) => press(one("bot-tab-" + name, container));
+    await go("overview");
+    expect(all("bot-work-t-0", container)).toHaveLength(0);
+    expect(all("bot-work-t-99", container)).toHaveLength(1);
+    expect(container.querySelectorAll("[data-testid^=bot-work-t-]")).toHaveLength(3);
+    await go("settings");
+    expect(all("bot-work", container)).toHaveLength(0);
+    expect(all("bot-answers", container)).toHaveLength(1);
+    await go("work");
+    expect(all("bot-work-t-99", container)).toHaveLength(0);
+    await press(one("bot-finished", container));
+    expect(all("bot-work-t-99", container)).toHaveLength(1);
+    await press(one("bot-finished", container));
+    await type(one("bot-work-search", container) as HTMLInputElement, "landing page 42");
+    expect(all("bot-work-t-42", container)).toHaveLength(1);
+    expect(all("bot-work-t-99", container)).toHaveLength(0);
+  });
+
+  test("reselecting a paid card's current tool never resets billing or model", () => {
+    const paid = { ...TEX_CARD, billing: "openrouter-key", model: "deepseek/deepseek-v4.1-flash-1214" };
+    expect(answersEdit(paid, { plan: "claude-code" })).toEqual([]);
+    expect(answersEdit(paid, { with: "own" })).toEqual([]);
+  });
+});
+
+test("a dedicated computer previews the provider switch before one save", async () => {
+  const { io } = texIO([], [{ ...MAC, os: "Linux", bots: "mine", dedicated: true, canBots: true }]);
+  const { container, writes } = await panel({ run: io, props: { ...TEX_CARD, environment: "bot-dev" } });
+  await press(one("bot-answers-provider", container));
+  await press(one("bot-provider-openrouter-key", container));
+  expect(writes).toHaveLength(0);
+  expect(container.textContent).toContain("Runs only on your computers");
+  await press(one("bot-answers-provider-save", container));
+  expect(writes).toHaveLength(1);
+  expect(writes[0]![1]).toEqual([["harness", "claude-code"], ["billing", "openrouter-key"], ["model", "deepseek/deepseek-v4.1-flash-1214"], ["only_my_computers", "on"], ["plan", null]]);
+});
+
+test("an ordinary laptop shows why OpenRouter cannot be chosen", async () => {
+  const { container, writes } = await panel({ run: texIO().io, props: TEX_CARD });
+  await press(one("bot-answers-provider", container));
+  expect(one("bot-provider-openrouter-key", container).getAttribute("aria-disabled")).toBe("true");
+  expect(container.textContent).toContain("dedicated Linux computer");
+  await press(one("bot-answers-provider-save", container));
+  expect(writes).toHaveLength(0);
+});
+
+test("legacy Flash billing does not claim OpenRouter is selected", async () => {
+  const props = { ...TEX_CARD, only_my_computers: "on", billing: "deepseek-key", model: "deepseek-flash" };
+  const { container } = await panel({ run: texIO().io, props });
+  expect(one("bot-answers-provider", container).textContent).toContain("Legacy");
+  expect(one("bot-run-row-keys", container).textContent).not.toContain("OpenRouter");
 });

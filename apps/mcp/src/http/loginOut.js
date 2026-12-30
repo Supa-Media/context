@@ -72,6 +72,25 @@ const unconfirmed = () => Response.json({
 }, { status: 502, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
 const OVER = Symbol("over");
+const ASKING_RUN = /^[0-9a-f]{64}$/;
+/** Best effort: mark the asking bot run's original ws_tex_given row so a lost report holds its messages; never changes the refusal. */
+async function markCapStop({ env, workspaceId, run, callWorkspace }) {
+  const askingRun = run?.askingRun;
+  if (typeof askingRun !== "string" || !ASKING_RUN.test(askingRun) || typeof run?.bot !== "string" || run.bot === "") return false;
+  let marked = false;
+  try {
+    const answer = await callWorkspace(env, workspaceId, "ws.bots.texgiven", { act: "capStop", run: askingRun, bot: run.bot, limit: "bot_limit" });
+    marked = answer?.ok === true && answer.marked === true;
+  } catch {
+    marked = false;
+  }
+  try {
+    console.log(JSON.stringify({ event: "tex_cap_stop", workspaceId, bot: run.bot, marked }));
+  } catch {
+    // Logging never breaks the refusal.
+  }
+  return marked;
+}
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
@@ -151,7 +170,7 @@ async function personOf(run, runGrant, workspaceId, env, { controlPlane, resolve
 async function sent({ spend, env, url, run, store, headers, body, request, signal, fetcher, renew, out, now, codexWait }) {
   if (run.flash && url.hostname === CLAUDE_HOST) {
     if (!spend) return OVER;
-    return machineFlash({ store, run, url, body, signal, fetcher });
+    return machineFlash({ store, run, env, url, body, signal, fetcher });
   }
   // Another member's environment opens what that member saved for it, for the run the object just said may have it.
   const { name: environment } = environmentRef(run.environment);
@@ -245,7 +264,10 @@ export async function handleLoginOut(request, env, deps = {}) {
     const flash = run.flash && url.hostname === CLAUDE_HOST;
     const ledger = flash && url.pathname === "/v1/messages" ? (deps.flashSpendOf ?? flashSpendHere)(env, workspaceId, run, { runId: ask.runId, nonce: ask.nonce }) : null;
     const spend = flash ? (ledger ?? {}) : model ? spendOf(env, workspaceId, run) : null;
-    if (!flash && spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
+    if (!flash && spend !== null && (await sure(() => spend.over()))) {
+      await markCapStop({ env, workspaceId, run, callWorkspace });
+      return refused("over_limit");
+    }
     return await passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs } });
   } catch {
     // What went wrong could quote the request or a login.
@@ -361,6 +383,7 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   if (answer === OVER || answer?.response === OVER) {
     watch.stop();
+    await markCapStop({ env, workspaceId: where.workspaceId, run, callWorkspace });
     return refused("over_limit");
   }
   if (answer === null) {
@@ -370,6 +393,7 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   const { response, secrets, kind } = answer;
   if (operation && reached && !response.ok) {
+    log({ ...where, kind, outcome: "upstream_refused", status: response.status });
     watch.cut();
     void response.body?.cancel().catch(() => {});
     return unconfirmed();

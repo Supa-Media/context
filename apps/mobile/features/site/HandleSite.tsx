@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { ShareScreen } from "../share/ShareScreen";
 import { shortLinkAddress } from "../share/share";
 import { WebsitePage } from "./website/WebsitePage";
+import { pageFavicon } from "./siteFavicon";
 import { useSiteFavicon } from "./useSiteFavicon";
 import type { SiteAsk } from "./siteAnswers";
 import { useSitePrefetch, useWebsiteAddress } from "./useWebsiteAddress";
@@ -44,7 +45,7 @@ export function HandleSite({
   const prefetch = useSitePrefetch(handle, askFor);
   // Worn while the address is a website (or still resolving to one); a legacy
   // short link is a share, not the site, and keeps the Context favicon.
-  useSiteFavicon(view?.kind === "legacy_short_link" ? null : handle);
+  useSiteFavicon(view?.kind === "legacy_short_link" ? null : handle, pageFavicon(view));
 
   if (handle === null) return null;
   if (view === undefined) return <View />;

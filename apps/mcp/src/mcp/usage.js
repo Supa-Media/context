@@ -81,7 +81,7 @@ export function markCaller(store) {
   }
 }
 
-export function reportToolUsage(store, toolName, workspaceId) {
+export function reportToolUsage(store, toolName, workspaceId, pending) {
   markCaller(store);
   if (typeof store?.reportUsage !== "function") return;
   if (typeof workspaceId !== "string" || workspaceId === "") return;
@@ -90,7 +90,8 @@ export function reportToolUsage(store, toolName, workspaceId) {
     events.push({ metric, workspaceId });
   }
   try {
-    store.reportUsage(events);
+    if (pending) pending.push(...events);
+    else store.reportUsage(events);
   } catch {
     // `reportUsage` already swallows its own rejection; this catches a
     // synchronous throw from a host that refuses deferral in an unexpected
@@ -109,12 +110,20 @@ export function reportToolUsage(store, toolName, workspaceId) {
  *
  * `result` is null when the dispatch threw.
  */
-export function reportBoundaryUsage(store, session, workspaceId, params, result) {
+export function reportBoundaryUsage(store, session, workspaceId, params, result, events = []) {
   if (typeof store?.reportUsage !== "function") return;
-  if (typeof workspaceId !== "string" || workspaceId === "") return;
   const clientId = session?.actorClientId;
   // A legacy shared-token session has no agent to attribute to.
-  if (typeof clientId !== "string" || clientId === "") return;
+  if (typeof workspaceId !== "string" || !workspaceId || typeof clientId !== "string" || clientId === "") {
+    if (events.length) {
+      try {
+        store.reportUsage(events);
+      } catch {
+        // Legacy callers have no hourly breakdown.
+      }
+    }
+    return;
+  }
   const base = {
     workspaceId,
     clientId,
@@ -145,10 +154,12 @@ export function reportBoundaryUsage(store, session, workspaceId, params, result)
       hourly.push({ ...base, metric: "note.write", method: "count", count: 1 });
     }
     // Zero is not an event: the control plane reads a missing count as one.
-    return { hourly: hourly.filter((event) => event.count > 0) };
+    return { events, hourly: hourly.filter((event) => event.count > 0) };
   };
   try {
-    store.reportUsage(build);
+    // Send the tool counters and the breakdown in one request. Tokenization
+    // can fail independently, so keep the counters even in that case.
+    store.reportUsage(() => build().catch(() => ({ events })));
   } catch {
     // As in `reportToolUsage`.
   }
@@ -161,15 +172,16 @@ export function reportBoundaryUsage(store, session, workspaceId, params, result)
  * so a call is attributed once, there, even a move that touches two.
  */
 export async function measuredCall(store, session, params, run) {
-  const routed = { workspaceId: session?.workspaceId };
+  // Per call, never per isolate or session. A move may count both workspaces.
+  const routed = { workspaceId: session?.workspaceId, events: [] };
   let result;
   try {
     result = await run(routed);
   } catch (error) {
-    reportBoundaryUsage(store, session, routed.workspaceId, params, null);
+    reportBoundaryUsage(store, session, routed.workspaceId, params, null, routed.events);
     throw error;
   }
-  reportBoundaryUsage(store, session, routed.workspaceId, params, result);
+  reportBoundaryUsage(store, session, routed.workspaceId, params, result, routed.events);
   return result;
 }
 

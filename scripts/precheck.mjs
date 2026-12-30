@@ -45,6 +45,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { changedFiles, skipsTypecheck } from "./precheck-tests.mjs";
 import { architectureCommand, assertArchitectureException, newLockfileOnly } from "./precheck-architecture.mjs";
 import { assertChainedBaseFetchRefused } from "./precheck-fetch.mjs";
 import { assertCheckScriptsDrift, assertMergeCheckDrift } from "./precheck-merge-check.mjs";
@@ -673,8 +674,10 @@ if (process.argv.includes("--self-test")) {
   const stamp = (name) => (code) => ({ name, code, ms: Date.now() - started });
   // The tests group runs the gateway, mobile and Convex test files this branch reaches (scripts/precheck-tests.mjs).
   // It starts beside the others, and its suites run one after another inside it.
-  const typed = runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
-  if (testsWait()) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
+  const skipTypes = skipsTypecheck(changedFiles(ROOT, base));
+  if (skipTypes) console.log("precheck: no changed file reaches the app, so this bot machine skips the app typecheck. The merge check runs it.");
+  const typed = skipTypes ? Promise.resolve(null) : runShell("typecheck", TYPECHECK, { ...env, NODE_OPTIONS: TYPECHECK_HEAP }).then(stamp("app typecheck"));
+  if (testsWait() && !skipTypes) console.log("precheck: this machine is short on memory, so the tests start after the typecheck.");
   const [sdk, guards, typecheck, convex, architecture, tests] = await Promise.all([
     runShell("sdk", SDK_CHECK, env).then(stamp("SDK parity")),
     runGuards(env).then(stamp("fast guards")),
@@ -683,7 +686,7 @@ if (process.argv.includes("--self-test")) {
     runShell("architecture", architectureCommand(ref, newLockfileOnly(ROOT, base)), env).then(stamp("architecture check")),
     (testsWait() ? typed : Promise.resolve()).then(() => runShell("tests", "node scripts/precheck-tests.mjs", env)).then(stamp("reached tests")),
   ]);
-  const groups = [sdk, guards, typecheck, convex, architecture, tests];
+  const groups = [sdk, guards, typecheck, convex, architecture, tests].filter(Boolean);
   for (const group of groups) {
     console.log(`precheck: ${group.name} ${group.code === 0 ? "passed" : "failed"} in ${(group.ms / 1000).toFixed(1)}s`);
   }

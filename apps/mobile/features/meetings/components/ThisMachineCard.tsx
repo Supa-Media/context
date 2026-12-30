@@ -201,7 +201,7 @@ function MachineCard({ bridge, focus }: { bridge: DesktopBridge; focus?: Machine
  * answer at all is handled on the shell's side by a timeout, so this is the
  * fast path rather than the only one.
  */
-function useMachineApproval(
+export function useMachineApproval(
   bridge: DesktopBridge,
   connection: ConnectionView | null,
 ): string | null {

@@ -14,6 +14,7 @@ use crate::run::{self, RunContext, RunInput};
 use crate::state::{write_private, State};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, Mutex};
 
@@ -56,6 +57,10 @@ pub struct Machine {
     probe: Arc<Mutex<()>>,
     /// The tools being installed from the app now: one install per tool at a time.
     installs: Arc<Mutex<std::collections::HashSet<Tool>>>,
+    /// Whether the current connection's welcome advertised `healthStatusV1`; reset on every connect and close.
+    health_allowed: Arc<AtomicBool>,
+    /// The latest health sample and the previous counters it compares against.
+    health: Arc<Mutex<crate::health::HealthSampler>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -108,6 +113,8 @@ impl Machine {
             sign_ins: Arc::new(Mutex::new(HashMap::new())),
             probe: Arc::new(Mutex::new(())),
             installs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            health_allowed: Arc::new(AtomicBool::new(false)),
+            health: Arc::new(Mutex::new(crate::health::HealthSampler::default())),
         }
     }
 
@@ -168,6 +175,36 @@ impl Machine {
         self.inner.lock().await.running.is_empty() && self.installs.lock().await.is_empty()
     }
 
+    /// The runner's own health opt-in (`local.json` `healthReports`); off by default.
+    pub fn health_enabled(&self) -> bool {
+        self.state.local().health_reports
+    }
+
+    /// Whether this connection's welcome allowed `healthV1` frames.
+    pub fn health_allowed(&self) -> bool {
+        self.health_allowed.load(Ordering::Relaxed)
+    }
+
+    /// A welcome sets the permission; a new connection starts without it until a welcome advertises it.
+    pub fn set_health_grant(&self, allowed: bool) {
+        self.health_allowed.store(allowed, Ordering::Relaxed);
+    }
+
+    /// Take a health sample now only when the current connection's capability and the runner's own flag are both on.
+    /// The tick runs every 30 seconds while connected. Check the connection flag first, so a legacy connection does
+    /// not read local.json on every tick.
+    pub async fn tick_health(&self) {
+        if !self.health_allowed() || !self.health_enabled() {
+            return;
+        }
+        self.health.lock().await.sample(now_ms());
+    }
+
+    /// Forget the previous sample and counters, so a reconnect does not compare across the gap.
+    pub async fn reset_health_sampling(&self) {
+        self.health.lock().await.reset();
+    }
+
     pub async fn status(&self) -> Status {
         let inner = self.inner.lock().await;
         let now = now_ms();
@@ -208,6 +245,23 @@ impl Machine {
             free_memory_mb: free,
             paused_until,
             tools: Some(tools),
+            // load, freeDiskMb and healthV1 are new fields: only a server that advertises healthStatusV1
+            // accepts them; an old strict server rejects every unknown field and would close the connection.
+            load: if self.health_allowed() {
+                crate::facts::load_average()
+            } else {
+                None
+            },
+            free_disk_mb: if self.health_allowed() {
+                crate::facts::free_disk_mb()
+            } else {
+                None
+            },
+            health_v1: if self.health_allowed() && self.health_enabled() {
+                self.health.lock().await.latest()
+            } else {
+                None
+            },
         }
     }
 
@@ -222,6 +276,8 @@ impl Machine {
         match msg {
             ServerMsg::Challenge(_) => {}
             ServerMsg::Welcome(w) => {
+                let allowed = w.health_status_v1 == Some(true);
+                self.set_health_grant(allowed);
                 let mut m = self.state.machine();
                 if m.machine_id != w.machine_id || w.name.as_ref().is_some_and(|n| *n != m.name) {
                     m.machine_id = w.machine_id.clone();
@@ -232,6 +288,11 @@ impl Machine {
                 }
                 self.set_rules(w.rules).await;
                 self.keep_only(&w.keep_runs).await;
+                // Take the first sample after the welcome has applied its keep-list, so a slow collector never
+                // delays forgetting runs on reconnect.
+                if allowed {
+                    self.tick_health().await;
+                }
             }
             ServerMsg::Rules(r) => self.set_rules(r.rules).await,
             ServerMsg::Assign(a) => self.assign(*a).await,

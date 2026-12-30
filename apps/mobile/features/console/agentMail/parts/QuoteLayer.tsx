@@ -191,11 +191,11 @@ function QuoteBox({ holder, within, picked, onNote, onAdd }: { holder: React.Ref
   }, [picked, focused, colors.markWash]);
 
   const add = () => {
-    dictation.close();
-    onAdd(noteNow.current);
+    if (!dictation.settleBeforeSend(() => onAdd(noteNow.current))) onAdd(noteNow.current);
   };
   return (
     <View ref={holder} style={[styles.box, place === null ? FIXED.unplaced : place]} role="group" accessibilityLabel="Reply to the selected words" testID="agent-mail-quote-box">
+      {dictation.phone?.sheet}
       <View style={FIXED.line}>
         <TextInput
           value={note}

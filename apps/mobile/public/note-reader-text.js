@@ -291,8 +291,10 @@
           i += 1;
           continue;
         }
-        if (!item && (deep.length > 0 || (!afterBlank && !STARTS.test(source) && !isTable(lines, i)))) {
-          if (afterBlank) open = deep;
+        // A line with no indent of its own has left the item above it (`livePreview/listUnderTextGrammar.ts`).
+        var left = lead <= (deep.length > 0 ? deep[deep.length - 1].text : 0);
+        if (!item && (deep.length > 0 || (!left && !afterBlank && !STARTS.test(source) && !isTable(lines, i)))) {
+          if (afterBlank || left) open = deep;
           var at = open[open.length - 1].at;
           carry(line(escapeHtml(/^\s*/.exec(source)[0]) + inline(source.trim()), "", [at, lead / 4 + "em"]));
           i += 1;

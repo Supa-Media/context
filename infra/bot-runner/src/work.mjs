@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSyn
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
-import { correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
+import { prioritizeProjects, correctiveHint, handedOver, inboxCode, settleComment, wokenFor, wokenIds, LAST_LARGE_DISPATCH_MS } from "./workHints.mjs";
 import { boxStatus, budgetFor, lightCap, lightCounted, lightFull, overviewFor, roomIn, runningGroups } from "./budget.mjs";
 import { STEER_NOTICE, keepSteer, takeSteers } from "./steers.mjs";
 import { changeDone, goOn } from "./keepBusy.mjs";
@@ -287,10 +287,11 @@ function candidates(state) {
   const overdue = task => step(task) && Number.isFinite(task.due) && task.due < now;
   const rank = (t) => (isUrgent(t) ? -1 : /^p[0-4]$/i.test(t.priority) ? Number(t.priority[1]) : 5);
   const active = [...state.view.tasks.map((t) => wokenFor(state, t)), ...Object.values(state.forms)].filter((t) => ["actionable", "review"].includes(t.disposition) && inScope(state.scope, t));
-  return active
+  const ordered = active
     .filter((t) => !["verified", "blocked"].includes(state.jobs[key(t)]?.status))
     .sort((a, b) => Number(isUrgent(b)) - Number(isUrgent(a)) || Number(overdue(b)) - Number(overdue(a)) || Number(step(b)) - Number(step(a)) ||
       rank(a) - rank(b) || Number(build(b)) - Number(build(a)) || (a.due ?? Infinity) - (b.due ?? Infinity) || (a.at ?? 0) - (b.at ?? 0));
+  return prioritizeProjects(ordered, isUrgent, rank);
 }
 
 
@@ -518,7 +519,7 @@ async function step(dir, call, [action, id, ...words], { sleep = (ms) => new Pro
     return [...pending, ...other].map(t => ({
       claim: key(t), kind: t.kind, note: t.note, disposition: t.disposition,
       status: state.jobs[key(t)]?.status ?? (current.has(key(t)) ? "unclaimed" : later.has(key(t)) ? "next run" : undefined), priority: t.priority, due: t.due,
-      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread,
+      urgent: isUrgent(t) || undefined, step: t.step, thread: t.thread, expects: t.expects,
       from: t.from, position: t.position, role: t.role, roles: t.roles, area: t.area,
       deliveryReview: t.deliveryReview, blocker: t.blocker, stepOwner: t.stepOwner, since: t.since, via: t.via,
       project: t.project, decision: t.decision, authority: t.authority,

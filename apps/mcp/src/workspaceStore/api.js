@@ -166,6 +166,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     // How a bot is doing, from its runner (`botStates.js`).
     botState: fields => ask(BOT_STATE_OP, fields),
     // Which run of a Tex bot started which helper (`texHelpers.js`).
+    texThreads: fields => ask("ws.tex.threads", fields),
     texHelper: fields => ask(TEX_HELPER_OP, fields),
     // What was handed to Tex on which run's grant, and what became of a run Tex lost (`texGiven.js`).
     texGiven: fields => ask(TEX_GIVEN_OP, fields),
@@ -296,6 +297,8 @@ export function workspaceClient(env, workspaceId, slug = null) {
       erase: async (body) => await written("ws.write.erase", body),
       move: async (body) => await written("ws.write.move", body),
       moveMany: async (body) => await written("ws.write.moveMany", body),
+      // A folder's dragged order and its Sort setting (`workspaceStore/arrangeWrites.js`).
+      arrange: async (body) => await ask("ws.write.arrange", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {
@@ -374,7 +377,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       who: async (fields) => await ask("ws.mailrows.who", fields),
     },
     // How much of each day the bots' server could take work (`workspaceStore/serverWatch.js`).
-    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}) },
+    machines: { uptime: async () => await ask("ws.machine.uptime", {}), projectDays: async () => await ask("ws.machine.projectDays", {}), cacheHours: async () => await ask("ws.machine.projectDays", { hourly: true }) },
     // Someone's asks with the facts an agent sorts them by (`workspaceStore/asks/list.js`), and the ones it looked at
     // and left for the person (`asks/looks.js`).
     asks: { list: async (fields) => await ask("ws.asks.list", fields), leave: async (fields) => await ask("ws.asks.leave", fields) },

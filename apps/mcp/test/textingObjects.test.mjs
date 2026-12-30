@@ -131,6 +131,21 @@ test("ATTACK: the control plane's copy of connections never carries a texting to
   assert.equal(store.live("connections")[0].grantId, answer.grantId);
 });
 
+test("the diagnostic digest distinguishes local texts without hiding other connections", { skip }, async () => {
+  const store = person();
+  store.texting.put(record());
+  const initial = await store.digest("connections");
+  open(store);
+  const withText = await store.digest("connections");
+  assert.equal(withText.count, 1);
+  assert.deepEqual(withText.copied, initial);
+  store.put("connections", [{ grantId: "ordinary", clientId: "client", workspaceId: "ws_dev", scopes: ["context:read"], tokenHash: hex("dd"), refreshHash: hex("ef"), expiresAt: NOW + 60_000, status: "active", at: 1 }]);
+  const both = await store.digest("connections");
+  assert.equal(both.count, 2);
+  assert.equal(both.copied.count, 1);
+  assert.notEqual(both.copied.sha, initial.sha);
+});
+
 test("expired texting connections are dropped when the next text opens, so they never pile up", { skip }, () => {
   const store = person();
   store.texting.put(record());

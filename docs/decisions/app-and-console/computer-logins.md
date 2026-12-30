@@ -29,8 +29,11 @@ the same day, and bots on the shared server have worked this way since. It was b
   again, but for the one approval below. "Last saved by the owner" was not enough: a bot, and every app the person connected, saves notes as that person. Through MCP,
   an unbound owner or their explicitly delegated admin can use `bot_run` with `logins-status`, review the card
   and environment, then send that exact `version` to `logins-approve`. An assistant cannot approve or wake itself.
-  MCP grants access for that card alone. Use `logins-withdraw` for individual access. Shared approvals stay in
-  the app. Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
+  MCP defaults to one card. On the owner's own connection, `logins-status` returns `all: true` when shared approval
+  is available. Pass `all: true` with the exact version to `logins-approve` for the same coverage as the app.
+  A delegated administrator still acts on one card. Use `logins-withdraw` for individual access. When status shows
+  `backAll: true`, the owner's explicit `logins-withdraw` with `all: true` withdraws all their approvals in that workspace.
+  Use `wake` to queue work or `restart` to stop a computer or runner run before waking it. Check
   `status` for the result. Tex threads use `work-act` instead. A server that boxes each run is asked again as
   the run is assigned: a run that named no version is held there, never sent (`serverForAll.test.mjs`). The run is built from the words that were hashed, never from a
   second read or a listing.
@@ -59,7 +62,7 @@ the same day, and bots on the shared server have worked this way since. It was b
   login allows, names each GitHub repository of the environment and what the bot may do there with Context's own access, and says that the bot's mail, its MEMORY.md and other notes beside its card aren't part of it. It says when the yes was given and which of
   the two notes changed since: the approval keeps a hash of each beside the one it is checked by, and no rule reads those
   two. Taking it back stops new runs there and ends the logins of one going now;
-  only the person can, in the app, and it works with the card gone
+  the app can also do this with the card gone
   (`apps/mobile/__tests__/botLogins.test.ts`, `apps/mcp/test/loginRuns.test.mjs`).
 - **One environment to a computer.** The first login run fixes it; taking the mark off clears it. A bot of another
   environment waits. A server kept for every bot is the exception: each run there is in its own box.
@@ -171,6 +174,12 @@ provider order used in Cloudflare. The machine runs the tool with its normal
 local forwarder. It receives no provider credential. Only the gateway contacts
 the provider. The owner's shared subscription is never a fallback.
 
+The CLI addresses Anthropic locally and adds turn identifiers ahead of the
+shared instructions. For pinned Flash through OpenRouter, keep the CLI version
+and entry point in that first system block but omit the known SDK turn fields
+so repeated prefixes can match. Leave unfamiliar formats and messages intact.
+Only provider usage confirms a cache hit.
+
 Use a named environment, the Claude Code harness, OpenRouter billing and
 `deepseek/deepseek-v4.1-flash-1214`. A legacy Flash card must likewise use
 OpenRouter. The owner approves the exact card and environment in Logins.
@@ -207,8 +216,12 @@ The limits count settled amounts. There is no cross-bot reservation.
 Each operation is identified by workspace, run and nonce. It keeps the
 original card and project attribution even if the card is later renamed.
 
-The workspace records a pending operation before dispatch. Pending and
-ambiguous entries prevent another paid dispatch for that card. A failed
+The workspace records a pending operation before dispatch. Distinct
+calls can overlap on one card while both posted balances have room at
+admission. Calls already admitted can finish above either limit. Each
+pending or ambiguous entry remains on file for reconciliation. Owner
+status shows the oldest ambiguous entry first, then the oldest pending
+entry if none are ambiguous. The same operation cannot start twice. A failed
 admission never permits a provider call. Reconcile outstanding entries in
 ws_flash_charges by run and nonce against provider records before retrying.
 Only a known pre-dispatch refusal can cancel a pending operation.
@@ -216,3 +229,37 @@ Settlement posts the receipt, both totals and project usage together.
 A lost acknowledgement retries settlement once, never the model request.
 Withdrawal still preserves the charge. A fresh approval and deadline check
 precedes release of the final event or the buffered response.
+
+### Keeping one paid bot approved through instruction edits
+
+An owner can use `logins-approve` with the current exact `logins-status` version and
+`keepInstructions: true` for one Flash bot on their own dedicated, isolated server.
+This authorizes future body changes from the owner's own connections, including their
+bots. Use it only where those writers are trusted to direct paid work. The app shows
+the effective setting. Ordinary approval restores exact-card behavior. Withdrawal still
+ends access. This setting cannot accompany shared approval.
+
+Each new launch checks the same workspace, owner, bot, machine, note identity,
+path, frontmatter, parsed properties, environment and GitHub access. The workspace
+checks the current card revision and saver history again at admission. Other editors,
+collaborative saves and moves require review. An exact approval still works during
+the saver settlement interval. A changed card can interrupt an existing paid turn.
+The next launch reads the new instructions. Spending limits and per-request checks
+remain in force.
+
+### Locating interrupted provider requests
+
+On the original owner's own computer-bot status, an open charge can include
+`receipt.started` and, for an interruption, `receipt.finished` in epoch
+milliseconds. They bound the local attempt, including any waiting. Older
+records have no further detail. A current pending row can be a live call.
+
+For new interruptions the gateway can also report the failure stage,
+HTTP status and SHA-256 fingerprint of a well-formed OpenRouter
+`x-generation-id` response header, if supplied. Compare the fingerprint
+to the same digest of the provider's generation ID. No raw identifier,
+prompt, answer, or error body is copied into this evidence. In particular
+`network` does not establish whether the service received the request.
+A timestamp, HTTP error, or absent match alone never establishes a zero
+charge. This lookup does not change a receipt, authorize a retry, or
+replace settlement against original provider records.

@@ -281,3 +281,12 @@ test("folder overflow recovery respects visibility and never treats partial link
   objects.get = (...args) => ({...get.apply(objects, args), etag:"different"});
   assert.deepEqual(facts.props(listing, yes).props, []);
 });
+
+test("a legacy meeting extension is reflected in numeric filters and projections", async () => {
+  const { ask } = await setup([
+    doc('type: meeting\nduration: 34m\nduration-ms: "1893000"'),
+    doc('type: task\nduration: 34m\nduration-ms: "1893000"'),
+  ]);
+  const result = await ask({ where: { "duration-ms": { gte: 2000000 } }, select: ["duration-ms"] });
+  assert.deepEqual(result.page.rows.map(row => row.properties), [{ "duration-ms": "2040000" }]);
+});

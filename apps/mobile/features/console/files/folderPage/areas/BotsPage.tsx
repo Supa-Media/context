@@ -55,7 +55,7 @@ import { healthLine } from "./runHealth";
 import { environmentFolderOf, environmentsIn } from "./environments";
 import { EnvironmentsList } from "./EnvironmentsList";
 import type { EnvironmentNotes } from "./EnvironmentPanel";
-import { useLinkedEnvironment } from "./linkedEnvironment";
+import { useLinkedEnvironment, useLinkedOpenRouter } from "./linkedEnvironment";
 import { BotChatScreen, type BotChatScreenProps } from "../../../../botChat/BotChatScreen";
 import { botMailNote } from "./bots";
 import { useChatLasts } from "../../../../botChat/useChatLasts";
@@ -154,7 +154,7 @@ export function BotsPage(props: BotsPageProps) {
   // Every row asks for its own bot's status: a few at once, so a long list never sends them all in one second.
   const rowRun = useMemo(() => (run === undefined ? undefined : { ...run, status: fewAtOnce(run.status, ROWS_AT_ONCE) }), [run]);
   // An environment open in the side panel (null for a new one), from the Environments list or a bot's Environment row.
-  const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean } | null>(null);
+  const [envOpen, setEnvOpen] = useState<{ name: string | null; addSecret?: boolean; addOpenRouter?: boolean } | null>(null);
   const setSelected = (slug: string | null) => {
     if (slug !== null) {
       setEnvOpen(null);
@@ -182,8 +182,10 @@ export function BotsPage(props: BotsPageProps) {
   const [fromChat, setFromChat] = useState<string | null>(null);
 
   const linked = useLinkedEnvironment();
+  const openRouter = useLinkedOpenRouter();
   const linkedOwner = linked && directory?.home ? ownerFolder(me) : null;
   const cloudPool = linkedOwner ? botsOf(root, directory?.linkedCards ?? [], me) : bots;
+  const accountBot = cloudPool.find(each => each.mine && (each.run?.runsOn === "cloudflare" || each.run?.runsOn === "computer"));
   const mineCloud = cloudPool.filter(each => each.mine && each.run?.runsOn === "cloudflare");
   const envFolder = directory ? (linkedOwner ?? directory.folder) + "/environments" : (bots.find((each) => each.mine) === undefined ? null : environmentFolderOf(bots.find((each) => each.mine)!.card.path)) ?? `${botsFolder(root)}/environments`;
   // `bots/<owner>/environments/` is a folder lower than the page's listing goes, so it is read on its own.
@@ -253,8 +255,8 @@ export function BotsPage(props: BotsPageProps) {
     if (!linkHeld || linkOpened.current) return;
     linkOpened.current = true;
     setSelectedBot(null);
-    setEnvOpen({ name: linked, addSecret: true });
-  }, [linkHeld, linked]);
+    setEnvOpen({ name: linked, addSecret: !openRouter, addOpenRouter: openRouter });
+  }, [linkHeld, linked, openRouter]);
 
   // The bot shows in the side panel where the page has one; on a phone it takes the page's place.
   const slot = useRef(panelSlot()).current;
@@ -305,7 +307,7 @@ export function BotsPage(props: BotsPageProps) {
   const envProps: EnvironmentHeld | null =
     envOpen === null || run === undefined || listOnly !== undefined
       ? null
-      : { name: envOpen.name, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
+      : { name: envOpen.name, addOpenRouter: envOpen.addOpenRouter === true, accountBot: accountBot?.slug ?? null, ...(envOpen.addSecret === true ? { addSecret: true } : {}), folder: envFolder, environments, run, bot: mineCloud[0]?.slug ?? null, compact, ...(back === undefined ? {} : { back }), ...(workspaceId === undefined ? {} : { workspaceId }), fallback: envNotes, onClose: () => setEnvOpen(null), onSaved: () => setEnvOpen(null) };
   const talkingTo = helperOpen?.bot ?? chatting;
   // On a bot's own folder page the only chat is one of its helpers' threads, opened over the panel the page draws.
   const chatBot = !chatOn || talkingTo === null ? undefined : listOnly === undefined ? bots.find((each) => each.slug === talkingTo) : onlyBot?.slug === talkingTo ? onlyBot : undefined;

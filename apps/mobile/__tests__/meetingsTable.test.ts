@@ -51,7 +51,8 @@ describe("the rows", () => {
     expect(states.map((row) => todoLabel(row))).toEqual(["Recording", "Writing the summary…", "Not saved yet"]);
     expect(states.map((row) => row.note)).toEqual([null, null, null]);
     expect(states[0]!.length).toBe("");
-    expect([todoLabel({ state: null, tasks: { open: 0, done: 3 } }), todoLabel({ state: null, tasks: null })]).toEqual(["None open", ""]);
+    expect(todoLabel({ state: null, tasks: { open: 2, done: 1 } })).toBe("2 to do");
+    expect([todoLabel({ state: null, tasks: { open: 0, done: 3 } }), todoLabel({ state: null, tasks: null })]).toEqual(["", ""]);
   });
 });
 

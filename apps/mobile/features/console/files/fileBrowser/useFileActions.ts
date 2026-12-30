@@ -24,6 +24,7 @@ import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
+import { gatewayNoteIcon } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
@@ -150,6 +151,9 @@ export function useFileActions(deps: FileActionsDeps) {
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
   const storeNoteImageAction = useAction(api.functions.files.storeNoteImage);
+  const loadNoteIcon = useMemo(() => workspaceId === null ? undefined : gatewayNoteIcon(
+    MCP_ENDPOINT, async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
+  ), [workspaceId, mintGrant]);
   const readNoteImageAction = useAction(api.functions.files.readNoteImage);
   const readRemoteImageAction = useAction(api.functions.files.readRemoteImage);
   const readEmojiAction = useAction(api.functions.emoji.read);
@@ -280,7 +284,7 @@ export function useFileActions(deps: FileActionsDeps) {
 
   return {
     workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
-    writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
+    writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,

@@ -41,8 +41,10 @@ concurrency:
   group: preview-sign-in-code-${{ inputs.pr }}
   cancel-in-progress: false
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   issue:
+    if: ${{ false }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview-mail
     timeout-minutes: 10

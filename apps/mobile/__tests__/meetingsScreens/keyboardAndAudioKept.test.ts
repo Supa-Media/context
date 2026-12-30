@@ -43,7 +43,7 @@ jest.mock("expo-router", () => {
 import {
   OnPage,
   FloatingRecordingPill,
-  configure,
+  configure, fakeRecorder,
   field,
   has,
   meetings,
@@ -74,19 +74,22 @@ describe("the keyboard does not take the End button with it", () => {
     return id;
   }
 
-  test("the page ends where the keyboard begins, with the meeting's row the last thing over it", async () => {
+  test("the page ends where the keyboard begins, with the recorder the last thing over it", async () => {
     /*
       The pad takes the keyboard as the page opens and it stays up, so End has
       to be over it. The page gives up the keyboard's room at its foot and the
-      row stands in the flow above that: the measurement is a phone's
+      bar's strip stands in the flow above that, laid over the last lines: the measurement is a phone's
       (`useKeyboardRoom`), and what is held here is the order.
     */
     const mounted = mount(createElement(OnPage, { meetingId: await recording() }));
     const page = field(mounted.container, "live-meeting");
     const foot = field(mounted.container, "meeting-foot");
     expect(foot.querySelector('[data-testid="meeting-end"]')).not.toBeNull();
-    expect(foot.parentElement).toBe(page);
-    expect(window.getComputedStyle(foot).position).not.toBe("absolute");
+    const strip = foot.parentElement!.parentElement!;
+    expect(strip.parentElement === page).toBe(true);
+    expect(window.getComputedStyle(strip).position).not.toBe("absolute");
+    // As tall as what it holds: Android gives a view no touch outside its parent.
+    expect(window.getComputedStyle(foot.parentElement!).height).toBe("88px");
     // With no keyboard, clear of the home indicator.
     expect(page.style.paddingBottom).toBe("34px");
     mounted.unmount();
@@ -154,7 +157,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     const spool = memorySpool();
     setAudioSpool(spool);
     setCaptureOffline(true);
-    await configure();
+    await configure({ recorder: fakeRecorder({ transcribesAt: "cloud" }) });
     let id = "";
     await act(async () => {
       meetings.setOffline(true);
@@ -171,12 +174,12 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     act(() => meetings.setOffline(false));
   });
 
-  test("the live screen says the recording is saved on this phone, and how much is waiting", async () => {
+  test("the live screen says the recording is saved on this device, and how much is waiting", async () => {
     const { id } = await offlineWithAudio(3);
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     const chip = field(mounted.container, "meeting-audio-kept");
     expect(chip.textContent).toBe(
-      "Offline — recording is saved on this phone and will be transcribed when you're back online · 3 pieces waiting",
+      "Offline — recording is saved on this device and will be transcribed when you're back online · 3 pieces waiting",
     );
     mounted.unmount();
   });
@@ -185,7 +188,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     await offlineWithAudio(2);
     mockPathname = "/somewhere-else";
     const mounted = mount(createElement(FloatingRecordingPill));
-    expect(field(mounted.container, "recording-pill").getAttribute("aria-label")).toContain("recording is saved on this phone");
+    expect(field(mounted.container, "recording-pill").getAttribute("aria-label")).toContain("recording is saved on this device");
     mounted.unmount();
     mockPathname = "/";
   });
@@ -197,7 +200,7 @@ describe("audio kept on the phone is said, on every surface that shows the meeti
     });
     const mounted = mount(createElement(OnPage, { meetingId: id }));
     expect(field(mounted.container, "meeting-summary").textContent).toContain(
-      "2 pieces of this recording are saved on this phone and will be transcribed when you're back online",
+      "2 pieces of this recording are saved on this device and will be transcribed when you're back online",
     );
     // The record was not finalized while the audio waits.
     const record = meetings.getSnapshot().records.find((r) => r.session.id === id)!;

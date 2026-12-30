@@ -1,10 +1,11 @@
+import { deliverChunk } from "@context/recordings";
 import { ConvexError } from "convex/values";
 import { TRANSCRIPTION_CONSENT_REQUIRED } from "@context/shared";
 import { currentAccount } from "../../offline/account";
 import type { TranscriptSegment } from "../protocol";
 import { captureOffline } from "./connectivity";
 import { audioSpool, claimChunk, isClaimed, releaseChunk, type AudioSpool, type SpooledChunk } from "./spool";
-import { resolveTranscriber } from "./transcriber";
+import { browserTranscriber, recoveryTranscriber } from "./transcriber";
 
 /**
  * SENDING WHAT THE SPOOL IS HOLDING, LATER, THROUGH THE SAME DOOR.
@@ -80,13 +81,18 @@ export function resetSpoolDrain(): void {
   refusals.clear();
 }
 
+type VisitorAudio = { spool: AudioSpool; current(): boolean };
+
 export interface SpoolDrainDeps {
+  visitor?: VisitorAudio;
   /** Whether this chunk's meeting is one this drain may deliver to right now. */
   owns(meetingId: string): boolean;
   /** Fold the words into the meeting and write it down. Resolves when durable. */
-  deliver(meetingId: string, segments: TranscriptSegment[]): Promise<void>;
+  deliver(meetingId: string, segments: TranscriptSegment[], chunkId: string): Promise<void>;
+  saved?(meetingId: string, chunkId: string): boolean;
   /** Whether the session this drain started under still owns the device. */
   mine(): boolean;
+  markCloud?(meetingId: string): Promise<void>;
 }
 
 export interface SpoolDrainReport {
@@ -111,66 +117,106 @@ function mineIn(spool: AudioSpool): SpooledChunk[] {
   return account === null ? [] : spool.list().filter((chunk) => chunk.account === account);
 }
 
-export function spooledAudioCounts(): Record<string, SpooledAudioCounts> {
+export function spooledAudioCounts(visitor?: VisitorAudio): Record<string, SpooledAudioCounts> {
   const counts: Record<string, SpooledAudioCounts> = {};
-  const spool = audioSpool();
+  const spool = visitor?.spool ?? audioSpool();
   if (spool === null) return counts;
-  for (const chunk of mineIn(spool)) {
+  for (const chunk of visitor ? spool.list() : mineIn(spool)) {
     const entry = (counts[chunk.meetingId] ??= { kept: 0, waiting: 0 });
     entry.kept += 1;
     if (!isSetAside(chunk)) entry.waiting += 1;
   }
+  try {
+    for (const id of spool.interruptedWavs?.() ?? []) {
+      const entry = (counts[id] ??= { kept: 0, waiting: 0 });
+      entry.kept++;
+      entry.waiting++;
+    }
+  } catch { /* A failed scan is retried by the drain. */ }
   return counts;
+}
+
+/** Load browser metadata before deciding whether interrupted meetings are empty. */
+export async function restoreSpooledAudio(elsewhere: ReadonlySet<string>): Promise<void> {
+  await audioSpool()?.restore?.(elsewhere);
 }
 
 export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrainReport> {
   const report: SpoolDrainReport = { sent: 0, stoppedEarly: false, retryAfterMs: null };
-  const spool = audioSpool();
+  const spool = deps.visitor?.spool ?? audioSpool();
   if (spool === null) return report;
-  const transcriber = resolveTranscriber();
-  if (transcriber === null) {
-    report.stoppedEarly = mineIn(spool).length > 0;
-    return report;
+  if (spool.interruptedWavs?.().length && deps.mine()) {
+    await spool.restore?.();
+    if (spool.interruptedWavs()?.some(id => deps.owns(id))) report.stoppedEarly = true;
   }
-
-  for (const chunk of mineIn(spool)) {
+  for (const chunk of deps.visitor ? spool.list() : mineIn(spool)) {
     if (!deps.mine()) {
       report.stoppedEarly = true;
       break;
     }
-    if (captureOffline()) {
-      report.stoppedEarly = true;
-      break;
-    }
+    const mark = deps.markCloud ? () => deps.markCloud!(chunk.meetingId) : undefined;
+    const transcriber = chunk.browserFirst
+      ? browserTranscriber(chunk.localOnly === true, mark)
+      : recoveryTranscriber(chunk.mimeType, chunk.localOnly === true, mark);
     if (isSetAside(chunk) || isClaimed(chunk) || !deps.owns(chunk.meetingId)) continue;
     if (!claimChunk(chunk)) continue;
     try {
+      // A failed delete must not rerun a different recognizer over committed words.
+      if (deps.saved?.(chunk.meetingId, chunk.chunkId)) {
+        await deps.deliver(chunk.meetingId, [], chunk.chunkId);
+        if (!deps.mine() || !deps.owns(chunk.meetingId)) break;
+        await spool.confirm(chunk);
+        if (spool.list().some(row => row.key === chunk.key)) {
+          report.stoppedEarly = true;
+          break;
+        }
+        report.sent++;
+        continue;
+      }
+      if (!transcriber || (captureOffline() && transcriber.transcribesAt !== "device")) {
+        report.stoppedEarly = true;
+        // Cloud backlog must not block an offline local recording.
+        continue;
+      }
+      if (chunk.localOnly && transcriber.transcribesAt !== "device") continue;
       const audioBase64 = await spool.read(chunk);
+      if (!deps.owns(chunk.meetingId)) continue;
       if (!deps.mine()) {
         report.stoppedEarly = true;
         break;
       }
-      const { segments } = await transcriber.transcribe({
-        audioBase64,
-        mimeType: chunk.mimeType,
-        chunkId: chunk.chunkId,
-        offsetMs: chunk.offsetMs,
-        durationMs: chunk.durationMs,
+      const delivered = await deliverChunk({
+        current: () => deps.mine() && deps.owns(chunk.meetingId),
+        async recognize() {
+          // A previously local recording can reopen without its Apple host.
+          // Persist the change before sending anything and recheck ownership.
+          if (transcriber.transcribesAt === "cloud" && mark) {
+            await mark();
+            if (!deps.mine() || !deps.owns(chunk.meetingId) || captureOffline()) throw Error("Recording changed");
+          }
+          return transcriber.transcribe({
+            audioBase64, mimeType: chunk.mimeType, chunkId: chunk.chunkId,
+            offsetMs: chunk.offsetMs, durationMs: chunk.durationMs,
+          });
+        },
+        async commit({ segments, refusedSegments }) {
+          // A positive refusal count is the worker's explicit no-speech verdict.
+          if (transcriber.transcribesAt === "cloud" && !segments.length && !(refusedSegments > 0)) {
+            throw new ConvexError({ code: "INCOMPLETE_TRANSCRIPT" });
+          }
+          await deps.deliver(chunk.meetingId, segments, chunk.chunkId);
+          return true;
+        },
+        confirm: () => spool.confirm(chunk),
       });
-      /*
-        Checked again after the round trip, which may have spanned a sign-out:
-        words for a session that has ended are not delivered anywhere, and the
-        chunk is not confirmed — the sign-out has already taken it.
-      */
-      if (!deps.mine()) {
+      if (!delivered || spool.list().some(row => row.key === chunk.key)) {
         report.stoppedEarly = true;
         break;
       }
-      await deps.deliver(chunk.meetingId, segments);
-      spool.confirm(chunk);
       refusals.delete(chunk.key);
       report.sent += 1;
     } catch (error) {
+      if (transcriber?.transcribesAt === "device") report.retryAfterMs = 15000;
       const code = codeOf(error);
       if (code === "RATE_LIMITED") report.retryAfterMs = retryAfterOf(error);
       if (code !== null && !NOT_THE_CHUNK.has(code)) {
@@ -182,6 +228,7 @@ export async function drainSpooledAudio(deps: SpoolDrainDeps): Promise<SpoolDrai
         if (isSetAside(chunk)) continue;
       }
       report.stoppedEarly = true;
+      if (code === null && transcriber?.transcribesAt === "device" && deps.mine()) continue;
       break;
     } finally {
       releaseChunk(chunk);
@@ -194,6 +241,7 @@ function codeOf(error: unknown): string | null {
   if (!(error instanceof ConvexError)) return null;
   const data = error.data as unknown;
   if (typeof data !== "object" || data === null) return null;
+  if ("retryable" in data && data.retryable === true) return null;
   const code = (data as { code?: unknown }).code;
   return typeof code === "string" ? code : null;
 }
@@ -211,12 +259,12 @@ function retryAfterOf(error: unknown): number | null {
  * it has ended the session, so a recorder or a drain still running finds its
  * epoch stale and writes nothing back.
  */
-export function forgetSpooledAudio(): { left: number } {
+export async function forgetSpooledAudio(scope: "all" | "cloud" = "all"): Promise<{ left: number }> {
   refusals.clear();
   const spool = audioSpool();
   if (spool === null) return { left: 0 };
   try {
-    return spool.forgetAll(currentAccount());
+    return await spool.forgetAll(currentAccount(), scope === "cloud");
   } catch {
     // The count could not be taken. Say something is left: it is the floor.
     return { left: 1 };
@@ -224,15 +272,13 @@ export function forgetSpooledAudio(): { left: number } {
 }
 
 /** The person discarded a meeting: its audio goes with it. */
-export function forgetMeetingAudio(meetingId: string): void {
-  try {
-    audioSpool()?.forgetMeeting(meetingId);
-  } catch {
-    // Left on the device, and still counted; sign-out takes it.
-  }
+export async function forgetMeetingAudio(meetingId: string): Promise<void> {
+  const spool = audioSpool();
+  await spool?.forgetMeeting(meetingId);
+  if (spool?.list().some(row => row.meetingId === meetingId)) throw Error("Removal pending");
 }
 
 /** One account was closed into another: its kept audio is the second's now. */
-export function moveSpooledAudio(from: string, into: string): void {
-  audioSpool()?.moveAccount(from, into);
+export async function moveSpooledAudio(from: string, into: string): Promise<void> {
+  await audioSpool()?.moveAccount(from, into);
 }

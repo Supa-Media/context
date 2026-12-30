@@ -8,6 +8,7 @@ import { splitReducedRecallNotes } from "../search/visible.js";
 import { searchVisibleNotes } from "../search/visibleNotes.js";
 import { MEANING_ONLY_LABEL, searchBothWays } from "../search/meaning/serve.js";
 import { toolError, toolText } from "./results.js";
+import { SEARCH_BUSY_MESSAGE } from "../workspaceStore/searchOutbox.js";
 import { reportCountedSearch } from "../search/quality.js";
 import { runSearch } from "../search/config/nodes.js";
 import { phaseSpent } from "../mcp/phase.js";
@@ -50,7 +51,7 @@ function logStepTimes(steps) {
   console.log(JSON.stringify({ event: "step_times", total: end, steps: steps.map((row) => [row.node, typeof row.at === "number" ? row.at - start : null, row.ms]) }));
 }
 
-/** A search step's phase name: `search_` and its id in snake case, e.g. `rerankWords` is `search_rerank_words`. */
+/** A search step's phase name: `search_` and its id in snake case, e.g. `someStep` is `search_some_step`. */
 export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
@@ -66,8 +67,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     const keep = (row) => {
       if (row && typeof row.node === "string" && typeof row.ms === "number") {
         steps.push(row);
-        // The same step's time in the MCP entry point too, as `phase:search_<step>` (`rerankWords` is
-        // `search_rerank_words`), so a slow search's tail splits by step (embed, words, rerank, snippets...) in
+        // The same step's time in the MCP entry point too, as `phase:search_<step>`, so a slow search's tail splits by step (embed, words, rerank, snippets...) in
         // `mcp_entry`, which the timings workflow reads, and not only in a log line nobody aggregates.
         if (row.ok !== false) phaseSpent(store, searchStepPhase(row.node), row.ms);
       }
@@ -104,6 +104,10 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
   const kept = searched.hits.filter((hit) => keep(hit.key));
   const left = searched.hits.length - kept.length;
   const found = left ? { ...searched, hits: kept, matchCount: Math.max(kept.length, searched.matchCount - left) } : searched;
+  // Busy is never "no matches": an unserved word search, or a meaning-only search that could not run, says it could
+  // not search (SUPA-461 design.md 2.5). Word hits still come back when only meaning is busy.
+  if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);
+  if (found.meaningBusy === true && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
   const hits = found.hits.map(({ key: path, snippets, title, meaningOnly, private: held }) => {
     const key = markPrivate && held === true ? `${path}\n    (${PRIVATE_HIT_LABEL})` : path;
     return meaningOnly
@@ -143,6 +147,9 @@ export async function toolSearchNotes(store, scope, rules, overrides, query, pre
   // no number: how many notes are still unindexed is a fact about the whole
   // bucket, private notes included, and this connection may not be able to see
   // them.
+  if (found.meaningBusy === true) {
+    out += "\n\n[meaning matches are missing: Search is catching up, so nothing was searched by meaning. Try again in a few seconds.]";
+  }
   if (found.indexIncomplete) {
     out +=
       "\n\n[note: the search index is still catching up on this context, so these results may " +
@@ -204,18 +211,22 @@ export async function toolOpenAiSearch(store, scope, rules, overrides, query, pr
   const { prefix, keep } = memory;
   store.lastSearch = null;
   store.searchRowPending = true;
-  let hits;
+  let found;
   try {
-    ({ hits } = await searchBothWays(
+    found = await searchBothWays(
       store,
       () => searchVisibleNotes(store, scope, rules, overrides, query, prefix),
       { query, scope, isVisible: (path) => canSee(path, scope, rules, overrides) && (!prefix || path === prefix || path.startsWith(`${prefix}/`)) },
-    ));
-    hits = hits.filter((hit) => keep(hit.key));
-    reportCountedSearch(store, hits.map((hit) => hit.key));
+    );
+    if (found.busy === true) return toolError(found.error ?? SEARCH_BUSY_MESSAGE);
+    if (found.meaningBusy === true && found.hits.length === 0) return toolError(SEARCH_BUSY_MESSAGE);
+    const keptHits = found.hits.filter((hit) => keep(hit.key));
+    found = { ...found, hits: keptHits };
+    reportCountedSearch(store, keptHits.map((hit) => hit.key));
   } finally {
     store.searchRowPending = false;
   }
+  const hits = found.hits;
   // Titles come from the text already fetched for the snippets, so a result
   // costs no read of its own. This used to spend a second GET per hit, which
   // doubled the most expensive part of the old scan.

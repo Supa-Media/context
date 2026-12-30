@@ -179,7 +179,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
             ["helpers", "Helper limit", String(run.helperLimit)],
           ] as [RowId, string, React.ReactNode][])
         : []),
-    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : flash ? "OpenRouter key" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : flash && sealedKey.saved ? `Saved · ${keyWords(sealedKey)}` : keyWords(sealedKey)],
+    ["keys", ["antigravity","codex"].includes(run.harness) ? "Account" : flash && run.billing === "openrouter-key" ? "OpenRouter key" : "Keys", run.harness === "antigravity" ? "Google" : run.harness === "codex" ? "ChatGPT" : flash && sealedKey.saved && sealedKey.source !== "environment" ? `Saved · ${keyWords(sealedKey)}` : keyWords(sealedKey)],
   ];
   const rows = only === undefined ? every : only.flatMap((id) => every.filter(([each]) => each === id));
   const rowNodes = useRef<Partial<Record<RowId, View | null>>>({});
@@ -195,7 +195,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
         const label = names[id] ?? own;
         const on = open === id;
         // The box is read-only for everyone: it follows the card's helper_limit, edited on the Helper limit row.
-        if (readOnly || id === "box") {
+        if (readOnly || id === "box" || (flash && id === "model")) {
           return (
             <View key={id} style={[styles.row, compact && styles.touchRow, id === "box" && styles.boxRow]} testID={`bot-run-row-${id}`}>
               <RowText label style={styles.label}>{label}</RowText>
@@ -249,7 +249,7 @@ export function BotRunRows({ onSwitched, slug, name, run, environment, sealedKey
           so nothing is said here beside it, or until it is known which of the two is true. */}
       {onComputer && !logins.row && !logins.unknown && rows.some(([id]) => id === "computer") ? (
         <View style={styles.hint}>
-          <Note testID="bot-run-computer-note">{flash ? "Context keeps the OpenRouter key off the computer." : COMPUTER_NOTE}</Note>
+          <Note testID="bot-run-computer-note">{flash ? "Context keeps the API key off the computer." : COMPUTER_NOTE}</Note>
         </View>
       ) : null}
     </View>
@@ -328,6 +328,9 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
     setProblem(why);
     if (why === null) close();
   };
+  const preview = id === "billing" || id === "runs_on" || id === "harness" ? runEdit(run, draft) : null;
+  const changed = preview && "changes" in preview ? preview.changes : [];
+  const changedModel = changed.find(([field]) => field === "model")?.[1];
   const sub = run.billing === "subscription";
   const flash = id === "keys" && serverFlash(run);
   return (
@@ -359,7 +362,7 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
               <ClaudeConnect io={io} bot={slug} autoStart={reconnect} label={sub ? "Reconnect Claude account" : "Connect Claude account"} onDone={(ends) => onSealed({ saved: true, billing: "subscription", ends })} testID="bot-run-connect" />
             </>
           ) : (
-            <Note>{`Paid per token with this bot's own key.${draft.billing !== run.billing ? " Paste it in Keys after saving." : ""}`}</Note>
+            <Note>{draft.billing === "openrouter-key" ? "Uses the environment’s OpenRouter key unless this bot has its own." : `Paid per token with this bot's own key.${draft.billing !== run.billing ? " Paste it in Keys after saving." : ""}`}</Note>
           )}
         </>
       ) : null}
@@ -397,6 +400,7 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
       ) : null}
       {id === "keys" ? (
         <>
+          {run.billing === "openrouter-key" ? <Note>A key saved here takes priority over the environment’s key.</Note> : null}
           <TextField label={`New ${sub ? "token" : "key"}`} labelHidden size={flash ? "lg" : "sm"} error={problem ?? undefined} value={secret} {...(flash && !busy ? { onSubmitEditing: () => void save() } : {})} onChangeText={setSecret} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={`Paste a new ${sub ? "token" : "key"}`} accessibilityLabel={`New ${sub ? "token" : "key"}`} testID="bot-run-key-field" />
           <Note>Kept sealed in the vault. Never shown again.</Note>
         </>
@@ -406,6 +410,8 @@ function Editor({ id, openRouter, slug, run, io, reconnect, write, onSealed, clo
           {problem}
         </Text>
       )}
+      {changedModel ? <Note warn>{`Saving also changes the model to ${changedModel}.`}</Note> : null}
+      {changed.some(([field, value]) => field === "plan" && value === null) ? <Note warn>Saving clears the subscription plan.</Note> : null}
       <EditFoot touch={(id === "keys" || id === "helpers") && compact} busy={busy} onCancel={close} onSave={() => void save()} testID={`bot-run-${id}`} />
     </>
   );

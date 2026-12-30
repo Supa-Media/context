@@ -148,6 +148,8 @@ export interface BuildTreeOptions {
    * `docs/decisions/app-and-console/folder-sort.md`).
    */
   workspaceSort?: ListingSort | null;
+  /** The workspace's first folders are being written, so an empty root says nothing rather than "Empty". */
+  settingUp?: boolean;
 }
 
 /**
@@ -277,6 +279,7 @@ export function buildTreeRows(options: BuildTreeOptions): TreeRow[] {
       keep: options.selectedPath,
     });
     if (entries.length === 0) {
+      if (folder === "" && options.settingUp === true) return;
       rows.push({
         kind: "empty",
         key: `${folder}::empty`,

@@ -10,16 +10,6 @@ import type { CaptureOptions } from "../index";
  * `audio.web.ts` for why this closed set exists at all.
  */
 
-/** What we ask for, best first. The browser's own answer is what gets sent. */
-export const WEB_MIME_CANDIDATES: readonly string[] = Object.freeze([
-  "audio/webm;codecs=opus",
-  "audio/webm",
-  "audio/mp4",
-]);
-
-/** Last resort, when the browser names no type at all for the blob it made. */
-export const FALLBACK_MIME = "audio/webm";
-
 export const MIC_DENIED =
   "Context needs microphone access to hear this meeting. This one is a typed session; your notes still land in your bucket.";
 
@@ -48,20 +38,13 @@ export const ALREADY_RECORDING =
 export const CHUNK_FAILED =
   "A few seconds of audio could not be transcribed. Capture is still running.";
 
+export const TAB_ONLY =
+  "This browser couldn't save audio. Keep this tab open until the transcript is ready.";
+
 export const SEND_BACKLOG =
   "Transcription is running behind, so a few seconds of audio were dropped. Capture is still running.";
 
-/**
- * OFFLINE IN A BROWSER, SAID RATHER THAN HUNG.
- *
- * The phone keeps audio it cannot send (`spool.ts`); a browser does not —
- * `spoolDevice.web.ts` says why — so offline, a chunk here has nowhere to go.
- * It used to be dispatched anyway, into an action that neither resolves nor
- * rejects without a socket, three of them held in memory and the rest dropped
- * under "running behind", which blamed the transcriber for a missing network.
- * Now the chunk is not sent, and the screen says what is true and what still
- * works: the typed notes, and the phone.
- */
+/** Only for a recorder without a queue, even in memory. */
 export const OFFLINE_NOT_KEPT =
   "You're offline, and this browser can't keep audio to transcribe later, so this part of the meeting isn't being transcribed. Your typed notes are still saved. The phone app keeps audio offline.";
 
@@ -133,6 +116,7 @@ export const CAPTURE_MESSAGES: readonly string[] = Object.freeze([
   NO_TRANSCRIBER,
   CHUNK_FAILED,
   SEND_BACKLOG,
+  TAB_ONLY,
   OFFLINE_NOT_KEPT,
   NO_SPEECH,
   NO_SESSION_ID,

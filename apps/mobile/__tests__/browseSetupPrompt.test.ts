@@ -45,6 +45,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
+import { HASH_STROKES } from "../features/design/components/hashStrokes";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
@@ -345,11 +346,10 @@ describe("a layout on its way is not a broken context", () => {
     // Where a note would be — in place of "Choose a note", not stretched
     // across the notice band above it.
     expect(container.textContent).not.toMatch(/Choose a note/);
-    // The standard folders and the first note, each still on its way.
-    for (const row of ["projects", "areas", "resources", "archive", "index.md"]) {
-      expect(find(container, `browse-laying-out-${row}`)).not.toBeNull();
-    }
-    expect(container.querySelector('[aria-label="written"]')).toBeNull();
+    // Nor an offer to add the five folders already on their way.
+    expect(find(container, "browse-main-folders")).toBeNull();
+    // One # to the page: six turned together here.
+    expect(container.innerHTML.split(HASH_STROKES[0]).length - 1).toBe(1);
     expect(container.textContent).not.toMatch(/privacy\.md is missing/);
     expect(find(container, "console-setup-prompt")).toBeNull();
     unmount();
@@ -382,7 +382,7 @@ describe("a layout on its way is not a broken context", () => {
     container.remove();
   });
 
-  test("when it lands written, the rows tick, and then the card goes", () => {
+  test("when it lands written, the page says so, and then it goes", () => {
     jest.useFakeTimers();
     try {
       const container = document.createElement("div");
@@ -390,20 +390,21 @@ describe("a layout on its way is not a broken context", () => {
       const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
       const render = (data: ConsoleData) =>
         act(() => root.render(createElement(BrowsePane, { data, onOpenSettings: () => {} } as never)));
-      render(emptyContextConsole({ scaffoldQueuedAt: Date.now(), manifestUsable: false }));
+      const before = emptyContextConsole({ scaffoldQueuedAt: Date.now(), manifestUsable: false });
+      render(before);
       // Landed, and the root on screen is still the one read before it: the
-      // card stays, ticked, and the warning stays away.
-      render(emptyContextConsole({ scaffoldReason: "created", manifestUsable: false }));
+      // page says they are ready, and the warning and the offer stay away.
+      const landed = emptyContextConsole({ scaffoldReason: "created", manifestUsable: false });
+      render({ ...landed, files: { ...landed.files, listings: before.files.listings } });
       expect(find(container, "browse-laying-out")?.textContent).toMatch(/folders are ready/);
-      // Every row ticked — the folders and the first note alike.
-      const rows = container.querySelectorAll('[data-testid^="browse-laying-out-"]').length;
-      expect(rows).toBeGreaterThan(1);
-      expect(container.querySelectorAll('[aria-label="written"]')).toHaveLength(rows);
+      expect(find(container, "browse-main-folders")).toBeNull();
       expect(container.textContent).not.toMatch(/privacy\.md is missing/);
       act(() => {
         jest.advanceTimersByTime(LAYOUT_LANDED_MS);
       });
       expect(find(container, "browse-laying-out")).toBeNull();
+      // Nor after it, while the new root is still on its way.
+      expect(find(container, "browse-main-folders")).toBeNull();
       act(() => root.unmount());
       container.remove();
     } finally {

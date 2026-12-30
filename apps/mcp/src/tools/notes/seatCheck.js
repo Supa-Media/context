@@ -15,6 +15,7 @@
  * asked about. The mail is posted first and names its run, so a verdict that has to be sent again posts it once.
  */
 
+import { checkIdentity } from "./seatExecution.js";
 import projectMail from "../../../../../packages/shared/src/projectMail.cjs";
 import { addColumn, changeRows, parseSheet, serializeSheet } from "../../sheets/csv.js";
 import { withLifecycleColumns } from "../../projects/lifecycleEvidence.js";
@@ -26,7 +27,7 @@ import { toolError, toolText } from "../results.js";
 import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { readSheet } from "./sheetRows.js";
-import { hashOf, inWorkspace, isConflict, lineOf, mailTier, newTicket, oneLine, POSITIONS, postFromSeat, runnerOf, seatOf, senderOf, text, textOf, TRIES } from "./seatSubagent.js";
+import { hashOf, inWorkspace, isConflict, lineOf, mailTier, oneLine, POSITIONS, postFromSeat, runnerOf, seatOf, senderOf, text, textOf, TRIES } from "./seatSubagent.js";
 import { toolWriteNote } from "./write.js";
 
 const OPS = { start: ["version"], open: ["ticket"], verdict: ["ticket", "result", "reasons"] };
@@ -127,15 +128,19 @@ async function start(access, fields, options, now) {
   const note = await noteOf(access, fields.version);
   if (note.error) return toolError(note.error);
   const runner = await runnerOf(access[0], path, options.mailbox);
-  const ticket = newTicket();
+  const at = now();
+  const identity = await checkIdentity(access[0], fields, found, fields.version, note.etag, at);
+  if (identity.error) return toolError(identity.error);
+  const { ticket, hash } = identity;
   const { fails } = readRun(cellOf(row, RUN_COLUMN));
-  const set = { state: "active", by: `${seat.title} subagent, started by ${runner.name}`, at: now(), link: fields.version, [RUN_COLUMN]: writeRun({ ticket: await hashOf(ticket, seat.slug, fields.version, note.etag), to: runner.to, fails }) };
+  const set = { state: "active", by: `${seat.title} subagent, started by ${runner.name}`, at, link: fields.version, [RUN_COLUMN]: writeRun({ ticket: hash, to: runner.to, fails }) };
   const saved = await saveRow(access, found, fields.step, set, options, `started the ${seat.title} check of ${fields.step}`);
   if (saved?.isError) return saved;
   const call = { action: "seat_check", ...inWorkspace(access[0]), args: { op: "open", project: found.folder, step: fields.step, ticket } };
   return toolText(
     [
       `started: ${fields.step} in ${path}, check ${fails + 1}`,
+      ...(identity.computer ? ["Have the coordinator dispatch a new start_thread with apart set to independent_review for this ticket alone. If you cannot dispatch, return the brief to your coordinator."] : []),
       "Give this to a new subagent that has not planned or built any of this, word for word and with nothing added about what you hope for:",
       "",
       `You are the ${seat.title} subagent for one check. Open it in Context with write ${JSON.stringify(call)}, then do what it says. Change nothing yourself.`,
@@ -158,20 +163,30 @@ async function templateRow(access, folder, step) {
 }
 
 /** The found step when `ticket` is its open one, else `{error}`. */
-async function openCheck(access, fields) {
+async function openCheck(access, fields, options) {
   const found = await stepOf(access, fields);
   if (found.error) return found;
   const run = readRun(cellOf(found.row, RUN_COLUMN));
   const version = cellOf(found.row, "link");
-  const hash = await hashOf(fields.ticket, found.seat.slug, version, (await noteOf(access, version)).etag);
+  const identity = await checkIdentity(access[0], fields, found, version, (await noteOf(access, version)).etag);
+  if (identity.error) return identity;
+  const { hash, unclaimed, reviewer, starter } = identity;
+  // Claim with the sheet etag so two simultaneous opens cannot both win.
+  if (unclaimed && run.ticket === unclaimed && cellOf(found.row, "state") === "active") {
+    if (fields.op !== "open") return { error: "Open the ticket in the independent helper before submitting a verdict." };
+    const set = { state: "active", [RUN_COLUMN]: writeRun({ ...run, ticket: hash }) };
+    const saved = await saveRow(access, found, fields.step, set, options, "claimed the independent review of " + fields.step);
+    if (saved?.isError) return { error: "Could not claim this review. Retry open in the same helper." };
+    return { ...found, run: { ...run, ticket: hash }, reviewer, starter };
+  }
   if (run.ticket !== hash || cellOf(found.row, "state").toLowerCase() !== "active") {
     return { ...found, hash, error: "this check is over: its verdict is in, a newer one was started, or its row or the note it checks was changed. Tell whoever started you; don't start one yourself." };
   }
-  return { ...found, run };
+  return { ...found, run, reviewer, starter };
 }
 
-async function open(access, fields) {
-  const found = await openCheck(access, fields);
+async function open(access, fields, options) {
+  const found = await openCheck(access, fields, options);
   if (found.error) return toolError(found.error);
   const { row, seat, folder } = found;
   const template = await templateRow(access, folder, fields.step);
@@ -214,13 +229,14 @@ async function alreadyRecorded(access, { hash, seat, folder, row }, { result, st
 }
 
 async function verdict(access, fields, options, now) {
-  let found = await openCheck(access, fields);
+  let found = await openCheck(access, fields, options);
   if (found.error) return (await alreadyRecorded(access, found, fields)) ?? toolError(found.error);
   const { seat, folder, row } = found;
   const runner = { name: /, started by (.+)$/.exec(cellOf(row, "by"))?.[1] ?? found.run.to ?? "somebody", to: found.run.to };
   const run = runMark(found.run.ticket);
   const word = fields.result.toUpperCase();
-  const line = `[topic: ${seat.title} subagent: ${cellOf(row, "step").replace(/[[\]]/g, "")}] ${seat.title} subagent: ${word} on ${cellOf(row, "link")}. Run by ${runner.name}.\n${fields.reasons}\n${run}`;
+  const proof = found.reviewer ? ` Independent computer helper ${found.reviewer}, started separately from ${found.starter}.` : "";
+  const line = `[topic: ${seat.title} subagent: ${cellOf(row, "step").replace(/[[\]]/g, "")}] ${seat.title} subagent: ${word} on ${cellOf(row, "link")}. Run by ${runner.name}.${proof}\n${fields.reasons}\n${run}`;
   const mailed = await postFromSeat(access, found, { to: runner.to, line, run, summary: `${seat.title} subagent: ${fields.result}` }, now);
   if (mailed.error) return toolError(`nothing was recorded: the verdict could not be mailed (${mailed.error}). Send the same verdict again.`);
   if (mailed.there && saidIn(mailed.there) !== fields.result) return toolError(`this check already answered ${saidIn(mailed.there)}: send that verdict again to record it. A different answer needs a new check.`);
@@ -231,7 +247,7 @@ async function verdict(access, fields, options, now) {
     if (!saved?.isError) return toolText(`recorded: ${fields.step} is ${set.state}, and ${runner.name} has the verdict in ${projectMail.projectMailPath(folder)}. You are done.`);
     if (!isConflict(saved)) return saved;
     // Somebody else changed the sheet meanwhile: the verdict stands while this is still the step's open check.
-    found = await openCheck(access, fields);
+    found = await openCheck(access, fields, options);
     if (found.error) return (await alreadyRecorded(access, found, fields)) ?? toolError(found.error);
   }
   return toolError("conflict: the sheet kept changing. Send the same verdict again.");
@@ -243,5 +259,5 @@ export async function toolSeatCheck(store, scope, rules, overrides, args, option
   const access = [store, scope, rules, overrides];
   const { fields } = read;
   if (fields.op === "start") return start(access, fields, { ...options, mailbox: args.mailbox }, now);
-  return fields.op === "open" ? open(access, fields) : verdict(access, fields, options, now);
+  return fields.op === "open" ? open(access, fields, options) : verdict(access, fields, options, now);
 }

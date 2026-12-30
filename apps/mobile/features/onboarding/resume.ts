@@ -1,5 +1,6 @@
 import { CONSOLE_ROUTE, isInvitePath, type RouteDecision } from "../auth/redirect";
-import { WELCOME_ROUTE, isWelcomePath } from "./route";
+import { TEX_ROUTE } from "../tex/texComputer";
+import { WELCOME_ROUTE, isWelcomePath, welcomeNextFrom } from "./route";
 
 /**
  * Picking an unfinished setup back up, at sign-in.
@@ -32,6 +33,20 @@ import { WELCOME_ROUTE, isWelcomePath } from "./route";
  *    renders — the same rule as `needsOnboarding`.
  */
 export const RESUME_STORAGE_HREF = `${WELCOME_ROUTE}?resume=storage`;
+
+/**
+ * Where a name picked on the one sign-in goes (`auth/oneSignIn/useAfterSignIn.ts`): on to the storage step of the
+ * first run. Picking a name makes a workspace with nowhere to keep notes, and `/welcome` is the only place that starts
+ * its storage. It is not `resume=storage`: nobody left anything half done, so no "Later" row.
+ *
+ * A link they came for is `next`. The bare Tex page is not one: it is only where a sign-in with nowhere to go lands,
+ * and the gateway refuses it until the new storage has been checked, so the run ends where a first run ends.
+ */
+export function afterNamePickedHref(next: string): string {
+  const href = `${WELCOME_ROUTE}?resume=new`;
+  const back = welcomeNextFrom(next);
+  return back === null || back === TEX_ROUTE ? href : `${href}&next=${encodeURIComponent(back)}`;
+}
 
 export interface ResumeWorkspaceRow {
   workspaceId: string;
@@ -93,6 +108,11 @@ let entry: "front" | "deep" | null = null;
 export function sessionEntry(pathname: string): "front" | "deep" {
   if (entry === null) entry = isFrontDoor(pathname) ? "front" : "deep";
   return entry;
+}
+
+/** Whether the front door can no longer ask: this sign-in was asked, or the session was judged to have come in by a link. */
+export function frontDoorSpent(): boolean {
+  return resumeAsked() || entry === "deep";
 }
 
 /*

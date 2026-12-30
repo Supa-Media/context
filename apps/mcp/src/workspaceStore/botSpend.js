@@ -21,6 +21,7 @@ import { HOMES } from "./api.js";
 import { addRun, addUse, isUse, projectsOf } from "./projectUse.js";
 import { isBotStoreOp, openStore, serveBotStores } from "./botStores.js";
 import { addToTotal, allBotsPaid, paidBotIds, totalToday } from "./botsTotal.js";
+import { stopAgent } from "./helperCache.js";
 import { flashCharge } from "./flashCharge.js";
 import { botDayLimit } from "./texLimits.js";
 
@@ -153,9 +154,22 @@ export function serveBotSpend(store, op, fields, judge, now = Date.now()) {
   const onTex = fields.own !== true && cardOnOurModels({ props: held.props });
   const total = onTex || fields.total === true ? totalToday(store, now) : null;
   const spentOut = onTex && total !== null && total.leftUsd <= 0;
-  return { served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
+  let agentCacheFloor;
+  if (fields.own === true && fields.box === true) {
+    try { agentCacheFloor = store.areaRoutines?.bots?.agentCacheFloor?.(); }
+    catch { /* A cache setting is optional and cannot block access to the spend ledger. */ }
+  }
+  return { ...(agentCacheFloor == null ? {} : { agentCacheFloor }), served: true, bot: held.bot, usd, limitUsd, until, over: (usd >= limitUsd || spentOut) && !exempt, total };
 }
 
 /** The calls about a bot's own rows, its store (`botStores.js`) and its spend, as `serve.js` hands them on. */
 export const isBotRowsOp = (op) => isBotStoreOp(op) || isBotSpendOp(op);
-export const serveBotRows = async (store, op, fields, judge) => await (isBotSpendOp(op) ? serveBotSpend : serveBotStores)(store, op, fields, judge);
+export async function serveBotRows(store, op, fields, judge) {
+  if (!isBotSpendOp(op)) return serveBotStores(store, op, fields, judge);
+  const answer = serveBotSpend(store, op, fields, judge);
+  if (op === BOT_SPEND_OPS.FLASH && answer.cacheStop) {
+    try { await stopAgent(store, fields.runId, answer.cacheStop); }
+    catch { console.log(JSON.stringify({ event: "agent_stop_undelivered", runId: fields.runId })); }
+  }
+  return answer;
+}

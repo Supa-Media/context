@@ -57,6 +57,7 @@ export interface RunNow {
 }
 export type RunHealth = { readonly ok: true } | { readonly ok: false; readonly why: string; readonly words: string };
 export interface RunKey {
+  readonly source?: "environment";
   readonly saved: boolean;
   readonly billing: string | null;
   readonly ends: string | null;
@@ -177,7 +178,7 @@ export const computerOf = (run: RunSettings): string => (typeof run.computer ===
 export const runsOnNote = (runsOn: RunsOn, adding = false) =>
   runsOn === "cloudflare" ? "1 instance, started when it has mail. No backup." : runsOn === "computer" ? "Runs on a computer its owner lends to bots, when one has room." : `Runs on your own machine with the runner. ${adding ? "You copy its setup prompt next." : "Setup below."}${adding ? "" : " No backup."}`;
 export const billingWords = (run: RunSettings) => run.harness === "antigravity" ? "Google subscription" : run.harness === "codex" ? "ChatGPT subscription" : (run.billing === "subscription" ? (run.plan === null ? "Claude subscription" : PLAN_LABEL[run.plan]) : BILLING_LABEL[run.billing]);
-export const keyWords = (key: RunKey) => (key.saved ? `••••${key.ends ?? ""}` : "None yet");
+export const keyWords = (key: RunKey) => (key.saved && key.source === "environment" ? "From environment" : key.saved ? `••••${key.ends ?? ""}` : "None yet");
 export const PLAN_SHORT: Readonly<Record<Plan, string>> = { pro: "Pro", "max-5x": "Max 5x", "max-20x": "Max 20x" };
 /** What each billing pays with, beside it in the Billing list. */
 export const BILLING_META: Readonly<Record<Billing, string>> = { subscription: "Your Claude plan", "anthropic-key": "Pay per token", "deepseek-key": "Pay per token", "openrouter-key": "Pay per token" };

@@ -126,6 +126,7 @@ export function outcomeOf(result, why = null) {
   if (why === "cancelled") return { ...failed, outcome: "cancelled", reason: "killed-stopped" };
   if (why === "limit") return { ...failed, outcome: "limit", reason: "killed-deadline" };
   if (result?.sessionGone === true) return { ...failed, outcome: "error", error: "sessionGone" };
+  if (reason === "cache-stop") return { ...failed, outcome: "error", error: reason, retry: false };
   if (reason === "max-turns") return { ...failed, outcome: "limit" };
   // A helper may already have completed a write. Repeating it cannot repair local cleanup.
   if (reason === "worktree" && result?.detail === "worktree-cleanup") return { ...failed, outcome: "error", error: reason, retry: false };

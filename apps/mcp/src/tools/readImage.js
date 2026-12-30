@@ -5,6 +5,7 @@
  * tests, which keep their own copies in step — keep the declarations literal.
  */
 
+import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 import { base64FromBytes, noteReferencesImage } from "../notes/embeds.js";
 import { noteFileRefFor, noteFileWords } from "../notes/noteFiles.js";
 import { embeddedUploadLeaf } from "../notes/uploadedImages.js";
@@ -121,7 +122,7 @@ export function imageRefFor(value) {
  * indistinguishable, for the reason every other refusal in this gateway is.
  */
 export async function openEmbedded(store, scope, rules, overrides, notePath, asked) {
-  if (!notePath.endsWith(".md")) return null;
+  if (!isNotePath(notePath)) return null;
   let image = asked;
   /*
     **THE SECOND DOOR TO THE SAME FACT, AND IT COSTS WHAT THE FIRST DOES.**

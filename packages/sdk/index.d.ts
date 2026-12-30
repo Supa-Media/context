@@ -1,92 +1,13 @@
-import type { ProjectDiagnosis } from "./diagnoseProject.js";
-
-type Agent = { family: "write" | "manage" | "send"; name: string; tool: string };
-type Spec<A extends string, I> = {
-  id: string;
-  description: string;
-  path: string;
-  action: A;
-  fields: Record<keyof I, object>;
-  required?: readonly (keyof I)[];
+export * from "./data.js";
+export type DirectoryRow = {
+  noteId?: string; path: string; properties: Record<string, string | string[]>;
+  heading: string | null; tasks?: { open: number; done: number };
 };
-type Request<A extends string, I> = { action: A } & I;
-type Arguments<I> = {} extends I ? [input?: I] : [input: I];
-type Action<A extends string, I> = Readonly<Spec<A, I>> & {
-  request(...args: Arguments<I>): Request<A, I>;
-  call<T>(send: (path: string, request: Request<A, I>) => T, ...args: Arguments<I>): T;
-};
-type Paired<A extends string, I> = Action<A, I> & {
-  agent: Agent;
-  mcp(...args: Arguments<I>): { name: Agent["family"]; arguments: { action: string; args: Request<A, I> } };
-};
-export function defineAction<A extends string, I>(spec: Spec<A, I> & { agent: Agent; handoff?: never }): Paired<A, I>;
-export function defineAction<A extends string, I>(spec: Spec<A, I> & { handoff: string; agent?: never }): Action<A, I> & { handoff: string };
-
-export type PropertyChanges = readonly (readonly [string, string | readonly string[] | null])[];
-export { isWritableProperty, whyNotWritable } from "./writable.js";
-export function noteProperties(text: string): Record<string, string | string[]>;
-export function patchProperties(text: string, changes: PropertyChanges): { text: string } | { error: string };
-export const propertyEdit: {
-  readonly id: "notes.properties";
-  readonly agent: Agent;
-  readonly field: "properties";
-  readonly schema: object;
-  apply: typeof patchProperties;
-  matchesCell(before: string, after: string): boolean;
-  sameNote(expected: unknown, actual: unknown): boolean;
-  mcp(path: string, etag: string, changes: PropertyChanges): {
-    name: "write";
-    arguments: { action: "save"; path: string; expected_etag: string; args: { properties: { key: string; value: string | readonly string[] | null }[] } };
-  };
-};
-
-type Scalar = string | number | boolean;
-export type PropertyCondition = Scalar | {
-  eq?: Scalar; ne?: Scalar; lt?: string | number; lte?: string | number;
-  gt?: string | number; gte?: string | number; exists?: boolean; contains?: string;
-};
-export { diagnoseProject, type ProjectDiagnosis } from "./diagnoseProject.js";
-export type NoteQuery = {
-  diagnose?: boolean;
-  where?: Record<string, PropertyCondition>;
-  sort?: Record<string, "asc" | "desc">;
-  select?: readonly string[];
-  limit?: number;
-  cursor?: string;
-};
-export type NoteQueryInput = NoteQuery & { folder: string };
-export type NoteRow = {
-  noteId: string;
-  path: string;
-  properties: Record<string, string | string[]>;
-  diagnosis?: ProjectDiagnosis;
-};
-export type NotePage = { kind: "noteQuery"; rows: NoteRow[]; nextCursor: string | null };
-type NoteRequest = { folder: string; query: NoteQuery };
-type NoteTransport = (path: "/files/folder-notes", request: NoteRequest) => Promise<unknown>;
-export const queryNotes: {
-  readonly id: "notes.query";
-  readonly path: "/files/folder-notes";
-  readonly field: "query";
-  readonly agent: { family: "fetch"; name: "list"; tool: "list_notes" };
-  readonly schema: object;
-  request(input: NoteQueryInput): NoteRequest;
-  mcp(input: NoteQueryInput): { name: "fetch"; arguments: { id: string; args: { query: NoteQuery } } };
-  call(send: NoteTransport, input: NoteQueryInput): Promise<NotePage>;
-};
-export function queryProjects(queryPage: (input: NoteQueryInput) => Promise<NotePage>, folder: string, view?: "controller" | "list"): Promise<NoteRow[]>;
-export function createDataClient(send: NoteTransport): {
-  table(folder: string): { query(options?: NoteQuery): Promise<NotePage> };
-};
-
-interface BotControl<Input> {
-  readonly id: string;
-  readonly path: "/app/bots/run";
-  request(input: Input): Record<string, string>;
-  call<T>(send: (body: Record<string, string>) => T, input: Input): T;
-  mcp(input: Input): { name: "manage"; arguments: { action: "area"; args: { bot_run: Record<string, string> } } };
-}
-export const botLoginsStatus: BotControl<{ bot: string }>;
-export const botLoginsApprove: BotControl<{ bot: string; version: string }>;
-export const botLoginsWithdraw: BotControl<{ bot: string }>;
-export const botRestart: BotControl<{ bot: string }>;
+export function readNoteDirectory(
+  readPage: (request: { folder: ""; subfolders: true; cursor?: string }) => Promise<{
+    available: boolean; notes: { path: string; props: string; noteId?: string }[]; missing: string[]; cursor: string | null;
+  }>,
+  include?: (path: string, properties: DirectoryRow["properties"]) => boolean,
+): Promise<{ rows: DirectoryRow[]; complete: boolean }>;
+export { createRecordingSDK } from "@context/recordings";
+export type { Recording, RecordingSDK, RecordingSession, RecordingEvent, RecordingHost, RecordingOptions, TranscriptSegment, TranscriptStore, CloudPolicy, Source } from "@context/recordings";

@@ -409,7 +409,10 @@ checked is not a guard.**
   (`scripts/pr-follows.mjs`); push the draft, run the fix, then add the line before merge. CI still requires it. It needs
   `pnpm install` and stays within a couple of minutes. In a bot's box on the shared server it is a check of a minute
   at most, and whole suites don't start there; GitHub runs the rest
-  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)).
+  ([one-minute check](./docs/decisions/testing/ci-pipelines.md#the-server-runs-a-one-minute-check)). On a bot's own machine,
+  where the operator sets BOT_LEAVE_FULL_RUNS=1, it runs fewer reached tests, and whole suites and app exports are refused:
+  name the test files you need and leave full runs to GitHub
+  ([bot machines](./docs/decisions/testing/ci-pipelines.md#bot-machines-leave-full-runs-to-github)).
 - **Pull request flow.**
   0. Every description has a `Follows:` line: `Follows: none`, or `Follows: #N (kind)` when it fixes what #N broke
      or missed; CI requires it and it counts the follow-up fix rate
@@ -446,11 +449,6 @@ checked is not a guard.**
      commit. To retry a flaky check, re-run the failed
      job (`gh run rerun <id> --failed`). Do not push.
   4. Done means live in production. Open to live in 10 minutes, 30 at most.
-  5. Stack changes that build on each other (Seyi, 2026-12-25); keep unrelated ones separate. A push to a lower
-     layer means re-checking those above, so settle it first. The steps to open, link and merge a
-     stack are in [repository-and-review](./docs/decisions/repository-and-review.md#stack-pull-requests-that-build-on-each-other).
-     Screen changes add rules (the score names its commit; the stack merges all at once): see
-     `resources/engineering/stacked-pull-requests.md` in @supa.
 - **Sabotage-test rather than trusting a green run**: break the invariant
   deliberately and confirm the right tests fail.
 - **Small, tested increments.** Atomic commits; describe *why*.
@@ -461,10 +459,52 @@ checked is not a guard.**
   entry. A PR that adds an app route adds its line; one that opens the step to
   agents deletes its `cant` entry (decided by the owner, 2026-11-08; moved to
   the contract by the owner, 2026-11-29). Context's CI checks the list.
-  Add new user-facing operations through [@context/sdk](./packages/sdk/README.md).
-  Register the client and MCP action or documented handoff, and test both
-  paths. Run `pnpm sdk:report` to see what still uses the older paths.
-  Remove migrated entries from `scripts/sdk-legacy.json`. Never add to it.
+  Operations follow the SDK and Data API defaults below.
+- **Default new work to the Context SDK and Data API.** Seyi's six defaults
+  (Dec 29, 2026) bind every new feature, app, route and data-access change.
+  The full guide is `resources/engineering/context-sdk-migration-guide.md` in
+  @supa and the review rules are `resources/engineering/code-guide.md` in
+  @supa:
+  1. **Build through the Context SDK.** New user-facing operations go through
+     [@context/sdk](./packages/sdk/README.md): define them with `defineAction`,
+     call them from the app through the host's signed-in `send`, wire the
+     authenticated route and MCP handler to the same implementation, register
+     both in `scripts/sdk-guard.mjs` and test both paths. Do not add raw
+     `fetch`, Convex `useQuery`/`useMutation`/`useAction`, ad hoc routes or
+     direct database access in app code. Never add entries to
+     `scripts/sdk-legacy.json`; only remove migrated ones.
+  2. **Tables and front matter are the data model.** Markdown is
+     authoritative; front matter holds the cells and a folder's table is a
+     view of its notes, rebuildable from them. Edit cells through
+     `propertyEdit` / `patchProperties` or the MCP `write.save` property patch
+     with the full etag. Never keep a second authoritative copy (no new Convex
+     tables, no direct SQL edits) and never store who can see a row in a table.
+  3. **Apps use the tables generated on folders.** Read a folder's table
+     through the Data API (`createDataClient(send).table(folder).query(...)`,
+     `queryNotes.call` / `queryNotes.mcp`, or `queryProjects` for projects).
+     Each direct note is a row and a child folder with `about.md` is one row; a
+     new property is queryable at once with no schema or index step. Do not
+     build a new app-specific table or scan notes to filter or sort; migrate
+     existing specialized tables one at a time.
+  4. **Keep views 1 layer deep.** A view or table query reads one folder
+     layer: the direct children of one folder. Deeper notes belong to a child
+     folder's own view; open the child folder as its own query instead of
+     recursing, joining layers or aggregating across nested folders.
+  5. **Optimize queries.** Ask SQLite for exactly the rows and fields you
+     show: filters in `where`, sort in the query, only displayed fields in
+     `select`, and page with `limit` + `cursor` until `nextCursor` is `null`.
+     Never list a folder and filter in code, and never look up once per row.
+     Count the request's rows under code guide R1 and handle the Data API's
+     explicit errors rather than treating a partial read as complete.
+  6. **Enforce good patterns through the SDK and Data API.** Register new
+     operations and client bindings in `scripts/sdk-guard.mjs`; use the Data
+     API's contract limits and validation instead of widening them, and keep
+     every legacy baseline shrinking. Run `pnpm sdk:report` and `pnpm check`;
+     a pattern a script can check becomes a script.
+
+  These name only shipped APIs. The wider `ctx.table` schema, saved views and
+  aggregate calls in the SDK reference (`projects/context-sdk/sdk-reference.md`
+  in @supa) are proposed design, not built.
 - **Nothing new goes in Convex outside sign-in.** New state goes in a Durable
   Object, R2, Analytics Engine or D1. `scripts/check-convex-scope.mjs` fails a
   new table, index, function or route not in `apps/convex/scope.json`

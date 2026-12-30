@@ -182,6 +182,21 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(lost.code, "charge_unconfirmed");
   assert.equal(lost.tries.length, 1);
   assert.deepEqual(ambiguous, [true]);
+  const issues = [];
+  const refused = await w.out(assign, { body }, {
+    site: async () => new Response("private", { status: 429, headers: { "x-generation-id": "gen-1234567890-SyntheticReference" } }),
+    deps: { flashSpendOf: () => ({ begin: async () => true, ambiguous: async (info) => issues.push(info) }) },
+  });
+  assert.equal(refused.code, "charge_unconfirmed");
+  assert.equal(refused.tries.length, 1);
+  const refusal = refused.lines.find((line) => line.includes("upstream_refused"));
+  assert.ok(refusal);
+  assert.equal(JSON.parse(refusal).status, 429);
+  assert.doesNotMatch(refusal, /private|SyntheticReference|fingerprint|authorization/i);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].cause, "upstream");
+  assert.equal(issues[0].http, 429);
+  assert.match(issues[0].fingerprint, /^[0-9a-f]{64}$/);
   for (const stream of [true, false]) {
     const abort = new AbortController();
     let charges = 0;
@@ -270,4 +285,28 @@ test("noncanonical paid billing with an omitted model never falls through to a s
   const [view] = await w.app({ op: "logins-status" });
   assert.ok(view.error);
   assert.equal(await w.start(), null);
+});
+
+import { saveEnvironmentOpenRouter, disconnectEnvironmentOpenRouter } from "../src/botRunner/environmentOpenRouter.js";
+
+test("an approved computer opens only its own environment's OpenRouter entry and honors removal", async () => {
+  const w = await loginWorld({ approved: false, signIn: false, site: false });
+  w.notes[CARD] = w.notes[CARD].replace("billing: subscription", "billing: " + billing + "\nmodel: " + model);
+  const secret = ["sk", "or", "synthetic-fixture-only"].join("-");
+  const save = (who, environment) => saveEnvironmentOpenRouter(w.vault(who), { scope: "private" }, {}, { mine: true, path: CARD },
+    { bot: "ledger", environment, billing, secret }, { readNote: async () => ({ content: [{ type: "text", text: "note\n\n---\nnetwork: full\n---\n" }] }) });
+  assert.ok((await save("ade", "prod")).ok);
+  assert.ok((await save("nora", "web")).ok);
+  await w.approve();
+  assert.equal(await w.start(), null);
+  assert.ok((await save("nora", "prod")).ok);
+  const assign = await w.start();
+  assert.ok(assign);
+  assert.equal(JSON.stringify(assign).includes(secret), false);
+  const count = () => w.out(assign, { address: "https://api.anthropic.com/v1/messages/count_tokens" });
+  const before = await count();
+  assert.equal(before.tries.length, 1, before.code);
+  assert.ok(before.tries[0].url.startsWith("https://openrouter.ai/"));
+  await disconnectEnvironmentOpenRouter(w.vault("nora"), "prod");
+  assert.equal((await count()).tries.length, 0);
 });

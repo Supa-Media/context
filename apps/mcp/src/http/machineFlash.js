@@ -1,13 +1,17 @@
 /** A server runs the CLI. Only the gateway selects, pays and contacts the model. */
+import { sha256Hex } from "../controlPlane/client.js";
+import { environmentPays } from "../botRunner/environmentOpenRouter.js";
+import { environmentSignInsOn } from "../botRunner/environmentSignIns.js";
 import { credentialShaped } from "../botRunner/credential.js";
 import { checkedSecret } from "../vault/entries.js";
 import { OPENROUTER_MODEL, OPENROUTER_HOST, OPENROUTER_PRICE, openRouterRequest } from "../../../../infra/bot-runner/src/openRouter.js";
 
-export async function machineFlash({ store, run, url, body, signal, fetcher }) {
+export async function machineFlash({ store, run, env, url, body, signal, fetcher }) {
   const { workspaceId, userId } = store.actor;
   if (!userId || !["openrouter-key", "deepseek-key"].includes(run.flash)) return null;
   const secret = await checkedSecret(store, store.encryptionKey, workspaceId, run.flashEntry,
-    (meta) => meta?.createdBy === userId && meta.runner?.bot === run.bot && meta.runner.billing === run.flash);
+    (meta) => (meta?.createdBy === userId && meta.runner?.bot === run.bot && meta.runner.billing === run.flash)
+      || (run.flash === "openrouter-key" && !run.payer && environmentSignInsOn(env) && environmentPays(meta, userId, run.environment)));
   const token = secret?.runner?.token;
   if (!credentialShaped(token) || !/^sk-or-/.test(token)) return null;
   const target = new URL(`https://${OPENROUTER_HOST}/api${url.pathname}`);
@@ -53,10 +57,15 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
       throw new Error("Run no longer approved");
     }
   };
-  const uncertain = () => {
+  let http, reference;
+  const uncertain = (cause = "incomplete") => {
     if (!dispatched || settled) return;
-    // Pending is itself a durable stop if this update cannot be confirmed.
-    pending ??= check(() => ledger.ambiguous()).catch(() => {});
+    // Pending still records the attempt if this update cannot be confirmed.
+    pending ??= check(async () => {
+      // Never store the provider header itself or arbitrary error text.
+      const fingerprint = reference ? await sha256Hex(reference).catch(() => undefined) : undefined;
+      return ledger.ambiguous({ cause, http, fingerprint });
+    }).catch(() => {});
     return pending;
   };
   return {
@@ -81,10 +90,13 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
       dispatched = true;
       try {
         const response = await send();
-        if (!response.ok) await uncertain();
+        http = response.status;
+        const id = response.headers?.get?.("x-generation-id");
+        if (typeof id === "string" && /^gen-[a-zA-Z0-9_-]{6,120}$/.test(id)) reference = id;
+        if (!response.ok) await uncertain("upstream");
         return response;
       } catch (error) {
-        await uncertain();
+        await uncertain("network");
         throw error;
       }
     },
@@ -94,7 +106,7 @@ export function flashOperation({ ledger, live, now, deadline, signal, timeout })
         await write();
       } catch {
         try { await write(); } catch {
-          await uncertain();
+          await uncertain("settlement");
           throw new Error("OpenRouter spend unconfirmed");
         }
       }

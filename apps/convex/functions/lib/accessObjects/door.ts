@@ -25,7 +25,7 @@ export type ObjectHome = "convex" | "object";
 
 export interface AccessTableDoor {
   snapshot(input: { epoch: string; rows: unknown[]; last: boolean; mode: "replace" | "merge" }): Promise<unknown>;
-  digest(): Promise<{ count: number; sha: string }>;
+  digest(): Promise<{ count: number; sha: string; copied?: { count: number; sha: string } }>;
 }
 
 export interface AccessDoor {

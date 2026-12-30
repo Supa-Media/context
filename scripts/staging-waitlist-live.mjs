@@ -39,6 +39,7 @@ import { randomBytes } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
+import { deleteRunAccounts } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 
 const AGENTMAIL = "https://api.agentmail.to/v0";
@@ -218,7 +219,7 @@ try {
   assert.deepEqual(await client().mutation(ref("functions/waitlist:enter"), { email: stranger.email }), { status: "admitted" });
   assert.equal((await client().query(status, { receipt })).state, "admitted", "the status page must flip to You're in");
   const member = await signInWithMailedCode(stranger, strangerSeen);
-  accounts.push(member.convex);
+  accounts.push({ convex: member.convex, email: stranger.email });
   assert.equal(await member.convex.query(ref("functions/admin:amIAdmin"), {}), false);
   pass("staff saw the reason, let them in, and the mailed code signed them in");
 
@@ -273,7 +274,7 @@ try {
   assert.ok(byLink.tokens?.token, "the invitation link did not sign the teammate in");
   teammateClient.setAuth(byLink.tokens.token);
   sessions.push(teammateClient);
-  accounts.push(teammateClient);
+  accounts.push({ convex: teammateClient, email: teammate.email });
   const token = decodeURIComponent(invitation.pathname.slice("/invite/".length));
   const accepted = await teammateClient.mutation(ref("functions/invitations:acceptInvitation"), { token });
   assert.equal(accepted.role, "editor");
@@ -297,7 +298,7 @@ try {
   });
   assert.deepEqual(await client().mutation(ref("functions/waitlist:enter"), { email: friend.email }), { status: "admitted" });
   const friendAccount = await signInWithMailedCode(friend, friendSeen);
-  accounts.push(friendAccount.convex);
+  accounts.push({ convex: friendAccount.convex, email: friend.email });
   const mine = await member.convex.query(ref("functions/referrals:mine"), {});
   assert.equal(mine.invites.find((i) => i.email === friend.email)?.status, "joined");
   pass("referral: the friend got the mail, the /join link worked, and they signed in");
@@ -311,11 +312,14 @@ try {
   console.log(`  staff counts: waitlist ${JSON.stringify(counts)}, referrals ${JSON.stringify(referrals.counts)}`);
   pass("staff see the referral as joined, credited to the person who sent it");
 } finally {
-  for (const convex of accounts.reverse()) {
-    await convex
-      .mutation(ref("functions/account:deleteAccount"), {})
-      .catch((error) => console.log(`  could not delete a run account: ${error.message}`));
-  }
+  const accountsGone = await deleteRunAccounts(accounts, {
+    run,
+    staff,
+    ref,
+    listMail: async () => (await agentmail("GET", `/inboxes/${encodeURIComponent(sharedInbox)}/messages?limit=50`)).messages,
+  });
+  // A run that leaves accounts behind is a failed run, or nobody notices.
+  if (!accountsGone) process.exitCode = 1;
   if (staff !== null) {
     if (linkId !== null) await staff.mutation(ref("functions/admin:deleteCommunityLink"), { id: linkId }).catch(() => {});
     const rows = await staff.query(ref("functions/admin:listWaitlist"), { status: "admitted" }).catch(() => ({ rows: [] }));
@@ -324,5 +328,4 @@ try {
     await staff.action(ref("auth:signOut"), {}).catch(() => {});
   }
   for (const convex of sessions) await convex.action(ref("auth:signOut"), {}).catch(() => {});
-  console.log(`  cleaned up run ${run}`);
 }

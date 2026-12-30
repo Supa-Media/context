@@ -64,9 +64,9 @@ async function askHere(env, workspaceId, op, { owner, bot, ...fields }) {
 }
 
 /** `{usd, limitUsd, over, until}` for `owner`'s `bot` today. Throws when it can't be read: never nothing spent. */
-export async function botSpentHere(env, workspaceId, { owner, bot }) {
-  const { usd, limitUsd, over, until } = await askHere(env, workspaceId, "check", { owner, bot });
-  return { usd, limitUsd, over, until };
+export async function botSpentHere(env, workspaceId, { owner, bot }, { box = false } = {}) {
+  const { usd, limitUsd, over, until, agentCacheFloor } = await askHere(env, workspaceId, "check", { owner, bot, ...(box ? { box } : {}) });
+  return { usd, limitUsd, over, until, ...(agentCacheFloor == null ? {} : { agentCacheFloor }) };
 }
 
 /**
@@ -122,9 +122,9 @@ export function flashSpendHere(env, workspaceId, { owner, bot, cardId, ownerId, 
       if (result.status !== "settled") throw new Error("Unconfirmed Flash charge");
       return result;
     },
-    async ambiguous() {
+    async ambiguous({ cause, http, fingerprint } = {}) {
       console.log(JSON.stringify({ event: "flash_reconciliation_needed", workspaceId, runId }));
-      return await send("ambiguous");
+      return await send("ambiguous", { cause, http, fingerprint });
     },
     cancel: () => send("cancel"),
   };

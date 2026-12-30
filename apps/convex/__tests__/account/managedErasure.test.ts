@@ -38,6 +38,16 @@ import {
   managedBucketName,
 } from "../../functions/lib/managedStorage";
 
+// This R2 fixture has no gateway. Acknowledge the independent SearchStore wipe
+// so finishAll drains. searchStoreWipe.test.ts exercises the real retry path.
+const searchWiped = vi.hoisted(() => vi.fn());
+vi.mock("../../functions/lib/searchStoreWipe", () => ({
+  consoleSearchStoreWipe: (_ctx: unknown, workspaceId: string) => async () => {
+    searchWiped(workspaceId);
+    return { wiped: true, empty: true };
+  },
+}));
+
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const BASE = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}`;
 
@@ -109,6 +119,7 @@ let cloudflare: FakeCloudflare;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  searchWiped.mockClear();
   cloudflare = new FakeCloudflare();
   vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, ACCOUNT);
   vi.stubGlobal("fetch", cloudflare.fetch);
@@ -160,6 +171,7 @@ describe("managed erasure on account deletion", () => {
     expect(await t.run((ctx) => ctx.db.query("storageBindings").collect())).toEqual([]);
 
     await finishAll(t);
+    expect(searchWiped).toHaveBeenCalledWith(workspaceId);
     expect(cloudflare.buckets.has(bucket)).toBe(false);
     expect(cloudflare.tokens.has(tokenId)).toBe(false);
     const [done] = await erasures(t);

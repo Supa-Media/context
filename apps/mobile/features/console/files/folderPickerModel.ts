@@ -9,6 +9,8 @@
  * test rather than by clicking around (`__tests__/newFolderPlace.test.ts`).
  */
 
+import { compareNames } from "@context/shared/src/folderRoles.cjs";
+
 import { baseName, folderLabel, parentPath } from "./paths";
 
 /** Each folder on the way down, by its label. */
@@ -37,7 +39,7 @@ function childrenOf(folders: readonly string[]): Map<string, string[]> {
     children.set(parent, [...(children.get(parent) ?? []), folder]);
   }
   for (const list of children.values()) {
-    list.sort((a, b) => folderLabel(baseName(a)).localeCompare(folderLabel(baseName(b)), undefined, { sensitivity: "base" }));
+    list.sort((a, b) => folderLabel(baseName(a)).localeCompare(folderLabel(baseName(b)), undefined, { sensitivity: "base", numeric: true }));
   }
   return children;
 }
@@ -79,7 +81,7 @@ export function pickerRows({
     return [...children.values()]
       .flat()
       .filter((folder) => folderLabel(baseName(folder)).toLocaleLowerCase().includes(typed))
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareNames)
       .map((folder) => {
         const parent = parentPath(folder);
         return {

@@ -10,6 +10,8 @@
  * Which path of which website a login may be sent to is `allowedAddress`, asked again on every request (`http/loginOut.js`).
  */
 
+import { call } from "../machines/jobCalls.js";
+import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { OPENROUTER_MODEL } from "../../../../infra/bot-runner/src/openRouter.js";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
 import botEnvironment from "../../../../packages/shared/src/botEnvironment.cjs";
@@ -21,6 +23,7 @@ import { listMeta } from "../vault/entries.js";
 import { CHATGPT_HOST, codexAddress, codexWayOut } from "../http/codexSignIn.js";
 import { GITHUB_HOSTS, githubFor, githubRequest } from "../http/githubOut.js";
 import { contextHostOf } from "./environment.js";
+import { environmentKeys } from "./environmentOpenRouter.js";
 import { environmentSignInsOn } from "./environmentSignIns.js";
 import { readNoteText } from "./texBotCard.js";
 import { withPayer } from "./workspaceEnvironments.js";
@@ -76,7 +79,32 @@ export async function readForLogins(card, { store, session, env, readNote, callW
   // What one approval for all of this person's bots names: the environment alone, by its place and exact words. The card is
   // named by its note, so the workspace object can tell whether anybody else saved it (`workspaceStore/noteSavers.js`).
   const wide = flash || environment === null || note.noteId === null ? undefined : { environment: name, version: await sha256Hex(JSON.stringify(["context-logins-all:v1", place, name, words, github])), note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
-  return { version, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
+  // Owner opt-in for a single paid card. Keep the exact review challenge distinct
+  // from the existing grant presented to admission and checked again on revocation.
+  const exactVersion = version;
+  let instruction, retained;
+  if (flash && settings.computer && settings.computer !== botRunner.ANY_COMPUTER) {
+    const { workspaceId, userId: ownerId } = store.actor;
+    const bot = botFolders.cardMailName({ props, slug: card.path.split("/").at(-2) });
+    const header = /^\uFEFF?---\r?\n[\s\S]*?\n---[ \t]*\r?(?:\n|$)/.exec(note.text)?.[0];
+    if (header && bot) {
+      // Context stamps a plain modified date when it saves the first edit of a new day.
+      // Ignore only that metadata line and its parsed value. Keep the review challenge exact.
+      const bound = { ...props };
+      const stableHeader = header.replace(/^modified: (\d{4}-\d{2}-\d{2})\r?\n/m, (line, date) => {
+        if (bound.modified !== date) return line;
+        delete bound.modified;
+        return "";
+      });
+      const scope = await sha256Hex(JSON.stringify(["instruction-consent:v1", workspaceId, ownerId, bot, card.path, note.noteId, stableHeader, bound, name, words, github]));
+      instruction = { scope, machineId: settings.computer, note: note.noteId, etag: etagHex(new TextEncoder().encode(note.text)) };
+      const answer = await (callWorkspace ?? call)(env, workspaceId, "ws.machine.logins", {
+        act: "instruction-version", ownerId, bot, instruction,
+      }).catch(() => null);
+      if (answer?.ok && typeof answer.version === "string") retained = answer.version;
+    }
+  }
+  return { version: retained ?? version, exactVersion, instruction, ...(flash ? { cardId: note.noteId, cardEtag: etagHex(new TextEncoder().encode(note.text)) } : {}), ...(wide === undefined ? {} : { wide }), parts: { card: ofCard, environment: ofEnvironment }, props, environment };
 }
 
 /** Whether a saved login for `host` may leave through a computer at all: one exact public name, never Context's own. */
@@ -95,8 +123,11 @@ export async function loginsFor(store, environment, env, { list = listMeta, rout
     // Resolve once per assignment. Only the workspace receives the reference.
     const matches = entries.filter(({ meta }) => meta?.createdBy === user && meta.runner?.bot === route.bot);
     const latest = matches.sort((a, b) => Number(b.meta.updatedAt ?? 0) - Number(a.meta.updatedAt ?? 0))[0];
-    if (!latest?.id || latest.meta.runner.billing !== environment.flash) return null;
-    route.entry = latest.id;
+    const entry = latest?.meta.runner.billing === environment.flash ? latest :
+      environment.flash === "openrouter-key" && !environment.payer && environmentSignInsOn(env)
+        ? environmentKeys(entries, user, environment.name)[0] : null;
+    if (!entry?.id) return null;
+    route.entry = entry.id;
   }
   const mine = entries.map(({ meta }) => meta).filter((meta) => meta?.createdBy === user);
   const saved = mine.flatMap(({ runnerNetwork: each }) => (each?.environment === environment.name && hostAllowed(each.host, env) ? [each] : []));

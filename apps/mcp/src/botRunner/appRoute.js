@@ -60,6 +60,7 @@ import { speakerOf } from "../tools/notes/botCards.js";
 import { botCardOf } from "../tools/notes/botBind.js";
 import { humanMailUrgentOn } from "../tools/notes/urgentMail.js";
 import { runnerCard } from "./cards.js";
+import { environmentKeyFacts, saveEnvironmentOpenRouter } from "./environmentOpenRouter.js";
 import { credentialFacts, saveCredential } from "./credential.js";
 import { listNetworkSecrets, removeNetworkSecret, saveNetworkSecret } from "./networkSecrets.js";
 import { isLoginsAsk, loginsAct, validLoginsAsk } from "./loginApproval.js";
@@ -119,6 +120,8 @@ export function askOfBody(body) {
   if (!OPS.has(body.op) || typeof body.bot !== "string" || !BOT.test(body.bot)) return null;
   if ((MANUAL_OPS.has(body.op) || body.op === "chat" || body.op === "openrouter-models") && Object.keys(body).length !== 2) return null;
   if (body.op === "key" && (!BILLINGS.includes(body.billing) || typeof body.secret !== "string")) return null;
+  if (body.op === "key" && body.environment !== undefined &&
+      (body.billing !== "openrouter-key" || typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if (ENVIRONMENT_OPS.has(body.op) && (typeof body.environment !== "string" || !ENVIRONMENT.test(body.environment))) return null;
   if ((body.op === "secret" || body.op === "secret-remove") && (typeof body.host !== "string" || !HOST.test(body.host))) return null;
   if (body.op === "secret" && (typeof body.secret !== "string" || !["undefined", "string"].includes(typeof body.header) || !["undefined", "string"].includes(typeof body.scheme))) return null;
@@ -259,7 +262,7 @@ async function ownerConnection(store, session, card) {
   const { actorClientId, actorUserId, workspaceId, grantId } = session;
   if (![actorClientId, actorUserId, workspaceId, grantId].every((id) => typeof id === "string" && id.trim() !== "")) return "other";
   if (actor.clientId !== actorClientId || actor.userId !== actorUserId || actor.grantId !== grantId || actor.workspaceId !== workspaceId) return "other";
-  if (actorClientId.startsWith("context_bot_runner_") || actorClientId === "context_tex_machine_run") return "other";
+  if (actorClientId.startsWith("context_bot_runner_") || actorClientId.startsWith("context_tex") || session.seatRun || session.labSandbox) return "other";
   try {
     const reader = objectReader(store.objectReading ?? {});
     if (reader === null) return "unread";
@@ -319,7 +322,7 @@ export async function assistantMaySwitch(ask, store, session, card) {
  * One ask, for the app's route and the MCP door alike (agent-first: what the panel does, an agent does): `[body,
  * status]`. `store.actor` is the session's person.
  */
-export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog } = {}) {
+export async function runAct(ask, store, session, env, { consoleDoor = false, computers = callComputers, openWorkspace = workspaceClient, catalog = readCatalog, wakeTex = giveToTex } = {}) {
   const person = consoleDoor && session?.actorClientId === "context_console";
   if ((ask.op === "urgent" || ask.op === "chat" || (consoleDoor && ask.op === "wake")) && !person) return [{ error: "forbidden" }, 403];
   if (!hasScope(session, SCOPE_READ)) return [{ error: "forbidden" }, 403];
@@ -349,15 +352,16 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   log({ op: ask.op, workspaceId, bot: ask.bot });
   if (ask.op === "restart" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
   if (isLoginsAsk(ask)) {
-    const mcpOwner = !consoleDoor && ["owner", "admin"].includes(await operator(ask, store, session, card));
+    const identity = consoleDoor ? null : await operator(ask, store, session, card);
+    const mcpOwner = identity === "owner" || identity === "admin";
     if (!consoleDoor && !mcpOwner) return [{ error: "forbidden" }, 403];
     if (ask.op !== "logins-status" && !hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
-    return loginsAct(ask, store, session, env, card, { person, mcpOwner, computers: (fields) => computers(env, workspaceId, fields) });
+    return loginsAct(ask, store, session, env, card, { person, mcpOwner, mcpPerson: identity === "owner", computers: (fields) => computers(env, workspaceId, fields) });
   }
   if (ask.op === "restart" && cardOnTex(card)) return refused("Restart a Tex thread with work-act and its thread id.");
   // A bot on a lent computer: its run is in its workspace object, not the runner Worker.
   if (card !== null && botRunner.runsOnComputer(card.props) && computersOn(env) && COMPUTER_OPS.has(ask.op) && !(ask.op === "wake" && cardOnTex(card))) {
-    return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers: (fields) => computers(env, workspaceId, fields) });
+    return computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, keyOf: () => keyForCard(store, session, env, card, ask.bot), computers: (fields) => computers(env, workspaceId, fields) });
   }
   if (!cloudOn) return ok({ on: false });
 
@@ -371,7 +375,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     // As a bot's own: any of the person's own bots may run the sign-in steps; a disconnect is the person's alone,
     // in the app or on an owner connection no bot is bound to.
     if (ask.op !== "environment-status" && consoleDoor && !person) return [{ error: "forbidden" }, 403];
-    if (ask.op === "environment-disconnect" && !person && (consoleDoor || !(await unboundOwner(store, session, card)))) return [{ error: "forbidden" }, 403];
+    if (["environment-disconnect", "environment-openrouter-share"].includes(ask.op) && !person && (consoleDoor || !(await unboundOwner(store, session, card)))) return [{ error: "forbidden" }, 403];
     return environmentSignInAct(ask, store, session, env, card).catch(() => refused("Couldn't check the environment's sign-in. Try again."));
   }
   if (isSwitchAsk(ask)) {
@@ -412,9 +416,14 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
       return result?.ok === true ? ok({ ok: true, sender, at, path }) : refused("Urgent mail is unavailable. Try again.");
     }
     if (cardOnTex(card)) {
-      const { answer: said } = await giveToTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env);
+      const { answer: said, hold } = await wakeTex({ ...where, owner: card.owner, botName: name, message: { type: "wake", urgent: true } }, env, { manualWake: true });
       if (said === "taken") return ok({ ok: true });
-      if (said === "held") return refused("The bot, or all the bots together, reached today's limit. Raise it, then wake the bot.");
+      if (said === "held") {
+        if (hold === "computer_away") return refused("No eligible computer is available. Check the computer and try again.");
+        if (hold === "login_approval") return refused("Check this bot's login approval for the computer, then try again.");
+        if (["bot_limit", "daily_cap", "daily_limit"].includes(hold)) return refused("A daily limit was reached. Check usage or wait for the next reset.");
+        return refused("The bot couldn't start. Try again.");
+      }
       if (said !== "today" || !boxed) return refused("The bot couldn't be reached. Try again.");
     }
     const answer = await callRunner(env, "/deliver", {
@@ -431,7 +440,7 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
   if (ask.op === "status") {
     if (card === null) return ok({ on: true, run: { ...idle, unread: true }, key: NO_KEY });
     const asked = callRunner(env, "/status", where);
-    const [run, now, key] = await Promise.all([asked, runNow(env, where, card, openWorkspace, asked), credentialFacts(store, ask.bot)]);
+    const [run, now, key] = await Promise.all([asked, runNow(env, where, card, openWorkspace, asked), keyForCard(store, session, env, card, ask.bot)]);
     return ok({ on: true, run: now, key, ...(manual ? {current:botRunner.runSettings(card.props),active:run?.active??null} : {}), ...(manual ? { manual: true } : {}) });
   }
   if (ask.op === "raise") {
@@ -455,6 +464,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
     const answer = await callRunner(env, "/stop", where);
     if (answer === null || answer.ok !== true) return refused("The runner couldn't be reached. Try again in a minute.");
     return ok({ ok: true, stopped: answer.stopped === true, state: typeof answer.state === "string" ? answer.state.slice(0, 20) : null });
+  }
+  if (ask.op === "key" && ask.environment !== undefined) {
+    if (!person || !card?.mine || ask.billing !== "openrouter-key") return [{ error: "forbidden" }, 403];
+    const saved = await saveEnvironmentOpenRouter(store, session, env, card, ask).catch(() => null);
+    return saved?.ok === true ? ok({ ok: true }) : refused(saved?.error ?? BUSY);
   }
   if (ask.op === "key") {
     const saved = await saveCredential(store, { bot: ask.bot, name, billing: ask.billing, secret: ask.secret }).catch(() => ({ error: "The vault couldn't be reached. Try again." }));
@@ -490,6 +504,11 @@ export async function runAct(ask, store, session, env, { consoleDoor = false, co
 }
 
 /** What a computer bot's panel asks of its workspace object; every other op is the cloud runner's or the vault's. */
+async function keyForCard(store, session, env, card, bot) {
+  const facts = await credentialFacts(store, bot);
+  return environmentKeyFacts(store, session, env, card, facts);
+}
+
 const COMPUTER_OPS = new Set(["status", "live", "wake", "restart", "stop", "raise", "reset"]);
 
 /** A computer bot's reason code, bounded to a word. */
@@ -503,8 +522,9 @@ const placeOf = (value) => (value !== null && typeof value === "object" && typeo
  */
 async function computerAct(ask, store, session, card, { person, consoleDoor, workspaceId, computers, keyOf = () => credentialFacts(store, ask.bot) }) {
   const where = { bot: ask.bot, owner: card.owner };
-  if (ask.op === "status") {
-    const [answer, key] = await Promise.all([computers({ action: "status", ...where }), keyOf().catch(() => NO_KEY)]);
+  if (ask.op === "status" || ask.op === "live") {
+    const includeCharge = ask.op === "status" && card.mine === true && ["deepseek-key", "openrouter-key"].includes(card.props.billing) && (person || (!consoleDoor && await ownerConnection(store, session, card) === "owner"));
+    const [answer, key] = await Promise.all([computers({ action: "status", ...where, ...(includeCharge ? { includeCharge: true, receiptOwner: store.actor.userId } : {}) }), ask.op === "live" ? null : keyOf().catch(() => NO_KEY)]);
     if (answer?.ok !== true) return refused(BUSY);
     const status = answer.status ?? {};
     const computer = placeOf(status.computer);
@@ -517,11 +537,24 @@ async function computerAct(ask, store, session, card, { person, consoleDoor, wor
       lastRunAt: Number.isFinite(last?.at) ? last.at : null,
       lastError: typeof last?.outcome === "string" && last.outcome !== "finished" ? `Its last run on a computer ended ${last.outcome.slice(0, 32)}.` : null,
     };
+    if (ask.op === "live") return ok({ on: true, live: {
+      running: run.state === "running", state: run.state, lastRunAt: run.lastRunAt, elapsedMs: null,
+      queueLength: Number.isFinite(status.items) ? status.items : 0, active: null,
+    } });
     // Which computer the card names, so an idle bot's panel can say it.
     const wants = answer.chosen !== null && typeof answer.chosen === "object" && typeof answer.chosen.id === "string" ? { id: answer.chosen.id.slice(0, 64), name: typeof answer.chosen.name === "string" && answer.chosen.name.trim() !== "" ? answer.chosen.name.slice(0, 100) : null } : null;
-    return ok({ on: true, run, key, computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
+    const state = answer.charge?.status ?? answer.charge;
+    const charge = includeCharge && ["ambiguous", "pending"].includes(state) ? state : null;
+    const { started, finished, cause, http, fingerprint } = answer.charge ?? {};
+    const receipt = charge && Number.isSafeInteger(started) ? { started } : null;
+    if (receipt && charge === "ambiguous") {
+      if (Number.isSafeInteger(finished) && finished >= started) receipt.finished = finished;
+      if (["network", "upstream", "incomplete", "settlement"].includes(cause)) receipt.cause = cause;
+      if (Number.isInteger(http) && http >= 100 && http <= 599) receipt.http = http;
+      if (typeof fingerprint === "string" && /^[0-9a-f]{64}$/.test(fingerprint)) receipt.fingerprint = fingerprint;
+    }
+    return ok({ on: true, run, key, ...(includeCharge ? { charge } : {}), ...(receipt ? { receipt } : {}), computer, waiting, chosen: wants, place: { wants: typeof answer.wants === "string" ? answer.wants : null, items: Number.isFinite(status.items) ? status.items : 0, dueAt: Number.isFinite(status.dueAt) ? status.dueAt : null, since: Number.isFinite(status.since) ? status.since : null, last: last === null ? null : { at: run.lastRunAt, outcome: typeof last.outcome === "string" ? last.outcome.slice(0, 32) : null, computer: placeOf(last.computer) } }, current: botRunner.runSettings(card.props) });
   }
-  if (ask.op === "live") return ok({ on: true, live: { running: false, state: "idle", lastRunAt: null, elapsedMs: null, queueLength: 0, active: null } });
   if (ask.op === "raise" || ask.op === "reset") return refused("This bot runs on a computer: it has no daily limit to raise and nothing kept here to reset.");
   if (!hasScope(session, SCOPE_WRITE)) return [{ error: "forbidden" }, 403];
   if (ask.op === "wake" || ask.op === "restart") {

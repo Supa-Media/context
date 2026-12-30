@@ -84,7 +84,7 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
   // A lifecycle step's row says its project, step, role and since when (`lifecycleAsks.js`).
   let items = [...botCommentItems(store, bot, sees), ...(store.lifecycleAsks?.describe(bot, queued) ?? queued)];
   // A step of a project with one holder (`assignee:`) is this bot's to act on only while it holds the project.
-  if (fields.work === true) markHolders(store, name, items);
+  if (fields.work === true) markHolders(store, name, items, sees);
   // This bot's asks that were handed on to another bot, told once (`botHandover.js` `noticesFor`).
   const handovers = store.areaRoutines.handover?.noticesFor(bot, sees, { keep: fields.keepNotices === true }) ?? [];
   const cursor = cursors.cursor(name);
@@ -142,11 +142,28 @@ function answerNow(store, fields, sees, { now, judge, bot, name, cursors, after,
 }
 
 /** Marks each lifecycle step with its project's one holder, when the project names one (`ownedProjects.js`). */
-export function markHolders(store, name, items) {
+export function markHolders(store, name, items, sees = () => false) {
   const holder = store.projectStalls?.holder;
-  if (typeof holder !== "function") return;
+  // Executing a step can require seeing only the sheet. Inherit priority solely from a visible front note.
+  const priorities = new Map();
   for (const item of items) {
     if (!item?.lifecycle || typeof item.note !== "string") continue;
+    const front = item.note.replace(/([/.])lifecycle\.csv$/, (_, sep) => sep === "/" ? "/about.md" : ".md");
+    if (front !== item.note && !priorities.has(front)) {
+      priorities.set(front, null);
+      try {
+        if (sees(front) === true) {
+          const row = store.facts?.props?.({ paths: [front] }, sees)?.props?.[0];
+          const value = row?.path === front && !row.sealed && JSON.parse(row.props)?.properties?.priority;
+          if (typeof value === "string" && /^p[0-4]$/i.test(value.trim())) priorities.set(front, value.trim().toUpperCase());
+        }
+      } catch {
+        // Missing metadata must never hide the task.
+      }
+    }
+    if (priorities.get(front)) item.lifecycle.priority = priorities.get(front);
+    // A graph step can have its own executor. The project itself stays with the builder.
+    if (item.lifecycle.stepAssigned || typeof holder !== "function") continue;
     try {
       const found = holder(name, item.note);
       if (found !== null) Object.assign(item, { assignee: found.assignee, holds: found.holds });

@@ -51,6 +51,7 @@ import {
   editorCompletion,
   openWikilink,
 } from "../features/console/files/linkComplete";
+import { shortFolder } from "../features/console/files/completionList";
 import type { NoteLinkContext } from "../features/console/files/noteLinks";
 
 const PATHS = [
@@ -318,4 +319,10 @@ describe("accepting a completion", () => {
     await settle(view);
     expect(currentCompletions(view.state)).toEqual([]);
   });
+});
+
+test("a long folder in a list of notes keeps the end that tells it apart", () => {
+  expect(shortFolder("1-projects")).toBe("1-projects");
+  expect(shortFolder("0-inbox/email/name-at-example-com/2026-09")).toBe("0-inbox/…/2026-09");
+  expect(shortFolder("a-very-long-single-folder-name-with-no-parts")).toHaveLength(28);
 });

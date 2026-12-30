@@ -29,6 +29,7 @@ import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";
 import { BOT_COMPUTER_OP, botComputers, machineEvent, routeMachineEvent } from "./botRunner/machineRun.js";
+import { openFlashCharge, openFlashReceipt } from "./workspaceStore/flashCharge.js";
 import { texBatchHere } from "./workspaceStore/texBatch.js";
 import { signsOf } from "./workspaceStore/texSigns.js";
 import { treeFilesCache } from "./workspaceStore/treeFilesCache.js";
@@ -508,7 +509,7 @@ export class WorkspaceStore {
       return sent;
     });
     store.tellTexAgain = tellBot;
-    store.texBatch = texBatchHere(store, { tell: tellBot, arm: () => this.armFor("texbatch") });
+    store.texBatch = texBatchHere(store, { runnerCards, getGate: () => this.env?.TEX_BOT_GATE ?? this.state.exports?.TexBotGate, tell: tellBot, arm: () => this.armFor("texbatch") });
     routines = areaRoutinesWatch(sql, {
       rows,
       objects,
@@ -741,19 +742,18 @@ export class WorkspaceStore {
     // A bot's run is the bots' own and never Tex's; every other event goes to Tex as before (`routeMachineEvent`).
     this.machines = machineSockets(this.state, sql, this.store.machines, {
       notify: (event) => routeMachineEvent(event, { machines: this.store.machines, computers: this.store.botComputers, onTex: this.store.texBatch, tex: (forTex) => machineEvent(this.env, forTex), sign: (run, said) => signsOf(this.store).heard(run, said) }),
-      arm: () => this.armFor("acceptwait"),
+      arm: () => this.armFor("acceptwait"), healthOn: () => this.env?.CONTEXT_HEALTH_REPORTING === "on",
     });
     this.store.machineSockets = this.machines;
     this.store.serverWatch = serverWatchHere(this.store);
-    // The person's own Mac while it is online, asked for its Messages (`workspaceStore/macSockets.js`).
     this.store.macSockets = this.macs = macSockets(this.state, sql);
-    // Bots whose cards say `runs_on: computer`: one pending row each, run on a lent computer (`botRunner/machineRun.js`).
-    // The gate's half is loaded when a run first starts: it reads the card as the bot's person, through this object's own calls.
+    // Load the gate when a computer run starts. It reads the card as the bot’s person.
     const computerGate = () => import("./botRunner/machineRunGate.js");
     this.store.botComputers = botComputers(sql, {
       machines: this.store.machines,
       sockets: this.machines,
       cardOf: runnerCards,
+      flashStatus: (card, owner) => owner ? openFlashReceipt(sql, rows.byPath(card.path)?.noteId, owner) : openFlashCharge(sql, rows.byPath(card.path)?.noteId),
       cardPrivate: (card) => cardIsPrivate(this.store, card?.path),
       workspaceId: () => rows.workspaceId(),
       start: async (ask, place, steps) => (await computerGate()).startComputerRun(this.env, ask, place, steps),

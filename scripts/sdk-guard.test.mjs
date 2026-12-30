@@ -40,6 +40,11 @@ test("an unused import, a comment and a local namesake cannot register a client"
   assert.equal(uses(imported + ' // propertyEdit.apply()'), false);
   assert.equal(uses('propertyEdit.apply()'), false);
   assert.equal(uses(imported + ' propertyEdit.apply(text, changes)'), true);
+  const narrow = imported.replace("@context/sdk", "@context/sdk/data");
+  assert.equal(uses(narrow + " propertyEdit.apply(text, changes)"), true);
+  assert.equal(uses(narrow + " // propertyEdit.apply()"), false);
+  assert.equal(uses(narrow.replace("/data", "/other") + " propertyEdit.apply()"), false);
+  assert.equal(callsSdk("app.ts", 'import { readNoteDirectory } from "@context/sdk/data"; readNoteDirectory.call()', "readNoteDirectory", "call"), false);
   const [edit, query] = sdkBindings;
   assert.throws(() => inspectSdk({ bindings: [{ ...edit, client: edit.client.slice(0, 1) }, query, ...sdkBindings.slice(2)] }), /missing SDK client/);
   assert.throws(() => inspectSdk({ bindings: [edit, { id: "fake", path: "/fake", handoff: "ask" }] }), /handoff/);
@@ -74,7 +79,7 @@ test("an operation inside write_note.edits needs its own registration", () => {
   const bindings = sdkBindings.map(binding => binding.id === "notes.properties"
     ? { ...binding, field: "edits[].extra_edit" }
     : binding);
-  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
+  assert.deepEqual(inspectSdk({ entries: inventory(definitions), bindings }).sdk, ["notes.properties", "notes.query", "bots.key", "bots.environment-status", "bots.environment-disconnect", "bots.environment-openrouter-share", "bots.logins-status", "bots.logins-approve", "bots.logins-withdraw", "bots.restart"]);
 });
 
 test("every top-level write field needs registration, including open-ended selectors", () => {
@@ -99,10 +104,48 @@ test("the folder query requires the read binding, the route and the actual fetch
 test("bot controls send the same bot and version through MCP and the console", () => {
   for (const binding of sdkBindings.filter(entry => entry.id.startsWith("bots."))) {
     const op = binding.id.slice(5);
-    const input = op === "logins-approve" ? { bot: "ledger", version: "a".repeat(64) } : { bot: "ledger" };
+    if (op === "key") continue; // The app-only input and the MCP link are checked below.
+    const input = op === "logins-approve" ? { bot: "ledger", version: "a".repeat(64) }
+      : op === "environment-status" ? { bot: "ledger", environment: "dev" }
+      : op === "environment-disconnect" ? { bot: "ledger", environment: "dev", harness: "openrouter" }
+      : op === "environment-openrouter-share" ? { bot: "ledger", environment: "dev", recipient: "nora", allow: false }
+      : { bot: "ledger" };
     const body = binding.call(value => value, input);
     assert.deepEqual(body, { op, ...input });
     assert.deepEqual(binding.mcp(input), { name: "manage", arguments: { action: "area", args: { bot_run: body } } });
     if (op === "logins-approve") assert.throws(() => binding.mcp({ bot: "ledger" }), TypeError);
   }
+});
+
+test("model key MCP handoffs never carry billing or a pasted value", async () => {
+  const { botKey, botEnvironmentStatus, botEnvironmentDisconnect } = await import("../packages/sdk/index.js");
+  const scope = { bot: "builder", environment: "dev" };
+  const input = { ...scope, billing: "openrouter-key", secret: "test-only" };
+  assert.deepEqual(botKey.call(body => body, input), { op: "key", ...input });
+  assert.deepEqual(botKey.mcp(input).arguments.args.bot_run, { op: "key", ...scope });
+  assert.deepEqual(botEnvironmentStatus.mcp(input).arguments.args.bot_run, { op: "environment-status", ...scope });
+  const ask = { ...input, harness: "openrouter" };
+  assert.deepEqual(botEnvironmentDisconnect.mcp(ask).arguments.args.bot_run, { op: "environment-disconnect", ...scope, harness: "openrouter" });
+});
+
+test("the SDK carries instruction consent for a single approval through both transports", async () => {
+  const { botLoginsApprove, botLoginsWithdraw, botLoginsStatus } = await import("../packages/sdk/index.js");
+  const input = { bot: "builder", version: "a".repeat(64), keepInstructions: true };
+  const expected = { op: "logins-approve", ...input };
+  assert.deepEqual(botLoginsApprove.call(value => value, input), expected);
+  assert.deepEqual(botLoginsApprove.mcp(input).arguments.args.bot_run, expected);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, all: true }), TypeError);
+  assert.throws(() => botLoginsApprove.mcp({ ...input, keepInstructions: false }), TypeError);
+  for (const binding of [botLoginsWithdraw, botLoginsStatus]) {
+    assert.throws(() => binding.mcp({ bot: input.bot, keepInstructions: true }), TypeError);
+  }
+});
+
+test("SDK preserves explicit shared approval and withdrawal only", async () => {
+  const { botLoginsApprove, botLoginsWithdraw, botRestart } = await import("../packages/sdk/index.js");
+  const input = { bot: "builder", all: true };
+  assert.equal(botLoginsApprove.mcp({ ...input, version: "v" }).arguments.args.bot_run.all, true);
+  assert.equal(botLoginsWithdraw.mcp(input).arguments.args.bot_run.all, true);
+  assert.throws(() => botRestart.mcp(input), TypeError);
+  assert.throws(() => botLoginsWithdraw.mcp({ ...input, all: "true" }), TypeError);
 });

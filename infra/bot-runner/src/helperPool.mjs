@@ -2,17 +2,17 @@
 // Assignment data travels on stdin, never in a shell expression or a log.
 import { dispatchedGroups, helperLimit, helperModel } from "./context-work.mjs";
 import { helperSpawnOf } from "./budget.mjs";
-import { createHelperWorktrees, isCodeHelper, worktreesEnabled } from "./worktrees.mjs";
+import { admitHelper, checkTrialEvent, createHelperWorktrees, isCodeHelper, trialMonitor, worktreesEnabled } from "./worktrees.mjs";
 import helperWorktrees from "./helperWorktrees.cjs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { codexTokens, usedSince } from "./codexUsage.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
+import { heaviestOf, freshWorkToken, killThread, openedPull, preferForOom, processTable, readThread, relaunchCacheStopped, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
@@ -89,6 +89,12 @@ export function helperOutcome({ code = null, signal = null, killed = null, sawRe
   if (waiting > 0) failure.waiting = waiting;
   // The helper's own last words still reach the orchestrator, so work done before a failure can be reconciled.
   if (text) failure.report = report.slice(0, 8000);
+  // A diagnostic only. The box enforces its own stop regardless of what the CLI writes.
+  if (!killed && (text.includes("box_cache_stop:") || failure.stderr.includes("box_cache_stop:"))) {
+    failure.reason = "cache-stop";
+    const notice = "Low prompt cache use stopped this helper. Resume saved work in a smaller context. Do not repeat the prompt or mail another bot to recover.";
+    failure.report = [notice, text].filter(Boolean).join("\n").slice(0, 8000);
+  }
   return failure;
 }
 
@@ -134,15 +140,22 @@ function stop(child) {
   killThread(child.pid, child.watch.groups);
 }
 
-async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined) {
+async function execute(command, input, children, usage, stats, save, model, detail, thread, extraEnv = {}, idleMs = 0, graceMs = 0, before = null, cwd = undefined, admission = null) {
   const began = Date.now();
   const [program, args] = helperSpawnOf(command, detail.group);
+  // light-run may queue before invoking bash. Recheck permission *after* the wait, on
+  // a separate socket that closes before exec. The helper still owns stdin and stdout.
+  if (admission) {
+    args[args.length - 1] = 'echo "$BASHPID" >&3 || exit 75; while :; do read -r -t 10 reply <&3 || exit 75; [ "$reply" = wait ] || break; done; [ "$reply" = go ] || exit 75; exec 3>&-; ' + args.at(-1);
+  }
   const child = spawn(program, args, {
     detached: true,
-    stdio: ["pipe", "pipe", "pipe"],
+    stdio: admission ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
     ...(typeof cwd === "string" && cwd !== "" ? { cwd } : {}),
     env: { ...process.env, ...extraEnv, MODEL: model },
   });
+  if (admission && child.pid) admitHelper(child, admission, cwd, stats);
+  let pendingOutside = false;
   child.thread = thread;
   child.group = detail.group;
   if (child.pid) preferForOom(child.pid);
@@ -150,8 +163,14 @@ async function execute(command, input, children, usage, stats, save, model, deta
   let spawned = false;
   child.once("spawn", () => {
     spawned = true;
-    // A thread that goes on is still one thread.
-    if (!detail.parts) stats.started++;
+    if (cwd && extraEnv.HELPER_WORKTREE) {
+      const cwdKind = cwd === extraEnv.HELPER_WORKTREE ? "group" : "checkout";
+      detail.worktreeCwd = cwdKind;
+      if (admission) detail.firstCheckoutPart ??= detail.parts ?? 1;
+      console.log(JSON.stringify({ event: "worktree_spawned", group: detail.group, cwdKind }));
+    }
+    // A thread that goes on, or is relaunched fresh, is still one thread.
+    if (!detail.parts && !detail.cacheRelaunches) stats.started++;
     stats.running++;
     stats.peak = Math.max(stats.peak, stats.running);
     save();
@@ -199,6 +218,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
   }, Math.max(50, Math.min(5000, Math.floor(Math.min(...waits) / 4)))) : null;
   idleWatch?.unref?.();
   const tools = new Map();
+  // Each invocation, including a resumed thread, must end in one explicit success.
+  const rejectTrial = reason => helperWorktrees.blockTrial(stats, reason);
   let report,
     lastText,
     sawResult = false,
@@ -210,25 +231,39 @@ async function execute(command, input, children, usage, stats, save, model, deta
       try {
         event = JSON.parse(line);
       } catch {
+        if (line.trim()) rejectTrial("helper-json");
         continue;
       }
+      if (stats.trial) checkTrialEvent(event, sawResult, rejectTrial);
       answered = false;
       if (event?.type === "system" && event.subtype === "background_tasks_changed" && Array.isArray(event.tasks))
         waiting = event.tasks.filter((task) => task?.ambient !== true).length;
       if (event?.type === "assistant" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content.filter((item) => item?.type === "tool_use")) {
+          if (typeof part.id !== "string" || !part.id || tools.has(part.id)) rejectTrial("tool-id");
           detail.toolCalls++;
           if (typeof part.id === "string") tools.set(part.id, { command: part.input?.command, name: stderrTail(part.name, 80), path: stderrTail(part.input?.path ?? part.input?.file_path ?? part.input?.id ?? part.id, 160) });
         }
       }
       if (event?.type === "user" && Array.isArray(event.message?.content)) {
         for (const part of event.message.content) {
+          if (stats.trial && part?.type === "tool_result" && !tools.has(part.tool_use_id)) rejectTrial("tool-unmatched");
           if (part?.type !== "tool_result" || !tools.has(part.tool_use_id)) continue;
           const { command, ...tool } = tools.get(part.tool_use_id);
           tools.delete(part.tool_use_id);
           const content = typeof part.content === "string" ? part.content : Array.isArray(part.content) ? part.content.filter((p) => p?.type === "text").map((p) => p.text).join(" ") : "";
+          if (stats.trial && part.is_error != null && typeof part.is_error !== "boolean") rejectTrial("tool-unmatched");
           if (part.is_error !== true) thread.opened(openedPull(command, content));
-          else if (stats.toolFailures.length < 32) stats.toolFailures.push({ ...tool, errorMessage: stderrTail(content, 160) });
+          else {
+            // Keep its diagnostics. A checkout error blocks even after the log fills up.
+            if (admission) rejectTrial("tool-failed");
+            if (stats.trial && !admission && !pendingOutside) {
+              pendingOutside = true;
+              stats.pendingOutside = (stats.pendingOutside ?? 0) + 1;
+            }
+            const outside = stats.trial && !admission ? { outsideCheckout: detail.group, outsidePart: detail.parts ?? 1 } : {};
+            if (stats.toolFailures.length < 32) stats.toolFailures.push({ ...tool, ...outside, errorMessage: stderrTail(content, 160) });
+          }
         }
       }
       if (event?.type === "item.completed" && event.item?.type === "command_execution" && event.item.status !== "failed")
@@ -270,6 +305,16 @@ async function execute(command, input, children, usage, stats, save, model, deta
     if ((typeof report !== "string" || !report.trim()) && typeof lastText === "string" && !(code === 0 && sawResult && !isError))
       report = lastText;
     const outcome = helperOutcome({ code, signal, killed: child.killedBy ?? null, sawResult, isError, subtype, report, stderr, spawnError, ...child.atStop });
+    if (stats.trial) {
+      if (admission?.awaitingOutput) rejectTrial("admitted-no-output");
+      if (!answered || !sawResult || waiting || tools.size || code !== 0 || signal || spawnError ||
+          child.killedBy || outcome.status !== "done" || stats.trial.blocked) rejectTrial(spawnError ? "spawn-failed" : child.killedBy || signal ? "helper-killed" :
+          code !== 0 ? "helper-exit" : waiting || tools.size ? "helper-unfinished" : "helper-empty");
+      else {
+        if (pendingOutside) { stats.pendingOutside--; pendingOutside = false; }
+        detail.trialSuccessfulParts = (detail.trialSuccessfulParts ?? 0) + 1;
+      }
+    }
     // Counted, so the run's log shows how often a finished helper had to be ended.
     if (child.killedBy && outcome.status === "done") stats.lingered = (stats.lingered ?? 0) + 1;
     if (child.killedBy === "idle" && outcome.status === "failed") outcome.idleSeconds = child.idleSeconds;
@@ -277,6 +322,7 @@ async function execute(command, input, children, usage, stats, save, model, deta
       ...(child.running ? { running: { command: stderrTail(child.running.command, 120), process: stderrTail(child.running.process, 120), mib: child.running.mib } } : {}) });
     return outcome;
   } finally {
+    if (pendingOutside) { rejectTrial("helper-failed"); stats.pendingOutside--; }
     thread.workedMs = (thread.workedMs ?? 0) + Date.now() - began;
     detail.minutes = Math.max(0, Math.round(thread.workedMs / 60000));
     stop(child);
@@ -323,15 +369,52 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const ownAgents = helperWorktrees.ownWorktreeAgents(agents);
   const helperOwn = JSON.parse(ownAgents).helper.prompt;
   const stats = { running: 0, started: 0, peak: 0, failed: 0, usage, usageByModel: {}, models: {}, failures: [], details: [], toolFailures: [] };
+  const marker = process.env.CHECKOUT_TRIAL;
+  const revoked = () => !!lstatSync(join(dir, "trial-" + marker + ".off"), {throwIfNoEntry:false});
+  const prepared = () => readFileSync(join(dir, "prepare"), "utf8") === "ok";
+  const lease = () => {
+    const deny = reason => { trial.block(reason); return false; };
+    if (!/^[a-f0-9-]{36}$/.test(marker)) return deny("lease-invalid");
+    if (revoked()) return deny("lease-revoked");
+    if (!existsSync(join(dir, "prepare"))) return deny("prepare-missing");
+    if (!prepared()) return deny("prepare-failed");
+    const stamp = lstatSync(join(dir, "trial-" + marker), { throwIfNoEntry: false });
+    const age = Date.now() - stamp?.mtimeMs;
+    if (!stamp?.isFile()) return false;
+    return (age >= -1000 && age < 65000) || deny("lease-expired");
+  };
+  const trial = marker ? trialMonitor(process.env.HELPER_WORKTREE_BASE, stats, Number(process.env.CHECKOUT_UNTIL), lease) : null;
   const save = () => {
     try {
+      if (trial) { stats.trialPulse = Date.now(); stats.trialId = marker; }
       stats.allFailed = allHelpersFailed(stats) || undefined;
       publish(join(dir, "helper-stats.json"), stats);
-    } catch { /* reporting must not terminate active helpers */ }
+    } catch {
+      if (!trial) return;
+      trial.block("stats-write");
+      try { publish(join(dir, "helper-stats.json"), stats); }
+      catch {
+        try { writeFileSync(join(dir, "trial-write-failed"), stats.trialReason, {flag:"wx",mode:0o600}); } catch { /* best effort */ }
+      }
+    }
   };
   save();
+  // Wait for the first successful Worker observation before allocating any isolated checkout.
+  if (trial) {
+    const end = Math.min(Date.now() + 90000, Number(process.env.CHECKOUT_UNTIL));
+    while (Date.now() < end && !existsSync(join(dir, "model-exit")) && !revoked()) {
+      if (existsSync(join(dir, "prepare"))) {
+        try { if (!prepared() || lease()) break; } catch { trial.block("lease-read"); break; }
+      }
+      if (Date.now() - stats.trialPulse >= MEMORY_SAMPLE_MS) save();
+      await sleep(250);
+    }
+    trial.allowed();
+    save();
+  }
   const board = threadBoard(dir);
   const records = threadRecords();
+  const usedTokens = new Set();
   stepsFolder(dir);
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
@@ -345,6 +428,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   const sampler = setInterval(() => {
     // First, while a helper the kernel ended a moment ago is the only thing that changed.
     nameKills();
+    if (trial) { trial.allowed(); save(); }
     try { sampleHelpers(stats, children, limitMiB); } catch { /* the next reading tries again */ }
     for (const group of reports.keys()) report(group);
     board.flush();
@@ -385,6 +469,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         continue;
       }
       stopWanted();
+      for (const id of groups.keys()) usedTokens.add("t-" + id);
       for (const [group, tasks] of groups) {
         if (active.size >= limit || stopping() || late()) break;
         if (!Number.isSafeInteger(group) || active.has(group)) continue;
@@ -398,6 +483,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         // that marker so its worktree is made from a finished checkout (bounded by the pool deadline / stopping).
         const cancelled = () => stopAsked(dir, group);
         if (isCodeHelper(tasks) && worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !cancelled()) continue;
+        if (trial && stats.pendingOutside && isCodeHelper(tasks) && !cancelled()) continue;
         const size = tasks[0]?.size;
         const model = helperModel(size);
         // How many helpers each model started, so a run shows its routing (`progress.js`).
@@ -420,8 +506,15 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
           shown = note;
           let space = { root: null, cwd: undefined, cleanup: async () => {} };
           const worktreeRule = (each) => each.root
-            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself.\n"
+            ? "\nYour worktree is " + JSON.stringify(each.root) + " (working directory " + JSON.stringify(each.cwd) + "). Work only in those copies, never in the shared ~/work/<repo> checkouts, and do not create or remove worktrees yourself. Do not put clones in the worktree root. Use /tmp for scratch files. " + helperWorktrees.BRANCH_RULE + "\n"
             : "";
+          let observation;
+          const setupFailure = (made) => {
+            trial?.block(made.setupFailure ?? made.error);
+            if (made.cleanupFailure) detail.worktreeCleanup = "failed";
+            return { status: "failed", reason: "worktree", detail: made.error,
+              ...(made.cleanupFailure ? { cleanup: made.cleanupFailure } : {}) };
+          };
           const helperFor = () => (space.root ? helper : helperOwn);
           // A helper that never spawns still counts as started once, so helperCounts keeps its failure.
           const beforeSpawn = () => {
@@ -436,28 +529,53 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             result = await (async () => {
               const stopped = beforeSpawn();
               if (stopped !== null) return stopped;
+              if (trial && isCodeHelper(tasks) && !trial.allowed()) {
+                stats.started++;
+                return setupFailure({ error: "worktree-blocked" });
+              }
               space = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks, env: process.env });
+              if (trial && isCodeHelper(tasks) && !space.error && !space.root) {
+                stats.started++;
+                return setupFailure({ error: "worktree-setup" });
+              }
               if (space.error) {
                 stats.started += 1;
                 save();
-                return { status: "failed", reason: "worktree", detail: space.error };
+                return setupFailure(space);
               }
               const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
                 : "") + worktreeRule(space);
-              const go = (words, extra, before) => {
+              const go = async (words, extra, before, token = null) => {
+                if (trial && space.root && !trial.allowed()) {
+                  if (!detail.parts && !detail.cacheRelaunches) stats.started++;
+                  return setupFailure({ error: "worktree-blocked" });
+                }
                 // Claude Code looks for --resume sessions under the cwd the helper will spawn in: its worktree when it
                 // has one, otherwise this process's shared working directory. A session written in a worktree must
                 // move back here when the thread is reopened with worktrees off or with a non-code task.
                 if (!placeClaudeSession(record.sessionId, space.cwd ?? process.cwd(), process.env)) {
                   console.log(JSON.stringify({ event: "claude_session_move_failed" }));
                 }
-                return execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd);
+                const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks, token ?? undefined), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
+                  trial && space.root ? {
+                    allowed: trial.allowed, block: trial.block,
+                    started: (child, pid) => { observation = trial.spawned(space, child, pid).then(save); },
+                  } : null);
+                await observation;
+                if (trial && part.status !== "done") trial.block("helper-failed");
+                return part;
               };
               const earlier = [];
               const stoppedAgain = beforeSpawn();
               if (stoppedAgain !== null) return stoppedAgain;
-              let ran = await go(inputOf(helperFor()) + rules, record.env, record.before), given = [];
+              let base = inputOf(helperFor()) + rules;
+              const relaunch = (first) => relaunchCacheStopped({ first, base, group, tasks, go,
+                stopped: () => cancelled() || late() || Boolean(trial && space.root && !trial.allowed()),
+                recapOf: () => readSteps(dir, group).steps,
+                onAttempt: (attempt) => { detail.cacheRelaunches = attempt; },
+                attempt: () => { const started = record.fresh(); return { ...started, token: freshWorkToken(usedTokens) }; } });
+              let ran = await relaunch(await go(base, record.env, record.before)), given = [];
               // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
               while (record.next && ran.status === "done" && (given = takeMore(dir, group)).length > 0) {
                 openMore(dir, group);
@@ -474,10 +592,12 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 let moreRule = "";
                 if (isCodeHelper(added)) {
                   if (!space.root && worktreesEnabled(process.env)) {
-                    while (worktreesEnabled(process.env) && !existsSync(join(dir, "repos-ready")) && !interrupted()) await sleep(500);
+                    while (worktreesEnabled(process.env) && (stats.pendingOutside || !existsSync(join(dir, "repos-ready"))) && !interrupted()) await sleep(500);
                     if (interrupted()) return unfinished();
+                    if (trial && !trial.allowed()) return { ...unfinished(), ...setupFailure({ error: "worktree-blocked" }) };
                     const made = await createHelperWorktrees({ base: process.env.HELPER_WORKTREE_BASE, group, tasks: added, env: process.env });
-                    if (made.error) return { ...unfinished(), status: "failed", reason: "worktree", detail: made.error };
+                    if (trial && !made.error && !made.root) return { ...unfinished(), ...setupFailure({ error: "worktree-setup" }) };
+                    if (made.error) return { ...unfinished(), ...setupFailure(made) };
                     space = made;
                   }
                   moreRule = worktreeRule(space);
@@ -486,7 +606,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 earlier.push(ran);
                 detail.parts = earlier.length + 1;
                 const { env, fresh, before } = record.next(added);
-                ran = await go((fresh ? helperFor() + "\n" : "") + morePrompt(given, group, { fresh, report: ran.report }) + (fresh ? rules : "") + moreRule, env, before);
+                base = (fresh ? helperFor() + "\n" : "") + morePrompt(given, group, { fresh, report: ran.report }) + (fresh ? rules : "") + moreRule;
+                ran = await relaunch(await go(base, env, before));
               }
               return joinResults(earlier, ran);
             })();
@@ -498,14 +619,24 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
             const pending = takeMore(dir, group).flatMap((each) => each.tasks.map((task) => task.claim));
             if (pending.length) result.left = [...new Set([...(result.left ?? []), ...pending])];
           }
+          if (trial && result.status !== "done") trial.block("helper-failed");
+          if (trial && result.left?.length) trial.block("helper-unfinished");
           if (typeof space.cleanup === "function") {
             let cleaned = false;
             let error = null;
             try { cleaned = (await space.cleanup()) !== false; }
             catch (caught) { error = caught; }
+            if (trial && space.root) {
+              if (!cleaned) trial.block(space.cleanup.failure?.check ?? "cleanup-error");
+              await trial.finished(space, cleaned && result.status === "done");
+              trial.allowed();
+            }
+            if (space.root) detail.worktreeCleanup = cleaned ? "complete" : "failed";
             if (!cleaned) {
-              console.log(JSON.stringify({ event: "worktree_cleanup_failed", ...(error ? { name: String(error?.name ?? "Error").slice(0, 40) } : {}) }));
-              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup" };
+              const cleanup = space.cleanup.failure;
+              // Normal refusals are logged once by the checkout owner. Cover unexpected throws here.
+              if (error) console.log(JSON.stringify({ event: "worktree_cleanup_failed", group, check: "cleanup-error" }));
+              result = { ...result, status: "failed", reason: "worktree", detail: "worktree-cleanup", ...(cleanup ? { cleanup } : {}) };
             }
           }
           return result;
@@ -555,6 +686,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
     nameKills();
     stopAll(children, "shutdown");
     await Promise.allSettled(active.values());
+    if (trial) stats.trialClosed = true;
     save();
     // The last notes' ends, retries included, but never long enough to hold up the run's own end.
     let timer;

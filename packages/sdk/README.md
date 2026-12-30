@@ -2,6 +2,29 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
+## Record audio
+
+Use one import on iPhone, Android, Context desktop and the web. The SDK
+selects the driver automatically and exposes optional features through
+`recordings.capabilities`. See the [recording guide](../recordings/README.md).
+
+```ts
+import { createRecordings } from "@context/sdk/recordings"
+
+const recordings = await createRecordings({ ownerId, workspaceId, isCurrent })
+await recordings.recover()
+const take = await recordings.start({
+  sources: ["microphone"], locale: "en-US", transcription: { mode: "local-only" }
+})
+```
+
+## Dictate a message
+
+Use `createDictation()` from `@context/sdk/recordings` for temporary speech
+input. The SDK selects the driver. The app shows partial text, commits final
+phrases to the active draft and waits for completion before sending.
+See [message dictation](../recordings/README.md#message-dictation).
+
 ## Query a folder
 
 Use `createDataClient(send)` from `@context/sdk`. The host's signed-in `send(path, body)` posts JSON to the workspace gateway and returns the parsed response. The SDK uses `POST /files/folder-notes`. The console adapter is `queryNotesThroughGateway`.
@@ -138,3 +161,9 @@ An authenticated gateway transition appends an event to activity.csv when visibi
 matches. It is a separate conditional save. Check for a missing event after a write
 failure. Unmeasured effort and unknown run IDs remain empty. Existing projects import
 as snapshots. Never treat time between events as measured active effort.
+
+### Interactions
+
+Use `createInteractions(send)` with a signed-in JSON transport for `/files/mail`. The methods return the gateway response. Use `pending()` to read outstanding requests and `history(thread)` for context. Use `ask`, `answer`, `update` and `accept` for turns. Existing clients can use `interactionRequest` directly to build the same requests.
+
+`interactionOf(row)` projects a pending mail, comment, project or lifecycle record without creating another task. Keep its ID and original source when responding. An ask needs an answer. A completed answer awaits acceptance. Updates create no obligation. The gateway checks access and determines which actions are available. An inferred expectation describes the request and never grants permission.

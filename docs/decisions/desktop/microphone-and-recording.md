@@ -120,7 +120,7 @@ permanently gave up on the meeting.
 The whole of it is three numbers in three files:
 
 ```
-packages/meetings/src/chunks.js   SEGMENT_MS        = 20_000   ← chunks rotate here
+packages/recordings/chunks.js   SEGMENT_MS        = 20_000   ← chunks rotate here
 core/sync/drain.ts                DRAIN_INTERVAL_MS = 30_000   ← the outbox drains here
 main/index.ts                     a session write waited for that timer
 ```

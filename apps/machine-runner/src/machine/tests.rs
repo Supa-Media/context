@@ -13,6 +13,87 @@ fn machine(dir: &std::path::Path) -> (Machine, mpsc::Receiver<RunnerMsg>) {
     )
 }
 
+/// Health reporting needs the runner's own flag, the current connection's welcome capability, and a sample.
+#[tokio::test]
+async fn health_v1_needs_both_flags_and_the_connection_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": true}"#).unwrap();
+    let (m, _out) = machine(dir.path());
+    m.tick_health().await;
+    assert!(
+        m.health.lock().await.latest().is_none(),
+        "sampling stops while the connection has no health capability"
+    );
+    let plain = m.status().await;
+    assert!(plain.health_v1.is_none());
+    assert!(
+        plain.load.is_none(),
+        "new status fields wait for the capability"
+    );
+    assert!(plain.free_disk_mb.is_none());
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: Some(true),
+    }))
+    .await;
+    let granted = m.status().await;
+    assert!(
+        granted.health_v1.is_some(),
+        "the welcome takes the first sample"
+    );
+    assert!(granted.free_disk_mb.is_some());
+    // A welcome from an older server, without the field, turns the permission off and restores the base shape.
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: None,
+    }))
+    .await;
+    let legacy = m.status().await;
+    assert!(legacy.health_v1.is_none());
+    assert!(legacy.load.is_none());
+    assert!(legacy.free_disk_mb.is_none());
+    // The runner's own flag off sends no healthV1 even after a capable welcome.
+    std::fs::write(dir.path().join("local.json"), r#"{"healthReports": false}"#).unwrap();
+    m.set_health_grant(true);
+    m.tick_health().await;
+    assert!(m.status().await.health_v1.is_none());
+}
+
+/// An old strict server rejects unknown status fields, so without its capability the status keeps the base shape.
+#[tokio::test]
+async fn a_status_without_the_capability_keeps_the_base_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let (m, _out) = machine(dir.path());
+    let value = serde_json::to_value(m.status().await).unwrap();
+    for key in ["load", "freeDiskMb", "healthV1"] {
+        assert!(
+            value.get(key).is_none(),
+            "{key} must be absent without the healthStatusV1 capability"
+        );
+    }
+    m.handle(ServerMsg::Welcome(Welcome {
+        machine_id: "mch_1".into(),
+        name: None,
+        rules: Rules::default(),
+        keep_runs: vec![],
+        health_status_v1: None,
+    }))
+    .await;
+    let value = serde_json::to_value(m.status().await).unwrap();
+    for key in ["load", "freeDiskMb", "healthV1"] {
+        assert!(
+            value.get(key).is_none(),
+            "{key} must stay absent for an old server"
+        );
+    }
+}
+
 /// A limit only stops new work: a run already going is not cancelled when
 /// the rule turns to `away` or `never` under it.
 #[tokio::test]
