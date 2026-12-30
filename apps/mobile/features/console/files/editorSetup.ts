@@ -27,10 +27,8 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentLess, indentMore, redo, undo } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { startCompletion, type CompletionSource } from "@codemirror/autocomplete";
-import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
 import { footRoom } from "./footRoom";
 import { typingSoon } from "./livePreview/typingSoon";
 import { parseOpening } from "./livePreview/parseOpening";
@@ -57,6 +55,10 @@ import { emojiInline } from "./emoji/emojiInline";
 import { editorName } from "./editorName";
 import { emojiTyping } from "./emoji/emojiComplete";
 import { wrapOnType } from "./wrapOnType";
+import { linkTyping } from "./writing/linkTyping";
+import { typedMarks } from "./writing/typedMarks";
+import { setHeading, toggleLineKind } from "./writing/lineKind";
+import { writingKeys } from "./writing/writingKeys";
 import { dictationExtension, insertDictated } from "./dictate";
 import type { EditorCommand } from "./webview/protocol";
 import { applyLink, cancelLink, requestLink, requestLinkEdit } from "./linkSelection";
@@ -276,48 +278,6 @@ function wrapSelection(view: EditorView, before: string, after: string): void {
 }
 
 /**
- * `# `, `- [ ] ` — a prefix on the caret's line, and off it again.
- *
- * A toggle rather than an insert, because the bar has one key per prefix and
- * pressing "heading" twice on the same line otherwise produces `## `, which is
- * a different heading rather than the undo the second press means.
- *
- * Only the line the caret's *head* is on. Applying it across a multi-line
- * selection is what a desktop editor does; here the whole selection is whatever
- * a thumb dragged, and turning six lines into six headings by accident is a
- * worse failure than only doing one.
- *
- * No `selection` in the transaction: CodeMirror maps the existing selection
- * through the change, which is what keeps the caret in the same place in the
- * *text* as the line grows or shrinks under it.
- */
-function toggleLinePrefix(view: EditorView, prefix: string): void {
-  const line = view.state.doc.lineAt(view.state.selection.main.head);
-  view.dispatch({
-    changes: line.text.startsWith(prefix)
-      ? { from: line.from, to: line.from + prefix.length, insert: "" }
-      : { from: line.from, insert: prefix },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-}
-
-/**
- * The Aa panel's Title, Heading and Body: the caret's line with whatever
- * heading marks it had replaced by `prefix` (`# `, `## ` or nothing).
- */
-function setLineStyle(view: EditorView, prefix: string): void {
-  const line = view.state.doc.lineAt(view.state.selection.main.head);
-  const had = /^#{1,6} /.exec(line.text)?.[0] ?? "";
-  if (had === prefix) return;
-  view.dispatch({
-    changes: { from: line.from, to: line.from + had.length, insert: prefix },
-    scrollIntoView: true,
-    userEvent: "input",
-  });
-}
-
-/**
  * `[[]]`, caret between the brackets, completion opened immediately — A2 in
  * the editor-polish sweep (`docs/decisions/app-and-console.md`).
  *
@@ -429,10 +389,10 @@ export function runCommand(
       wrapSelection(view, command.before, command.after);
       break;
     case "toggleLinePrefix":
-      toggleLinePrefix(view, command.prefix);
+      toggleLineKind(view, command.prefix);
       break;
     case "lineStyle":
-      setLineStyle(view, command.prefix);
+      setHeading(view, command.prefix, false);
       break;
     case "insertLink":
       // The sheet takes the keyboard from here; focusing first would only
@@ -505,53 +465,15 @@ function lineStateReporter(handlers: HandlerRef) {
  * change the inset without reconfiguring the editor: the facet is consulted at
  * measure time, so the next scroll uses the current value.
  *
- * Only the native half supplies one. A mobile browser shrinks the layout
- * viewport when the keyboard opens, so on web the scroller is already the size
- * of what can be seen and a margin here would push the caret up by a keyboard
- * that is not covering anything.
+ * A mobile browser shrinks the layout viewport when the keyboard opens, so on
+ * web only the row of keys over the keyboard is counted: a margin the size of
+ * the keyboard would push the caret up by one that is not covering anything.
  */
 export function coveredBottom(read: () => number): Extension {
   return EditorView.scrollMargins.of(() => {
     const bottom = read();
     return bottom > 0 ? { bottom } : null;
   });
-}
-
-/**
- * Whether every selection range sits inside a list item.
- *
- * K1 is "Tab indents a list item", not "Tab indents anything" — CM6's own
- * `indentWithTab` binds Tab unconditionally, and upstream's own doc comment
- * on it says to read the Tab example before using it: bound bare, it captures
- * Tab on *every* line, so a plain paragraph loses the browser's ordinary
- * keyboard-navigation behaviour (Tab moves focus to the next control) in
- * favour of inserting whitespace nobody asked for on that line. This note
- * editor is one of several controls on the page — Save, the accessory bar,
- * links elsewhere in the console — so trapping keyboard focus outside a list
- * is a real regression, not a hypothetical one.
- */
-function selectionInList(state: EditorState): boolean {
-  const tree = syntaxTree(state);
-  return state.selection.ranges.every((range) => {
-    for (let node: SyntaxNode | null = tree.resolveInner(range.head, -1); node; node = node.parent) {
-      if (node.name === "ListItem") return true;
-    }
-    return false;
-  });
-}
-
-/**
- * Tab/Shift-Tab, scoped to a list. Returning `false` outside one leaves the
- * key unhandled — CodeMirror's `keymap` only calls `preventDefault` on a
- * truthy result, so an unhandled Tab falls through to whatever the browser
- * would otherwise do with it (move focus), exactly as before this pair
- * existed.
- */
-function listIndent(direction: 1 | -1) {
-  return (view: EditorView): boolean => {
-    if (!selectionInList(view.state)) return false;
-    return direction === 1 ? indentMore(view) : indentLess(view);
-  };
 }
 
 /**
@@ -622,9 +544,9 @@ const highlightKeymap = {
  * update listener, and an earlier draft of the web half did exactly that and
  * silently detached typing from `onChange`.
  *
- * `insetBottom` is the one option only one host passes, and the asymmetry is
- * real rather than an oversight: the keyboard covers a WKWebView and shrinks a
- * mobile browser's viewport. See `coveredBottom`.
+ * `insetBottom` is what lies over the foot of the note: the keyboard and the
+ * keys over it in a WKWebView, and only the keys in a mobile browser, which
+ * shrinks its page for the keyboard. See `coveredBottom`.
  */
 export function editorExtensions(options: {
   editable: boolean;
@@ -707,6 +629,10 @@ export function editorExtensions(options: {
     diagrams,
   } = options;
   return [
+    // `[[` closes itself. Before the list keys: Enter inside one goes past it, in an item too.
+    linkTyping(),
+    // Enter, Tab, Backspace and the caret in lists, quotes and headings. Ahead of the language's own keys.
+    writingKeys(),
     markdownLanguage(),
     livePreview(),
     markdownShown.init(() => options.showMarkdown === true),
@@ -770,6 +696,8 @@ export function editorExtensions(options: {
     emojiTyping(),
     // A mark typed over selected words wraps them: `[` twice links them. See `wrapOnType.ts`.
     wrapOnType(),
+    // A closing `**` or `==` takes the words it was meant for.
+    typedMarks,
     history(),
     EditorView.lineWrapping,
     footRoom(),
@@ -842,19 +770,6 @@ export function editorExtensions(options: {
       */
       ...markerKeymap,
       highlightKeymap,
-      /*
-        K1 in the sweep: with no indent/outdent binding at all, nesting a list
-        meant typing spaces by hand — CM6 deliberately keeps `indentWithTab`
-        out of `defaultKeymap`, so it has to be added. `readOnly` already
-        stops it: `indentMore`/`indentLess` are ordinary commands `runCommand`
-        was already trusting `state.readOnly` and `changeFilter` to gate, and
-        neither is special-cased for this pair.
-
-        Not upstream's bare `indentWithTab`: that binds Tab everywhere, and a
-        plain paragraph is not a list. `listIndent` above returns `false`
-        outside one so Tab keeps doing what it always did there — move focus.
-      */
-      { key: "Tab", run: listIndent(1), shift: listIndent(-1) },
       ...historyKeymap,
       ...defaultKeymap,
     ]),

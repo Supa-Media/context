@@ -44,7 +44,7 @@ describe("one block for each line", () => {
   it("hangs a list item from its marker, in the editor's own steps", () => {
     const hang = (md: string) => [...html(md).matchAll(/data-hang="([^"]+)"/g)].map((match) => match[1]);
     expect(hang("- one\n  - nested\n- [ ] task\n\n1. first\n12. twelfth")).toEqual(["24 24px", "48 24px", "28 28px", "24 24px", "32 32px"]);
-    expect(hang("- one\ncarried on\n\nafter")).toEqual(["24 24px", "24 0em"]);
+    expect(hang("- one\n  carried on\nafter")).toEqual(["24 24px", "24 0.5em"]);
     expect(html("- one\n  - nested").match(/[\u2022\u25e6]/g)).toEqual(["\u2022", "\u25e6"]);
   });
 

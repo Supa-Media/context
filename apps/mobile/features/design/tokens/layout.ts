@@ -1,4 +1,4 @@
-import { leading } from "./typography";
+import { leading } from "./typeScale";
 
 /**
  * The touch minimum, hoisted so `layout` can derive from it.
