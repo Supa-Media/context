@@ -103,8 +103,13 @@ fn device_workspace_copy_and_restart() -> Result<()> {
     assert_eq!(device.catalog()?["unavailable"], 1);
     assert_eq!(device.execute(&id, read)?["markdown"], "offline");
     drop(source);
-    rusqlite::Connection::open(seed.join("workspace.sqlite"))?
-        .execute("DELETE FROM revisions", [])?;
+    let invalid = rusqlite::Connection::open(seed.join("workspace.sqlite"))?;
+    invalid.execute(
+        "INSERT INTO revisions SELECT id,version+1,markdown FROM revisions",
+        [],
+    )?;
+    assert!(device.create("Future revision", Some(&seed)).is_err());
+    invalid.execute("DELETE FROM revisions", [])?;
     assert!(device.create("Broken", Some(&seed)).is_err());
     assert_eq!(device.catalog()?["spaces"].as_array().unwrap().len(), 1);
     device.create("Another", None)?;

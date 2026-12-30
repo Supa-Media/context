@@ -82,7 +82,11 @@ export function useWrites(ws, request, setSelected, say, guard, api) {
       dispatch({ type: "edited", text });
       clearTimeout(timer.current);
       say(guard.current ? "Saving…" : "");
-      if (guard.current && !note.pending) timer.current = setTimeout(save, 300);
+      if (guard.current && !note.pending) {
+        // A system logout may end a native window without beforeunload.
+        if (window.location.protocol === "app:") void save();
+        else timer.current = setTimeout(save, 300);
+      }
     },
     [save, guard, dispatch, say, ws],
   );

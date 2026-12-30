@@ -208,15 +208,31 @@ pub fn finish(shell: &Arc<Shell>, action: Finish) -> bool {
                 }
             }
         }
-        let done = saved
-            && match action {
-                Finish::Reload => window.reload().is_ok(),
-                Finish::Close => window.destroy().is_ok(),
-                Finish::Quit => {
-                    shell.quit_after_save();
-                    true
-                }
-            };
+        if !saved {
+            let _ = window.set_focus();
+            let reply = dialogs::on_main(&shell, |shell| {
+                let mut dialog = rfd::AsyncMessageDialog::new()
+                    .set_title("This edit may not be saved")
+                    .set_description("Keep the window open to copy the text or try saving again. Discarding loses unsaved changes.")
+                    .set_buttons(rfd::MessageButtons::YesNoCancelCustom("Keep Editing".into(), "Discard Changes".into(), "Cancel".into()));
+                if let Some(view) = shell.app.get_webview_window(LABEL) { dialog=dialog.set_parent(&view); }
+                dialog.show()
+            }).await;
+            if !matches!(reply,Some(rfd::MessageDialogResult::Custom(ref answer)) if answer=="Discard Changes")
+            {
+                let _ = window.eval("document.body.inert=false");
+                BUSY.store(false, Ordering::Release);
+                return;
+            }
+        }
+        let done = match action {
+            Finish::Reload => window.reload().is_ok(),
+            Finish::Close => window.destroy().is_ok(),
+            Finish::Quit => {
+                shell.quit_after_save();
+                true
+            }
+        };
         if !done {
             let _ = window.eval("document.body.inert=false");
             let _ = window.set_focus();

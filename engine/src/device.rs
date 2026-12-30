@@ -118,7 +118,8 @@ impl Device {
                     return Err(Error::Invalid("Invalid workspace".into()));
                 }
                 let missing = copy.db.prepare("SELECT 1 FROM nodes n WHERE n.kind='note' AND
-                  NOT EXISTS (SELECT 1 FROM revisions r WHERE r.id=n.id AND r.version<=n.version AND typeof(r.markdown)='text')
+                  NOT EXISTS (SELECT 1 FROM revisions r WHERE r.id=n.id AND r.version=(SELECT MAX(version) FROM revisions WHERE id=n.id)
+                    AND typeof(r.version)='integer' AND r.version BETWEEN 1 AND n.version AND typeof(r.markdown)='text')
                   LIMIT 1")?.exists([])?;
                 if missing {
                     return Err(Error::Invalid("Missing note revision".into()));
