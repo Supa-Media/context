@@ -19,6 +19,10 @@ on:
           - staging
           - production
         default: staging
+      refresh_shared:
+        description: "Queue fresh Shared with me lists for mismatched object-owned person scopes. Run again without this option to verify."
+        type: boolean
+        default: false
       only:
         description: "A handle: this workspace alone (empty for every workspace)."
         type: string
@@ -47,6 +51,7 @@ jobs:
       - name: Compare
         env:
           CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+          REFRESH_SHARED: ${{ inputs.refresh_shared }}
           ONLY: ${{ inputs.only }}
         run: |
           set -euo pipefail
@@ -57,6 +62,7 @@ jobs:
           while :; do
             page=$((page + 1))
             args='{}'
+            if [ "$REFRESH_SHARED" = "true" ]; then args='{"refreshShared":true}'; fi
             if [ -n "$cursor" ]; then args=$(echo "$args" | jq -c --arg cursor "$cursor" '. + {cursor: $cursor}'); fi
             if [ -n "$ONLY" ]; then args=$(echo "$args" | jq -c --arg only "$ONLY" '. + {only: $only}'); fi
             answer=$(npx convex run functions/accessObjects:parity "$args" 2>/dev/null)
