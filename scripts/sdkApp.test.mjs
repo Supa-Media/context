@@ -125,3 +125,23 @@ test("only the legacy SDK re-exports may depend on Projects", () => {
   }
   inspect(sdk);
 });
+
+test("importing SDK operations does not eagerly load the Projects manifest or view implementation", () => {
+  // Metro follows static imports and re-exports into the first web payload.
+  // The legacy SDK export must still work when a caller opens Projects.
+  const visited = new Set();
+  function walk(file) {
+    if (visited.has(file.href)) return;
+    visited.add(file.href);
+    const source = ts.createSourceFile(file.pathname, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+      const specifier = statement.moduleSpecifier?.text;
+      if (specifier?.startsWith(".") && specifier.endsWith(".js")) walk(new URL(specifier, file));
+    }
+  }
+  walk(new URL("../packages/sdk/operations.js", import.meta.url));
+  for (const name of ["manifest", "queryDirectory"]) {
+    assert.ok(!visited.has(new URL("../packages/projects/" + name + ".js", import.meta.url).href), name);
+  }
+});
