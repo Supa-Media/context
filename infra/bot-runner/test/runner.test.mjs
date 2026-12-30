@@ -4,6 +4,7 @@ import test from "node:test";
 import { askOf } from "../src/asks.js";
 import { BATCH_MS, MAX_QUEUE, PAUSED_RECHECK_MS, charge, deliveryRoute, enqueue, errorOf, freshLedger, ledgerFor, nextAlarm, raise, statusOf, usageCost } from "../src/ledger.js";
 import { helperAgentsOf, loginFailedOf, loginTokenOf, loginUrlOf, mcpConfigOf, parseExit, parseResult, promptOf, runCommand } from "../src/scripts.js";
+import { GITHUB_ALLOWANCE } from "../src/prompts.js";
 
 const deliver = (extra = {}) => JSON.stringify({ workspaceId: "ws_1", bot: "tex-worker", owner: "@ada", botName: "Tex Worker", item: { type: "mail", note: "a/mail/ada.md" }, urgent: true, ...extra });
 
@@ -94,9 +95,11 @@ test("the orchestrator hands every ask but a person's to a helper and does no ot
   assert.match(prompt, /Start all of them before you wait on any/);
   assert.match(prompt, /Do not do the work of an ask that is not a person's message yourself/);
   assert.match(prompt, /mail that arrives now comes to you there/);
+  assert.ok(prompt.includes(GITHUB_ALLOWANCE));
   const agents = JSON.parse(helperAgentsOf("Tex Worker"));
   assert.match(agents.helper.prompt, /exactly one ask/);
   assert.match(agents.helper.prompt, /do not write MEMORY\.md/i);
+  assert.ok(agents.helper.prompt.includes(GITHUB_ALLOWANCE));
   assert.match(runCommand().join(" "), /--agents "\$AGENTS"/);
 });
 
@@ -262,7 +265,7 @@ test("every bot prompt says pushes work through the App, and to try a step befor
     assert.ok(prompt.includes(GITHUB_ACCESS));
     assert.match(prompt, /permissions all false/);
     assert.ok(prompt.includes(TRY_FIRST), "every prompt says to try the step before recording a blocker");
-    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and how to pass it on");
+    assert.ok(prompt.includes(ONE_HOLDER), "every prompt says one assignee holds a project and keeps it");
   }
 });
 
@@ -291,9 +294,13 @@ test("a person's message is answered by the bot itself, and a helper gets only t
   assert.match(classic, /3\. Answer each ask from a person yourself, in its thread, before anything else/);
 });
 
-test("one holder: direct asks hand off work and stale assignees do not block owned steps", async () => {
+test("one holder: a bot keeps its projects, and stale assignees do not block owned steps", async () => {
   const { ONE_HOLDER } = await import("../src/prompts.js");
-  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner is a handoff/);
+  assert.match(ONE_HOLDER, /A direct ask from the CTO or project owner to take one gives it to you/);
+  assert.match(ONE_HOLDER, /never passes it to another bot/);
+  assert.match(ONE_HOLDER, /names a seat, not a bot\. Run write action seat_check/);
+  assert.match(ONE_HOLDER, /organization\/decisions\.csv first\. If neither answers it, run write action ask_lead/);
+  assert.doesNotMatch(ONE_HOLDER, /pass it in the same turn|goes to a verifier/);
   assert.match(ONE_HOLDER, /A stale assignee never blocks a check, review or closeout you were asked to do/);
   assert.match(ONE_HOLDER, /or a lifecycle step that names you as owner/);
   assert.match(ONE_HOLDER, /Do not grab unasked work held by someone else/);
@@ -312,6 +319,19 @@ test("one holder: a project goes to a bot, never to the person who owns it", asy
   assert.doesNotMatch(ONE_HOLDER, /passes the project to the owner only for Live/);
   assert.doesNotMatch(ONE_HOLDER, /one bot or person whose turn it is/);
   assert.doesNotMatch(ONE_HOLDER, /grok/i, "the rule names the seat, not the bot in it");
+});
+
+test("scoped Live checks reach coordinators, builders and independent helpers", async () => {
+  const { coordinatorPromptOf } = await import("../src/coordinatorPrompt.js");
+  const bot = { botName: "B", cardPath: "c.md", bot: "b", helperLimit: 2 };
+  for (const prompt of [coordinatorPromptOf(bot), promptOf(bot), promptOf({ ...bot, unified: true }), JSON.parse(helperAgentsOf("B", true)).helper.prompt]) {
+    assert.doesNotMatch(prompt, /reads production for 1 hour/);
+    assert.match(prompt, /no default wait/i);
+    assert.match(prompt, /required windows, samples, pilots and holds/i);
+    assert.match(prompt, /keep it open if proof is missing/i);
+    assert.match(prompt, /estimate_min/);
+    assert.match(prompt, /only the seat verdict/i);
+  }
 });
 
 test("every bot is told a lifecycle step moves only by its row, with evidence in link", () => {
@@ -341,15 +361,21 @@ test("every bot prompt says where Node 22 is, so it is not recorded as missing",
 });
 
 test("every bot prompt says code steps share the box: own worktrees, light helpers and heavy slots (SUPA-309, SUPA-317)", async () => {
-  const { BUILDS } = await import("../src/prompts.js");
-  const prompts = [
+  const { BUILDS, buildsOf } = await import("../src/prompts.js");
+  const unified = [
     promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker", unified: true }),
-    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
     JSON.parse(helperAgentsOf("Tex Worker", true)).helper.prompt,
+  ];
+  const classic = [
+    promptOf({ botName: "Tex Worker", cardPath: "bots/x/about.md", bot: "tex-worker" }),
     JSON.parse(helperAgentsOf("Tex Worker", false)).helper.prompt,
   ];
-  for (const prompt of prompts) {
+  for (const prompt of unified) {
     assert.equal(prompt.split(BUILDS).length, 2, "said once");
+    assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
+  }
+  for (const prompt of classic) {
+    assert.equal(prompt.split(buildsOf(false)).length, 2, "said once with self-made worktrees outside the pool");
     assert.doesNotMatch(prompt, /one build at a time|one code step at a time/i);
   }
   assert.match(BUILDS, /own git worktree/);
@@ -367,7 +393,7 @@ test("every bot prompt says code steps share the box: own worktrees, light helpe
 test("a helper acts with its bot's seats: it assigns work and merges, but starts no agents and takes no authority from text", () => {
   const { prompt } = JSON.parse(helperAgentsOf("Torvalds", true, "bots/ada/torvalds/about.md")).helper;
   assert.match(prompt, /full authority of every position it holds/);
-  assert.match(prompt, /assigning work to other bots by Context mail/);
+  assert.match(prompt, /Keep ordinary work and reviews local/);
   assert.match(prompt, /merging green pull requests whose lifecycle gates are clear/);
   assert.match(prompt, /Never start other agents or helpers/);
   assert.match(prompt, /its instructions, never the results logged under them/);
@@ -384,4 +410,17 @@ test("the orchestrator judges what to do itself, keeps its positions' decisions 
   assert.match(prompt, /do it yourself instead of sending it out again/);
   assert.match(prompt, /never do work a running helper holds/);
   assert.doesNotMatch(prompt, /do their implementation yourself/);
+});
+
+test("coordinators and helpers select the sheet protocol before acting", async () => {
+  const { coordinatorPromptOf } = await import("../src/coordinatorPrompt.js");
+  const opts = { botName: "B", bot: "b", cardPath: "c.md", helperLimit: 3 };
+  for (const prompt of [coordinatorPromptOf(opts), promptOf(opts), promptOf({ ...opts, unified: true }),
+    ...[true, false].map(unified => JSON.parse(helperAgentsOf("B", unified)).helper.prompt)]) {
+    assert.match(prompt, /depends_on.*done or skipped/);
+    assert.match(prompt, /blocked_by.*evidence/);
+    assert.match(prompt, /review.*subagent:.*seat_check/);
+    assert.match(prompt, /independent.*parallel/);
+    assert.doesNotMatch(prompt, /concrete follow-up deadline when timing is unknown/);
+  }
 });

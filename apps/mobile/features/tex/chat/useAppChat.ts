@@ -100,6 +100,7 @@ export function useAppChat(options: {
   endpoint: string | null;
   /** False where there is nothing to ask about. */
   enabled: boolean;
+  floating?: boolean;
 }): AppChatView {
   const mint = useConsoleGrant();
   const route = options.endpoint === null ? null : appChatEndpoint(options.endpoint);
@@ -180,6 +181,7 @@ export function useAppChat(options: {
 
   // Everything that depends on the scope: the poll, its timers, and the epoch.
   const scope = live ? `${workspaceId}\n${route}` : null;
+  const floating = options.floating;
 
   useEffect(() => {
     epoch.current += 1;
@@ -187,6 +189,7 @@ export function useAppChat(options: {
     typingSince.current = null;
     waitingNow.current = null;
     clearTimeout(giveUp.current);
+    const waitingFiles = parked.current;
     setState(scope === null ? EMPTY : startingState(scope));
     if (scope === null) {
       return () => {
@@ -216,7 +219,7 @@ export function useAppChat(options: {
       timer = undefined;
       if (stopped || mark !== epoch.current || inFlight) return;
       // Paused while hidden. The return listener restarts it.
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (!floating && typeof document !== "undefined" && document.visibilityState === "hidden") return;
       inFlight = true;
       const mine = ++listing.current;
       const readFrom = Date.now();
@@ -258,6 +261,7 @@ export function useAppChat(options: {
 
     return () => {
       stopped = true;
+      waitingFiles.clear();
       epoch.current += 1;
       if (timer !== undefined) clearTimeout(timer);
       clearTimeout(giveUp.current);
@@ -266,7 +270,7 @@ export function useAppChat(options: {
       pictures.clear();
       dropPreviews();
     };
-  }, [scope]);
+  }, [scope, ask, pictures, floating]);
 
   /** One send of a pending line already on the page: pictures shrunk and encoded first, then the route. */
   const dispatchSend = useCallback(
@@ -277,6 +281,7 @@ export function useAppChat(options: {
       files: readonly PickedFile[],
       replyId: string | null,
       seen: SeenBody | null,
+      accepted?: (id: string) => void,
     ) => {
       const mark = epoch.current;
       setState((s) => ({
@@ -292,6 +297,7 @@ export function useAppChat(options: {
           encoded === null || encodedFiles === null
             ? null
             : sendRequest(text, { pictures: encoded, files: encodedFiles, replyTo: replyId, seen });
+        if (mark !== epoch.current) return;
         const reply = request === null ? null : await ask(request);
         if (mark !== epoch.current) return;
         const read: SendRead =
@@ -305,6 +311,7 @@ export function useAppChat(options: {
                 ? { kind: "failed", sentence: UNREACHABLE_SENTENCE }
                 : readSend(reply.status, reply.body);
         if (read.kind === "sent") {
+          accepted?.(read.msgId);
           parked.current.delete(localId);
           setState((s) => ({
             ...s,
@@ -331,7 +338,7 @@ export function useAppChat(options: {
   const send = useCallback(
     (
       text: string,
-      options: { pictures?: readonly Blob[]; files?: readonly PickedFile[]; replyTo?: string | null; seen?: SeenBody | null } = {},
+      options: { pictures?: readonly Blob[]; files?: readonly PickedFile[]; replyTo?: string | null; seen?: SeenBody | null; accepted?: (id: string) => void } = {},
     ) => {
       if (!live) return;
       const trimmed = text.trim();
@@ -368,7 +375,7 @@ export function useAppChat(options: {
         ...(replyId !== null ? { replyTo: replyRefFor(latest.current.lines, replyId) } : {}),
       };
       setState((s) => ({ ...s, lines: [...s.lines, line] }));
-      dispatchSend(localId, trimmed, blobs, files, replyId, options.seen ?? null);
+      dispatchSend(localId, trimmed, blobs, files, replyId, options.seen ?? null, options.accepted);
     },
     [dispatchSend, live],
   );

@@ -13,7 +13,7 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { toFileError } from "../browser";
 import { autosaves, editorReducer } from "../editor";
 import { parentPath } from "../paths";
@@ -41,6 +41,7 @@ type ConflictsAndDraftsDeps =
     | "saveTimers"
     | "setNotice"
     | "setSelectedPath"
+    | "unsentCreates"
   >
   & Pick<OfflineQueueValues, "offlineRef">
   & Pick<NoteReadsValues, "conflictRef">
@@ -52,7 +53,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
   const {
     autosave, collaborationPaths, conflictRef, dispatch, editorRef, offlineRef, openNote,
     performSave, readNote, refresh, renamingRef, reportRefreshFailure, saveRuns, saveTimers, setNotice,
-    setSelectedPath, workspaceId,
+    setSelectedPath, workspaceId, unsentCreates,
   } = deps;
 
   /**
@@ -284,7 +285,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
   }, [autosave]);
 
   const discard = useCallback(() => {
-    const path = editorRef.current.path;
+    const { path, onDevice } = editorRef.current;
     if (path !== null) {
       offlineRef.current.dropQueued(path);
       offlineRef.current.forgetDraft(path);
@@ -293,6 +294,13 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
     // because the note is `clean` by the time the timer comes due. Cancelling
     // is what makes that a decision rather than a coincidence of ordering.
     autosave.cancel();
+    // A note only this device held has nothing to go back to: it closes, and its row goes.
+    if (onDevice === true && path !== null) {
+      unsentCreates.current.delete(path);
+      setSelectedPath(null);
+      dispatch({ type: "closed" });
+      return;
+    }
     dispatch({ type: "discarded" });
   }, [autosave]);
 
@@ -310,12 +318,23 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
    * Both are debounced inside `useOfflineNotes`; neither writes to storage per
    * character.
    */
+  const takers = useRef(new Map<string, (text: string) => void>());
+  /** The last text typed that the page has not been drawn with. */
+  const undrawn = useRef<{ path: string; text: string } | null>(null);
+  useLayoutEffect(() => {
+    undrawn.current = null;
+  });
   const setDraft = useCallback(
     (text: string) => {
       const current = editorRef.current;
       dispatch({ type: "edited", text });
       if (current.path === null || current.readOnly) return;
-      if (collaborationPaths.current.has(current.path)) return;
+      undrawn.current = { path: current.path, text };
+      if (collaborationPaths.current.has(current.path)) {
+        // Live sync has the note, and the page isn't drawn with it yet: the key goes there, and only there (SUPA-455).
+        takers.current.get(current.path)?.(text);
+        return;
+      }
       /*
         Its file is moving. Neither a write nor a device draft is kept under a
         name it is leaving — a draft left there would come back as a conflict
@@ -366,7 +385,13 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
     [autosave],
   );
 
-  const setCollaborationOwned = useCallback((path: string, owned: boolean) => {
+  const setCollaborationOwned = useCallback((path: string, owned: boolean, take?: (text: string) => void) => {
+    if (owned && take !== undefined) {
+      takers.current.set(path, take);
+      // Typed after the draw live sync started from: it was handed to the old save path, and live sync has not heard of it.
+      const typed = undrawn.current;
+      if (typed?.path === path) take(typed.text);
+    } else if (!owned) takers.current.delete(path);
     if (owned) collaborationPaths.current.add(path);
     else if (offlineRef.current.pendingFor(path) === undefined) collaborationPaths.current.delete(path);
   }, []);

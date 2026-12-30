@@ -192,12 +192,12 @@ test("a bot closing several in a note it shares with another bot saves it once, 
   assert.deepEqual(comments.parseComments(w.textAt(PAGE)).threads.map((each) => each.events.at(-1).text), ["Closed this ask: Not needed now", "Closed this ask: Not needed now"]);
 });
 
-test("a line that cannot go with the others says so, and only a close or an ack rides along", () => {
+test("a line that cannot go with the others says so, and only a close or an ack rides along", async () => {
   const text = mailNote("Founder and Builder", [{ at: ago(9), from: "atlas", to: "role:pos-1", text: "[topic: Budget] Ok?", mailKind: "ask" }]);
   const { events } = mail.parseMail(text);
   const id = threads.threadsOf(events)[0].id;
   const asked = [{ close: id, reason: "Old" }, { close: "t_zzzz", reason: "Old" }, { text: "Hello", to: "atlas" }, { text: "Fine", reply_to: id, kind: "ack" }];
-  const more = moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
+  const more = await moreMail(text, asked, { events, path: PAIR, entry: { kind: "mail", from: "@nora", to: "everyone" }, at: new Date().toISOString(), bot: false, tex: false, subjects: true });
   assert.deepEqual(more.at.map((at) => at !== null), [true, false, false, true]);
   assert.deepEqual(more.entries.map((each) => each.mailKind), ["close", "ack"]);
 });
@@ -429,4 +429,33 @@ test("a thread is offered to close to whoever may edit its note, and to nobody o
   assert.deepEqual([await may("nora"), await may("kim"), await may("lee")], [true, true, false]);
   await close(w, "kim", [waitOf(w, PAIR)]);
   assert.equal(await may("nora"), false);
+});
+
+test("a reached lead resolves the same waiting turn once, with their own signature", async () => {
+  const w = await world();
+  w.env.CONTEXT_FOUR_MESSAGES = "on";
+  const { seedSeats } = await import("./orgSeats.mjs");
+  const chair = (id, kind, actor, parent, title) => ({ id, kind, actor, parent, title, areas: [], path: `organization/positions/${title}/about.md` });
+  seedSeats(w.team.sql, [chair("pos-1", "human", "unora", null, "founder"), chair("pos-2", "bot", "atlas", null, "builder"), chair("pos-3", "bot", "birch", "pos-1", "reviewer")]);
+  await w.put(HUSH, mailNote("Quiet", [{ at: ago(1500), from: "atlas", to: "birch", text: "[topic: Launch] Ready?", mailKind: "ask" }]));
+  const ask = waitOf(w, HUSH);
+  const done = await close(w, "nora", [ask], "Shipped");
+  assert.equal(done.results[0].outcome, "closed", JSON.stringify(done));
+  assert.equal(threadOf(w, HUSH).state, "closed");
+  assert.equal((await close(w, "nora", [ask])).results[0].outcome, "already");
+  assert.deepEqual(receipts(w).map(r => [r.by, r.for_whom, r.reason]), [["unora", "birch", "Shipped"]]);
+});
+
+test("a lead cannot close a newer turn or the other recipients' turns", async () => {
+  const { resolutionOf } = await import("../src/tools/notes/fourMessages.js");
+  const at = ago(1500);
+  const events = mail.parseMail(mailNote("Quiet", [{ at, from: "atlas", to: "birch", text: "[topic: Launch] Ready?", mailKind: "ask" }])).events;
+  const [thread] = threads.threadsOf(events);
+  const turn = { waitOnly: true, who: thread.waitingOn, since: Date.parse(thread.since) };
+  assert.equal(resolutionOf(events, HUSH, thread.id, turn).mailKind, "close");
+  assert.ok(resolutionOf(events, HUSH, thread.id, { ...turn, since: turn.since - 1 }).error);
+  assert.ok(resolutionOf(events, HUSH, thread.id, { ...turn, who: "atlas" }).error);
+  const group = events.map(event => event.at === at ? { ...event, also: ["oak"] } : event);
+  assert.equal(resolutionOf(group, HUSH, thread.id, turn).mailKind, "ack");
+  assert.equal(resolutionOf(group, HUSH, thread.id, { ...turn, waitOnly: false }).mailKind, "close");
 });

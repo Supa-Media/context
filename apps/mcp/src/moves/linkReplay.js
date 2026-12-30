@@ -1,0 +1,244 @@
+/**
+ * What a path link in a note means after its note, or the note it names, has moved
+ * (`docs/decisions/storage-and-credentials/moved-note-links.md`, SUPA-378).
+ *
+ * The workspace object logs every move in order (`workspaceStore/moveLog.js`) and knows the log number each link was
+ * written at. So nothing is guessed: step the note back to where it stood at that number, read the link there, and
+ * follow the path it names forward through the log. Pure: no storage, so the control plane's repair
+ * (`apps/convex/functions/lib/nodes/movedLinks.ts`) and the object's own sweep read a link the same way.
+ *
+ * A log row is `{seq, from, to, lost}`: `to: null` for a note erased (or made an old copy), `lost` for a change that
+ * could not be written down in order, which makes everything it touched unsure.
+ */
+
+import { expressLink, linkTargetOf, parseLinks, relativePath, dirOf, styleOf } from "../links.js";
+
+/** What a replay answers when the log cannot settle it. Never a path. */
+export const UNSURE = Symbol("unsure");
+
+export const TRASH = ".context/trash";
+export const OLD_COPIES = ".context/old-copies";
+export const under = (path, folder) => path === folder || path.startsWith(`${folder}/`);
+
+/** `path` and every folder above it, nearest first. */
+function* selfAndAbove(path) {
+  for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) yield at;
+}
+
+/** Deep enough that no `../` a real note holds climbs out: only the link's own text is asked about here. */
+const DEEP = `${"d/".repeat(64)}n.md`;
+
+/**
+ * How one link is remembered: its kind and its text, or `null` for a link this does not follow (a bare name, a web
+ * address, an anchor). Two links written the same way in one note are one entry: nothing tells them apart.
+ */
+export function linkKey(link) {
+  return linkTargetOf(link, DEEP)?.kind === "path" ? `${link.kind === "wiki" ? "w" : "i"}${link.target.trim()}` : null;
+}
+
+/** The link a `linkKey` stands for, as `resolveLink` takes one. */
+export const linkOfKey = (key) => ({ kind: key[0] === "w" ? "wiki" : "inline", target: key.slice(1) });
+
+/** Whether a link reads from its note's own folder, so it changes meaning when the note moves. */
+export function isRelativeKey(key) {
+  const { kind, target } = linkOfKey(key);
+  const file = target.split("#", 1)[0];
+  if (kind === "wiki") return styleOf(file) === "relative";
+  try {
+    return styleOf(decodeURIComponent(file)) === "relative";
+  } catch {
+    return styleOf(file) === "relative";
+  }
+}
+
+/** Every path link a text holds, with how many times each is written. */
+export function linkCounts(text) {
+  const counts = new Map();
+  for (const link of parseLinks(text)) {
+    const key = linkKey(link);
+    if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The path `key` names, read from `place`, or `null` when it names none (it climbs out of the workspace). */
+export const readFrom = (key, place) => linkTargetOf(linkOfKey(key), place)?.path ?? null;
+
+/**
+ * The log, read both ways. Rows are found by the folder they name, so a long log costs a link its own moves and never
+ * the whole list.
+ */
+export function moveReplay(rows) {
+  const from = new Map();
+  const to = new Map();
+  const add = (index, path, row) => (index.has(path) ? index.get(path).push(row) : index.set(path, [row]));
+  for (const row of [...rows].sort((a, b) => a.seq - b.seq)) {
+    add(from, row.from, row);
+    // A lost row is met from either end, whichever way the log is read.
+    if (row.lost && row.to !== null && row.to !== row.from) add(from, row.to, row);
+    if (row.to !== null) add(to, row.to, row);
+    if (row.lost && row.to !== row.from) add(to, row.from, row);
+  }
+  /** The first row past `seq` in `list`, or its index past the end. */
+  const after = (list, seq) => {
+    let low = 0;
+    let high = list.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (list[mid].seq > seq) high = mid;
+      else low = mid + 1;
+    }
+    return low;
+  };
+  return {
+    /** Where the note at `path` now stood just after row `since`. */
+    back(path, since) {
+      let at = path;
+      for (let before = Infinity; ; ) {
+        let last = null;
+        for (const folder of selfAndAbove(at)) {
+          const list = to.get(folder);
+          const row = list?.[after(list, before - 1) - 1];
+          if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
+        }
+        if (last === null) return at;
+        if (last.lost) return UNSURE;
+        at = last.from + at.slice(last.to.length);
+        before = last.seq;
+      }
+    },
+    /** Where the note at `path` just after row `since` is now; `null` when it was erased. */
+    forward(path, since) {
+      let at = path;
+      for (let seen = since; ; ) {
+        let next = null;
+        for (const folder of selfAndAbove(at)) {
+          const list = from.get(folder);
+          const row = list?.[after(list, seen)];
+          if (row !== undefined && (next === null || row.seq < next.seq)) next = row;
+        }
+        if (next === null) return at;
+        if (next.lost) return UNSURE;
+        if (next.to === null) return null;
+        at = next.to + at.slice(next.from.length);
+        seen = next.seq;
+      }
+    },
+  };
+}
+
+/**
+ * What is known of one link: `{mark: true}` (leave it alone), or `{since, pin}`, the log number it was written at and,
+ * where its note was last seen somewhere a path cannot say (the trash), that place at that number.
+ *
+ * `note` is one note's record: `saved`, the number its links were written at; `flag`, 1 when its relative links are
+ * left alone and 2 when all are; and `links`, a Map of the ones that differ.
+ */
+export function linkState(note, key) {
+  const own = note.links.get(key);
+  if (own !== undefined) return own;
+  if (note.flag === 2 || (note.flag === 1 && isRelativeKey(key))) return { mark: true };
+  return { since: note.saved };
+}
+
+/** The path a link means now: a path, `null` (erased, or it never named one), or `UNSURE`. */
+export function meaningOf(replay, place, key, state) {
+  if (state.mark) return UNSURE;
+  if (typeof state.pin === "string") return replay.forward(state.pin, state.since);
+  const then = replay.back(place, state.since);
+  if (then === UNSURE) return UNSURE;
+  const named = readFrom(key, then);
+  return named === null ? null : replay.forward(named, state.since);
+}
+
+/**
+ * How a link to `path` is written so that it means it from anywhere: from the root. A note at the top level has no
+ * folder to name, and its bare name could be another note's, so a wikilink says `/note` and an inline link says it from
+ * the note it is in (a website reads `/note.md` as a page's address). `null` when it would not be read back as `path`.
+ */
+export function rootedTarget(link, place, path) {
+  const hash = link.target.indexOf("#");
+  const anchor = hash === -1 ? "" : link.target.slice(hash).trimEnd();
+  let target;
+  if (path.includes("/")) target = expressLink({ kind: link.kind, target: `root/path${anchor}` }, place, path);
+  else if (link.kind === "wiki") target = expressLink({ kind: "wiki", target: `/note${anchor}` }, place, path);
+  else {
+    const relative = relativePath(dirOf(place), path);
+    target = expressLink({ kind: "inline", target: `${relative.startsWith("../") ? "../" : "./"}note${anchor}` }, place, path);
+  }
+  const again = parseLinks(link.kind === "wiki" ? `[[${target}]]` : `[x](${target})`)[0];
+  return again !== undefined && again.target === target && linkTargetOf(again, place)?.path === path ? target : null;
+}
+
+/**
+ * What becomes of every link in one note, read at log number `tip`.
+ *
+ * `live(path)`: whether a file stands at `path` then. `reaches(path)`: whether everyone who reads this note may read
+ * that one. `rewrite: false` changes no text, and marks what a rewrite would have changed (the object's own sweep).
+ *
+ * Answers `{text, changed, record, targets}`: the new text or `null`, how many links it changed, the note's record from
+ * now on, and the paths it now names. A mark wins over everything else said of the same text.
+ */
+export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true }) {
+  const outcomes = new Map();
+  const say = (key, outcome) => {
+    const held = outcomes.get(key);
+    // One text, two notes: neither can be told from the other, so neither is touched again.
+    const same = held !== undefined && held.mark === outcome.mark && held.pin === outcome.pin;
+    outcomes.set(key, held === undefined || same ? outcome : { mark: true });
+  };
+  const trashed = under(place, TRASH);
+  const decided = new Map();
+  const decide = (key) => {
+    const state = linkState(note, key);
+    if (state.mark) return { mark: true };
+    const now = readFrom(key, place);
+    const means = meaningOf(replay, place, key, state);
+    if (means === null && now === null && typeof state.pin !== "string") return { since: tip };
+    if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
+    // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
+    if (trashed || under(means, TRASH)) return { since: tip, pin: means };
+    if (means === now) return { since: tip };
+    if (!live(means) || !rewrite || !reaches(means)) return { mark: true };
+    return { since: tip, to: means };
+  };
+  const links = parseLinks(text);
+  const targets = new Set();
+  let out = "";
+  let cursor = 0;
+  let changed = 0;
+  for (const link of links) {
+    const key = linkKey(link);
+    if (key === null) continue;
+    if (!decided.has(key)) decided.set(key, decide(key));
+    const { to, ...outcome } = decided.get(key);
+    const target = to === undefined ? null : rootedTarget(link, place, to);
+    if (to !== undefined && target === null) say(key, { mark: true });
+    if (target === null) {
+      if (to === undefined) say(key, outcome);
+      continue;
+    }
+    say(linkKey({ kind: link.kind, target }), { since: tip });
+    targets.add(to);
+    out += text.slice(cursor, link.start) + target;
+    cursor = link.end;
+    changed += 1;
+  }
+  return { text: changed === 0 ? null : out + text.slice(cursor), changed, record: recordOf(outcomes, note.flag, tip), targets: [...targets] };
+}
+
+/** The smallest record that says `outcomes`: a flag stays while a link still leans on it, and only exceptions are kept. */
+export function recordOf(outcomes, flag, tip) {
+  const kept = { saved: tip, flag: 0, links: new Map() };
+  if (flag > 0) for (const [key, outcome] of outcomes) if (outcome.mark && (flag === 2 || isRelativeKey(key))) kept.flag = flag;
+  for (const [key, outcome] of outcomes) {
+    const usual = linkState({ ...kept, links: new Map() }, key);
+    if (outcome.mark ? usual.mark === true : usual.mark !== true && typeof outcome.pin !== "string" && outcome.since === tip) continue;
+    kept.links.set(key, outcome.mark ? { mark: true } : outcome);
+  }
+  return kept;
+}
+
+/** A record as it crosses the wire, and back. */
+export const recordToWire = (note) => ({ saved: note.saved, flag: note.flag, links: [...note.links] });
+export const recordFromWire = (wire) => ({ saved: wire.saved, flag: wire.flag, links: new Map(wire.links) });

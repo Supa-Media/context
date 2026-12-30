@@ -38,6 +38,7 @@ import { compileGlob, compileGrep, matchingLines, PATTERN_CAP, planGrep } from "
 import { waitForMarks } from "./marks.js";
 import { FILE_SHAPES } from "./rows.js";
 import { GREP_BUSY, limitWorkspaceGrep, takeWideGrepTurn } from "./grepConcurrency.js";
+import { SEARCH_BUSY_MESSAGE } from "./searchOutbox.js";
 import { isCodeResult } from "../privacy/strangerNotes.js";
 
 /** Bytes of note text one call reads at most: about a quarter of a second of this object's time. */
@@ -181,6 +182,16 @@ export async function grepHere(store, judge, fields, { yieldTo = yieldTurn, sett
     };
 
     const plan = planned(store, fields);
+    if (fields?.indexOnly === true) {
+      // Rollback catch-up (SUPA-461 design.md 2.6): the old grep index may be stale, so answer busy instead of reading
+      // every note in the gateway or here until the alarm has caught the index up. `grepBuild.asked()` is armed by the
+      // caller's `ws.grep` call.
+      if (plan === null) return { served: true, error: SEARCH_BUSY_MESSAGE };
+      const files = glob === null ? "" : fields.files.trim().replace(/^\/+/, "");
+      const indexed = await fromIndex(store, judge, plan, { folder, files, base, glob, matcher, cursor, limit, yieldTo });
+      if (indexed !== null) return { ...indexed, queueWaitMs: 0 };
+      return { served: true, error: SEARCH_BUSY_MESSAGE };
+    }
     if (plan !== null) {
       // Nothing the index can narrow: it reads as many notes as the grep below, so it takes a turn as that does.
       if (plan.match === "" && wide && concurrencyEnabled) {

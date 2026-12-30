@@ -11,6 +11,8 @@ import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalQuery, type DatabaseReader } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { markTreeCopyStale } from "./lib/nodes/treeCopyStop";
+import { objectAccessSet } from "./lib/nodes/accessSet";
 import { nodePaths } from "./lib/nodes/paths";
 import { readsKey } from "./lib/cleanup/rows";
 import { objectIdOf } from "./lib/workspaceObjects/rows";
@@ -130,14 +132,16 @@ export const recordFor = internalQuery({
  * folder's notes are at their new paths), after the path `after`.
  */
 export const rowsPage = internalQuery({
-  args: { workspaceId: v.id("workspaces"), after: v.optional(v.string()) },
-  returns: v.object({ rows: v.array(rowValidator), next: v.union(v.string(), v.null()) }),
-  handler: async (ctx, { workspaceId, after }) => {
+  args: { workspaceId: v.id("workspaces"), after: v.optional(v.string()), inventory: v.optional(v.literal(true)) },
+  returns: v.object({ rows: v.array(rowValidator), next: v.union(v.string(), v.null()), access: v.optional(v.any()) }),
+  handler: async (ctx, { workspaceId, after, inventory }) => {
+    if (inventory && (after !== undefined || (await recordOf(ctx.db, workspaceId))?.home !== "object")) return { rows: [], next: null };
     const paths = await nodePaths(ctx.db, workspaceId);
     const rows: Array<typeof rowValidator.type> = [];
     let scanned = 0;
     for await (const row of paths.rows("", after)) {
       scanned += 1;
+      if (inventory && scanned > ROWS_PER_PAGE) return { rows: [], next: row.path };
       if (row.goneAt === undefined && row.workspaceId === workspaceId) {
         const extra = row as Doc<"nodes"> & { collaborates?: boolean };
         rows.push({
@@ -157,7 +161,13 @@ export const rowsPage = internalQuery({
           _creationTime: row._creationTime,
         });
       }
-      if (scanned >= ROWS_PER_PAGE) return { rows, next: row.path };
+      if (!inventory && scanned >= ROWS_PER_PAGE) return { rows, next: row.path };
+    }
+    // The inventory must see rows and access in the same read transaction. Never assemble a partial copy.
+    if (inventory) {
+      const access = await objectAccessSet(ctx, workspaceId, { requireComplete: true });
+      if (access.rows.length > ROWS_PER_PAGE) return { rows: [], next: null };
+      return { rows, next: null, access };
     }
     return { rows, next: null };
   },
@@ -211,10 +221,17 @@ export const atHome = internalQuery({
 
 /** Sets the record's home. Only `workspaceObjects.setHome` calls it, after the object took the same home. */
 export const recordHome = internalMutation({
-  args: { workspaceId: v.id("workspaces"), home: homeValidator, now: v.number() },
+  args: { workspaceId: v.id("workspaces"), home: homeValidator, now: v.number(), markPriorStop: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, home, now }) => {
+  handler: async (ctx, { workspaceId, home, now, markPriorStop }) => {
     const record = await recordOf(ctx.db, workspaceId);
+    // Mark an independently inventoried historical stop. This operation never changes homes or clears a mark.
+    if (markPriorStop) {
+      if (home !== "object" || record?.home !== "object" || await ctx.db.get(workspaceId) === null) throw new Error("NOT_OBJECT_HOME");
+      await markTreeCopyStale(ctx, workspaceId);
+      return null;
+    }
+    if (record?.home === "object" && home !== "object") throw new Error("TREE_RECOVERY_REQUIRED");
     if (record === null) await ctx.db.insert("workspaceObjectHomes", { workspaceId, home, since: now });
     else if (record.home !== home) await ctx.db.patch(record._id, { home, since: now });
     return null;

@@ -100,6 +100,7 @@ describe("translateFetch: keyword ids", () => {
   const cases = [
     ["meetings:", {}, "list_meetings", {}],
     ["meetings:", { limit: 5 }, "list_meetings", { limit: 5 }],
+    ["meetings:", { person: "Mara", query: "paint", from: "2026-12-01", to: "2026-12-31" }, "list_meetings", { person: "Mara", query: "paint", from: "2026-12-01", to: "2026-12-31" }],
     ["messages:", {}, "list_channel_days", {}],
     ["messages:", { channel: "email", account: "work-at-example-com", limit: 3 }, "list_channel_days", { channel: "email", account: "work-at-example-com", limit: 3 }],
     ["contacts:", { limit: 7 }, "list_contacts", { limit: 7 }],
@@ -144,7 +145,7 @@ describe("translateFetch: keyword ids", () => {
     );
     assert.equal(
       translateFetch({ id: "meetings:", args: { reads: true } }, CLAUDE).error,
-      'fetch "meetings:" takes args: limit. Call it again with only those; orient lists what each id takes.',
+      'fetch "meetings:" takes args: limit, person, query, from, to. Call it again with only those; orient lists what each id takes.',
     );
     assert.match(translateFetch({ id: "vault:", args: { fetch: {} } }, CLAUDE).error, /takes no args/);
     assert.match(translateFetch({ id: "changes:", args: { path: "x" } }, CLAUDE).error, /takes args: limit, reads/);
@@ -368,10 +369,12 @@ describe("translateFetch: folders", () => {
     assert.equal(translateFetch({ id: "/" }, CLAUDE).name, "list_notes");
   });
 
-  it("refuses args on a folder, which takes none", () => {
+  it("accepts a folder query and refuses other args", () => {
+    const query = { sort: { price: "asc" }, limit: 10 };
+    assert.deepEqual(translateFetch({ id: "products/", args: { query } }, GPT).arguments, { prefix: "products", query });
     assert.equal(
       translateFetch({ id: "1-projects/", args: { mail: true } }, CLAUDE).error,
-      'fetch "1-projects/" takes no args. Call it again without args; orient lists what each id takes.',
+      'fetch "1-projects/" takes args: query. Call it again with only those; orient lists what each id takes.',
     );
   });
 });
@@ -440,7 +443,7 @@ describe("translateFetch: refusals and shapes", () => {
   it("never echoes more than 40 characters of the id in a refusal", () => {
     const long = `links:${"x".repeat(200)}`;
     const out = translateFetch({ id: long, args: { limit: 1 } }, CLAUDE);
-    assert.match(out.error, /takes no args/);
+    assert.match(out.error, /takes args: query/);
     const shown = /fetch "([^"]*)"/.exec(out.error)[1];
     assert.equal(shown.length, 41);
     assert.ok(shown.endsWith("…"));

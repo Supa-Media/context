@@ -1,3 +1,4 @@
+import { compareNames } from "@context/shared/src/folderRoles.cjs";
 import type { DemoContextTree } from "../console/placeholderData/treeHelpers";
 import type { FileEntry, FolderListing } from "../console/files/types";
 import { onwardLinks, type SharedNote } from "./share";
@@ -102,5 +103,5 @@ function entry(path: string, name: string, kind: FileEntry["kind"]): FileEntry {
 
 function byFolderThenName(a: FileEntry, b: FileEntry): number {
   if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1;
-  return a.name.localeCompare(b.name);
+  return compareNames(a.name, b.name);
 }

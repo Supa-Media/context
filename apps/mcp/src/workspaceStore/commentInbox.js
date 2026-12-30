@@ -9,6 +9,8 @@
  * `overdue` for a delegate's item routed for someone else and untouched for `DELEGATE_OVERDUE_MS`.
  * `position` on an item a position holds (`commentRoles.js`): `whos` names it only while this reader works it. Where the
  * reader holds an item of their own on the same thread too, or works two positions asked there, the thread is listed once.
+ * `expects` where the four messages are on (`commentOwed.js`): `answer` while the holder owes one, `accept` while an answer
+ * to their own ask waits for them, else null: an update, nothing owed.
  * `textChanged` when the quoted words are no longer in the note as they were quoted.
  * `untrusted` on an item whose note is a saved code result: the words it quotes are a stranger's (`privacy/strangerNotes.js`).
  */
@@ -18,6 +20,8 @@ import { isCodeResult } from "../privacy/strangerNotes.js";
 import { isRole } from "./commentRoleKeys.js";
 import { DELEGATE_OVERDUE_MS, PING_REASONS, whoKey } from "./commentPings.js";
 import { TAG_WORDS_SHOWN } from "./commentTags.js";
+import { askReader, awaits, botOfTag, owes } from "./commentOwed.js";
+import { fourMessagesHere } from "./mailRows/switch.js";
 
 const { parseComments, MARKER_RE } = comments;
 
@@ -29,7 +33,7 @@ const QUOTE_SHOWN = 200;
 const cut = (words, max) => (words.length > max ? `${words.slice(0, max)}…` : words);
 
 /** The comment an item points at in `text` (by its key), or the thread's newest comment when that one is gone. */
-function readThread(text, thread, commentKey) {
+function readThread(text, thread, commentKey, asksOf, names) {
   const parsed = parseComments(text);
   const found = parsed.threads.find((each) => each.id === thread);
   if (found === undefined) return null;
@@ -44,8 +48,12 @@ function readThread(text, thread, commentKey) {
     from: comment === null ? null : String(comment.author ?? ""),
     textChanged: anchored === null || anchored !== found.quote,
     resolved: found.status === "resolved",
+    expects: expectsOf(asksOf?.(found) ?? null, names),
   };
 }
+
+/** What a thread waits for from one of `names`: `answer`, `accept` (an answer to their own ask), or null for neither. */
+const expectsOf = (state, names) => (state === null ? null : owes(state, names) ? "answer" : awaits(state, names) ? "accept" : null);
 
 /**
  * `whos`'s items, for a reader whose `sees(row)` judges each note. `filter`: `all` | `unread` | `mentions` |
@@ -56,6 +64,7 @@ function readThread(text, thread, commentKey) {
  * @param {any} pings
  */
 export function commentInbox(store, pings, whos, sees, { filter = "all", now = Date.now() } = {}) {
+  const asksOf = store.sql && fourMessagesHere(store.sql) ? askReader({ botOf: (tag) => botOfTag(store.areaRoutines?.bots, tag), roles: store.commentRoles ?? null }) : null;
   const listed = [];
   const counts = { total: 0, unread: 0, overdue: 0 };
   for (const item of oncePerThread(pings.itemsOf(whos), whos)) {
@@ -74,7 +83,7 @@ export function commentInbox(store, pings, whos, sees, { filter = "all", now = D
     const key = row.storageKey ?? `notes/${item.noteId}.md`;
     const body = store.objects.get(key)?.body;
     const text = body ? new TextDecoder().decode(body) : null;
-    const read = text === null ? null : readThread(text, item.thread, item.commentKey);
+    const read = text === null ? null : readThread(text, item.thread, item.commentKey, asksOf, [item.who, ...(item.via === null ? [] : [item.via])]);
     listed.push({
       noteId: item.noteId,
       path: row.path,
@@ -89,6 +98,7 @@ export function commentInbox(store, pings, whos, sees, { filter = "all", now = D
       via: item.via,
       textChanged: read === null ? true : read.textChanged,
       resolved: read?.resolved === true,
+      ...(asksOf === null ? {} : { expects: read?.expects ?? null }),
       ...(read !== null && isCodeResult(row.path, text) ? { untrusted: true } : {}),
       ...(item.who.startsWith("@") ? {} : isRole(item.who) ? { position: item.who.slice("role:".length) } : { bot: item.who }),
     });
@@ -121,7 +131,7 @@ function oncePerThread(items, whos) {
 
 function matches(filter, item, unread) {
   if (filter === "unread") return unread;
-  if (filter === "mentions") return item.reason === "mention";
+  if (filter === "mentions") return item.reason === "mention" || item.reason === "answer";
   if (filter === "subscribed") return item.reason === "subscribed" || item.reason === "following";
   return true;
 }

@@ -16,7 +16,7 @@ export function durableSql() {
   return {
     exec(query, ...binds) {
       const statement = db.prepare(query);
-      if (/^\s*SELECT/i.test(query)) {
+      if (/^\s*(SELECT|PRAGMA)\b/i.test(query)) {
         const all = statement.all(...binds);
         return { toArray: () => all };
       }

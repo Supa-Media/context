@@ -56,9 +56,9 @@ const FOLLOWING_LINE = "\nreferences: updated in the background (old links forwa
  * editor is told (`files`, every note moved), the change is recorded once (which also has search follow it), and,
  * behind the answer, the forwarding ledger and the folder icons follow. One record per batch rather than per note: a
  * housekeeping run that moved dozens of notes one record each re-wrote `activity.md` and asked the search indexes
- * once per note, and the request died before its log was written (@seyi, 2026-11-09).
+ * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -66,6 +66,7 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
     recordChange(store, action, scope, paths, {
       rowed: true,
       object: true,
+      ...details,
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );

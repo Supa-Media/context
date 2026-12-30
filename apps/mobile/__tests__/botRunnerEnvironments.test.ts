@@ -284,3 +284,109 @@ describe("a secret link: the Bots page opened on an environment's Add secret for
     expect(all("areas-bots-view", container)).toHaveLength(1);
   });
 });
+
+describe("OpenRouter in a bot environment", () => {
+  const WEB = { path: "bots/environments/web-app.md", properties: { network: "allowlist" } };
+  const props = { ...CARD, runs_on: "computer" };
+  test("a model key link opens a masked field even with only computer bots", async () => {
+    const address = { slug: "team", path: "bots" };
+    expect(canonicalHrefFor(address, "web-app", "openrouter")).toBe("/console/@team?note=bots&environment=web-app&provider=openrouter");
+    expect(canonicalHrefFor(address, "web-app", "bad&other")).toBe("/console/@team?note=bots&environment=web-app");
+    mockQuery = { note: "bots", environment: "web-app", provider: "openrouter" };
+    let saved = false;
+    const calls: Record<string, string>[] = [];
+    const io = botRunIOOver(async body => {
+      if (body.op === "environment-status") return { status: 200, body: { signIns: [], openRouter: { saved } } };
+      if (body.op === "key" || body.op === "environment-disconnect") {
+        calls.push(body as Record<string, string>);
+        saved = body.op === "key";
+        return { status: 200, body: { ok: true } };
+      }
+      return null;
+    });
+    await page({ ...fakeIO(status("idle", 0)), managed: io.managed! }, { notes: [WEB], props });
+    expect(all("env-secret-adding")).toHaveLength(0);
+    const input = one("env-openrouter-value") as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(input.type).toBe("password");
+    expect(one("env-openrouter").textContent).toContain("Your OpenRouter bots in Web app use this key");
+    await type(input, "  test-only  ");
+    await press(one("env-openrouter-save"));
+    expect(calls).toEqual([{ op: "key", bot: "steve-jobs", billing: "openrouter-key", environment: "web-app", secret: "test-only" }]);
+    expect(all("env-openrouter-value")).toHaveLength(0);
+    expect(one("env-openrouter").textContent).toContain("Saved");
+    await press(one("env-openrouter-remove"));
+    expect(calls).toHaveLength(1);
+    await press(one("env-openrouter-confirm"));
+    expect(calls[1]).toEqual({ op: "environment-disconnect", bot: "steve-jobs", harness: "openrouter", environment: "web-app" });
+    expect(one("env-openrouter").textContent).toContain("Add key");
+  });
+
+  test("a rejected save never echoes a provider error or keeps the entered key", async () => {
+    await page({ ...fakeIO(status("idle", 0)), managed: async body => body.op === "environment-status"
+      ? { signIns: [], openRouter: { saved: false } }
+      : { error: body.secret! } }, { notes: [WEB], props });
+    await press(one("bots-environment-web-app"));
+    await press(one("env-openrouter-add"));
+    await type(one("env-openrouter-value"), "test-only");
+    await press(one("env-openrouter-save"));
+    expect(one("env-openrouter").textContent).not.toContain("test-only");
+    expect(one("env-openrouter").textContent).toContain("Try again");
+    expect((one("env-openrouter-value") as HTMLInputElement).value).toBe("");
+  });
+
+  test("an environment key has a source instead of a suffix", () => {
+    const read = runStatusOf({ on: true, run: { state: "idle" }, key: { saved: true, source: "environment", billing: "openrouter-key" } });
+    expect(read?.on && read.key.source).toBe("environment");
+  });
+});
+
+test("sharing a saved OpenRouter key requires an explicit person and supports revocation", async () => {
+  const notes = [{ path: "bots/environments/web-app.md", properties: { network: "allowlist" } }];
+  let recipients: string[] = [];
+  const updates: Record<string, unknown>[] = [];
+  const io = botRunIOOver(async body => {
+    if (body.op === "environment-status") return { status: 200, body: { signIns: [], openRouter: { saved: true, recipients } } };
+    if (body.op === "environment-openrouter-share") {
+      updates.push(body);
+      recipients = body.allow ? ["nora"] : [];
+      return { status: 200, body: { ok: true, recipient: "nora", allowed: body.allow } };
+    }
+    return null;
+  });
+  await page({ ...fakeIO(status("idle", 0)), managed: io.managed!, shareOpenRouter: io.shareOpenRouter! }, { notes });
+  await press(one("bots-environment-web-app"));
+  await press(one("env-openrouter-share"));
+  await type(one("env-openrouter-recipient"), "@nora");
+  expect(updates).toEqual([]);
+  await press(one("env-openrouter-allow"));
+  const ask = { bot: "steve-jobs", environment: "web-app", op: "environment-openrouter-share", recipient: "nora" };
+  expect(updates).toEqual([{ ...ask, allow: true }]);
+  await press(one("env-openrouter-done"));
+  await press(one("env-openrouter-add"));
+  expect(one("env-openrouter").textContent).toContain("Replacing this key removes access for @nora.");
+  await press(one("env-openrouter-cancel"));
+  await press(one("env-openrouter-share"));
+  await press(one("env-openrouter-revoke-nora"));
+  expect(updates[1]).toEqual({ ...ask, allow: false });
+});
+
+test("an OpenRouter link never replaces an unknown key before the status check succeeds", async () => {
+  mockQuery = { note: "bots", environment: "web-app", provider: "openrouter" };
+  const notes = [{ path: "bots/environments/web-app.md", properties: { network: "allowlist" } }];
+  let ready = false;
+  let saves = 0;
+  await page({ ...fakeIO(status("idle", 0)), managed: async body => {
+    if (body.op === "environment-status") return ready
+      ? { openRouter: { saved: true, recipients: ["nora"] } } : { error: "Offline." };
+    saves++;
+    return { ok: true };
+  } }, { notes });
+  expect(one("env-openrouter-save").getAttribute("aria-disabled")).toBe("true");
+  await press(one("env-openrouter-save"));
+  expect(saves).toBe(0);
+  ready = true;
+  await press(one("env-openrouter-retry"));
+  expect(one("env-openrouter-save").textContent).toContain("Replace key");
+  expect(one("env-openrouter").textContent).toContain("@nora");
+});

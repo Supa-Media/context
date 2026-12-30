@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { segmentSessionId } from "../../features/meetings/protocol";
 import { audioRecorder } from "../../features/meetings/capture/audio.web";
-import { SEGMENT_MS, chunkIdFor } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS, chunkIdFor } from "@context/recordings/chunks";
 import {
   OTHER_MEETING_ID,
   SESSION_START,

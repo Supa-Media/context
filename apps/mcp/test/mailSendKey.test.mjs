@@ -25,7 +25,7 @@ import { workspaceClient } from "../src/workspaceStore/api.js";
 import { ACCESS_HOMES, objectToken } from "../src/workspaceStore/access.js";
 import { sha256Hex } from "../src/controlPlane/index.js";
 import { sealBinding } from "../src/workspaceStore/bindingSeal.js";
-import { KEEP_MS, KEEP_PER_NOTE, mailSendKeys } from "../src/workspaceStore/mailSendKeys.js";
+import { KEEP_MS, KEEP_PER_NOTE, MAX_TIMES, mailSendKeys } from "../src/workspaceStore/mailSendKeys.js";
 import { priorSend, sendKeyOf } from "../src/tools/notes/mailSendKey.js";
 import { createWorkerCtx } from "./workerCtx.mjs";
 
@@ -60,9 +60,40 @@ test("a kept send is found by its note, sender and key, pending until its answer
   const keys = mailSendKeys(durableSql());
   assert.equal(keys.get("r1", "workhorse", "call-1"), null);
   assert.equal(keys.put("r1", "workhorse", "call-1", { at: "2026-12-09T05:00:00.000Z" }), true);
-  assert.deepEqual(keys.get("r1", "workhorse", "call-1"), { at: "2026-12-09T05:00:00.000Z", answer: null });
+  assert.deepEqual(keys.get("r1", "workhorse", "call-1"), { at: "2026-12-09T05:00:00.000Z", answer: null, times: ["2026-12-09T05:00:00.000Z"] });
   keys.put("r1", "workhorse", "call-1", { at: "2026-12-09T05:00:00.000Z", answer: "mail: sent to everyone" });
-  assert.deepEqual(keys.get("r1", "workhorse", "call-1"), { at: "2026-12-09T05:00:00.000Z", answer: "mail: sent to everyone" });
+  assert.deepEqual(keys.get("r1", "workhorse", "call-1"), { at: "2026-12-09T05:00:00.000Z", answer: "mail: sent to everyone", times: ["2026-12-09T05:00:00.000Z"] });
+});
+
+test("two pending sends with one key keep both times, and a pending send never erases an answer", { skip }, () => {
+  const keys = mailSendKeys(durableSql());
+  const first = "2026-12-09T05:00:00.000Z";
+  const second = "2026-12-09T05:00:01.000Z";
+  assert.equal(keys.put("r1", "workhorse", "call-1", { at: first }), true);
+  assert.equal(keys.put("r1", "workhorse", "call-1", { at: second }), true);
+  const pending = keys.get("r1", "workhorse", "call-1");
+  assert.equal(pending.answer, null);
+  assert.deepEqual(pending.times, [first, second], "the second pending send adds its time instead of replacing the first's");
+  keys.put("r1", "workhorse", "call-1", { at: first, answer: "sent" });
+  keys.put("r1", "workhorse", "call-1", { at: second });
+  const answered = keys.get("r1", "workhorse", "call-1");
+  assert.equal(answered.answer, "sent", "a pending send from the other call leaves the kept answer");
+  assert.equal(answered.at, first);
+  assert.deepEqual(answered.times, [first, second]);
+});
+
+test("a key keeps its newest times", { skip }, () => {
+  let clock = Date.parse("2026-12-09T05:00:00.000Z");
+  const keys = mailSendKeys(durableSql(), { now: () => clock });
+  const oldest = new Date(clock).toISOString();
+  for (let index = 0; index <= MAX_TIMES; index += 1) {
+    clock += 1;
+    keys.put("r1", "workhorse", "call-1", { at: new Date(clock).toISOString() });
+  }
+  const kept = keys.get("r1", "workhorse", "call-1");
+  assert.equal(kept.times.length, MAX_TIMES);
+  assert.equal(kept.times.includes(oldest), false, "the oldest time went with the newest MAX_TIMES");
+  assert.ok(kept.times.includes(new Date(clock).toISOString()));
 });
 
 test("a key is the sender's own, and the note's own", { skip }, () => {
@@ -114,6 +145,16 @@ test("a pending key whose line never landed lets the send go", async () => {
   assert.deepEqual(await priorSend(pending, { path: "p.md", from: "workhorse", key: "k1", events: other }), {}, "another sender's line at that time is not this send's");
   assert.deepEqual(await priorSend({}, { path: "p.md", from: "workhorse", key: "k1", events: [] }), { unkept: true });
   assert.deepEqual(await priorSend({}, { path: "p.md", from: "workhorse", key: null, events: [] }), {});
+});
+
+test("a pending key is found by any of its times, not only the last one kept", async () => {
+  const first = "2026-12-09T05:00:00.000Z";
+  const second = "2026-12-09T05:00:01.000Z";
+  const pending = { objectMail: { key: async () => ({ sent: { at: second, answer: null, times: [first, second] } }) } };
+  const landed = [{ kind: "mail", at: first, from: "workhorse" }];
+  const repeat = await priorSend(pending, { path: "p.md", from: "workhorse", key: "k1", events: landed });
+  assert.match(repeat.repeat, /already sent with key "k1" at 2026-12-09T05:00:00\.000Z.*answer was lost/);
+  assert.equal(repeat.at, first);
 });
 
 /* -------------------------------------------------------------------------- */
@@ -267,6 +308,43 @@ test("a repeat with the same key appends nothing and answers as the first send d
   assert.equal((await lines(w)).length, 1, "the note holds one line");
 }));
 
+test("two sends with one key at once append one line", { skip }, withBucket(async () => {
+  const w = await world();
+  // Hold the first call's pending key write after it has read the note, let the second call finish, then release the
+  // first: its write conflicts and re-reads, as SUPA-490's two simultaneous keyed sends did.
+  const real = w.object.fetch;
+  let release;
+  const heldGate = new Promise((resolve) => { release = resolve; });
+  let heldAt = null;
+  w.object.fetch = async (request) => {
+    if (heldAt === null) {
+      let call = null;
+      try { call = JSON.parse(decodeURIComponent(request.headers.get("x-tex-call") ?? "null")); } catch {}
+      let fields = null;
+      if (call?.op === "ws.mail.key") {
+        try { fields = await request.clone().json(); } catch {}
+      }
+      if (call?.op === "ws.mail.key" && fields?.at !== undefined && fields.answer === undefined) {
+        heldAt = fields.at;
+        await heldGate;
+      }
+    }
+    return real(request);
+  };
+  const first = rpc(w, "write_note", { path: PATH, mail: { text: "Only once.", key: "k-race" } });
+  while (heldAt === null) await new Promise((resolve) => setImmediate(resolve));
+  // A later line time than the held call's, so the two pending times are distinct as they were 40 ms apart in production.
+  while (Date.now() <= Date.parse(heldAt)) await new Promise((resolve) => setTimeout(resolve, 1));
+  const second = await rpc(w, "write_note", { path: PATH, mail: { text: "Only once.", key: "k-race" } });
+  assert.ok(!second.isError, second.text);
+  assert.match(second.text, /mail: sent to everyone/);
+  release();
+  const again = await first;
+  assert.ok(!again.isError, again.text);
+  assert.match(again.text, /already sent with key "k-race" at .*; this repeat appended nothing/);
+  assert.equal((await lines(w)).length, 1, "the note holds one line");
+}));
+
 test("a send with no key behaves as before: each call appends", { skip }, withBucket(async () => {
   const w = await world();
   for (const text of ["One.", "One."]) {
@@ -290,6 +368,8 @@ test("a first send whose answer was lost is found by its line, and its repeat ap
   assert.ok(!first.isError, first.text);
   const [line] = await lines(w);
   // The isolate died after the note was saved and before the answer was kept: only the pending row remains.
+  w.object.store.sql.exec("DELETE FROM ws_mail_send_keys WHERE note = 'f-plan' AND sender = ? AND key = 'k-lost'", line.from);
+  w.object.store.sql.exec("DELETE FROM ws_mail_send_times WHERE note = 'f-plan' AND sender = ? AND key = 'k-lost'", line.from);
   const keys = mailSendKeys(w.object.store.sql);
   keys.put("f-plan", line.from, "k-lost", { at: line.at });
   const again = await rpc(w, "write_note", { path: PATH, mail: { text: "Deploy is green.", key: "k-lost" } });

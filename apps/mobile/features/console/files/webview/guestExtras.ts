@@ -27,6 +27,7 @@ import type { Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { comments } from "../comments/extension";
 import { noteMail } from "../mail/extension";
+import { noteTranscript, setMeetingLength } from "../transcript/extension";
 import { commentSheet } from "../comments/sheet";
 import { setBotFaceMap } from "../../faces/botIdentity";
 import { setEditorName } from "../editorName";
@@ -71,11 +72,16 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
     },
     ...(editable
       ? {
-          setProperty: (path: string, key: string, value: string | null) =>
+          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, displayed?: ListNote["properties"]) =>
             new Promise<string | null>((resolve) => {
               const id = `w${++token}`;
               pendingSets.set(id, resolve);
-              post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value });
+              const seen = displayed?.[key];
+              post({ v: PROTOCOL_VERSION, type: "list-set", token: id, path, key, value,
+                ...(options?.noteId && { noteId: options.noteId }),
+                ...(options?.displayedEtag && { displayedEtag: options.displayedEtag }),
+                ...(typeof displayed?.id === "string" && { projectId: displayed.id }),
+                ...(displayed && { seen: typeof seen === "string" ? seen : null }) });
             }),
         }
       : {}),
@@ -108,6 +114,7 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
       comments({ author: () => author, moderator: () => moderator }),
       commentSheet({ placement: "inline" }),
       noteMail(),
+      noteTranscript(),
       listHost.of(lists),
       threads.extension,
       sidewaysTouch(() => post({ v: PROTOCOL_VERSION, type: "sideways" })),
@@ -130,6 +137,9 @@ export function guestExtras(post: (message: ToHost) => void, links: NoteLinkRef)
           return true;
         case "note-name":
           view.dispatch({ effects: setEditorName.of(typeof message.name === "string" ? message.name : "") });
+          return true;
+        case "meeting":
+          view.dispatch({ effects: setMeetingLength.of(typeof message.length === "string" ? message.length : null) });
           return true;
         case "thread":
           threads.want(message.thread, view);
@@ -196,6 +206,8 @@ export function listSource(value: unknown): ListSource | null {
     }
     read.push({
       path: note.path,
+      ...(typeof note.noteId === "string" ? { noteId: note.noteId } : {}),
+      ...(typeof note.rawEtag === "string" ? { rawEtag: note.rawEtag } : {}),
       properties,
       ...(typeof note.updatedAt === "number" ? { updatedAt: note.updatedAt } : {}),
       ...(typeof note.heading === "string" || note.heading === null ? { heading: note.heading as string | null } : {}),

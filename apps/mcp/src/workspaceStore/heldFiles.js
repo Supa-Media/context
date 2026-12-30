@@ -125,6 +125,7 @@ export function heldFiles(sql, { max = MAX_HELD_FILES } = {}) {
   const endOf = (files, prefix) => (prefix === "" ? files.length : placeOf(files, `${prefix.slice(0, -1)}0`));
 
   return {
+    lastChange,
     /**
      * The files under `prefix` (`""`, or a folder with its `/`), from `from` on (past it unless `inclusive`), at most
      * `limit` (null for all): a new list of shared rows, in path order. Null where none is kept: the caller reads the

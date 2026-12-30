@@ -107,6 +107,7 @@ export async function createGrantHandler(ctx: MutationCtx, args: ObjectType<type
     hashedAccessToken: args.hashedAccessToken,
     accessTokenExpiresAt: clampAccessTokenExpiry(args.accessTokenExpiresAt, Date.now()),
     status: "active",
+    flagChangesStopped: false,
     createdAt: Date.now(),
   });
 

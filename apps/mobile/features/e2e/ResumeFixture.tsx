@@ -19,8 +19,7 @@ import { PROTOCOL_VERSION } from "../meetings/protocol";
 import { seedSession } from "../meetings/session";
 import { useMeetingsSnapshot } from "../meetings/useMeetings";
 import { continuationFromRecord, resumeRowFor } from "../meetings/resume";
-import { MeetingNoteScreen } from "../meetings/MeetingNoteScreen";
-import { LiveMeetingScreen } from "../meetings/LiveMeetingScreen";
+import { MeetingPage } from "../meetings/page/MeetingPage";
 
 /**
  * Every surface that offers a stopped meeting back, drawn for looking at.
@@ -43,9 +42,8 @@ import { LiveMeetingScreen } from "../meetings/LiveMeetingScreen";
  *    instead, and the row names the meeting that just stopped.
  *  - `aside` — the console's right panel on Meetings; the harness presses the
  *    row to reach the filed meeting and its Resume button.
- *  - `page` — `MeetingNoteScreen`, the `/meetings/[id]` page of that meeting,
- *    with its record disc.
- *  - `live` — `LiveMeetingScreen` for the part Resume starts, whose clock
+ *  - `page` — `MeetingPage`, the `/meetings/[id]` page of that meeting.
+ *  - `live` — the same page for the part Resume starts, whose clock
  *    carries on from the first part.
  *
  * Everything behind it is the suite's fakes — an in-memory store, a gateway
@@ -353,11 +351,7 @@ export function ResumeFixture({
     const id = surface === "live" ? seeded.liveId : MEETING_ID;
     return (
       <View style={[styles.fill, { backgroundColor: colors.ground }]} testID="resume-fixture">
-        {id === null ? null : surface === "live" ? (
-          <LiveMeetingScreen meetingId={id} />
-        ) : (
-          <MeetingNoteScreen meetingId={id} />
-        )}
+        {id === null ? null : <MeetingPage meetingId={id} onBack={() => {}} onNote={() => {}} />}
       </View>
     );
   }

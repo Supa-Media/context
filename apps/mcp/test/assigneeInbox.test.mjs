@@ -1,4 +1,4 @@
-// A project may only be given to somebody with a mailbox (`src/projects/assigneeInbox.js`, SUPA-473, Seyi, 2026-12-26).
+// A project may only be given to somebody with a mailbox (`src/projects/assigneeInbox.js`, SUPA-473) (Seyi, 2026-12-26).
 // Fake values only.
 //
 // Sabotage: return null from `newAssignee` → "a new holder" and "the write tool" fail; drop its comparison with

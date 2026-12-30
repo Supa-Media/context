@@ -54,7 +54,7 @@ import { useWindowDimensions } from "react-native";
 import { densityFor } from "../../../app/frame";
 import type { SharedDoc } from "../../presence/sharedDoc";
 import { editability } from "../editorSetup";
-import { refreshNote } from "./sameNote";
+import { showArrived } from "./arrivedText";
 import { refreshNoteLinks, type NoteLinkContext } from "../noteLinks";
 import type { FormHostRef, FormResponseRetract, FormResponseUpdate, FormVote } from "../formBlock";
 import { listHost, type ListHostRef } from "../listBlock/model";
@@ -76,12 +76,14 @@ import { canComment, commentUi, setActiveThread } from "../comments/extension";
 import { noteUxOn } from "../noteUx";
 import { texInNoteExtension } from "../comments/tex/noteRun";
 import { hasMargin } from "../comments/model";
+import { setMeetingLength } from "../transcript/extension";
 import { takeWantedThread, useThreadAsks } from "../comments/wantedThread";
 import { redrawDiagrams } from "../livePreview/diagram";
 import { useOpenUrl } from "./openUrl";
 
 export function LiveEditor({
   value,
+  savedText,
   editable, typingSoon,
   onChange,
   presence,
@@ -92,7 +94,7 @@ export function LiveEditor({
   onLineState,
   onTitleCaret,
   commenter,
-  commentModerator,
+  commentModerator, meetingLength = null,
   onSignInToComment,
   texInNote,
   titleNote,
@@ -191,6 +193,7 @@ export function LiveEditor({
     path: notePath ?? null,
     paths: notePaths,
     whole: notePathsWhole,
+    closed: onOpenNote === undefined,
     onOpen: (path, mode, anchor) => onOpenNote?.(path, mode, anchor),
     onOpenUrl,
     onOpenTag,
@@ -332,10 +335,9 @@ export function LiveEditor({
    * The right-click menu over the note body, and the table-size picker it can
    * raise. `null` means closed; the point is where the pointer was.
    *
-   * Two pieces of state rather than one discriminated union because they are
-   * genuinely sequential — choosing "Table…" closes the menu and opens the
-   * picker at the **same** point, so the picker outlives the menu and has to
-   * remember an anchor the menu has already forgotten.
+   * Two pieces of state because they follow one another: choosing "Table…"
+   * closes the menu and opens the picker at the **same** point, an anchor the
+   * menu has by then forgotten.
    */
   const [menuAt, setMenuAt] = useState<MenuOpen | null>(null);
   const [tableAt, setTableAt] = useState<{ x: number; y: number } | null>(null);
@@ -346,6 +348,8 @@ export function LiveEditor({
   const latestValue = useRef(value);
   // The text the app last drew here, and those handed to `onChange` since — see `followNote`.
   const reported = useRef<string[]>([value]);
+  const saved = useRef(savedText);
+  saved.current = savedText;
 
   useEffect(() => {
     return mountEditor({
@@ -444,7 +448,7 @@ export function LiveEditor({
 
   // The shared document, into the editor — see `bindSharedDocument`.
   useEffect(() => {
-    return bindSharedDocument({ view, collab, bound, bindIfWaiting, latestValue, settledRef, presence });
+    return bindSharedDocument({ view, collab, bound, bindIfWaiting, latestValue, settledRef, reported, savedText: saved, presence });
     // `presence?.settled` is read through `bindIfWaiting` by the effect below
     // rather than listed here: naming it would tear down and rebuild a live
     // binding every time the room settles.
@@ -541,11 +545,11 @@ export function LiveEditor({
   // what the comparison is for, and without it the caret jumps to the end of
   // the document on every keystroke.
   useEffect(() => {
-    reported.current = reportedSince(reported.current, value);
+    const own = reported.current;
+    reported.current = reportedSince(own, value);
     const current = view.current;
     if (current === null) return;
     if (value === latestValue.current) return;
-
     /*
       **The guard the comment above promised, which was missing.**
 
@@ -571,12 +575,10 @@ export function LiveEditor({
     */
     if (bound.current) return;
 
-    // Not an edit — a different note, a discarded draft, a resolved conflict —
-    // and not an entry in the undo history either, or the bar's undo key steps
-    // back into the note before this one. A caret in the note stays on its line: see `refreshNote`.
-    refreshNote(current, value, presence?.shared);
+    showArrived({ view: current, value, own, reported, latestValue, notePath, presence, handlers });
   }, [value]);
 
+  useEffect(() => view.current?.dispatch({ effects: setMeetingLength.of(meetingLength) }), [meetingLength]);
   const threadAsks = useThreadAsks();
   // A thread asked for from Agent Mail's "Open in note" opens once this note holds it (`comments/wantedThread.ts`).
   useEffect(() => {

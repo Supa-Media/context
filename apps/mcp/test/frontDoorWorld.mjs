@@ -1,7 +1,7 @@
 /**
  * One person's workspace on its object behind the gateway's real front door (`src/index.js`): their session, a sealed
  * binding, the access rules and the notes all live there, and a request goes to `worker.fetch` with a bearer token.
- * Used by `fileOpsFrontDoor.test.mjs` and `botOwnFolderRoutes.test.mjs`.
+ * Used by `fileOpsFrontDoor.test.mjs`, `fileOpsRename.test.mjs` and `botOwnFolderRoutes.test.mjs`.
  */
 import worker from "../src/index.js";
 import { texObjects } from "../src/texStore/objects.js";
@@ -86,9 +86,9 @@ const PWID = "pAlice";
 const USER = "uAlice";
 export const SLUG = "alice";
 
-function answerFor(workspaceId, RULES) {
+function answerFor(workspaceId, RULES, backfilled) {
   return {
-    binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-fileops.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", status: "active" },
+    binding: { workspaceId, provider: "r2", endpoint: "https://s3.example-fileops.test", bucket: `bucket-${workspaceId}`, accessKeyId: `key-${workspaceId}`, secretAccessKey: `secret-${workspaceId}`, capabilities: { conditionalWrite: true, conditionalCreate: true }, notesHome: "object", ...(backfilled ? { notesBackfilledAt: 1 } : {}), status: "active" },
     searchIndex: null,
     meaningIndex: null,
     encryptionKey: null,
@@ -109,14 +109,14 @@ const ROWS = [
 ];
 
 /** Her one grant's row, holding `token`: called again, the same grant with a new token in place of the old. */
-export async function giveToken({ env, clientId }, token) {
+export async function giveToken({ env, clientId, scopes = ["context:read", "context:write"] }, token) {
   await workspaceClient(env, PWID).access.connections.put([
-    { grantId: "gAlice", clientId, clientName: "Context", workspaceId: PWID, scopes: ["context:read", "context:write"], tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
+    { grantId: "gAlice", clientId, clientName: "Context", workspaceId: PWID, scopes, tokenHash: await sha256Hex(token), refreshHash: await sha256Hex(`${token}r`), expiresAt: Date.now() + 3_600_000, status: "active", at: 1 },
   ]);
 }
 
 /** Alice's personal workspace on its object: her session, her access, a sealed binding and her notes, all there. */
-export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, clientId = "context-console", bodies = [], flags = [] } = {}) {
+export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, clientId = "context-console", bodies = [], flags = [], scopes, backfilled = false } = {}) {
   const ns = namespace();
   const env = {
     WORKSPACE_STORE: ns,
@@ -128,7 +128,7 @@ export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, c
   const access = workspaceClient(env, PWID).access;
   await access.pin(USER);
   await access.reach.put([{ workspaceId: PWID, slug: SLUG, kind: "personal", role: "owner", groups: [], at: 1 }]);
-  await giveToken({ env, clientId }, token);
+  await giveToken({ env, clientId, ...(scopes === undefined ? {} : { scopes }) }, token);
   await access.setHome(ACCESS_HOMES.OBJECT);
   const client = workspaceClient(env, PWID);
   await client.setHome("object");
@@ -140,7 +140,7 @@ export async function frontDoorWorld({ rules: RULES = TEAM_RULES, rows = ROWS, c
   object.store.rows.putRules(RULES);
   object.store.members.put("members", [{ userId: USER, personalWorkspaceId: PWID, role: "owner", groups: [], at: 1 }]);
   object.store.members.setHome("object");
-  object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, RULES), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
+  object.store.binding.put({ sealed: await sealBinding(answerFor(PWID, RULES, backfilled), { secret: SECRET, workspaceId: PWID }), at: Date.now(), epoch: object.store.binding.get().epoch });
   for (const [key, text] of bodies) await client.bodies.put(key, text);
   if (bodies.length > 0) object.store.rows.markBackfilled(1);
   if (flags.length > 0) await access.flags.put({ flags, at: 1 });

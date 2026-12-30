@@ -1,7 +1,7 @@
-import { safeNotePath } from "../console/nav";
+import { parseContinuation, type MeetingContinuation } from "./continuation";
 import { parseCheckpoint, type MeetingCheckpoint } from "./checkpoint";
 import { parseDestination, type MeetingDestination } from "./destination";
-import { ERRORS, isMeetingId } from "./protocol";
+import { ERRORS } from "./protocol";
 import type { MeetingSession, TranscriptSegment } from "./protocol";
 import { hasNothingCaptured } from "./session";
 
@@ -9,23 +9,9 @@ import { hasNothingCaptured } from "./session";
  * What one meeting looks like on this device, and what still has to reach the
  * gateway.
  *
- * ## Why a record and an acknowledgement rather than an event queue
- *
- * `features/offline/outbox.ts` queues *writes* because a note write is a single
- * conditional PUT and the queue's whole job is to make it later. A meeting is
- * not one write: it is four idempotent upserts against four routes
- * (`session`, `segments`, `notes`, `finalize`), and the protocol says so in
- * words — "the same session id upserts, the same segment id replaces, and
- * finalize on an already-complete session returns the note path it already
- * wrote".
- *
- * That changes what is worth storing. A log of forty `notes` events is forty
- * round trips for a result identical to sending the last one, which is the
- * argument `outbox.ts` makes for "one entry per note, and the last text wins" —
- * applied here to a session rather than to a file. So what is written down is
- * the **projection** plus what the gateway has already acknowledged, and the
- * steps to send are the difference between the two. Replaying is then
- * subtraction, not a tape.
+ * Store the current projection and the last acknowledgement for each of
+ * session, segments, notes and finalize. The gateway accepts idempotent
+ * upserts, so retries only need the difference between those two snapshots.
  *
  * ## What is never dropped
  *
@@ -65,42 +51,21 @@ export interface MeetingAck {
   finalized: boolean;
 }
 
-/**
- * The note a resumed recording is added to.
- *
- * A meeting picked back up is not the first session reopened. `complete` stays
- * terminal, by the contract and for its reason — once the note is in the
- * bucket, the note is the meeting. What resuming makes is a **part**: a new
- * session, with its own id, recorded exactly like any other, whose finalize
- * splices it into the note that is already there (`continueMeetingNote` in
- * `@context/meetings/note`) instead of creating one.
- *
- * Client-local like `destination`, and for the same reason: it is this
- * device's knowledge of where a request it has not made yet is going, and the
- * session that request carries is the contract's shape, not widened here.
- * Written once, when Resume is pressed, from whatever answered "what is this
- * meeting so far" at that moment — the note itself, or this device's own
- * record of the part before — and never re-derived at finalize, when the note
- * may have moved on.
- */
-export interface MeetingContinuation {
-  /** Where the note was when Resume was pressed. The finalize reads it there. */
-  path: string;
-  /** The meeting the note says it is: its first part's id, from `meeting-id`. */
-  meetingId: string;
-  /** How much of the meeting the note already held. Every clock in this part moves by it. */
-  offsetMs: number;
-  /** When the meeting last stopped, for the seam's "18m after it stopped". */
-  previousEndedAt: string | null;
-  /** Which part this is — 2 for the first resume. Drawn, never written. */
-  part: number;
-}
+export { parseContinuation, type MeetingContinuation };
 
 export interface MeetingRecord {
   /** Bumped when this shape changes; a record from another version is discarded. */
   version: 1;
   workspaceId: string;
   session: MeetingSession;
+  /** Never submit a typed note to a disconnected native outbox. */
+  typedOnly?: true;
+  /** Complete transcript batches already committed with this local note. */
+  savedChunks?: string[];
+  /** Device-only queue handle. Never part of MeetingSession or a sync request. */
+  localQueue?: string;
+  /** A confirmed discard awaiting device cleanup. Never sync or replay. */
+  discarding?: true;
   acked: MeetingAck;
   /**
    * Where this meeting is going, or `null` when nobody was asked.
@@ -309,14 +274,14 @@ export function pendingSteps(record: MeetingRecord): SyncStep[] {
     already happened. So a `notes` step on a complete session is a request that
     can only be refused or no-op'd, and one that never clears: `ackStep` would
     settle it against a refusal that is not coming, so `isSynced` would answer
-    false forever and `MeetingNoteScreen` would print "the rest of this meeting
+    false forever and `MeetingPage` would print "the rest of this meeting
     is still being sent from this device" under a note that is finished.
 
     This was unreachable until the note screen let somebody type after a meeting
     ended: `session.notes` stopped changing at `end()`, and the drain sends
     `notes` before `finalize` in the same pass. It is reachable now — a
     keystroke landing in the seconds between the two — and the honest answer is
-    that this text is on the device only. `MeetingNoteScreen` says exactly that
+    that this text is on the device only. `MeetingPage` says exactly that
     and points at the note, which is the one place it can still be added.
   */
   if (session.state !== "complete" && session.notes !== (acked.notes ?? "")) {
@@ -350,7 +315,7 @@ export function isSynced(record: MeetingRecord): boolean {
  * It is a narrow window by construction — the seconds between `end()` and the
  * finalize coming back — and it is exactly the window somebody is in when they
  * start adding what they meant to write down during the meeting. The note is
- * where those words go from here, which is what `MeetingNoteScreen` says.
+ * where those words go from here, which is what `MeetingPage` says.
  */
 export function notesOnlyOnDevice(record: MeetingRecord): boolean {
   return (
@@ -430,7 +395,7 @@ export const MAX_SYNC_ATTEMPTS = 6;
  * `end()` (`controller.ts`) and `recoverInterruptedRecordings` beside it both
  * keep a session like this out of the sync queue in the first place, by
  * folding straight to `empty` — which is also why `Landing` in
- * `MeetingNoteScreen` checks `session.state === "empty"` before it ever reads
+ * `MeetingPage` checks `session.state === "empty"` before it ever reads
  * `record.rejection`, so a session that took that path never reaches this
  * message at all. This check is the same backstop `convexGateway.finalize`
  * keeps for the same reason its own header gives: a bug in an earlier step
@@ -574,6 +539,7 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
   if (record.version !== MEETING_RECORD_VERSION) return null;
   if (record.workspaceId !== workspaceId) return null;
   if (!isSession(record.session)) return null;
+  const prefix = record.session.id + "-";
   const acked = isAck(record.acked) ? record.acked : emptyAck();
   const continues = parseContinuation(record.continues);
   const checkpoint = parseCheckpoint(record.checkpoint);
@@ -596,6 +562,14 @@ export function parseRecord(raw: string | null, workspaceId: string): MeetingRec
       is what it was.
     */
     destination: parseDestination(record.destination),
+    ...(record.discarding === true && { discarding: true as const }),
+    ...(typeof record.localQueue === "string" && /^rec_[a-f0-9]{32}$/.test(record.localQueue)
+      ? { localQueue: record.localQueue } : {}),
+    ...(Array.isArray(record.savedChunks) ? {
+      savedChunks: record.savedChunks.filter((key): key is string => typeof key === "string" &&
+        key.startsWith(prefix) && /^(?:(?:mic|system)-)?[0-9]{1,9}$/.test(key.slice(prefix.length))),
+    } : {}),
+    ...(record.typedOnly === true ? { typedOnly: true as const } : {}),
     // Narrowed rather than carried, so a device that has been edited cannot
     // put anything but the flag itself back on a record.
     ...(record.folderRejected === true ? { folderRejected: true as const } : {}),
@@ -665,20 +639,6 @@ function restoredSyncState(
   };
 }
 
-/** A continuation read back off a device, or `null` for anything that is not one. */
-export function parseContinuation(value: unknown): MeetingContinuation | null {
-  if (typeof value !== "object" || value === null) return null;
-  const { path, meetingId, offsetMs, previousEndedAt, part } = value as Record<string, unknown>;
-  if (typeof path !== "string" || path === "" || safeNotePath(path) !== path || !path.endsWith(".md")) return null;
-  if (!isMeetingId(meetingId)) return null;
-  if (typeof offsetMs !== "number" || !Number.isFinite(offsetMs) || offsetMs < 0) return null;
-  if (previousEndedAt !== null && (typeof previousEndedAt !== "string" || !Number.isFinite(Date.parse(previousEndedAt)))) {
-    return null;
-  }
-  if (typeof part !== "number" || !Number.isInteger(part) || part < 2) return null;
-  return { path, meetingId: meetingId as string, offsetMs, previousEndedAt, part };
-}
-
 function isSession(value: unknown): value is MeetingSession {
   if (typeof value !== "object" || value === null) return false;
   const session = value as Partial<MeetingSession>;
@@ -689,6 +649,7 @@ function isSession(value: unknown): value is MeetingSession {
     typeof session.startedAt === "string" &&
     typeof session.notes === "string" &&
     Array.isArray(session.transcript) &&
+    session.transcript.every(row => row && typeof row.id === "string" && typeof row.text === "string") &&
     Array.isArray(session.attendees)
   );
 }

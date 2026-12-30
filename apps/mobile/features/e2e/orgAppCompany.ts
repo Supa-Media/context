@@ -3,6 +3,7 @@
  * over twenty-six positions, areas inside areas, a holder with four positions, three empty ones, and every way a metric
  * can stand. No name, number or address here is anybody's.
  */
+import type { OrgProject, OrgProjects } from "../console/orgApp/orgProjects";
 import { headlineOf } from "../console/files/folderPage/areas/headline";
 import { metricOf } from "../console/files/data/metrics";
 import type { ListNote } from "../console/files/listBlock/model";
@@ -170,3 +171,23 @@ export async function companyReplay(from: number, to: number): Promise<OrgReplay
   const positions = COMPANY_LIVE.positions.map((each) => ({ ...each, obligations: { open: 0, working: 0, waiting: 0, overdue: 0 } }));
   return { from, to, positions, bots: [], events, truncated: false };
 }
+
+/** Each holder's open projects, most urgent first. `status` is what a project with no lifecycle would say, or its state in words. */
+const PROJECTS: Record<string, [name: string, priority: string, status: string][]> = {
+  pipeline: [["Move the store to one service", "P0", "in progress"], ["Limits on long jobs", "P1", "Waiting on Juno"]],
+  scout: [["Import from a folder", "P1", "in progress"], ["Faster first open", "P1", "in progress"], ["Offline edits merge", "P2", "in progress"], ["Clean up old routes", "P3", "to do"]],
+  tally: [["Search by meaning", "P1", "in progress"], ["Undo after a move", "P1", "Blocked: the store has no old copies yet"], ["Tables on a phone", "P2", "in progress"], ["Paste keeps its links", "P2", "in progress"], ["Smaller downloads", "P2", "to do"], ["Quieter alerts", "P3", "to do"], ["One menu for files", "P3", "to do"]],
+  juno: [["Previews in two minutes", "P1", "in progress"], ["Red main undoes itself", "P2", "in progress"], ["One check before a merge", "P2", "verifying"]],
+  wren: [["Reminders arrive on time", "P0", "in progress"], ["Shorter replies", "P1", "in progress"], ["Voice notes in groups", "P1", "in progress"], ["Payments in a group chat", "P1", "to do"], ["Ask before it emails", "P2", "in progress"], ["Pictures in replies", "P2", "to do"], ["Two languages at once", "P3", "to do"], ["Fewer questions", "P3", "to do"]],
+  quill: [["New notes page", "P1", "in progress"], ["One set of buttons", "P2", "in progress"], ["Dark mode pass", "P3", "to do"]],
+  nora: [["First visit", "P1", "in progress"], ["Invite a friend", "P2", "to do"]],
+  otis: [["Pages people find", "P2", "in progress"]],
+  ledger: [["Cost per person", "P1", "in progress"]],
+  atlas: [["Load pages twice as fast", "P1", "in progress"], ["Alerts that name a fix", "P2", "in progress"]],
+};
+const state = (status: string): OrgProject["state"] =>
+  status === "to do" ? { tone: "quiet", words: "Not started" } : status.startsWith("Blocked") ? { tone: "blocked", words: status } : status.startsWith("Waiting") ? { tone: "waiting", words: status } : { tone: "track", words: "On track" };
+export const COMPANY_PROJECTS: OrgProjects = {
+  kind: "ready",
+  of: new Map(Object.entries(PROJECTS).map(([holder, list]) => [holder, list.map(([name, priority, status]) => ({ path: `projects/${slug(name)}/about.md`, name, priority: Number(priority.slice(1)) as OrgProject["priority"], started: status !== "to do", state: state(status) }))])),
+};

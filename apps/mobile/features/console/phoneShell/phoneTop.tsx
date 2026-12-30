@@ -6,8 +6,9 @@ import { useThemedStyles, type Colors } from "../../design/theme";
 import { offerFindPlace } from "../files/editorReach";
 import { baseName, displayName } from "../files/paths";
 import { useNameGone } from "./noteLine";
+import { usePillUp } from "../../meetings/components/pillRoom";
 import type { HomeView } from "../home/homeView";
-import { goToLevel, pageTarget } from "../home/phoneBack";
+import { goToLevel, HOME_LABEL, pageTarget } from "../home/phoneBack";
 import type { ConsoleData } from "../types";
 import { CapsuleKey, PhoneCapsule, PhoneKey } from "./PhoneKeys";
 import { HeadFadeFromKey } from "./PageFades";
@@ -17,13 +18,13 @@ import { usePhoneShell } from "./PhoneShellContext";
 /** The console's bar begins 12 in; the phone's own edge is 16. */
 const EDGE = { marginLeft: space.x4 - space.x3 };
 
-/** The phone shell's top left: the files over Notes, and Back everywhere else. */
+/** The phone shell's top left: the files over Home, and Back everywhere else. */
 export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list: boolean; /** The page before this one, as `usePreviousPage` keeps it. */ previous: string | null }) {
   const shell = usePhoneShell();
   if (list && shell?.selecting === true) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="close" label="Stop selecting" onPress={() => shell.setSelecting(false)} testID="phone-select-done" /></View>;
   if (list) return <View style={EDGE}><HeadFadeFromKey /><PhoneKey icon="panelLeft" label="Files" onPress={() => shell?.openFiles()} testID="phone-files-key" /></View>;
-  // The page before this one, wherever it was; a note opened by its link has none, and goes to Notes.
-  const back = () => goToLevel(previous === null ? { folder: null, label: "Notes", view: "inbox" satisfies HomeView } : pageTarget(previous), data.files);
+  // The page before this one, wherever it was; a note opened by its link has none, and goes Home.
+  const back = () => goToLevel(previous === null ? { folder: null, label: HOME_LABEL, view: "inbox" satisfies HomeView } : pageTarget(previous), data.files);
   return (
     <View style={EDGE}>
       <NameInBar name={data.files.selectedPath === null ? "" : displayName(baseName(data.files.selectedPath))} />
@@ -36,7 +37,9 @@ export function PhoneTopLead({ data, list, previous }: { data: ConsoleData; list
 function NameInBar({ name }: { name: string }) {
   const styles = useThemedStyles(makeStyles);
   const { width } = useWindowDimensions();
-  const gone = useNameGone();
+  // The recording pill takes this place while something is recording.
+  const pill = usePillUp();
+  const gone = useNameGone() && !pill;
   // Where the Back key is on the screen, so the band can start at the screen's own corner from inside it.
   const corner = useRef<View | null>(null);
   const [at, setAt] = useState({ x: 0, y: 0 });
@@ -88,7 +91,7 @@ const FOOT_FADE = {
 /** The capsule of two keys, the page's edge and a little air (pt). */
 const ENDS = layout.minTouchTarget * 2 + space.x1 + space.x4 + space.x2;
 
-/** The top right over a folder: search. Over Notes there is more (`PhoneNotesKeys.tsx`). */
+/** The top right over a folder: search. Over Home there is more (`PhoneNotesKeys.tsx`). */
 export function PhoneTopSearch({ onSearch }: { onSearch: () => void }) {
   return <PhoneKey icon="search" label="Search" onPress={onSearch} testID="phone-search" />;
 }

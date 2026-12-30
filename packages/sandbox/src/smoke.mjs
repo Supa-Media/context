@@ -258,16 +258,17 @@ async function appChatStep(origin, bearer, log) {
 
 /**
  * Search by meaning: the first search asks the object to build its index behind the answer, so the meaning-only
- * match can take a few searches to appear.
+ * match can take a few searches to appear. Restrict the search to the fixture's
+ * workspace so unrelated preview data cannot crowd it out of the result limit.
  */
-async function meaningStep(origin, bearer, log) {
+export async function meaningStep(origin, bearer, log) {
   const start = Date.now();
   let hitAt = null;
   while (Date.now() - start < MEANING_TIMEOUT_MS) {
     const response = await call('meaning search', () => fetch(appSearchRoute(origin), {
       method: 'POST',
       headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: MEANING_QUERY }),
+      body: JSON.stringify({ query: MEANING_QUERY, workspaces: ['@alpha'] }),
     }));
     if (response.status !== 200) throw new StepError(`meaning search: HTTP ${response.status}.`);
     if (meaningHitIn(await response.json()) !== null) { hitAt = elapsedMs(start); break; }

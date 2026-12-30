@@ -46,6 +46,8 @@ pub fn menu_bar_title(shell: &Shell) -> Option<String> {
 }
 
 pub fn tick(shell: &Arc<Shell>) {
+    #[cfg(target_os = "macos")]
+    crate::meeting_panel::watch(shell);
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
         let mut every = tokio::time::interval(TICK);
@@ -89,6 +91,11 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
         .unwrap()
         .asked
         .insert(meeting.id.clone());
+    #[cfg(target_os = "macos")]
+    if take_notes && !shell.recording() && !shell.flags.fake {
+        crate::meeting_panel::start(shell, Some(meeting));
+        return;
+    }
     if let Some(call) = &meeting.conference_url {
         window::open_in_browser(call);
     }
@@ -98,6 +105,11 @@ pub fn join(shell: &Arc<Shell>, id: Option<&str>, take_notes: bool) {
 }
 
 pub fn record(shell: &Arc<Shell>, meeting: Option<Meeting>) {
+    #[cfg(target_os = "macos")]
+    if !shell.flags.fake {
+        crate::meeting_panel::start(shell, meeting);
+        return;
+    }
     let shell = shell.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(why) = shell.services().capture.record_from_tray(meeting).await {
@@ -115,4 +127,10 @@ pub fn end(shell: &Arc<Shell>) {
         }
         tray::refresh(&shell);
     });
+}
+
+#[cfg(target_os = "macos")]
+pub fn prompt(shell: &Shell) -> Option<Meeting> {
+    let held = shell.calendar.lock().unwrap();
+    held.upcoming.nudge_due(now_ms(), &HashSet::new()).cloned()
 }

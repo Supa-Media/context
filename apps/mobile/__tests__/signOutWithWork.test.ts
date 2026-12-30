@@ -39,7 +39,14 @@ jest.mock("@context/convex/_generated/api", () => {
   const any: unknown = new Proxy({}, { get: (_t, key) => (typeof key === "string" ? any : undefined) });
   return { api: any };
 });
-jest.mock("../features/offline/store", () => ({ openStore: () => mockStore }));
+jest.mock("../features/offline/store", () => {
+  const { filedStore } = jest.requireActual<typeof import("../features/offline/filed")>("../features/offline/filed");
+  return {
+    openStore: () => mockStore,
+    openStoreAs: (account: string | null) => filedStore(mockStore.filed!.device, account),
+    openDeviceStore: () => mockStore.filed!.device,
+  };
+});
 jest.mock("../features/offline/mailStore", () => ({ openMailStore: () => mockStore }));
 jest.mock("../features/feedback/transport", () => ({
   sendFeedbackReport: async (report: { clientReportId: string }) => {
@@ -61,7 +68,13 @@ const { filedKey, filedStore } = require("../features/offline/filed") as typeof 
 const { setCurrentAccount } = require("../features/offline/account") as typeof import("../features/offline/account");
 
 const NONE = { pending: 0, conflicted: 0, rejected: 0 };
-const REPORT = { clientReportId: "a", message: "It jumped back", source: "menu" as const, screen: "/console/:context" };
+const REPORT = {
+  clientReportId: "a",
+  message: "It jumped back",
+  source: "menu" as const,
+  screen: "/console/:context",
+  writerId: "account1",
+};
 
 type Flow = ReturnType<typeof useSignOutFlow>;
 

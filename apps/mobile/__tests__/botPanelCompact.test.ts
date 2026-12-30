@@ -85,12 +85,12 @@ describe("the status line's reason", () => {
 });
 
 describe("the panel", () => {
-  test("a Context managed bot says so under its name, with its spend, and no tabs", async () => {
+  test("a Context managed bot says so under its name, with its spend, and three views", async () => {
     const { container } = await panel({ run: fakeIO(status("idle", 1)) });
     expect(strip(one("bot-panel-seat", container).textContent)).toBe("Context managed · Claude Code");
     expect(strip(one("bot-panel", container).textContent)).not.toContain("Cloudflare ·");
     expect(all("bot-spend", container)).toHaveLength(1);
-    expect(container.querySelectorAll("[role=tab]")).toHaveLength(0);
+    expect(container.querySelectorAll("[role=tab]")).toHaveLength(3);
     expect(all("bot-panel-hint", container)).toHaveLength(0);
   });
 
@@ -126,7 +126,7 @@ describe("the panel", () => {
     const io = { ...fakeIO(status("idle", 0)), status: async () => null };
     const { container } = await panel({ run: io, props: { ...CARD, reach: "webhook" } });
     expect(strip(one("bot-panel-seat", container).textContent)).toBe("Context managed · Claude Code");
-    expect(strip(one("bot-panel-status", container).textContent)).toBe("Online. No answer from the runner. New mail still starts a run.");
+    expect(strip(one("bot-panel-status", container).textContent)).toBe("No answer from the runner right now");
     expect(all("bot-setup-reach", container)).toHaveLength(0);
     expect(all("bot-setup-hook", container)).toHaveLength(0);
     expect(all("bot-setup-steps", container)).toHaveLength(0);

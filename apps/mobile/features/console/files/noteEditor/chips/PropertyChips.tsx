@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 import { isolateForDisplay } from "@context/shared/src/displayText.cjs";
 import { Menu } from "../../../../design/components/Menu";
@@ -34,6 +34,9 @@ import { LastChangeLine } from "./LastChangeLine";
 import type { LastChange } from "./placement";
 import { useStatusList } from "./useStatusList";
 import { useNoteLine } from "../../../phoneShell/noteLine";
+import { TextLink } from "../../../../design/components/TextLink";
+import { NoteResume } from "../../../../meetings/page/noteRecording";
+import { noteFacts } from "../../../../meetings/page/meetingFacts";
 
 const NO_CHIPS: NoteChips = { set: [], unset: [], more: [] };
 
@@ -70,6 +73,11 @@ type Open =
  * the control, or who changed the note last, appears. On a note just made on a
  * phone neither can, and the height was a hole between the title and the first
  * line (M10, SUPA-343): there the empty line is not drawn (`keepsRoom`).
+ *
+ * **A meeting's note** says what its own page said, when, how long and who
+ * (the mock approved on 2026-12-27), in place of the recorder's dozen
+ * properties. A computer offers those while the pointer is over the line, and a
+ * phone from ••• → Add property.
  *
  * A reader who may not edit sees the values and nothing to press but "N more".
  */
@@ -184,7 +192,30 @@ export function PropertyChips({
   const rest = rows.filter((row) => !shown.some((chip) => chip.key === row.key)).length;
   const addable = writable && offers && !touch;
   const showAdd = addable && (fresh || revealed || open !== null);
-  const items: ReactNode[] = [
+  const facts = noteFacts(text, now);
+  const resume = useContext(NoteResume);
+  const lastHidden = facts === null ? addable && !showAdd : !touch && !revealed;
+  const carryOn = resume === null ? [] : [resume.writing
+    ? <Text key="writing" style={styles.place} testID="meeting-writing">Writing the summary…</Text>
+    : <TextLink key="resume" label="Resume" accessibilityLabel="Resume recording this meeting" onPress={resume.onResume} testID="meeting-resume" />];
+  const items: ReactNode[] = facts !== null ? [
+    <Text key="meeting" style={styles.place} testID="note-meeting-facts">{facts}</Text>,
+    ...carryOn,
+    ...(touch ? [] : [
+      <PropertyChip
+        key="rest"
+        style={look}
+        markColor={colors.muted}
+        label={`${rows.length} properties`}
+        hidden={lastHidden}
+        lead={null}
+        accessibilityLabel={`Show this note's ${rows.length} properties`}
+        onPress={() => setExpanded(true)}
+        opensRows
+        testID="note-properties"
+      />,
+    ]),
+  ] : [
     ...(place === "" ? [] : [<Text key="place" numberOfLines={1} style={styles.place} testID="note-place">{place}</Text>]),
     ...shown.map((chip) => (
       <PropertyChip
@@ -218,6 +249,7 @@ export function PropertyChips({
             testID="note-properties"
           />,
         ]),
+    ...carryOn,
     ...(lastChange == null ? [] : [<LastChangeLine key="last" touch={touch} {...lastChange} />]),
     ...(addable
       ? [
@@ -247,7 +279,7 @@ export function PropertyChips({
           {items.map((item, at) => (
             <View key={at} style={styles.item}>
               {at === 0 ? null : (
-                <Text aria-hidden style={[styles.dot, at === items.length - 1 && addable && !showAdd && styles.dotHidden]}>
+                <Text aria-hidden style={[styles.dot, at === items.length - 1 && lastHidden && styles.dotHidden]}>
                   ·
                 </Text>
               )}
@@ -255,6 +287,12 @@ export function PropertyChips({
             </View>
           ))}
         </View>
+      )}
+      {expanded ? carryOn : null}
+      {resume?.failed !== true ? null : (
+        <Text variant="rowSub" style={styles.failed} testID="meeting-resume-failed">
+          Couldn't start recording. Check that the microphone is allowed, and try again.
+        </Text>
       )}
       {open?.kind === "tags" ? (
         <TagPanel
@@ -368,4 +406,5 @@ const makeStyles = (colors: Colors) =>
     dotHidden: { opacity: 0 },
     place: { flexShrink: 1, fontSize: touchType.meta, lineHeight: 22, color: colors.muted },
     problem: { color: colors.critText },
+    failed: { color: colors.warnText },
   });

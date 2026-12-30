@@ -541,3 +541,21 @@ describe("a folder the gateway would not file into is not swallowed", () => {
       .toBeUndefined();
   });
 });
+
+test("a one-tap start pins the private folder even if the default later moves", async () => {
+  const controller = new MeetingsController();
+  const store = memoryStore();
+  let destination = MY_OWN_INBOX;
+  await controller.configure({
+    workspaceId: "ws-1", store, gateway: fakeGateway(), recorder: fakeRecorder(), device: DEVICE,
+    defaultDestination: () => destination, persistDebounceMs: 0,
+  });
+  try {
+    const id = await controller.start({ title: "One tap" });
+    destination = { ...MY_OWN_INBOX, folder: "meetings" };
+    controller.setNotes(id, "Private");
+    await controller.end();
+    await settle();
+    expect(controller.getSnapshot().records.find(r => r.session.id === id)?.destination).toEqual(MY_OWN_INBOX);
+  } finally { controller.reset(); }
+});

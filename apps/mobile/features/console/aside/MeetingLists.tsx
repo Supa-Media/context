@@ -3,11 +3,11 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { nextMeeting } from "@context/meetings/scheduled";
 
 import { Text } from "../../design/components/Text";
+import { TextLink } from "../../design/components/TextLink";
 import { space } from "../../design/tokens";
 import { useThemedStyles, type Colors } from "../../design/theme";
-import { callName, startsWhen } from "../../meetings/join";
+import { parseDuration } from "@context/meetings/note";
 import { duration } from "../../meetings/format";
-import { noteEditorHref } from "../../meetings/noteLink";
 import { folderLabel, newestMeetings, pastWhenLabel, type PastMeeting } from "../../meetings/pastMeetings";
 import type { CalendarEvent } from "../../meetings/protocol";
 import type { MeetingRecord } from "../../meetings/record";
@@ -16,8 +16,17 @@ import { useScheduledMeetings } from "../../meetings/scheduled";
 import { useTick } from "../../meetings/useMeetings";
 import { usePastMeetings, type PastWorkspace } from "../../meetings/usePastMeetings";
 import { noteHref } from "../nav";
-import { JoinPill, MeetingRow, OpenNoteButton, SectionHead } from "./MeetingRows";
+import { Button } from "../../design/components/Button";
+import { ListGroup, ListRow } from "../../design/components/ListRow";
+import { ScheduledRow, TODAY_SHOWN } from "../../meetings/components/ScheduledRow";
 import { NO_MEETING } from "./tabs";
+
+/** The one meeting that can be carried on, and the note it is, which is the row its button is on. */
+export interface ResumeHere {
+  readonly path: string;
+  readonly slug: string | null;
+  readonly onResume: () => void;
+}
 
 /**
  * The Meetings tab when nothing is recording: Today from the calendar, Past
@@ -34,17 +43,25 @@ export function MeetingLists({
   onOpenNote,
   onJoin,
   pastFrom,
+  onSeeAll = null,
+  running = false,
+  resume = null,
 }: {
+  resume?: ResumeHere | null;
   records: readonly MeetingRecord[];
   onOpenRecord: (id: string) => void;
   onOpenNote: ((href: string, path: string) => void) | null;
   onJoin: ((meeting: CalendarEvent) => void) | null;
   pastFrom: readonly PastWorkspace[] | null;
+  /** The table of every meeting; `null` where there is none. */
+  onSeeAll?: (() => void) | null;
+  /** Whether one is being recorded, which an empty list then says nothing about. */
+  running?: boolean;
 }) {
   return pastFrom === null || pastFrom.length === 0 ? (
-    <Lists records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} notes={[]} />
+    <Lists records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} notes={[]} onSeeAll={onSeeAll} running={running} resume={resume} />
   ) : (
-    <WithNotes records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} />
+    <WithNotes records={records} onOpenRecord={onOpenRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} onSeeAll={onSeeAll} running={running} resume={resume} />
   );
 }
 
@@ -55,15 +72,18 @@ function WithNotes(props: {
   onOpenNote: ((href: string, path: string) => void) | null;
   onJoin: ((meeting: CalendarEvent) => void) | null;
   pastFrom: readonly PastWorkspace[];
+  onSeeAll: (() => void) | null;
+  running: boolean;
+  resume?: ResumeHere | null;
 }) {
   const notes = usePastMeetings(props.pastFrom);
   return <Lists {...props} notes={notes} />;
 }
 
-/** Past rows drawn before Show more, and how many each press adds. */
+/** Past rows drawn. The table has the rest; where there is no table, More adds this many again. */
 export const PAST_SHOWN = 8;
 
-type PastRow =
+type PastEntry =
   | { kind: "note"; key: string; when: string; meeting: PastMeeting }
   | { kind: "record"; key: string; when: string; record: MeetingRecord };
 
@@ -73,29 +93,36 @@ function Lists({
   onOpenNote,
   onJoin,
   notes,
+  onSeeAll,
+  running,
+  resume = null,
 }: {
+  resume?: ResumeHere | null;
   records: readonly MeetingRecord[];
   onOpenRecord: (id: string) => void;
   onOpenNote: ((href: string, path: string) => void) | null;
   onJoin: ((meeting: CalendarEvent) => void) | null;
   /** `null` while the server has not answered. */
   notes: readonly PastMeeting[] | null;
+  onSeeAll: (() => void) | null;
+  running: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
   const scheduled = useScheduledMeetings();
   const tick = useTick(true, 30_000);
   const now = tick === 0 ? Date.now() : tick;
   const [shown, setShown] = useState(PAST_SHOWN);
+  const [allToday, setAllToday] = useState(false);
 
   const today = onJoin === null ? [] : scheduled.meetings.filter((m) => Date.parse(m.endsAt) > now);
-  // The first one still to come, however far off: the one row whose Join shows without hover.
+  // The first one still to come, however far off: the one row with a button of its own.
   const next = nextMeeting(today, now, Number.POSITIVE_INFINITY);
 
-  const past = useMemo<PastRow[]>(() => {
+  const past = useMemo<PastEntry[]>(() => {
     const local = oneRowPerMeeting([...records]).filter((record) => record.session.state !== "recording" && record.session.state !== "paused");
     const filed = new Set(local.map((record) => record.session.notePath).filter((path): path is string => path !== null));
     const fromNotes = newestMeetings(notes ?? [], now, 200).filter((meeting) => !filed.has(meeting.path));
-    const rows: PastRow[] = [
+    const rows: PastEntry[] = [
       ...local.map((record) => ({ kind: "record" as const, key: `r:${record.session.id}`, when: record.session.startedAt, record })),
       ...fromNotes.map((meeting) => ({ kind: "note" as const, key: `n:${meeting.workspaceId}:${meeting.path}`, when: meeting.when, meeting })),
     ];
@@ -107,7 +134,7 @@ function Lists({
   const unanswered = scheduled.unanswered ?? [];
   const unavailable = scheduled.unavailable === true;
   const trouble = scheduled.reconnect.length > 0 || unanswered.length > 0 || unavailable;
-  const empty = today.length === 0 && past.length === 0 && notes !== null && !trouble;
+  const empty = !running && today.length === 0 && past.length === 0 && notes !== null && !trouble;
 
   return (
     <ScrollView contentContainerStyle={styles.body} testID="aside-meetings">
@@ -119,36 +146,12 @@ function Lists({
 
       {today.length === 0 && !trouble ? null : (
         <View style={styles.section} testID="aside-today">
-          <SectionHead label="Today" />
-          {today.map((meeting) => {
-            const call = callName(meeting.conferenceUrl);
-            const people = meeting.attendees.length;
-            const detail = [call ?? "", people > 1 ? `${people} people` : ""].filter((p) => p !== "").join(" · ");
-            const label = meeting.conferenceUrl === undefined ? "Take notes" : "Join";
-            const join = () => onJoin?.(meeting);
-            const isNext = next?.id === meeting.id;
-            return (
-              <MeetingRow
-                key={meeting.id}
-                when={startsWhen(meeting, now)}
-                whenTone={isNext ? "now" : "muted"}
-                title={meeting.title}
-                pinned={isNext}
-                onPress={join}
-                accessibilityLabel={`${meeting.conferenceUrl === undefined ? "Take notes" : "Join and take notes"}: ${meeting.title}${detail === "" ? "" : `, ${detail}`}`}
-                testID={`scheduled-${meeting.id}`}
-                end={
-                  <JoinPill
-                    label={label}
-                    filled={isNext}
-                    onPress={join}
-                    accessibilityLabel={`${meeting.conferenceUrl === undefined ? "Take notes" : "Join and take notes"}: ${meeting.title}`}
-                    testID={`scheduled-join-${meeting.id}`}
-                  />
-                }
-              />
-            );
-          })}
+          <ListGroup title="Coming up">
+            {today.slice(0, allToday ? undefined : TODAY_SHOWN).map((meeting) => (
+              <ScheduledRow key={meeting.id} meeting={meeting} now={now} next={!running && next?.id === meeting.id} onJoin={onJoin} />
+            ))}
+          </ListGroup>
+          {allToday || today.length <= TODAY_SHOWN ? null : <TextLink label={`${today.length - TODAY_SHOWN} more today`} onPress={() => setAllToday(true)} style={styles.link} testID="aside-today-more" />}
           {scheduled.reconnect.length === 0 ? null : (
             <Text variant="foot" style={styles.quiet} testID="aside-today-reconnect">
               {`Reconnect ${scheduled.reconnect.join(", ")} in Settings › Connected apps.`}
@@ -169,15 +172,16 @@ function Lists({
 
       {past.length === 0 ? null : (
         <View style={styles.section} testID="aside-past">
-          <SectionHead label="Past" />
-          {past.slice(0, shown).map((row) =>
-            row.kind === "note" ? (
-              <NoteRow key={row.key} meeting={row.meeting} now={now} onOpenNote={onOpenNote} />
-            ) : (
-              <RecordRow key={row.key} record={row.record} now={now} onOpen={onOpenRecord} onOpenNote={onOpenNote} />
-            ),
-          )}
-          {past.length <= shown ? null : (
+          <ListGroup title="Past" aside={onSeeAll === null ? undefined : <TextLink label="See all" accessibilityLabel="See all meetings" onPress={onSeeAll} testID="aside-past-all" />}>
+            {past.slice(0, shown).map((row) =>
+              row.kind === "note" ? (
+                <NoteRow key={row.key} meeting={row.meeting} now={now} onOpenNote={onOpenNote} resume={carriesOn(resume, row.meeting.path, row.meeting.slug)} />
+              ) : (
+                <RecordRow key={row.key} record={row.record} now={now} onOpen={onOpenRecord} resume={carriesOn(resume, row.record.session.notePath, row.record.destination?.contextSlug)} />
+              ),
+            )}
+          </ListGroup>
+          {onSeeAll !== null ? null : past.length <= shown ? null : (
             <Pressable
               onPress={() => setShown((n) => n + PAST_SHOWN)}
               role="button"
@@ -196,11 +200,24 @@ function Lists({
   );
 }
 
+const bare = (slug: string) => slug.replace(/^@/, "");
+
+/** `resume`, if this row is the meeting it carries on. The same path in another workspace is another meeting. */
+function carriesOn(resume: ResumeHere | null, path: string | null, slug: string | null | undefined): ResumeHere | null {
+  if (resume === null || path !== resume.path) return null;
+  return resume.slug == null || slug == null || bare(slug) === bare(resume.slug) ? resume : null;
+}
+
+const resumeKey = (resume: ResumeHere | null, title: string) =>
+  resume === null ? {} : { button: <Button kind="quiet" size="sm" label="Resume" accessibilityLabel={`Resume ${title}`} onPress={resume.onResume} testID="meetings-resume" /> };
+
 function NoteRow({
+  resume,
   meeting,
   now,
   onOpenNote,
 }: {
+  resume: ResumeHere | null;
   meeting: PastMeeting;
   now: number;
   onOpenNote: ((href: string, path: string) => void) | null;
@@ -208,67 +225,52 @@ function NoteRow({
   const open = onOpenNote === null ? null : () => onOpenNote(noteHref(meeting.slug, meeting.path), meeting.path);
   const detail = [meeting.duration ?? "", meeting.folder].filter((p) => p !== "").join(" · ");
   return (
-    <MeetingRow
-      when={pastWhenLabel(meeting.when, now)}
+    <ListRow role="link" oneLine
+      sub={[pastWhenLabel(meeting.when, now), meeting.duration === null && !meeting.durationMs ? "" : duration(parseDuration(meeting.duration, meeting.durationMs))].filter((p) => p !== "").join(" · ")}
       title={meeting.title}
-      onPress={open}
-      accessibilityLabel={`Open the note for ${meeting.title}${detail === "" ? "" : `, ${detail}`}`}
+      {...(open === null ? {} : { onPress: open })}
+      label={`Open the note for ${meeting.title}${detail === "" ? "" : `, ${detail}`}`}
+      {...resumeKey(resume, meeting.title)}
       testID={`aside-past-note-${meeting.path}`}
-      end={
-        open === null ? null : (
-          <OpenNoteButton
-            onPress={open}
-            accessibilityLabel={`Open the note for ${meeting.title}`}
-            testID={`aside-past-open-${meeting.path}`}
-          />
-        )
-      }
     />
   );
 }
 
 function RecordRow({
+  resume,
   record,
   now,
   onOpen,
-  onOpenNote,
 }: {
+  resume: ResumeHere | null;
   record: MeetingRecord;
   now: number;
   onOpen: (id: string) => void;
-  onOpenNote: ((href: string, path: string) => void) | null;
 }) {
-  const href = noteEditorHref(record);
   const path = record.session.notePath;
+  const ran = record.session.recordedMs > 0 ? duration(record.session.recordedMs) : "";
   const detail = [
-    record.session.recordedMs > 0 ? duration(record.session.recordedMs) : "",
+    ran,
     path === null ? "Not filed yet" : folderLabel(path),
   ]
     .filter((p) => p !== "")
     .join(" · ");
   return (
-    <MeetingRow
-      when={pastWhenLabel(record.session.startedAt, now)}
+    <ListRow role="link" oneLine
+      sub={[pastWhenLabel(record.session.startedAt, now), ran, path === null ? "Not filed yet" : ""].filter((p) => p !== "").join(" · ")}
       title={record.session.title}
       onPress={() => onOpen(record.session.id)}
-      accessibilityLabel={`${record.session.title}, ${detail}`}
+      label={`${record.session.title}, ${detail}`}
+      {...resumeKey(resume, record.session.title)}
       testID={`aside-meeting-row-${record.session.id}`}
-      end={
-        href === null || onOpenNote === null ? null : (
-          <OpenNoteButton
-            onPress={() => onOpenNote(href, path ?? "")}
-            accessibilityLabel={`Open the note for ${record.session.title}`}
-            testID={`aside-meeting-row-open-${record.session.id}`}
-          />
-        )
-      }
     />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    body: { paddingTop: space.x2, paddingBottom: space.x4, paddingHorizontal: space.x2, gap: space.x3 },
+    link: { paddingVertical: space.x2 },
+    body: { paddingTop: space.x4, paddingBottom: space.x4, paddingHorizontal: space.x4, gap: space.x6 },
     empty: { color: colors.muted, paddingHorizontal: space.x2, paddingTop: space.x3 },
     section: { gap: 0, paddingTop: space.x1 },
     quiet: { color: colors.muted, paddingHorizontal: space.x2, paddingTop: space.x1 },

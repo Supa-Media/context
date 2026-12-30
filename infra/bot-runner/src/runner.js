@@ -18,36 +18,40 @@
  * the gateway, which seals it in the person's vault. That container is destroyed as soon as the sign-in ends.
  */
 
+import { claimTrial, finishTrial, recordTrial, revokeTrial, trialSnapshot } from "./checkoutTrial.js";
 import { observe, sampleFor } from "./progress.js";
 import { HEARTBEAT_MS, heartbeatOf, liveOf, parseProbe } from "./live.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   BATCH_MS, batchMsOf, POLL_MS, RUN_SECONDS, keepAliveMs, LIMITED_RETRY_MS, PAUSED_RECHECK_MS,
-  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, raise, runCost, statusOf,
+  charge, coversSignal, urgentAsk, enqueue, errorOf, deliveryRoute, ledgerFor, nextAlarm, priceIn, raise, runCost, statusOf,
 } from "./ledger.js";
 import { agyAction } from "./agy-box.js";
 import { finishClaudeLogin, startClaudeLogin } from "./claudeLogin.js";
 import { startDeviceLogin, checkDeviceLogin } from "./codexLogin.js";
 import { boxOf } from "./box.js";
-import { egressPlan, leaksSecret, registerEgress } from "./egressPlan.js";
+import { cacheStep, openCache } from "./boxCache.js";
+import { countOf } from "./answerCount.js";
+import { egressPlan, githubPropsOf, leaksSecret, registerEgress } from "./egressPlan.js";
 import {
   BOT_USER, CLONE_SECONDS, SETUP_SECONDS, HOME, gitEnvOf, PATH, RUN_SECRETS, orchestrationEnv, inboxCommand,
   itemsOf, leftoverCommand, loginScreenCommand, mcpConfigOf, parseExit, parseResult, pollCommand,
-  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand,
+  prepareCommand, prepareErrorOf, resultCommand, runCommand, runEnvOf, trustCommand, helperWorktreesOn,
 } from "./scripts.js";
 import { eventsOf, readerErrorOf, readerOf, transcriptCommand } from "./transcript.js";
 import { ALERT_TRIES, SIGN_IN_SKIPS, SKIPS, NEUTRAL_SKIPS, alarmFix, alertDue, healthOf, retryMs } from "./health.js";
 import { runDiagnostics } from "../../../packages/shared/src/botRunErrors.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
+import { createGithubState, githubFetch, invalidateGithubAnswers } from "./githubCalls.js";
 import { boxFor, dropWorkspace, freshOptions, keepWorkspace } from "./workspace.js";
 import { aliveMsOf, openBox, park, shapeOf, warmMinutesOf } from "./warm.js";
 import { STEP_MS, within, whyFailed } from "./within.js";
-import { gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
+import { openRouterKeyIn, gaveUp, grantsOf, refreshDue, refreshFailed, refreshedInjects, swapInjects } from "./refresh.js";
 import { lifecycle, reportExecution } from "./lifecycle.js";
 import { capabilities, harnessOf, retryMessage, validateLaunch } from "./harnesses.js";
 import { fallbackAsk, hitLimit, movesOn, refreshAsk, rest, restAfterRun, stepIn } from "./fallback.js";
 import { planIn } from "./wakePrompt.js";
-import { accountOf, keepUsage, labelIn, recentDays, runUsage, USAGE_READ_MS, wokenBy } from "./usage.js";
+import { accountOf, keepUsage, labelIn, measured, recentDays, runUsage, tallyWith, USAGE_READ_MS, wokenBy } from "./usage.js";
 import { countsTowardPark, cutShort, nextContinuations, restsQuietly, stoppedWorking } from "./continuation.js";
 import { FOLLOW_UP, fastPath, missedRun, reliableAsksOn, settleOwed } from "./reliableAsks.js";
 import { SHORT_RUN_MS, fromPerson, personFirstOn } from "./personFirst.mjs";
@@ -80,6 +84,23 @@ export class BotRunner extends DurableObject {
 
   get storage() {
     return this.ctx.storage;
+  }
+
+  /** The stateless outbound entrypoint calls back here so GitHub answers stay in this bot's runner object. */
+  githubCall(request, props) {
+    const url = new URL(request.url);
+    if (url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/, "") !== "api.github.com") return new Response("Refused.", { status: 403 });
+    const preview = this.env.QA_DRIVER === "1" || props.preview === true;
+    const standin = props.standin ?? this.env.GITHUB_STANDIN ?? null;
+    if (preview && !standin) return new Response("GitHub stand-in is not bound in this preview.", { status: 403 });
+    this.githubState ??= createGithubState();
+    return githubFetch(request, { ...props, state: this.githubState, preview, standin });
+  }
+
+  invalidateGithub() {
+    this.githubState ??= createGithubState();
+    invalidateGithubAnswers(this.githubState);
+    return true;
   }
 
   async read(key, fallback = null) {
@@ -272,7 +293,11 @@ export class BotRunner extends DurableObject {
   }
 
   /** Bounded mid-run inspection of the active container (`live.js`). */
-  live() { return liveOf(this); }
+  async live() {
+    const snapshot = await liveOf(this);
+    const trial = await trialSnapshot(this.storage).catch(() => null);
+    return trial ? { ...snapshot, checkoutTrial: trial } : snapshot;
+  }
 
   /** The watchdog: a queue, a run or a pause is never left without an alarm, nor with one long past (`health.js`). */
   async heal() {
@@ -449,7 +474,12 @@ export class BotRunner extends DurableObject {
     }
     const report = lifecycle(log, run.harness);
     this.#phase = null;
-    const plan = egressPlan(run);
+    run.countId = crypto.randomUUID();
+    const count = countOf(who, run);
+    await openCache(this.storage, count);
+    const plan = egressPlan(run, count);
+    const trialUntil = this.env.HELPER_WORKTREES === "0" && unified && !scope && run.checkoutTrial
+      ? await claimTrial(this.storage, who, run.checkoutTrial, Date.now(), run.countId) : null;
     const env = runEnvOf(run, {
       // Who commits, and gh's placeholder; the GitHub token itself is an outbound intercept's (`run.secrets`).
       ...gitEnvOf(run.gitIdentity),
@@ -457,11 +487,12 @@ export class BotRunner extends DurableObject {
       HOME,
       MODEL: run.model,
       MCP_CONFIG: mcpConfigOf(run.mcpUrl),
-      ...orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)),
+      ...orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), helperWorktreesOn(this.env.HELPER_WORKTREES)),
       ITEMS: queue.map((item) => JSON.stringify(item)).join("\n"),
     }, this.env);
     const secrets = plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.props);
     if (leaksSecret(env, secrets)) {
+      if (trialUntil) await revokeTrial(this.storage, null, run, "eligibility-failed");
       // Never started: a secret in the container's environment is one the bot could print.
       log({ event: "secret_in_env" });
       await this.endRun(who, null, run);
@@ -478,7 +509,8 @@ export class BotRunner extends DurableObject {
       const container = boxOf(this.ctx);
       // A parked box takes the run when it may (`warm.js`); otherwise a leftover box goes first, as intercepts are
       // registered before a start.
-      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES));
+      opened = await openBox(container, this.storage, plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES), Date.now(),
+        githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId));
       adapter.onContainer?.(log, true);
       await container.setInactivityTimeout(keepAliveMs("run"));
       try {
@@ -489,7 +521,7 @@ export class BotRunner extends DurableObject {
       // A box without the loop (one kept from an older image) runs the old main session instead of ending at once.
       if (run.coordinator && !(await hasLoop(container))) {
         run.coordinator = false;
-        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST)));
+        Object.assign(env, orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), helperWorktreesOn(this.env.HELPER_WORKTREES)));
         // Neither this box nor the copy it came from is used again: the next run starts from the current image.
         for (const key of ["workspace", "boxImage"]) await this.storage.delete(key);
         log({ event: "coordinator_missing" });
@@ -504,11 +536,26 @@ export class BotRunner extends DurableObject {
       });
       report(stage, "ok", adapter.authenticate ? "profile_ready" : "configured");
       stage = "execute";
+      if (trialUntil) {
+        let ready = false;
+        try {
+          const check = await within(container.exec(["grep", "-q", "pendingOutside", "/usr/local/lib/helperPool.mjs"],
+            {user: BOT_USER, stdout:"ignore", stderr:"ignore"}).then(p => p.exitCode), 5000, "trial monitor");
+          ready = check === 0;
+        } catch { /* A mismatched image does not implicate the model provider. */ }
+        if (ready && Date.now() < trialUntil) {
+          const { PROMPT, AGENTS } = orchestrationEnv(adapter, who, run, unified, scope, personFirstOn(this.env.PERSON_FIRST), true);
+          Object.assign(env, { PROMPT, AGENTS, HELPER_WORKTREES: "1", CHECKOUT_TRIAL: run.countId, CHECKOUT_UNTIL: String(trialUntil) });
+        } else await revokeTrial(this.storage, container, run, ready ? "expired" : "image-incompatible");
+      }
       report(stage, "started", "launching");
       const process = await container.exec(runCommand(run.harness), { user: BOT_USER, cwd: `${HOME}/work`, stdout: "ignore", stderr: "ignore", env: { ...env, SECRET_NAMES: RUN_SECRETS.join(" ") } });
       const launchExit = await process.exitCode;
       if (Number.isInteger(launchExit) && launchExit !== 0) throw Error("Launcher failed");
     } catch {
+      if (trialUntil) await revokeTrial(this.storage, null, run, ({
+        eligibility:"eligibility-failed", openWorkspace:"open-failed", authenticate:"auth-failed"
+      })[stage] ?? "launch-failed");
       if (stage === "openWorkspace" && !opened) adapter.onContainer?.(log, false);
       if (stage === "eligibility") report("authenticate", "failed", "denied");
       else report(stage, "failed", stage === "openWorkspace" ? "open_failed" : stage === "authenticate" ? "auth_failed" : "launch_failed");
@@ -523,8 +570,8 @@ export class BotRunner extends DurableObject {
     // The asks (kinds and paths, no text) and the harness stay for the run's transcript, written when it ends.
     // Its preparation (repositories, setup) runs before the bot, so the run may last that much longer.
     const prepareMs = env.SETUP === "" && env.REPOS === "" ? 0 : (SETUP_SECONDS + CLONE_SECONDS * env.REPOS.split("\n").length) * 1000;
-    const kept = { generation, unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
-      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], secretsAt: now,
+    const kept = { ...(trialUntil ? { trialUntil } : {}), generation, countId: run.countId, ...(count?.agentCacheFloor ? { agentCacheFloor: count.agentCacheFloor } : {}), unified, grants: grantsOf(run), ...(run.coordinator ? { coordinator: true, limitUsd: run.limitUsd - ledger.raisedUsd } : {}), helperLimit: Number(env.INBOX_HELPER_LIMIT), startedAt: now, model: run.model, price: priceIn(run), harness: typeof run.harness === "string" ? run.harness : "claude-code", backup: run.backup === true, fallback: run.fallback === true, step: stepIn(run), more: run.more === true, environmentAccount: typeof run.environmentAccount === "string" ? run.environmentAccount : null, environmentHealthyPeers: run.environmentHealthyPeers === true, accountLabel: labelIn(run), urgentExtra: run.urgentExtra === true, asks: queue, prepareMs, note: opened.note, /* host names only: what a refresh may replace (`refresh.js`) */
+      injectHosts: [...new Set(plan.intercepts.filter((each) => each.kind === "inject").map((each) => each.host))], openRouterKey: openRouterKeyIn(plan), secretsAt: now,
       warmMinutes: warmMinutesOf(run.warmMinutes), shape: shapeOf(plan, boxFor(Number(env.INBOX_HELPER_LIMIT), undefined, env.HELPER_CLASSES)), ...(scope ? { scope } : {}) };
     await this.#handoff(async () => {
       // Deliveries can arrive between /runner/start and the container being ready. Subtract only the
@@ -549,6 +596,7 @@ export class BotRunner extends DurableObject {
         this.#box = boxWork(rawPoll);
         const status = await observe(this.storage, run, rawPoll);
         exit = parseExit(status);
+        if (run.trialUntil) await recordTrial(this.storage, container, run, rawPoll, exit !== null);
         if (status !== this.#phase && (status === "preparing" || status === "executing")) {
           this.#phase = status;
           if (status === "preparing") report("prepareEnvironment", "started", "preparing");
@@ -560,6 +608,7 @@ export class BotRunner extends DurableObject {
           log(heartbeatOf({ run, who: await this.read("who"), status, helpers: await sampleFor(this.storage, run.startedAt), probe: parseProbe(rawPoll), now }));
         }
       } catch {
+        if (run.trialUntil) await revokeTrial(this.storage, container, run, "poll-failed");
         exit = null;
       }
       if (exit === null && Date.now() < run.startedAt + RUN_SECONDS * 1000 + GRACE_MS + (Number(run.prepareMs) || 0)) {
@@ -629,6 +678,15 @@ export class BotRunner extends DurableObject {
     const diagnostics = runDiagnostics({ ...result, helpers: await sampleFor(this.storage, run.startedAt) });
     reportExecution(report, preparation, diagnostics, exit, container.running, this.#phase);
     // What the run said and did, saved beside the bot's card; read before the container goes, sent before the grant ends.
+    if (run.trialUntil) {
+      // All terminal inputs are known here. Deliver the verdict and events before the
+      // workspace sweep removes the only copy of the transcript and exit files.
+      const stopped = exit === null && (await this.read("stoppedRun")) === run.startedAt;
+      const lastError = exit === null ? "stopped" : errorOf(exit, result) ?? prepared ?? run.note ?? null;
+      await finishTrial(this.storage, container, run, { stopped, exit, lastError, preparation, result });
+      const observed = await trialSnapshot(this.storage).catch(() => null);
+      if (observed?.id === run.countId && observed.reason) diagnostics.trialReason = observed.reason;
+    }
     await this.transcript(await this.read("who"), run, exit, diagnostics);
     // Before the box is swept or destroyed, whatever became of the run.
     await saveThreads(this, run, log, { all: true });
@@ -643,9 +701,10 @@ export class BotRunner extends DurableObject {
       report("keepWorkspace", "skipped", reason);
     }
     if (diagnostics.helpers) log({ event: "helper_pool", harness: run.harness, ...diagnostics.helpers });
-    const spend = runCost(run, result);
+    const took = measured(run, result, await this.read("tally"));
+    const spend = runCost(run, took);
     const ledger = charge(ledgerFor(await this.read("ledger")), spend);
-    const used = runUsage(run, result);
+    const used = runUsage(run, took);
     // Unread days are left as they are, not written over.
     const days = await this.counted("usageDays");
     const usageDays = days === undefined ? null : keepUsage(days, ledger.day, run, used);
@@ -780,7 +839,8 @@ export class BotRunner extends DurableObject {
       ...(run.urgentExtra === true ? { urgentHuman: true, urgentExtra: Math.max(0, ledger.urgentExtra - 1) } : {}) });
     // Kept before the swap, used or not: the run's end names it, so it never outlives the run.
     if (typeof answer?.run?.grant === "string") await mark({ grants: grantsOf(run, answer) });
-    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer));
+    const github = githubPropsOf(this.env, this.ctx.id?.toString() ?? "", run.countId ?? run.generation);
+    const swap = swapInjects(boxOf(this.ctx), refreshedInjects(run, answer, countOf(who, run), github));
     const failed = refreshFailed(answer, swap);
     log({ event: "credentials_refresh", ...swap, skip: typeof answer?.skip === "string" ? answer.skip.slice(0, 40) : null, ...(failed ? { tries } : {}) });
     if (!failed) await mark({ refreshTries: 0 });
@@ -805,7 +865,8 @@ export class BotRunner extends DurableObject {
     const rateLimited = Boolean(ended?.run?.environmentAccount && hitLimit(ended?.result));
     if (who) await this.gateway("/runner/end", { workspaceId: who.workspaceId, bot: who.bot, owner: who.owner, ...(grants.length > 0 ? { grants } : {}), ...(rateLimited ? { environmentAccount: ended.run.environmentAccount, harness: ended.run.harness, rateLimited: true } : {}) }).catch(() => null);
     // A card with warm_minutes keeps its swept box running for the next run (`warm.js`); anything else destroys it.
-    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept) : null;
+    const warm = ended ? await park(boxOf(this.ctx), this.storage, ended.run, ended.kept, Date.now(),
+      githubPropsOf(this.env, this.ctx.id?.toString() ?? "", ended.run.countId ?? ended.run.generation)) : null;
     if (warm?.parked) return log({ event: "warm_parked", minutes: ended.run.warmMinutes });
     if (warm && warm.why !== "off") log({ event: "warm_skipped", why: warm.why });
     if (boxOf(this.ctx).running) await within(boxOf(this.ctx).destroy(), STEP_MS, "destroy").catch(() => null);
@@ -829,6 +890,13 @@ export class BotRunner extends DurableObject {
   cancelHelper(ask) { return cancelHelper(this, ask); }
   helperSpend(ask) { return helperSpend(this, ask); }
 
+  /** One answer of the run going now, as its intercept counted it (`answerCount.js`). One for a run that has ended is left out. */
+  async answered({ run, ...answer }) {
+    if ((await this.read("run"))?.countId === run) await this.storage.put("tally", tallyWith(await this.read("tally"), run, answer));
+  }
+
+  cacheStep(input) { return cacheStep(this.storage, input); }
+
   // Sign-in and probes use dedicated objects. Neither can restore a bot snapshot or reach its MCP grant.
   antigravity(ask) { return this.#handoff(() => agyAction(this, this.ctx, ask)); }
 
@@ -847,7 +915,7 @@ export class BotRunner extends DurableObject {
     const plan = egressPlan({ environment: { network: "none" }, secrets: [secret] });
     if (plan.intercepts.length !== 1) return { ok: false };
     try {
-      registerEgress(box, plan);
+      registerEgress(box, plan, githubPropsOf(this.env, this.ctx.id?.toString() ?? "", crypto.randomUUID()));
       box.start(freshOptions(box, { enableInternet: false }));
       await box.setInactivityTimeout(90000);
       await (await box.exec(trustCommand(), {user:ROOT, stdout:"ignore",stderr:"ignore"})).exitCode;

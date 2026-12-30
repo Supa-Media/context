@@ -170,7 +170,7 @@ impl Shell {
         self.services().machine.resume().await;
     }
 
-    async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
+    pub(crate) async fn on_main(self: &Arc<Self>, work: fn(&Arc<Self>)) {
         let (done, finished) = tokio::sync::oneshot::channel();
         let shell = self.clone();
         let asked = self.app.run_on_main_thread(move || {
@@ -198,6 +198,13 @@ impl Shell {
     }
 
     pub fn emit(self: &Arc<Self>, event: BridgeEvent) {
+        #[cfg(target_os = "macos")]
+        if let BridgeEvent::Level(level) = &event {
+            extern "C" {
+                fn context_panel_level(value: f32);
+            }
+            unsafe { context_panel_level(level.mic.max(level.system_audio)) };
+        }
         let redraw = !matches!(event, BridgeEvent::Segment(_) | BridgeEvent::Level(_));
         window::push(self, &event);
         if redraw {

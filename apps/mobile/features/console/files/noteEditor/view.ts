@@ -23,6 +23,8 @@ import type { TexInNoteState } from "../comments/tex/useTexInNote";
  * single component used to return.
  */
 export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditable"> & {
+  /** A meeting is being recorded into it now, so its transcript is only the one so far. */
+  recordingHere: boolean;
   activityShared: boolean;
   activityEditable: boolean;
   styles: NoteEditorStyles;

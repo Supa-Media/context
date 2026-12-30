@@ -19,25 +19,15 @@
 export const MEETINGS_ROUTE = "/meetings";
 
 /**
- * Where `/meetings` goes on a layout with a right panel: the console, with the
- * panel open on Meetings.
- *
- * The list is a phone's page, because a phone has no panel. Anywhere else it
- * was a second, full-window copy of the panel's Meetings tab, with its own
- * record button and no chrome around it — on the Mac app, a window with no way
- * out but quitting (owner, 2026-10-21: *"the whole 'separate' meetings page
- * needs to go … people can already see meetings in this sidebar"*). So the
- * route still resolves, for an old link or a typed address, but on a pointer
- * layout it resolves to the panel. `?meetings=1` rides beside `?map=1` and
- * `?trash=1`, and the console removes it once it has opened the panel.
- */
-export const MEETINGS_PANEL_HREF = "/console?meetings=1";
-
-/**
- * The same, starting a meeting as it opens: where the home-screen widget's
+ * The console, starting a meeting as it opens: where the home-screen widget's
  * `?quickAction=meeting` goes on an iPad, so its Record still records.
+ * `?meetings=1` opens the right panel's Meetings and nothing else. Both ride
+ * beside `?map=1` and `?trash=1`, and the console takes them off once done.
  */
 export const MEETINGS_RECORD_HREF = "/console?meetings=record";
+
+/** A recording, started wherever this layout keeps its meetings: a phone's page of them, or the console. */
+export const MEETINGS_RECORD_ROUTE = `${MEETINGS_ROUTE}?quickAction=meeting`;
 
 /** What `?meetings=` asks of the console: the panel, the panel and a recording, or nothing. */
 export type MeetingsPanelAsk = "open" | "record" | null;
@@ -82,4 +72,26 @@ export function meetingsAskAction({
 /** One meeting: `/meetings/mtg_…`. The list and the live screen share a route. */
 export function meetingHref(id: string): string {
   return `${MEETINGS_ROUTE}/${id}`;
+}
+
+/** The Meetings table, in the console's document slot. A phone has the page of its own, `MEETINGS_ROUTE`. */
+export const MEETINGS_ALL = "all";
+export const MEETINGS_ALL_HREF = `/console?meeting=${MEETINGS_ALL}`;
+
+/** One meeting where a note would be, on a layout with the files beside it. */
+export function meetingInConsoleHref(id: string): string {
+  return `/console?meeting=${id}`;
+}
+
+/** `?meeting=`: a meeting's id, the table, or nothing. What is not one of ours is nothing. */
+export function meetingFromQuery(value: string | string[] | undefined): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === undefined) return null;
+  return raw === MEETINGS_ALL || /^mtg_[A-Za-z0-9_-]{1,80}$/.test(raw) ? raw : null;
+}
+
+/** `?meeting=` rides the landing's redirect to a workspace, so an address with no workspace in it still opens the meeting. */
+export function withMeetingAsk(href: string, value: string | string[] | undefined): string {
+  const at = meetingFromQuery(value);
+  return at === null ? href : `${href}${href.includes("?") ? "&" : "?"}meeting=${at}`;
 }

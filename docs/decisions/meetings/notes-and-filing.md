@@ -61,21 +61,21 @@ named one of them and called it the residual.**
    moved from "nobody can" to "not from inside the window".**
 
    Twice-wrong history, kept because it is the reasoning a reader repeats: this
-   first said the title was editable on `LiveMeetingScreen` and the residual
+   first said the title was editable on the live screen and the residual
    live, which was false — that screen rendered static text and
    `controller.setTitle` had no callers, so the guarantee was safer than claimed
    and argued from a surface that did not exist. It then said nothing in the app
    offers one, which was true until `MeetingTitleField` existed.
 
    The window opens at the **first finalize**. `MeetingTitleField` is drawn only
-   on `LiveMeetingScreen`; `[id].tsx` draws that screen for exactly `recording`
+   on `MeetingPage` while the meeting is live, which is exactly `recording`
    and `paused`; and the move out of both is `end()`, which queues the finalize.
    A renameable session has therefore never been finalized. The one transition
    that could put a renameable session back inside the window is
    `finalizing -> recording`, which `MEETING_TRANSITIONS` allows and nothing in
    this app makes — `start()` mints a fresh id and is the only caller of the
    `start` event. Breaking the bound means adding a rename to
-   `MeetingNoteScreen`, or a route back from `finalizing` to `recording`.
+   an ended meeting's page, or a route back from `finalizing` to `recording`.
  - **The workspace.** `resolveWorkspaceId` reads a ref re-assigned on every
    render, so a retry taken after the workspace list moved underneath resolves
    somewhere else — and a create in a *different* bucket meets no conflict to
@@ -149,10 +149,10 @@ web because the browser has already reflowed the document into what is left.
 numbers are the caller's and this screen paid neither: an absolutely-positioned
 child lays out against its parent's *padding box*, so the safe-area
 `paddingBottom` did not hold the bar back and it sat in the home-indicator band
-— `RecordingBar`'s own rule inverted — and it needed a `zIndex`, being drawn
+— the recording bar's own rule inverted — and it needed a `zIndex`, being drawn
 over the chips. `NoteAccessory` sets both.
 
-**And `RecordingBar` drew a second copy of the same three controls on top of
+**And the recording bar of the time drew a second copy of the same three controls on top of
 it.** The bar is mounted above every route including the live meeting's own,
 where it floats in the same 66pt of glass at the same inset, in a different
 stacking context so `zIndex` cannot arbitrate. It draws nothing there now, which

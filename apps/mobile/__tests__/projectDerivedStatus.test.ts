@@ -5,7 +5,7 @@
 /**
  * Single-source-of-truth project status derivation from lifecycle.csv and the
  * Projects List UI updates (SUPA-260; Steve Jobs, t_iict, 2026-12-19):
- * - deriveProjectStatus covers all 6 rules including parked/canceled overrides.
+ * - deriveProjectStatus covers all 6 rules including manual overrides.
  * - Verifying quick-filter chip sits next to In progress.
  * - Priority grouping renders the derived status label on every row (wide & phone).
  * - Finished projects leave the active count and sit under Finished.
@@ -74,14 +74,15 @@ describe("deriveProjectStatus (single source of truth from lifecycle.csv)", () =
     expect(deriveProjectStatus(uxBlocked, "Stalled")).toBe("verifying");
   });
 
-  test("any other row active or done -> in progress (ignoring stale about.md finished)", () => {
+  test("an active row only advances projects still open", () => {
     const codeActive = steps(
       "brief,Write the brief,blocking,Ada,,done,,,,,",
       "code,Code complete,blocking,Ada,,active,,,,,",
       "qa,QA,verification,Ada,,waiting,,,,,",
       "live,Live,blocking,Ada,,waiting,,,,,",
     );
-    expect(deriveProjectStatus(codeActive, "finished")).toBe("in progress");
+    expect(deriveProjectStatus(codeActive, "finished")).toBe("finished");
+    expect(deriveProjectStatus(codeActive, " Backlog ")).toBe("backlog");
     expect(deriveProjectStatus(codeActive, "to do")).toBe("in progress");
 
     const briefActive = steps(
@@ -105,10 +106,12 @@ describe("deriveProjectStatus (single source of truth from lifecycle.csv)", () =
     expect(deriveProjectStatus(onlyBlocked, "in progress")).toBe("not started");
   });
 
-  test("parked and canceled in about.md are the ONLY manual overrides and win over derivation", () => {
+  test("explicit closure and backlog decisions win over lifecycle rows", () => {
     const allDone = steps("brief,Write the brief,blocking,Ada,,done,,,,,", "live,Live,blocking,Ada,,done,,,,,");
     const verifying = steps("code,Code complete,blocking,Ada,,done,,,,,", "qa,QA,verification,Ada,,active,,,,,");
 
+    expect(deriveProjectStatus(allDone, "backlog")).toBe("backlog");
+    expect(deriveProjectStatus(verifying, " Finished ")).toBe("finished");
     expect(deriveProjectStatus(allDone, "parked")).toBe("parked");
     expect(deriveProjectStatus(verifying, "Parked")).toBe("parked");
     expect(deriveProjectStatus(allDone, "canceled")).toBe("canceled");
@@ -136,12 +139,13 @@ describe("Verifying chip and formatStatusLabel", () => {
     expect(QUICKS).toEqual(["active", "progress", "verifying", "todo", "attention", "nopriority"]);
   });
 
-  test("quickCounts counts verifying projects and excludes finished from active", () => {
+  test("quickCounts counts verifying projects and excludes finished and backlog from active", () => {
     const rows = [
       row("projects/a", "in progress", "p0"),
       row("projects/b", "verifying", "p1"),
       row("projects/c", "not started", "p1"),
       row("projects/d", "finished", "p0"),
+      row("projects/e", "Backlog", "p0"),
     ];
     expect(quickCounts(rows, NOW, isDone).map((each) => each.label)).toEqual([
       "3 active",

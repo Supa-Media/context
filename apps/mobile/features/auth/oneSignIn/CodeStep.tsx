@@ -23,7 +23,8 @@ export interface CodeFlow {
 /**
  * The one sign-in's code step, for a mailed or a texted code. `mailed` is false for an account whose codes staff
  * issue: nothing was sent, so the screen must not say one was (Billy, 2026-11-30). `onUsePassword` is set only for
- * an account that may sign in with a password.
+ * an account that may sign in with a password. The phone check (`PhoneCheckScreen`) asks for its code here too, under
+ * its own `ids`.
  */
 export function CodeStep({
   to,
@@ -34,6 +35,7 @@ export function CodeStep({
   onResend,
   onUsePassword,
   onChange,
+  ids = "login",
 }: {
   to: string;
   where: "email" | "texts";
@@ -43,6 +45,8 @@ export function CodeStep({
   onResend: () => void;
   onUsePassword?: () => void;
   onChange: () => void;
+  /** What the step's test ids start with. */
+  ids?: string;
 }) {
   const styles = useThemedStyles(makeOneSignInStyles);
   // The last thing asked was "is this code right?", not "send another": only that answer can redden the boxes.
@@ -93,7 +97,7 @@ export function CodeStep({
               void flow.verify(value);
             }
           }}
-          testID="login-code"
+          testID={`${ids}-code`}
         />
       </View>
       {slow ? (
@@ -111,13 +115,13 @@ export function CodeStep({
         </Text>
       ) : null}
       <View style={styles.links}>
-        <TextLink style={styles.plainLink} label="Send a new code" disabled={busy} onPress={resend} testID="login-resend" />
+        <TextLink style={styles.plainLink} label="Send a new code" disabled={busy} onPress={resend} testID={`${ids}-resend`} />
         <TextLink
           style={styles.plainLink}
           label={where === "email" ? "Use a different email" : "Use a different number"}
           disabled={busy}
           onPress={onChange}
-          testID="login-change"
+          testID={`${ids}-change`}
         />
         {onUsePassword ? (
           <TextLink

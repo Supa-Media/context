@@ -12,7 +12,7 @@
 //! - Audio is on disk only until its words are safe, and only sealed.
 //! - Logs carry ids and counts, never a word from a meeting.
 
-pub mod audio;
+use context_recordings::audio;
 pub mod collect;
 pub mod consent;
 pub mod controller;
@@ -22,7 +22,6 @@ mod evidence;
 pub mod gateway;
 pub mod journal;
 pub mod notices;
-pub mod permissions;
 pub mod protocol;
 mod refusal;
 mod request;
@@ -55,3 +54,9 @@ pub enum Event {
 /// Called from this crate's threads, never while it holds a lock. Return soon:
 /// the recorder may be waiting.
 pub type EventSink = Arc<dyn Fn(Event) + Send + Sync>;
+
+#[cfg(test)]
+extern crate self as context_meetings;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;

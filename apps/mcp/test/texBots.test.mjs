@@ -119,10 +119,9 @@ test("the card is read again as the bot's person: another's bot, a moved-back on
   for (const bad of [{ workspaceId: "../x" }, { bot: "Ledger" }, { owner: "a b" }, { message: null }]) assert.equal((await w.message(bad)).status, 400);
 });
 
-test("a bot that thinks on its person's computer is Tex's only while every switch for it is on, and never beside a run there", async (t) => {
+test("a bot that thinks on its person's computer is Tex's with no switch, and never beside a run there", async (t) => {
   quiet(t);
   const card = { props: { system: "tex", harness: "claude-code", runs_on: "computer" } };
-  const on = ["bots.own-computers"];
   const at = async (flags, computers, one = card) => {
     const w = gateway({ card: one, flags });
     w.deps.computers = computers;
@@ -130,12 +129,11 @@ test("a bot that thinks on its person's computer is Tex's only while every switc
     return [answer, w.seen.told.length, w.live.size];
   };
   const idle = async () => ({ ok: true, status: { state: "idle" } });
-  for (const missing of on) assert.deepEqual(await at(on.filter((flag) => flag !== missing), idle), ["today", 0, 0], missing);
-  assert.deepEqual(await at(on, idle), ["taken", 1, 1]);
+  assert.deepEqual(await at([], idle), ["taken", 1, 1]);
   // A run its computer had going from before the bot moved, or one nobody can tell of: told again later.
-  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at(on, busy), ["not_taken", 0, 0]);
-  // A box as the bot's own engine is the runner's, whatever is on.
-  assert.deepEqual(await at(on, idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
+  for (const busy of [async () => ({ ok: true, status: { state: "running" } }), async () => ({ ok: false }), async () => { throw new Error("lost"); }]) assert.deepEqual(await at([], busy), ["not_taken", 0, 0]);
+  // A box as the bot's own engine is the runner's.
+  assert.deepEqual(await at([], idle, { props: { system: "tex", harness: "claude-code", runs_on: "cloudflare" } }), ["today", 0, 0]);
 });
 
 test("a helper this bot's run started wakes it on a fresh grant, hours after the run's own grant ended", async (t) => {
@@ -551,4 +549,49 @@ test("through the real workspace object: new mail for a Tex bot reaches the gate
     assert.equal(hooked.length, toHook, JSON.stringify([lines, answer]));
     if (toTex === 1) assert.deepEqual([asked[0].workspaceId, asked[0].bot, asked[0].owner, asked[0].message.note], [WS, "ledger", "@nora", "bots/nora/ledger/mail/ada.md"]);
   }
+});
+
+test("both staff and ordinary bot runs get an opaque stable origin and mail row id", async t => {
+  quiet(t);
+  const w = gateway();
+  const mailOriginId = "note-1:1795604400000";
+  await w.message({ mailOriginId });
+  assert.equal(w.seen.told[0].originId, w.seen.told[0].grants[0]);
+  assert.equal(w.seen.told[0].mailOriginId, mailOriginId);
+  const resolve = w.deps.resolve;
+  w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
+  await w.message({ mailOriginId });
+  const call = w.seen.told[1];
+  assert.equal(call.originId, call.grants[0]);
+  assert.equal(call.mailOriginId, mailOriginId);
+});
+
+test("privateOwnerMail requires the owner's verified line, own folder and private audience even on retry", async t => {
+  quiet(t);
+  const { stagePersonLine } = await import("../src/workspaceStore/personLines.js");
+  const { ownFolderName } = await import("../src/privacy/engine.js");
+  const w = gateway();
+  const resolve = w.deps.resolve;
+  w.deps.resolve = async token => ({ ...await resolve(token), workspaceKind: "personal", role: "owner",
+    grantedGroups: [ownFolderName("bots/nora/ledger")], workspaces: [] });
+  const TexBotGate = { fetch: async (_url, init) => serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
+  const space = await objectOf(WS, { exports: { TexBotGate } });
+  w.objects.set(WS, space);
+  const path = "bots/nora/ledger/mail/nora.md";
+  const id = "0199a000-0000-7000-8000-0000000000a1";
+  const at = new Date().toISOString();
+  const visibility = (accessVersion, value) => space.store.rows.putRules({ etag: "m." + accessVersion, accessVersion,
+    folders: [{ prefix: "bots", visibility: "team" }], notes: [{ path, visibility: value }] }, "member");
+  visibility(2, "private");
+  assert.ok(stagePersonLine(space.store.sql, { noteId: id, sender: "@nora", at, account: "u_nora" }));
+  const text = mail.appendMail("", { from: "@nora", to: "ledger", text: "Please check.", at }).changes[0].insert;
+  await space.call("ws.create", { path, noteId: id, key: "notes/" + id + ".md", text, tier: "team", at: 5 });
+  await space.settle();
+  const call = w.seen.told[0];
+  assert.equal(call?.privateOwnerMail, true);
+  assert.equal(call.message.mailProof, undefined);
+  visibility(3, "team");
+  assert.equal(await w.lost({ workspaceId: WS, botId: space.botId, lost: [{ run: call.grants[0], acted: false }] }), 200);
+  assert.equal(w.seen.told.length, 2);
+  assert.equal(w.seen.told[1].privateOwnerMail, undefined);
 });

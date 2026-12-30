@@ -37,6 +37,23 @@ describe("authority failWhenCopyStopped", { timeout: 60_000 }, () => {
     expect(c.bound).toEqual(c.plain);
   });
 
+  test("a stopped access delta still blocks binding privacy after the flag turns off", async () => {
+    const f = await fixture();
+    const workspaceId = f.workspaceId;
+    await copyTree(f.t, workspaceId);
+    await putOnObject(f.t, workspaceId);
+    await stopTreeCopy(f.t);
+    const result = await f.t.mutation(internal.functions.objectAccessMirror.pending, {
+      workspaceId, objectAt: 20, record: { path: "future.md", kind: "file", base: "private", version: 2, baseVersion: 1 },
+    });
+    expect(result).toMatchObject({ reason: "stopped" });
+    await f.t.run(async (ctx) => {
+      const flag = (await ctx.db.query("featureFlags").collect()).find((entry) => entry.flagId === "files.tree-copy-stopped")!;
+      await ctx.db.patch(flag._id, { mode: "off" });
+    });
+    expect((await ask(f)).bound).toBeNull();
+  });
+
   test("stopped: on the object with the copy stopped, no rules are sent (fail closed), authority itself is unchanged", async () => {
     const f = await fixture();
     await copyTree(f.t, f.workspaceId);

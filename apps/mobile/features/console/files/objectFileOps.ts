@@ -50,6 +50,8 @@ export interface ObjectMoveTarget {
   slug?: string | null;
   /** A console grant's bearer for the workspace. `rejected` names a token the gateway just refused. */
   mint: (rejected?: string) => Promise<string>;
+  /** Told what the gateway adds to an answer for the person: the change was made, and something beside it needs them. */
+  onSaid?: (line: string) => void;
   timeoutMs?: number;
 }
 
@@ -64,7 +66,8 @@ export function objectRestore(target: ObjectMoveTarget, body: ObjectRestoreBody)
   return sendObjectMove(target, "/files/restore", body);
 }
 
-export type ObjectMoveBody = { from: string; to: string; expectedEtag?: string };
+/** `followHeading`: the note's first heading becomes its new name inside the move (`apps/mcp/src/live/moveFollow.js`). */
+export type ObjectMoveBody = { from: string; to: string; expectedEtag?: string; followHeading?: boolean };
 
 /** A move or rename. The object leaves some to Convex (`409 not_object`), which answer `null` like any fallback. */
 export function objectMove(target: ObjectMoveTarget, body: ObjectMoveBody): Promise<ObjectMoved | null> {
@@ -118,6 +121,8 @@ export async function sendObjectOp(target: ObjectMoveTarget, path: string, body:
     answer = await post(target, path, body, token);
     if (answer?.status === 401) return null;
   }
+  const said = answer?.status === 200 ? saidOf(answer.body) : undefined;
+  if (said !== undefined) target.onSaid?.(said);
   return answer;
 }
 
@@ -190,6 +195,11 @@ function errorOf(body: unknown): string | undefined {
   if (body === null || typeof body !== "object") return undefined;
   const error = (body as { error?: unknown }).error;
   return typeof error === "string" ? error : undefined;
+}
+
+function saidOf(body: unknown): string | undefined {
+  const said = body !== null && typeof body === "object" ? (body as { said?: unknown }).said : undefined;
+  return typeof said === "string" && said !== "" ? said : undefined;
 }
 
 function currentEtagOf(body: unknown): string | undefined {

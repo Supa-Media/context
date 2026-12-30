@@ -14,8 +14,8 @@ import { botCardRowsReplaced } from "./botCards.js";
 import { orgRowsReplaced } from "./orgTables.js";
 import { HOMES, isHome, MAX_ROWS_PER_PUT } from "./api.js";
 import { HELD_FILES_SCHEMA, heldFiles } from "./heldFiles.js";
+import { lookedUp } from "./askedOnce.js";
 import { rowsWithin } from "./levelRows.js";
-import { once } from "./readOnce.js";
 
 /** A row at a folder's `about.md`, written as the partial index and its readers must both write it. */
 export const IS_ABOUT = "substr(path, -9) = '/about.md'";
@@ -61,6 +61,7 @@ const SCHEMA = [
     own_fields TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS ws_rows_note ON ws_rows (note_id)`,
+  `CREATE INDEX IF NOT EXISTS ws_search_rows_key ON ws_rows (storage_key)`,
   `CREATE INDEX IF NOT EXISTS ws_rows_path ON ws_rows (path)`,
   // A move's case-twin check (`moveWrites.js` `twinsByCase`) and the job lookup (`treeOps.js` `jobsNow`) read these
   // instead of every row: at 30,000 rows each scan cost several ms on every move (2026-11-03).
@@ -121,6 +122,9 @@ const COLUMN = {
   sort: "sort",
   created: "created",
 };
+
+/** The mark each arranged field leaves in a row's `arranged`. */
+const ARRANGED = { order: 1, sort: 2, role: 4 };
 
 const UPSERT = `INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, collaborates, uploaded, role, ord, archive_of, sort, created, at, own_at, own_fields, gone)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
@@ -260,6 +264,8 @@ function addOwnershipColumns(sql) {
   // A folder's Sort setting and when a row was made (owner, 2026-11-04: `listingSort.cjs`).
   if (!have.has("sort")) sql.exec("ALTER TABLE ws_rows ADD COLUMN sort TEXT");
   if (!have.has("created")) sql.exec("ALTER TABLE ws_rows ADD COLUMN created INTEGER");
+  // Which of the fields the object itself set (`arrange`): the sum of `ARRANGED`.
+  if (!have.has("arranged")) sql.exec("ALTER TABLE ws_rows ADD COLUMN arranged INTEGER NOT NULL DEFAULT 0");
 }
 
 export function workspaceRows(sql) {
@@ -287,6 +293,8 @@ export function workspaceRows(sql) {
       values.uploaded, values.role, values.ord, values.archive_of, values.sort, values.created, at, ownAt, ownFields);
   const writeRow = (row, held, owned) => {
     const values = storedValues(row);
+    // What the object arranged stays, whatever a copy from Convex says (`arrange`).
+    for (const [field, mark] of Object.entries(ARRANGED)) if (Number(held?.arranged ?? 0) & mark) values[COLUMN[field]] = held[COLUMN[field]];
     if (owned) for (const field of owned) if (Object.hasOwn(COLUMN, field)) values[COLUMN[field]] = held[COLUMN[field]];
     upsertValues(row.id, values, row.at, owned ? Number(held.own_at) : 0, owned ? held.own_fields : null);
   };
@@ -297,9 +305,14 @@ export function workspaceRows(sql) {
   return {
     /** What changed in the tree since an app last asked (`treeChanges.js`), told of each row written here. The object sets it. */
     treeLog: null,
+    // Internal only, for a query split over the listing and the authorized facts.
+    queryStamp(judge) {
+      const clearance = judge.clearance;
+      return JSON.stringify([files.lastChange(), judge.accessVersion, clearance?.scope, [...(clearance?.names ?? [])]]);
+    },
     /**
      * Upsert rows; a row older than the one held (or its tombstone) is skipped. A pushed row that names an `objectAt`
-     * older than the object's own write to it keeps the fields the object wrote (see `originate`).
+     * older than the object's own write to it keeps the fields the object wrote (see `originate`, and `arrange`).
      */
     put(rows) {
       if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
@@ -355,6 +368,21 @@ export function workspaceRows(sql) {
       this.treeLog?.row(placeOf(held), placeOf(after));
       return rowOut(after);
     },
+    /** Mark only the order, sort or job the object sets. A stale push cannot change that field.
+     * Leave the clock and other fields alone so concurrent moves still land. */
+    arrange(id, fields) {
+      const given = checkChange(fields);
+      if (given.some(([field]) => !Object.hasOwn(ARRANGED, field))) throw new WorkspaceRowRefused("an arrangement is an order, a sort, or a job");
+      const held = heldRow(id);
+      if (held === null || Number(held.gone) !== 0) return false;
+      const values = { ord: held.ord, sort: held.sort, role: held.role, ...Object.fromEntries(given.map(([field, value]) => [COLUMN[field], stored(field, value)])) };
+      const marks = given.reduce((sum, [field]) => sum | ARRANGED[field], Number(held.arranged));
+      const same = values.ord === held.ord && values.sort === held.sort && values.role === held.role;
+      if (same && marks === Number(held.arranged)) return false;
+      sql.exec("UPDATE ws_rows SET ord = ?, sort = ?, role = ?, arranged = ? WHERE id = ? AND gone = 0", values.ord, values.sort, values.role, marks, id);
+      if (!same) this.treeLog?.row(placeOf(held), placeOf(held));
+      return !same;
+    },
     /**
      * A row the object creates at its clock `now`. It must not exist yet (a tombstone holds its id too), and every
      * field it names is the object's own.
@@ -398,7 +426,7 @@ export function workspaceRows(sql) {
     },
     /** The live row for a note id, or null. */
     byNoteId(noteId) {
-      const row = once(sql, "row by note", noteId, () => all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0]);
+      const row = lookedUp(sql, `note ${noteId}`, () => all(sql.exec("SELECT * FROM ws_rows WHERE note_id = ? AND gone = 0 AND kind = 'file' ORDER BY at DESC LIMIT 1", noteId))[0]);
       return row ? rowOut(row) : null;
     },
     /** How many live file rows hold a note id. Above one, no single row is the note's (`serve.js` lookUp answers ambiguous). */
@@ -425,7 +453,9 @@ export function workspaceRows(sql) {
      * `epoch`, and the last page swaps the staged set in as the rows, dropping
      * any row the copy does not name. `merge`: each page is an ordinary `put`.
      */
-    snapshot({ epoch, last = false, rows: page, mode = "replace" } = {}) {
+    snapshot({ epoch, last = false, rows: page, mode = "replace", expectedHome } = {}) {
+      // Every page, including the final swap, must still be on the same side of the cutover.
+      if (expectedHome !== undefined && expectedHome !== this.home()) throw new WorkspaceRowRefused("snapshot home changed");
       if (mode === "merge") return { ...this.put(page), swapped: false };
       if (mode !== "replace" || !text(epoch, 64)) throw new WorkspaceRowRefused("a snapshot needs its epoch and a mode");
       if (!Array.isArray(page) || page.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
@@ -437,6 +467,8 @@ export function workspaceRows(sql) {
       // The swap drops every row, so the held ownership is read first and each staged row merges against its own
       // (`writeRow`, as `put` does), with no skip and no folder rewrite: the copy is the whole truth, not a push.
       const held = new Map(all(sql.exec("SELECT * FROM ws_rows WHERE own_at > 0")).map((row) => [row.id, row]));
+      // full-scan-ok: a whole copy replaces every row, and this reads the marked ones it is about to drop
+      const arranged = all(sql.exec("SELECT id, ord, sort, role, arranged FROM ws_rows WHERE arranged > 0"));
       sql.exec("DELETE FROM ws_rows");
       // A row the object holds as its own, written back exactly as it was held.
       const keep = (row) =>
@@ -459,6 +491,9 @@ export function workspaceRows(sql) {
       // copy read before the mirror took it: it stays. Once a push confirms it, its ownership clears and a later copy
       // that leaves it out drops it as usual.
       for (const [id, before] of held) if (!copied.has(id)) keep(before);
+      for (const { id, ord, sort, role, arranged: marks } of arranged) {
+        sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), role = iif(?, ?, role), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks & ARRANGED.role, role, marks, id);
+      }
       sql.exec("DELETE FROM ws_stage");
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.
       forgetCardsLeft(sql);
@@ -619,7 +654,7 @@ export function workspaceRows(sql) {
     },
     /** The live row at a path, or null. */
     byPath(path) {
-      const row = once(sql, "row by path", path, () => all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0]);
+      const row = all(sql.exec("SELECT * FROM ws_rows WHERE path = ? AND gone = 0 ORDER BY at DESC LIMIT 1", path))[0];
       return row ? rowOut(row) : null;
     },
     home() {
@@ -629,6 +664,9 @@ export function workspaceRows(sql) {
     setHome(home) {
       if (!isHome(home)) throw new WorkspaceRowRefused("not a home");
       setMeta("home", home);
+      // Away from its object, how the rows are drawn is the control plane's again.
+      // full-scan-ok: runs only when a workspace changes home
+      if (home !== HOMES.OBJECT) sql.exec("UPDATE ws_rows SET arranged = 0 WHERE arranged > 0");
       return home;
     },
     /**

@@ -34,10 +34,10 @@ import { texLineToolDefinitions } from "./schemas/texLine.js";
 import { fillDatesToolDefinitions } from "./schemas/fillDates.js";
 import { projectIdsToolDefinitions } from "./schemas/projectIds.js";
 import { mailArchiveToolDefinitions } from "./schemas/mailArchive.js";
+import { convertPagesToolDefinitions } from "./schemas/convertPages.js";
 import { asksToolDefinitions } from "./schemas/asks.js";
 import { mailPinsToolDefinitions } from "./schemas/mailPins.js";
 import { dataSyncToolDefinitions } from "./schemas/dataSync.js";
-import { usagePoolsToolDefinitions } from "./schemas/usagePools.js";
 import { areaToolDefinitions } from "./schemas/areas.js";
 import { deviceToolDefinitions } from "./schemas/devices.js";
 import { attentionToolDefinitions } from "./schemas/attention.js";
@@ -72,10 +72,10 @@ export function baseToolDefinitions() {
     ...projectIdsToolDefinitions(),
     projectAuthorityDefinition,
     ...mailArchiveToolDefinitions(),
+    ...convertPagesToolDefinitions(),
     ...asksToolDefinitions(),
     ...mailPinsToolDefinitions(),
     ...dataSyncToolDefinitions(),
-    ...usagePoolsToolDefinitions(),
     ...areaToolDefinitions(),
     ...deviceToolDefinitions(),
     ...texLineToolDefinitions(),

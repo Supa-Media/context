@@ -28,7 +28,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
   },
 }));
 
-import { loginsGithub, loginsGiven, loginsLets, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
+import { loginsGithub, loginsGiven, loginsLets, loginsLetsAll, loginsStand, loginsWords } from "../features/console/files/folderPage/areas/BotLogins";
+import { theEnvironment, titleOf } from "../features/console/files/folderPage/areas/environments";
 import { COMPUTER_NOTE, placeStatus, waitingReason } from "../features/console/files/folderPage/areas/botComputers";
 import type { RunStatus } from "../features/console/files/folderPage/areas/runSetup";
 import { botRunIOOver, type BotLogins, type BotRunIO, type Refused } from "../features/console/files/folderPage/areas/useBotRunIO";
@@ -286,4 +287,65 @@ test("the gateway's answers: off is no row, and anything unclear is a problem an
   expect(await over({ status: 200, body: { on: true, version: "v", approved: "yes" } }).logins!("b")).toEqual({ version: "v", approved: false, changed: null, approvedAt: null, environment: null, hosts: [], repos: [] });
   expect(await over({ status: 409, body: { message: "Look at it again." } }).loginsApprove!("b", "v")).toEqual({ error: "Look at it again." });
   expect(await over({ status: 200, body: {} }).loginsWithdraw!("b")).toHaveProperty("error");
+});
+
+test("one bot can keep approval across instruction edits by the owner's bots and connected AIs", async () => {
+  const retained = { ...LOGINS, approved: true, keepInstructions: true };
+  const read = (body: unknown) => botRunIOOver(async () => ({ status: 200, body })).logins!("b");
+  expect(await read(retained)).toEqual(retained);
+  expect(await read({ ...retained, approved: false })).not.toHaveProperty("keepInstructions");
+  expect(await read({ ...retained, keepInstructions: "yes" })).not.toHaveProperty("keepInstructions");
+  const { container } = await panel({ run: gateway(retained).run, props: ON_COMPUTER });
+  await press(one("bot-run-row-logins", container));
+  const words = strip(one("bot-run-logins-lets", container).textContent);
+  expect(words).toContain("Your bots and connected AIs can edit its instructions without asking again");
+  expect(words).toContain("settings or environment need your approval again");
+  expect(all("bot-run-logins-withdraw", container)).toHaveLength(1);
+});
+
+describe("one approval for all of a person's bots, on their own server", () => {
+  const EVERY: BotLogins = { ...LOGINS, all: true };
+  test("says it covers every bot, what is given up, and approves from the button that says so", async () => {
+    const { run } = gateway(EVERY);
+    const { container } = await panel({ run, props: ON_COMPUTER });
+    await press(one("bot-run-row-logins", container));
+    const lets = strip(one("bot-run-logins-lets", container).textContent);
+    expect(lets).toBe(loginsLetsAll("prod"));
+    const given = strip(one("bot-run-logins", container).textContent);
+    for (const words of ["They can use your saved logins", "Context gives them no GitHub access", "steer them"]) expect(given).toContain(words);
+    for (const words of ["all your bots that use the Prod environment", "any you add later", "without asking you again"]) expect(lets).toContain(words);
+    expect(strip(one("bot-run-logins-stand", container).textContent)).toContain("a change to a bot's card that somebody else or Tex makes, or that you make in the app");
+    expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve all my bots");
+    await press(one("bot-run-logins-approve", container));
+    expect(asked(run as never, "approve")).toEqual([["approve", expect.any(String), EVERY.version]]);
+  });
+
+  test("a card somebody else changed is asked about for that bot alone", async () => {
+    const { container } = await panel({ run: gateway({ ...EVERY, changed: "others", byAll: true, backAll: true }).run, props: ON_COMPUTER });
+    await press(one("bot-run-row-logins", container));
+    expect(strip(one("bot-run-logins-lets", container).textContent)).toContain("with its card and the Prod environment as they are now");
+    expect(strip(one("bot-run-logins-approve", container).textContent)).toBe("Approve");
+  });
+
+  test("the words for a card somebody else changed, and for taking every bot's back", () => {
+    const at = Date.UTC(2026, 11, 26, 14, 0);
+    expect(loginsWords({ status: { ...EVERY, approved: true, byAll: true }, problem: null })).toEqual({ tone: "ok", words: "Approved for all your bots" });
+    expect(loginsStand({ ...EVERY, changed: "others", byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Its card was changed by somebody else, by Tex or in the app since you approved your bots. This one won't start there until you approve it again.");
+    expect(loginsStand({ ...EVERY, approved: true, byAll: true, backAll: true, approvedAt: at }, "America/New_York")).toBe("Approved Dec 26 at 9:00 AM, for all your bots in this environment. If you take it back, none of your bots can start there, and those running now lose their logins and the GitHub access Context gives them.");
+  });
+
+  test("the gateway's answer is carried, and only an exact yes is one", async () => {
+    const over = (body: unknown) => botRunIOOver(async () => ({ status: 200, body })).logins!("b");
+    expect(await over({ on: true, version: "v", approved: false, changed: "others", all: true, byAll: true, backAll: true })).toMatchObject({ changed: "others", all: true, byAll: true, backAll: true });
+    expect(await over({ on: true, version: "v", all: "yes", byAll: 1 })).not.toHaveProperty("all");
+  });
+});
+
+test("on another person's environment the logins are said to be theirs", () => {
+  const lins = { environment: "lin/web-app", environmentOwner: "@lin" };
+  expect(loginsGiven({ hosts: ["api.anthropic.com"], ...lins })).toContain("It can use @lin's saved logins for Claude, and any they save for this environment later");
+  expect(loginsGiven({ hosts: ["api.anthropic.com"], ...lins })).toMatch(/Its work counts toward @lin's plans\.$/);
+  expect(loginsGiven({ hosts: [], ...lins })).toContain("It can use any @lin saves later");
+  expect(titleOf("lin/web-app")).toBe("@lin's Web app");
+  expect([theEnvironment("web-app"), theEnvironment("lin/web-app")]).toEqual(["the Web app environment", "@lin's Web app environment"]);
 });

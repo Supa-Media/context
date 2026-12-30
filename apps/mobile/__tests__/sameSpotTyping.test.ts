@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- the stand-in server and requests are loose on purpose */
 /**
  * Two people add words at the same spot of a note while sync is refused for
  * one of them (QA, SUPA-368). Each one's words must come back whole. The
@@ -40,7 +39,7 @@ function bucket() {
 }
 
 /** A note, and what `writer` had already put in it before this person opened it. */
-async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void) {
+async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) => void, legacyDraft?: { baseline: string; desired: string; baseEtag?: string | null }) {
   const server = bucket() as any;
   await server.put(PATH, start);
   const write = async (own: Y.Doc, change: (text: Y.Text) => void) => {
@@ -55,7 +54,12 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   const base = first.text as string;
   const device = new Map<string, string>();
   let refusal: Refusal = "none";
+  let connected = true;
+  const requests: any[] = [];
   let shown = base;
+  let holdDraw = false;
+  let pendingDraw = base;
+  const draw = (text: string) => { pendingDraw = text; if (!holdDraw) shown = text; };
   let controller: DurableCollaborationController;
   const answer = async (request: any) => {
     await new Promise((done) => setTimeout(done, 60));
@@ -71,17 +75,18 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   const open = async () => {
     controller = new DurableCollaborationController({
       workspaceId: "w", path: PATH, scope: { userId: "u", accountId: "u" }, initialText: base,
-      base: () => ({ text: base, etag: first.etag }), draftWaitMs: 0, online: () => true, canWrite: () => true,
+      base: () => ({ text: base, etag: first.etag }), draftWaitMs: 0, online: () => connected, canWrite: () => true,
+      legacyDraft,
       transport: {
         mint: async () => { if (refusal === "limit") throw new Error("429"); return "t"; },
-        request: async (_token: string, request: unknown) => answer(request),
+        request: async (_token: string, request: unknown) => { requests.push(request); return answer(request); },
       },
       store: {
         get: async (key: string) => device.get(key) ?? null,
         set: async (key: string, value: string) => { device.set(key, value); },
         remove: async (key: string) => { device.delete(key); },
       },
-      onText: (text: string) => { shown = text; }, onState: (state: { text: string }) => { shown = state.text; },
+      onText: draw, onState: (state: { text: string }) => { draw(state.text); },
     } as any);
     void controller.start();
     await wait(100);
@@ -89,6 +94,8 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
   return {
     open,
     refuse: (how: Refusal) => { refusal = how; },
+    connection: (value: boolean) => { connected = value; },
+    requests,
     reload: async () => { controller.stop(); shown = base; await open(); },
     /** Types `words` after `after`, a letter every 40 ms; or puts them in at once. */
     type: async (after: string, words: string, pasted = false) => {
@@ -105,6 +112,8 @@ async function noteWith(start: string, writer?: Y.Doc, begin?: (text: Y.Text) =>
     /** Somebody else's words, saved from an editor of their own: `own` when they were in the note already. */
     peer: (change: (text: Y.Text) => void, own = new Y.Doc()) => write(own, change),
     shown: () => shown,
+    holdDraw: (hold: boolean) => { holdDraw = hold; },
+    pendingDraw: () => pendingDraw,
     sync: () => controller.repairForHook(),
     /** Until the server holds `text`: its hashing runs in real time, which a busy machine stretches past any set wait. */
     landed: async (text: string) => {
@@ -123,6 +132,23 @@ beforeEach(() => { jest.useFakeTimers(); });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
 
 const HEAD = "# T\n\nSome text here.";
+
+test("offline-started replacement is marked unseen, while a legacy adopted draft is not", async () => {
+  const note = await noteWith(HEAD);
+  note.connection(false);
+  await note.open();
+  await note.type(HEAD, " same line", true);
+  note.connection(true);
+  note.sync();
+  await wait(200);
+  expect(note.requests.find((request) => request.replacement)?.replacement.unseen).toBe(true);
+
+  const legacy = await noteWith(HEAD, undefined, undefined, { baseline: HEAD, desired: `${HEAD} old draft`, baseEtag: "e1" });
+  await legacy.open();
+  await wait(200);
+  expect(legacy.requests.find((request) => request.replacement)?.replacement.unseen).toBeUndefined();
+});
+
 const PAIRS: [string, string][] = [
   [" Monday works for me.", " Can Ola bring chairs?"],
   [" Call Bob today.", " Call Ann today."],
@@ -157,6 +183,30 @@ for (const refusal of ["503", "limit"] as const) for (const reload of [false, tr
     }
   }, 30_000);
 }
+
+test.each([" a much longer pasted sentence", " Call another longer sentence", " a much longer sentence today."])("paste before sync redraw keeps both people's words: %j", async (paste) => {
+  const note = await noteWith(HEAD);
+  note.refuse("503");
+  await note.open();
+  await note.type(HEAD, " mine", true);
+  await wait(800);
+  await note.peer((text) => text.insert(HEAD.length, " Call Bob today."));
+  note.holdDraw(true);
+  note.refuse("none");
+  note.sync();
+  for (let tries = 0; tries < 2_000 && !note.pendingDraw().includes(" Call Bob today."); tries += 1) {
+    await wait(10);
+    await new Promise((done) => realImmediate(done));
+  }
+  expect(note.pendingDraw()).toContain(" Call Bob today.");
+  expect(note.shown()).not.toContain(" Call Bob today.");
+  await note.type(" mine", paste, true);
+  note.holdDraw(false);
+  const { saved, shown } = await note.settle();
+  expect(saved).toContain(" Call Bob today.");
+  expect(saved).toContain(paste);
+  expect(shown).toBe(saved);
+}, 30_000);
 
 test.each(PAIRS)("%j is put in once when the server took it and its answer was lost, beside %j", async (mine, theirs) => {
   for (let round = 0; round < 4; round += 1) {

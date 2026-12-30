@@ -1,3 +1,5 @@
+import type { ResolvedWebsiteAddress } from "@context/shared";
+import { publishedImages } from "../share/publishedImages";
 import { dataUrlFor } from "../console/files/imageBytes";
 
 /**
@@ -9,6 +11,12 @@ import { dataUrlFor } from "../console/files/imageBytes";
  * is not on, so an absent icon and a site nobody published look the same here
  * as they do to a visitor: the Context favicon stays.
  */
+
+/** Only a picture supplied with this page may replace the workspace icon. */
+export function pageFavicon(view: ResolvedWebsiteAddress | { kind: "off" } | undefined): string | null {
+  if (view?.kind !== "page" || view.audience !== "public" || !view.favicon) return null;
+  return publishedImages({ [view.favicon]: view.images?.[view.favicon] })[view.favicon] ?? null;
+}
 
 /** What `websites.siteIcon` answers. */
 export type SiteIconAnswer =

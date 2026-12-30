@@ -60,6 +60,9 @@ export function perWorkspaceQueries(
       query: api.functions.storage.getStorageBinding,
       args: { workspaceId: workspace.workspaceId },
     };
+    // listGoogleConnectionsHandler always returns [] outside an owned
+    // personal workspace. Keep the other per-workspace subscriptions.
+    if (workspace.kind !== "personal" || workspace.role !== "owner") continue;
     spec[`google:${workspace.workspaceId}`] = {
       query: api.functions.googleConnect.listGoogleConnections,
       args: { workspaceId: workspace.workspaceId },

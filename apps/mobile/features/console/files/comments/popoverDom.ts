@@ -20,8 +20,7 @@ import { mentionMenu, refusal } from "./mentionMenu";
 import { TEX_AUTHOR, type Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import type { TexRunLive } from "./tex/runner";
-import { createDictationEngine } from "../../../voice/engine.web";
-import type { DictationEngine } from "../../../voice/engine";
+import { createMessageDictation } from "../../../voice/messageDictation";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
 import { isComposing } from "../../../engine/composing";
@@ -76,6 +75,12 @@ export interface CardModel {
   texStates: TexState[];
   /** Per event of `thread.events`: whether the viewer may delete it. */
   deletable: boolean[];
+  /** What the thread waits on (`askLine`), or null. A sheet cell's thread asks nobody and leaves it out. */
+  ask?: string | null;
+  /** Whether the viewer may resolve it (`mayResolve`); left out, they may. */
+  mayResolve?: boolean;
+  /** Whether to say that a new comment tags nobody. */
+  asks?: boolean;
   /** Where the thread is when its words are not beside it: a sheet cell's "In a group · row 2". */
   context?: string;
 }
@@ -101,6 +106,13 @@ export function buildCard(model: CardModel, actions: CardActions): BuiltCard {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "Comment");
   const report = (error: string | null) => reportTo(root, error);
+  // From one of its keys; the box answers Escape itself, its list first.
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    actions.close();
+  });
 
   root.append(header(model, actions, report));
   const log = el("div", "cm-cwlog");
@@ -123,6 +135,7 @@ function subtitle(model: CardModel): string {
 }
 
 function invitation(model: CardModel): string {
+  if (model.ask) return model.ask;
   // As in the mock, Tex is in the thread from the moment a message asks it, before it has answered.
   if (model.run !== null || model.thread?.events.some((event) => event.author === TEX_AUTHOR || /(^|\s)@tex\b/i.test(event.text ?? ""))) {
     return "Tex is in this thread";
@@ -145,9 +158,11 @@ function header(model: CardModel, actions: CardActions, report: (error: string |
   const thread = model.thread;
   if (thread && model.editable) {
     const closed = resolvedBy(thread) !== null;
-    head.append(
-      button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
-    );
+    if (closed || model.mayResolve !== false) {
+      head.append(
+        button(closed ? "Reopen" : "Resolve", "cm-btn cm-btn-sec", () => report(actions.resolve(thread.id, !closed))),
+      );
+    }
   }
   const close = button("", "cm-cwx", () => actions.close());
   close.append(drawnIcon("close", "cm-cwx-icon"));
@@ -198,10 +213,12 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
       ask.hidden = true;
       const box = el("div", "cm-cconfirm");
       const question = el("span", "cm-cconfirm-q", index === 0 ? "Delete this thread and its replies?" : "Delete this comment?");
-      const no = button("Cancel", "cm-btn cm-btn-sec", () => {
+      const cancel = () => {
         box.remove();
         ask.hidden = false;
-      });
+        ask.focus({ preventScroll: true });
+      };
+      const no = button("Cancel", "cm-btn cm-btn-sec", cancel);
       const yes = button("Delete", "cm-btn cm-btn-danger", () => {
         const error = actions.remove(thread.id, index, event);
         if (error !== null) {
@@ -209,8 +226,16 @@ function personRow(model: CardModel, thread: CommentThread, event: CommentEvent,
           question.classList.add("cm-cmt-problem");
         }
       });
-      box.append(question, no, yes);
+      box.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        cancel();
+      });
+      const acts = el("div", "cm-cconfirm-acts");
+      acts.append(no, yes);
+      box.append(question, acts);
       main.append(box);
+      no.focus({ preventScroll: true });
     });
     ask.setAttribute("aria-label", index === 0 ? "Delete this thread" : "Delete this comment");
     who.append(ask);
@@ -262,13 +287,6 @@ function runRow(run: TexRunLive, quote: string): HTMLElement {
   return row(texAvatar(), TEX_AUTHOR, [step]);
 }
 
-/** One engine for the window: the browser allows one recognition at a time. */
-let shared: DictationEngine | null = null;
-function dictationEngine(): DictationEngine {
-  shared ??= createDictationEngine();
-  return shared;
-}
-
 /** The mention menu, the input, the microphone and the round send button. */
 function composer(
   model: CardModel,
@@ -296,9 +314,9 @@ function composer(
   mic.setAttribute("aria-pressed", "false");
   mic.append(drawnIcon("mic", "cm-mic-icon"));
   mic.addEventListener("mousedown", (event) => event.preventDefault());
-  const engine = dictationEngine();
+  const engine = createMessageDictation();
   mic.hidden = !engine.available;
-  const refused = refusal(model.people, input);
+  const refused = refusal(model.people, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");
   field.append(refused.mirror, input);
   box.append(field, mic, send);
@@ -308,7 +326,7 @@ function composer(
     const caret = input.selectionStart ?? value.length;
     mentions.show(/(^|\s)@(\w*)$/.exec(value.slice(0, caret))?.[2] ?? null);
     // A mention of someone who can't open the note keeps Send off until it is taken out (the gateway refuses it too).
-    const blocked = refused.check(value);
+    const blocked = refused.check(value, mentions.open);
     send.disabled = !value.trim() || model.run !== null || blocked;
   };
   const pick = (name: string) => {
@@ -318,7 +336,7 @@ function composer(
     input.value = before + value.slice(caret);
     input.focus({ preventScroll: true });
     input.setSelectionRange(before.length, before.length);
-    sync();
+    input.dispatchEvent(new Event("input"));
   };
   const submit = () => {
     if (model.run !== null || send.disabled) return;
@@ -348,7 +366,14 @@ function composer(
     const tail = joinDictated(before + said, interim);
     input.value = before + said + (interim.trim() === "" ? "" : tail);
   };
+  const detached = new MutationObserver(() => {
+    if (input.isConnected) return;
+    detached.disconnect();
+    if (live) engine.abandon();
+    live = false;
+  });
   const stopped = () => {
+    detached.disconnect();
     live = false;
     mic.setAttribute("aria-pressed", "false");
     mic.setAttribute("aria-label", "Dictate");
@@ -369,6 +394,7 @@ function composer(
       return;
     }
     live = true;
+    detached.observe(document.body, { childList: true, subtree: true });
     said = "";
     before = input.value;
     mic.setAttribute("aria-pressed", "true");
@@ -385,13 +411,28 @@ function composer(
         said += joinDictated(before + said, text);
         if (input.isConnected) shown("");
       },
-      error: (reason) => report(reasonFor(reason, engine.unavailable)),
+      error: (reason) => {
+        sendWhenDone = false;
+        stopped();
+        report(reasonFor(reason, engine.unavailable));
+      },
       ended: stopped,
     });
   };
   mic.addEventListener("click", listen);
 
-  input.addEventListener("input", sync);
+  input.addEventListener("input", () => {
+    // An edit takes ownership of the visible draft, including any preview.
+    // A late recognition result must never restore removed text or send it.
+    if (live) {
+      before = input.value;
+      said = "";
+      sendWhenDone = false;
+      engine.abandon();
+      stopped();
+    }
+    sync();
+  });
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape" && !isComposing(event)) {
@@ -399,7 +440,15 @@ function composer(
       if (live) {
         // Esc while the microphone is open drops what it was hearing, not the comment.
         said = "";
+        sendWhenDone = false;
         engine.abandon();
+        stopped();
+        return;
+      }
+      if (mentions.open) {
+        // The list is what is on top, so it goes first; the comment stays as it was typed.
+        mentions.hide();
+        refused.check(input.value);
         return;
       }
       actions.close();
@@ -419,7 +468,11 @@ function composer(
       mentions.move(event.key === "ArrowDown" ? 1 : -1);
     }
   });
-  send.addEventListener("click", submit);
+  send.addEventListener("click", () => {
+    if (!live) return submit();
+    sendWhenDone = true;
+    engine.finalize();
+  });
   sync();
   return { menu, box: composed(box, refused.line), input };
 }

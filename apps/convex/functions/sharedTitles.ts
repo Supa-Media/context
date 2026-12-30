@@ -8,8 +8,7 @@
  *
  * With `hidden`, it also names the listed grants that the object judging their workspace refuses (SUPA-93 step 2,
  * `lib/shares/sharedWithMeNow.ts`), and the app leaves them out: a grant the owner took back in the object leaves the
- * list though Convex's copy still names it. Only where the object judges (`shares.grants-from-object` on, or the tree
- * copy stopped); otherwise nothing is named.
+ * list though Convex's copy still names it. Only where the object judges (a workspace on its object); otherwise nothing is named.
  *
  * It takes no paths from the caller. The list is built again here for the signed-in person (`sharedWithUser`), and
  * only the notes it says may be titled are asked about: a share's note as `readThroughShare` would open it, a grant's

@@ -342,6 +342,10 @@ Moved to [Properties are edited in the panel, one line at a time](./app-and-cons
 
 In [note-editing-surface](./app-and-console/note-editing-surface.md#on-a-touch-screen-a-tap-on-a-heading-does-not-reveal-its--2026-09-27).
 
+### Typing by hand is held to what the page draws (2026-12-30)
+
+In [typing-by-hand](./app-and-console/typing-by-hand.md#typing-by-hand-is-held-to-what-the-page-draws-2026-12-30).
+
 ### Spelling is Context's own checker, and the fix is under the word (2026-10-27)
 
 In [spelling](./app-and-console/spelling.md).
@@ -599,7 +603,3 @@ random fallback and no new native dependency.
 `nativeReportId.test.ts` removes browser crypto, selects Metro's native
 implementation and mounts the real report dialog. It fails if the shared
 model calls browser crypto again, or if the native provider is not used.
-
-## Usage pools re-order a bot's own chain (2026-12-26)
-
-An applied plan never adds a harness or a login: [usage-pools](./app-and-console/usage-pools.md).

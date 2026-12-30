@@ -102,7 +102,7 @@ assert.deepEqual([...allTools, ...listed].flatMap(t => staleNames(t).map(name =>
 const listing = await rpc("tools/list");
 assert.ok(listing.tools.some(t => t.name === "orient"));
 assert.equal((await rpc("tools/list", {}, "priv-token", "/mcp/chatgpt")).tools.length, 10, "Claude's frozen contract changed");
-assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["fetch", "manage", "orient", "search", "send", "write"]);
+assert.deepEqual((await rpc("tools/list", {}, "priv-token", "/mcp")).tools.map(t => t.name).sort(), ["fetch", "manage", "orient", "search", "send", "send_to_human", "write"]);
 /*
   NOR AN OPTION THE TOOL DOES NOT TAKE, NOR A TOOL THIS CONNECTION IS NOT OFFERED.
 

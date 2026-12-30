@@ -169,6 +169,15 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
     return answer;
   };
 
+  /**
+   * The rules after a change the object made by itself (a move): its own (`ws.rules.get`), read again, since only it
+   * knows what it pinned and dropped. Everything is private when it did not say.
+   */
+  const replaced = (rules) => {
+    const known = Array.isArray(rules?.folders) && Array.isArray(rules?.notes) ? rules : { ...held, folders: [], notes: [] };
+    held = { ...known, ...(held.readOnly === undefined ? {} : { readOnly: held.readOnly }) };
+  };
+
   const preParsed = () => parsedRules(held, names);
   const text = () => {
     const overrides = preParsed().overrides;
@@ -188,7 +197,7 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   // Rows mode only: a row's tier goes through `setAccess`.
   Object.defineProperty(wrapped, "rowAccess", {
     enumerable: false,
-    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier) },
+    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier), replaced },
   });
   // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
   Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: (path) => readOnlyAt(held, path) });

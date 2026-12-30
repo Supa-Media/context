@@ -134,6 +134,8 @@ export interface LiveEditorProps {
   onDictate?: (at: number) => void;
   /** The authoritative text. Written into the editor only when it differs. */
   value: string;
+  /** The note as last known on the server, drawn as `value` is: what typing is told from when a live room holds other words. */
+  savedText?: string;
   editable: boolean;
   /** Not editable yet, and about to be: drawn in its typing shape already (`livePreview/typingSoon.ts`). */
   typingSoon?: boolean;
@@ -336,6 +338,8 @@ export interface LiveEditorProps {
    * the threads readable and offers no way to add to them.
    */
   commenter?: string | null;
+  /** `32 min`, for a meeting's note whose front matter is not in `value`: its transcript is folded (`transcript/`). */
+  meetingLength?: string | null;
   /** Whether the viewer may delete anybody's comments (a workspace owner), not only their own. */
   commentModerator?: boolean;
   /** A visitor's sign-in; a thread's reply field then says "Sign in to reply". */

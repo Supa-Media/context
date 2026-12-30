@@ -272,13 +272,15 @@ describe("the note editor", () => {
     expect(mockHosts[0]!.ask).not.toBeNull();
     expect(mockHosts[0]!.ask!.contains(button)).toBe(true);
     expect(find("mock-editor")!.contains(button)).toBe(true);
-    // The plain line still reads first, above the editor.
-    expect(find("note-starter-line")!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The plain line is in the other box, under the title, so it still reads first.
+    expect(mockHosts[0]!.property!.querySelector('[data-testid="note-starter-line"]')).not.toBeNull();
+    expect(mockHosts[0]!.property!.contains(button)).toBe(false);
   });
 
-  test("a starter note with only its mark has no chips box between its line and its paragraph", () => {
+  test("a starter note with only its mark has its line in the box under the title, and no chips", () => {
     mount(ASK, renderStarter("ask", "tex"));
-    expect(mockHosts[0]!.property).toBeNull();
+    expect(mockHosts[0]!.property!.children).toHaveLength(1);
+    expect(mockHosts[0]!.property!.textContent).toBe("Starter note");
     mount(WORK, "---\nstatus: open\n---\nPut what is on your plate here.\n");
     expect(mockHosts[0]!.property).not.toBeNull();
     expect(mockHosts[0]!.ask).toBeNull();

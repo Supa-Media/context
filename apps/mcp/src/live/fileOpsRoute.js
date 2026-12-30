@@ -13,10 +13,13 @@
  */
 
 import { json } from "../http/responses.js";
+import { originalsSaid } from "../notes/originalsTold.js";
 import { hasScope, SCOPE_WRITE } from "../session.js";
 import { normalizePath } from "../notes/paths.js";
 import { withoutOwnFolder } from "../privacy/engine.js";
 import { copyNote, duplicateNote } from "./fileCopy.js";
+import { followMove, headingFor } from "./moveFollow.js";
+import { touchesBotsTotal } from "../tools/botsTotalGuard.js";
 
 export const FILE_OP_PATHS = new Set(["/files/trash", "/files/restore", "/files/move", "/files/copy", "/files/duplicate"]);
 
@@ -66,12 +69,19 @@ function parse(path, body) {
     if (body.expectedEtag !== undefined && !text(body.expectedEtag)) return null;
     return { path: target, ...(body.expectedEtag === undefined ? {} : { expectedEtag: body.expectedEtag }) };
   }
-  const keys = path === "/files/move" ? ["from", "to", "expectedEtag"] : ["from", "to"];
+  const keys = path === "/files/move" ? ["from", "to", "expectedEtag", "followHeading"] : ["from", "to"];
+  if (body.followHeading !== undefined && typeof body.followHeading !== "boolean") return null;
   if (Object.keys(body).some((key) => !keys.includes(key))) return null;
   const from = text(body.from) ? normalizePath(body.from) : null;
   const to = text(body.to) ? normalizePath(body.to) : null;
   if (body.expectedEtag !== undefined && !text(body.expectedEtag)) return null;
-  return from && to ? { from, to, ...(body.expectedEtag === undefined ? {} : { expectedEtag: body.expectedEtag }) } : null;
+  if (!from || !to) return null;
+  return {
+    from,
+    to,
+    ...(body.expectedEtag === undefined ? {} : { expectedEtag: body.expectedEtag }),
+    ...(body.followHeading === true ? { followHeading: true } : {}),
+  };
 }
 
 /**
@@ -85,6 +95,10 @@ export async function handleFileOp(request, path, store, session) {
   if (body === null) return json({ error: "invalid_request" }, 400);
   const asked = parse(path, body);
   if (asked === null) return json({ error: "invalid_path" }, 400);
+  const targets = path === "/files/trash" || path === "/files/duplicate" ? [asked.path] : [asked.from, asked.to];
+  if (targets.some(touchesBotsTotal) && session.role !== "owner") {
+    return json({ error: "forbidden", code: "OWNER_ONLY", message: "Only a workspace owner can change the bots' daily total." }, 403);
+  }
 
   const reading = store?.objectReading ?? null;
   if (reading === null || reading.client === null || reading.home !== "object" || reading.behind === true) {
@@ -96,17 +110,26 @@ export async function handleFileOp(request, path, store, session) {
   // The session's names are a Set (`grantedGroupsOf`), which JSON would send as `{}`: sent as a list.
   const caller = { scope: session.scope, groups: [...names], userId: session.actorUserId ?? null };
   const write = reading.client.write;
+  // A rename may ask for the note's heading to follow its name (`moveFollow.js`); the object is never told of it.
+  const { followHeading, ...named } = asked;
+  const heading = followHeading === true ? await headingFor(store, asked.from, asked.to).catch(() => null) : null;
   const answer =
     path === "/files/trash"
       ? await write.trash({ ...asked, ...caller })
       : path === "/files/move"
-      ? await write.move({ ...asked, ...caller })
+      ? await write.move({ ...named, ...caller })
       : await write.restore({ ...asked, ...caller });
 
   if (answer?.ok === true) {
     const from = path === "/files/trash" ? asked.path : asked.from;
     const to = path === "/files/trash" ? answer.to : asked.to;
-    return json({ kind: "moved", from, to, paths: [to], ...(path === "/files/move" && typeof answer.etag === "string" ? { etag: answer.etag } : {}) });
+    const said = await originalsSaid(store, session, path === "/files/restore" ? to : undefined);
+    let etag;
+    if (path === "/files/move") {
+      const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
+      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading })) ?? answer.etag;
+    }
+    return json({ kind: "moved", from, to, paths: [to], ...(typeof etag === "string" ? { etag } : {}), ...said });
   }
   const refusal = REFUSALS.get(answer?.code);
   if (refusal !== undefined) {

@@ -71,10 +71,6 @@ const HELD_STARTS = Object.freeze({
     args?.op === "status"
       ? null
       : `Not done: work running on a person's computer can't start a data source's sync. ${NOTHING_CHANGED} The person can start it with Sync now on the source's page in the app: tell them so, and go on with the rest.`,
-  usage_pools: (args) =>
-    ["list", "plan", "what_if"].includes(args?.op)
-      ? null
-      : `Not done: work running on a person's computer can't change usage pools. ${NOTHING_CHANGED} ${TELL_THEM}`,
   dream_now: () => `Not done: work running on a person's computer can't start Tex's dream. ${NOTHING_CHANGED} It can wait for Tex's next one: go on with the rest.`,
 });
 
@@ -94,10 +90,19 @@ const HELD_STARTS = Object.freeze({
 export async function machineRunHolds(session, name, args, widening) {
   if (session?.actorClientId !== MACHINE_RUN_CLIENT_ID) return null;
   const field = name === "set_area" ? Object.keys(HELD_AREA_FIELDS).find((key) => args?.[key] !== undefined) : undefined;
-  if (field !== undefined) return HELD_AREA_FIELDS[field];
+  if (field !== undefined) return heldLine(name, `field:${field}`, HELD_AREA_FIELDS[field]);
   const start = Object.hasOwn(HELD_STARTS, name) ? HELD_STARTS[name](args) : null;
-  if (start !== null) return start;
+  if (start !== null) return heldLine(name, "start", start);
   const widens = await widening();
   if (widens === null || widens.elsewhereOnly === true || widens.savedKey === true) return null;
-  return `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish, let more people see something or fetch a picture from an outside address. ${NOTHING_CHANGED} ${TELL_THEM}`;
+  return heldLine(name, "widen", `Not done: this would ${widens.summary}, and work running on a person's computer can't share, publish, let more people see something or fetch a picture from an outside address. ${NOTHING_CHANGED} ${TELL_THEM}`);
+}
+
+/**
+ * The refusal's words, after one log line: a refusal writes nothing else, so production can show the path ran. The line
+ * names the tool and which rule held it, never the arguments or the person's words.
+ */
+function heldLine(name, why, words) {
+  console.log(JSON.stringify({ event: "machine_run_held", tool: name, why }));
+  return words;
 }

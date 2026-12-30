@@ -429,7 +429,11 @@ export async function runFileOperationHandler(
     // did not have. `storeForBinding` reads the probed capability itself now, for every caller and every backend.
     // Note texts go to the workspace's object where they live there (`lib/rowWatch/consoleRouting.ts`).
     // Labelled with the operation, so the gateway counts which file operation reads the object (2026-11-06).
-    const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, { caller: `file:${args.operation.kind}` });
+    const routing = await consoleWorkspaceRouting(ctx, args.workspaceId, {
+      caller: `file:${args.operation.kind}`,
+      links: args.operation.kind === "repairLinks",
+      cell: args.operation.kind === "write" && args.operation.onlyCurrent === true,
+    });
     store = storeForBinding(routing.credential(credential), undefined, {
       ...routing.options, fetchImpl: meter.wrap(timeoutFetch),
       noteCap,
@@ -466,7 +470,9 @@ export async function runFileOperationHandler(
   // The access rules, rendered from the tree's rows for this reader (`apps/mcp/src/store/privacyAuthority.js`).
   // Every read of the rules below goes through this, the console's and the gateway's alike.
   // A row's tier set by the operation itself (a copy narrowed, a move's destination tightened) goes through `setAccess`.
-  store = withPrivacyAuthority(store as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  const opened = store;
+  const underRules = async () => withPrivacyAuthority(opened as never, await storePrivacyAuthority(ctx, args.workspaceId, readerAudience(args))) as unknown as FileStore;
+  store = await underRules();
   store = withActorSaver(store, args.actorUserId);
   // The forwarding ledger and the icons from Convex (`lib/smallData/attach.ts`): their bucket files are never read back.
   attachSmallData(ctx, args.workspaceId, meterPuts(store, meter));
@@ -503,7 +509,7 @@ export async function runFileOperationHandler(
   if (args.operation.kind === "repairLinks") {
     const written = recordWrites(store);
     const clearance = clearanceOf(args.scope, args.grantedNames ?? []);
-    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued);
+    const result = await repairLinks(ctx, args.workspaceId, store, clearance, args.operation.pairs, args.operation.only, args.operation.inbound, args.operation.queued, { onRewritten: (path) => written.add(path), movedOn: args.operation.movedOn, expire: args.operation.expire });
     if (written.size > 0) await announceTreeChange(ctx, store, args, { paths: [...written], narrows: false }, result, null);
     return result;
   }
@@ -511,7 +517,7 @@ export async function runFileOperationHandler(
   if (meaning !== null && args.operation.kind === "projectMeaning") {
     // Its census is the tree's names, as every other listing here is (`namesListing`).
     attachTreeListing(ctx, args.workspaceId, store);
-    return await runMeaningPass(ctx, { ...args, operation: args.operation }, store, meaning);
+    return await runMeaningPass(ctx, { ...args, operation: args.operation }, store, meaning, async () => await loadPrivacyState(await underRules()));
   }
 
   if (args.operation.kind === "googleForwardSync" && forwardSyncJob?.kind === "run") {

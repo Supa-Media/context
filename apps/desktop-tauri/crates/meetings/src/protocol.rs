@@ -10,9 +10,7 @@ use time::OffsetDateTime;
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// How long one chunk of audio is. Shared by every recorder, because a segment's
-/// start time is the sum of the chunk lengths before it.
-pub const SEGMENT_MS: u64 = 20_000;
+pub use context_recordings::protocol::{now_ms, Channel, SEGMENT_MS};
 /// How many chunks may be on their way to the transcriber at once.
 pub const MAX_INFLIGHT_CHUNKS: usize = 3;
 /// How often the outbox drains on its own.
@@ -27,22 +25,6 @@ pub const CALENDAR_TRAIL_MS: i64 = 15 * 60 * 1000;
 pub const MEETING_ID_PREFIX: &str = "mtg_";
 const MEETING_ID_ALPHABET: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 const MEETING_ID_LENGTH: usize = 20;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Channel {
-    Mic,
-    System,
-}
-
-impl Channel {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Channel::Mic => "mic",
-            Channel::System => "system",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -198,14 +180,6 @@ pub fn iso(ms: i64) -> String {
 pub fn parse_iso(value: &str) -> Option<i64> {
     let at = OffsetDateTime::parse(value, &Rfc3339).ok()?;
     i64::try_from(at.unix_timestamp_nanos() / 1_000_000).ok()
-}
-
-pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-        })
 }
 
 #[cfg(test)]

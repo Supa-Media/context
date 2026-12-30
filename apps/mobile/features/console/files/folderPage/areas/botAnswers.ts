@@ -35,6 +35,10 @@ export interface OwnComputer {
   readonly name: string;
   readonly state: string;
   readonly mine?: boolean;
+  readonly dedicated?: boolean;
+  readonly os?: string;
+  readonly bots?: string;
+  readonly canBots?: boolean;
 }
 
 export interface Answers {
@@ -65,6 +69,9 @@ export function answersOf(props: Props | null | undefined): Answers {
 /** The computers its person may choose: their own, and only ones that finished connecting. */
 export const ownComputers = (computers: readonly OwnComputer[] | null | undefined) =>
   (computers ?? []).filter((each) => each.mine !== false && each.state !== "pending");
+
+/** Paid computer turns require the owner's dedicated Linux service. The gateway rechecks approval and forwarding. */
+export const canRunFlash = (item: OwnComputer) => item.dedicated === true && item.os === "Linux" && item.bots === "mine" && item.canBots === true;
 
 /** Where it can run: each computer its person owns, any of them, then our cloud. */
 export function placeChoices(place: Place | null, computers: readonly OwnComputer[] | null | undefined): { id: Place; label: string }[] {
@@ -126,6 +133,8 @@ export type AnswersPatch = { readonly with: AnswersWith } | { readonly plan: Pla
 export function answersEdit(props: Props | null | undefined, patch: AnswersPatch): PropertyChanges {
   const p = props ?? {};
   const now = answersOf(p);
+  // Opening and saving a selection without changing it never changes how a bot is billed.
+  if (("plan" in patch && now.plan === patch.plan) || ("with" in patch && now.with === patch.with && now.problems.length === 0)) return [];
   const next: Record<string, string | null> = {};
   const goTo = (place: Place) => {
     next.runs_on = place === CLOUD ? "cloudflare" : "computer";

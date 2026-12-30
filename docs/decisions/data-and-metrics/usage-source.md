@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes (fourteen now) must
+- **Owners only, checked every run.** Every sheet it writes in its folder must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -138,6 +138,23 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
 correction, counted twice. Adding a total row, or a percentage beside `<5`, names a hidden count. Test:
 `apps/mcp/test/dataSyncUsageCohorts.test.mjs`.
 
+## Active humans as totals alone
+
+*Proposed 2026-12-27, on Sayo's "make it so my assistant can do this stuff": a bot's run never reads private notes
+(`apps/convex/functions/lib/botRunGrants.ts`), so no cloud bot could read the company goal from `activity.csv`.*
+
+- **One row per UTC day, in `data/usage-counts/active.csv`**: `day`, `read_at`, `active` and `active_non_staff` over
+  that day and the 6 before, as the two Active humans metrics count them. No person, channel or flag.
+- **Every day the run holds activity for, reconciled each run**: a missed day or a cut export is filled or corrected by
+  the next full run, and a corrected past row (a test account dropped, a staff mark changed) is rewritten. A row whose
+  counts didn't change keeps its `read_at`, so an unchanged run writes nothing and records no audit entry.
+- **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
+- **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
+  change, and no bot gains private reading.
+- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+
+Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
+
 ## Group-chat guests who start their own chat, in the same source
 
 *Approved by the DevOps lead and the CTO, 2026-12-24 (@supa SUPA-348): whether meeting Tex in somebody else's group
@@ -162,8 +179,11 @@ chat brings people to Tex.*
   before the week is final reads as not having started a chat.
 - **It never costs the other sheets.** Convex allows one query 4,096 `db.get` and `db.query` calls and refuses all of it
   past that. The count runs last and stops at 3,800, the export's own calls included. The week it stops in and those
-  after it are not answered, so they keep the row they had, and the run fails saying the count is incomplete. It does
-  not say the next run reads the rest: each run starts again from the newest chats.
+  after it are not answered, so they keep the row they had.
+- **A cut count never writes a low number** (the Growth lead, 2026-12-24). It also stops at 2,000 chats or 5,000 usage
+  rows; what is left unread can belong to any week, so then no week is answered and every row stays as it was. A cut
+  guest count alone leaves the run partial, not failed, so the other sheets are not read further back and no stuck-sync
+  notice goes out. The run does not say the next one reads the rest: each starts again from the newest chats.
 - **Owners only and optional.** The run asks for the count only while the sheet is there, so removing
   `guest-chats.csv` turns it off on both sides.
 
@@ -331,8 +351,11 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
   comes back `partial`, not `ok`, and says so, with the columns to make it.
   This holds for every optional sheet. One removed on purpose to turn its
   count off reads "Partly synced" every hour, which is expected. Its path is still checked owners only
-  before anything is read, so a loosened path stops the source as it stops the
-  others.
+  before anything is read; for every optional sheet except `performance.csv`,
+  a loosened path stops the source as it stops the others. A loosened or
+  unreadable `performance.csv` path, present or missing, withholds only that
+  report's export and write and is reported separately, while the core sheets
+  still run and keep their full checks.
 
 **What a simplification would cost.** Counting refusals as failed in
 `calls.csv` instead would move Request errors, which counts server failures
@@ -364,3 +387,26 @@ the point, so the reader always finds a recent one; the number moves once an hou
 Convex outside sign-in; serving the sheet itself would publish rows that must stay owners only. Tests:
 `apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number of people who texted Tex", "tex.lc's number is the
 people who texted Tex").
+
+## Daily Durable Objects operations
+
+*2026-12-30, SUPA-399.* An owner opts in with a private `daily-writes.csv` in the usage folder
+(`day:date,writes:number`). The hourly usage export reuses the deployment's read-only analytics connection.
+It asks Cloudflare for rows written and read across all namespaces, including previews and staging, grouped
+by completed UTC day. The sheet adds reads and the cumulative cycle amounts (cyclewrites, cyclereads, overage). The daily metric is
+`max(usage/daily-writes.writes)` on `day`. Each day has one total. Under 1,000,000 is a strict target.
+This measures analytics. Check billed usage separately because the invoice can differ.
+
+The last seven complete days are refreshed by date because analytics can change. Older history stays in the
+sheet for 400 days. A missing day stays missing or keeps the previously observed value. Never substitute zero.
+A failed query or missing latest day makes the run partial. A missing opt-in sheet requests nothing. Both the
+member and guest checks still apply, including to a missing path, and the destination is rechecked before
+writing. A failure of either optional report leaves the core sheets running. Removing the private sheet stops
+the additional request. See `dataSyncDailyWrites.test.mjs` and `dailyWrites.test.ts` for regression checks.
+
+The private operations sheet uses the Supa billing cycle starting on the 20th UTC. Its overage column
+estimates operation costs above the included allowances each day from that date under Workers Paid
+[pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). Writes above 50 million
+cost $1 per million. Reads above 25 billion cost $0.001 per million. Missing dates or legacy rows without
+read totals leave the estimate blank until a complete cycle prefix is available. Use the last completed
+day of each cycle, never sum cumulative estimates. Do not use for invoicing or another billing schedule.

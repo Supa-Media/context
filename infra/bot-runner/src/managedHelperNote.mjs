@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 // Managed-run helper notes contain identifiers only, never assignment bodies or transcripts.
 const IDENTIFIER = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/;
-const MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+const MODEL = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/;
 const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
-const FAILURE = new Set(['spawn', 'killed-deadline', 'killed-shutdown', 'killed-idle', 'killed-memory', 'killed-stopped', 'signal', 'exit', 'no-result', 'max-turns', 'error', 'empty-report', 'supervisor']);
+const FAILURE = new Set(['spawn', 'killed-deadline', 'killed-shutdown', 'killed-idle', 'killed-memory', 'killed-stopped', 'signal', 'exit', 'no-result', 'max-turns', 'error', 'empty-report', 'supervisor', 'worktree']);
 
 const quoted = (value) => JSON.stringify(value);
 const label = (value, max = 80) => String(value ?? '').replace(/[\r\n\x00-\x1f\x7f]/g, ' ').trim().slice(0, max);

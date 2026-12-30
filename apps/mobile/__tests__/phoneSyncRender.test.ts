@@ -36,6 +36,8 @@ const { FolderView } =
   require("../features/console/files/FolderView") as typeof import("../features/console/files/FolderView");
 const { AppFrame } =
   require("../features/app/AppFrame") as typeof import("../features/app/AppFrame");
+const { SyncMarkDot } =
+  require("../features/console/files/SyncMarkDot") as typeof import("../features/console/files/SyncMarkDot");
 const { pendingMarks, NO_PENDING } =
   require("../features/console/files/pendingMarks") as typeof import("../features/console/files/pendingMarks");
 const { saveChip } =
@@ -396,5 +398,25 @@ describe("every list marks the notes that are not in the bucket", () => {
     );
     expect(view.find("sync-mark-queued")).toBeNull();
     expect(rowNamed("pilot")).not.toBeNull();
+  });
+});
+
+describe("the sync mark's shape", () => {
+  // UI guide sections 2 and 7 and Steve Jobs's decision B (2026-12-27): needs you, and
+  // Not saved, wear the guide's blocked/failed mark — a red ring with an "i", never a centre dot.
+  test.each(["conflict", "unsaved"] as const)("%s wears the guide's blocked mark, with no dot", (mark) => {
+    const view = mount(createElement(SyncMarkDot, { mark }));
+    const node = view.need(`sync-mark-${mark}`);
+    expect(node.getAttribute("aria-label")).toBe(mark === "unsaved" ? "Not saved" : "needs you");
+    expect(node.querySelector('[data-icon="info"]')).not.toBeNull();
+    // One drawing inside: the icon itself. A ring plus a centre dot would be a second child.
+    expect(node.children).toHaveLength(1);
+  });
+
+  test.each(["queued", "saving"] as const)("%s stays the waiting ring, with no icon", (mark) => {
+    const view = mount(createElement(SyncMarkDot, { mark }));
+    const node = view.need(`sync-mark-${mark}`);
+    expect(node.getAttribute("aria-label")).toBe(mark === "saving" ? "Saving…" : "waiting to sync");
+    expect(node.querySelector("[data-icon]")).toBeNull();
   });
 });

@@ -13,13 +13,14 @@ matter ... But the name of ... the note should be the group name."
   name are refused; two bots in all is a pair note. The same name with the same members writes in that group; the same
   name with other bots is refused (pick another).
 - **Writing in one.** Members only, to `everyone` (every other member) or one member (an ask, owed by that member in the
-  Owed view). A bot that is no member is refused and told how to start a group. A pair note takes only its two bots, and
-  a third is pointed to groups. People write in either as in any note.
+  Owed view). Tex is no member, but a line may name `tex` once it has joined the note's mail, as in any note. A bot that
+  is no member is refused and told how to start a group. A pair note takes only its two bots, and a third is pointed to
+  groups. People write in either as in any note.
 - **Delivery.** The watcher reads members from the note's front matter (`botMail.js`); a group keeps no seat.
 
-A simplification that let a third bot into a pair note, started a group with no name, or delivered a group's line to
-nobody fails `apps/mcp/test/botGroupMail.test.mjs`; one that left a mixed half's threads behind fails
-`apps/mcp/test/botPairMail.test.mjs`.
+A simplification that let a third bot into a pair note, started a group with no name, delivered a group's line to
+nobody, or refused a line to a joined `tex` in a group note fails `apps/mcp/test/botGroupMail.test.mjs`; one that left a
+mixed half's threads behind fails `apps/mcp/test/botPairMail.test.mjs`.
 
 A simplification that wrote each line where the sender named, sorted a merge by note instead of time, merged without
 the object's marks, or opened no obligation for a pair ask fails `apps/mcp/test/botPairMail.test.mjs`.

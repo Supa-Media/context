@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import testWorkers from "../../../scripts/test-workers.cjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 // The `node --test` files, one path per line. They lived on one line of
@@ -29,7 +30,8 @@ const TS = ["--experimental-transform-types", "--disable-warning=ExperimentalWar
 // test/isolated.mjs's suites, split across this many processes (see its header).
 const ISOLATED_SHARDS = 3;
 // Every `node --test` run, the whole unit list or the `--only` files, takes the same flags from here.
-const unitArgs = (files, extra = []) => [...TS, "--test", "--test-timeout=120000", ...extra, ...files];
+const boxed = testWorkers.boxedTestWorkers();
+const unitArgs = (files, extra = []) => [...TS, "--test", "--test-timeout=120000", ...(boxed === undefined ? [] : [`--test-concurrency=${boxed}`]), ...extra, ...files];
 // The integration entries load gateway code too, so they take the hook that loads a `.wasm` import as Wrangler does
 // (`test/tsHook.mjs`, `src/search/grepEngine.js`).
 const HOOK = ["--import", "./test/tsRegister.mjs"];
@@ -69,6 +71,17 @@ if (onlyFiles) {
   const unlisted = onlyFiles.filter((file) => !listed.has(file));
   if (unlisted.length) throw new Error(`--only names files that test/unit.list does not: ${unlisted.join(", ")}`);
 }
+// A bot's machine is billed by the processor second and GitHub runs these (SUPA-403). The integration half is allowed:
+// `pnpm check` runs it for every gateway change. The rule is scripts/bot-machine.mjs; it is repeated here because this
+// file also runs copied into a fixture without that one.
+const { INBOX_BOT, CI, HEAVY_LOCK, BOT_LEAVE_FULL_RUNS, BOT_FULL_RUN, BOT_RUN_DIR } = process.env;
+if (!onlyFiles && mode !== "integration" && INBOX_BOT && !CI && BOT_LEAVE_FULL_RUNS === "1" && HEAVY_LOCK !== "0" &&!BOT_FULL_RUN?.trim() && existsSync(BOT_RUN_DIR || "/tmp/botrun")) {
+  console.error("Not started: this would run a whole gateway suite on a bot's machine, and GitHub runs it on main.\n" +
+    'Name files with `node test/run.mjs unit --only <file...>`, or put BOT_FULL_RUN="<why>" in front.');
+  process.exit(3);
+}
+// `integration` is one suite of its own; the unit files are the many.
+testWorkers.refuseWholeSuite(onlyFiles ?? (mode === "integration" ? [mode] : []), "node test/run.mjs unit --only test/<file>");
 const shard = onlyFiles ? undefined : process.argv[3];
 if (shard !== undefined) {
   const [index, total] = shard.split("/").map(Number);
@@ -88,8 +101,10 @@ function run([name, args]) {
     const started = Date.now();
     const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
     const output = [];
-    child.stdout.on("data", (chunk) => output.push(chunk));
-    child.stderr.on("data", (chunk) => output.push(chunk));
+    // Named files are one entry, printed as it runs: the quick check may stop it, and reads what failed until then.
+    const print = onlyFiles ? (chunk) => process.stdout.write(chunk) : (chunk) => output.push(chunk);
+    child.stdout.on("data", print);
+    child.stderr.on("data", print);
     // An entry still running after STUCK_MS is stopped and its output so far printed, so a hang in CI names the
     // test it hung in instead of a job cancelled at its timeout with nothing printed (2026-11-14).
     const stuck = setTimeout(() => {

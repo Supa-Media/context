@@ -245,15 +245,6 @@ describe("the roster form", () => {
     expect((await post(w.t, { line: LINE, groupId: GROUP, roster: { listed: [LINE], readAt: w.t0 } }, "wrong")).code).not.toBe(200);
     expect(await people(w)).toEqual(ids(w.ada, w.bo, w.cy));
   });
-
-  test("the switch off applies nothing, and a turn names who it came with", async () => {
-    const w = await world();
-    await list(w, [ADA, CY, LINE], w.t0);
-    await w.t.run(async (ctx) => await ctx.db.insert("featureFlags", { flagId: "tex.group-roster", mode: "off", updatedAt: 1, updatedBy: w.staff }));
-    expect(await list(w, [ADA, LINE], w.t0 + 1)).toMatchObject({ outcome: "off" });
-    await turn(w, ADA, [ADA, BO, CY, LINE], { listed: [ADA, LINE], readAt: w.t0 + 2 });
-    expect(await people(w)).toEqual(ids(w.ada, w.bo, w.cy));
-  });
 });
 
 describe("a list with an entry that is no number", () => {

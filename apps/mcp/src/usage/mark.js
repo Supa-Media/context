@@ -23,6 +23,7 @@ export function forgetSentMarks() {
  * person, an unknown kind, no way to defer, or already sent from this isolate today.
  */
 export function markPersonActive(store, session, env, controlPlane, kind, now = Date.now()) {
+  if (env?.DISABLE_GATEWAY_COUNTERS === "1") return null;
   const userId = session?.actorUserId;
   if (!KINDS.has(kind) || typeof userId !== "string" || userId === "") return null;
   if (typeof store?.defer !== "function" || typeof controlPlane?.reportUsage !== "function") return null;

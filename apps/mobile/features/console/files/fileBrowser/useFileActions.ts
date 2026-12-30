@@ -24,6 +24,7 @@ import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
+import { gatewayNoteIcon } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
@@ -150,6 +151,9 @@ export function useFileActions(deps: FileActionsDeps) {
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
   const storeNoteImageAction = useAction(api.functions.files.storeNoteImage);
+  const loadNoteIcon = useMemo(() => workspaceId === null ? undefined : gatewayNoteIcon(
+    MCP_ENDPOINT, async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
+  ), [workspaceId, mintGrant]);
   const readNoteImageAction = useAction(api.functions.files.readNoteImage);
   const readRemoteImageAction = useAction(api.functions.files.readRemoteImage);
   const readEmojiAction = useAction(api.functions.emoji.read);
@@ -177,19 +181,20 @@ export function useFileActions(deps: FileActionsDeps) {
   // Trash, restore and moves go to the workspace's object when it serves the tree (`useObjectMoves`).
   // Each file operation is addressed to its workspace by name, where that is the workspace on screen.
   const slugOf = useCallback((id: string) => (id === workspaceId ? slug : null), [workspaceId, slug]);
-  const objectMoves = useObjectMoves(slugOf);
+  // What the gateway added for the person to the last change's answer: `useRunOperation` shows it and takes it away.
+  const saidRef = useRef<string | null>(null);
+  const onSaid = useCallback((line: string) => { saidRef.current = line; }, []);
+  const objectMoves = useObjectMoves(slugOf, onSaid);
   const moveEntryAction = useAction(api.functions.files.moveEntry);
   const moveEntry = useCallback<typeof moveEntryAction>(
     async (args) => {
-      // A rename that also rewrites the note's first heading edits its text, which only the action does.
       const result =
-        (args.followHeading === true
-          ? null
-          : await objectMoves.move(args.workspaceId, {
-              from: args.from,
-              to: args.to,
-              ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-            })) ?? (await moveEntryAction(args));
+        (await objectMoves.move(args.workspaceId, {
+          from: args.from,
+          to: args.to,
+          ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+          ...(args.followHeading === true ? { followHeading: true } : {}),
+        })) ?? (await moveEntryAction(args));
       moved(args.from, args.to);
       return result;
     },
@@ -276,8 +281,8 @@ export function useFileActions(deps: FileActionsDeps) {
   const updateStorageLayoutAction = useAction(api.functions.files.updateStorageLayout);
 
   return {
-    workspaceId, workspaceGenerationRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
-    writeNote, submitFormAction, storeNoteImageAction, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
+    workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
+    writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,

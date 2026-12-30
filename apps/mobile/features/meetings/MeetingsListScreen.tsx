@@ -1,55 +1,46 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenScroll } from "../app/Screen";
 import { useOptionalLocalSearchParams } from "../app/useOptionalLocalSearchParams";
-import { layout } from "../design/tokens";
-import { useThemedStyles } from "../design/theme";
-import { BackButton } from "../design/components/BackButton";
-import { Button } from "../design/components/Button";
+import { layout, space } from "../design/tokens";
+import { useColors, useThemedStyles } from "../design/theme";
+import { PhoneKey } from "../console/phoneShell/PhoneKeys";
 import { PageTitle } from "../design/components/PageTitle";
-import { GroupHeading, ListGroup } from "../design/components/ListRow";
+import { ListGroup } from "../design/components/ListRow";
+import { GroupHeading } from "../design/components/ListRow";
+import { TextLink } from "../design/components/TextLink";
 import { Text } from "../design/components/Text";
-import { MeetingRow } from "./components/MeetingRow";
-import { RecordButton } from "./components/RecordButton";
+import { Button } from "../design/components/Button";
+import { Icon } from "../design/components/Icon";
 import { meetings } from "./controller";
 import { groupMeetings, type MeetingListSection } from "./format";
-import { ScheduledRow } from "./components/ScheduledRow";
+import { ScheduledRow, TODAY_SHOWN } from "./components/ScheduledRow";
 import { useTranscriptionConsentGate } from "./useTranscriptionConsent";
 import { joinStartInput } from "./join";
 import { useScheduledMeetings } from "./scheduled";
 import { nextMeeting } from "@context/meetings/scheduled";
 import type { CalendarEvent } from "./protocol";
 import { CONSOLE_ROOT } from "../console/nav";
-import { strandedMeetings } from "./landing";
-import { oneRowPerMeeting, recordedSoFarMs } from "./resume";
 import { MEETINGS_ROUTE, meetingHref } from "./route";
+import { UNTITLED_MEETING } from "./session";
+import { MeetingsTable } from "./table/MeetingsTable";
+import type { PastWorkspace } from "./usePastMeetings";
 import { useMeetingsSnapshot, useTick } from "./useMeetings";
 
 /**
- * `Meetings` — everything this device has recorded, and what is about to
- * happen.
+ * `Meetings` on a phone: what is about to happen, then every meeting there has
+ * been.
  *
- * Three bands, in the mockup's order: **Coming up** from the calendar,
- * **Earlier today**, then a heading per previous day. `groupMeetings` decides
- * them, in local time, with the reasoning in `format.ts`.
+ * **Coming up** is today's meetings from the person's own calendars
+ * (`scheduled.ts`), each with Join and take notes, drawn only when there are
+ * real events: "an invented value may never reach a signed-in person as a fact
+ * about their own data" (`placeholderData.ts`). Under it is the same table the
+ * console has (`table/MeetingsTable.tsx`), stacked, with its people and search.
  *
- * ## The record button is the screen's one job
- *
- * It is a filled circle at the bottom, thumb-height, and it starts a meeting
- * with no dialog in front of it: the reference experience is that you open the
- * app and hit record. A title can be typed later — the live screen's heading is
- * editable — and asking for one first is a modal between somebody and a meeting
- * that has already started.
- *
- * ## The calendar is the person's connected Google calendars, read live
- *
- * "Coming up" is today's meetings from `scheduled.ts`, each with Join and take
- * notes, and it renders only when there are real events: no calendar
- * connected, or none answered yet, draws no section rather than a
- * plausible-looking placeholder. That is `placeholderData.ts`'s rule: "an
- * invented value may never reach a signed-in person as a fact about their own
- * data".
+ * New meeting stands across from the way back, outlined, as it stands beside
+ * the title on a computer. It starts one with no dialog in front of it: a
+ * title can be typed later, on the meeting's page.
  */
 /**
  * The empty calendar, as one frozen value.
@@ -69,9 +60,12 @@ export function MeetingsListScreen({
    * section is not drawn at all.
    */
   upcoming: upcomingProp,
+  from = null,
   locale,
 }: {
   upcoming?: readonly CalendarEvent[];
+  /** The workspaces whose meetings are listed; `null` lists this device's own alone. */
+  from?: readonly PastWorkspace[] | null;
   locale?: string;
 }) {
   const snapshot = useMeetingsSnapshot();
@@ -87,33 +81,15 @@ export function MeetingsListScreen({
   const params = useOptionalLocalSearchParams<{ quickAction?: string | string[] }>();
   const handledQuickAction = useRef(false);
 
-  /*
-    Which rows are parked. The sections are built from sessions — `groupMeetings`
-    is about dates and a session carries its own — but "is anything going to
-    send this" lives on the *record*, beside the session. So it is computed
-    once here, where both are in hand, and carried down as ids.
-  */
-  const strandedIds = useMemo(
-    () => new Set(strandedMeetings(snapshot.records).map((record) => record.session.id)),
-    [snapshot.records],
-  );
-
   const sections = useMemo(
     () =>
       groupMeetings({
-        /*
-          One row per meeting: a resumed meeting is one note, and its newest
-          part stands for it, carrying the whole meeting's length.
-        */
-        meetings: oneRowPerMeeting(snapshot.records).map((record) => ({
-          ...record.session,
-          recordedMs: recordedSoFarMs(record),
-        })),
+        meetings: [],
         upcoming,
         now: now === 0 ? Date.now() : now,
         locale,
       }),
-    [snapshot.records, upcoming, now, locale],
+    [upcoming, now, locale],
   );
 
   /*
@@ -124,19 +100,25 @@ export function MeetingsListScreen({
   const consent = useTranscriptionConsentGate({ capture: snapshot.capture });
   const consentGate = consent.gate;
 
+  const [startError, setStartError] = useState("");
+  const refused = useCallback((error: unknown) => {
+    setStartError(error instanceof Error && error.message === "A meeting is recording in another tab."
+      ? error.message : "Could not start the meeting. Try again.");
+  }, []);
   const start = useCallback(
     (title: string) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise<void>((resolve) => {
+        setStartError("");
         consentGate(() => {
           void meetings
             .start({ title })
             .then((id) => {
               router.push(meetingHref(id));
               resolve();
-            }, reject);
+            }, error => { refused(error); resolve(); });
         });
       }),
-    [consentGate, router],
+    [consentGate, router, refused],
   );
 
   /*
@@ -151,10 +133,11 @@ export function MeetingsListScreen({
         void Linking.openURL(meeting.conferenceUrl).catch(() => {});
       }
       consentGate(() => {
-        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), () => {});
+        setStartError("");
+        void meetings.start(joinStartInput(meeting)).then((id) => router.push(meetingHref(id)), refused);
       });
     },
-    [consentGate, router, snapshot.capture.systemAudioNeedsPicker],
+    [consentGate, router, refused, snapshot.capture.systemAudioNeedsPicker],
   );
 
   useEffect(() => {
@@ -171,15 +154,12 @@ export function MeetingsListScreen({
     // Consume the command in the current history entry before starting. Going
     // back to, or remounting, the list must not open the microphone again.
     router.replace(MEETINGS_ROUTE);
-    void start("New meeting");
+    void start(UNTITLED_MEETING);
   }, [params.quickAction, router, snapshot.live, snapshot.status, start]);
 
   return (
     <>
       <ScreenScroll
-        // The floating record button lies over the list, so the last row can be
-        // scrolled out from under it rather than being stranded behind it.
-        chrome={{ bottom: layout.bottomBarHeight + layout.floatingInset }}
         contentContainerStyle={styles.content}
       >
         {/*
@@ -192,45 +172,30 @@ export function MeetingsListScreen({
           which was invisible for as long as nothing navigated here and is a
           dead end the moment something does.
 
-          Round and unlabelled, like the live screen's, because it is the same
-          object on the same kind of screen: `chromeButton` is exactly
-          `minTouchTarget`, so the visible circle is the whole target.
+          Round and unlabelled, as on every page of the phone's shell.
         */}
-        <TopBack />
+        <TopRow onNewMeeting={snapshot.live === null && snapshot.status === "ready" ? () => void start(UNTITLED_MEETING) : null} />
 
         <PageTitle style={styles.title}>
           Meetings
         </PageTitle>
 
+        {startError ? <Text variant="meta" style={styles.unreadable}>{startError}</Text> : null}
         {snapshot.status !== "ready" ? (
           // Loading is not "no meetings". Drawing the empty state here would
           // tell somebody with fifty recordings that they have none, for as
           // long as the store takes to answer — the distinction
           // `emptyConsoleStats.test.ts` exists to keep.
           <View style={styles.quiet} testID="meetings-loading" />
-        ) : sections.length === 0 ? (
-          <Empty onStart={() => void start("New meeting")} />
         ) : (
-          sections.map((section) => (
-            <Section
-              key={section.id}
-              section={section}
-              locale={locale}
-              now={now === 0 ? Date.now() : now}
-              onOpen={(id) => router.push(meetingHref(id))}
-              stranded={strandedIds}
-              onJoin={(meeting) => void join(meeting)}
-            />
-          ))
+          <>
+            {sections.map((section) => (
+              <Upcoming key={section.id} section={section} locale={locale} now={now === 0 ? Date.now() : now} onJoin={(meeting) => void join(meeting)} />
+            ))}
+            {sections.length === 0 ? null : <GroupHeading>Past</GroupHeading>}
+            <MeetingsTable from={from} onOpenMeeting={(id) => router.push(meetingHref(id))} onOpenNote={(href) => router.push(href)} />
+          </>
         )}
-
-        {snapshot.unreadable > 0 ? (
-          <Text variant="meta" style={styles.unreadable}>
-            {snapshot.unreadable === 1
-              ? "1 meeting on this device was written by a newer version of the app and cannot be shown here."
-              : `${snapshot.unreadable} meetings on this device were written by a newer version of the app and cannot be shown here.`}
-          </Text>
-        ) : null}
 
         {snapshot.durabilityReason !== null ? (
           <Text variant="meta" style={styles.unreadable}>
@@ -239,13 +204,6 @@ export function MeetingsListScreen({
         ) : null}
       </ScreenScroll>
 
-      {snapshot.live === null ? (
-        <RecordButton
-          onPress={() => void start("New meeting")}
-          accessibilityLabel="Start recording a meeting"
-          testID="meetings-record"
-        />
-      ) : null}
       {consent.sheet}
     </>
   );
@@ -265,103 +223,46 @@ export function MeetingsListScreen({
  * screen to keep, and pushing would build a history where Back walks between
  * two screens forever.
  */
-function TopBack() {
+function TopRow({ onNewMeeting }: { /** `null` while one is recording: there is one at a time. */ onNewMeeting: (() => void) | null }) {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
+  const ink = useColors().text;
   return (
     <View style={styles.topBar}>
-      <BackButton to="Notes" onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))} label="Back to your notes" touch testID="meetings-back" />
+      <PhoneKey icon="chevronLeft" label="Back to your notes" onPress={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))} testID="meetings-back" />
+      {onNewMeeting === null ? null : <Button kind="quiet" size="lg" style={styles.start} label="New meeting" icon={({ size }) => <Icon name="mic" size={size} color={ink} />} onPress={onNewMeeting} testID="meetings-record" />}
     </View>
   );
 }
 
-function Section({
-  section,
-  locale,
-  now,
-  onOpen,
-  stranded,
-  onJoin,
-}: {
-  section: MeetingListSection;
-  locale?: string;
-  now: number;
-  onOpen: (id: string) => void;
-  /** Ids of the meetings nothing is going to send on its own. */
-  stranded: ReadonlySet<string>;
-  onJoin: (meeting: CalendarEvent) => void;
-}) {
+function Upcoming({ section, locale, now, onJoin }: { section: MeetingListSection; locale?: string; now: number; onJoin: (meeting: CalendarEvent) => void }) {
   const styles = useThemedStyles(makeStyles);
+  const [all, setAll] = useState(false);
+  const next = nextMeeting(section.upcoming, now, Number.POSITIVE_INFINITY);
   return (
     <View style={styles.section}>
-      <GroupHeading>{section.heading}</GroupHeading>
-
-      {section.upcoming.map((event) => (
-        <View key={event.id} testID={`meeting-upcoming-${event.id}`}>
-          <ScheduledRow
-            meeting={event}
-            now={now}
-            next={nextMeeting(section.upcoming, now)?.id === event.id}
-            onJoin={onJoin}
-            locale={locale}
-          />
-        </View>
-      ))}
-
-      {section.meetings.length > 0 ? (
-        <ListGroup>
-          {section.meetings.map((meeting) => (
-            <MeetingRow key={meeting.id} meeting={meeting} locale={locale} stranded={stranded.has(meeting.id)} onPress={() => onOpen(meeting.id)} />
-          ))}
-        </ListGroup>
-      ) : null}
-    </View>
-  );
-}
-
-function Empty({ onStart }: { onStart: () => void }) {
-  const styles = useThemedStyles(makeStyles);
-  return (
-    <View style={styles.empty} testID="meetings-empty">
-      <Text variant="noteTitle">Nothing recorded on this device yet.</Text>
-      <Text variant="rowSub" style={styles.emptyBody}>
-        Start a meeting and type as it happens. Your notes and the transcript
-        become one Markdown note in your own bucket — nobody else holds a copy.
-      </Text>
-      <Button
-        label="Start a meeting"
-        kind="primary"
-        size="lg"
-        onPress={onStart}
-        accessibilityLabel="Start recording a meeting"
-        style={styles.emptyCta}
-      />
+      <ListGroup title="Coming up">
+        {section.upcoming.slice(0, all ? undefined : TODAY_SHOWN).map((event) => (
+          <ScheduledRow key={event.id} meeting={event} now={now} next={next?.id === event.id} onJoin={onJoin} locale={locale} />
+        ))}
+      </ListGroup>
+      {all || section.upcoming.length <= TODAY_SHOWN ? null : <TextLink label={`${section.upcoming.length - TODAY_SHOWN} more today`} onPress={() => setAll(true)} testID="meetings-today-more" />}
     </View>
   );
 }
 
 const makeStyles = () => StyleSheet.create({
   content: {
-    paddingHorizontal: layout.readingMargin,
+    paddingHorizontal: space.x4,
     gap: 22,
   },
-  /**
-   * The back control's row.
-   *
-   * A negative leading margin so the round button's *optical* left edge lands
-   * on `readingMargin` with the headings below it, rather than a touch target's
-   * worth further in — the content container has already paid that padding and
-   * the circle is 44pt of it.
-   */
-  topBar: { flexDirection: "row", alignItems: "center", marginBottom: -8 },
+  /** The back key's row. */
+  topBar: { height: layout.phoneTopBar, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: -space.x3 },
+  start: { alignSelf: "center" },
   title: {
     marginBottom: -6,
   },
   section: { gap: 10 },
-  grow: { flex: 1, minWidth: 0, gap: 3 },
   quiet: { height: 120 },
-  empty: { gap: 12, paddingVertical: 24, alignItems: "flex-start" },
-  emptyBody: { maxWidth: 420 },
-  emptyCta: { marginTop: 4 },
   unreadable: { paddingTop: 4 },
 });

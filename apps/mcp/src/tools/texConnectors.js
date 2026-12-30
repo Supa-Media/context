@@ -27,8 +27,8 @@
  *     (`mail_health_raise`: only an address and a state worth a word each,
  *     the control plane's own mark, which it keeps for the owner alone).
  *     Its Nudge reads the person's own onboarding state (`onboarding_state`:
- *     their life rung and which catalog entries they have, codes only, the
- *     same owner rule as their mailboxes).
+ *     their life rung, which catalog entries they have and whether an AI app
+ *     of theirs is connected, codes only, the same owner rule as their mailboxes).
  *     A turn's browser finds its saved Browserbase profile (`browser_profile`)
  *     and releases it (`browser_profile_forget`), by the owner tag Tex made:
  *     the control plane files it under the session's own workspace, and hands

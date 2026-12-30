@@ -30,6 +30,7 @@
 import { canSee } from "../privacy/engine.js";
 import { json } from "../http/responses.js";
 import { hasScope, SCOPE_READ } from "../session.js";
+import { fourMessagesOn } from "../workspaceStore/mailRows/switch.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { normalizePath } from "../notes/paths.js";
@@ -39,6 +40,7 @@ import { mayEditNote } from "../asks/mayEdit.js";
 import { askRowsAhead, takeRowsAhead } from "../mail/rowsAhead.js";
 import { askMailRows } from "../mail/rowsRead.js";
 import { startLaps, timed } from "./laps.js";
+import { labelOwnRequests } from "../asks/interactionHints.js";
 import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
@@ -89,8 +91,10 @@ async function rowsRead(asked, store, session, laps) {
   laps.lap("object");
   if (refused !== undefined) return json({ error: REFUSED[refused][0] }, REFUSED[refused][1]);
   // A close is offered only where one would be taken: to whoever may edit the note the thread is in.
-  if (answer.thread?.may_close === true) answer.thread.may_close = mayEditNote(store, session, privacy, answer.thread.note);
+  // On the four messages only whoever asked or owes it ends one (`endsFor` in `mailRows/reads.js`).
+  if (answer.thread?.may_close === true) answer.thread.may_close = (answer.thread.ends !== null || !fourMessagesOn(store.env)) && mayEditNote(store, session, privacy, answer.thread.note);
   // The reader's standing rules close what they fit behind this answer; the page hears of it as of any close.
+  if (asked.ask === "asks") await labelOwnRequests(store, session, answer.you);
   if (asked.ask === "asks") runAskRulesBehind(store, session, { person: session.actorUserId, asks: answer.you });
   return json({ kind: "mailRows", ask: asked.ask, ...answer });
 }

@@ -4,7 +4,9 @@
  * the same `runAct`, so the two cannot drift.
  *
  * - `{op: "status", bot}`: today's spend, limit raise, runs, and whether a key or Claude sign-in is saved.
- * - `{op: "wake", bot}`: dispatch immediately for an unbound owner connection when status advertises manual.
+ * - `{op: "wake", bot}`: dispatch for an owner or delegated admin. Restart stops first.
+ * - logins-status returns the version for logins-approve. logins-withdraw affects one bot only.
+ * - `{op: "openrouter-models", bot}`: the models an OpenRouter key can run a bot on, with prices, for its card's `model`.
  * - `{op: "raise", bot}`: today's limit goes up by one step, until midnight ET.
  * - `{op: "reset", bot}`: drops the bot's kept workspace (`~/work` and its session history); its next run starts fresh.
  * - `{op: "stop", bot}`: stops the run going now and destroys its container, so a wedged run ends now; queued mail
@@ -45,7 +47,7 @@ const { validName } = botEnvironment;
 
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHAPE =
-  'bot_run takes { op: "status" | "live" | "models" | "test" | "switch" | "disconnect" | "wake" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
+  'bot_run takes { op: "status" | "live" | "models" | "test" | "openrouter-models" | "switch" | "disconnect" | "wake" | "restart" | "logins-status" | "logins-approve" | "logins-withdraw" | "raise" | "reset" | "stop" | "key" | "login-start" | "login-finish" | "secrets" | "secret-remove" | "secret-link" | "environment-status" | "environment-login-start" | "environment-login-finish" | "environment-disconnect" | "move" | "work" | "work-act", bot: "<bot mail name>" }, move takes to: "tex" or "runner"; work-act takes id (t-<number>, from work) and do: "stop", "restart", "answer" or "approve", answer with text, restart with optional text. Codex login-start and login-finish need harness codex, finish with loginId only. disconnect takes harness (codex or claude-code) and the revision that status with that harness gave. Claude takes loginId and code, environment for the secret and environment ops, host for secret-remove, harness (claude-code, codex or antigravity) for the environment sign-in ops, and optional account slot id (omit on login to append account-1, account-2, ...; pass to replace/re-auth or disconnect one slot).';
 const ENVIRONMENT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** The answer to `bot_run` for `session` (the routed caller's), on `store`. */
@@ -55,7 +57,7 @@ export async function toolBotRun(store, raw, session) {
   if ("secret" in raw) {
     return toolError('refused: a key or secret never goes through an agent. Call bot_run { op: "key", bot } (a model key) or { op: "secret-link", bot, environment } (a network secret) for a link, and give the person that link to paste it in.');
   }
-  if (raw.op === "key") return await keyLink(store, raw, session);
+  if (raw.op === "key") return await keyLink(store, raw, session, { environment: raw.environment });
   if (raw.op === "secret-link") return await keyLink(store, raw, session, { environment: raw.environment });
   // A network secret is saved in the app alone; the door lists and removes them.
   if (raw.op === "device-check" || raw.op === "secret" || raw.op === "urgent") return toolError(`invalid: ${SHAPE}`);
@@ -78,8 +80,7 @@ function answerOf(op, body) {
   if (op === "login-finish") return { ...body, next: "The Claude sign-in is saved for this bot. Nobody saw the token." };
   if (op === "move") {
     if (!body.changed) return { ...body, next: `It was already there: ${body.system === "tex" ? "Tex runs this bot" : "the bot runner runs this bot"}.` };
-    // A bot that thinks on a computer is Tex's only while its own switch is on (`onTex.js` `onTexFor`); its card can't say.
-    if (body.system === "tex" && body.choice?.place === "computer") return { ...body, next: "Its card says Tex now. Tex runs its turns on its owner's computer where that is switched on; until then the bot runner starts it there, as before." };
+    if (body.system === "tex" && body.choice?.place === "computer") return { ...body, next: "Its card says Tex now. Tex runs its turns on its owner's computer." };
     // Tex runs no box as a bot's own engine (`cardOnTex`): such a card stays with the runner.
     if (body.system === "tex" && body.choice?.place !== "worker") return { ...body, next: "Its card says Tex now. Tex runs no bot in a cloud box, so the bot runner keeps running this one until its card says harness: pi, or runs_on: computer." };
     return { ...body, next: body.system === "tex" ? 'Its next run is on Tex. bot_run { op: "move", bot, to: "runner" } takes it back.' : "Its next run is on the bot runner, as before." };
@@ -117,7 +118,7 @@ async function keyLink(store, raw, session, { environment } = {}) {
   const extra = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (extra.length > 0 || typeof raw.bot !== "string" || !BOT.test(raw.bot)) return toolError(`invalid: ${SHAPE}`);
   if (environment !== undefined && (typeof environment !== "string" || !ENVIRONMENT.test(environment) || !validName(environment))) return toolError(`invalid: ${SHAPE}`);
-  const where = environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
+  const where = raw.op === "key" && environment !== undefined ? "enter the OpenRouter key under Accounts" : environment === undefined ? "paste the key in its Keys row" : `paste a network secret for the ${environment} environment in its Add secret form`;
   if (!hasScope(session, SCOPE_READ)) return toolError("refused: this connection can't change how the bot runs");
   if (!runnerOn(store?.env)) return toolText(JSON.stringify(answerOf("key", { on: false })));
   const card = await runnerCard(store, raw.bot).catch(() => undefined);
@@ -133,6 +134,10 @@ async function keyLink(store, raw, session, { environment } = {}) {
   }
   if (environment !== undefined) {
     const link = `${noteLinkUrl(origin, slug, page)}?environment=${encodeURIComponent(environment)}`;
+    if (raw.op === "key") return toolText(JSON.stringify({
+      link: link + "&provider=openrouter",
+      next: "Open the environment’s OpenRouter form. Enter the key there only, never in chat.",
+    }));
     return toolText(JSON.stringify({ link, next: `Give the person link: it opens the ${environment} environment's Add secret form, where they paste the value. Never ask them to paste it to you.` }));
   }
   return toolText(JSON.stringify({ link: noteLinkUrl(origin, slug, page), next: `Give the person link: it opens ${card.name}'s page, where they ${where}. Never ask them to paste it to you.` }));

@@ -16,6 +16,7 @@
 import mail from "../../../../../packages/shared/src/mail.cjs";
 import botFolders from "../../../../../packages/shared/src/botFolders.cjs";
 import { GROUP_FOLDER, GROUP_MAX, GROUP_MIN, GROUP_NAME_MAX, groupId, groupMember, groupMembers, groupMembersOf, groupNameFrom, groupNameOf, groupNoteText, groupPath, groupSlug, losesLetters, sameGroupName, isGroupNote, isPersonMember } from "../../mail/botGroups.js";
+import { addressable } from "../../mail/addressable.js";
 import { boundBotsOf } from "../../mail/boundBot.js";
 import { mailRowsOn } from "../../workspaceStore/mailRows/switch.js";
 import { botCards, speakerOf, speakersOf } from "./botCards.js";
@@ -28,6 +29,7 @@ import { parseRead } from "./comment.js";
 import { toolReadNote } from "./read.js";
 import { toolWriteNote } from "./write.js";
 import { effectiveVisibility } from "../../privacy/engine.js";
+import { ASKS_PERSON, fourMessagesOn } from "./fourMessages.js";
 import { toolError, toolText } from "../results.js";
 import { activityHintOf, withActivityHint } from "../../live/activityHint.js";
 
@@ -146,7 +148,13 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   const target = await botGroupTarget(store, scope, rules, overrides, args, { mailboxName: box?.name ?? null });
   if (target === null) return null;
   if (target.error) return toolError(target.error);
-  const to = typeof args.mail.to === "string" && args.mail.to.trim() !== mail.EVERYONE ? memberNamed(target.members, args.mail.to) : mail.EVERYONE;
+  const asked = typeof args.mail.to === "string" && args.mail.to.trim() !== mail.EVERYONE ? args.mail.to : null;
+  let to = asked === null ? mail.EVERYONE : memberNamed(target.members, asked);
+  // Tex is no group member, but a line may name it once it has joined the note's mail, as in any note (SUPA-515).
+  if (to === null && asked !== null && mail.mailName(asked) === "tex") {
+    const events = mail.parseMail((await textAt(store, scope, rules, overrides, target.path)) ?? "").events;
+    if (addressable(events).includes("tex")) to = "tex";
+  }
   // An ask opened again goes back to whoever it was on, in the group or not.
   if (to === null && args[SETTLES] !== true) return toolError(`refused: "${args.mail.to}" is not in this group (${target.members.join(", ")}): send to "everyone" or one member`);
   const { group: _group, members: _members, ...request } = args.mail;
@@ -154,13 +162,15 @@ export async function sendBotGroupMail(store, scope, rules, overrides, args, sen
   // A mail line's `to` is a bot or a position. A line for a person goes to everyone, with their name in front: they
   // read the chat, and nothing is waiting on a delivery to them.
   const person = to !== null && isPersonMember(to) ? to : null;
+  const four = fourMessagesOn(store.env);
   if (person !== null) {
     request.to = mail.EVERYONE;
-    if (request.kind === "ask") delete request.kind;
-    if (typeof request.text === "string" && !request.text.toLowerCase().includes(person)) request.text = `${person} ${request.text}`;
+    if (request.kind === "ask" && !four) delete request.kind;
+    if (!four && typeof request.text === "string" && !request.text.toLowerCase().includes(person)) request.text = `${person} ${request.text}`;
   }
   const signed = isPersonMember(target.sender) ? {} : { as: target.sender };
-  const moved = { ...rest, path: target.path, mail: { ...request, ...(to === null || person !== null || request.to === undefined ? {} : { to }), ...signed }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };
+  // Naming a person asks them: the line says whose answer it waits for, since their handle can't be its reader.
+  const moved = { ...rest, ...(four && person !== null ? { [ASKS_PERSON]: person } : {}), path: target.path, mail: { ...request, ...(to === null || person !== null || request.to === undefined ? {} : { to }), ...signed }, ...(box?.path === target.path ? { mailbox: args.mailbox } : {}) };
   const result = await send(moved);
   if (result?.isError || args.path.trim() === target.path) return result;
   const said = target.started ? `mail: started the group ${target.name} (${target.members.join(", ")}) in ${target.path}` : `mail: kept in ${target.path}, the group's note`;

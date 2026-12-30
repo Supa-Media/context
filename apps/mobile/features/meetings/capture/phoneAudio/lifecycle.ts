@@ -2,10 +2,11 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { NO_TRANSCRIPTION_CONSENT } from "@context/shared";
 import { currentAccount } from "../../../offline/account";
 import { currentTypingEpoch } from "../../../offline/epoch";
+import { speechHost } from "../appleSpeech";
 import { blockedByConsent } from "../transcriber";
 import type { CaptureOptions, MeetingRecorder, RecorderError } from "../index";
 import type { RecorderInternals } from "./internals";
-import { configureAudioSession } from "./audioSession";
+import { configureAudioSession } from "@context/recordings/expo/audioSession";
 import {
   ALREADY_RECORDING,
   IOS_BACKGROUND_UNAVAILABLE,
@@ -14,7 +15,7 @@ import {
   requireSessionId,
 } from "./messages";
 import type { Chunks } from "./chunks";
-import type { Device } from "./device";
+import type { Device } from "@context/recordings/expo/device";
 import type { Rotation } from "./rotation";
 import type { Sender } from "./sender";
 
@@ -66,7 +67,12 @@ export function createLifecycle(
       // See `owner`.
       // No yes to cloud transcription: the microphone is not even asked for.
       if (blockedByConsent()) throw new Error(NO_TRANSCRIPTION_CONSENT);
+      const host = speechHost();
+      if (rec.localOnly && (!host || !(await host.authorizeSpeech()))) {
+        throw new Error("Allow Speech Recognition in Settings to transcribe on this iPhone. Reopen Context to use cloud transcription instead.");
+      }
       rec.owner = meetingId;
+      rec.persistTranscript = options?.persistTranscript;
       rec.epoch = currentTypingEpoch();
       rec.account = currentAccount();
       if (!(await ensurePermission())) throw new Error(MIC_DENIED);
@@ -90,6 +96,7 @@ export function createLifecycle(
 
       rec.state = "recording";
       startRotation();
+      if (rec.sessionWarning) report(rec.sessionWarning);
       if (!backgroundEnabled) {
         rec.sessionWarning = {
           recoverable: true,

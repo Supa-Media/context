@@ -1,0 +1,50 @@
+# Delete test accounts that older staging runs left behind.
+#
+# Runs scripts/staging-delete-run-accounts.mjs on the names typed in. The live
+# sign-up runs name any account that stays; only those can be deleted here,
+# never a persona or anybody else's account.
+#
+# Manual only, from main: deleting can't be undone. It uses the staging
+# environment's AGENTMAIL_API_KEY, AGENTMAIL_INBOX and CONVEX_DEPLOY_KEY, as
+# Starter notes (staging) does. Logs carry names, never an address.
+name: Delete test accounts (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      accounts:
+        description: "The accounts to delete, as <run>-<role>, separated by spaces. Printed in the public log: never type an address."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-delete-run-accounts
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    name: Delete the named test accounts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 30
+    env:
+      APP_ENV: staging
+      STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}
+      CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+      AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
+      AGENTMAIL_INBOX: ${{ secrets.AGENTMAIL_INBOX }}
+      ACCOUNTS: ${{ inputs.accounts }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Delete the named accounts
+        run: node scripts/staging-delete-run-accounts.mjs

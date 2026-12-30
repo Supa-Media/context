@@ -1,12 +1,14 @@
+import { speechHost } from "./appleSpeech";
 import type { AudioRecorder } from "expo-audio";
 import type { TranscriptSegment } from "../protocol";
 import type { MeetingRecorder, RecorderError, RecorderState } from "./index";
-import type { PcmFormat } from "./wav";
+import type { PcmFormat } from "@context/recordings/wav";
 import { CHUNK_FAILED } from "./phoneAudio/messages";
-import { sweepLeftovers } from "./phoneAudio/recordingFiles";
+import { sweepLeftovers } from "@context/recordings/expo/recordingFiles";
 import type { RecorderInternals } from "./phoneAudio/internals";
 import { createSender } from "./phoneAudio/sender";
-import { createDevice } from "./phoneAudio/device";
+import { audioSpool } from "./spool";
+import { createDevice } from "@context/recordings/expo/device";
 import { createChunks } from "./phoneAudio/chunks";
 import { createRotation } from "./phoneAudio/rotation";
 import { createInterruptions } from "./phoneAudio/interruptions";
@@ -15,8 +17,8 @@ import { createLifecycle } from "./phoneAudio/lifecycle";
 // The surface `meetingsCapture` pins by name: four constants, re-exported from
 // where they now live under `phoneAudio/`, and the two factories below.
 export { RESUME_RETRY_MS } from "./phoneAudio/interruptions";
-export { MEETING_AUDIO_MODE } from "./phoneAudio/audioSession";
-export { CHUNK_MIME } from "./phoneAudio/recordingFormat";
+export { MEETING_AUDIO_MODE } from "@context/recordings/expo/audioSession";
+export { CHUNK_MIME } from "@context/recordings/expo/recordingFormat";
 export { CAPTURE_MESSAGES } from "./phoneAudio/messages";
 
 /**
@@ -223,7 +225,7 @@ export { CAPTURE_MESSAGES } from "./phoneAudio/messages";
  * honest fallback.
  *
  * **The Live Activity** is ActivityKit, a Swift widget extension and a new
- * native target. `RecordingBar` is the in-app equivalent and is what ships.
+ * native target. `RecordingPill` is the in-app equivalent and is what ships.
  */
 
 // Once, at module evaluation, before any recorder exists — see `sweepLeftovers`.
@@ -391,6 +393,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
   */
   const rec: RecorderInternals = {
     continuous,
+    localOnly: continuous && speechHost() !== null,
     segmentListeners,
     inFlight,
     inFlightUris,
@@ -438,7 +441,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
     looked up when they are called rather than when they are wired.
   */
   const sender = createSender(rec, { report });
-  const microphone = createDevice(rec, { onStatus: (status) => interruptions.onStatus(status) });
+  const microphone = createDevice(rec, { audioSpool, onStatus: (status) => interruptions.onStatus(status) });
   const chunks = createChunks(rec, {
     report,
     abandon: (message) => interruptions.abandon(message),
@@ -471,7 +474,7 @@ function expoAudioRecorder(platform: "ios" | "android"): MeetingRecorder {
       // may imply otherwise.
       systemAudio: false,
       systemAudioNeedsPicker: false,
-      transcribesAt: "cloud",
+      transcribesAt: rec.localOnly ? "device" : "cloud",
       unavailableReason: null,
     },
     get state() {

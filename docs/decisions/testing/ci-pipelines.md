@@ -453,6 +453,52 @@ usually touches a widely shared module, so the nearest tests run here and the re
 left to the full checks on main, which run every suite whole. Since 2026-12-24 precheck is also the one check
 before a merge. The selection does not see a fixture read by computed path, which the full checks catch.
 
+## Bot machines leave full runs to GitHub
+
+_Decided 2026-12-24 (SUPA-403), from the container bill._ The bots' machines used
+681,223 processor seconds in the 24 hours to 7:00 PM ET that day, $13.62 at list
+price, against 138,951 the day before. GitHub runs the tests a change reaches before a
+merge and every suite on main before a deploy ([one check](#one-check-before-a-merge)),
+and this repository is public, so its standard runners cost nothing.
+
+Measured on one bot machine, in processor seconds: 100 gateway test files 160,
+10 files 14; the app typecheck 122 in a new worktree and 18 when repeated; the
+architecture check 3. Of 30 changes merged before the decision, 15 reached a
+gateway test and 14 of those reached over 100, so the cap was the usual size.
+
+On a bot's machine running with `BOT_LEAVE_FULL_RUNS=1`, and nowhere else
+(`scripts/bot-machine.mjs`: the runner's `INBOX_BOT` and `/tmp/botrun`, never in
+CI). Both runners default to on. The runner sets it independently of the environment
+note: the Cloudflare bot runner reads its own `BOT_LEAVE_FULL_RUNS` Worker var
+(`"1"` in production, `"0"` in staging and preview in `infra/bot-runner/wrangler.jsonc`)
+and the server runner reads `BOT_LEAVE_FULL_RUNS` from its service environment
+(`boxes/environment.rs`, forwarded from root by `guard.rs`). Both override any
+note variable of that name, so enabling it never edits the shared environment
+note or invalidates the login approval. Only the exact runner setting `0` opts out. With the switch on:
+
+- `pnpm check` runs the branch's own changed tests and the ten nearest reached
+  ones per suite (`BOT_CAPS`), not 100, 150 and 60. The Convex credential
+  reachability guard is outside every cap for a change to any file it reads, on a
+  person's computer too. It skips the app typecheck
+  only when no changed file is on the `mobile` list in `.github/change-filters.yml`. The
+  fast guards, the architecture check and the gateway's integration suite run whole.
+- The build lock refuses a whole gateway, Convex or mobile suite, `pnpm test` at
+  the root, and `expo export`; `apps/mcp/test/run.mjs` refuses the first when it is
+  started directly. Named files, installs, typechecks and small packages' tests run.
+- `BOT_FULL_RUN="<why>"` in front runs any of them in full and prints the reason.
+  `build:e2e-web`, a whole export, is allowed: screenshots need it.
+- Without `BOT_LEAVE_FULL_RUNS=1` none of it runs. `HEAVY_LOCK=0` on the runner
+  turns it off on a machine that opted in. A revert reaches only branches that
+  take main afterwards, so that switch is the fast way back.
+- A preview runner never has it on: `BACKGROUND_VARS` in
+  `scripts/lib/previewRunnerTrust.mjs` requires `"0"`.
+
+No check left GitHub: `Merge check` runs the same command there with the caps of
+100, 150 and 60 and the typecheck always on, so a red test past the ten shows on
+the draft pull request instead of before the push. Removing the limits brings the bill back; the tests
+are in `scripts/precheck-tests.test.mjs` and
+`infra/bot-runner/test/heavySlots.test.mjs`.
+
 ## The mobile suite runs in six shards
 
 _Decided 2026-11-17._ `ci / Test Mobile App` was three shards. On the pull
@@ -515,3 +561,50 @@ stops every merge. `merge-group.mjs --self-test` fails if a newer failed run
 would lose to an older pass, or if a branch that only resembles a queue
 branch named a pull request; `ci-change-scope.mjs --self-test` fails if a
 merge group were diffed without its head being the checkout.
+
+## Test workers fit the box they run in (2026-12-26)
+
+A bot's box on our server sees all 16 of its processors and 6 GB of memory. The test runners count processors, so they
+started 6 to 15 workers there. In a 6 GB box with an empty Jest cache, 330 of the app's test files at 6 workers had 3 and
+4 workers killed for memory and lost their test files; 3 workers had none killed but held 5.4 GB. Jest also starts a
+worker afresh once it has grown past 1 GB, and then 3 workers held 3.6 GB in the same time. Processor time was about
+the same, so this stops false failures and does not make room for more bots. So `scripts/test-workers.cjs` gives one
+worker for each 2 GB, for the app's tests, Convex's and the gateway's (chosen by Dev2). Outside a box the last two keep
+their own number. Test: `apps/mobile/__tests__/testWorkers.test.js`.
+
+## The server runs a one-minute check
+
+Decided by Dev2, 2026-12-26: a bot's box on the shared server runs only light checks that steer the change being
+written, for a minute at most. In such a box `pnpm check` runs `scripts/quick-check.mjs`; `pnpm check:quick` runs it
+anywhere. It runs the fast guards four at a time, the architecture check, the typecheck of what the change reaches and
+the nearest tests, which stop at the limit. A test that failed before the limit still fails the check.
+
+- **The typecheck uses TypeScript 7**, the native compiler (`typescript-native`), with its own build info. On four cores
+  the app took 9 to 20 seconds, against 83 with TypeScript 5. It reports errors in our files only, because one package
+  ships source that TypeScript 7 refuses. TypeScript 5 stays the compiler that decides, on GitHub.
+  It lives in `packages/native-typescript`: at the root it replaced the `tsc` that the deploy runs, and one deploy failed.
+- **Nothing it leaves out is lost.** GitHub isn't a box, so `Merge check` still runs the whole `pnpm check`, and
+  `Full checks` every suite before a deploy. The cost is that some failures show a few minutes later.
+- **A whole suite doesn't start in a box** (`refuseWholeSuite` in `scripts/test-workers.cjs`): two boxes running whole
+  suites were 77% of all test time in one half hour. `pnpm check --full` and `FULL_TESTS=1` run them on purpose.
+
+Measured on the change that broke `askThreadOwed` (context#2102), in a 6 GB box with nothing saved: the whole check took
+293 seconds and 764 processor seconds, the quick one 58 and 166. Both failed on that test. 50 gateway tests is the
+fewest tried that includes it (25 did not), and a test holds it. Of 300 failed merge checks in the 29 hours before, 33
+had a failing test. Tests: `scripts/precheck-tests.test.mjs`, `apps/mobile/__tests__/testWorkers.test.js`.
+
+## Test files share what they load (2026-12-26)
+
+Most of a test's time was loading the same code again. Two changes keep every test and load it once:
+
+- **Convex**: test files on one worker share one loaded backend (`isolate: false`, the "shared" project in
+  `apps/convex/vitest.config.ts`). `__tests__/cleanup.setup.ts` puts back what a file changed and loads the test helpers
+  afresh, since a helper's own `beforeEach` would otherwise run only for the first file that imports it. Files that call
+  `vi.mock` get a backend of their own. `convexTest.testing.ts` remembers each backend a file opened, so a job still running
+  when the file ends finishes first, with no network: one used to call the next file's stand-in `fetch`. 110 files took 90 processor seconds, against 206. All 10,103 tests passed in
+  four file orders but one test, `ownStorageMove`, which relied on slow loading and is fixed.
+- **Gateway**: the TypeScript and `.wasm` hooks run in the test's own thread (`registerHooks`), not a second one. 60 files
+  took 42 processor seconds, against 66.
+
+A Convex test that fails only beside others left something behind: put it back in `cleanup.setup.ts`, or give the file
+its own backend in `vitest.config.ts`. `pnpm exec vitest run --sequence.shuffle.files` tries another order.

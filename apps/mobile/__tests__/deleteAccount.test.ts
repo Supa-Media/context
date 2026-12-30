@@ -117,4 +117,25 @@ describe("deleting an account", () => {
       host.remove();
     }
   });
+
+  test("warns that the download leaves out images and attachments, before the final press", () => {
+    const { host, root } = mount(async () => {});
+    try {
+      click(host.querySelector('[data-testid="delete-account-open"]')!);
+      const explanation = host.querySelector('[data-testid="delete-account-explanation"]')!;
+      const sentence =
+        "The download has your notes and sheets only. Images and attachments are not included.";
+      const words = explanation.textContent ?? "";
+      // Once, after the erasure sentence it qualifies and before the final Delete button.
+      expect(words.split(sentence)).toHaveLength(2);
+      const at = words.indexOf(sentence);
+      expect(at).toBeGreaterThan(words.indexOf("with every note in them."));
+      expect(words.indexOf("People you invited", at)).toBeGreaterThan(at);
+      expect(at).toBeLessThan(words.indexOf("Delete account"));
+      expect(host.textContent?.split(sentence)).toHaveLength(2);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

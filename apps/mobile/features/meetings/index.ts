@@ -71,12 +71,9 @@ export {
 } from "./destination";
 export { AUDIO_SENTENCE, MIC_ONLY_SENTENCE } from "./disclosure";
 
-export { LiveMeetingScreen } from "./LiveMeetingScreen";
-export { MeetingNoteScreen } from "./MeetingNoteScreen";
-export { MeetingsListScreen } from "./MeetingsListScreen";
-export { RecordingBar } from "./components/RecordingBar";
+export { MeetingPage, MeetingsListScreen } from "./MeetingViewsEntry";
+export { FloatingRecordingPill } from "./components/RecordingPill";
 export { NotesPad } from "./components/NotesPad";
-export { MeetingRow } from "./components/MeetingRow";
 export { Waveform, waveformProfile } from "./components/Waveform";
 export { LiveWaveform } from "./components/LiveWaveform";
 
@@ -120,8 +117,6 @@ export {
   the rule into a preference.
 */
 export {
-  audioRecorder,
-  createRecorder,
   createRecorderFor,
   fakeRecorder,
   fakeSegment,
@@ -192,7 +187,7 @@ export {
 export { newMeetingId } from "./ids";
 
 export {
-  MEETINGS_PANEL_HREF,
+  MEETINGS_ALL_HREF,
   MEETINGS_RECORD_HREF,
   MEETINGS_ROUTE,
   meetingHref,

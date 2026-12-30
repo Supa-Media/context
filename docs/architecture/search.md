@@ -13,7 +13,6 @@ flowchart LR
   n_search(["Query<br/>code<br/>apps/mcp/src/search/config/nodes.js"]):::start
   n_open["Open as you<br/>code<br/>apps/mcp/src/search/config/nodes.js · privacy/state.js"]:::code
   n_words["Words<br/>code<br/>apps/mcp/src/search/visibleNotes.js · objectSearch.js"]:::code
-  n_rerankWords["Rerank word hits<br/>code<br/>apps/mcp/src/search/rerank.js"]:::code
   n_meaning["Meaning<br/>code<br/>apps/mcp/src/search/meaning/serve.js meaningMatches"]:::code
   n_visible["Only what you may see<br/>code<br/>apps/mcp/src/search/config/nodes.js visibleStep"]:::code
   n_probes["Drop search probes<br/>code<br/>apps/mcp/src/search/stages.js dropProbes"]:::code
@@ -24,14 +23,13 @@ flowchart LR
   n_opens["Opened before<br/>code<br/>apps/mcp/src/search/stages.js byOpens · opens.js · workspaceStore/opens.js"]:::code
   n_budget["Meaning-only budget<br/>code<br/>apps/mcp/src/search/stages.js meaningBudget"]:::code
   n_snippets["Read snippets<br/>code<br/>apps/mcp/src/search/meaning/serve.js readMeaningOnly"]:::code
-  n_rerank["Rerank<br/>code<br/>apps/mcp/src/search/rerank.js"]:::code
   n_code["Drop code passages<br/>code<br/>apps/mcp/src/search/stages.js answerHits"]:::code
   n_fuse["Merge across workspaces<br/>code<br/>apps/mcp/src/search/config/nodes.js · tools/search.js"]:::code
+  n_rerank["Rerank<br/>code<br/>apps/mcp/src/search/rerank.js"]:::code
   n_answer["Answer<br/>code<br/>apps/mcp/src/search/config/nodes.js answerStep"]:::code
   n_search -->|open| n_open
   n_open --> n_words
   n_open --> n_meaning
-  n_words -.->|uses| n_rerankWords
   n_words --> n_visible
   n_meaning --> n_visible
   n_visible --> n_probes
@@ -42,11 +40,11 @@ flowchart LR
   n_prior --> n_opens
   n_opens --> n_budget
   n_budget --> n_snippets
-  n_snippets --> n_rerank
-  n_rerank --> n_code
+  n_snippets --> n_code
   n_code -->|several| n_fuse
-  n_code -->|one| n_answer
-  n_fuse --> n_answer
+  n_code -->|one| n_rerank
+  n_fuse --> n_rerank
+  n_rerank --> n_answer
   classDef start fill:#ffe3ee,stroke:#ff4f8b,color:#1d1838
   classDef code fill:#dcf7f3,stroke:#11b5a4,color:#1d1838
   classDef model fill:#ece5ff,stroke:#7b4dff,color:#1d1838
@@ -61,7 +59,6 @@ flowchart LR
 | Query | A search arrives (an AI client's search_notes, the app's search bar, Tex): pick the workspaces it asks, every one the person reaches unless a folder, a scope or the person's setting narrows it. | apps/mcp/src/search/config/nodes.js |
 | Open as you | Open every workspace asked the way a tool call naming it does: the person's role there and its own privacy rules. One that cannot be opened now is left out and named unreached, never guessed at. | apps/mcp/src/search/config/nodes.js · privacy/state.js |
 | Words | Nominates: notes holding the query's words in every workspace at once, ranked by the word index (BM25, titles and headings weighted), retried with any word when no note holds them all (those are marked loose). contentWords 1: where some note holds every word, the notes holding every word that is not filler ("what did we") are the hits instead. Only notes the person may see. | apps/mcp/src/search/visibleNotes.js · objectSearch.js |
-| Rerank word hits | Ranks: each workspace’s first word hits (rerankTop, rerankChars of each) read beside the query by the cross-encoder one call per workspace, sent by Words the moment that workspace answers, while the others and Meaning still run, so its time hides behind theirs; each hit keeps its score for Rerank, which then reads it no more. Never adds or drops a note. | apps/mcp/src/search/rerank.js |
 | Meaning | Nominates: the nearest passages to the query's embedding (embedded once per search) in every workspace at once, at least minScore close. Only notes the person may see; never plumbing or a search probe. | apps/mcp/src/search/meaning/serve.js meaningMatches |
 | Only what you may see | Filters: both lists side by side per workspace, every note checked once more against the person's access there. A workspace whose word search failed is left out and named unreached. | apps/mcp/src/search/config/nodes.js visibleStep |
 | Drop search probes | Filters: a benchmark's search-probe note is never an answer. | apps/mcp/src/search/stages.js dropProbes |
@@ -72,9 +69,9 @@ flowchart LR
 | Opened before | Ranks: a note people open rises, counted in the note's own workspace: the searcher's own opens in the app (openMine), everyone else's (openPeople) and AI clients' reads (openAi), each apart and each as weight x log2(1 + opens), and only for a note holding every word, so opens order the notes a query is about and never lift one it merely brushes. Being listed by a search never counts, only an open. | apps/mcp/src/search/stages.js byOpens · opens.js · workspaceStore/opens.js |
 | Meaning-only budget | Filters: every word hit stays; of the notes only meaning found, the best extraNotes (looseReads when no note held every word). | apps/mcp/src/search/stages.js meaningBudget |
 | Read snippets | Each kept note only meaning found is read for its title and the passage that matched, snippetChars long, all at once. | apps/mcp/src/search/meaning/serve.js readMeaningOnly |
-| Rerank | Ranks: each workspace’s first rows (rerankTop, rerankChars of each) read beside the query by a cross-encoder, every workspace in one call; a row Rerank word hits already scored is not read again, and with readLate 0 the rest keep their places unread (no call here). With leadChars above 0 each row is read as its note’s title, its first leadChars characters, then its matched snippet, and read again even if Rerank word hits scored it. Each adds a part for its place (rerankWeight, as one more reciprocal-rank list, under the path prior) and keeps the model’s score, which Rank across workspaces ranks together. Never adds or drops a note. Off on main until a Lab draft shows it helps. | apps/mcp/src/search/rerank.js |
 | Drop code passages | Filters: a code passage found only by meaning is not offered for a question in prose (one workspace; across several, Merge across workspaces does it), and a note that could not be read is dropped. | apps/mcp/src/search/stages.js answerHits |
 | Merge across workspaces | Merges and ranks when several workspaces answered: one list ranked by evidence rather than by workspace: word rank (a loose hit counted lower), rank among every meaning match, title and phrase evidence, the path prior and a named workspace's boost; the meaning-only budget once for the whole answer; at most hits shown. | apps/mcp/src/search/config/nodes.js · tools/search.js |
+| Rerank | Ranks: the first rerankTop notes of the finished list, and of those just past it when several workspaces answered, read beside the query by a cross-encoder in one call, each as its path, its title, the first leadChars characters of its note and its matched snippet, rerankChars in all. A note climbs rerankWeight places for each unit its log-odds of answering are higher, so near-equal notes keep their order. Past rerankWait ms the list goes on as it was. With judgeModel above 0 (0 on main: off) a language model then reads the first judgeTop side by side and names the one that leads, or, past judgeWait ms, the list goes on as it was. Never adds a note the search did not find. | apps/mcp/src/search/rerank.js |
 | Answer | The fused list across workspaces, or the one workspace's, with who answered and who could not be reached. | apps/mcp/src/search/config/nodes.js answerStep |
 
 ## Settings
@@ -82,9 +79,6 @@ flowchart LR
 | Step | Setting | Value |
 |---|---|---|
 | Words | `contentWords` | 1 |
-| Rerank word hits | `rerankTop` | 8 |
-| Rerank word hits | `rerankChars` | 400 |
-| Rerank word hits | `waitAfterMeaning` | 5000 |
 | Meaning | `minScore` | 0.4 |
 | Close meaning only | `meaningFloor` | 0.5 |
 | Merge | `rrfK` | 60 |
@@ -99,11 +93,6 @@ flowchart LR
 | Meaning-only budget | `extraNotes` | 3 |
 | Meaning-only budget | `looseReads` | 6 |
 | Read snippets | `snippetChars` | 200 |
-| Rerank | `leadChars` | 0 |
-| Rerank | `readLate` | 0 |
-| Rerank | `rerankChars` | 400 |
-| Rerank | `rerankTop` | 8 |
-| Rerank | `rerankWeight` | 1 |
 | Merge across workspaces | `boostFactor` | 1.2 |
 | Merge across workspaces | `mineBoostFactor` | 1.2 |
 | Merge across workspaces | `staffMineBoostFactor` | 3 |
@@ -118,9 +107,16 @@ flowchart LR
 | Merge across workspaces | `rrfK` | 60 |
 | Merge across workspaces | `snippetPhraseBonus` | 0 |
 | Merge across workspaces | `titleWeight` | 0.003278688524590164 |
-| Merge across workspaces | `rerankWeight` | 1 |
 | Merge across workspaces | `sharedWords` | 2 |
 | Merge across workspaces | `workspaceWeight` | 0 |
 | Merge across workspaces | `openMine` | 0.3 |
 | Merge across workspaces | `openPeople` | 0.1 |
 | Merge across workspaces | `openAi` | 0.02 |
+| Rerank | `judgeModel` | 0 |
+| Rerank | `judgeTop` | 12 |
+| Rerank | `judgeWait` | 2000 |
+| Rerank | `leadChars` | 500 |
+| Rerank | `rerankChars` | 900 |
+| Rerank | `rerankTop` | 30 |
+| Rerank | `rerankWait` | 1500 |
+| Rerank | `rerankWeight` | 1.5 |

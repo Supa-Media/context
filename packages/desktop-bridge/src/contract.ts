@@ -121,6 +121,7 @@ export interface DesktopShell {
  * differ on `systemAudio` depending on whether the binary was signed.
  */
 export interface DesktopCapabilities {
+  localSpeech?: boolean;
   /** The machine's own audio, via ScreenCaptureKit. Needs a notarised build. */
   systemAudio: boolean;
   /** The microphone, through the shell rather than through `getUserMedia`. */
@@ -175,11 +176,15 @@ export function capabilitiesFrom(answer: unknown): DesktopCapabilities {
   const source = (answer ?? {}) as Partial<Record<keyof DesktopCapabilities, unknown>>;
   const out = { ...NO_CAPABILITIES } as DesktopCapabilities;
   for (const name of CAPABILITY_NAMES) out[name] = source[name] === true;
+  if (source.localSpeech === true) out.localSpeech = true;
   return out;
 }
 
 /** What the page asks the shell to open. */
 export interface StartCaptureRequest {
+  /** The SDK confirms local text only after the note write is durable. */
+  receipts?: boolean;
+  localSpeech?: boolean;
   /**
    * The meeting this capture belongs to, minted by the page.
    *
@@ -524,6 +529,10 @@ export interface MeetingWriteAck {
  * visibly.
  */
 export interface DesktopBridge {
+  /** Optional on native shells. No filenames or audio cross the bridge. */
+  dictate?(id: string, action: "open" | "read" | "stop" | "cancel"): Promise<string>;
+  recordingPreview?(id: string): Promise<{ mic: string; system: string }>;
+  recordingQueue?(id: string, action: "next" | "confirm" | "discard", chunk?: string): Promise<TranscriptSegment | null>;
   /** The contract's shape. Moves only when this interface changes. */
   readonly version: number;
   /** Who is hosting the page. `null` from a shell that would not say. */

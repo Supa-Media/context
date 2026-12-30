@@ -50,6 +50,8 @@ const CONTENT_TYPES = {
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
+  ".mp4": "video/mp4",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".woff": "font/woff",
@@ -145,8 +147,15 @@ const tls =
 */
 let shellUnreachable = false;
 
+/** A visit carrying this cookie gets no recordings: WebKit does not show a video's own requests to `page.route`. */
+const NO_CLIPS = /(?:^|;\s*)e2e-no-clips=1(?:;|$)/;
+
 const handle = (req, res) => {
   const pathname = (req.url ?? "/").split("?")[0] ?? "/";
+  if (extname(pathname) === ".mp4" && NO_CLIPS.test(String(req.headers.cookie ?? ""))) {
+    res.writeHead(404, { "Cache-Control": "no-store" }).end("not found");
+    return;
+  }
   if (nonceShell && req.method === "POST" && pathname === "/_e2e-shell-unreachable") {
     shellUnreachable = req.headers["x-unreachable"] === "1";
     res.writeHead(204).end();

@@ -56,7 +56,7 @@ export interface FolderListIO extends ServerListIO {
   /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
   aboutNotes?(folder: string): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
-  writeNote(path: string, text: string, expectedEtag: string | undefined): Promise<{ path: string }>;
+  writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true, expectedNoteId?: string): Promise<{ path: string }>;
 }
 
 export interface FolderListInputs {
@@ -97,6 +97,8 @@ export interface ListWriteBack {
 }
 
 export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, needed, online, deviceFirst = false }: FolderListInputs): FolderListSource & ListWriteBack {
+  // A delayed write-back belongs to the session that opened this source.
+  const epoch = currentEpoch();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of [...listeners]) listener();
@@ -354,8 +356,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     },
     ...(canEdit
       ? {
-          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean }) =>
-            write(path, [[key, value]], options),
+          setProperty: (path: string, key: string, value: string | null, options?: { create?: boolean; displayedEtag?: string; noteId?: string }, seen?: ListNote["properties"]) =>
+            write(path, [[key, value]], options, seen),
           setProperties: (
             path: string,
             changes: readonly (readonly [string, string | readonly string[] | null])[],
@@ -366,6 +368,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           remember: async (written: readonly string[], gone: readonly string[]) => {
             for (const path of written) await remember(path).catch(() => {});
             if (gone.length > 0) await forget(gone).catch(() => {});
+            if (epoch !== currentEpoch()) return;
             stale();
             changed();
           },
@@ -374,7 +377,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   };
 
   async function forget(paths: readonly string[]): Promise<void> {
-    const epoch = currentEpoch();
+    if (epoch !== currentEpoch()) return;
     const store = await openMirror();
     if (store === null) return;
     for (const path of paths) {
@@ -387,9 +390,10 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   async function write(
     path: string,
     changes: readonly (readonly [string, string | readonly string[] | null])[],
-    options?: { create?: boolean },
+    options?: { create?: boolean; displayedEtag?: string; noteId?: string },
+    seen?: ListNote["properties"],
   ): Promise<string | null> {
-    return remembering(path, (noteIO) => writeNoteProperties(noteIO, path, changes, options));
+    return remembering(path, (noteIO) => writeNoteProperties(noteIO, path, changes, options, seen));
   }
 
   async function rewrite(
@@ -408,12 +412,13 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     let written = path;
     const answer = await run({
       read: (at) => io.readNote(at),
-      write: async (at, text, expectedEtag) => {
-        written = (await io.writeNote(at, text, expectedEtag)).path;
+      write: async (at, text, expectedEtag, onlyCurrent, expectedNoteId) => {
+        written = (await io.writeNote(at, text, expectedEtag, onlyCurrent, expectedNoteId)).path;
       },
     });
-    if (answer === null) {
+    if (answer === null && epoch === currentEpoch()) {
       await remember(written).catch(() => {});
+      if (epoch !== currentEpoch()) return answer;
       stale();
       changed();
     }
@@ -421,9 +426,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   }
 
   async function remember(path: string): Promise<void> {
-    const epoch = currentEpoch();
+    if (epoch !== currentEpoch()) return;
     const store = await openMirror();
-    if (store === null) return;
+    if (store === null || epoch !== currentEpoch()) return;
     const note = await io.readNote(path);
     const holds = await needed(workspaceId);
     if (epoch !== currentEpoch()) return;

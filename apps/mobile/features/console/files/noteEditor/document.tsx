@@ -1,3 +1,4 @@
+import { lengthInFrontMatter } from "../transcript/model";
 import { Platform, View } from "react-native";
 import { noteGutterFor } from "../../../app/frame";
 import { layout } from "../../../design/tokens";
@@ -10,11 +11,12 @@ import { lastChangeOf } from "../../activity/lastChange";
 import { LockedNoteView } from "../../encryption/LockedNoteView";
 import { LiveEditor } from "../LiveEditor";
 import { displayName } from "../paths";
+import { splitForEditing } from "../frontmatter";
 import { withoutVisibility } from "./Properties";
-import { StarterLine } from "./StarterLine";
+import { StarterLinePlacement } from "./StarterLinePlacement";
 import { StarterAskPlacement } from "./StarterAskPlacement";
 import { StarterAsk } from "./StarterAsk";
-import { isAskStarter, onlyStarterMark } from "./starterLine";
+import { isAskStarter, onlyStarterMark, starterLineWords } from "./starterLine";
 import { changeProperty, propertyRows } from "./propertyEdit";
 import { NoteRoutineBar, type NoteEdit } from "../../routines/RoutineBar";
 import { ContactHeader } from "../../communications/ContactHeader";
@@ -73,6 +75,7 @@ export function noteDocument(view: NoteView) {
     encryption,
     presence,
     bodyOnly,
+    recordingHere,
     body,
     editable, typingSoon,
     collaborativeChange,
@@ -111,12 +114,14 @@ export function noteDocument(view: NoteView) {
     texInNote,
     onImageProblem,
     folderLists,
-    people,
+    people, sheetRow,
     onTitleCaret,
     titleNote,
     chipHost,
     askHost,
     addAsked,
+    trashed,
+    onTrash,
   } = view;
   /*
     The native editor says focus and nothing finer, so there "in the title"
@@ -187,6 +192,8 @@ export function noteDocument(view: NoteView) {
     !activityList &&
     (chipsFit(state.path) || rows.length > 0 || adding) &&
     !(onlyStarterMark(frontmatter) && lastChange === null && !adding);
+  // A starter note's plain line, first in the same place (`starterLine.ts`).
+  const starterWords = metricNote ? null : starterLineWords(frontmatter, state.path ?? null);
   // The Ask Tex starter's one button, under its first paragraph (`StarterAskPlacement`).
   const askStarter = isAskStarter(presence?.collaboration?.text ?? state.draft, state.path ?? null);
   // Where the note's own first character is — see the Properties call below.
@@ -238,10 +245,6 @@ export function noteDocument(view: NoteView) {
             gutter={gutter}
             {...(onOpenNote === undefined ? {} : { onOpen: onOpenNote })}
           />
-        ) : null}
-        {/* A starter note's plain line (SUPA-205), see `starterLine.ts`. */}
-        {!metricNote && !passphraseLocked && !pageView && !drawing && !sheet ? (
-          <StarterLine frontmatter={frontmatter} path={state.path ?? null} gutter={gutter} />
         ) : null}
         {/*
           A routine note's schedule, last run, Run now and Pause, and on a
@@ -367,6 +370,7 @@ export function noteDocument(view: NoteView) {
           */
           <View style={[{ width: "100%", alignSelf: "stretch" }, compact ? { paddingHorizontal: 16, paddingBottom: 96 } : { flex: 1, minHeight: 0 }]}>
           <SourceSheetView
+            key={sheetRow ?? ""} {...(sheetRow ? { sheetRow } : {})}
             fill={!compact}
             source={folderLists}
             {...(onOpenNote === undefined ? {} : { onOpenFolder: onOpenNote })}
@@ -398,9 +402,19 @@ export function noteDocument(view: NoteView) {
           />
         ) : (
         <>
+        {starterWords === null ? null : (
+          <StarterLinePlacement
+            host={chipHost}
+            gutter={gutter}
+            words={starterWords}
+            onTrash={canEdit && trashed === undefined ? onTrash : undefined}
+            followed={chipsOn}
+          />
+        )}
         {chipsOn ? (
           <ChipsPlacement
-            key={state.path}
+            // The starter line and the chips share a host, which keeps them in the order they arrived: a line that arrives late brings the chips after it.
+            key={`${starterWords === null ? "" : "starter:"}${state.path}`}
             host={chipHost}
             gutter={gutter}
             compact={compact}
@@ -452,6 +466,7 @@ export function noteDocument(view: NoteView) {
             way while you read, there the moment you go to it.
           */
           value={bodyOnly ? body : state.draft}
+          savedText={bodyOnly ? splitForEditing(state.baseline).body : state.baseline}
           editable={editable}
           typingSoon={typingSoon}
           presence={presence}
@@ -508,7 +523,7 @@ export function noteDocument(view: NoteView) {
           }}
           onTitleCaret={onTitleCaret}
           titleNote={titleNote}
-          propertyHost={chipsOn ? chipHost : null}
+          propertyHost={chipsOn || starterWords !== null ? chipHost : null}
           starterAskHost={askStarter ? askHost : null}
           /*
             Native's wide layout: the editor fills its region and scrolls itself,
@@ -580,6 +595,7 @@ export function noteDocument(view: NoteView) {
           folderLists={folderLists}
           commenter={commenter}
           commentModerator={commentModerator}
+          meetingLength={recordingHere ? "So far" : bodyOnly ? lengthInFrontMatter(frontmatter) : null}
           onSignInToComment={onSignInToComment}
           texInNote={texInNote?.host ?? null}
         />

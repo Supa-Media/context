@@ -1,10 +1,11 @@
+import { scheduleSpeechPreload, browserCanRecord, WEB_MIME_CANDIDATES } from "@context/recordings/browser";
+import { browserSpeechSupported } from "./audioWeb/browserSpeech";
 import { capabilitiesFrom, getDesktopBridge, type DesktopBridge } from "@context/desktop-bridge";
 import { desktopRecorder } from "./desktop";
 import type { MeetingRecorder } from "./index";
 import { notesOnlyRecorder } from "./notesOnly";
-import { browserCanRecord } from "./audioWeb/capabilities";
 import { mediaRecorderRecorder } from "./audioWeb/recorder";
-import { CAPTURE_MESSAGES, WEB_MIME_CANDIDATES } from "./audioWeb/messages";
+import { CAPTURE_MESSAGES } from "./audioWeb/messages";
 
 /**
  * Capture in a browser: `getUserMedia` + `MediaRecorder`, same interface.
@@ -70,14 +71,11 @@ import { CAPTURE_MESSAGES, WEB_MIME_CANDIDATES } from "./audioWeb/messages";
  * recorder and starts a new one. The gap between the two is a few milliseconds
  * of a person still talking, which is a real cost and the smaller one.
  *
- * ## There is no file to delete
+ * ## Pending audio survives disconnection
  *
- * The phone writes each chunk to disk and deletes it before the request goes
- * out. Here the chunk is a `Blob` in a local that goes out of scope when the
- * send returns; nothing is ever written to storage the browser keeps, so the
- * "delete the transient recording" rule is satisfied by there being nothing to
- * delete rather than by a call. No IndexedDB, no `showSaveFilePicker`, no
- * object URL that outlives the request.
+ * A complete chunk goes to the account's local queue before transmission.
+ * See spoolDevice.web.ts for the browser's IndexedDB storage and in-tab fallback.
+ * Only the transcript remains after the controller acknowledges a save.
  *
  * ## The send is not in the rotation's critical section
  *
@@ -146,7 +144,10 @@ export async function resolveRecorder(
 ): Promise<MeetingRecorder> {
   if (platform !== "web") return notesOnlyRecorder(platform);
   const bridge = getDesktopBridge();
-  if (bridge === null) return audioRecorder(platform);
+  if (bridge === null) {
+    if (browserSpeechSupported() && browserCanRecord()) scheduleSpeechPreload();
+    return audioRecorder(platform);
+  }
   return desktopRecorder(bridge, capabilitiesFrom(await askCapabilities(bridge)));
 }
 

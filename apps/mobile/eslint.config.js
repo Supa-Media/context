@@ -278,4 +278,22 @@ module.exports = [
       },
     },
   },
+  {
+    // The public pages' one script (infra/router/src/pageShell.ts): a browser
+    // reads it as a plain file.
+    files: ["public/static/public/page.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: {
+        addEventListener: "readonly",
+        document: "readonly",
+        history: "readonly",
+        location: "readonly",
+        matchMedia: "readonly",
+        navigator: "readonly",
+        setTimeout: "readonly",
+        URLSearchParams: "readonly",
+      },
+    },
+  },
 ];

@@ -69,7 +69,7 @@ import {
  * told the note isn't open to them.
  */
 export default function NoteLinkRoute() {
-  const params = useLocalSearchParams<{ address?: string | string[]; environment?: string | string[] }>();
+  const params = useLocalSearchParams<{ address?: string | string[]; environment?: string | string[]; provider?: string | string[] }>();
   const address = noteAddressFromSegments(segmentsOf(params.address));
   const auth = useConvexAuth();
 
@@ -88,10 +88,10 @@ export default function NoteLinkRoute() {
   }
   if (auth.isLoading) return <Waiting />;
   if (!auth.isAuthenticated) return <GuestNoteScreen address={address} />;
-  return <SignedInNoteLink address={address} environment={params.environment} />;
+  return <SignedInNoteLink address={address} environment={params.environment} provider={params.provider} />;
 }
 
-function SignedInNoteLink({ address, environment }: { address: NoteAddress; environment: string | string[] | undefined }) {
+function SignedInNoteLink({ address, environment, provider }: { address: NoteAddress; provider: string | string[] | undefined; environment: string | string[] | undefined }) {
   const target = useQuery(api.functions.noteLinks.target, { slug: address.slug, path: address.path });
   // An invitation not yet answered: the console address takes them to it, carrying the note.
   const invitations = useQuery(api.functions.invitations.listMyInvitations, {});
@@ -108,7 +108,7 @@ function SignedInNoteLink({ address, environment }: { address: NoteAddress; envi
       />
     );
   }
-  return <Redirect href={canonicalHrefFor(address, environment)} />;
+  return <Redirect href={canonicalHrefFor(address, environment, provider)} />;
 }
 
 /** Auth settling: one frame of ground, never a flash of the guest page for somebody signed in. */

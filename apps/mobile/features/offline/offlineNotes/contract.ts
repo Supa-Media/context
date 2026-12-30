@@ -94,6 +94,10 @@ export interface OfflineNotes {
 
   /** The unsaved, un-queued draft for a note, if there is one. */
   savedDraft: (path: string) => Promise<Draft | null>;
+  /** Untitled notes whose words are on this device and whose first save nothing has confirmed. */
+  keptNewNotes: () => Promise<Draft[]>;
+  /** Every path words on this device are filed under (drafts and the queue): no new or moved note may take one. */
+  draftPaths: () => Promise<string[]>;
   /**
    * The words this device's sync record holds for a shared note and the server has not confirmed
    * (`collaboration/record.ts`): the third place waiting work can be, beside the queue and the draft.
@@ -109,6 +113,11 @@ export interface OfflineNotes {
    */
   handOverDraft: (path: string, took?: string) => Promise<void>;
   rememberDraft: (draft: Draft) => void;
+  /**
+   * Write a draft now and answer once it is on the device. For a copy that replaces another: `rememberDraft`
+   * waits for the typing to pause. Refused where other words are already filed under that path.
+   */
+  storeDraft: (draft: Draft) => Promise<void>;
   forgetDraft: (path: string) => void;
   /**
    * A save of `written` landed. The device copy goes only if it holds nothing
@@ -147,11 +156,18 @@ export interface OfflineNotes {
    * save produced. Not `dropQueued` — that lets a create go, and with it
    * everything waiting on the create.
    */
-  landedQueued: (path: string, etag: string) => void;
+  landedQueued: (path: string, etag: string, created: boolean) => void;
   /** Whether an action on this path (a folder, with `folder`) has to go through the queue, even online. */
   routesThroughQueue: (path: string, folder?: boolean) => boolean;
   /** Whether the queue is holding this name — see `claimedPaths`. */
   claims: (path: string) => boolean;
+  /**
+   * A link's press, written to the queue before it is sent (`linkedCreate.ts`), and left alone by every drain until
+   * `releaseLinked`. Answers the press to send: an earlier one still waiting for this name keeps its own.
+   */
+  holdLinked: (save: { path: string; text: string }) => Promise<number>;
+  /** The send of a held press is over: `landed` and `discard` leave nothing waiting, `keep` sends it again later. */
+  releaseLinked: (pressedAt: number, how: "keep" | "discard" | { etag: string }) => void;
   /** The create waiting for this path, if the note exists only on this device. */
   pendingCreate: (path: string) => PendingWrite | undefined;
   /**

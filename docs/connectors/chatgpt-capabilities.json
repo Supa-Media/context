@@ -49,8 +49,11 @@
     "delete_comment",
     "join_note_mail",
     "send_note_mail",
+    "send_to_human",
     "prepare_image_upload",
     "open_project",
+    "seat_check",
+    "ask_lead",
     "remember",
     "submit_form",
     "update_submission",
@@ -81,10 +84,10 @@
     "fill_dates",
     "project_ids",
     "mail_archive",
+    "convert_pages",
     "asks",
     "mail_pins",
     "data_sync",
-    "usage_pools",
     "manage_members",
     "manage_username",
     "tex_line",
@@ -173,7 +176,8 @@
       "capability": "write.mail",
       "tools": [
         "join_note_mail",
-        "send_note_mail"
+        "send_note_mail",
+        "send_to_human"
       ]
     },
     {
@@ -223,6 +227,18 @@
       "capability": "write.open_project",
       "tools": [
         "open_project"
+      ]
+    },
+    {
+      "capability": "write.seat_check",
+      "tools": [
+        "seat_check"
+      ]
+    },
+    {
+      "capability": "write.ask_lead",
+      "tools": [
+        "ask_lead"
       ]
     },
     {
@@ -432,6 +448,12 @@
       ]
     },
     {
+      "capability": "manage.convert_pages",
+      "tools": [
+        "convert_pages"
+      ]
+    },
+    {
       "capability": "manage.asks",
       "tools": [
         "asks"
@@ -447,12 +469,6 @@
       "capability": "manage.data_sync",
       "tools": [
         "data_sync"
-      ]
-    },
-    {
-      "capability": "manage.usage_pools",
-      "tools": [
-        "usage_pools"
       ]
     },
     {

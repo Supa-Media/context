@@ -62,3 +62,74 @@ fn ids() {
         assert!(!valid_id(bad), "{bad}");
     }
 }
+
+#[test]
+fn health_v1_uses_the_schema_names_and_keeps_unavailable_none() {
+    let sample = HealthV1 {
+        sampled_at_ms: 1_793_772_000_000,
+        sample_interval_ms: 30_000,
+        cpu_percent: None,
+        memory: HealthMemory {
+            total_mib: Some(8000),
+            available_mib: None,
+            used_percent: None,
+        },
+        root_disk: HealthRootDisk {
+            total_mib: None,
+            available_mib: None,
+            used_percent: None,
+        },
+        processes: Some(vec![HealthProcess {
+            pid: 42,
+            name: "node".into(),
+            cpu_percent: Some(1.5),
+            rss_mib: Some(256),
+        }]),
+    };
+    let value = serde_json::to_value(&sample).unwrap();
+    assert_eq!(value["memory"]["totalMiB"], 8000);
+    assert!(value["memory"]["availableMiB"].is_null());
+    assert!(value["cpuPercent"].is_null());
+    assert_eq!(value["processes"][0]["rssMiB"], 256);
+    let back: HealthV1 = serde_json::from_value(value).unwrap();
+    assert_eq!(back, sample);
+    let mut extra = serde_json::to_value(&sample).unwrap();
+    extra["extra"] = serde_json::json!(true);
+    assert!(serde_json::from_value::<HealthV1>(extra).is_err());
+}
+
+#[test]
+fn a_welcome_offers_health_only_when_it_says_so() {
+    let mut welcome = serde_json::json!({
+        "machineId": "mch_1", "rules": Rules::default(), "keepRuns": []
+    });
+    let plain: Welcome = serde_json::from_value(welcome.clone()).unwrap();
+    assert_eq!(plain.health_status_v1, None);
+    assert!(serde_json::to_value(&plain)
+        .unwrap()
+        .get("healthStatusV1")
+        .is_none());
+    welcome["healthStatusV1"] = serde_json::json!(true);
+    let offered: Welcome = serde_json::from_value(welcome).unwrap();
+    assert_eq!(offered.health_status_v1, Some(true));
+    let mut extra = serde_json::to_value(&offered).unwrap();
+    extra["extra"] = serde_json::json!(true);
+    assert!(serde_json::from_value::<Welcome>(extra).is_err());
+}
+
+#[test]
+fn a_status_without_health_keeps_the_legacy_shape() {
+    let status = Status {
+        ready: true,
+        not_ready: None,
+        busy: 0,
+        free_memory_mb: 100,
+        paused_until: None,
+        tools: None,
+        load: None,
+        free_disk_mb: None,
+        health_v1: None,
+    };
+    let value = serde_json::to_value(&status).unwrap();
+    assert!(value.get("healthV1").is_none());
+}

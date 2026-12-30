@@ -43,12 +43,21 @@ export interface OrgLiveBot {
 }
 
 /** The live org read, when the workspace is served from its object. */
+export interface OrgLiveSpending {
+  /** Today's cap for all bots together, or null when the workspace sets no total. */
+  readonly totalUsd: number | null;
+  /** What all the bots have spent today. */
+  readonly paidUsd: number;
+}
+
 export interface OrgLiveSnapshot {
   at: number;
   positions: readonly OrgLivePosition[];
   mail: readonly OrgLiveMail[];
   /** The bots, when the read carries them (the live read does; a replay folds their status into each holder). */
   bots?: readonly OrgLiveBot[];
+  /** All the bots' spend today, or null when the read didn't carry it; unread when it couldn't be read. */
+  spending?: OrgLiveSpending | { readonly unread: true } | null;
 }
 
 /** What a press on the office opens: a desk is its position, a figure is its holder. */

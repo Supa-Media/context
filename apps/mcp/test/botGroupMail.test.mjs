@@ -65,12 +65,13 @@ async function world(bots) {
   store.objectReading = { client: { mail: { bound: async () => ({ served: true, bots }) } }, home: "object", behind: false, scope: "team", names: [], workspaceId: "ws-test", userId: "u1" };
   store.botHooks = async () => ({ bot: null });
   const text = async (key) => (await (await base.get(key))?.text()) ?? null;
+  const put = (key, value) => base.put(key, value);
   const as = (bot, name) => {
     const other = { ...store, actor: { ...store.actor, client: `${name} · @nora`, grantId: `grant-${bot}` }, objectReading: { ...store.objectReading, client: { mail: { bound: async () => ({ served: true, bots: [{ bot, name }] }) } } } };
     Object.setPrototypeOf(other, Object.getPrototypeOf(store));
     return other;
   };
-  return { store, text, as };
+  return { store, text, put, as };
 }
 
 const said = (result) => result.content.map((part) => part.text).join("\n");
@@ -133,6 +134,35 @@ test("a group is named first, has three bots or more, and takes no stranger", as
   assert.match(said(taken), /already grok-bot, muse, quill/);
   const outside = await send(store, { path: GROUP, mail: { text: "hi", to: "wren", used: 0 } });
   assert.match(said(outside), /"wren" is not in this group/);
+});
+
+test("a group note takes tex as a recipient only once tex has joined its mail, and keeps other non-members out", async () => {
+  const { store, text, put, as } = await world([{ bot: "grok-bot", name: "Grok" }]);
+  const started = await send(store, { path: "inbox/mail/groups", mail: { group: "Budget plan", members: ["muse", "quill"], topic: "Budget", text: "Where are we?", used: 1 } });
+  assert.equal(started.isError, undefined, said(started));
+  // Before Tex joins, naming it is refused like any other non-member.
+  const before = await send(store, { path: GROUP, mail: { text: "For Tex.", to: "tex", topic: "For Tex", used: 1 } });
+  assert.equal(before.isError, true);
+  assert.match(said(before), /"tex" is not in this group/);
+  // Adding tex as a member is still refused: it is no bot with a card here and nobody in this workspace.
+  const addTex = await send(store, { path: GROUP, mail: { add: ["tex"] } });
+  assert.equal(addTex.isError, true);
+  assert.match(said(addTex), /tex is no bot with a card here/);
+  const joinedNote = withMail(await text(GROUP), { from: "tex", app: "Texts · @riverfixture", kind: "joined", at: "2026-12-24T15:01:46.710Z" });
+  await put(GROUP, joinedNote);
+  // Tex is not a member, but once it has joined the note's mail a line may go to it, as in any note.
+  const joined = await send(store, { path: GROUP, mail: { text: "For Tex.", to: "tex", topic: "For Tex", used: 1 } });
+  assert.equal(joined.isError, undefined, said(joined));
+  const lines = await linesIn(text, GROUP);
+  assert.deepEqual([lines.at(-1).from, lines.at(-1).to], ["grok-bot", "tex"]);
+  // Another non-member bot is still refused, joined to the note or not.
+  const other = await send(store, { path: GROUP, mail: { text: "For Wren.", to: "wren", topic: "For Wren", used: 1 } });
+  assert.equal(other.isError, true);
+  assert.match(said(other), /"wren" is not in this group/);
+  // A member send still works.
+  const member = await send(as("muse", "Muse"), { path: GROUP, mail: { text: "To Quill.", to: "quill", topic: "To Quill", used: 1 } });
+  assert.equal(member.isError, undefined, said(member));
+  assert.deepEqual((await linesIn(text, GROUP)).map((line) => [line.from, line.to]), [["grok-bot", "everyone"], ["grok-bot", "tex"], ["muse", "quill"]]);
 });
 
 test("a third bot is refused in a pair's note and told how to start a group", async () => {

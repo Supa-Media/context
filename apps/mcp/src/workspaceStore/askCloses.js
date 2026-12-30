@@ -13,8 +13,10 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { escalation, reached } from "./mailRows/escalations.js";
 import { hasLeft } from "./asks/list.js";
-import { askerOf, isApproval } from "./mailRows/asks.js";
+import { FINISHED } from "./projectFinished.js";
+import { acceptsComment, askerOf, isApproval, settledIn } from "./mailRows/asks.js";
 import { mailReader } from "./mailRows/reader.js";
 import { MAIL_ROW_TABLES as T } from "./mailRows/schema.js";
 import { threadKeyOf } from "./mailRows/seen.js";
@@ -67,6 +69,14 @@ function mayKnowReview(ctx, row) {
   return ctx.reader.actors.includes(row.owed_by) || (seat !== null && (ctx.reader.mine.has(seat.id) || ctx.reader.team.has(seat.id)));
 }
 
+function settledWait(ctx, thread) {
+  const debtor = debtorOf(ctx.sql, ctx.reader, thread.waiting_on);
+  const seat = seatOfRow(ctx.reader.seats, { position: debtor.position, owed_by: debtor.by });
+  if (!seat && !ctx.reader.actors.includes(debtor.by)) return false;
+  const wait = { id: thread.id, noteId: thread.note_id, at: thread.since, seat };
+  return settledIn(ctx, [wait])(wait);
+}
+
 /** An ask as it stands: `{ row, wait, thread, path }`, or null where there is none this reader may know of. */
 function find(ctx, ask) {
   const { sql } = ctx;
@@ -81,7 +91,7 @@ function find(ctx, ask) {
   const thread = key === null ? null : threadRow(sql, ask.slice(5));
   const path = thread === null ? null : ctx.pathOf(thread.note_id);
   if (path === null || !ctx.sees(path)) return null;
-  const waits = thread.state === "waiting" && text(thread.waiting_on) && thread.archived === null;
+  const waits = thread.state === "waiting" && text(thread.waiting_on) && thread.archived === null && !settledWait(ctx, thread);
   return { row: null, wait: waits ? { ...debtorOf(sql, ctx.reader, thread.waiting_on), since: thread.since } : null, path, thread };
 }
 
@@ -89,7 +99,7 @@ function find(ctx, ask) {
 function openIn(ctx, noteId, short, thread) {
   const rows = all(ctx.sql.exec("SELECT rowid AS ref, position, owed_by FROM ws_obligations WHERE source = 'mail' AND note_id = ? AND thread = ? AND receipt IS NULL", noteId, short));
   const open = rows.map((row) => refOf(row.ref));
-  if (thread === null || thread.state !== "waiting" || !text(thread.waiting_on)) return open;
+  if (thread === null || thread.state !== "waiting" || !text(thread.waiting_on) || settledWait(ctx, thread)) return open;
   // Who the thread waits on may have no obligation: closing the thread would end that wait too.
   const { by, position } = debtorOf(ctx.sql, ctx.reader, thread.waiting_on);
   return rows.some((row) => row.owed_by === by || (position !== null && row.position === position)) ? open : [...open, `wait-${thread.id}`];
@@ -113,9 +123,15 @@ export function describe(ctx, ask) {
   const short = row?.thread ?? threadKeyOf(thread.id).id;
   const as = row ?? { source, note_id: noteId, opened_at: thread.since };
   const mail = source === "mail";
+  const seat = seatOfRow(ctx.reader.seats, row ?? { position: wait?.position, owed_by: wait?.by });
+  const chain = escalation(ctx.reader, seat, as.opened_at, Date.now());
   return {
     ask,
     found: true,
+    ...(reached(ctx.reader, chain) ? {
+      escalatedToMe: true,
+      turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null,
+    } : {}),
     ...(row === null ? {} : { ref: refOf(row.ref) }),
     open: row === null ? wait !== null : row.receipt === null,
     source,
@@ -128,6 +144,8 @@ export function describe(ctx, ask) {
     // A thread that came from the rows has the asks still open in it; one with no row is settled on its own.
     owing: mail ? openIn(ctx, noteId, short, thread) : [],
     comment: source === "comment" ? commentOf(ctx.sql, row) : null,
+    // An answer in a comment thread, or a finished project, waiting for whoever asked: closing it accepts it.
+    accepts: source === "comment" && (short === FINISHED || acceptsComment(ctx, row)),
     asker: askerOf(ctx, as, thread),
     askerIsBot: false,
     // The line is written all the same; only nobody is said to have been told by it.
@@ -183,7 +201,7 @@ function dropWaiting(ctx, row, path, at) {
   }
   // A comment that asked a position: its item is held by the position (`commentRoles.js`).
   const asked = row.source === "comment" ? roleThreadOf(row.thread) : null;
-  if (asked !== null) store.commentPings?.answer(roleWho(row.position), row.note_id, asked, at);
+  if (asked !== null) store.commentPings?.answer(text(row.position) ? roleWho(row.position) : row.owed_by, row.note_id, asked, at);
   const seat = row.source === "mail" && text(row.position) ? seatOf(reader.seats, row.position) : null;
   if (row.source !== "mail" || !text(row.position)) return;
   for (const position of seat ? namesOf(seat) : [row.position]) sql.exec("UPDATE ws_position_mail SET pending = 0 WHERE position = ? AND note_id = ? AND thread = ?", position, row.note_id, row.thread);

@@ -1,9 +1,13 @@
+import { propertyEdit } from "../../../../../packages/sdk/propertyEdit.js";
 /**
  * `read_image`, `write_note`, and the tools that set a note's or a folder's visibility and encryption.
  *
  * Part of `baseToolDefinitions` (`../schemas.js`), which concatenates these
  * families in the order the list has always had; moved verbatim.
  */
+
+import { ASK_LEAD } from "./askLead.js";
+import { SEAT_CHECK } from "./seatCheck.js";
 
 export function noteWriteToolDefinitions() {
   return [
@@ -131,8 +135,7 @@ export function noteWriteToolDefinitions() {
       name: "write_note",
       title: "Write note",
       description:
-        "Create or update a markdown note — this is how what you learned in this session survives " +
-        "it. Use it when a decision is made, a constraint is discovered, a preference is stated, " +
+        "Create or update a Markdown note for later sessions. Use it when a decision is made, a constraint is discovered, a preference is stated, " +
         "or a fact emerges that the user should never have to repeat to the next agent; prefer " +
         "improving the note that already covers the topic over adding a near-duplicate. " +
         "Folder rules are defaults; visibility is enforced by the access rules on folders and notes, never by frontmatter. New personal writes default private; new team writes default team; updates preserve existing visibility. A personal connection may explicitly publish one note as team even inside a private-default folder by passing visibility=team and confirm_team_publish=true. " +
@@ -145,6 +148,7 @@ export function noteWriteToolDefinitions() {
         "Then pass share to hand out a link to it — see that argument. " +
         "\n\nTHIS TOOL ALSO UPLOADS IMAGES. Pass images: [{ name, data | url, alt? }] and embed each one in the content by its name, e.g. ![[chart.png]] or ![a chart](chart.png), or in a site's HTML and CSS as src=\"chart.png\" or url(chart.png). " +
         "data is the image's base64 (a data: URI works too); url is an https address the gateway fetches once. Either way the bytes are stored inside this workspace, the embed is rewritten to point at that copy, and the image follows the note's visibility. " +
+        "To set only a Markdown note's browser and Home Screen icon, attach a square PNG as icon.png and put favicon: icon.png in its frontmatter. Keep the body, image field and workspace icon unchanged. " +
         "PNG, JPEG, GIF, WebP and HEIC, up to 5 MB each and 10 per call; SVG is refused. An image the content does not embed is added at the end. " +
         "A remote image link written straight into a note stays outside the workspace: the app draws it through a proxy, but it is not exported and breaks when its host removes it, and shared links and websites never load it — attach it here instead. " +
         "A picture you have as a FILE and a shell to run commands in (too big to send as base64): pass upload: [{ name, sha256, bytes }] with the file's SHA-256 and size, and no content; you get a curl command per file that sends it once, then write the note with images: [{ name, sha256 }]." +
@@ -157,8 +161,8 @@ export function noteWriteToolDefinitions() {
         "\n\nTHIS TOOL ALSO SENDS MAIL between agents working on one note. Agents cannot wake each other, so mail is checked, not pushed: " +
         "join with mail: { join: \"builder\" } (a short name for your role) and you get a mailbox id; pass mailbox: \"<id>\" on EVERY Context call after that, " +
         "and each answer ends with a line when mail is new for you. Send with mail: { text, to } (to \"everyone\" by default, or one name that joined); read with read_note mail: true. " +
-        "A line to one named reader is an ask: it waits in that reader's queue and its scorecard counts it until answered or closed; a line to everyone is a note, owed no reply and never scored, so name the one reader you need. Where the workspace has a published org chart, work that is a position's job goes to the position, never the bot that holds it: to \"role:<pos-N>\" with path \"inbox/mail/direct\", so whoever holds the job now and next gets the thread; name a bot only for what is nobody's job. " +
-        "Answer every ask you get in its note, or close it with mail: { close: true, reason, where }. Leave a note's mail you are done with by mail: { leave: true }. " +
+        "Every message is an ask (one named reader owes an answer), an answer (goes back to whoever asked), an accept (whoever asked closes it; nobody else does) or an update (nobody owes a reply): mail.kind. So name the one reader you need. Where the workspace has a published org chart, work that is a position's job goes to the position, never the bot that holds it: to \"role:<pos-N>\" with path \"inbox/mail/direct\", so whoever holds the job now and next gets the thread; name a bot only for what is nobody's job. " +
+        "Answer every ask you get in its thread (kind \"answer\", with cant: true and why when you can't), and accept the answers to your own. Leave a note's mail you are done with by mail: { leave: true }. " +
         "Whoever leads the work sends the first mail: who does what, and how often everyone checks (every 5 minutes by default) and the deadline when everyone stops checking, scoped to the task (25 checks, about 2 hours, by default). Every agent that joins first sets up a check timer that survives its session ending (Claude Code: a background sleep it restarts at each check plus an hourly scheduled task; Codex: an automation), never a loop kept only in the conversation. Mail is kept at the end of the note, append-only; never edit it by hand. " +
         "\n\nTHIS TOOL ALSO PUBLISHES THE WEBSITE, for the workspace's owners and editors. Saving a note under website/ publishes nothing. " +
         "Pass site: { action: \"status\" } (with path \"website/index.md\" and no content) to see how the site is built (its frame, stylesheets, layouts, and each address with its note), the draft Publish would release, what changed since the last publish, the problems that would stop it and the site's addresses. " +
@@ -174,7 +178,8 @@ export function noteWriteToolDefinitions() {
         type: "object",
         properties: {
           path: { type: "string", description: "Destination path ending in .md, or .csv for a sheet" },
-          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless comment or edits is passed instead." },
+          [propertyEdit.field]: propertyEdit.schema,
+          content: { type: "string", description: "The whole note, or with section the section's new text. Required unless properties, comment or edits is passed instead." },
           site: {
             type: "object",
             additionalProperties: false,
@@ -214,7 +219,7 @@ export function noteWriteToolDefinitions() {
             type: "object",
             description:
               "Mail on this note instead of rewriting it; pass this without content. " +
-              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { close: \"t_8f2\", reason?, where? } closes a thread when its ask is done; { close: true, where? } closes what waits for your bot here without replying; { leave: true } leaves this note's mail (your join goes, the note says you left, and nothing waits on you here); { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
+              "{ join: \"name\" } joins under that name and returns your mailbox id; { text, to?, topic } opens a thread and { text, reply_to } answers one, signed with your mailbox's name when you pass mailbox; { kind: \"accept\", reply_to } closes your own ask; { leave: true } leaves this note's mail (your join goes, the note says you left, and nothing waits on you here); { kudos | critique: \"<bot>\", reason, where? } gives another bot one, with this note as the evidence.",
             properties: {
               join: {
                 type: "string",
@@ -243,20 +248,24 @@ export function noteWriteToolDefinitions() {
                   "send, with topic: true for a scheduled job's one standing thread (e.g. topic \"Daily metric check\"): the line answers the open thread of that topic, and opens it only when there is none, so a job that runs every day keeps one thread.",
               },
               rename: { type: "string", description: "alone, with topic: the id of a thread you opened (e.g. t_8f2), to give it a new topic; the old one stays in the note." },
-              to: { type: "string", description: "send: for work that is a position's job, \"role:<pos-N or slug>\" with path \"inbox/mail/direct\" (where the workspace has a published org chart; orient says the positions); otherwise \"everyone\" (the default) or the name of one agent that joined. A line to one bot by name is an ask it owes an answer or a close, and its scorecard counts it; a line to everyone is a note nobody owes a reply. \"project:<id>\" (e.g. \"project:SUPA-12\"), path left out: the project's own mail.md, to its owner position; a fresh line in a project's mail.md that names nobody goes to that owner too. Bot to bot: with path \"inbox/mail/direct\" (or \"mail/direct\") and to a bot's mail name, the line goes to the one note between the two bots (inbox/mail/direct/bot-<a>--bot-<b>.md, names sorted); a line in either bot's folder mail for the other (bots/<owner>/<b>/mail/<a>.md) lands there too, and replies go in the same note. Prefer to \"role:<position>\" for work that is a role's; bot to bot is for what is nobody's role. Three or more bots: a group (see group)." },
+              to: { type: "string", description: "send: for work that is a position's job, \"role:<pos-N or slug>\" with path \"inbox/mail/direct\" (where the workspace has a published org chart; orient says the positions); otherwise \"everyone\" (the default) or the name of one agent that joined. A line to one reader is an ask it owes an answer; a line to everyone is an update nobody owes a reply. In a group, name the member you ask, a bot or a person's @handle, or tex once it has joined that note's mail. \"project:<id>\" (e.g. \"project:SUPA-12\"), path left out: the project's own mail.md, to its owner position; a fresh line in a project's mail.md that names nobody goes to that owner too. Bot to bot: with path \"inbox/mail/direct\" (or \"mail/direct\") and to a bot's mail name, the line goes to the one note between the two bots (inbox/mail/direct/bot-<a>--bot-<b>.md, names sorted); a line in either bot's folder mail for the other (bots/<owner>/<b>/mail/<a>.md) lands there too, and replies go in the same note. Prefer to \"role:<position>\" for work that is a role's; bot to bot is for what is nobody's role. Three or more bots: a group (see group)." },
               private: { type: "boolean", description: "send, with to a bot's mail name (path left out, or \"inbox/mail/direct\"): true for a private DM, personal feedback to that one bot or troubleshooting its own failed run. It goes to the one note between the two bots even when the bot holds a position, where a new line by name is otherwise refused. Never for a position's work, decisions or approvals (to \"role:<position>\"); takes no also and no r_ reference; a bot that later takes the seat never inherits it." },
               also: { type: "array", items: { type: "string" }, description: "send, with to \"role:<position>\" in a project's or a mail folder's note (not inbox/mail/direct): the other positions that owe this same line, each \"role:<pos-N or slug>\", up to 8. The line is stored once and each position owes, is woken for and answers its own ask: its reference (r_…) settles only its own." },
-              group: { type: "string", description: "send, to start a group of three or more, bots and people: its name, what it is for (up to 80 characters), with members and path \"inbox/mail/groups\". The note is inbox/mail/groups/<name as words-with-dashes>.md, its id and members in its front matter; a bot names a group before its first line. After that, members write in that note (to \"everyone\" or one member); a bot not in it is refused. Alone, with the group note's path: renames it." },
+              group: { type: "string", description: "send, to start a group of three or more, bots and people: its name, what it is for (up to 80 characters), with members and path \"inbox/mail/groups\". The note is inbox/mail/groups/<name as words-with-dashes>.md, its id and members in its front matter; a bot names a group before its first line. After that, members write in that note (to \"everyone\" or one member, or to tex once it has joined the note's mail); a bot not in it is refused. Alone, with the group note's path: renames it." },
               members: { type: "array", items: { type: "string" }, description: "with group: everyone else in it (you are added), two or more, each a bot's mail name or a person's @handle; two bots in all is a pair note instead (path \"inbox/mail/direct\")." },
               add: { type: "array", items: { type: "string" }, description: "alone (no text), with the path of a group you are in: bots' mail names and people's @handles to add to it." },
               remove: { type: "array", items: { type: "string" }, description: "alone (no text), with the path of a group you are in: members to take out of it, yourself included." },
               kind: {
                 type: "string",
-                enum: ["note", "ask", "interrupt", "ack"],
+                enum: ["ask", "answer", "accept", "update", "note", "interrupt", "ack"],
                 description:
-                  "send: \"note\" (the default); \"ask\" when you need an answer and may wait for it (wait); \"interrupt\" stops the agent's current step, and only Tex can send one; \"ack\", with reply_to, for \"noted\", \"thanks\" or a status ping: it wakes nobody and changes no thread; an ack in an ask you owe (or by its r_ reference) marks you working on it for two hours, without answering it. A line to one bot by name already counts as an ask on its scorecard.",
+                  "send: every message is one of four. \"ask\": the one reader you name owes an answer (wait to wait for it); in a thread you owe, it is a question back. \"answer\", with reply_to: settles the ask you owe and always reaches whoever asked; cant: true when you can't do it, with why. \"accept\", with reply_to, text optional: closes your own ask once its answer is good, or takes it back before then; not good enough, ask again in the thread. \"update\": wakes nobody and changes no ask; in an ask you owe it marks you working on it for two hours. Left out, a line to one reader is an ask, a reply to an ask you owe is its answer, and the rest are updates. Older kinds still work.",
               },
-              approval: { type: "boolean", description: "send, with to: true when you need a yes before something goes ahead (spending, a release, a message outside, a deletion). It is an ask, its row in Asks says Approval, and closing it never counts as a yes: wait for the answer. A formal review is an approval already." },
+              cant: { type: "boolean", description: "with kind \"answer\": true when the answer is that you can't or won't do it; say why in text. Whoever asked decides what next." },
+              creed: { type: "string", description: "a bot's ask or answer to a person (send_to_human): the creed, written out word for word. A send without it is refused and answers with the creed." },
+              why: { type: "string", description: "with creed: one line on why this person needs this now. They never see it." },
+              draft: { type: "string", description: "with creed: the d_ id a message handed back for a rewrite came with; the rewrite then goes." },
+              approval: { type: "boolean", description: "older name for an ask that needs a yes: send kind \"ask\" and say what you need the yes for. Only that person's own answer is a yes." },
               wait: { type: "number", description: "send, with kind \"ask\": seconds to wait in this call for the answer, at most 120." },
               as: {
                 type: "string",
@@ -294,7 +303,7 @@ export function noteWriteToolDefinitions() {
               close: {
                 type: ["boolean", "string"],
                 description:
-                  "alone, with reason and where: a thread's id (e.g. \"t_8f2\") closes that thread, written in the note, when its ask is answered or done; the asker closes it, and a reply opens it again. true closes what waits for your bot in this note without replying (won't reply), the way to end an ask you will not answer. It leaves your queue and counts as handled on your scorecard, wakes nobody and writes nothing to the note; who closed it, when, why and where are kept. Only a connection bound as a bot closes its own mail.",
+                  "alone, with reason and where: a thread's id (e.g. \"t_8f2\"). On your own ask it accepts it; on one you owe it is the answer \"can't\", with your reason, which goes to whoever asked; nobody else ends an ask. true does the same for every ask you owe in this note, and clears the rest of what waits for your bot here.",
               },
               where: { type: "string", description: "close: where the answer went instead, a note path or a link, so the close is not read as silence. kudos or critique: a link to more evidence." },
               reason: { type: "string", description: "close: why, at most 120 characters, e.g. \"no reply needed\" or \"answered in the thread\". kudos or critique: why, required, at most 280 characters." },
@@ -352,6 +361,8 @@ export function noteWriteToolDefinitions() {
             required: ["slug", "title", "priority", "builder"],
             additionalProperties: false,
           },
+          seat_check: SEAT_CHECK,
+          ask_lead: ASK_LEAD,
           comment: {
             type: "object",
             description:

@@ -41,6 +41,15 @@ export function Picking({ count, acts, onClear, problem = null, children }: { co
   );
 }
 
+/** Spread on a checkbox, which takes Space: React Native Web gives it only Enter. */
+export const spacePresses = (onPress: () => void): object => ({
+  onKeyDown: (event: { key: string; preventDefault: () => void }) => {
+    if (event.key !== " ") return;
+    event.preventDefault();
+    onPress();
+  },
+});
+
 /** The mark over a row's face. Unseen until it is wanted, and always there for the keyboard. */
 export function PickMark({ label, picked, shown, ground, focused, onFocused, onPress, testID }: { label: string; picked: boolean; shown: boolean; ground: string; focused: boolean; onFocused: (focused: boolean) => void; onPress: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
@@ -51,6 +60,7 @@ export function PickMark({ label, picked, shown, ground, focused, onFocused, onP
       aria-checked={picked}
       accessibilityLabel={`Select ${label}`}
       onPress={onPress}
+      {...spacePresses(onPress)}
       onFocus={() => onFocused(true)}
       onBlur={() => onFocused(false)}
       hitSlop={4}
@@ -69,7 +79,7 @@ const makeStyles = (colors: Colors) =>
     line: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.x4 },
     problem: { paddingBottom: space.x2 },
     count: { color: colors.text, fontWeight: "600" },
-    mark: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+    mark: { width: 36, height: 36, alignItems: "center", justifyContent: "center", outlineStyle: "none" } as never,
     away: { opacity: 0 },
     circle: { width: 22, height: 22, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
     full: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },

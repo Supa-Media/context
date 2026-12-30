@@ -11,6 +11,7 @@ import { TexChatTab } from "../../tex/chat/TexChatTabEntry";
 import { ChatOnPage } from "../../tex/chat/chatPage";
 import { useEditorReach } from "../files/editorReach";
 import { noteWriter } from "../files/noteWriter";
+import { capabilitiesForRole } from "../capabilities";
 import { useNoteBarPresence } from "../presence/noteBarPresence";
 import type { ConsoleData } from "../types";
 import { openThreads, withEvent } from "./noteThreads";
@@ -65,6 +66,8 @@ export function PhoneTools({
   const reply = write === undefined ? undefined : (thread: string, body: string) => (reach === null ? write((now) => withEvent(now, thread, author!, body)) : reach.reply(thread, body));
   const resolve = write === undefined ? undefined : (thread: string) => (reach === null ? write((now) => withEvent(now, thread, author!, null)) : reach.resolve(thread));
 
+  const moderator = capabilitiesForRole(data.contexts.find((each) => each.id === data.selectedContextId)?.role).isOwner;
+
   const shown: ToolsPane = tex === null ? "comments" : pane;
   const options = [
     ...(tex === null ? [] : [{ value: "tex" as const, label: "Tex" }]),
@@ -109,7 +112,7 @@ export function PhoneTools({
           </ChatOnPage.Provider>
         </View>
       )}
-      {shown === "comments" ? <PhoneComments threads={threads} wanted={wanted} onReply={reply} onResolve={resolve} /> : null}
+      {shown === "comments" ? <PhoneComments threads={threads} wanted={wanted} me={author} moderator={moderator} onReply={reply} onResolve={resolve} /> : null}
     </View>
   );
 }

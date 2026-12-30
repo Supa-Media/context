@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { addMember, createUser, createWorkspace, setupTest } from "./fixtures.helpers";
 import { GROUP_RULE_A_FLAG, groupRuleAOn, liveReach, ownerRoomNames } from "../functions/lib/textGroupReach";
+import * as workspaceAuth from "../functions/lib/workspaceAuth";
 import { turnOnFlagFor } from "./featureFlags.helpers";
 import type { TestConvex } from "./fixtures.helpers";
 import type { Id } from "../_generated/dataModel";
@@ -110,6 +111,60 @@ describe("tex.group-rule-a", () => {
       expect(mixed[0].role).toBe("member");
       expect(mixed[0].people?.map((p) => p.tier).sort()).toEqual(["private", "team"]);
     });
+  });
+
+  test("a shared room reads each membership and the common access rows once, and skips rows without names", async () => {
+    const w = await world();
+    await w.t.run(async (ctx) => {
+      // Handle resolution and display names also query workspaceMembers, by different indexes.
+      const membership = vi.spyOn(workspaceAuth, "getMembership");
+      const query = vi.spyOn(ctx.db, "query");
+      try {
+        const room = { people: [w.ana, w.cal, w.ben], guests: [] };
+        const read = (names: boolean) => liveReach(ctx, [w.meadow], [w.ana, w.cal], w.ana, [], Date.now(), true, room, names);
+        const reads = (table: string) => query.mock.calls.filter(([name]) => name === table).length;
+        const named = await read(true);
+        expect(named[0].people).toHaveLength(3);
+        expect(membership).toHaveBeenCalledTimes(3);
+        expect(reads("nodeAccessState")).toBe(1);
+        query.mockClear();
+        membership.mockClear();
+        const plain = await read(false);
+        expect(plain[0].people?.map(person => person.grantedNames)).toEqual([[], [], []]);
+        expect(membership).toHaveBeenCalledTimes(3);
+        expect(reads("nodeAccessState")).toBe(0);
+      } finally {
+        query.mockRestore();
+        membership.mockRestore();
+      }
+    });
+  });
+
+  test("row grants stay personal and local to a workspace, and a later read sees revocation", async () => {
+    const w = await world();
+    const other = await createWorkspace(w.t, w.ana, "elsewhere-made-up", { kind: "shared" });
+    await addMember(w.t, other, w.ben, "member");
+    await addMember(w.t, other, w.cal, "member");
+    const id = await w.t.run(async ctx => {
+      const ben = await ctx.db.query("workspaceMembers")
+        .withIndex("by_workspace_user", q => q.eq("workspaceId", w.meadow).eq("userId", w.ben)).unique();
+      await ctx.db.patch(ben!._id, { role: "member" });
+      const snapshot = [{ path: "trip.md", noteId: "trip-made-up-01", kind: "file" as const,
+        grantees: [{ kind: "user" as const, id: w.cal, role: "edit" as const }] }];
+      const state = await ctx.db.query("nodeAccessState").withIndex("by_workspace", q => q.eq("workspaceId", w.meadow)).unique();
+      if (!state) return await ctx.db.insert("nodeAccessState", { workspaceId: w.meadow, version: 1, orphans: [], snapshot });
+      await ctx.db.patch(state._id, { snapshot });
+      return state._id;
+    });
+    const read = () => w.t.run(async ctx => await liveReach(ctx, [w.meadow, other], [w.ana, w.ben, w.cal], w.ana));
+    const rows = await read();
+    const tokens = (ws: Id<"workspaces">) => rows.find(row => row.workspace._id === ws)?.people
+      ?.map(person => person.grantedNames.filter(name => name.startsWith("#trip")));
+    const grant = ["#trip-made-up-01", "#trip-made-up-01!edit"];
+    expect(tokens(w.meadow)).toEqual([grant, [], grant]);
+    expect(tokens(other)).toEqual([[], [], []]);
+    await w.t.run(async ctx => await ctx.db.patch(id, { snapshot: [] }));
+    expect(JSON.stringify(await read())).not.toContain("#trip");
   });
 
   test("someone demoted is re-read on the next call", async () => {

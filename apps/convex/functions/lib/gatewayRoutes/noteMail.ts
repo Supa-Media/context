@@ -127,7 +127,7 @@ export async function gatewayMailJobsHandler(ctx: ActionCtx, body: Record<string
 }
 
 /**
- * `POST /gateway/mail/tex` `{ accessToken, workspaceId, path, mailboxId }` → `{ owner: personalWorkspaceId | null }`:
+ * `POST /gateway/mail/tex` `{ accessToken, workspaceId, path, mailboxId, line? }` → `{ owner: personalWorkspaceId | null }`:
  * a line was sent to a person's own Tex on this note, so their Tex in mail is woken (`functions/noteMail.ts`
  * `askTexMail`). The token is the sender's; `null` answers every refusal alike.
  */
@@ -170,7 +170,7 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
       mailboxId: `mb_${randomOpaqueToken(8)}`,
       seat: { owner: seatOwner, since, asks },
     });
-    return json(seated === null || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
+    return json(seated === null || !("mailboxId" in seated) || seated.mailboxId === undefined ? { owner: null } : { owner: seated.owner, mailboxId: seated.mailboxId });
   }
   const accessToken = stringField(body, "accessToken");
   const mailboxId = stringField(body, "mailboxId");
@@ -180,6 +180,7 @@ export async function gatewayMailTexHandler(ctx: ActionCtx, body: Record<string,
     workspaceId,
     path,
     mailboxId,
+    line: stringField(body, "line") ?? undefined,
   });
   return json({ owner: asked?.owner ?? null });
 }

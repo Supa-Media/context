@@ -54,6 +54,7 @@ export const READ_OPS = Object.freeze(
     "ws.state",
     "ws.rows.get",
     "ws.rows.list",
+    "ws.rows.mirrorInventory",
     "ws.rows.listing",
     "ws.rows.lookup",
     "ws.rows.level",
