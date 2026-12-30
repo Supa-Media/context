@@ -43,6 +43,8 @@ import * as LiveEditorModule from "../features/console/files/liveEditorWeb/LiveE
 import * as NoteEditorEntry from "../features/console/files/NoteEditor";
 import * as NoteEditorModule from "../features/console/files/noteEditor/NoteEditor";
 import * as SettingsOverlayEntry from "../features/console/settings/SettingsOverlayEntry";
+import * as OrganizationFolderEntry from "../features/console/settings/organization/OrganizationFolderEntry";
+import * as OrganizationFolderModule from "../features/console/settings/organization/OrganizationFolder";
 import * as SettingsOverlayModule from "../features/console/settings/SettingsOverlay";
 import * as MapPageEntry from "../features/console/map/live/ui/MapPageEntry";
 import * as MapPageModule from "../features/console/map/live/ui/MapPage";
@@ -108,6 +110,7 @@ describe("code split entries with the flag off", () => {
 
   it("hands the console sheets the same Settings overlay as before", () => {
     expect(SettingsOverlayEntry.SettingsOverlay).toBe(SettingsOverlayModule.SettingsOverlay);
+    expect(OrganizationFolderEntry.OrganizationFolder).toBe(OrganizationFolderModule.OrganizationFolder);
   });
 
   it("hands note views the same live map page as before", () => {

@@ -312,3 +312,85 @@ test("lifecycle passes request only the project list, with a read-only preview f
   }
   assert.deepEqual(store.asks.map(ask => [ask.ask, ask.purpose]), [["projectIds", "preview"], ["projectIds", "list"]]);
 });
+
+test("a pass stops before a 33rd counter call, resumes the visible order and rejects a changed order", async () => {
+  const projects = Array.from({ length: 35 }, (_, i) => ({ path: "projects/p" + i + "/about.md", created: i }));
+  const store = memoryStore({ projects });
+  for (const project of projects) await store.put(project.path, "# Note\n");
+  const first = await fillProjectIdsPage(store);
+  assert.equal(first.numbered, 32);
+  assert.equal(first.left, 3);
+  assert.equal(store.asks.filter(a => a.ask === "projectIdNext").length, 32);
+  assert.match(first.after, /^32\.[0-9a-f]{64}$/);
+  projects.reverse();
+  assert.equal((await fillProjectIdsPage(store, { after: first.after })).error, "stale_cursor");
+  projects.reverse();
+  const second = await fillProjectIdsPage(store, { after: first.after });
+  assert.equal(second.numbered, 3);
+  assert.equal(second.left, 0);
+  assert.equal(second.first, "SUPA-33");
+});
+
+test("the deadline starts before discovery and rejected counter calls stop a pass", async () => {
+  const store = await seededBackfill();
+  let time = 0;
+  store.treeFacts = async () => { time += 500; return null; };
+  const timed = await fillProjectIdsPage(store, { now: () => time, budgetMs: 10 });
+  assert.equal(timed.error, "query_budget_exceeded");
+  assert.deepEqual(store.asks, []);
+  const facts = store.objectFacts;
+  let counters = 0;
+  store.objectFacts = async req => {
+    if (req.ask !== "projectIdNext") return facts(req);
+    counters++;
+    return { served: true, error: "query_budget_exceeded" };
+  };
+  const page = await fillProjectIdsPage(store);
+  assert.equal(page.numbered, 0);
+  assert.equal(page.left, 3);
+  assert.equal(counters, 1);
+});
+
+test("a malformed continuation is refused before discovery", async () => {
+  const store = await seededBackfill();
+  const bad = await toolProjectIds(store, "private", { after: "not a cursor" }, [], new Map());
+  assert.ok(bad.isError);
+  assert.deepEqual(store.asks, []);
+});
+
+test("an exhausted counter refuses a single-note request before committing a blank id", async () => {
+  const store = memoryStore();
+  const path = "areas/finance/budget.md";
+  await store.put(path, "# Budget\n");
+  const before = structuredClone(store.objects.get(path));
+  store.objectFacts = async () => ({ served: true, error: "query_budget_exceeded" });
+  const result = await toolProjectIds(store, "private", { path }, [], new Map());
+  assert.equal(result.isError, true);
+  assert.deepEqual(store.objects.get(path), before);
+});
+
+test("the app numbering merge uses the same budget and cannot bypass a declined object", async () => {
+  const store = memoryStore();
+  const path = "projects/menu/about.md";
+  const text = "---\nstatus: to do\n---\n# Menu\n";
+  const put = await store.put(path, text);
+  let tagged;
+  store.replaceInObject = async (_, options) => {
+    tagged = options.projectMaintenance;
+    return { served: false };
+  };
+  assert.equal(await stampProjectIdAfterSave(store, path, { text, etag: put.etag }, null), "skipped");
+  assert.equal(tagged, true);
+  assert.equal((await readDocument(store, path)).text, text);
+});
+
+test("a committed ID stays in the receipt if its sheet exceeds the remaining budget", async () => {
+  const path = "projects/menu/about.md";
+  const store = memoryStore({ projects: [{ path, created: 1 }] });
+  await store.put(path, "# Menu\n");
+  const get = store.get;
+  store.get = async key => key === "projects/lifecycle.csv" ? { size: 5 * 1024 * 1024 } : get(key);
+  const result = await toolProjectIds(store, "private", {}, [], new Map());
+  assert.match(result.content[0].text, /Numbered 1 project/);
+  assert.match(result.content[0].text, /lifecycles/);
+});

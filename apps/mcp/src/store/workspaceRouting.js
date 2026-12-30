@@ -374,7 +374,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   };
 
   if (typeof client.collab?.replace === "function") {
-    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null, propertySurface }) => {
+    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null, propertySurface, projectMaintenance }) => {
       if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
       // `sentAt` lets the object say how long the call waited before it ran (`collabReplace.js` `waited`).
       const sentAt = now();
@@ -383,6 +383,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         ...(typeof legacyEtag === "string" && typeof rowEtag === "string" ? { legacyEtag, rowEtag } : {}),
         expectedEtag, text,
         ...(propertySurface ? { propertySurface } : {}),
+        ...(projectMaintenance === true ? { projectMaintenance: true } : {}),
         ...(onlyCurrent === false ? { onlyCurrent: false } : {}),
         ...(unseen === true ? { unseen: true } : {}),
         ...(Number.isFinite(record?.at) ? { record: { at: record.at } } : {}),

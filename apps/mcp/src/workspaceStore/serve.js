@@ -25,6 +25,7 @@ import { isPersonCall, servePersonCall } from "./personServe.js";
 import { isIndexCall, serveIndex } from "./serveIndexes.js";
 import { serveRedMainBoxes } from "./redMainBoxes.js";
 import { membersState, serveMembersCall } from "./serveMembers.js";
+import { projectOperation } from "./projectWork.js";
 import { FactAskRefused, OBJECT_FACT_ASKS, OBJECT_FACT_ROW_ASKS } from "./facts.js";
 import { ROW_PAGES } from "./manifest.js";
 import { trashAsk } from "./trashList.js";
@@ -249,6 +250,14 @@ function treeListing(store, fields) {
  * be behind the bucket's, and the control plane answers.
  */
 function answerFacts(store, fields) {
+  const op = projectOperation(fields);
+  if (op && store.sdkBudget) {
+    return store.sdkBudget.query(op, fields.surface, () => readFacts(store, fields), { app: "projects", lifecyclePass: fields.lifecyclePass === true });
+  }
+  return readFacts(store, fields);
+}
+
+function readFacts(store, fields) {
   if (!store.facts || store.rows.home() !== HOMES.OBJECT || !OBJECT_FACT_ASKS.has(fields.ask)) return { served: false };
   const judge = judgeFor(store.rows, fields, store.members ?? null);
   const sees = (path) => judge.sees({ path });

@@ -24,6 +24,8 @@
  * Bots uses a one-level SDK directory behind its rollout flag. The file listing supplies folders with no front note.
  */
 
+import { useOptionalConsoleData } from "../../ConsoleDataContext";
+import { appInstalled } from "../../plugins/contextPlugins";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Loading } from "../../../design/components/Loading";
@@ -109,7 +111,7 @@ import {
 } from "./statuses";
 import { StatusesDialog } from "./StatusesDialog";
 import { useStatusEdits } from "./useStatusEdits";
-import { rememberView, rememberedView } from "./viewMemory";
+import { useFolderView } from "./useFolderView";
 import { PublishWebsite, isWebsiteFolder } from "../../website/PublishWebsite";
 import { PanelBeside } from "./panel/PanelBeside";
 import { AREA_PANEL_WIDTH, peekLayout } from "./panel/panelModel";
@@ -125,7 +127,7 @@ import { countLabel } from "../../home/homeModel";
 import { parkedOnBoard } from "./boardLayout";
 import { useFolderTasks } from "./tasks/useFolderTasks";
 import { planNewTask } from "./tasks/taskWrites";
-import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
+import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard } from "./projects/boardHead";
 import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
 import { pageTitleText } from "../../../design/components/PageTitle";
 import { SideScroll } from "../../../design/components/SideScroll";
@@ -142,7 +144,27 @@ const NO_NOTES: readonly ListNote[] = [];
 /** A redesign lane's width at rest, as the approved mock draws it. */
 const LANE_WANT = 300;
 
-export function FolderPage({
+export function FolderPage(props: Parameters<typeof ActiveFolderPage>[0]) {
+  const data = useOptionalConsoleData();
+  // The ordinary files stay reachable even with the app removed. Never mount
+  // the project reader, sheet subscriptions or actions for this folder.
+  if (isProjectsFolder(props.folder) && !appInstalled(data?.contextPlugins, "projects")) {
+    return <FilesOnly {...props} />;
+  }
+  return <ActiveFolderPage {...props} />;
+}
+
+function FilesOnly({ fallbackTitle, icon, compact, titleActions, rule, files }: Parameters<typeof ActiveFolderPage>[0]) {
+  const styles = useThemedStyles(makeStyles);
+  return <>
+    <FolderHead title={fallbackTitle} icon={icon ?? null} switcher={null} large={compact} actions={titleActions} plain>
+      {rule}
+    </FolderHead>
+    <View style={styles.contents}>{files}</View>
+  </>;
+}
+
+function ActiveFolderPage({
   folder,
   rows,
   listingLoading = false,
@@ -218,21 +240,8 @@ export function FolderPage({
     const timer = setTimeout(() => setGaveUp(folder), SETTLE_AFTER);
     return () => clearTimeout(timer);
   }, [folder]);
-  const [picked, setPicked] = useState<FolderPageView | null>(() =>
-    host === undefined ? null : rememberedView(host.workspaceId, folder),
-  );
-  const [pickedFor, setPickedFor] = useState(folder);
-  // The page is reconciled across folders without a key; a choice is per folder.
-  if (pickedFor !== folder) {
-    setPickedFor(folder);
-    setPicked(host === undefined ? null : rememberedView(host.workspaceId, folder));
-  }
-  // The Projects List's grouping and filter, remembered per folder (`projects/useProjectsPage.ts`).
+  const { picked, choose, boardLoop, pickLoop } = useFolderView(host?.workspaceId, folder);
   const projectLook = useProjectsPage(host?.workspaceId ?? null, folder);
-  // The Projects Board's and Lanes' loop, per folder: "Everything" until the viewer picks another (`projects/boardHead.ts`).
-  const [loopHeld, setLoopHeld] = useState<{ folder: string; loop: BoardLoop } | null>(null);
-  const boardLoop: BoardLoop = loopHeld !== null && loopHeld.folder === folder ? loopHeld.loop : "everything";
-  const pickLoop = (loop: BoardLoop) => setLoopHeld({ folder, loop });
   const viewerNames = host?.me ?? NO_WORDS;
 
   const now = Date.now();
@@ -539,10 +548,6 @@ export function FolderPage({
         }
       : null;
   const addProject = boardLike ? makeProject : null;
-  const choose = (view: FolderPageView) => {
-    setPicked(view);
-    rememberView(host.workspaceId, folder, view);
-  };
   const status = summary === null ? "" : textOf(summary.properties, "status");
   const isProject = tracks && status !== "";
   // A folder is offered a status on its own page when it is not a top-level
