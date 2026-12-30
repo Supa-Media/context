@@ -34,23 +34,42 @@ export const reasonOf = (error) =>
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Confirm with a mailed code, as "Check it's you" does. `listMail` reads the shared inbox's newest messages. */
-export async function proveByMail(convex, email, { ref, listMail, pause = wait, tries = 45 }) {
-  // The sign-in code came to the same address under the same subject: only a mail that was not there before counts.
+/**
+ * Ask for a code with `send`, and read it out of the shared inbox. Sign-in and "Check it's you" codes come to the same
+ * address under the same subject, so only a mail that was not there before the ask counts.
+ */
+export async function mailedCode(send, email, { listMail, pause = wait, tries = 45 }) {
   const before = new Set(codeMailsTo(await listMail(), email).map((m) => m.message_id));
-  const started = await convex.action(ref("functions/emailProof:startEmailProof"), {});
-  if (started.status !== "sent") throw new Error(`no confirmation code was sent: ${started.status}`);
+  await send();
   for (let i = 0; i < tries; i++) {
     // One failed read of the inbox is not the end of the wait.
     const mail = codeMailsTo(await listMail().catch(() => []), email).find((m) => !before.has(m.message_id));
-    if (mail) {
-      const { status } = await convex.action(ref("functions/emailProof:confirmEmailProof"), { code: CODE_SUBJECT.exec(mail.subject)[1] });
-      if (status !== "confirmed") throw new Error(`the mailed code was not accepted: ${status}`);
-      return;
-    }
+    if (mail) return CODE_SUBJECT.exec(mail.subject)[1];
     await pause(4000);
   }
-  throw new Error("the confirmation code's mail did not arrive");
+  throw new Error("the code's mail did not arrive");
+}
+
+/** Confirm with a mailed code, as "Check it's you" does. `listMail` reads the shared inbox's newest messages. */
+export async function proveByMail(convex, email, { ref, listMail, pause = wait, tries = 45 }) {
+  const send = async () => {
+    const started = await convex.action(ref("functions/emailProof:startEmailProof"), {});
+    if (started.status !== "sent") throw new Error(`no confirmation code was sent: ${started.status}`);
+  };
+  const code = await mailedCode(send, email, { listMail, pause, tries });
+  const { status } = await convex.action(ref("functions/emailProof:confirmEmailProof"), { code });
+  if (status !== "confirmed") throw new Error(`the mailed code was not accepted: ${status}`);
+}
+
+/**
+ * The names typed for `staging-delete-run-accounts.mjs`, split by what staging holds now. A name that is not a run
+ * account's is refused outright. One staging no longer holds is only told: signing in to it would make it again.
+ */
+export function namedAccounts(typed, onStaging) {
+  const names = [...new Set(String(typed).split(/[\s,]+/).filter((name) => name !== ""))];
+  if (names.length === 0) throw new Error("name at least one account, as <run>-<role>");
+  if (names.some((name) => !/^[0-9a-f]{8}-[a-z]+$/.test(name))) throw new Error("every name must be a test run's account, as <run>-<role>");
+  return { found: names.filter((name) => onStaging.includes(name)), missing: names.filter((name) => !onStaging.includes(name)) };
 }
 
 /** The accounts of these runs still on staging, newest first, as staff see them: fifty at most (`listPeople`'s page). */
@@ -66,7 +85,7 @@ export async function runAccountsLeft(staff, ref, search = "+ctx-e2e-") {
  * Delete this run's accounts (`{ convex, email }`, last made first) and answer whether all of them are gone. A
  * deletion is queued behind the workspace objects, so it is looked for a little while before it counts as left.
  */
-export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, log = console.log, pause = wait, looks = 30 }) {
+export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, log = console.log, pause = wait, looks = 30, listOthers = true }) {
   let clean = true;
   const refused = new Set();
   for (const { convex, email } of [...accounts].reverse()) {
@@ -88,7 +107,7 @@ export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, l
     }
     if (mine.length > 0) clean = false;
     log(mine.length === 0 ? `  this run's ${accounts.length} account(s) are gone` : `FAIL  still on staging from this run: ${mine.map((a) => a.name).join(", ")}`);
-    const left = await runAccountsLeft(staff, ref);
+    const left = listOthers ? await runAccountsLeft(staff, ref) : [];
     if (left.length > 0) log(`  test accounts on staging, this run's and older ones (${left.length}):`);
     for (const account of left) log(`    ${account.name}  ${account.joined}`);
   } catch (error) {
