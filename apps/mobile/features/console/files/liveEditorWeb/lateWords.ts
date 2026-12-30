@@ -214,29 +214,33 @@ function typedCandidates(typed: string): string[] {
 }
 
 /**
- * Compare only two inserts occupying the SAME base interval. A peer can have received a paste and
- * continued a word inside it, or inserted a word between two typed words. Ordinary prefix and suffix
- * tests miss both. Require the ordered tokens on both sides of the edit, including all whitespace.
- * Never search another line for matching words. A different phrase sharing its first and last word
- * ("call Sam" vs "call mom, then ask Sam") must still survive as a separate edit.
+ * Both deltas cover the same base interval. Compare an edit within the inserted text
+ * only at its original token boundaries. Never find it on another line or across a
+ * clause break ("call Sam" and "call mom, then ask Sam" are independent phrases).
  */
-function carriesEditedInsert(typed: string, arrived: string): boolean {
+function carriesEditedInsert(typed: string, arrived: string, replacing: boolean): boolean {
+  // A peer can change the case of a letter in the word just edited here.
+  if (replacing && /^\S+$/.test(typed) && typed.toLowerCase() === arrived.toLowerCase()) return true;
   const mine = wordTokensOf(typed);
   const theirs = wordTokensOf(arrived);
-  if (mine.length === theirs.length) {
-    // Each token stays in its original slot. A continued word still contains the entire original word.
-    return mine.every((word, index) => {
-      const other = theirs[index]!;
-      return other === word || (WORD.test(word) && (other.startsWith(word) || other.toLowerCase() === word.toLowerCase()));
-    });
+  let front = 0;
+  while (front < mine.length && mine[front] === theirs[front]) front++;
+  if (front === mine.length) return true;
+  // The large-paste fallback represents the entire paste as one insertion. A continued
+  // word in that block must leave every other token in its original slot.
+  if (mine.length > WORD_LIMIT && mine.length === theirs.length && WORD.test(mine[front]!) &&
+      theirs[front]!.startsWith(mine[front]!) && mine.slice(front + 1).every((word, i) => word === theirs[front + 1 + i])) return true;
+  // A peer inserted words between two of ours. Only skip complete words and spaces,
+  // and require the rest of the typed phrase verbatim at a word boundary.
+  if (front < 2 || !WORD.test(mine[front - 2]!) || !/^[ \t]$/.test(mine[front - 1]!) || !WORD.test(mine[front]!)) return false;
+  const rest = mine.slice(front).join("");
+  let offset = typed.length - rest.length;
+  for (let i = front; i + 1 < theirs.length; i += 2) {
+    if (!/^[\p{L}\p{M}\p{N}]+$/u.test(theirs[i]!) || !/^[ \t]$/.test(theirs[i + 1]!)) return false;
+    offset += theirs[i]!.length + 1;
+    if (arrived.startsWith(rest, offset) && !WORD.test(arrived[offset + rest.length] ?? "")) return true;
   }
-  // One intervening word and separator. Check both ends so unrelated lines cannot take the insert.
-  if (theirs.length !== mine.length + 2) return false;
-  let i = 0;
-  while (i < mine.length && mine[i] === theirs[i]) i++;
-  if (i < 2 || i >= mine.length || !WORD.test(mine[i - 2]!) || !WORD.test(mine[i]!)) return false;
-  if (!/^[ \t]$/.test(mine[i - 1]!) || !WORD.test(theirs[i]!) || !/^[ \t]$/.test(theirs[i + 1]!)) return false;
-  return mine.slice(i).every((word, offset) => word === theirs[i + offset + 2]);
+  return false;
 }
 
 /**
@@ -271,7 +275,7 @@ function hunkCarries(hunk: Hunk, anchor: number, count: number, typed: string): 
       const startsWord = WORD.test(cand[0]!);
       return before === "" || !startsWord || !WORD.test(before);
     });
-  if (hunk.from === anchor && hunk.to === anchor + count && carriesEditedInsert(typed, hunk.text)) return true;
+  if (hunk.from === anchor && hunk.to === anchor + count && carriesEditedInsert(typed, hunk.text, count > 0)) return true;
   if (hunk.from === hunk.to) return hunk.from === anchor && (prefix(hunk.text) || suffix(hunk.text));
   if (hunk.from === anchor && hunk.to === anchor + count) return prefix(hunk.text) || suffix(hunk.text);
   if (hunk.from === anchor && prefix(hunk.text)) return true;
@@ -402,7 +406,10 @@ function mergeLateWords(since: string, shown: string, incoming: string): string 
       const insert = hunks.find((h) => h.from === a && h.to === a);
       const combined = insert && pairedBlock(typed, insert.text);
       if (insert && combined) add(insert.mappedStart, insert.text.length, combined);
-      else if (typed !== "") add(mapPoint(a, hunks), 0, typed);
+      else if (typed !== "") {
+        const separate = insert && WORD.test(typed.at(-1) ?? "") && WORD.test(insert.text[0] ?? "");
+        add(mapPoint(a, hunks), 0, separate ? typed + " " : typed);
+      }
       continue;
     }
     // Both edited the same word. Keep changes on separate letters of that word together, e.g.
