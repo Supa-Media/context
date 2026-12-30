@@ -76,8 +76,25 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
     const hits = rawHits.filter((hit) => typeof hit?.key === "string" && hit.key !== apart && canSee(hit.key, scope, rules, overrides));
     const dropped = rawHits.length - hits.length;
     const rawCount = Number.isFinite(answer.matchCount) ? answer.matchCount : rawHits.length;
-    const matchCount = Math.max(0, rawCount - dropped);
-    const matchCountIsFloor = answer.matchCountIsFloor === true || dropped > 0;
+    // Every counted row must have passed this gateway's own live canSee too, not only WorkspaceStore's authorize:
+    // countKeys carries the authorized paths up to the reporting cap so divergence cannot leave a hidden row in the count.
+    const countKeys = Array.isArray(answer.countKeys) ? answer.countKeys.filter((key) => typeof key === "string") : null;
+    let matchCount;
+    let matchCountIsFloor;
+    let droppedFromCount = 0;
+    if (countKeys !== null) {
+      const visibleKeys = new Set();
+      for (const key of countKeys) {
+        if (key !== apart && canSee(key, scope, rules, overrides)) visibleKeys.add(key);
+      }
+      droppedFromCount = countKeys.length - visibleKeys.size;
+      matchCount = visibleKeys.size;
+      matchCountIsFloor = answer.matchCountIsFloor === true || droppedFromCount > 0 || rawCount > countKeys.length;
+    } else {
+      // An older SearchStore during a deploy sends no count keys: count only the hits this gateway checked itself.
+      matchCount = rawCount <= rawHits.length ? Math.max(0, rawCount - dropped) : hits.length;
+      matchCountIsFloor = answer.matchCountIsFloor === true || dropped > 0 || rawCount > rawHits.length;
+    }
     trace.set("objectSearch", "search_split");
     trace.set("hits", hits.length);
     trace.set("matches", matchCount);
@@ -87,7 +104,7 @@ export async function objectSearchAnswer(store, scope, rules, overrides, query, 
       hits,
       matchCount,
       matchCountIsFloor,
-      ...(answer.wordStats && dropped === 0 ? { wordStats: answer.wordStats } : {}),
+      ...(answer.wordStats && dropped === 0 && droppedFromCount === 0 ? { wordStats: answer.wordStats } : {}),
     };
   }
   const object = store?.objectSearch ?? null;

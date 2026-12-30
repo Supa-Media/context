@@ -231,7 +231,8 @@ test("ss.wipe empties the copy even with shadow off, and reports verified empty"
   w.search.env.CONTEXT_SEARCH_SPLIT_SHADOW = "off";
   const wiped = (await w.ss("ss.wipe")).body;
   assert.deepEqual(wiped, { wiped: true, empty: true });
-  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word")[0].n, 0);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word_team")[0].n, 0);
+  assert.equal(w.rows("SELECT COUNT(*) AS n FROM ss_word_private")[0].n, 0);
 });
 
 test("shadow grep, word search answer only authorized rows; hidden matches change nothing", async (t) => {

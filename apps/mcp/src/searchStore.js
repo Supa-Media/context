@@ -22,10 +22,20 @@ import { objectByName } from "./objectPlace.js";
 import { workspaceObjectName } from "./workspaceStore/api.js";
 import { SEARCH_BUSY_MESSAGE } from "./workspaceStore/searchOutbox.js";
 import { MAX_READ_BACK_ITEMS, MAX_RESYNC_ROWS } from "./workspaceStore/searchAuthorize.js";
-import { projectNote } from "./search/d1/project.js";
 import { meaningPassages, passageHash } from "./search/meaning/project.js";
-import { bindingEmbedder } from "./search/meaning/embed.js";
-import { collectCandidates, collectMeaningCandidates, readNoteText, readOversizedNote, resyncFromRows } from "./searchStoreOps.js";
+import {
+  collectCandidates,
+  collectMeaningCandidates,
+  dropWordIndex,
+  embedPendingPassages,
+  indexWordChunks,
+  pendingEmbeddingCount,
+  readNoteText,
+  readOversizedNote,
+  resyncFromRows,
+  retierWordPassages,
+  wordTierKeyForPath,
+} from "./searchStoreOps.js";
 import { searchStoreServing } from "./searchSplitFlags.js";
 import { authorizeFound, prepareSearch, serveGrep, serveMeaning, serveWord } from "./searchStoreServe.js";
 import {
@@ -35,23 +45,22 @@ import {
   DEFAULT_PAGE,
   MAX_SHADOW_CANDIDATES,
   NOTE_INLINE_BYTES,
-  SCHEMA,
-  blobOf,
+  SCHEMA_LAYOUT,
   busyAnswer,
+  ensureSearchSchema,
   grepChunksOf,
   searchObjectName,
   searchStoreStub,
+  wordTierForReader,
 } from "./searchStoreParts.js";
 
-export { searchObjectName, searchStoreStub };
-
-export { SEARCH_BUSY_MESSAGE };
+export { searchObjectName, searchStoreStub, SEARCH_BUSY_MESSAGE };
 export { AUTHORIZE_ROUNDS, AUTHORIZE_ROUND_SIZE, DEFAULT_PAGE, MAX_SHADOW_CANDIDATES };
 
 /** Most outbox pages one sync reads before it stops and leaves the rest for the next call. */
 export const SYNC_PAGES_PER_CALL = 20;
-/** Meaning passages embedded in one model call. */
-const EMBED_GROUP = 32;
+/** Alarm retry backoff on a pass that made no progress: 30 s doubling to 5 min. */
+const ALARM_BASE_MS = 30_000; const ALARM_MAX_MS = 5 * 60_000;
 
 export const SHADOW_MODES = Object.freeze(["grep", "word", "meaning"]);
 
@@ -87,7 +96,7 @@ export class SearchStore {
 
   ensure() {
     if (this.ready) return;
-    for (const statement of SCHEMA) this.sql.exec(statement);
+    ensureSearchSchema(this.sql);
     this.ready = true;
   }
 
@@ -131,37 +140,69 @@ export class SearchStore {
     return response.json();
   }
 
-  /** Schedule the Durable Object's alarm to keep a resync or embedding backfill moving (unbounded work never runs in one request). */
-  armBackground() {
+  /** Schedule the Durable Object's alarm to keep a resync, re-tier or embedding backfill moving. */
+  armBackground(delayMs = 0) {
     try {
       const set = this.state?.storage?.setAlarm;
-      if (typeof set === "function") return set.call(this.state.storage, Date.now());
+      if (typeof set !== "function") return null;
+      const floor = Number(this.meta("alarm_floor") ?? 0);
+      return set.call(this.state.storage, Math.max(Date.now() + Math.max(0, delayMs), floor));
     } catch {
       // A test state or a deployment without alarms: the next search call continues the bounded work.
+      return null;
     }
-    return null;
   }
 
-  /** Alarm drain: bounded resync/outbox catch-up and embedding backfill, re-armed until caught up. */
+  /** Alarm drain: bounded resync/outbox catch-up and embedding backfill, backing off when a pass makes no progress. */
   async alarm() {
     this.ensure();
     const workspaceId = this.meta("workspaceId");
     if (typeof workspaceId !== "string" || workspaceId === "") return;
     await this.exclusive(async () => {
       this.ensure();
+      let progressed = false;
+      let workLeft = false;
       try {
+        const beforeSeq = this.cursor().seq;
+        const beforePending = this.pendingEmbeddings();
+        const beforeResync = JSON.stringify(["resync_active", "resync_after", "resync_listed", "resync_read_after", "resync_listed_count"].map((name) => this.meta(name)));
+        const beforeRetier = this.meta("word_retier_after") ?? "";
         const synced = await this.sync(workspaceId, { embed: false });
+        if (this.cursor().seq !== beforeSeq || this.pendingEmbeddings() !== beforePending) progressed = true;
+        if (JSON.stringify(["resync_active", "resync_after", "resync_listed", "resync_read_after", "resync_listed_count"].map((name) => this.meta(name))) !== beforeResync) progressed = true;
         if (synced.served !== true || synced.partial === true || synced.caughtUp !== true) {
-          this.armBackground();
-          return;
-        }
-        if (this.pendingEmbeddings() > 0) {
-          await this.embedPending();
-          if (this.pendingEmbeddings() > 0) this.armBackground();
+          workLeft = true;
+        } else {
+          if (this.meta("word_retier") === "1") {
+            const step = retierWordPassages(this);
+            if (step.changed > 0 || (this.meta("word_retier_after") ?? "") !== beforeRetier) progressed = true;
+            if (step.pending) workLeft = true;
+          }
+          if (this.pendingEmbeddings() > 0) {
+            const embedded = await this.embedPending();
+            if (embedded.embedded > 0 || embedded.refused > 0) progressed = true;
+            if (this.pendingEmbeddings() > 0) workLeft = true;
+          }
         }
       } catch {
-        this.armBackground();
+        workLeft = true;
       }
+      if (!workLeft) {
+        this.setMeta("alarm_fails", 0);
+        this.setMeta("alarm_floor", 0);
+        return;
+      }
+      if (progressed) {
+        this.setMeta("alarm_fails", 0);
+        this.setMeta("alarm_floor", 0);
+        this.armBackground(0);
+        return;
+      }
+      const fails = Math.min(10, Number(this.meta("alarm_fails") ?? 0) + 1);
+      const delay = Math.min(ALARM_MAX_MS, ALARM_BASE_MS * 2 ** (fails - 1));
+      this.setMeta("alarm_fails", fails);
+      this.setMeta("alarm_floor", Date.now() + delay);
+      this.armBackground(delay);
     });
   }
 
@@ -186,6 +227,7 @@ export class SearchStore {
       if (op === "ss.grep" || op === "ss.word" || op === "ss.meaning") {
         if (!searchStoreServing(this.env)) return Response.json({ ...busyAnswer(op.slice(3), "split_off"), served: false, busy: true });
         this.ensure();
+        if (this.meta("wiped") === "1") return Response.json({ ...busyAnswer(op.slice(3), "wiped"), served: false, busy: true });
         this.setMeta("workspaceId", workspaceId);
         try {
           if (op === "ss.grep") return Response.json(await serveGrep(this, workspaceId, fields));
@@ -197,6 +239,7 @@ export class SearchStore {
       }
       if (!searchShadowOn(this.env)) return Response.json({ served: false, shadow: false });
       this.ensure();
+      if (this.meta("wiped") === "1" && (op === "ss.sync" || op === "ss.shadow" || op === "ss.parity")) return Response.json({ served: false, shadow: false, wiped: true });
       try {
         switch (op) {
           case "ss.sync":
@@ -225,10 +268,7 @@ export class SearchStore {
   }
 
   dropIndexed(rowId) {
-    for (const { doc } of all(this.sql.exec("SELECT doc FROM ss_word_chunks WHERE row_id = ?", rowId))) {
-      this.sql.exec("DELETE FROM ss_word WHERE rowid = ?", doc);
-    }
-    this.sql.exec("DELETE FROM ss_word_chunks WHERE row_id = ?", rowId);
+    dropWordIndex(this.sql, rowId);
     for (const { doc } of all(this.sql.exec("SELECT doc FROM ss_grep_chunks WHERE row_id = ?", rowId))) {
       this.sql.exec("DELETE FROM ss_grep WHERE rowid = ?", doc);
     }
@@ -265,7 +305,7 @@ export class SearchStore {
       this.dropIndexed(rowId);
       this.sql.exec("DELETE FROM ss_note_chunks WHERE row_id = ?", rowId);
       this.sql.exec(
-        "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 1, 0, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 1, chunked = 0, text = NULL",
+        "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text, word_tier) VALUES (?, ?, ?, 1, 0, NULL, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 1, chunked = 0, text = NULL, word_tier = NULL",
         rowId,
         String(item.path),
         String(item.etag),
@@ -278,26 +318,30 @@ export class SearchStore {
   }
 
   async indexNote(rowId, path, text, etag = null) {
+    const before = new Map(all(this.sql.exec("SELECT ord, hash, bits, q, scale, refused FROM ss_meaning_passages WHERE row_id = ?", rowId)).map((row) => [Number(row.ord), row]));
     this.dropIndexed(rowId);
+    const tier = wordTierKeyForPath(this.copiedRules(), path);
     if (etag === null) {
-      this.sql.exec("UPDATE ss_notes SET path = ? WHERE row_id = ?", path, rowId);
+      this.sql.exec("UPDATE ss_notes SET path = ?, word_tier = ? WHERE row_id = ?", path, tier, rowId);
     } else {
       this.sql.exec("DELETE FROM ss_note_chunks WHERE row_id = ?", rowId);
       const bytes = encoder.encode(text);
       if (bytes.byteLength <= NOTE_INLINE_BYTES) {
         this.sql.exec(
-          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 0, 0, ?) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 0, text = excluded.text",
+          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text, word_tier) VALUES (?, ?, ?, 0, 0, ?, ?) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 0, text = excluded.text, word_tier = excluded.word_tier",
           rowId,
           path,
           etag,
           text,
+          tier,
         );
       } else {
         this.sql.exec(
-          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text) VALUES (?, ?, ?, 0, 1, NULL) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 1, text = NULL",
+          "INSERT INTO ss_notes (row_id, path, etag, encrypted, chunked, text, word_tier) VALUES (?, ?, ?, 0, 1, NULL, ?) ON CONFLICT(row_id) DO UPDATE SET path = excluded.path, etag = excluded.etag, encrypted = 0, chunked = 1, text = NULL, word_tier = excluded.word_tier",
           rowId,
           path,
           etag,
+          tier,
         );
         for (let at = 0, ord = 0; at < bytes.byteLength; at += NOTE_INLINE_BYTES, ord += 1) {
           this.sql.exec(
@@ -309,66 +353,42 @@ export class SearchStore {
         }
       }
     }
-    const projected = projectNote(path, { version: etag ?? "", visibility: "team", content: text });
-    for (const chunk of projected.chunks) {
-      this.sql.exec(
-        "INSERT INTO ss_word (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)",
-        path,
-        chunk.ord,
-        chunk.title ?? "",
-        chunk.headings ?? "",
-        chunk.tags ?? "",
-        chunk.body ?? "",
-      );
-      const doc = Number(all(this.sql.exec("SELECT last_insert_rowid() AS id"))[0].id);
-      this.sql.exec("INSERT INTO ss_word_chunks (row_id, doc) VALUES (?, ?)", rowId, doc);
-    }
+    indexWordChunks(this.sql, rowId, path, text, tier);
     for (const part of grepChunksOf(text)) {
       this.sql.exec("INSERT INTO ss_grep (text) VALUES (?)", part);
       const doc = Number(all(this.sql.exec("SELECT last_insert_rowid() AS id"))[0].id);
       this.sql.exec("INSERT INTO ss_grep_chunks (row_id, doc) VALUES (?, ?)", rowId, doc);
     }
-    const before = new Map(all(this.sql.exec("SELECT ord, hash, vector FROM ss_meaning_passages WHERE row_id = ?", rowId)).map((row) => [Number(row.ord), row]));
-    this.sql.exec("DELETE FROM ss_meaning_passages WHERE row_id = ?", rowId);
     for (const [ord, passage] of meaningPassages(path, text).entries()) {
       const hash = await passageHash(passage);
       const kept = before.get(ord);
-      const vector = kept && kept.hash === hash ? kept.vector : null;
-      this.sql.exec("INSERT INTO ss_meaning_passages (row_id, ord, hash, text, vector) VALUES (?, ?, ?, ?, ?)", rowId, ord, hash, passage, vector);
+      const same = kept && kept.hash === hash;
+      this.sql.exec(
+        "INSERT INTO ss_meaning_passages (row_id, ord, hash, text, bits, q, scale, refused) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        rowId,
+        ord,
+        hash,
+        passage,
+        same ? kept.bits ?? null : null,
+        same ? kept.q ?? null : null,
+        same ? kept.scale ?? null : null,
+        same ? Number(kept.refused ?? 0) : 0,
+      );
     }
   }
 
-  /** Embeds passages that have no fingerprint yet, with the same model binding `WorkspaceStore` uses. */
+  /** Embeds pending passages in bounded groups; refuses marks per passage so one bad input never blocks the workspace. */
   async embedPending(limit = 256) {
-    const embed = bindingEmbedder(this.env.AI);
-    if (!embed) return { embedded: 0, pending: this.pendingEmbeddings() };
-    const rows = all(this.sql.exec("SELECT row_id, ord, text FROM ss_meaning_passages WHERE vector IS NULL LIMIT ?", limit));
-    let embedded = 0;
-    for (let at = 0; at < rows.length; at += EMBED_GROUP) {
-      const group = rows.slice(at, at + EMBED_GROUP);
-      let vectors;
-      try {
-        vectors = await embed(group.map((row) => String(row.text)));
-      } catch {
-        break;
-      }
-      group.forEach((row, index) => {
-        if (!Array.isArray(vectors?.[index]) && !(vectors?.[index] instanceof Float32Array)) return;
-        this.sql.exec("UPDATE ss_meaning_passages SET vector = ? WHERE row_id = ? AND ord = ?", blobOf(vectors[index]), row.row_id, row.ord);
-        embedded += 1;
-      });
-    }
-    return { embedded, pending: this.pendingEmbeddings() };
+    this.ensure(); return await embedPendingPassages(this, limit);
   }
-
-  pendingEmbeddings() {
-    return Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_meaning_passages WHERE vector IS NULL"))[0]?.n ?? 0);
-  }
+  pendingEmbeddings() { this.ensure(); return pendingEmbeddingCount(this.sql); }
 
   /** Empties every table: the text copy, chunks, all three indexes, copied rules, cursor and parity counts. */
-  wipe() {
+  wipe(markDeleted = true) {
     this.ensure();
     for (const table of ALL_TABLES) this.sql.exec(`DELETE FROM ${table}`);
+    this.setMeta("layout", SCHEMA_LAYOUT);
+    if (markDeleted) this.setMeta("wiped", "1");
     return { wiped: true, empty: this.isEmpty() };
   }
 
@@ -458,6 +478,7 @@ export class SearchStore {
       return false;
     }
     if (answer?.served !== true) return false;
+    const previous = this.copiedRules();
     this.setMeta(
       "rules",
       JSON.stringify({
@@ -468,6 +489,14 @@ export class SearchStore {
         members: Array.isArray(answer.members) ? answer.members : null,
       }),
     );
+    const stamp = (held) => (held === null || held === undefined ? null : JSON.stringify([held.accessVersion ?? null, held.etag ?? null]));
+    if (stamp(previous?.member) !== stamp(answer.member ?? null)) {
+      const hasNotes = Number(all(this.sql.exec("SELECT COUNT(*) AS n FROM ss_notes"))[0]?.n ?? 0) > 0; // full-scan-ok: one metadata count only when member rules change
+      if (hasNotes) {
+        this.setMeta("word_retier", "1");
+        this.setMeta("word_retier_after", "");
+      }
+    }
     return true;
   }
 
@@ -489,6 +518,7 @@ export class SearchStore {
   async sync(workspaceId, { target = null, pages = SYNC_PAGES_PER_CALL, embed = true } = {}) {
     this.ensure();
     const result = { served: true, resynced: false, applied: 0, pages: 0 };
+    const rulesSynced = await this.syncRules(workspaceId);
     let cursor = this.cursor();
     if (cursor.generation === null) {
       const resynced = await this.resync(workspaceId);
@@ -512,7 +542,7 @@ export class SearchStore {
       }
       const entries = Array.isArray(pulled.entries) ? pulled.entries : [];
       if (entries.some((entry) => entry.kind === "wiped")) {
-        this.wipe();
+        this.wipe(false);
         this.ensure();
       }
       const rowIds = entries.filter((entry) => typeof entry.rowId === "string" && entry.rowId !== "*").map((entry) => entry.rowId);
@@ -544,7 +574,6 @@ export class SearchStore {
       cursor = { seq: Math.max(cursor.seq, nextAfter), generation: cursor.generation };
       if (pulled.more !== true) break;
     }
-    const rulesSynced = await this.syncRules(workspaceId);
     if (embed) await this.embedPending();
     const head = await this.workspace(workspaceId, "ws.search.outbox.head", {});
     const now = this.cursor();
@@ -614,7 +643,7 @@ export class SearchStore {
       candidates = meaning.candidates;
       capped = meaning.capped;
     } else {
-      const collected = collectCandidates(this.sql, mode, fields.query, MAX_SHADOW_CANDIDATES, prefilter.sees);
+      const collected = collectCandidates(this.sql, mode, fields.query, MAX_SHADOW_CANDIDATES, prefilter.sees, wordTierForReader(reader));
       candidates = collected.candidates;
       capped = collected.capped;
     }

@@ -235,7 +235,7 @@ export async function searchProjectionEach(
     for (const answered of mine) {
       // A table that filled its cap may have had more to say. Reported rather
       // than hidden, because the count above this becomes "N+" and not "N".
-      if (answered.length >= chunkCap) truncated = true;
+      if (answered.length >= chunkCap || answered.scanCapped === true) truncated = true;
       rows.push(...answered);
     }
     // `mergeHits` is where a note becomes its best chunk and the score flips

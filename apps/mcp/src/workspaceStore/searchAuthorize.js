@@ -393,6 +393,7 @@ export function readSearchPiece(
 export function readSearchRules(store, rows) {
   const membersHome = store.members?.home?.() ?? null;
   const groupNames = typeof store.members?.groupTokens === "function" ? [...store.members.groupTokens()] : [];
+  const memberRules = rows.rules("member");
   let members = null;
   if (membersHome === ACCESS_HOMES.OBJECT && typeof store.members?.list === "function") {
     members = [];
@@ -400,11 +401,13 @@ export function readSearchRules(store, rows) {
     for (;;) {
       const page = store.members.list("members", { after });
       for (const entry of page.rows ?? []) {
-        members.push({
+        const member = {
           userId: String(entry.userId),
           role: String(entry.role ?? "member"),
           groups: Array.isArray(entry.groups) ? entry.groups.map(String) : [],
-        });
+        };
+        const rowNames = typeof store.members.rowGrants?.tokens === "function" ? store.members.rowGrants.tokens(member, memberRules) : null;
+        members.push({ ...member, ...(Array.isArray(rowNames) ? { rowNames } : {}) });
       }
       if (!page.next) break;
       after = page.next;
@@ -412,7 +415,7 @@ export function readSearchRules(store, rows) {
   }
   return {
     served: true,
-    member: rows.rules("member"),
+    member: memberRules,
     guest: rows.rules("guest"),
     membersHome,
     groupNames,

@@ -3,9 +3,23 @@
  * kept apart from `searchStore.js` so that file stays under the 700-line review threshold.
  */
 
-import { bindingEmbedder } from "./search/meaning/embed.js";
+import { MEANING_DIMENSIONS, bindingEmbedder } from "./search/meaning/embed.js";
+import { effectiveVisibility } from "./privacy/engine.js";
+import { parsedRules } from "./workspaceStore/parsedRules.js";
+import { isArchived, searchesArchive } from "./search/priors.js";
 import { MAX_READ_BACK_PIECE_BYTES, MAX_RESYNC_ROWS } from "./workspaceStore/searchAuthorize.js";
-import { base64ToBytes, cosine, ftsPhrase, trigramsOf, vectorOf, wordTerms } from "./searchStoreParts.js";
+import { bytesOf, popcount, quantized, signBits, unit, WORDS } from "./workspaceStore/meaningNumbers.js";
+import { projectNote } from "./search/d1/project.js";
+import {
+  WORD_TABLE,
+  WORD_TABLES_FOR_TIER,
+  base64ToBytes,
+  ftsPhrase,
+  isRefusedInput,
+  trigramsOf,
+  wordTableForVisibility,
+  wordTerms,
+} from "./searchStoreParts.js";
 
 /** Most `ws.search.rows` listing pages one resync call walks before it leaves the rest for the next call. */
 export const RESYNC_LIST_PAGES_PER_CALL = 10;
@@ -13,6 +27,12 @@ export const RESYNC_LIST_PAGES_PER_CALL = 10;
 export const RESYNC_READ_ROWS_PER_CALL = 500;
 const RESYNC_META = ["resync_active", "resync_after", "resync_listed", "resync_read_after", "resync_head", "resync_generation", "resync_listed_count"];
 
+/** Meaning passages embedded in one model call. */
+export const EMBED_GROUP = 32;
+/** Passages scored by their bytes after the sign-bits scan (matching the old object meaning index). */
+export const MEANING_CANDIDATES = 400;
+/** Notes one word re-tier step re-indexes before leaving the rest for the next call/alarm. */
+export const WORD_RETIER_ROWS = 100;
 /** Grep lines kept per candidate note. */
 const GREP_LINES_PER_NOTE = 20;
 /** Most attempts to re-read an oversized note if it changes mid-copy. */
@@ -101,8 +121,224 @@ export async function readOversizedNote(store, workspaceId, rowId) {
   return "retry_exhausted";
 }
 
+/** Paragraph helpers for packed meaning vectors and the tiered word index. */
+export function packVector(values) {
+  const vector = unit(values);
+  if (vector === null) return null;
+  const bits = signBits(vector);
+  const { q, scale } = quantized(vector);
+  return { bits: new Uint8Array(bits.buffer), q: new Uint8Array(q.buffer), scale };
+}
+
+function blobBytes(blob) {
+  if (blob instanceof Uint8Array) return blob;
+  if (blob instanceof ArrayBuffer) return new Uint8Array(blob);
+  return bytesOf(blob);
+}
+
+/** Drops one note's word chunks from whichever tier table holds them (`ss_notes.word_tier`). */
+export function dropWordIndex(sql, rowId) {
+  const held = all(sql.exec("SELECT word_tier FROM ss_notes WHERE row_id = ?", rowId))[0];
+  const table = WORD_TABLE[String(held?.word_tier ?? "")];
+  for (const row of all(sql.exec("SELECT doc FROM ss_word_chunks WHERE row_id = ?", rowId))) {
+    if (table) sql.exec(`DELETE FROM ${table} WHERE rowid = ?`, row.doc);
+  }
+  sql.exec("DELETE FROM ss_word_chunks WHERE row_id = ?", rowId);
+}
+
+/** Writes one note's word chunks into the table its effective visibility belongs to (or none when unknown). */
+export function indexWordChunks(sql, rowId, path, text, tierKey) {
+  dropWordIndex(sql, rowId);
+  if (tierKey !== "team" && tierKey !== "private") return;
+  const table = WORD_TABLE[tierKey];
+  const projected = projectNote(path, { version: "", visibility: tierKey, content: text });
+  for (const chunk of projected.chunks) {
+    sql.exec(
+      `INSERT INTO ${table} (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)`,
+      path,
+      chunk.ord,
+      chunk.title ?? "",
+      chunk.headings ?? "",
+      chunk.tags ?? "",
+      chunk.body ?? "",
+    );
+    const doc = Number(all(sql.exec("SELECT last_insert_rowid() AS id"))[0].id);
+    sql.exec("INSERT INTO ss_word_chunks (row_id, doc) VALUES (?, ?)", rowId, doc);
+  }
+}
+
+/** The word tier key a note belongs in under the copied member rules, or `null` when rules are not held. */
+export function wordTierKeyForPath(rulesSnapshot, path) {
+  const held = rulesSnapshot?.member ?? null;
+  if (held === null) return null;
+  try {
+    const parsed = parsedRules(held);
+    const visibility = effectiveVisibility(path, parsed.rules, parsed.overrides);
+    const table = wordTableForVisibility(visibility);
+    return table === WORD_TABLE.team ? "team" : table === WORD_TABLE.private ? "private" : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Bounded re-tier of the word index after the member rules changed; returns `{ done, pending, changed }`. */
+export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
+  if (store.meta("word_retier") !== "1") return { done: true, pending: false, changed: 0 };
+  let after = store.meta("word_retier_after") ?? "";
+  const rows = all(store.sql.exec("SELECT row_id, path, encrypted, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT ?", after, limit + 1));
+  const more = rows.length > limit;
+  let changed = 0;
+  for (const row of rows.slice(0, limit)) {
+    const rowId = String(row.row_id);
+    after = rowId;
+    const target = Number(row.encrypted) === 1 ? null : wordTierKeyForPath(store.copiedRules(), String(row.path));
+    if ((row.word_tier ?? null) === target) continue;
+    if (Number(row.encrypted) === 1) {
+      store.sql.exec("UPDATE ss_notes SET word_tier = NULL WHERE row_id = ?", rowId);
+      continue;
+    }
+    const text = store.noteText(rowId, row.text, row.chunked);
+    if (text === null) continue;
+    indexWordChunks(store.sql, rowId, String(row.path), text, target);
+    store.sql.exec("UPDATE ss_notes SET word_tier = ? WHERE row_id = ?", target, rowId);
+    changed += 1;
+  }
+  if (more) {
+    store.setMeta("word_retier_after", after);
+    return { done: false, pending: true, changed };
+  }
+  store.sql.exec("DELETE FROM ss_meta WHERE name IN ('word_retier', 'word_retier_after')");
+  return { done: true, pending: false, changed };
+}
+
+export function pendingEmbeddingCount(sql) {
+  return Number(all(sql.exec("SELECT COUNT(*) AS n FROM ss_meaning_passages WHERE q IS NULL AND refused = 0"))[0]?.n ?? 0);
+}
+
+/**
+ * Embeds pending passages in bounded groups. A passage the model refuses every way is marked `refused` so it never
+ * blocks the rest of the workspace forever; a model outage stops this pass without marking anything and leaves the
+ * alarm to back off. Returns `{ embedded, refused, pending, progressed, failure }`.
+ */
+export async function embedPendingPassages(store, limit = 256) {
+  const embed = bindingEmbedder(store.env?.AI);
+  if (!embed) return { embedded: 0, refused: 0, pending: pendingEmbeddingCount(store.sql), progressed: false, failure: "no_model" };
+  const rows = all(store.sql.exec("SELECT row_id, ord, text FROM ss_meaning_passages WHERE q IS NULL AND refused = 0 ORDER BY row_id, ord LIMIT ?", limit));
+  let embedded = 0;
+  let refused = 0;
+  let progressed = false;
+  let failure = null;
+  const keep = (row, vector) => {
+    const packed = packVector(vector);
+    if (packed === null) return false;
+    store.sql.exec(
+      "UPDATE ss_meaning_passages SET bits = ?, q = ?, scale = ?, refused = 0 WHERE row_id = ? AND ord = ?",
+      packed.bits,
+      packed.q,
+      packed.scale,
+      row.row_id,
+      row.ord,
+    );
+    return true;
+  };
+  for (let at = 0; at < rows.length; at += EMBED_GROUP) {
+    const group = rows.slice(at, at + EMBED_GROUP);
+    let vectors;
+    try {
+      vectors = await embed(group.map((row) => String(row.text)));
+    } catch (error) {
+      if (!isRefusedInput(error)) {
+        failure = "model";
+        break;
+      }
+      for (const row of group) {
+        try {
+          const [vector] = await embed([String(row.text)]);
+          if (keep(row, vector)) {
+            embedded += 1;
+            progressed = true;
+          }
+        } catch (oneError) {
+          if (!isRefusedInput(oneError)) {
+            failure = "model";
+            break;
+          }
+          store.sql.exec("UPDATE ss_meaning_passages SET refused = 1 WHERE row_id = ? AND ord = ?", row.row_id, row.ord);
+          refused += 1;
+          progressed = true;
+        }
+      }
+      if (failure !== null) break;
+      continue;
+    }
+    group.forEach((row, index) => {
+      if (keep(row, vectors?.[index])) {
+        embedded += 1;
+        progressed = true;
+      }
+    });
+  }
+  return { embedded, refused, pending: pendingEmbeddingCount(store.sql), progressed, failure };
+}
+
+/**
+ * Scans passage sign bits (128 B each) to pick the `limit` closest candidates by Hamming distance, then scores only
+ * those by their quantized bytes. Matches the old object meaning index and never loads every raw raw vector.
+ */
+export function scanMeaningPassages(store, vector, { prefix = "", sees = null, limit = MEANING_CANDIDATES } = {}) {
+  const asked = unit(vector);
+  if (asked === null) return { scored: [], capped: false, invalid: true };
+  const want = signBits(asked);
+  const skipArchive = !searchesArchive(prefix);
+  const rows = all(
+    store.sql.exec("SELECT p.rowid AS pid, p.row_id, p.ord, p.bits, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.q IS NOT NULL AND p.refused = 0 AND n.encrypted = 0"), // full-scan-ok: meaning search scans passage sign bits, as WorkspaceStore meaning search does
+  );
+  const eligible = [];
+  for (const row of rows) {
+    const path = String(row.path);
+    if (prefix !== "" && !path.startsWith(prefix)) continue;
+    if (skipArchive && isArchived(path)) continue;
+    if (sees && !sees(path)) continue;
+    const bits = blobBytes(row.bits);
+    const words = new Uint32Array(bits.buffer.slice(bits.byteOffset, bits.byteOffset + bits.byteLength));
+    let distance = 0;
+    for (let w = 0; w < WORDS; w += 1) distance += popcount(words[w] ^ want[w]);
+    eligible.push({ row, distance });
+  }
+  const capped = eligible.length > limit;
+  eligible.sort(
+    (a, b) =>
+      a.distance - b.distance ||
+      (String(a.row.path) < String(b.row.path) ? -1 : String(a.row.path) > String(b.row.path) ? 1 : Number(a.row.ord) - Number(b.row.ord)),
+  );
+  const picked = eligible.slice(0, limit);
+  const scored = [];
+  for (let at = 0; at < picked.length; at += 90) {
+    const batch = picked.slice(at, at + 90);
+    const ids = batch.map((entry) => Number(entry.row.pid));
+    const held = new Map(all(store.sql.exec(`SELECT rowid AS pid, q, scale FROM ss_meaning_passages WHERE rowid IN (${ids.map(() => "?").join(", ")})`, ...ids)).map((row) => [Number(row.pid), row]));
+    for (const entry of batch) {
+      const row = held.get(Number(entry.row.pid));
+      if (!row || row.q === undefined || row.q === null) continue;
+      const bytes = blobBytes(row.q);
+      const q = new Int8Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      let dot = 0;
+      for (let d = 0; d < MEANING_DIMENSIONS; d += 1) dot += asked[d] * q[d];
+      scored.push({
+        rowId: String(entry.row.row_id),
+        path: String(entry.row.path),
+        etag: String(entry.row.etag),
+        score: dot * Number(row.scale ?? 0),
+        chunk: Number(entry.row.ord),
+      });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : a.chunk - b.chunk));
+  return { scored, capped };
+}
+
 /** Collects up to `limit` pre-filtered grep/word candidates; returns `{ candidates, capped }`. */
-export function collectCandidates(sql, mode, query, limit, prefilter = null) {
+export function collectCandidates(sql, mode, query, limit, prefilter = null, tier = "team") {
   if (mode === "grep") {
     const pattern = String(query ?? "");
     if (pattern === "") return { candidates: [], capped: false };
@@ -136,12 +372,20 @@ export function collectCandidates(sql, mode, query, limit, prefilter = null) {
     const terms = wordTerms(query);
     if (terms.length === 0) return { candidates: [], capped: false };
     const match = terms.map(ftsPhrase).join(" OR ");
-    const rows = all(
-      sql.exec(
-        "SELECT c.row_id AS row_id, n.path AS path, n.etag AS etag, MIN(rank) AS score FROM ss_word JOIN ss_word_chunks c ON c.doc = ss_word.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ss_word MATCH ? AND n.encrypted = 0 GROUP BY c.row_id ORDER BY score ASC, n.path ASC",
-        match,
-      ),
-    );
+    const rows = [];
+    for (const table of WORD_TABLES_FOR_TIER[tier] ?? WORD_TABLES_FOR_TIER.team) {
+      const tierKey = table === WORD_TABLE.team ? "team" : "private";
+      rows.push(
+        ...all(
+          sql.exec(
+            `SELECT c.row_id AS row_id, n.path AS path, n.etag AS etag, MIN(rank) AS score FROM ${table} JOIN ss_word_chunks c ON c.doc = ${table}.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ${table} MATCH ? AND n.encrypted = 0 AND n.word_tier = ? GROUP BY c.row_id ORDER BY score ASC, n.path ASC`,
+            match,
+            tierKey,
+          ),
+        ),
+      );
+    }
+    rows.sort((a, b) => Number(a.score) - Number(b.score) || (String(a.path) < String(b.path) ? -1 : String(a.path) > String(b.path) ? 1 : 0));
     const found = [];
     for (const row of rows) {
       const path = String(row.path);
@@ -158,8 +402,13 @@ export function collectCandidates(sql, mode, query, limit, prefilter = null) {
 export async function collectMeaningCandidates(store, query, limit, prefilter = null) {
   const embed = bindingEmbedder(store.env.AI);
   if (!embed) return { unavailable: true, candidates: [], capped: false };
-  if (store.pendingEmbeddings() > 0) await store.embedPending();
-  if (store.pendingEmbeddings() > 0) return { unavailable: true, candidates: [], capped: false };
+  if (store.pendingEmbeddings() > 0) {
+    if (store.pendingEmbeddings() <= EMBED_GROUP) await embedPendingPassages(store, EMBED_GROUP);
+    if (store.pendingEmbeddings() > 0) {
+      store.armBackground?.();
+      return { unavailable: true, candidates: [], capped: false };
+    }
+  }
   let vector;
   try {
     vector = (await embed([String(query ?? "")]))?.[0];
@@ -167,16 +416,14 @@ export async function collectMeaningCandidates(store, query, limit, prefilter = 
     return { unavailable: true, candidates: [], capped: false };
   }
   if (!vector) return { unavailable: true, candidates: [], capped: false };
+  const scan = scanMeaningPassages(store, vector, { prefix: "", sees: prefilter });
   const best = new Map();
-  for (const row of all(store.sql.exec("SELECT p.row_id, p.vector, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.vector IS NOT NULL AND n.encrypted = 0"))) { // full-scan-ok: meaning search scores every pre-filtered passage, as WorkspaceStore meaning search does
-    const path = String(row.path);
-    if (prefilter && !prefilter(path)) continue;
-    const score = cosine(vector, vectorOf(row.vector));
-    const held = best.get(String(row.row_id));
-    if (!held || score > held.score) best.set(String(row.row_id), { rowId: String(row.row_id), path, etag: String(row.etag), score });
+  for (const row of scan.scored) {
+    const held = best.get(row.rowId);
+    if (!held || row.score > held.score) best.set(row.rowId, { rowId: row.rowId, path: row.path, etag: row.etag, score: row.score });
   }
   const ordered = [...best.values()].sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : 1));
-  return { unavailable: false, candidates: ordered.slice(0, limit), capped: ordered.length >= limit };
+  return { unavailable: false, candidates: ordered.slice(0, limit), capped: ordered.length >= limit || scan.capped };
 }
 
 function clearResyncMeta(store) {
@@ -195,6 +442,7 @@ function clearResyncMeta(store) {
  */
 export async function resyncFromRows(store, workspaceId, { listPages = RESYNC_LIST_PAGES_PER_CALL, readRows = RESYNC_READ_ROWS_PER_CALL } = {}) {
   store.ensure();
+  await store.syncRules(workspaceId);
   if (store.meta("resync_active") !== "1") {
     const head = await store.workspace(workspaceId, "ws.search.outbox.head", {});
     if (head?.served !== true) throw new Error("outbox not served");
@@ -259,6 +507,5 @@ export async function resyncFromRows(store, workspaceId, { listPages = RESYNC_LI
   clearResyncMeta(store);
   store.setMeta("seq", Number(head.head));
   store.setMeta("generation", String(head.generation));
-  await store.syncRules(workspaceId);
   return { ...counts, resynced: true, listed: listedCount, removed };
 }

@@ -31,16 +31,18 @@ import { fieldWordCounts } from "./search/sharedWords.js";
 import { GREP_BYTES_PER_CALL, GREP_OBJECT_LINES_MAX } from "./workspaceStore/grepHere.js";
 import { folderPathOf } from "./workspaceStore/listing.js";
 import { MAX_AUTHORIZE_CANDIDATES } from "./workspaceStore/searchAuthorize.js";
+import { EMBED_GROUP, retierWordPassages, scanMeaningPassages } from "./searchStoreOps.js";
 import {
   AUTHORIZE_ROUNDS,
   AUTHORIZE_ROUND_SIZE,
   DEFAULT_PAGE,
+  WORD_TABLE,
+  WORD_TABLES_FOR_TIER,
   busyAnswer,
-  cosine,
   ftsPhrase,
   prefilterForReader,
   trigramsOf,
-  vectorOf,
+  wordTierForReader,
 } from "./searchStoreParts.js";
 
 export { DEFAULT_PAGE };
@@ -49,6 +51,8 @@ const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray(
 export const QUERY_TOP_K = 50;
 /** Most candidates `ss.grep` scans from its copy in one call (matches the old object's note bound). */
 export const GREP_SCAN_LIMIT = 10_000;
+/** Most ranked FTS pages one word query reads per table before it stops and marks the answer truncated (bounded CPU). */
+export const WORD_SCAN_PAGES = 4;
 
 /** Take the outbox head at request start, catch up, and refresh copied rules (design.md R2). */
 export async function prepareSearch(store, workspaceId, fields) {
@@ -249,10 +253,13 @@ export async function serveGrep(store, workspaceId, fields) {
   }
 }
 
-/** Word-search client over `ss_word` that pre-filters matched chunks before the row cap (design.md R1). */
+/** Word-search client over the reader's tier table that pre-filters matched chunks before the row cap (design.md R1). */
 function wordClient(store, sees) {
   const sql = store.sql;
+  const tableFor = (name) => (name === WORD_TABLE.team ? WORD_TABLE.team : name === WORD_TABLE.private ? WORD_TABLE.private : name === "notes_team_fts" ? WORD_TABLE.team : name === "notes_private_fts" ? WORD_TABLE.private : null);
   const rowsFor = (ask) => {
+    const table = tableFor(ask.table);
+    if (table === null) return [];
     const options = {
       limit: ask.limit,
       prefix: ask.prefix && ask.prefix.length > 0 ? ask.prefix : null,
@@ -261,18 +268,18 @@ function wordClient(store, sees) {
     };
     const kept = [];
     let offset = 0;
-    for (;;) {
-      const sqlText = `${searchSql("ss_word", options)} OFFSET ?`;
+    for (let page = 0; page < WORD_SCAN_PAGES; page += 1) {
+      const sqlText = `${searchSql(table, options)} OFFSET ?`;
       const rows = all(sql.exec(sqlText, ...searchParams(ask.match, options), offset));
-      if (rows.length === 0) break;
+      if (rows.length === 0) return kept;
       for (const row of rows) {
         if (sees && !sees(String(row.path))) continue;
         kept.push(row);
-        if (kept.length >= CHUNK_FETCH_CAP) break;
+        if (kept.length >= CHUNK_FETCH_CAP) return kept;
       }
-      if (kept.length >= CHUNK_FETCH_CAP) break;
-      if (rows.length < options.limit) break;
+      if (rows.length < options.limit) return kept;
       offset += rows.length;
+      if (page === WORD_SCAN_PAGES - 1) kept.scanCapped = true;
     }
     return kept;
   };
@@ -308,23 +315,22 @@ function refsForPaths(sql, paths) {
   return out;
 }
 
-/** Word stats for a multi-workspace search, counted over the rows this reader's copied rules allow. */
-function wordStatsFor(store, sees, terms) {
+/** Word stats for a multi-workspace search, counted over the reader's tier tables (the same tables bm25 scores against). */
+function wordStatsFor(store, tier, terms) {
   const sql = store.sql;
   const clean = Array.isArray(terms) ? terms.filter((term) => typeof term === "string" && term !== "").slice(0, 24) : [];
   let n = 0;
-  for (const row of all(sql.exec("SELECT n.path AS path, COUNT(*) AS c FROM ss_word_chunks c JOIN ss_notes n ON n.row_id = c.row_id WHERE n.encrypted = 0 GROUP BY n.path"))) { // full-scan-ok: word stats count over every copied note, as WorkspaceStore word search does
-    if (!sees || sees(String(row.path))) n += Number(row.c ?? 0);
-  }
   const df = {};
-  for (const term of clean) {
-    const chunks = all(
-      sql.exec(
-        "SELECT n.path AS path, COUNT(*) AS c FROM ss_word JOIN ss_word_chunks c ON c.doc = ss_word.rowid JOIN ss_notes n ON n.row_id = c.row_id WHERE ss_word MATCH ? AND n.encrypted = 0 GROUP BY n.path",
-        ftsPhrase(term),
-      ),
-    );
-    df[term] = chunks.reduce((total, row) => total + (!sees || sees(String(row.path)) ? Number(row.c ?? 0) : 0), 0);
+  for (const term of clean) df[term] = 0;
+  for (const table of WORD_TABLES_FOR_TIER[tier] ?? WORD_TABLES_FOR_TIER.team) {
+    try {
+      n += Number(all(sql.exec(`SELECT COUNT(*) AS n FROM ${table}_docsize`))[0]?.n ?? 0);
+    } catch {
+      n += Number(all(sql.exec(`SELECT COUNT(*) AS n FROM ${table}`))[0]?.n ?? 0); // full-scan-ok: only a database without docsize rows counts its tier table the slow way, as WorkspaceStore does
+    }
+    for (const term of clean) {
+      df[term] += Number(all(sql.exec(`SELECT COUNT(*) AS n FROM ${table} WHERE ${table} MATCH ?`, ftsPhrase(term)))[0]?.n ?? 0);
+    }
   }
   return { n, df };
 }
@@ -338,6 +344,14 @@ export async function serveWord(store, workspaceId, fields) {
   const prepared = await prepareSearch(store, workspaceId, fields);
   if (prepared.busy) return busyAnswer(mode, prepared.busy);
   const sees = prepared.sees;
+  const tier = wordTierForReader(prepared.reader);
+  if (store.meta("word_retier") === "1") {
+    const step = retierWordPassages(store);
+    if (step.pending) {
+      store.armBackground?.();
+      return busyAnswer(mode, "index_rebuilding");
+    }
+  }
   const prefix = typeof fields?.prefix === "string" ? fields.prefix : "";
   const client = wordClient(store, sees);
   const strict = toTypingMatchExpression(query);
@@ -349,7 +363,7 @@ export async function serveWord(store, workspaceId, fields) {
   let [result, second, byName, byContent] = await searchProjectionEach(client, {
     matches: [strict, lazyRetry ? { match: relaxed, unless: [0] } : relaxed, { match: nameMatch, firstChunk: true }, contentMatch],
     prefix,
-    tier: "team",
+    tier,
   });
   if (!result) return { served: true, busy: false, mode, hits: [], matchCount: 0, matchCountIsFloor: false };
   const allow = (note) => (!sees || sees(note.path)) && note.path !== fields?.apart;
@@ -359,7 +373,7 @@ export async function serveWord(store, workspaceId, fields) {
     chosen = byContent;
     candidates = byContent.notes.filter(allow);
   }
-  if (candidates.length === 0 && second === SKIPPED) [second] = await searchProjectionEach(client, { matches: [relaxed], prefix, tier: "team" });
+  if (candidates.length === 0 && second === SKIPPED) [second] = await searchProjectionEach(client, { matches: [relaxed], prefix, tier });
   let loose = false;
   if (candidates.length === 0 && second) {
     chosen = second;
@@ -397,8 +411,9 @@ export async function serveWord(store, workspaceId, fields) {
   }));
   const matchCount = Math.min(auth.authorized.length, MAX_RESULTS);
   const matchCountIsFloor = truncated || auth.more || auth.exhausted || auth.authorized.length >= MAX_RESULTS || authorizable.length > auth.authorized.length;
-  const answer = { served: true, busy: false, mode, hits, matchCount, matchCountIsFloor };
-  if (statsTerms.length > 0 && sees !== null) answer.wordStats = wordStatsFor(store, sees, statsTerms);
+  const countKeys = auth.authorized.slice(0, MAX_RESULTS).map((entry) => String(entry.path));
+  const answer = { served: true, busy: false, mode, hits, matchCount, matchCountIsFloor, countKeys };
+  if (statsTerms.length > 0 && sees !== null) answer.wordStats = wordStatsFor(store, tier, statsTerms);
   return answer;
 }
 
@@ -410,25 +425,20 @@ export async function serveMeaning(store, workspaceId, fields) {
   if (prepared.busy) return busyAnswer(mode, prepared.busy);
   const vector = Array.isArray(fields?.vector) ? fields.vector : null;
   if (!vector || vector.length !== 1024 || !vector.every((value) => typeof value === "number" && Number.isFinite(value))) return busyAnswer(mode, "bad_vector");
-  if (store.pendingEmbeddings() > 0) await store.embedPending();
-  if (store.pendingEmbeddings() > 0) {
-    store.armBackground?.();
-    return busyAnswer(mode, "meaning_unavailable");
+  const pending = store.pendingEmbeddings();
+  if (pending > 0) {
+    // Fresh short changes may embed inline (one model call); a backfill runs in the alarm, never inside the request.
+    if (pending <= EMBED_GROUP) await store.embedPending(EMBED_GROUP);
+    if (store.pendingEmbeddings() > 0) {
+      store.armBackground?.();
+      return busyAnswer(mode, "meaning_unavailable");
+    }
   }
   const sees = prepared.sees;
   const prefix = typeof fields?.prefix === "string" ? fields.prefix : "";
-  const skipArchive = !searchesArchive(prefix);
-  const scored = [];
-  for (const row of all(store.sql.exec("SELECT p.row_id, p.ord, p.vector, n.path, n.etag FROM ss_meaning_passages p JOIN ss_notes n ON n.row_id = p.row_id WHERE p.vector IS NOT NULL AND n.encrypted = 0"))) { // full-scan-ok: meaning search scores every pre-filtered passage, as WorkspaceStore meaning search does
-    const path = String(row.path);
-    if (prefix !== "" && !path.startsWith(prefix)) continue;
-    if (skipArchive && isArchived(path)) continue;
-    if (sees && !sees(path)) continue;
-    scored.push({ rowId: String(row.row_id), path, etag: String(row.etag), score: cosine(vector, vectorOf(row.vector)), chunk: Number(row.ord) });
-  }
-  scored.sort((a, b) => b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : a.chunk - b.chunk));
-  const top = scored.slice(0, QUERY_TOP_K);
-  const capped = scored.length > top.length;
+  const scan = scanMeaningPassages(store, vector, { prefix, sees });
+  const top = scan.scored.slice(0, QUERY_TOP_K);
+  const capped = scan.capped || scan.scored.length > top.length;
   const candidates = [];
   const seen = new Set();
   for (const entry of top) {
@@ -439,7 +449,9 @@ export async function serveMeaning(store, workspaceId, fields) {
   if (candidates.length === 0) return { served: true, busy: false, mode, matches: [] };
   const auth = await authorizeFound(store, workspaceId, prepared.reader, candidates, { target: candidates.length });
   if (auth.busy) return busyAnswer(mode, auth.busy);
-  if (capped && auth.authorized.length === 0) return busyAnswer(mode, "candidate_cap");
+  // A capped list where a hidden candidate took one of the top places is incomplete: fail closed busy, never a
+  // shortened list presented as complete.
+  if (capped && auth.authorized.length < candidates.length) return busyAnswer(mode, "candidate_cap");
   const width = Number.isInteger(fields?.chars) && fields.chars > 0 && fields.chars <= 2000 ? fields.chars : 200;
   const matches = [];
   for (const match of auth.authorized) {
@@ -450,4 +462,3 @@ export async function serveMeaning(store, workspaceId, fields) {
   }
   return { served: true, busy: false, mode, matches };
 }
-

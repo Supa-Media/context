@@ -39,7 +39,8 @@ export const GREP_CHUNK_CHARS = 512 * 1024;
 export const GREP_CHUNK_OVERLAP = 8;
 
 export const ALL_TABLES = Object.freeze([
-  "ss_word",
+  "ss_word_team",
+  "ss_word_private",
   "ss_word_chunks",
   "ss_grep",
   "ss_grep_chunks",
@@ -51,6 +52,29 @@ export const ALL_TABLES = Object.freeze([
   "ss_parity",
 ]);
 
+/** Word FTS tables split by effective visibility: corpus statistics (bm25) must never include private or hidden notes. */
+export const WORD_TABLE = Object.freeze({ team: "ss_word_team", private: "ss_word_private" });
+/** Tables a reader tier scores against, matching `tablesForTier` in the old object path. */
+export const WORD_TABLES_FOR_TIER = Object.freeze({ team: [WORD_TABLE.team], private: [WORD_TABLE.private, WORD_TABLE.team] });
+/** The word must not decide to choose a table by a caller. */
+export const SCHEMA_LAYOUT = "2";
+
+/** The FTS table a note's effective visibility belongs in, or `null` for an unknown visibility (index nothing). */
+export function wordTableForVisibility(visibility) {
+  if (visibility === "team") return WORD_TABLE.team;
+  if (visibility === "private") return WORD_TABLE.private;
+  if (typeof visibility === "string" && visibility.startsWith("@")) return WORD_TABLE.private;
+  return null;
+}
+
+/** Reader tier for the word corpus: a seat run or setup read never reads the private corpus. */
+export function wordTierForReader(reader) {
+  return reader && reader.scope === "private" && reader.seatRun !== true && reader.setupRead !== true ? "private" : "team";
+}
+
+/** Workers AI refusal of one passage's own text, as `search/meaning/embed.js` throws it. */
+export const isRefusedInput = (error) => error?.code === "REFUSED" && error?.operation === "embed" && error?.probeStatus === "accepted";
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ss_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ss_notes (
@@ -59,7 +83,8 @@ export const SCHEMA = [
     etag TEXT NOT NULL,
     encrypted INTEGER NOT NULL DEFAULT 0,
     chunked INTEGER NOT NULL DEFAULT 0,
-    text TEXT
+    text TEXT,
+    word_tier TEXT
   )`,
   "CREATE INDEX IF NOT EXISTS ss_notes_path ON ss_notes (path)",
   `CREATE TABLE IF NOT EXISTS ss_note_chunks (
@@ -69,7 +94,8 @@ export const SCHEMA = [
     PRIMARY KEY (row_id, ord)
   )`,
   `CREATE TABLE IF NOT EXISTS ss_resync (row_id TEXT PRIMARY KEY)`,
-  `CREATE VIRTUAL TABLE IF NOT EXISTS ss_word USING fts5(path UNINDEXED, ord UNINDEXED, title, headings, tags, body, tokenize='unicode61 remove_diacritics 2')`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS ss_word_team USING fts5(path UNINDEXED, ord UNINDEXED, title, headings, tags, body, tokenize='unicode61 remove_diacritics 2')`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS ss_word_private USING fts5(path UNINDEXED, ord UNINDEXED, title, headings, tags, body, tokenize='unicode61 remove_diacritics 2')`,
   `CREATE TABLE IF NOT EXISTS ss_word_chunks (row_id TEXT NOT NULL, doc INTEGER NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS ss_word_chunks_row ON ss_word_chunks (row_id)",
   "CREATE INDEX IF NOT EXISTS ss_notes_encrypted ON ss_notes (row_id) WHERE encrypted = 1",
@@ -81,10 +107,13 @@ export const SCHEMA = [
     ord INTEGER NOT NULL,
     hash TEXT NOT NULL,
     text TEXT NOT NULL,
-    vector BLOB,
+    bits BLOB,
+    q BLOB,
+    scale REAL,
+    refused INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (row_id, ord)
   )`,
-  "CREATE INDEX IF NOT EXISTS ss_meaning_pending ON ss_meaning_passages (row_id, ord) WHERE vector IS NULL",
+  "CREATE INDEX IF NOT EXISTS ss_meaning_pending ON ss_meaning_passages (row_id, ord) WHERE q IS NULL AND refused = 0",
   `CREATE TABLE IF NOT EXISTS ss_parity (
     mode TEXT PRIMARY KEY,
     compared INTEGER NOT NULL DEFAULT 0,
@@ -94,6 +123,26 @@ export const SCHEMA = [
     baseline_busy INTEGER NOT NULL DEFAULT 0
   )`,
 ];
+
+/**
+ * Creates the schema, or replaces an older layout (all tables are a disposable copy rebuilt from WorkspaceStore).
+ * Returns `"reset"` when an older layout was dropped so the caller knows the cursor was cleared and a resync follows.
+ */
+export function ensureSearchSchema(sql) {
+  const rows = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
+  sql.exec("CREATE TABLE IF NOT EXISTS ss_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  const held = rows(sql.exec("SELECT value FROM ss_meta WHERE name = 'layout'"))[0]?.value ?? null;
+  if (held !== SCHEMA_LAYOUT) {
+    for (const table of ["ss_word", "ss_word_team", "ss_word_private", "ss_word_chunks", "ss_grep", "ss_grep_chunks", "ss_meaning_passages", "ss_note_chunks", "ss_notes", "ss_resync", "ss_parity", "ss_meta"]) {
+      sql.exec(`DROP TABLE IF EXISTS ${table}`);
+    }
+    for (const statement of SCHEMA) sql.exec(statement);
+    sql.exec("INSERT INTO ss_meta (name, value) VALUES ('layout', ?)", SCHEMA_LAYOUT);
+    return "reset";
+  }
+  for (const statement of SCHEMA) sql.exec(statement);
+  return "kept";
+}
 
 export const trigramsOf = (query) => {
   const chars = [...query];
@@ -110,24 +159,6 @@ export const wordTerms = (query) =>
     .split(/[^\p{L}\p{N}_]+/u)
     .filter((term) => term.length > 0)
     .slice(0, 16);
-
-export function cosine(a, b) {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length && i < b.length; i += 1) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na > 0 && nb > 0 ? dot / Math.sqrt(na * nb) : 0;
-}
-
-export const blobOf = (vector) => new Uint8Array(Float32Array.from(vector).buffer);
-export const vectorOf = (blob) => {
-  const bytes = blob instanceof Uint8Array ? blob : new Uint8Array(blob);
-  return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-};
 
 export function base64ToBytes(value) {
   const binary = atob(String(value ?? ""));
@@ -160,6 +191,8 @@ export function grepChunksOf(text, maxChars = GREP_CHUNK_CHARS, overlap = GREP_C
 
 const SCOPES = new Set(["private", "team"]);
 const READERS = new Set(["member", "guest", "chat"]);
+/** Names a row grant is reached by (`workspaceStore/rowNames.js` `ROW_NAME`). */
+const ROW_TOKEN = /^@#[a-z0-9-]{8,64}(!edit)?$/;
 
 /**
  * Builds the copied-rules candidate pre-filter for `reader` (design.md R1).
@@ -200,6 +233,11 @@ export function prefilterForReader(rulesSnapshot, reader) {
       const own = new Set(Array.isArray(rulesSnapshot.groupNames) ? rulesSnapshot.groupNames : []);
       effTokens = new Set([...baseTokens].filter((token) => !own.has(token)));
       for (const group of Array.isArray(member.groups) ? member.groups : []) effTokens.add(`@${group}`);
+      // Row-token names are narrowed to the rows that apply to this member, as `judgedReader` does (`members.rowGrants.names`).
+      if (Array.isArray(member.rowNames)) {
+        const allowed = new Set(member.rowNames);
+        effTokens = new Set([...effTokens].filter((token) => !ROW_TOKEN.test(token) || allowed.has(token)));
+      }
       effScope = member.role === "owner" && scope === "private" ? "private" : "team";
     } else if (reader.seatRun === true) {
       return { ok: true, sees: (path) => canSee(path, "team", parsed.rules, parsed.overrides, new Set()) };
