@@ -116,8 +116,10 @@ export function moveReplay(rows) {
      */
     forwardVisited(path, since, untilSeq = Infinity, accumulate = false) {
       let at = path;
-      let vis = null;
-      let rv = null;
+      let lastVis = null;
+      let lastRv = null;
+      let poisonVis = null;
+      let poisonRv = null;
       for (let seen = since; ; ) {
         let next = null;
         for (const folder of selfAndAbove(at)) {
@@ -125,9 +127,11 @@ export function moveReplay(rows) {
           const row = list?.[after(list, seen)];
           if (row !== undefined && (next === null || row.seq < next.seq)) next = row;
         }
-        if (next === null || next.seq > untilSeq) return { at, vis, rv };
-        if (next.lost) return { at: UNSURE, vis, rv };
-        if (next.to === null) return { at: null, vis, rv };
+        if (next === null || next.seq > untilSeq) return accumulate
+          ? { at, vis: poisonVis ?? lastVis, rv: poisonVis !== null ? poisonRv : lastRv, poison: poisonVis !== null }
+          : { at, vis: lastVis, rv: lastRv };
+        if (next.lost) return { at: UNSURE, vis: accumulate ? poisonVis ?? lastVis : lastVis, rv: accumulate ? (poisonVis !== null ? poisonRv : lastRv) : lastRv };
+        if (next.to === null) return { at: null, vis: accumulate ? poisonVis ?? lastVis : lastVis, rv: accumulate ? (poisonVis !== null ? poisonRv : lastRv) : lastRv };
         // The trash is a place, not a visibility (rule 7): a restore or move out of it carries the pin on. A folder row
         // may keep a narrower per-suffix visibility for a note it carried (`visMap`); a row with none known (`null`,
         // e.g. written before vis was kept) fails closed.
@@ -136,14 +140,43 @@ export function moveReplay(rows) {
           const suffix = at.slice(next.from.length).replace(/^\/+/, "");
           const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : next.vis;
           const hereVis = typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown";
-          if (accumulate && vis !== null) {
-            vis = vis === "@#unknown" || hereVis === "@#unknown" ? "@#unknown" : narrowerVisibility(vis, hereVis);
-          } else vis = hereVis;
-          rv = next.rv ?? null;
+          const hereRv = next.rv ?? null;
+          if (accumulate) {
+            // Moves out of the trash are a return to a place, not a new private destination; other moves while private
+            // keep the link left alone even if the target is later opened and moves again (rule 8).
+            if (!under(next.from, TRASH)) {
+              if (poisonVis === null) { poisonVis = hereVis; poisonRv = hereRv; }
+              else poisonVis = poisonVis === "@#unknown" || hereVis === "@#unknown" ? "@#unknown" : narrowerVisibility(poisonVis, hereVis);
+            }
+            lastVis = hereVis;
+            lastRv = hereRv;
+          } else {
+            lastVis = hereVis;
+            lastRv = hereRv;
+          }
         }
         at = next.to + at.slice(next.from.length);
         seen = next.seq;
       }
+    },
+    /** Every row that carried the note at `path` since `since`, oldest first, as `{seq, rv, from, to}`. */
+    moves(path, since) {
+      const found = [];
+      let at = path;
+      for (let before = Infinity; ; ) {
+        let last = null;
+        for (const folder of selfAndAbove(at)) {
+          const list = to.get(folder);
+          const row = list?.[after(list, before - 1) - 1];
+          if (row !== undefined && row.seq > since && (last === null || row.seq > last.seq)) last = row;
+        }
+        if (last === null) break;
+        if (last.lost) break;
+        found.push({ seq: last.seq, rv: last.rv ?? null, from: last.from, to: last.to });
+        at = last.from + at.slice(last.to.length);
+        before = last.seq;
+      }
+      return found.sort((a, b) => a.seq - b.seq);
     },
     /** The last row that carried the note at `path` since `since`, as `{seq, rv}` (its rules version), or `null`. */
     lastMove(path, since) {
@@ -207,19 +240,19 @@ function meaningWithVis(replay, place, key, state, untilSeq = Infinity) {
   if (typeof state.pin === "string") {
     if (typeof replay.forwardVisited === "function") {
       const moved = replay.forwardVisited(state.pin, state.since, untilSeq, true);
-      return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
+      return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null, poison: moved.poison === true };
     }
-    return { means: replay.forward(state.pin, state.since), vis: null, rv: null };
+    return { means: replay.forward(state.pin, state.since), vis: null, rv: null, poison: false };
   }
   const then = replay.back(place, state.since);
   if (then === UNSURE) return { means: UNSURE, vis: null, rv: null };
   const named = readFrom(key, then);
   if (named === null) return { means: null, vis: null, rv: null };
   if (typeof replay.forwardVisited === "function") {
-    const moved = replay.forwardVisited(named, state.since, untilSeq);
-    return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
+    const moved = replay.forwardVisited(named, state.since, untilSeq, true);
+    return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null, poison: moved.poison === true };
   }
-  return { means: replay.forward(named, state.since), vis: null, rv: null };
+  return { means: replay.forward(named, state.since), vis: null, rv: null, poison: false };
 }
 
 /**
@@ -272,24 +305,32 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
     // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
     if (trashed || under(means, TRASH)) return { since: tip, pin: means };
-    // Rule 8 is judged at the moment this note itself moved: a target that was private then (by its move or by the
+    // Rule 8 is judged at every move this note itself made: a target that was private then (by its move or by the
     // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
     // target's own move or a later event before this note's move can supersede its move-time visibility.
-    if (typeof replay.lastMove === "function") {
-      const own = replay.lastMove(place, state.since);
-      const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || own?.rv === null || own?.rv === undefined || own.rv >= rulesVersion;
-      if (own !== null && own.rv !== null) {
+    if (typeof replay.lastMove === "function" || typeof replay.moves === "function") {
+      const ownMoves = typeof replay.moves === "function"
+        ? replay.moves(place, state.since)
+        : [replay.lastMove(place, state.since)].filter((own) => own !== null);
+      for (const own of ownMoves) {
+        if (own.rv === null || own.rv === undefined) continue;
+        const rulesNoNewer = rulesVersion === null || rulesVersion === undefined || own.rv >= rulesVersion;
         const early = meaningWithVis(replay, place, key, state, own.seq);
         let earlyVis = early.vis;
         let earlyRule = null;
         if (typeof early.means === "string" && early.means !== "" && !under(early.means, TRASH) && typeof ruleAt === "function") {
           earlyRule = ruleAt(early.means, own.rv);
-          if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) earlyVis = earlyRule.vis;
+          if (earlyRule !== null && typeof earlyRule.vis === "string" && (early.rv === null || earlyRule.rv >= early.rv)) {
+            earlyVis = early.poison && earlyVis !== null ? narrowerVisibility(earlyVis, earlyRule.vis) : earlyRule.vis;
+          }
         }
         if (earlyRule === null && earlyVis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) earlyVis = null;
         if (earlyVis !== null && !reaches(means, earlyVis)) return { mark: true };
-        if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) vis = earlyRule.vis;
-        else if (earlyRule === null && vis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
+        if (own.seq === ownMoves[ownMoves.length - 1].seq) {
+          if (earlyRule !== null && typeof earlyRule.vis === "string" && (carried.rv === null || earlyRule.rv >= carried.rv)) {
+            vis = early.poison && vis !== null ? narrowerVisibility(vis, earlyRule.vis) : earlyRule.vis;
+          } else if (earlyRule === null && vis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
+        }
       }
     }
     if (means === now) return { since: tip };

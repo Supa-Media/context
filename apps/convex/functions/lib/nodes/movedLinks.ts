@@ -11,7 +11,7 @@
  * Nothing here is stored or logged but counts: link texts and paths stay in the object.
  */
 
-import { canSee, effectiveVisibility } from "../privacy";
+import { canSee, effectiveVisibility, narrowerVisibility } from "../privacy";
 import type { Clearance } from "../clearance";
 import { isEncryptedNote } from "../noteEncryption";
 import type { PrivacyState } from "../fileOps/privacyState";
@@ -110,33 +110,43 @@ export async function repairMovedLinks(
     const ruleVis = hasRuleVis ? page.ruleVis! : [];
     const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => {
       if (!hasRuleVis) return null;
-      const folded = path.toLowerCase();
+      const folded = path.normalize("NFC").toLowerCase();
       let tombstone = 0;
-      let exact: { vis: string; rv: number; active: boolean } | null = null;
-      let foldedPrivate: { vis: string; rv: number } | null = null;
+      const latest = new Map<string, { vis: string; rv: number; active: boolean }>();
       for (const row of ruleVis) {
-        if (row.rv > rv || row.kind !== "note" || row.path.toLowerCase() !== folded) continue;
-        const active = row.active !== 0;
-        if (row.path === path && (exact === null || row.rv > exact.rv)) exact = { vis: row.vis, rv: row.rv, active };
-        if (row.path !== path) {
-          if (active && row.vis === "private" && (foldedPrivate === null || row.rv > foldedPrivate.rv)) foldedPrivate = { vis: "private", rv: row.rv };
-          if (!active) tombstone = Math.max(tombstone, row.rv);
-        }
+        if (row.rv > rv || row.kind !== "note" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
+        const held = latest.get(row.path);
+        if (held === undefined || row.rv > held.rv) latest.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
       }
-      if (exact !== null) {
-        if (exact.active) return { vis: exact.vis, rv: exact.rv };
-        tombstone = Math.max(tombstone, exact.rv);
+      let exact: { vis: string; rv: number } | null = null;
+      let narrow: any = null;
+      let activeRv = 0;
+      for (const [notePath, row] of latest) {
+        if (!row.active) { tombstone = Math.max(tombstone, row.rv); continue; }
+        if (notePath === path) exact = { vis: row.vis, rv: row.rv };
+        if (row.vis === "team") continue;
+        narrow = narrow === null ? row.vis : narrowerVisibility(narrow as never, row.vis as never);
+        activeRv = Math.max(activeRv, row.rv);
       }
-      if (foldedPrivate !== null) return foldedPrivate;
-      let folder: { vis: string; rv: number; length: number; active: boolean } | null = null;
+      if (exact !== null || narrow !== null) {
+        let effective: string;
+        if (exact?.vis === "private") effective = "private";
+        else if (narrow === null) effective = exact!.vis;
+        else if (exact === null || exact.vis === "team") effective = narrow;
+        else effective = narrowerVisibility(narrow as never, exact.vis as never) as string;
+        return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : exact.rv, tombstone) };
+      }
+      const folders = new Map<string, { vis: string; rv: number; active: boolean }>();
       for (const row of ruleVis) {
         if (row.rv > rv || row.kind !== "folder") continue;
         if (path !== row.path && !path.startsWith(`${row.path}/`)) continue;
-        if (folder === null || row.path.length > folder.length || (row.path.length === folder.length && row.rv > folder.rv)) folder = { vis: row.vis, rv: row.rv, length: row.path.length, active: row.active !== 0 };
+        const held = folders.get(row.path);
+        if (held === undefined || row.rv > held.rv) folders.set(row.path, { vis: row.vis, rv: row.rv, active: row.active !== 0 });
       }
-      if (folder !== null) {
-        if (folder.active) return { vis: folder.vis, rv: Math.max(tombstone, folder.rv) };
-        tombstone = Math.max(tombstone, folder.rv);
+      const ranked = [...folders.entries()].sort((a, b) => b[0].length - a[0].length);
+      for (const [, row] of ranked) {
+        if (row.active) return { vis: row.vis, rv: Math.max(tombstone, row.rv) };
+        tombstone = Math.max(tombstone, row.rv);
       }
       return { vis: "private", rv: tombstone };
     };

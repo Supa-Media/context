@@ -221,21 +221,33 @@ export function ruleVisAt(sql, path, rv) {
   try {
     if (!hasTable(sql, "ws_rule_vis")) return { vis: "private", rv: 0 };
     let tombstone = 0;
-    // A private note override folds to case variants (privacy engine `PrivacyOverrides`): a case-variant private
-    // override applies to this path, and removing it is a tombstone at the removal's rules version.
-    const notes = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND lower(path) = lower(?) AND rv <= ? ORDER BY rv DESC, (path = ?) DESC", path, rv, path));
+    // Note overrides fold by NFC case-fold; every narrowing override among them (private or group) applies to this
+    // path, combined with an exact override; a `team` override never folds (privacy engine `overrideFor`).
+    const folded = path.normalize("NFC").toLowerCase();
+    const rows = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND rv <= ?", rv));
+    const latest = new Map();
+    for (const row of rows) {
+      if (typeof row.path !== "string" || row.path.normalize("NFC").toLowerCase() !== folded) continue;
+      const held = latest.get(row.path);
+      if (held === undefined || Number(row.rv) > Number(held.rv)) latest.set(row.path, row);
+    }
     let exact = null;
-    for (const row of notes) {
-      if (row.path === path) { exact = row; break; }
+    let narrow = null;
+    let activeRv = 0;
+    for (const [notePath, row] of latest) {
+      if (Number(row.active) !== 1) { tombstone = Math.max(tombstone, Number(row.rv)); continue; }
+      if (notePath === path) exact = row;
+      if (row.vis === "team") continue;
+      narrow = narrow === undefined || narrow === null ? row.vis : narrowerVisibility(narrow, row.vis);
+      activeRv = Math.max(activeRv, Number(row.rv));
     }
-    if (exact !== undefined && exact !== null) {
-      if (Number(exact.active) === 1) return { vis: exact.vis, rv: Number(exact.rv) };
-      tombstone = Math.max(tombstone, Number(exact.rv));
-    }
-    for (const row of notes) {
-      if (row.path === path) continue;
-      if (Number(row.active) === 1 && row.vis === "private") return { vis: "private", rv: Number(row.rv) };
-      if (Number(row.active) === 0) tombstone = Math.max(tombstone, Number(row.rv));
+    if (exact !== null || narrow !== null) {
+      let effective;
+      if (exact?.vis === "private") effective = "private";
+      else if (narrow === null) effective = exact.vis;
+      else if (exact === null || exact.vis === "team") effective = narrow;
+      else effective = narrowerVisibility(narrow, exact.vis);
+      return { vis: effective, rv: Math.max(activeRv, exact === null ? 0 : Number(exact.rv), tombstone) };
     }
     const folder = folderRuleVisAt(sql, path, rv);
     return { vis: folder.vis, rv: Math.max(tombstone, folder.rv) };
@@ -483,11 +495,10 @@ export function refreshDirtyVis(sql) {
       if (typeof row.vis_map === "string") {
         try { map = JSON.parse(row.vis_map); } catch { map = null; }
       }
-      let changed = false;
+      let changed = rv !== next.rv;
       // Only narrow: a later rules push must never widen the visibility recorded at a move (and an unknown row stays unknown).
       if (typeof vis === "string" && typeof next.vis === "string" && next.vis !== vis && narrowerVisibility(vis, next.vis) === next.vis) {
         vis = next.vis;
-        rv = next.rv;
         changed = true;
       }
       if (next.visMap && typeof vis === "string") {
@@ -496,11 +507,13 @@ export function refreshDirtyVis(sql) {
           if (child !== have && narrowerVisibility(have, child) === child) {
             map ??= {};
             map[suffix] = child;
-            if (rv === null) rv = next.rv;
             changed = true;
           }
         }
       }
+      // A dirty row's move was written under the rules version arriving now: its rv is that version even when the
+      // recorded visibility itself did not narrow.
+      rv = next.rv;
       if (changed) sql.exec("UPDATE ws_move_log SET vis = ?, rv = ?, vis_map = ? WHERE seq = ?", vis, rv, map === null ? null : JSON.stringify(map), Number(row.seq));
     }
   }
