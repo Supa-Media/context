@@ -228,6 +228,37 @@ describe("links follow a move by the log", () => {
     }
   });
 
+  test("a sealed linking note does not follow a pinned target that was private when it was restored or moved", async () => {
+    const [X, K] = ["projects/a/x.md", "projects/a/k.md"];
+    const TEXT = "[k](./k.md)\n";
+    const w = await movedWorld({ [X]: TEXT, [K]: "K\n", "projects/b/about.md": "B\n" });
+    const { workspaceId } = w;
+    const k = w.idAt(K);
+    const as = asUser(w.t, w.owner);
+    const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+    const saveRaw = (path: string, text: string) => {
+      const row = w.raw.rows.byPath(path);
+      const key = row.storageKey ?? `notes/${row.noteId}.md`;
+      return w.raw.objects.put(key, text);
+    };
+    // K trashed through the control plane pins X's link; X is then sealed while K is restored private and moved.
+    const { to } = await as.action(api.functions.files.trashEntry, { workspaceId, path: K });
+    await settle(w);
+    await saveRaw(X, sealed);
+    await as.action(api.functions.files.restoreTrashEntry, { workspaceId, from: to, to: K });
+    await settle(w);
+    await w.move(K, "projects/b/k.md");
+    await settle(w);
+    // Its owner opens K to the team afterwards; the link stays as it was.
+    expect(await w.t.mutation(internal.functions.nodesAccess.setAccess, { workspaceId, path: K, base: "team", kind: "file", actor: { userId: w.owner, role: "owner" } })).toMatchObject({ ok: true });
+    await w.push();
+    await saveRaw(X, TEXT);
+    await w.move("projects/b/k.md", "projects/d/k.md");
+    await settle(w);
+    expect(w.textOf(X)).toBe(TEXT);
+    expect(w.opens(X)[0]).not.toBe(k);
+  });
+
   test("a gateway that does not know the call yet is repaired as it was before the log", async () => {
     const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
     const y = w.idAt("projects/a/y.md");

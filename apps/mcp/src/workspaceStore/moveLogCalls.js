@@ -41,6 +41,7 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     current: () => store().facts.linkIndexCurrent(),
     busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER) ?? []).length > 0,
     now,
+    rules: () => store().rows.rules("member"),
   });
   let kept = false;
   const links = {

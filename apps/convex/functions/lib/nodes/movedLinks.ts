@@ -104,16 +104,21 @@ export async function repairMovedLinks(
     const movedOwn = (place: string, saved: number) =>
       replay.back(place, saved) !== place ||
       (page.rows as MoveRow[]).some((row) => row.seq > saved && (under(place, row.from) || (row.to !== null && under(place, row.to))));
+    const canReach = (place: string, path: string) =>
+      sees(path) && narrowerVisibility(visibility(place), visibility(path)) === visibility(place);
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
       const wire = recordFromWire(note.record as never);
       // The links of an encrypted note are inside its ciphertext: it has none to follow. A move of the note itself
       // while sealed leaves every link it holds alone if it is decrypted later; a row that reached it only through a
-      // link's target leaves its flag and marks and lets its links be numbered at decryption.
+      // link's target leaves its flag and marks and lets its links be numbered at decryption, carrying a pin to a
+      // target the note's readers may still open and leaving it alone otherwise.
       if (isEncryptedNote(note.text)) {
         return {
           text: null,
           changed: 0,
-          record: movedOwn(note.path, wire.saved) ? sealedRecord(tip) : sealedWaiting(wire, tip, (pin, since) => replay.forward(pin, since)),
+          record: movedOwn(note.path, wire.saved)
+            ? sealedRecord(tip)
+            : sealedWaiting(wire, tip, (pin, since) => replay.forward(pin, since), (path) => canReach(note.path, path)),
           targets: [],
         };
       }
@@ -126,7 +131,7 @@ export async function repairMovedLinks(
         live,
         rewrite: sees(note.path),
         // Never to a name some of the note's own readers could not open (`reachableRenames`).
-        reaches: (path: string) => !blocked.has(path) && sees(path) && narrowerVisibility(visibility(note.path), visibility(path)) === visibility(note.path),
+        reaches: (path: string) => !blocked.has(path) && canReach(note.path, path),
       });
     };
 

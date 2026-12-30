@@ -18,6 +18,8 @@
 import { recordToWire, sealedRecord, sealedWaiting, settleNote, under, moveReplay, TRASH, OLD_COPIES } from "../moves/linkReplay.js";
 import { indexableText, isEncryptedNote } from "../encryption/format.js";
 import { LIVE_NOTES_AT, ROW_KEY, rowsPast, setState, stateOf } from "./moveLog.js";
+import { effectiveVisibility, narrowerVisibility } from "../privacy/engine.js";
+import { parsedRules } from "./parsedRules.js";
 import { forgetRecord, movedSince, placeOf, readRecord, writeRecord } from "./linkNumbers.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
@@ -40,7 +42,7 @@ const RETRY_MS = 5 * 60 * 1000;
  * `sql` and `objects` are the object's; `current()` reads its link index up to date and says whether it is; `busy()`
  * says whether a move or an access change is on its way to or from the control plane.
  */
-export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now }) {
+export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now, rules = () => null }) {
   let retryAt = 0;
 
   const waits = (record, seq) => {
@@ -221,10 +223,17 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
       const tip = stateOf(sql, "seq");
       for (const { key, path, record } of found.notes) {
         const raw = textOf(key);
+        const heldRules = rules();
+        const reach = (target) => {
+          if (heldRules === null) return false;
+          const { rules: parsed, overrides } = parsedRules(heldRules);
+          const reader = effectiveVisibility(path, parsed, overrides);
+          return narrowerVisibility(reader, effectiveVisibility(target, parsed, overrides)) === reader;
+        };
         const next = isEncryptedNote(raw)
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forward(pin, since))
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forward(pin, since), reach)
           : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false }).record;
         writeRecord(sql, key, next);
       }

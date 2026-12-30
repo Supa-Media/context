@@ -808,6 +808,25 @@ test("a sealed note's pinned target restored elsewhere keeps its identity throug
   }
 });
 
+test("a sealed note's pinned target that was private when it moved stays left alone after its owner opens it", async () => {
+  const w = await world({ [A]: "[out](../../inbox/t.md)\n", "projects/a/k.md": "k\n", [T]: "target\n", "private/keep.md": "p\n" }, { rules: { private: "private" } });
+  const sealed = "---\ncontext_encryption: v1\n---\n\n```context-encrypted\n\"opaque-ciphertext\"\n```\n";
+  const saveText = async (path, text) => await w.raw.objects.put(w.keyOf(w.idAt(path)), text);
+  const trashed = await w.trash(T);
+  await w.repair();
+  await saveText(A, sealed);
+  await w.restore(trashed, T);
+  await w.move(T, "private/t.md");
+  await w.client.links.expire();
+  for (let n = 0; n < 20 && w.stats().rows > 0; n += 1) (await new Promise((resolve) => setTimeout(resolve, 260)), w.raw.moveLinks.run());
+  // Its owner opens the private folder to the team only after the target moved behind it.
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", private: "team" });
+  await saveText(A, "[out](../../inbox/t.md)\n");
+  await w.move("private/t.md", "private/u.md");
+  await w.repair();
+  assert.equal(w.textOf(w.idAt(A)), "[out](../../inbox/t.md)\n");
+});
+
 test("a plaintext save read from stored pieces numbers its links without reading the old note whole", async () => {
   const w = await world({
     "projects/a/n.md": "[in](./k.md)\n",

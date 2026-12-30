@@ -252,13 +252,15 @@ export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() })
  * ordinary link numbers are let go (the ciphertext cannot be read now; they are numbered again at decryption), and the
  * note no longer waits on the row.
  */
-export const sealedWaiting = (note, tip, follow = (pin, _since) => pin) => {
+export const sealedWaiting = (note, tip, follow = (pin, _since) => pin, reaches = (_path) => true) => {
   const links = new Map();
   for (const [key, state] of note.links) {
     if (state.mark === true) links.set(key, state);
     else if (typeof state.pin === "string") {
       const now = follow(state.pin, state.since);
-      links.set(key, typeof now === "string" && now !== "" ? { since: tip, pin: now } : { mark: true });
+      // Never point a link where its note's readers may not go (`reachableRenames`/rule 8): a target private at the
+      // move stays unreachable even if its owner opens it to the team later; the link is left alone for good.
+      links.set(key, typeof now === "string" && now !== "" && reaches(now) ? { since: tip, pin: now } : { mark: true });
     }
   }
   return { saved: tip, flag: note.flag, links };
