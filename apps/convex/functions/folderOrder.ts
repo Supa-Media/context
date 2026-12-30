@@ -9,7 +9,8 @@
  * `functions/folderSort.ts`). Notes are named beside folders since then. It
  * changes what everybody's list looks like, so it takes an editor, the role
  * renaming takes. A row the caller cannot see is not touched and not named:
- * it keeps the place it had.
+ * it keeps the place it had. Where Convex's copy of the tree has stopped, the
+ * rows are the workspace object's to write (`lib/nodes/arrangeInObject.ts`).
  */
 
 import { v } from "convex/values";
@@ -24,6 +25,7 @@ import { requireFolderPath } from "./lib/fileOps/paths";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { FileOpError } from "./lib/fileOps/errors";
 import { canSee, type Visibility } from "./lib/privacy";
+import { arrangeInObject } from "./lib/nodes/arrangeInObject";
 import { nodeAt } from "./lib/nodes/paths";
 
 /** Rows one call may order: past any real level, a bound on the writes. */
@@ -93,6 +95,8 @@ export const set = action({
         workspaceId: args.workspaceId,
         minimum: "editor",
       });
+      const reader = { scope, groups: grantedNames ?? [], userId: actorUserId };
+      if (await arrangeInObject(ctx, args.workspaceId, reader, { folder: parent, order: folders })) return null;
       const clearance = clearanceOf(scope, grantedNames ?? []);
       const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
       const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));

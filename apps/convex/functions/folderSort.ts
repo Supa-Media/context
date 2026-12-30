@@ -7,6 +7,9 @@
  * with none of its own also draws by, is the workspace's (`workspaces.treeSort`), set from the sort button at the
  * top of the tree. It changes what everybody sees, so it takes an editor, the role reordering takes. A folder the
  * caller cannot see is refused as not found, and never written to.
+ *
+ * Where Convex's copy of the tree has stopped, the folder rows are written in the workspace's object instead, which
+ * judges the caller itself (`lib/nodes/arrangeInObject.ts`).
  */
 
 import { v } from "convex/values";
@@ -21,6 +24,7 @@ import { requireFolderPath } from "./lib/fileOps/paths";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { FileOpError } from "./lib/fileOps/errors";
 import type { Visibility } from "./lib/privacy";
+import { arrangeInObject } from "./lib/nodes/arrangeInObject";
 import { located, nodeAt } from "./lib/nodes/paths";
 import { getAuthUserId } from "./lib/signedIn";
 import { getMembership } from "./lib/workspaceAuth";
@@ -114,6 +118,17 @@ export const set = action({
         workspaceId: args.workspaceId,
         minimum: "editor",
       });
+      const reader = { scope, groups: grantedNames ?? [], userId: actorUserId };
+      const arranged = await arrangeInObject(ctx, args.workspaceId, reader, {
+        folder,
+        ...(folder === "" ? {} : { sort: args.sort }),
+        ...(args.inside === true ? { inside: true } : {}),
+      });
+      if (arranged) {
+        // The top level has no row in the object: its setting stays the workspace's.
+        if (folder === "") await ctx.runMutation(internal.functions.folderSort.write, { workspaceId: args.workspaceId, folder, sort: args.sort, clear: [] });
+        return null;
+      }
       const clearance = clearanceOf(scope, grantedNames ?? []);
       const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
       const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));
