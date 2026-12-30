@@ -107,5 +107,5 @@ export function todoLabel(entry: Pick<MeetingEntry, "tasks" | "state">): string 
   if (entry.state === "writing") return "Writing the summary…";
   if (entry.state === "attention") return "Not saved yet";
   if (entry.tasks === null) return "";
-  return entry.tasks.open === 0 ? "None open" : `${entry.tasks.open} open`;
+  return entry.tasks.open === 0 ? "" : `${entry.tasks.open} to do`;
 }

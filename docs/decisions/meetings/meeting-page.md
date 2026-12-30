@@ -13,17 +13,19 @@ foot of the screen.
 
 - **While it records, a meeting is a page that reads as a note**
   (`features/meetings/page/MeetingPage.tsx`): the title, one quiet line of facts
-  (when, who), the person's own notes, the transcript folded at the end, and one
-  row at the foot with the sound, the clock, Pause and End (`MeetingFoot.tsx`).
-  The row stays above the phone's keyboard, so a meeting can be ended from the
-  middle of a sentence. On a phone it is `/meetings/<id>`; on a computer it is
+  (when, who), the person's own notes, the transcript folded right under them,
+  and a small bar floating over the foot with the sound, the clock, Pause and End
+  (`MeetingFoot.tsx`). The bar stays above the phone's keyboard, so a meeting can
+  be ended from the middle of a sentence. What scrolls under it leaves it room
+  (`FOOT_ROOM`), so no line is read or typed behind it. On a phone it is `/meetings/<id>`; on a computer it is
   where a note would be, at `?meeting=<id>`, with the files still beside it.
 - **Once its note is filed, the note is the page.** Nothing is drawn for a
   finished meeting that is not the file: the facts line is read from its front
   matter (`noteFacts`), and `## Transcript` is folded to one row by the editor
   (`features/console/files/transcript/`).
-- **Resume is at the foot of that note** (`MeetingNoteFrame.tsx`): "where is the
-  resume state". It records into the same note and the clock carries on. The
+- **Resume is beside the facts under that note's title** (`NoteResume`, drawn by
+  `PropertyChips`): "where is the resume state". It records into the same note and
+  the clock carries on, in the same floating bar (`MeetingNoteFrame.tsx`). The
   frame is around every note, so starting to record never mounts the editor
   again and loses the caret.
 - **A recording pill is at the top of every page but the meeting's own**
@@ -32,11 +34,28 @@ foot of the screen.
   press goes back to the meeting. It has no End: ending is done where the notes
   are, or from the side panel's card.
 - **The side panel is a list again**: the meeting recording now, today's, and the
-  past ones, with "See all". Every row goes somewhere.
+  past ones, with "See all". Every row goes somewhere. The meeting next up has the
+  one solid button, and Resume is on the row of the meeting it carries on.
+- **Discard asks in a dialog**, the app's own, and says what goes.
+- **The Mac's card is the same recorder** (`apps/desktop-tauri/app/src/meeting-panel.html`):
+  one thing on the desktop at a time, the closed strip or the open card, with the
+  same Pause and End. A side that is not being recorded is one line in the card
+  with the button that fixes it.
 - **Every meeting is in one table** (`table/MeetingsTable.tsx`), newest first,
   narrowed by person and by words with the rule `list_meetings` uses
   (`packages/meetings/src/filter.js`). `?meeting=all` on a computer, `/meetings`
   on a phone, from a row under Pinned on Home.
+
+## One recorder and one row (Dev2, 2026-12-29)
+
+Dev2 found the meeting screens "extremely ugly", asked for "a floating bar" with
+better buttons, and for only the app's own components to be used. So:
+
+- The full-width row and its bare pause mark became the floating bar, with the
+  shared buttons. The row an ended meeting had at the foot is gone; its length was
+  already in the facts, and Resume moved up beside them.
+- Every meeting in a list is the shared `ListRow`: today's, past ones, the phone's.
+- The pill's dot became the same moving sound the bar has.
 
 ## What must not be simplified away
 

@@ -2,7 +2,6 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Dot } from "../../design/components/Dot";
 import { Glass } from "../../design/components/Glass";
 import { Text } from "../../design/components/Text";
 import { fonts, layout, radii, space, touchType } from "../../design/tokens";
@@ -17,6 +16,7 @@ import type { MeetingRecord } from "../record";
 import { useMeetingShown } from "../shownMeeting";
 import { useMeetingPlace } from "../useMeetingPlace";
 import { useMeetingsSnapshot, useTick } from "../useMeetings";
+import { LiveWaveform } from "./LiveWaveform";
 import { usePillRoom } from "./pillRoom";
 
 /**
@@ -64,7 +64,7 @@ export function RecordingPill({ record, words = true, compact = false, onPress, 
       testID={testID}
     >
       {compact ? null : <Glass radius={PHONE_PILL / 2} shadow={shadows.glassKey} />}
-      {snapshot.typedOnly ? null : <Dot tone={paused || ending ? "warn" : "crit"} />}
+      {snapshot.typedOnly ? null : <LiveWaveform live={snapshot.capture.audio && !paused && !ending} tone="accent" size={14} />}
       <Text style={[styles.clock, compact && styles.small]} testID={`${testID}-clock`}>
         {elapsed}
       </Text>
