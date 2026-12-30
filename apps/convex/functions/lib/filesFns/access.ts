@@ -16,7 +16,7 @@ import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
 import { flagOnFor } from "../featureFlags";
-import { COPY_INTO_SHARED_FLAG } from "../fileOps/refusals";
+import { COPY_INTO_SHARED_FLAG, WHOLE_FOLDER_MOVES_FLAG } from "../fileOps/refusals";
 import { grantedNamesFor } from "../grantedNames";
 import { guestNamesIn } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
@@ -192,6 +192,8 @@ export interface FileAccessArgs {
   memberWrite?: MemberWrite;
   /** Ask whether they may copy into a folder shared by a list (`files.copy-into-shared`). */
   copying?: boolean;
+  /** Ask whether a folder move acts on the whole folder (`files.whole-folder-moves`). */
+  moving?: boolean;
 }
 
 /**
@@ -209,12 +211,14 @@ export async function resolveFileAccess(
   grantedNames: string[];
   actorName: string | null;
   copiesIntoShared?: boolean;
+  wholeFolder?: boolean;
 }> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
   return {
     role,
     scope,
     ...(args.copying === true ? { copiesIntoShared: await flagOnFor(ctx, args.actorUserId, COPY_INTO_SHARED_FLAG) } : {}),
+    ...(args.moving === true ? { wholeFolder: await flagOnFor(ctx, args.actorUserId, WHOLE_FOLDER_MOVES_FLAG) } : {}),
     grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.

@@ -84,11 +84,12 @@ type QueueMove = (move: {
   now: number;
   expectedEtag?: string;
   handOut?: boolean;
+  wholeFolder?: boolean;
 }) => Promise<MoveResult | null>;
 
 async function queuedMove(
   store: FileStore,
-  move: { from: string; to: string; clearance: Clearance; now: number; expectedEtag?: string; handOut?: boolean },
+  move: { from: string; to: string; clearance: Clearance; now: number; expectedEtag?: string; handOut?: boolean; wholeFolder?: boolean },
 ): Promise<MoveResult | null> {
   const queue = (store as { queueMove?: QueueMove }).queueMove;
   return typeof queue === "function" ? await queue(move) : null;
@@ -135,6 +136,8 @@ export async function movePath(
      * with the row's Markdown etag rather than reading the note to find the version a read hands out.
      */
     handOut?: boolean;
+    /** A folder move carries hidden items too (`files.whole-folder-moves`). */
+    wholeFolder?: boolean;
   },
 ): Promise<MoveResult> {
   const from = requirePath(options.from);
@@ -172,6 +175,7 @@ export async function movePath(
     now: options.now,
     ...(options.expectedEtag === undefined ? {} : { expectedEtag: options.expectedEtag }),
     ...(options.handOut === false ? { handOut: false } : {}),
+    ...(options.wholeFolder === true ? { wholeFolder: true } : {}),
   });
   if (moved === null) throw new FileOpError("KEYED_WORKSPACE", KEYED_REFUSAL);
   return moved;

@@ -1,0 +1,157 @@
+// `ws.write.move` with `wholeFolder` (`files.whole-folder-moves`, `workspaceStore/moveWrites.js`): a folder move or
+// archive carries hidden rows with their access records, and the caller's answer names and counts only what it sees.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { texObjects } from "../src/texStore/objects.js";
+import { workspaceRows } from "../src/workspaceStore/rows.js";
+import { workspaceAccess } from "../src/workspaceStore/accessRows.js";
+import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
+import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
+import { renderAccess } from "../src/privacy/rowAccess.js";
+import { withChatSeal } from "./helpers/chatSeal.mjs";
+import { durableSqlite } from "./durableSqlite.mjs";
+
+const WS = "ws_one";
+const OWNER = { scope: "private" };
+const TEAM = { scope: "team" };
+const HIDDEN = "0190aaaa-0000-7000-8000-0000000000a2";
+const TAKEN = "0190aaaa-0000-7000-8000-0000000000b3";
+const VISIBLE = "0190aaaa-0000-7000-8000-0000000000a1";
+
+const ROWS = [
+  { id: "row-projects", path: "projects", kind: "folder", at: 1 },
+  { id: "row-pack", path: "projects/pack", kind: "folder", at: 1 },
+  { id: "row-pack-visible", noteId: VISIBLE, path: "projects/pack/a.md", kind: "file", storageKey: "notes/a.md", etag: "e-a", at: 1 },
+  { id: "row-pack-hidden", noteId: HIDDEN, path: "projects/pack/hidden.md", kind: "file", storageKey: "notes/h.md", etag: "e-h", at: 1 },
+  { id: "row-archive", path: "archive", kind: "folder", role: "archive", at: 1 },
+  { id: "row-arch-projects", path: "archive/projects", kind: "folder", at: 1 },
+  { id: "row-arch-pack", path: "archive/projects/pack", kind: "folder", at: 1 },
+  { id: "row-arch-taken", noteId: TAKEN, path: "archive/projects/pack/a.md", kind: "file", storageKey: "notes/t.md", etag: "e-t", at: 2 },
+];
+
+const SET_ROWS = [
+  { token: "row-projects", kind: "folder", path: "projects", base: "team", grantees: [] },
+  { token: "row-archive", kind: "folder", path: "archive", base: "team", grantees: [] },
+];
+
+function objectStore() {
+  const { sql, transact } = durableSqlite();
+  const rows = workspaceRows(sql);
+  rows.pinWorkspace(WS);
+  rows.put(ROWS);
+  const access = workspaceAccess(sql);
+  const mirror = mirrorOutbox(sql);
+  const store = {
+    sql, rows, access, mirror, transact, objects: texObjects(sql),
+    flushMirror: async () => ({ done: true }),
+    mirrorSoon: () => {},
+  };
+  return { store, mirror };
+}
+
+const setOf = (version, rows) => ({ version, rows, pending: [], accounts: false, sealsChats: false, moving: 0 });
+const toAccessRow = (row) => ({ path: row.path, noteId: row.token, kind: row.kind, grantees: row.grantees, ...(row.base ? { base: row.base } : {}) });
+const byKey = (key) => (a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0);
+
+function rendered(rows, audience, accessVersion) {
+  const { rules, overrides } = renderAccess(withChatSeal(rows.map(toAccessRow)), audience);
+  return {
+    accessVersion,
+    folders: rules.map((rule) => ({ prefix: rule.prefix, visibility: rule.vis })).sort(byKey("prefix")),
+    notes: [...overrides].map(([path, visibility]) => ({ path, visibility })).sort(byKey("path")),
+  };
+}
+
+async function push(store, set) {
+  const rules = { member: rendered(set.rows, "member", set.version), guest: rendered(set.rows, "guest", set.version) };
+  const request = new Request("https://ws.test/call", {
+    method: "POST",
+    headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.apply" })) },
+    body: JSON.stringify({ workspaceId: WS, rows: [], removed: [], at: 1, rules, access: set }),
+  });
+  const response = await serveWorkspaceStore(store, request);
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+function callMove(store, fields) {
+  const request = new Request("https://ws.test/call", {
+    method: "POST",
+    headers: { "x-tex-call": encodeURIComponent(JSON.stringify({ op: "ws.write.move" })) },
+    body: JSON.stringify({ workspaceId: WS, ...fields }),
+  });
+  return serveWorkspaceStore(store, request);
+}
+
+const pathOf = (store, id) => store.rows.get([id])[0].path;
+const queued = (mirror) => mirror.pending(20).map((entry) => entry.change);
+
+test("whole-folder move carries hidden rows unchanged and counts only what the caller sees", async () => {
+  const { store, mirror } = objectStore();
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: HIDDEN, kind: "file", path: "projects/pack/hidden.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  // Without the switch, today's refusal and nothing moves.
+  const refused = await (await callMove(store, { from: "projects/pack", to: "projects/other", ...TEAM })).json();
+  assert.deepEqual(refused, { ok: false, code: "HIDDEN" });
+  assert.equal(pathOf(store, "row-pack"), "projects/pack");
+
+  const answer = await (await callMove(store, { from: "projects/pack", to: "projects/moved", ...TEAM, wholeFolder: true })).json();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.count, 2, "the folder and the note this caller sees");
+  assert.deepEqual(answer.files, [{ from: "projects/pack/a.md", to: "projects/moved/a.md" }]);
+  assert.equal(pathOf(store, "row-pack"), "projects/moved");
+  assert.equal(pathOf(store, "row-pack-hidden"), "projects/moved/hidden.md");
+  // The hidden note keeps its private base at its new name.
+  const member = rendered(set.rows, "member", 5);
+  assert.ok(member.notes.some((note) => note.path === "projects/pack/hidden.md" && note.visibility === "private"));
+  const again = await (await callMove(store, { from: "projects/moved", to: "projects/again", ...TEAM, wholeFolder: true })).json();
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(pathOf(store, "row-pack-hidden"), "projects/again/hidden.md");
+});
+
+test("whole-folder archive merge lets a hidden name at the destination take the number and forwards it", async () => {
+  const { store, mirror } = objectStore();
+  const set = setOf(5, [
+    ...SET_ROWS,
+    { token: HIDDEN, kind: "file", path: "projects/pack/hidden.md", base: "private", grantees: [] },
+    { token: TAKEN, kind: "file", path: "archive/projects/pack/a.md", base: "private", grantees: [] },
+  ]);
+  await push(store, set);
+  mirror.pending(50);
+
+  const answer = await (await callMove(store, {
+    from: "projects/pack",
+    archive: { root: "archive", roots: ["archive"], merge: true },
+    ...TEAM,
+    wholeFolder: true,
+    userId: "user_1",
+  })).json();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/pack");
+  assert.equal(answer.count, 1);
+  assert.deepEqual(answer.files, [{ from: "projects/pack/a.md", to: "archive/projects/pack/a.md" }]);
+  assert.equal(pathOf(store, "row-pack-visible"), "archive/projects/pack/a.md");
+  assert.equal(pathOf(store, "row-arch-taken"), "archive/projects/pack/a (2).md");
+  assert.equal(pathOf(store, "row-pack-hidden"), "archive/projects/pack/hidden.md");
+  assert.deepEqual(answer.moves, [{ from: "projects/pack/a.md", to: "archive/projects/pack/a.md", kind: "note" }]);
+  assert.ok(answer.carriedMoves.some((move) => move.from === "archive/projects/pack/a.md" && move.to === "archive/projects/pack/a (2).md"));
+  assert.ok(answer.carriedMoves.some((move) => move.from === "projects/pack/hidden.md" && move.to === "archive/projects/pack/hidden.md"));
+  // One audit line for the caller, counting the one visible file moved.
+  const audit = queued(mirror).flatMap((change) => change.record?.audit ? [change.record.audit] : []);
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].files, 1);
+});
+
+test("an owner's whole-folder move is unchanged by the switch", async () => {
+  const { store } = objectStore();
+  await push(store, setOf(5, [...SET_ROWS, { token: HIDDEN, kind: "file", path: "projects/pack/hidden.md", base: "private", grantees: [] }]));
+  const answer = await (await callMove(store, { from: "projects/pack", to: "projects/moved", ...OWNER, wholeFolder: true })).json();
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(pathOf(store, "row-pack-hidden"), "projects/moved/hidden.md");
+});

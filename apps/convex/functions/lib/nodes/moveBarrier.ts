@@ -53,6 +53,7 @@ async function runMoveBatch(
   moves: readonly { from: string; to: string; expectedEtag?: string }[],
   store: FileStore,
   projection: ProjectionClient | null,
+  wholeFolder = false,
 ): Promise<OperationResult> {
   try {
     const checked = moves.map((move) => {
@@ -69,6 +70,7 @@ async function runMoveBatch(
       clearance: clearanceOf(args.scope, args.grantedNames ?? []),
       now: Date.now(),
       projection,
+      wholeFolder,
     });
     return { kind: "moveBatch", ok: true, moves: made.map((move) => ({ from: move.from, to: move.to })) };
   } catch (error) {
@@ -97,7 +99,7 @@ export async function runMoveOperation(
   store: FileStore,
   projection: ProjectionClient | null = null,
 ): Promise<OperationResult> {
-  if (args.operation.kind === "nodesMoveBatch") return await runMoveBatch(ctx, args, args.operation.moves, store, projection);
+  if (args.operation.kind === "nodesMoveBatch") return await runMoveBatch(ctx, args, args.operation.moves, store, projection, args.operation.wholeFolder === true);
   let moved;
   try {
     // The checks `movePath` makes before it would move: the gateway's paths arrive unchecked here.
@@ -123,6 +125,7 @@ export async function runMoveOperation(
       now: Date.now(),
       projection,
       ...(args.operation.expectedEtag === undefined ? {} : { expectedEtag: args.operation.expectedEtag }),
+      ...(args.operation.wholeFolder === true ? { wholeFolder: true } : {}),
     });
   } catch (error) {
     // A refusal goes back to the agent as the console would word it; anything else fails the call.
@@ -175,8 +178,24 @@ export function attachQueueMove(
   }
   if (!QUEUEING.has(args.operation.kind)) return;
   Object.defineProperty(store, "queueMove", {
-    value: (move: { from: string; to: string; clearance: ReturnType<typeof clearanceOf>; now: number; expectedEtag?: string; handOut?: boolean }) =>
+    value: (move: { from: string; to: string; clearance: ReturnType<typeof clearanceOf>; now: number; expectedEtag?: string; handOut?: boolean; wholeFolder?: boolean }) =>
       startRowMove(ctx, { workspaceId: args.workspaceId, store: bucket, projection, ...move }),
+    enumerable: false,
+    configurable: true,
+  });
+  // An archive merge that carries hidden rows (`files.whole-folder-moves`): every move in one mutation, all or nothing.
+  Object.defineProperty(store, "queueMoveBatch", {
+    value: (moves: readonly { from: string; to: string; expectedEtag?: string }[], clearance: ReturnType<typeof clearanceOf>, now: number, options: { wholeFolder?: boolean } = {}) =>
+      startRowMoveBatch(ctx, {
+        workspaceId: args.workspaceId,
+        store: bucket,
+        moves,
+        clearance,
+        now,
+        projection,
+        ...(options.wholeFolder === true ? { wholeFolder: true } : {}),
+        allowHiddenSources: true,
+      }),
     enumerable: false,
     configurable: true,
   });

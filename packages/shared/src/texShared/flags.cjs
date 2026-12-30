@@ -111,6 +111,14 @@ const FLAGS = Object.freeze({
     expires: "2027-01-06",
     defaultOn: true,
   },
+  "files.whole-folder-moves": {
+    guarded: true,
+    label: "Whole-folder moves",
+    description: "Moving, renaming or archiving a folder acts on the whole folder as one step, hidden items included, and the answer, counts and activity read the same whatever the folder holds. Off: today's refusals return.",
+    added: "2026-12-30",
+    expires: "2027-01-06",
+    defaultOn: true,
+  },
   "files.tree-copy-stopped": {
     guarded: true,
     label: "Tree copy stopped",

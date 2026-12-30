@@ -111,6 +111,8 @@ interface RowMoveArgs {
    * read hands out is not read here too. The answer's `etag` is then the row's Markdown etag.
    */
   handOut?: boolean;
+  /** A folder move carries hidden items too (`files.whole-folder-moves`). */
+  wholeFolder?: boolean;
 }
 
 export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<MoveResult | null> {
@@ -154,14 +156,17 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
   // place it lands says where every one of them lands (`hiddenBeneath`).
   const folderBuilt = plan.built && plan.kind === "folder" && !plan.listed;
   const seen = planned.files.filter((key) => !isPlumbing(key));
+  const visibleSource = (key: string) => canSee(key, clearance.scope, state.rules, state.overrides, clearance.names);
   if (
-    seen.some((key) => !canSee(key, clearance.scope, state.rules, state.overrides, clearance.names)) ||
-    (folderBuilt && (await hidesBeneath(ctx, workspaceId, from, clearance, state)))
+    !args.wholeFolder &&
+    (seen.some((key) => !visibleSource(key)) ||
+      (folderBuilt && (await hidesBeneath(ctx, workspaceId, from, clearance, state))))
   ) {
     throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
   }
   const pairs = planned.files.map((key) => ({ source: key, destination: `${to}${key.slice(from.length)}` }));
-  assertMoveDestinationsVisible(pairs.filter((pair) => !isPlumbing(pair.source)), clearance, state);
+  const visiblePairs = args.wholeFolder ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
+  assertMoveDestinationsVisible(visiblePairs.filter((pair) => !isPlumbing(pair.source)), clearance, state);
   if (folderBuilt) assertMoveDestinationsVisible([{ destination: to }], clearance, state);
 
   // In rows mode the rows are the truth and the rules are not carried: a folder that would widen keeps its
@@ -206,14 +211,18 @@ export async function startRowMove(ctx: ActionCtx, args: RowMoveArgs): Promise<M
     }
     throw refusal(answer.reason, to, visibleTarget);
   }
+  const visibleSources = args.wholeFolder ? new Set(visiblePairs.map((pair) => pair.source)) : null;
+  const seenPairs = (pairsList: { from: string; to: string }[]) =>
+    visibleSources === null ? pairsList : pairsList.filter((pair) => visibleSources.has(pair.from));
   if (answer.chunked === undefined) {
-    const settled = await settleRowMove(ctx, args, { kind: answer.kind, files: answer.files, left: 0, rowsTruth, ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
+    const settled = await settleRowMove(ctx, args, { kind: answer.kind, files: answer.files, left: 0, rowsTruth, ...(seenPairs(answer.files).length === answer.files.length ? {} : { visible: seenPairs(answer.files) }), ...(answer.etag === undefined ? {} : { etag: answer.etag }) });
     return await withArchive(ctx, args, archive, settled);
   }
   const driven = await driveRowMove(ctx, { workspaceId, id: answer.chunked, from, to, store });
-  await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth });
+  await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth, ...(visibleSources === null ? {} : { visible: seenPairs(driven.files) }) });
   await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: answer.chunked });
-  return await withArchive(ctx, args, archive, { from, to, paths: [to], queued: driven.files.length, rowed: true, moved: driven.files });
+  const visibleDriven = seenPairs(driven.files);
+  return await withArchive(ctx, args, archive, { from, to, paths: [to], queued: visibleDriven.length, rowed: true, moved: visibleDriven });
 }
 
 /**
@@ -249,7 +258,7 @@ async function settleStep(workspaceId: Id<"workspaces">, step: string, run: () =
 async function settleRowMove(
   ctx: ActionCtx,
   args: RowMoveArgs,
-  moved: { kind: "file" | "folder"; files: { from: string; to: string }[]; left: number; rowsTruth: boolean; etag?: string },
+  moved: { kind: "file" | "folder"; files: { from: string; to: string }[]; left: number; rowsTruth: boolean; etag?: string; visible?: { from: string; to: string }[] },
 ): Promise<MoveResult> {
   const { workspaceId, store, from, to, now } = args;
   if (!moved.rowsTruth && moved.left === 0) await releasePrivacy(store, { from, undone: false, added: { folders: [], notes: [] } });
@@ -276,14 +285,15 @@ async function settleRowMove(
       : Promise.resolve(),
   ]);
   const etag = moved.kind === "file" ? (handed ?? moved.etag) : undefined;
+  const visible = moved.visible ?? moved.files;
   return {
     from,
     to,
     paths: [to],
-    queued: moved.files.length,
+    queued: visible.length,
     rowed: true,
     historyCarried: true,
-    moved: moved.files,
+    moved: visible,
     ...(etag === undefined ? {} : { etag }),
   };
 }
@@ -303,7 +313,8 @@ async function resumeRowMove(
   const driven = recorded.state === "moving"
     ? await driveRowMove(ctx, { workspaceId, id: recorded.id, from, to, store })
     : { files: [], left: recorded.left };
-  const result = await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth });
+  const visible = driven.files.filter((pair) => canSee(pair.from, clearance.scope, state.rules, state.overrides, clearance.names));
+  const result = await settleRowMove(ctx, args, { kind: "folder", files: driven.files, left: driven.left, rowsTruth, ...(args.wholeFolder ? { visible } : {}) });
   await ctx.runMutation(internal.functions.nodeRowMoves.rowMoveSettled, { id: recorded.id });
   return result;
 }

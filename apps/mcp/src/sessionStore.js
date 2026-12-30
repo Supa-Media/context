@@ -580,8 +580,8 @@ async function openSessionStore(session, env, controlPlane) {
    * tree draws it at once, and the rows are the truth. Bound to this request's own session.
    */
   Object.defineProperty(store, "startQueuedMove", {
-    value: async (from, to, expectedEtag) =>
-      await controlPlane.startQueuedMove(session.accessToken, session.workspaceId, from, to, expectedEtag),
+    value: async (from, to, expectedEtag, options = {}) =>
+      await controlPlane.startQueuedMove(session.accessToken, session.workspaceId, from, to, expectedEtag, options),
     enumerable: false,
     writable: false,
     configurable: true,

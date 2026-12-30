@@ -69,7 +69,7 @@ const FOLLOWING_LINE = "\nreferences: updated in the background (old links forwa
  * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
  * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, carried = [], details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -81,10 +81,13 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );
+  // A hidden row that travelled with the folder is forwarded and has its icon remapped too, but its old and new names
+  // never enter the caller's activity line (`carried`).
+  const behindPairs = carried.length === 0 ? pairs : [...pairs, ...carried];
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
-      remapIcons(store, pairs),
+      recordForwarding(store, behindPairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
+      remapIcons(store, behindPairs),
     ]);
   }));
 }
@@ -102,7 +105,7 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
  *
  * @returns {Promise<object|null>} `{pairs, files}` once every item moved, a tool error, or null
  */
-export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode }) {
+export async function startObjectMoveBatch(store, scope, items, { kind, action, privacy, onCode, wholeFolder = false }) {
   const reading = objectFor(store, scope);
   if (reading === null || typeof reading.client.write.moveMany !== "function") return null;
   let answer;
@@ -117,6 +120,7 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
         scope: reading.scope,
         groups: [...(withoutOwnFolder(reading.names) ?? [])],
         userId: reading.userId ?? null,
+        ...(wholeFolder ? { wholeFolder: true } : {}),
       }),
     );
   } catch (error) {
@@ -217,7 +221,7 @@ async function behind(store, work) {
  *
  * @returns {Promise<object|null>} a tool result, or null to send the move to the control plane
  */
-export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, quiet = false }) {
+export async function startObjectMove(store, scope, source, destination, expectedEtag, { kind, action, privacy, archive, onCode, quiet = false, wholeFolder = false }) {
   const reading = objectFor(store, scope);
   if (reading === null) return null;
   let answer;
@@ -240,6 +244,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
       // The session's names are a Set (`grantedGroupsOf`): sent as a list.
       groups: [...(withoutOwnFolder(reading.names) ?? [])],
       userId: reading.userId ?? null,
+      ...(wholeFolder ? { wholeFolder: true } : {}),
     });
     receivedAt = Date.now();
   } catch (error) {

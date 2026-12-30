@@ -22,15 +22,15 @@
  * folder is told so rather than given one nobody chose.
  */
 
-import { archiveDestination, isArchiveStamp, mergeInto } from "@context/shared/src/archiveMirror.cjs";
+import { archiveDestination, isArchiveStamp, mergeInto, numberedName } from "@context/shared/src/archiveMirror.cjs";
 import { type FolderJobs, jobPath } from "@context/shared/src/folderRoles.cjs";
-import { visibilityOf } from "../privacy";
+import { canSee, visibilityOf } from "../privacy";
 import { archiveRoot, archiveRoots, insideArchive } from "../archiveRoots";
 import { type Clearance } from "../clearance";
 import { type FileStore } from "./store";
 import { assertNotProtectedFolder } from "./nameTwins";
 import { fileInTree, treeJobs } from "./treeChecks";
-import { FileOpError } from "./errors";
+import { FileOpError, notFound } from "./errors";
 import { mayLandIn } from "./moveRules";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
@@ -67,6 +67,87 @@ async function kindAt(store: FileStore, path: string): Promise<"file" | "folder"
   return (await fileInTree(store, path)) ? "file" : null;
 }
 
+type ArchiveMoveBatch = (
+  moves: readonly { from: string; to: string; expectedEtag?: string }[],
+  clearance: Clearance,
+  now: number,
+  options: { wholeFolder?: boolean },
+) => Promise<MoveResult[]>;
+
+/** The `n`th numbered name after `path` (`notes (2).md`), as `numberedName` spells it. */
+function numberedPath(path: string, n: number): string {
+  const slash = path.lastIndexOf("/");
+  const folder = slash < 0 ? "" : path.slice(0, slash + 1);
+  return `${folder}${numberedName(path.slice(slash + 1), n)}`;
+}
+
+/**
+ * The whole merge planned before anything moves (`files.whole-folder-moves`), so one batch lands every move or none:
+ * hidden items travel with their folder, and a hidden row already holding a name takes a number so a visible one lands
+ * where it would with nothing there. Returns the moves in order and whether each source was visible to the caller.
+ */
+async function planWholeArchive(
+  store: FileStore,
+  options: { path: string; destination: string; clearance: Clearance; now: number; state: Awaited<ReturnType<typeof loadPrivacyState>> },
+): Promise<{ from: string; to: string; visible: boolean }[]> {
+  const { path, destination, clearance, state } = options;
+  const moves: { from: string; to: string; visible: boolean }[] = [];
+  const reserved = new Set<string>();
+  const visibleAt = (at: string) => canSee(at, clearance.scope, state.rules, state.overrides, clearance.names);
+  const freeNumbered = async (at: string): Promise<string | null> => {
+    for (let n = 2; n <= 100; n += 1) {
+      const candidate = numberedPath(at, n);
+      if (reserved.has(candidate)) continue;
+      if ((await kindAt(store, candidate)) === null) return candidate;
+    }
+    return null;
+  };
+  const add = (from: string, to: string, visible: boolean) => {
+    moves.push({ from, to, visible });
+    reserved.add(to);
+  };
+  const place = async (from: string, to: string, depth: number): Promise<void> => {
+    if (depth > 64) throw new Error("archive merge is nested too deeply");
+    const here = await kindAt(store, from);
+    if (here === null) throw notFound();
+    const srcVisible = visibleAt(from);
+    if (reserved.has(to)) {
+      const free = await freeNumbered(to);
+      if (free === null) throw new Error("no free name in the archive");
+      add(from, free, srcVisible);
+      return;
+    }
+    const there = await kindAt(store, to);
+    if (there === null) {
+      add(from, to, srcVisible);
+      return;
+    }
+    // A hidden row already at the name takes a number, so the visible one lands as it would with nothing there.
+    if (srcVisible && !visibleAt(to)) {
+      const aside = await freeNumbered(to);
+      if (aside === null) throw new Error("no free name in the archive");
+      add(to, aside, false);
+      if (here === "folder" && there === "folder") {
+        add(from, to, true);
+        return;
+      }
+      add(from, to, true);
+      return;
+    }
+    if (here === "folder" && there === "folder" && srcVisible) {
+      for (const name of await childNames(store, from)) {
+        await place(`${from}/${name}`, `${to}/${name}`, depth + 1);
+      }
+      return;
+    }
+    const free = await freeNumbered(to);
+    if (free === null) throw new Error("no free name in the archive");
+    add(from, free, srcVisible);
+  };
+  await place(path, destination, 0);
+  return moves;
+}
+
 export async function archivePath(
   store: FileStore,
   options: {
@@ -75,6 +156,8 @@ export async function archivePath(
     now: number;
     /** The version this archive was asked about. See `movePath`. */
     expectedEtag?: string;
+    /** A folder archive carries hidden items too (`files.whole-folder-moves`). */
+    wholeFolder?: boolean;
   },
 ): Promise<MoveResult> {
   const path = requirePath(options.path);
@@ -120,6 +203,38 @@ export async function archivePath(
   }
 
   const results: MoveResult[] = [];
+  // With whole-folder moves, plan the whole archive (hidden items included, collisions numbered) and land every
+  // move in one batch, all or nothing.
+  const batch = (store as { queueMoveBatch?: ArchiveMoveBatch }).queueMoveBatch;
+  if (options.wholeFolder === true && typeof batch === "function") {
+    if (!canSee(path, options.clearance.scope, state.rules, state.overrides, options.clearance.names)) throw notFound();
+    const planned = await planWholeArchive(store, { path, destination, clearance: options.clearance, now: options.now, state });
+    if (planned.length === 0) return { from: path, to: destination, paths: [], rowed: true };
+    const made = await batch(
+      planned.map(({ from, to }) => ({
+        from,
+        to,
+        ...(from === path && options.expectedEtag !== undefined ? { expectedEtag: options.expectedEtag } : {}),
+      })),
+      options.clearance,
+      options.now,
+      { wholeFolder: true },
+    ).catch((error: unknown) => {
+      throw error instanceof FileOpError && isMoveRefusal(error.code) ? new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]) : error;
+    });
+    const visible = made.filter((_, index) => planned[index]?.visible !== false);
+    if (visible.length === 1) return visible[0]!;
+    return {
+      from: path,
+      to: destination,
+      paths: visible.flatMap((result) => result.paths),
+      ...(visible.some((result) => result.rowed) ? { rowed: true as const } : {}),
+      ...(visible.some((result) => result.queued !== undefined)
+        ? { queued: visible.reduce((sum, result) => sum + (result.queued ?? 0), 0) }
+        : {}),
+      moved: visible.flatMap((result) => result.moved ?? []),
+    };
+  }
   const moved = await mergeInto(path, destination, {
     kindAt: async (at) => await kindAt(store, at),
     children: async (folder) => await childNames(store, folder),

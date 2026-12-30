@@ -148,21 +148,28 @@ test("an editor's move that would take the note from its own mover is refused, a
   expect(await f.openers("open/c.md")).toEqual(["owner", "ann"]);
 });
 
-test("a folder holding something its mover cannot see answers the same wherever it would go", async () => {
+test("a folder holding something its mover cannot see answers like the same folder with nothing hidden", async () => {
   const f = await sharedFolders({ "pair/hides/plain.md": "# Plain\n", "pair/hides/owners.md": "# Owners\n", "open/hides/plain.md": "# Plain\n", "open/hides/owners.md": "# Owners\n" });
   await f.share("pair/hides/owners.md", "private");
   await f.share("open/hides/owners.md", "private");
   await f.settle();
-  // To a team folder: refused before for one that would be narrowed, and for one that would not.
+  // The whole folder goes with its hidden item: a refusal at its destination passes only if the same folder with
+  // nothing hidden would be refused too (`files.whole-folder-moves`).
   const answer = async (from: string, to: string) =>
     await f.move("ann", from, to).then(() => "moved", (error: unknown) => (error instanceof ConvexError ? error.data : String(error)));
+  // pair/ is shared by a list Ann is on, so moving it to the team folder would take it from her: refused as a clean one is.
   const narrowed = await answer("pair/hides", "open/moved");
-  expect(await answer("open/hides", "open/moved")).toEqual(narrowed);
-  // The whole answer: it names nothing inside, and is the same with two hidden as with one, so it counts nothing.
-  expect(narrowed).toEqual({ code: "CONFLICT", message: "That folder cannot move in one step." });
+  expect(narrowed).toEqual({
+    code: "MOVE_NOT_ALLOWED",
+    message: "You can't move this here, because some people here can't open it.",
+  });
+  // open/hides is already the team's, so it moves, with the hidden note inside it staying hidden from Ann.
+  expect(await answer("open/hides", "open/moved")).toBe("moved");
+  expect(await f.openers("open/moved/owners.md")).toEqual(["owner"]);
+  expect(await f.openers("open/moved/plain.md")).toEqual(["owner", "ann", "ben", "cal"]);
   await f.share("pair/hides/plain.md", "private", ["ben"]);
   await f.settle();
-  expect(await answer("pair/hides", "open/moved")).toEqual(narrowed);
+  expect(await answer("pair/hides", "open/moved-2")).toEqual(narrowed);
   await f.share("pair/hides/plain.md", "private", ["ann", "ben"]);
   await f.settle();
   expect(await f.openers("pair/hides/plain.md")).toEqual(["owner", "ann", "ben"]);
@@ -177,6 +184,28 @@ test("the copy switch changes no move: off and on give the same answers", async 
     await f.move("owner", `pair/${note}.md`, `client/${note}.md`);
     expect(await f.openers(`client/${note}.md`)).toEqual(["owner", "ann", "guest"]);
   }
+});
+
+test("an editor's archive of a folder carries hidden items, and a hidden name in Archive takes the number", async () => {
+  const f = await sharedFolders({
+    "open/pack/a.md": "# Pack\n",
+    "open/pack/hidden.md": "# Hidden in the pack\n",
+    "4-archive/open/pack/a.md": "# Already archived, hidden\n",
+    "4-archive/old.md": "# Old\n",
+  });
+  await f.share("open/pack/hidden.md", "private");
+  await f.share("4-archive", "team");
+  await f.share("4-archive/open/pack/a.md", "private");
+  await f.settle();
+  const made = await f.as("ann").action(api.functions.files.archiveEntry, { workspaceId: f.workspaceId, path: "open/pack" });
+  await f.settle();
+  // The answer names and counts only what Ann could see.
+  expect(made.paths).toEqual(["4-archive/open/pack/a.md"]);
+  expect((made as { queued?: number }).queued).toBe(1);
+  // The hidden note already in Archive takes the number; the visible one lands at the plain name.
+  expect(await f.openers("4-archive/open/pack/a.md")).toEqual(["owner", "ann", "ben", "cal"]);
+  expect(await f.openers("4-archive/open/pack/a (2).md")).toEqual(["owner"]);
+  expect(await f.openers("4-archive/open/pack/hidden.md")).toEqual(["owner"]);
 });
 
 test("an editor's archive: refused where they would lose the note, and made as before where they would not", async () => {

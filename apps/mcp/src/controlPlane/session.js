@@ -166,10 +166,12 @@ export function createSessionMethods({ post, required, env = null, sessionObject
      *
      * @returns {Promise<{queued: true, count: number}|{queued: false}|{queued: false, error: string, message: string}>}
      */
-    async startQueuedMove(accessToken, expectedWorkspaceId, from, to, expectedEtag) {
+    async startQueuedMove(accessToken, expectedWorkspaceId, from, to, expectedEtag, options = {}) {
       const body = { accessToken, expectedWorkspaceId, from, to };
       // A note asked against the version the caller read; absent for a folder or an online press.
       if (typeof expectedEtag === "string") body.expectedEtag = expectedEtag;
+      // A folder move with everything in it (`files.whole-folder-moves`), decided by the gateway's session flags.
+      if (options.wholeFolder === true) body.wholeFolder = true;
       // Longer than a lookup (`CONTROL_PLANE_MOVE_TIMEOUT_MS`); a timeout is worded as "may still finish" by the caller.
       return required(await post("/gateway/moves/start", body, { timeoutMs: CONTROL_PLANE_MOVE_TIMEOUT_MS }), "move");
     },

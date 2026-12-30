@@ -84,6 +84,10 @@ export async function startRowMoveBatch(
     clearance: Clearance;
     now: number;
     projection?: ProjectionClient | null;
+    /** A folder move carries hidden items too (`files.whole-folder-moves`). */
+    wholeFolder?: boolean;
+    /** An archive merge's own internal moves of rows the caller cannot see (`archivePath`); never set by a client call. */
+    allowHiddenSources?: boolean;
   },
 ): Promise<MoveResult[]> {
   const { workspaceId, store, moves, clearance, now } = args;
@@ -105,22 +109,46 @@ export async function startRowMoveBatch(
 
   const state = await loadPrivacyState(store);
   if (state.invalid) throw new FileOpError("PRIVACY_MANIFEST_INVALID", "The privacy rules could not be read; the move was not made.");
-  for (const entry of planned) {
+  const wholeFolder = args.wholeFolder === true;
+  const allowHiddenSources = args.allowHiddenSources === true;
+  const visibleCounts: number[] = [];
+  const seenSource = new Map<number, boolean>();
+  // Paths a hidden row moved away from earlier in this same internal batch: their old rules travel with it, so a
+  // visible row landing there is judged as it would be with the hidden row absent (`archivePath`'s merge).
+  const vacated = new Set<string>();
+  const wasVacated = (path: string) => {
+    if (vacated.size === 0) return false;
+    const parts = path.split("/");
+    for (let depth = 1; depth <= parts.length; depth += 1) if (vacated.has(parts.slice(0, depth).join("/"))) return true;
+    return false;
+  };
+  for (const [index, entry] of planned.entries()) {
     const { move } = entry;
-    if (!canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names)) throw notFound();
+    const visibleSource = (key: string) => canSee(key, clearance.scope, state.rules, state.overrides, clearance.names);
+    const rootSeen = canSee(move.from, clearance.scope, state.rules, state.overrides, clearance.names);
+    seenSource.set(index, rootSeen);
+    if (!allowHiddenSources && !rootSeen) throw notFound();
     // A folder with something in it this caller cannot see cannot move as one: the row move takes all of it.
     if (
-      entry.files.some((key) => !canSee(key, clearance.scope, state.rules, state.overrides, clearance.names)) ||
-      (entry.builtFolder && (await hidesBeneath(ctx, workspaceId, move.from, clearance, state)))
+      !wholeFolder &&
+      !allowHiddenSources &&
+      (entry.files.some((key) => !visibleSource(key)) ||
+        (entry.builtFolder && (await hidesBeneath(ctx, workspaceId, move.from, clearance, state))))
     ) {
       throw new FileOpError("CONFLICT", "That folder cannot move in one step.");
     }
-    assertMoveDestinationsVisible(
-      entry.files.map((key) => ({ source: key, destination: `${move.to}${key.slice(move.from.length)}` })),
-      clearance,
-      state,
-    );
-    if (entry.builtFolder) assertMoveDestinationsVisible([{ destination: move.to }], clearance, state);
+    const pairs = entry.files.map((key) => ({ source: key, destination: `${move.to}${key.slice(move.from.length)}` }));
+    const visiblePairs = wholeFolder || allowHiddenSources ? pairs.filter((pair) => visibleSource(pair.source)) : pairs;
+    if (allowHiddenSources) {
+      for (const pair of visiblePairs) {
+        if (!wasVacated(pair.destination)) assertMoveDestinationsVisible([pair], clearance, state);
+      }
+    } else {
+      assertMoveDestinationsVisible(visiblePairs, clearance, state);
+    }
+    if (entry.builtFolder && rootSeen && !wasVacated(move.to)) assertMoveDestinationsVisible([{ destination: move.to }], clearance, state);
+    visibleCounts.push(rootSeen ? (wholeFolder ? entry.files.filter(visibleSource).length : entry.files.length) : 0);
+    if (!rootSeen) vacated.add(move.from);
   }
 
   // Each move's rules go to its new name before any row moves, as one move's do; a batch that fails takes them back.
@@ -136,9 +164,10 @@ export async function startRowMoveBatch(
   try {
     // Every move's narrowing in one call: one a move read the workspace's rows again for each note.
     if (rowsTruth) {
+      const narrowed = planned.filter((_, index) => seenSource.get(index) !== false);
       const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
         workspaceId,
-        moves: planned.map(({ move }) => ({ from: move.from, to: move.to })),
+        moves: narrowed.map(({ move }) => ({ from: move.from, to: move.to })),
         owner: clearance.scope === "private",
         names: [...clearance.names],
       });
@@ -182,7 +211,7 @@ export async function startRowMoveBatch(
   if (!rowsTruth) for (const entry of carried) await releasePrivacy(store, { from: entry.from, undone: false, added: entry.added });
   await recordForwarding(
     store,
-    planned.map(({ move }) => ({ from: move.from, to: move.to, kind: "note" as const })),
+    planned.map(({ move, kind }) => ({ from: move.from, to: move.to, kind: kind === "folder" ? ("folder" as const) : ("note" as const) })),
     { now },
   );
   await remapIcons(store, planned.map(({ move }) => ({ from: move.from, to: move.to })));
@@ -200,5 +229,5 @@ export async function startRowMoveBatch(
       args.projection,
     );
   }
-  return planned.map(({ move, files }) => ({ from: move.from, to: move.to, paths: [move.to], queued: files.length, rowed: true }));
+  return planned.map(({ move, files }, index) => ({ from: move.from, to: move.to, paths: [move.to], queued: visibleCounts[index] ?? files.length, rowed: true }));
 }

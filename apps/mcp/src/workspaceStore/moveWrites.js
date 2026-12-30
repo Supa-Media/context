@@ -98,6 +98,7 @@ export function move(ctx, body) {
   if (archiving && !archiveAsk(body.archive)) throw new WriteOpRefused("an archive names its root and roots");
   if (!optional(body.expectedEtag, text)) throw new WriteOpRefused("an expected etag is text");
   if (!optional(body.trash, (value) => typeof value === "boolean")) throw new WriteOpRefused("trash is a boolean");
+  if (!optional(body.wholeFolder, (value) => typeof value === "boolean")) throw new WriteOpRefused("wholeFolder is a boolean");
   if (archiving && body.trash === true) throw new WriteOpRefused("an archive is not a hidden move");
   if (!optional(body.sealsChatHomes, (value) => typeof value === "boolean")) throw new WriteOpRefused("sealsChatHomes is a boolean");
   if (!optional(body.groups, groupList)) throw new WriteOpRefused("groups are a list of names");
@@ -141,15 +142,16 @@ function archiveTo(ctx, body, judge, ops) {
     if (merging) {
       // The whole folder judged first as one move to a free name, so a folder doing a job, or holding something hidden
       // or not the object's to move, is answered as it would be with nothing in its place.
-      const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => judge.sees({ path }), check: true });
+      const checked = ops.move({ from: body.from, to, now: ctx.now, judge: (path) => judge.sees({ path }), check: true, includeHidden: body.wholeFolder === true });
       if (checked.reason === "taken") continue;
       if (!checked.ok) return refused(checked);
       if (deferred(ctx, ops, { from: body.from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
       // Merged only where the caller sees everything inside both, since a folder is then moved by name and a note's
       // name met: one with a folder or a note held back from them goes whole and numbered, as it would with nothing in its place, and nothing says why.
+      // With whole-folder moves the merge always runs, hidden items included, and the answer reads like a clean one.
       const inside = [...checked.rows, ...liveUnder(ctx.sql, first)];
-      const open = inside.every((row) => judge.sees({ path: row.path }));
-      if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first);
+      const open = body.wholeFolder === true || inside.every((row) => judge.sees({ path: row.path }));
+      if (open && childrenOf(ctx.sql, body.from).length > 0) return mergeTo(ctx, body, first, judge, ops);
     }
     const result = moveTo(ctx, body, to, judge, ops, false, { from: body.from, to });
     if (result.answer.code !== "TAKEN") return result;
@@ -177,43 +179,103 @@ function childrenOf(sql, folder) {
 export const MERGE_MOVES = 100;
 
 /**
+ * Moves a row the caller cannot see as part of a merge into Archive (`files.whole-folder-moves`): the rows travel
+ * with their access records by token, nothing is narrowed and the caller's answer never names this row.
+ */
+function carryChild(ctx, body, from, to, ops) {
+  const asked = { from, to, now: ctx.now, trash: false, includeHidden: true };
+  const checked = ops.move({ ...asked, check: true });
+  if (!checked.ok) return refused(checked);
+  if (deferred(ctx, ops, { from, to, trash: false, rows: checked.rows })) return answerOnly("DEFER");
+  const result = ops.move(asked);
+  if (!result.ok) throw new WriteOpRefused(`the carry refused after its check: ${result.reason}`);
+  const rerendered = judgingSet(ctx) !== null;
+  if (rerendered) keepRules(ctx, ctx.access.set().version);
+  const change = treeChange(result.moved, result.folders, result.removed, null, false);
+  return {
+    answer: { ok: true, from, to, count: result.count, at: result.moved.at, files: result.files },
+    changes: [change],
+    narrows: WAIT_FOR_MIRROR,
+    ...(rerendered ? { rules: true } : {}),
+  };
+}
+
+/**
  * The contents of `body.from` moved into the folder already at `dest`, in this transaction, all or nothing: a folder
  * both hold is merged the same way, and a taken name arrives numbered. The emptied folder goes as any emptied one does.
  * Each is the move this op makes on its own, judged afresh, and the first refused rolls every earlier one back.
+ * With `wholeFolder`, hidden items go too; a hidden row already holding a name takes a number so the visible one lands
+ * where it would with nothing there, and its old link forwards (the mirror records the move of the hidden row).
  */
-function mergeTo(ctx, body, dest) {
+function mergeTo(ctx, body, dest, judge, ops) {
   const { archive: _archive, expectedEtag: _expectedEtag, ...caller } = body;
+  const whole = body.wholeFolder === true;
   const moves = [];
+  const carriedMoves = [];
   const files = [];
   const changes = [];
   let rules = false;
+  let current = judge;
+  const refresh = () => {
+    if (judgingSet(ctx) !== null) current = judgeOf(ctx, body);
+  };
+  const visible = (path) => current.sees({ path });
+  /** Whether no live row is at `path` or under it. */
+  const freeAt = (path) => liveUnder(ctx.sql, path).length === 0;
+  /** The first free numbered name after `path`, or null. */
+  const firstFreeNumbered = (path) => {
+    for (let n = 2; n <= ARCHIVE_NAMES; n += 1) if (freeAt(numbered(path, n))) return numbered(path, n);
+    return null;
+  };
+  // A hidden row already at a name the visible one takes moves aside first, to the first free numbered name.
+  const displaceHidden = (to) => {
+    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    const aside = firstFreeNumbered(to);
+    if (aside === null) throw new WriteBatchStopped({ ok: false, code: "TAKEN" });
+    const asideResult = carryChild(ctx, body, to, aside, ops);
+    if (asideResult.answer.ok !== true) throw new WriteBatchStopped(asideResult.answer);
+    const kind = ctx.lookupLive(aside)?.kind === "folder" ? "folder" : "note";
+    carriedMoves.push({ from: to, to: aside, kind });
+    changes.push(...asideResult.changes);
+    rules = rules || asideResult.rules === true;
+    refresh();
+  };
   const place = (row, to) => {
-    if (row.kind === "folder" && ctx.lookupLive(to)?.kind === "folder") {
+    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
+    const rowVisible = visible(row.path);
+    const destLive = ctx.lookupLive(to);
+    if (whole && destLive !== null && rowVisible && !visible(to)) displaceHidden(to);
+    const destNow = ctx.lookupLive(to);
+    if (rowVisible && destNow?.kind === "folder" && row.kind === "folder" && visible(to)) {
       const inside = childrenOf(ctx.sql, row.path);
       for (const child of inside) place(child, `${to}/${child.path.slice(row.path.length + 1)}`);
       if (inside.length > 0) return;
     }
-    if (moves.length >= MERGE_MOVES) throw new WriteBatchStopped({ ok: false, code: "DEFER" });
     let result = { answer: { ok: false, code: "TAKEN" } };
     for (let n = 1; n <= ARCHIVE_NAMES && result.answer.code === "TAKEN"; n += 1) {
-      result = move(ctx, { ...caller, from: row.path, to: numbered(to, n) });
+      const candidate = numbered(to, n);
+      result = rowVisible && (whole || visible(to))
+        ? move(ctx, { ...caller, from: row.path, to: candidate, ...(whole ? { wholeFolder: true } : {}) })
+        : carryChild(ctx, body, row.path, candidate, ops);
     }
     // Everything here was seen where it was, so what cannot be found is the place it goes to.
     if (result.answer.code === "NOT_FOUND") throw new WriteBatchStopped({ ok: false, code: "HIDDEN_DESTINATION" });
     if (result.answer.ok !== true) throw new WriteBatchStopped(result.answer);
-    moves.push({ from: row.path, to: result.answer.to, kind: row.kind === "folder" ? "folder" : "note" });
-    files.push(...result.answer.files);
-    changes.push(...result.changes);
+    (rowVisible ? moves : carriedMoves).push({ from: row.path, to: result.answer.to, kind: row.kind === "folder" ? "folder" : "note" });
+    if (rowVisible) files.push(...(result.answer.files ?? []));
+    changes.push(...(result.changes ?? (result.change ? [result.change] : [])));
     rules = rules || result.rules === true;
+    refresh();
   };
   for (const child of childrenOf(ctx.sql, body.from)) place(child, `${dest}/${child.path.slice(body.from.length + 1)}`);
+  if (rules && judgingSet(ctx) !== null) keepRules(ctx, ctx.access.set().version);
   // One archive to whoever asked, so one audit line: the first change's, naming the folder.
   const audit = auditOf(body, "move", files.length);
   const told = changes.filter((change) => change.op === "tree");
   for (const change of told) delete change.record.audit;
   if (audit !== null) told[0].record.audit = { ...audit, archived: { from: body.from, to: dest } };
   return {
-    answer: { ok: true, from: body.from, to: dest, count: files.length, at: ctx.now, files, moves },
+    answer: { ok: true, from: body.from, to: dest, count: files.length, at: ctx.now, files, moves, ...(carriedMoves.length ? { carriedMoves } : {}) },
     changes,
     narrows: WAIT_FOR_MIRROR,
     ...(rules ? { rules: true } : {}),
@@ -227,6 +289,7 @@ function mergeTo(ctx, body, dest) {
 function moveTo(ctx, body, to, judge, ops, trash, archived) {
   // A caller moves what it sees, to a name it sees: a note may not be set where its mover could not find it again.
   if (!trash && !judge.sees({ path: to })) return answerOnly("NOT_FOUND");
+  const whole = body.wholeFolder === true;
 
   const asked = {
     from: body.from,
@@ -235,6 +298,7 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
     trash,
     expectedEtag: body.expectedEtag,
     judge: (path) => judge.sees({ path }),
+    includeHidden: whole,
   };
   const checked = ops.move({ ...asked, check: true });
   if (!checked.ok) return refused(checked);
@@ -261,11 +325,15 @@ function moveTo(ctx, body, to, judge, ops, trash, archived) {
   const rerendered = !trash && judgingSet(ctx) !== null;
   if (rerendered) keepRules(ctx, ctx.access.set().version);
   const { moved, folders, removed, count, etag, files } = result;
-  const audit = auditOf(body, "move", count);
+  // With whole-folder moves the caller sees and counts only the rows it could see before the move, as if the hidden
+  // ones were not there; the hidden rows themselves travel unchanged with their access records.
+  const visibleCount = whole ? checked.rows.filter((row) => judge.sees({ path: row.path })).length : count;
+  const visibleFiles = whole ? files.filter((file) => judge.sees({ path: file.from })) : files;
+  const audit = auditOf(body, "move", visibleCount);
   const change = treeChange(moved, folders, removed, audit === null || archived === undefined ? audit : { ...audit, archived }, trash);
   return {
-    // `files`: every file moved, from and to, for a caller that follows them (the search projection, old copies).
-    answer: { ok: true, from: body.from, to, count, at: moved.at, files, ...(etag === undefined ? {} : { etag }) },
+    // `files`: every file the caller may see moved, from and to, for a caller that follows them (the search projection, old copies).
+    answer: { ok: true, from: body.from, to, count: visibleCount, at: moved.at, files: visibleFiles, ...(etag === undefined ? {} : { etag }) },
     changes: narrowing === null ? [change] : [narrowing, change],
     narrows: WAIT_FOR_MIRROR,
     ...(narrowing === null && !rerendered ? {} : { rules: true }),

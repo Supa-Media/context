@@ -41,7 +41,7 @@ function mainFolderMayMove(source, destination) {
 /** What the control plane says when the folder holds something this caller cannot see (`rowMoveStart.ts`). */
 const NOT_IN_ONE_STEP = "conflict: That folder cannot move in one step.";
 
-export async function toolMoveKeyedFolder(store, scope, rules, overrides, source, destination, dryRun) {
+export async function toolMoveKeyedFolder(store, scope, rules, overrides, source, destination, dryRun, wholeFolder = false) {
   // No control plane to move the rows, no move: and no preflight, which would list the frozen copies.
   if (typeof store?.startQueuedMove !== "function") return toolError(KEYED_PATH_REFUSAL);
   // The same two checks a move the old way makes first, asked of the tree (`tree/twins.js`).
@@ -56,8 +56,9 @@ export async function toolMoveKeyedFolder(store, scope, rules, overrides, source
   const sameTop = source.split("/")[0] === destination.split("/")[0] && destination.includes("/");
   const twin = inObject && sameTop ? null : await phase(store, "move_twins", () => twinsOf(inObject));
   if (twin) return toolError(twin);
-  if (dryRun) return await keyedFolderPreflight(store, scope, rules, overrides, source, destination);
+  if (dryRun) return await keyedFolderPreflight(store, scope, rules, overrides, source, destination, wholeFolder);
   const moved = await startQueuedFolderMove(store, scope, source, destination, { rules, overrides }, {
+    wholeFolder,
     ...(inObject ? { beforeControlPlane: () => phase(store, "move_twins_full", () => twinsOf(false)) } : {}),
   });
   if (moved !== null) return moved;
@@ -65,7 +66,7 @@ export async function toolMoveKeyedFolder(store, scope, rules, overrides, source
 }
 
 /** The move as the tree has it now: every note and file under `source`, where each lands, and what it may be seen as. */
-async function keyedFolderPreflight(store, scope, rules, overrides, source, destination) {
+async function keyedFolderPreflight(store, scope, rules, overrides, source, destination, wholeFolder = false) {
   const sourcePrefix = `${source}/`;
   let listed;
   try {
@@ -78,8 +79,9 @@ async function keyedFolderPreflight(store, scope, rules, overrides, source, dest
   // A folder holding nothing this caller can see is "not found", as one that was never there.
   if (!visible.length) return toolError("not found");
   // A row move takes the whole folder, so one holding anything this caller cannot see is refused as the
-  // control plane refuses it, in the same words, which name nothing of what is hidden.
-  if (visible.length !== listed.length) return toolError(NOT_IN_ONE_STEP);
+  // control plane refuses it, in the same words, which name nothing of what is hidden. With whole-folder moves the
+  // hidden objects travel with the folder, and the trial run counts and names only what the caller can see.
+  if (!wholeFolder && visible.length !== listed.length) return toolError(NOT_IN_ONE_STEP);
 
   const moves = visible.map(({ key }) => {
     const to = `${destination}/${key.slice(sourcePrefix.length)}`;
@@ -115,11 +117,11 @@ const notBatched = () => ({ content: [{ type: "text", text: "not batched: move t
  * checks, and every gate in `callToolForSession`); the object judges each move again as the caller, in the same
  * transaction that makes it. Anything the object does not take answers `batched: false`, and nothing moved.
  */
-export async function toolMoveFolderBatch(store, scope, rules, overrides, moves) {
+export async function toolMoveFolderBatch(store, scope, rules, overrides, moves, wholeFolder = false) {
   if (!Array.isArray(moves) || moves.length === 0 || !objectServesMoves(store, scope)) return notBatched();
   const items = moves.map((move) => ({ source: normalized(move?.source), destination: normalized(move?.destination) }));
   if (items.some((item) => item.source === "" || item.destination === "")) return notBatched();
-  const batch = await startObjectMoveBatch(store, scope, items, { kind: "folder", action: "move_folder", privacy: { rules, overrides } });
+  const batch = await startObjectMoveBatch(store, scope, items, { kind: "folder", action: "move_folder", privacy: { rules, overrides }, wholeFolder });
   if (batch === null) return notBatched();
   if (batch.isError === true) return batch;
   return toolText(`moved folders: ${batch.pairs.length}\n` + batch.pairs.map((pair) => `- ${pair.from}/ → ${pair.to}/`).join("\n"));

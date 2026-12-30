@@ -55,10 +55,11 @@ export async function moveEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName, wholeFolder } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
+    moving: true,
   });
   requireBotsTotalOwner(role, [args.from, args.to]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
@@ -72,6 +73,7 @@ export async function moveEntryHandler(
       to: args.to,
       ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
       ...(args.followHeading === true ? { followHeading: true } : {}),
+      ...(wholeFolder === true ? { wholeFolder: true } : {}),
     },
   })) as Extract<OperationResult, { kind: "moved" }>;
 
@@ -165,10 +167,11 @@ export async function archiveEntryHandler(
   },
 ): Promise<Extract<OperationResult, { kind: "moved" }>> {
   const actorUserId = await callerId(ctx);
-  const { role, scope, grantedNames, actorName } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
+  const { role, scope, grantedNames, actorName, wholeFolder } = await ctx.runQuery(internal.functions.files.authorizeFileAccess, {
     actorUserId,
     workspaceId: args.workspaceId,
     minimum: "editor",
+    moving: true,
   });
   requireBotsTotalOwner(role, [args.path]);
   const result = (await ctx.runAction(internal.functions.files.runFileOperation, {
@@ -180,6 +183,7 @@ export async function archiveEntryHandler(
       kind: "archive",
       path: args.path,
       ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+      ...(wholeFolder === true ? { wholeFolder: true } : {}),
     },
   })) as Extract<OperationResult, { kind: "moved" }>;
 

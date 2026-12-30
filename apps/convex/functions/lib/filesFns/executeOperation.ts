@@ -461,6 +461,7 @@ export async function executeOperation(
           ...(operation.expectedEtag === undefined ? {} : { expectedEtag: operation.expectedEtag }),
           // The heading's own read hands out the note's version, so the move does not read the note for it too.
           ...(operation.followHeading === true ? { handOut: false } : {}),
+          ...(operation.wholeFolder === true ? { wholeFolder: true } : {}),
         });
         // The heading follows the new name inside the rename (`followHeading.ts`), beside the activity
         // line: two different notes, and neither may fail a rename that has landed.
@@ -512,6 +513,7 @@ export async function executeOperation(
           clearance,
           now,
           ...(operation.expectedEtag === undefined ? {} : { expectedEtag: operation.expectedEtag }),
+          ...(operation.wholeFolder === true ? { wholeFolder: true } : {}),
         });
         await noteActivity("file.archive", [moved.from, moved.to], {
           count: moved.queued ?? moved.paths.length,

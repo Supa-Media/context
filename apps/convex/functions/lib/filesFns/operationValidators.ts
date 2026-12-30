@@ -297,10 +297,11 @@ export const operationValidator = v.union(
   v.object({ kind: v.literal("projectMeaning"), passes: v.optional(v.number()) }),
   /** The Convex tree's facts fill (`lib/nodes/run.ts`); scheduled only. */
   v.object({ kind: v.literal("nodesFactFill"), passes: v.optional(v.number()) }),
-  v.object({ kind: v.literal("nodesMoveStart"), from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()) }),
+  v.object({ kind: v.literal("nodesMoveStart"), from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()), wholeFolder: v.optional(v.boolean()) }),
   v.object({
     kind: v.literal("nodesMoveBatch"),
     moves: v.array(v.object({ from: v.string(), to: v.string(), expectedEtag: v.optional(v.string()) })),
+    wholeFolder: v.optional(v.boolean()),
   }),
   v.object({ kind: v.literal("nodesSmallData") }),
   /** A folder List's notes from the Convex tree's facts (`folderNotes.ts`). */
@@ -435,6 +436,8 @@ export const operationValidator = v.union(
     expectedEtag: v.optional(v.string()),
     /** Rewrite a single note's first heading to its new name, inside the move (`followHeading.ts`). */
     followHeading: v.optional(v.boolean()),
+    /** A folder move carries hidden items too (`files.whole-folder-moves`). */
+    wholeFolder: v.optional(v.boolean()),
   }),
   v.object({ kind: v.literal("copy"), from: v.string(), to: v.string(), intoShared: v.optional(v.boolean()) }),
   /*
@@ -484,7 +487,7 @@ export const operationValidator = v.union(
     survivors: v.array(v.string()),
   }),
   v.object({ kind: v.literal("duplicate"), path: v.string(), intoShared: v.optional(v.boolean()) }),
-  v.object({ kind: v.literal("archive"), path: v.string(), expectedEtag: v.optional(v.string()) }),
+  v.object({ kind: v.literal("archive"), path: v.string(), expectedEtag: v.optional(v.string()), wholeFolder: v.optional(v.boolean()) }),
   v.object({ kind: v.literal("archiveTidy") }),
   v.object({ kind: v.literal("trash"), path: v.string(), expectedEtag: v.optional(v.string()) }),
   v.object({ kind: v.literal("restoreTrash"), from: v.string(), to: v.string() }),

@@ -130,9 +130,9 @@ export type FileOperation =
   /** The Convex tree's facts fill (`lib/nodes/run.ts`): scheduled only, never sent by a client. */
   | { kind: "nodesFactFill"; passes?: number }
   /** A queued folder move (`lib/nodes/moveStart.ts`, `moveWork.ts`): started for the gateway, worked by the scheduler. */
-  | { kind: "nodesMoveStart"; from: string; to: string; expectedEtag?: string }
+  | { kind: "nodesMoveStart"; from: string; to: string; expectedEtag?: string; wholeFolder?: boolean }
   /** A batch of note moves in a keyed workspace, made whole or not at all (`lib/nodes/rowMoveBatch.ts`). */
-  | { kind: "nodesMoveBatch"; moves: { from: string; to: string; expectedEtag?: string }[] }
+  | { kind: "nodesMoveBatch"; moves: { from: string; to: string; expectedEtag?: string }[]; wholeFolder?: boolean }
   /** Write `privacy.md` from the rules held as the authority (`nodesPrivacy.ts`). */
   /** Import the icons, emoji and forwarding files once, then write them from Convex (`lib/smallData/sync.ts`). */
   | { kind: "nodesSmallData" }
@@ -156,7 +156,7 @@ export type FileOperation =
   | { kind: "createFolder"; path: string }
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
-  | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
+  | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean; wholeFolder?: boolean }
   | { kind: "copy"; from: string; to: string; intoShared?: boolean }
   | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
@@ -164,7 +164,7 @@ export type FileOperation =
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
   | { kind: "duplicate"; path: string; intoShared?: boolean }
-  | { kind: "archive"; path: string; expectedEtag?: string }
+  | { kind: "archive"; path: string; expectedEtag?: string; wholeFolder?: boolean }
   /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
   | { kind: "archiveTidy" }
   | { kind: "trash"; path: string; expectedEtag?: string }
