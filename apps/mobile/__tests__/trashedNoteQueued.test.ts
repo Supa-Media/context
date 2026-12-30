@@ -66,6 +66,7 @@ function removal(queued: { ok: boolean; undo?: () => boolean; dropped?: unknown 
     isFolderPath: () => false,
     leave: (paths: string[]) => (events.push(`left:${paths.join()}`), NOTE),
     offlineRef: { current: { reachability, queueRemoval: () => queued, restoreCreate: () => void events.push("recreated"), drain: () => void events.push("drain") } },
+    queueWords: () => {},
     onOpLanded: (handler: (done: OpSent) => void) => {
       landed.add(handler);
       return () => void landed.delete(handler);

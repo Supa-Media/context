@@ -468,6 +468,8 @@ export function BrowseDocument({
         files={files}
         anchor={anchor}
       />
+    ) : selected.kind === "folder" && noStorage !== null ? (
+      <NoStorage {...noStorage} />
     ) : selected.kind === "folder" && atContextRoot ? (
       phoneHome
     ) : selected.kind === "folder" ? (

@@ -13,7 +13,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classifyWriteFailure } from "../../../offline/sync";
 import type { OfflineNotes } from "../../../offline/offlineNotes/contract";
+import { toFileError } from "../browser";
+import { rekeyPath } from "../optimistic";
 import type { FileError } from "../types";
+import { typedOn } from "./useFollowRename";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { NoteReadsValues } from "./useNoteReads";
@@ -27,18 +30,17 @@ export const QUIET_TRIES = 3;
 export interface FailedSave {
   /** The workspace the words belong to, and its copies on this device, whichever is open when the save fails. */
   workspaceId: string;
-  device: Pick<OfflineNotes, "keepUnsent">;
+  device: Pick<OfflineNotes, "keepUnsent" | "maySave">;
   path: string;
   text: string;
   /** The version the words were typed on; `null` for a new note's first save. */
   baseEtag: string | null;
   /** `null` when nothing answered. */
   error: FileError | null;
-  /**
-   * The note's text when the words were typed, where the note has since been renamed and its version may have moved with
-   * it: a retry reads the note first and goes ahead only if this is still what it says.
-   */
+  /** What the note said when the words were typed, where that is known: a newer version still saying it is nobody's work. */
   over?: readonly string[];
+  /** The note has been renamed or moved since, and its version may have changed with it: a retry reads it first. */
+  moved?: boolean;
 }
 
 interface Kept extends FailedSave {
@@ -49,17 +51,33 @@ interface Kept extends FailedSave {
 }
 
 type UnsavedWordsDeps =
-  & Pick<FileActionsValues, "workspaceId">
-  & Pick<BrowserStateValues, "editor" | "editorRef" | "notFound" | "opening" | "renamed">
+  & Pick<FileActionsValues, "archiveEntry" | "moveEntry" | "trashEntry" | "workspaceId" | "writeNote">
+  & Pick<BrowserStateValues, "autosave" | "editor" | "editorRef" | "notFound" | "opening" | "renamed">
   & Pick<NoteReadsValues, "readRaw">
   & Pick<OfflineQueueValues, "offline" | "offlineRef">;
 
 const NONE: readonly string[] = [];
+const within = (path: string, at: string) => path === at || path.startsWith(`${at}/`);
 
 export function useUnsavedWords(deps: UnsavedWordsDeps) {
-  const { editor, editorRef, notFound, offline, offlineRef, opening, readRaw, renamed, workspaceId } = deps;
+  const {
+    archiveEntry: archiveOnServer, autosave, moveEntry: moveOnServer, trashEntry: trashOnServer, writeNote,
+    editor, editorRef, notFound, offline, offlineRef, opening, readRaw, renamed, workspaceId,
+  } = deps;
   const [unsavedPaths, setUnsavedPaths] = useState<readonly string[]>(NONE);
   const kept = useRef(new Map<string, Kept>());
+  /** Paths on their way somewhere else on the server: nothing is written to one until it has got there. */
+  const leaving = useRef<string[]>([]);
+  /** Where notes have gone since, oldest first (`null` is the trash), for a save sent before that answers after. */
+  const gone = useRef<{ from: string; to: string | null }[]>([]);
+  /** A closed console sends nothing more. What it kept is on the device. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const openWorkspace = useRef(workspaceId);
   openWorkspace.current = workspaceId;
   const openingRef = useRef(opening);
@@ -102,9 +120,11 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     // The editor holds the words now, and saves them itself.
     if (!wentOn(path)) return release(path);
     const device = offlineRef.current;
-    // Asked again when the connection is back.
-    if (device.reachability === "offline") return;
-    if (one.over !== undefined) {
+    // Signed out, or signing out: what was left behind is not sent.
+    if (!alive.current || !device.maySave()) return;
+    // Asked again when the connection is back, or when the note has got where it is going.
+    if (device.reachability === "offline" || leaving.current.some((at) => within(path, at))) return;
+    if (one.moved === true) {
       const now = await readRaw(path);
       if (kept.current.get(path) !== one || !wentOn(path)) return;
       if (now === null) return void keepWords({ ...one, error: null });
@@ -112,8 +132,8 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
         device.forgetDraft(path);
         return release(path);
       }
-      if (!one.over.includes(now.text)) return void keepWords({ ...one, error: { code: "CONFLICT", message: "", currentEtag: now.etag } });
-      kept.current.set(path, { ...one, baseEtag: now.etag, over: undefined });
+      if (one.over?.includes(now.text) !== true) return void keepWords({ ...one, error: { code: "CONFLICT", message: "", currentEtag: now.etag } });
+      kept.current.set(path, { ...one, baseEtag: now.etag, moved: false });
       return saveAgainRef.current(path, one.text, now.etag);
     }
     // The queue has this note under another name, or as a create of its own: the words go with it.
@@ -129,33 +149,61 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   attemptRef.current = attempt;
 
   const schedule = useCallback((one: Kept) => {
+    if (one.timer !== null) clearTimeout(one.timer);
+    one.timer = null;
+    if (!alive.current) return;
     const wait = RETRY_WAITS_MS[Math.min(one.tries, RETRY_WAITS_MS.length) - 1]!;
     if (!one.stuck) one.timer = setTimeout(() => void attemptRef.current(one.path), wait);
   }, []);
 
   /** A save of a note that is not on screen failed: keep its words, and save them again. Answers once they are on the device. */
   const keepWords = useCallback(async (failed: FailedSave): Promise<void> => {
-    const { path, error, device } = failed;
+    const { error, device } = failed;
     if (failed.workspaceId !== openWorkspace.current) {
       // Another workspace is open now: they wait on the device, and are tried when theirs is open again.
-      await device.keepUnsent({ path, text: failed.text, baseEtag: failed.baseEtag, savedAt: Date.now() });
+      await device.keepUnsent({ path: failed.path, text: failed.text, baseEtag: failed.baseEtag, savedAt: Date.now() });
       return;
     }
+    // The note may have moved since that save went out. One in the trash took its words with it.
+    let at: string | null = failed.path;
+    for (const move of gone.current) if (at !== null && within(at, move.from)) at = move.to === null ? null : rekeyPath(at, move.from, move.to);
+    if (at === null) return;
+    const path = at;
     const before = kept.current.get(path);
     if (before?.timer != null) clearTimeout(before.timer);
     const outcome = error === null ? "failed" : classifyWriteFailure(error).kind;
     const one: Kept = {
       ...failed,
+      path,
+      over: failed.over ?? before?.over,
       tries: (before?.text === failed.text ? before.tries : 0) + 1,
       // A note just renamed can be missing for a moment under its new name.
-      stuck: outcome === "conflict" || (outcome === "rejected" && !(failed.over !== undefined && error?.code === "FILE_NOT_FOUND")),
+      stuck: (outcome === "rejected" && !(failed.moved === true && error?.code === "FILE_NOT_FOUND")),
       timer: null,
     };
     kept.current.set(path, one);
-    schedule(one);
+    if (outcome !== "conflict") schedule(one);
     draw();
     one.text = (await device.keepUnsent({ path, text: one.text, baseEtag: one.baseEtag, savedAt: Date.now() })) ?? one.text;
-  }, [draw, schedule]);
+    if (outcome !== "conflict") return;
+    // Refused for a newer version, which can be this device's own save with its answer lost, or the note not there yet.
+    const now = await readRaw(path);
+    if (kept.current.get(path) !== one) return;
+    if (now?.text === one.text) {
+      offlineRef.current.forgetDraft(path);
+      return release(path);
+    }
+    if (now !== null && (now.text === failed.text || one.over?.includes(now.text) === true)) one.baseEtag = now.etag;
+    else one.stuck = now !== null;
+    schedule(one);
+    draw();
+  }, [draw, readRaw, release, schedule]);
+
+  /** Put back in the editor as it opened, they are saved again from there. */
+  const resave = (path: string, text: string) => {
+    const shown = editorRef.current;
+    if (shown.path === path && shown.status === "dirty" && shown.draft === text) autosave.edited(path);
+  };
 
   // Kept by an earlier visit: tried again as soon as this workspace is open.
   useEffect(() => {
@@ -164,6 +212,7 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
     void offlineRef.current.unsentDrafts().then((drafts) => {
       if (gone) return;
       for (const { path, text, baseEtag } of drafts) {
+        if (editorRef.current.path === path) resave(path, text);
         if (kept.current.has(path) || editorRef.current.path === path) continue;
         const one: Kept = { workspaceId, device: offlineRef.current, path, text, baseEtag, error: null, tries: 1, stuck: false, timer: null };
         kept.current.set(path, one);
@@ -180,6 +229,8 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   useEffect(() => () => {
     for (const one of kept.current.values()) if (one.timer !== null) clearTimeout(one.timer);
     kept.current.clear();
+    leaving.current = [];
+    gone.current = [];
     setUnsavedPaths(NONE);
   }, [workspaceId]);
 
@@ -196,26 +247,99 @@ export function useUnsavedWords(deps: UnsavedWordsDeps) {
   // Opened, or never left after all, the note shows the words and says for itself what is wrong. One that is not there has nothing to open.
   const settled = opening === null ? editor.path : null;
   useEffect(() => {
-    if (settled !== null) release(settled);
-    if (notFound !== null) release(notFound);
+    if (settled !== null) {
+      gone.current = gone.current.filter((move) => !within(settled, move.from));
+      const text = kept.current.get(settled)?.text;
+      release(settled);
+      if (text !== undefined) resave(settled, text);
+    }
+    const lost = notFound === null ? undefined : kept.current.get(notFound);
+    if (lost !== undefined) letGo(lost);
   }, [notFound, release, settled]);
 
-  // Renamed while its words wait: they go with it.
+  /** Notes at `from` are at `to` now, and their words go with them. */
+  const moveWords = useCallback((from: string, to: string) => {
+    for (const one of [...kept.current.values()]) {
+      if (!within(one.path, from)) continue;
+      const device = offlineRef.current;
+      release(one.path);
+      device.forgetDraft(one.path);
+      const path = rekeyPath(one.path, from, to)!;
+      // Its heading may have followed its name.
+      const over = one.over?.flatMap((text) => typedOn({ etag: one.baseEtag, baseline: text }, one.path, path).over);
+      if (editorRef.current.path !== path) void keepWords({ ...one, path, device, error: null, ...(over === undefined ? {} : { over, moved: true }) });
+    }
+  }, [keepWords, release]);
+
+  // Renamed or moved without passing through here: by the queue, or as a new note's first save took another name.
   useEffect(() => {
-    const one = renamed === null ? undefined : kept.current.get(renamed.from);
-    if (one === undefined) return;
-    const device = offlineRef.current;
-    release(one.path);
-    device.forgetDraft(one.path);
-    void keepWords({ ...one, path: renamed!.to, device });
+    if (renamed !== null && !leaving.current.some((at) => within(renamed.from, at))) moveWords(renamed.from, renamed.to);
   }, [renamed]);
 
-  /** `path`, a note or a folder, went to the trash: nothing more is written there. The words stay on the device with it. */
-  const dropWords = useCallback((path: string) => {
-    for (const at of [...kept.current.keys()]) if (at === path || at.startsWith(`${path}/`)) release(at);
+  /** Nothing more is written for this note, and nothing asked: the words stay as its draft, as any others would. */
+  const letGo = (one: Kept) => {
+    release(one.path);
+    offlineRef.current.rememberDraft({ path: one.path, text: one.text, baseEtag: one.baseEtag, savedAt: Date.now() });
+  };
+
+  /** Run a change of where `from` is with nothing written there meanwhile. */
+  const whileLeaving = async <T,>(from: string, work: () => Promise<T>): Promise<T> => {
+    leaving.current.push(from);
+    try {
+      return await work();
+    } finally {
+      const at = leaving.current.indexOf(from);
+      if (at !== -1) leaving.current.splice(at, 1);
+      for (const one of kept.current.values()) if (within(one.path, from)) schedule(one);
+    }
+  };
+  const wentTo = (workspace: string, from: string, to: string | null) => {
+    if (workspace !== openWorkspace.current) return;
+    gone.current.push({ from, to });
+    if (to !== null) return moveWords(from, to);
+    for (const one of [...kept.current.values()]) if (within(one.path, from)) letGo(one);
+  };
+
+  const moveEntry = useCallback<typeof moveOnServer>((args) => whileLeaving(args.from, async () => {
+    const done = await moveOnServer(args);
+    wentTo(args.workspaceId, args.from, args.to);
+    return done;
+  }), [moveOnServer]);
+  const archiveEntry = useCallback<typeof archiveOnServer>((args) => whileLeaving(args.path, async () => {
+    const done = await archiveOnServer(args);
+    wentTo(args.workspaceId, args.path, done.to);
+    return done;
+  }), [archiveOnServer]);
+  /** Words waiting for a note in here go into it first, so Restore has them. Those that can't yet stop it. */
+  const trashEntry = useCallback<typeof trashOnServer>((args) => whileLeaving(args.path, async () => {
+    for (const one of [...kept.current.values()]) {
+      if (one.stuck || !within(one.path, args.path)) continue;
+      try {
+        await writeNote({ workspaceId: args.workspaceId, path: one.path, text: one.text, ...(one.baseEtag === null ? {} : { expectedEtag: one.baseEtag }) });
+        offlineRef.current.forgetDraft(one.path);
+        release(one.path);
+      } catch (thrown) {
+        // Somebody else's newer version, or a note that is gone: these words have nowhere to go, and it is being deleted.
+        if (["failed", "later"].includes(classifyWriteFailure(toFileError(thrown)).kind)) throw thrown;
+      }
+    }
+    const done = await trashOnServer(args);
+    wentTo(args.workspaceId, args.path, null);
+    return done;
+  }), [trashOnServer, writeNote]);
+
+  /** The queue is about to move or delete `path`: words waiting in it are queued ahead of that. */
+  const queueWords = useCallback((path: string) => {
+    for (const one of [...kept.current.values()]) {
+      if (!within(one.path, path)) continue;
+      const device = offlineRef.current;
+      device.queueSave({ path: one.path, text: one.text, baseEtag: one.baseEtag });
+      device.forgetDraft(one.path);
+      release(one.path);
+    }
   }, [release]);
 
-  return { unsavedPaths, keepWords, wordsSaved, dropWords, wentOn, saveAgainRef };
+  return { unsavedPaths, keepWords, wordsSaved, queueWords, wentOn, saveAgainRef, archiveEntry, moveEntry, trashEntry };
 }
 
 export type UnsavedWordsValues = ReturnType<typeof useUnsavedWords>;

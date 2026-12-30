@@ -405,6 +405,25 @@ describe("a move in flight", () => {
     expect(row?.error).toContain("no longer in place");
     // And it says which way to read that: what crossed, crossed.
     expect(row?.error).toContain("already moved is in the new context");
+    // Trying again can't get past it, so nobody's app takes it up unasked.
+    const [listed] = await asUser(t, owner).query(api.functions.contextMoves.listContextMoves, { workspaceId: mine });
+    expect(listed).toMatchObject({ moveId, status: "failed" });
+    expect(listed!.resumable).toBeUndefined();
+  });
+
+  /** It goes on as whoever takes it up, which a co-owner opening the workspace has not asked for (2026-12-30). */
+  test("may be taken up unasked only by whoever started it", async () => {
+    const t = setupTest();
+    const { owner, them, mine, theirs } = await twoContexts(t);
+    await addMember(t, mine, them, "owner");
+    await t.run((ctx) => ctx.db.insert("contextMoves", {
+      sourceWorkspaceId: mine, destinationWorkspaceId: theirs, actorUserId: owner, from: "acme", to: "acme",
+      status: "failed", error: "Storage did not answer.", movedObjects: 12, movedBytes: 40, skipped: [], createdAt: Date.now(), updatedAt: Date.now(),
+    }));
+    const seenBy = async (user: Id<"users">) =>
+      (await asUser(t, user).query(api.functions.contextMoves.listContextMoves, { workspaceId: mine }))[0]!.resumable;
+    expect(await seenBy(owner)).toBe(true);
+    expect(await seenBy(them)).toBeUndefined();
   });
 });
 

@@ -101,7 +101,7 @@ type RowCommandsDeps =
     | "setSelectedPath"
   >
   & Pick<OfflineQueueValues, "kept" | "listings" | "offlineRef">
-  & Pick<UnsavedWordsValues, "dropWords" | "keepWords">
+  & Pick<UnsavedWordsValues, "keepWords">
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
@@ -162,19 +162,29 @@ export function useRowCommands(deps: RowCommandsDeps) {
     async (path: string, text: string, typed: TypedOn): Promise<FileError | null> => {
       const epoch = workspaceGenerationRef.current.epoch;
       const from = { workspaceId: workspaceId!, device: offlineRef.current };
-      let read: { etag: string } | null = null;
-      try {
+      let read: { etag: string; text: string } | null = null;
+      const write = async (again: boolean): Promise<void> => {
         const note = await readNote({ workspaceId: workspaceId!, path });
-        if (note.readOnly || note.encrypted === true || note.text === text) return null;
+        if (note.readOnly || note.encrypted === true || note.text === text) return;
         read = note;
         if (workspaceGenerationRef.current.epoch !== epoch) throw new Error("Another workspace is open.");
-        await writeNote({ workspaceId: workspaceId!, path, text, expectedEtag: note.etag });
+        try {
+          await writeNote({ workspaceId: workspaceId!, path, text, expectedEtag: note.etag });
+        } catch (error) {
+          // A save of this note still on its way can land in between.
+          if (!again || toFileError(error).code !== "CONFLICT") throw error;
+          await write(false);
+        }
+      };
+      try {
+        await write(true);
         return null;
       } catch (thrown) {
         const error = toFileError(thrown);
+        const known = read as { etag: string; text: string } | null;
         await keepWords({
-          ...from, path, text, error, baseEtag: read?.etag ?? typed.etag,
-          ...(read === null ? { over: typed.over } : {}),
+          ...from, path, text, error, baseEtag: known?.etag ?? typed.etag,
+          ...(known === null ? { over: typed.over, moved: true } : { over: [known.text] }),
         });
         return error;
       }

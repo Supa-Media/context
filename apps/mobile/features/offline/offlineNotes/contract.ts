@@ -120,6 +120,8 @@ export interface OfflineNotes {
    * waits for the typing to pause. Refused where other words are already filed under that path.
    */
   storeDraft: (draft: Draft) => Promise<void>;
+  /** Whether words may still be sent from here: not once the person has signed out, or begun to. */
+  maySave: () => boolean;
   /**
    * Keep words whose save failed after their note was left, marked `unsent` for `unsentDrafts`, and answer what is kept:
    * more than was given where the note's draft has gone on from it, `null` where it holds something else.

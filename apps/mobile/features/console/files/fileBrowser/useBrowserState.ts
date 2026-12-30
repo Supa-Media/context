@@ -192,12 +192,12 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   }, []);
   /**
    * Say what went wrong, or `null` to take it back: one quiet line for eight seconds (`quietLines.ts`). Said again, it
-   * is a new line with its own eight seconds.
+   * is a new line with its own eight seconds. How one thing is coming along is the same line, its words changing.
    */
   const setNotice = useCallback((text: string | null, kind: NoticeKind = "problem") => {
     nextToastId.current += 1;
     const id = `notice-${nextToastId.current}`;
-    setSaid(text === null ? null : { id, kind, text });
+    setSaid((now) => (text === null ? null : { id: kind === "done" && now?.kind === "done" ? now.id : id, kind, text }));
   }, []);
   /** Take a notice back if it is still the one being said. */
   const unsayNotice = useCallback((text: string) => {
@@ -213,6 +213,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
    * identity, for the reason that counter's own comment gives.
    */
   const say = useCallback((message: string, undo?: () => void) => {
+    setSaid(null);
     nextToastId.current += 1;
     setToasts([{ id: `say-${nextToastId.current}`, message, ...(undo === undefined ? {} : { undo }) }]);
   }, []);

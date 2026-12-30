@@ -16,7 +16,6 @@ import type { NeverSavedValues } from "./useNeverSaved";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
 import { typedOn, type WriteHeld } from "./useFollowRename";
-import type { UnsavedWordsValues } from "./useUnsavedWords";
 
 type DestroyDeps =
   & { options: FileBrowserOptions }
@@ -27,7 +26,6 @@ type DestroyDeps =
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
   & Pick<QueuedOpsValues, "viaQueue">
   & Pick<RunOperationValues, "run">
-  & Pick<UnsavedWordsValues, "dropWords">
   & {
     /** Writes text to a note that is not open, against the version it reads first (`useRowCommands`). */
     writeHeld: WriteHeld;
@@ -35,7 +33,7 @@ type DestroyDeps =
 
 export function useDestroy(deps: DestroyDeps) {
   const {
-    bringBack, collaborationPaths, drawRemoval, dropBlank, dropWords, editorRef, firstSave, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
+    bringBack, collaborationPaths, drawRemoval, dropBlank, editorRef, firstSave, leave, options, queueRemovalOf, quietLine, reopen, run, trashEntry,
     viaQueue, workspaceId, writeHeld,
   } = deps;
   const destroyRef = useRef<(path: string) => void>(() => {});
@@ -71,10 +69,7 @@ export function useDestroy(deps: DestroyDeps) {
           return { touched: [path, trash] };
         },
         row.refused,
-        () => {
-          row.landed();
-          dropWords(path);
-        },
+        row.landed,
         {
           doing: "delete",
           leaving: path,
@@ -104,7 +99,7 @@ export function useDestroy(deps: DestroyDeps) {
         },
       });
     },
-    [bringBack, collaborationPaths, drawRemoval, dropBlank, dropWords, editorRef, firstSave, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
+    [bringBack, collaborationPaths, drawRemoval, dropBlank, editorRef, firstSave, leave, options.canEdit, queueRemovalOf, quietLine, reopen, run, trashEntry, viaQueue, workspaceId, writeHeld],
   );
   destroyRef.current = destroy;
   return destroy;

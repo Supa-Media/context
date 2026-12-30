@@ -132,6 +132,8 @@ function name(fn: string): string {
 let browser: FileBrowser;
 let writes: Write[];
 /** Reads that have been asked for but not answered, by path. */
+/** What a note says on the server, once somebody else has written it. */
+let theirs: Map<string, string>;
 let reads: Map<string, (note: OpenNote) => void>;
 /** How `writeNote` answers. Replaced per test. */
 let respond: (write: Write) => Promise<SaveResult>;
@@ -215,6 +217,7 @@ describe("autosave", () => {
     window.localStorage.clear();
     writes = [];
     reads = new Map();
+    theirs = new Map();
     inFlight = [];
     gateWrites = false;
     respond = async (write) => ({
@@ -233,7 +236,7 @@ describe("autosave", () => {
           one lands.
         */
         if (slowReads.has(args.path)) reads.set(args.path, resolve);
-        else resolve(noteAt(args.path));
+        else resolve({ ...noteAt(args.path), ...(theirs.has(args.path) ? { text: theirs.get(args.path)! } : {}) });
       })) as (args: never) => Promise<unknown>;
     actions[name("writeNote")] = (async (args: Write) => {
       const write = { path: args.path, text: args.text, expectedEtag: args.expectedEtag };
@@ -624,6 +627,7 @@ describe("autosave", () => {
     expect(browser.editor.path).toBe(OTHER_PATH);
     expect(inFlight).toHaveLength(1);
 
+    theirs.set(NOTE_PATH, "# note\n\ntheirs\n");
     act(() => inFlight[0]!.reject(conflictError()));
     await settle();
 
@@ -698,6 +702,7 @@ describe("autosave", () => {
     await settle();
     expect(browser.editor.status).toBe("saved");
 
+    theirs.set(NOTE_PATH, "# note\n\ntheirs\n");
     act(() => inFlight[0]!.reject(conflictError()));
     await settle();
     expect(browser.toasts.map((line) => line.message)).toEqual(["Unsaved words in note"]);

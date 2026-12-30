@@ -107,7 +107,13 @@ const moveRowValidator = v.object({
   skipped: v.array(skipValidator),
   error: v.optional(v.string()),
   updatedAt: v.number(),
+  /** The caller started it and it stopped for something a new try can get past, so their app may take it up unasked. */
+  resumable: v.optional(v.boolean()),
 });
+
+/** Why a move stopped when whoever started it may no longer make it. Only a person's press takes one of these up. */
+const ACCESS_GONE =
+  "This move stopped because the access it was started with is no longer in place. Everything already moved is in the new context.";
 
 /* -------------------------------------------------------------------------- */
 /*                                  starting                                  */
@@ -280,6 +286,7 @@ export const listContextMoves = query({
         skipped: row.skipped,
         ...(row.error === undefined ? {} : { error: row.error }),
         updatedAt: row.updatedAt,
+        ...(row.status === "failed" && row.actorUserId === actorUserId && row.chatHome === undefined && row.error !== ACCESS_GONE ? { resumable: true } : {}),
       }));
   },
 });
@@ -586,7 +593,7 @@ export const advanceContextMove = internalAction({
     } catch {
       return await stop(
         "failed",
-        "This move stopped because the access it was started with is no longer in place. Everything already moved is in the new context.",
+        ACCESS_GONE,
       );
     }
 

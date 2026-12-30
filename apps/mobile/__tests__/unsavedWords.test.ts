@@ -35,6 +35,7 @@ jest.mock("convex/react", () => {
 
 import { useFileBrowser } from "../features/console/files/useFileBrowser";
 import { QUIET_TRIES, RETRY_WAITS_MS } from "../features/console/files/fileBrowser/useUnsavedWords";
+import { endSession } from "../features/offline/epoch";
 
 const FOLDER = "1-projects";
 const NOTE = `${FOLDER}/plan.md`;
@@ -104,6 +105,10 @@ async function typeAndLeave() {
   await type(MINE);
   await select(OTHER);
 }
+const online = (now: boolean) => act(() => {
+  Object.defineProperty(navigator, "onLine", { configurable: true, get: () => now });
+  window.dispatchEvent(new Event(now ? "online" : "offline"));
+});
 const lines = () => browser.toasts.map((line) => line.message);
 
 beforeEach(async () => {
@@ -137,15 +142,28 @@ beforeEach(async () => {
     files.set(write.path, { text: write.text, version: (files.get(write.path)?.version ?? 0) + 1 });
     return { path: write.path, etag: etag(write.path), conflictCheck: "conditional" };
   };
+  const relocate = (from: string, to: string) => {
+    for (const [path, note] of [...files]) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      files.delete(path);
+      files.set(to + path.slice(from.length), note);
+    }
+  };
   actions[fn("moveEntry")] = async (args: never) => {
     const { from, to } = args as { from: string; to: string };
-    files.set(to, files.get(from)!);
-    files.delete(from);
+    relocate(from, to);
     return { path: to };
   };
   actions[fn("trashEntry")] = async (args: never) => {
-    trashed.push((args as { path: string }).path);
-    return { to: ".trash/x" };
+    const { path } = args as { path: string };
+    trashed.push(path);
+    relocate(path, `trash/${path}`);
+    return { to: `trash/${path}` };
+  };
+  actions[fn("archiveEntry")] = async (args: never) => {
+    const { path } = args as { path: string };
+    relocate(path, `archive/${path}`);
+    return { to: `archive/${path}` };
   };
   mount();
   await settle();
@@ -279,6 +297,10 @@ describe("a save that failed for a note already left", () => {
     expect(kept.length).toBeGreaterThan(0);
     expect(kept.filter((key) => key.includes("w2"))).toEqual([]);
     expect(lines()).toEqual([]);
+    actions[fn("writeNote")] = async (args: never) => (files.set(NOTE, { text: (args as { text: string }).text, version: 2 }), { path: NOTE, etag: etag(NOTE) });
+    await open("w1");
+    await wait(RETRY_WAITS_MS[0]);
+    expect(files.get(NOTE)!.text).toBe(MINE);
   });
 });
 
@@ -355,6 +377,262 @@ test("a note whose last words can't be saved is not put in the trash without the
   failWrites = () => null;
   await act(async () => browser.destroy(NOTE));
   await settle();
-  expect(files.get(NOTE)!.text).toBe(MINE);
+  expect(files.get(`trash/${NOTE}`)!.text).toBe(MINE);
   expect(trashed).toEqual([NOTE]);
+});
+
+/** What three reviewers broke in the first version of this, 2026-12-30. */
+describe("words kept for a note that then goes somewhere", () => {
+  /** Asked for, once whatever is being said over it has had its time. */
+  const words = () => {
+    for (const line of browser.toasts) act(() => browser.dismissToast(line.id));
+    for (const line of browser.toasts) act(() => browser.dismissToast(line.id));
+    return lines();
+  };
+  const everyWait = async () => { for (const ms of RETRY_WAITS_MS) await wait(ms); };
+  const leaveUnsaved = async () => {
+    failWrites = down;
+    await typeAndLeave();
+    failWrites = () => null;
+  };
+
+  test.each([
+    ["renamed", () => browser.rename(NOTE, "Launch"), RENAMED],
+    ["moved", () => browser.move(NOTE, ""), "plan.md"],
+    ["renamed with its folder", () => browser.rename(FOLDER, "Work"), "Work/plan.md"],
+    ["archived", () => browser.archive(NOTE), `archive/${NOTE}`],
+  ] as [string, () => void, string][])("go with it when it is %s", async (_, act_, to) => {
+    await leaveUnsaved();
+    await act(async () => void act_());
+    await settle();
+    await everyWait();
+    expect(files.get(to)!.text).toBe(MINE);
+    expect(files.has(NOTE)).toBe(false);
+    expect(words()).toEqual([]);
+  });
+
+  test("wait while the server is still moving it", async () => {
+    await leaveUnsaved();
+    let land!: () => void;
+    const move = actions[fn("moveEntry")]!;
+    actions[fn("moveEntry")] = (args: never) => new Promise((resolve) => { land = () => void move(args).then(resolve); });
+    await act(async () => browser.rename(NOTE, "Launch"));
+    await wait(RETRY_WAITS_MS[0] * 2);
+    expect(writes).toHaveLength(1);
+    await act(async () => land());
+    await settle();
+    await wait(RETRY_WAITS_MS[0]);
+    expect(files.get(RENAMED)!.text).toBe(MINE);
+    expect(words()).toEqual([]);
+  });
+
+  test("go into it before the trash, and nothing is asked afterwards or after a reload", async () => {
+    await leaveUnsaved();
+    await act(async () => browser.destroy(NOTE));
+    await settle();
+    expect(files.get(`trash/${NOTE}`)!.text).toBe(MINE);
+    await everyWait();
+    unmount();
+    mount();
+    await settle();
+    await everyWait();
+    expect(files.has(NOTE)).toBe(false);
+    expect(words()).toEqual([]);
+  });
+
+  test("don't ask for a deleted note whose words had nowhere to go", async () => {
+    await leaveUnsaved();
+    files.set(NOTE, { text: "# plan\n\ntheirs\n", version: 7 });
+    await act(async () => browser.destroy(NOTE));
+    await settle();
+    expect(trashed).toEqual([NOTE]);
+    await wait(1_000);
+    unmount();
+    mount();
+    await settle();
+    await everyWait();
+    expect(words()).toEqual([]);
+    // They are still that note's draft here, should it come back.
+    expect(JSON.stringify({ ...window.localStorage })).toContain("my words");
+  });
+
+  test("a new note archived before its words went in is not made again at its old name", async () => {
+    await act(async () => void browser.createNote(FOLDER, "untitled"));
+    await settle();
+    const made = browser.editor.path!;
+    await type("# untitled\n\nfirst words\n");
+    failWrites = down;
+    await select(OTHER);
+    failWrites = () => null;
+    await act(async () => void browser.archiveMany([made, OTHER]));
+    await settle();
+    await everyWait();
+    expect([...files.keys()].filter((path) => path === made)).toEqual([]);
+    expect(words()).toEqual([]);
+  });
+
+  test("a save answered after its note went to the trash says nothing", async () => {
+    let refuse!: () => void;
+    const write = actions[fn("writeNote")]!;
+    await select(NOTE);
+    await type(MINE);
+    actions[fn("writeNote")] = () => new Promise((_, reject) => { refuse = () => reject(down()); });
+    await act(async () => void browser.flushAutosave());
+    actions[fn("writeNote")] = write;
+    await act(async () => browser.destroy(NOTE));
+    await settle();
+    expect(files.get(`trash/${NOTE}`)!.text).toBe(MINE);
+    await act(async () => refuse());
+    await settle();
+    await everyWait();
+    expect(words()).toEqual([]);
+    expect(files.has(NOTE)).toBe(false);
+  });
+});
+
+test("a save that landed with its answer lost is not called unsaved", async () => {
+  const write = actions[fn("writeNote")]!;
+  actions[fn("writeNote")] = async (args: never) => {
+    actions[fn("writeNote")] = write;
+    await write(args);
+    throw down();
+  };
+  await typeAndLeave();
+  for (const ms of RETRY_WAITS_MS) await wait(ms);
+  expect(files.get(NOTE)!).toEqual({ text: MINE, version: 2 });
+  expect(lines()).toEqual([]);
+});
+
+test("a version that moved on without its words changing is nobody else's work", async () => {
+  failWrites = down;
+  await typeAndLeave();
+  failWrites = () => null;
+  files.set(NOTE, { text: "# plan\n", version: 9 });
+  for (const ms of RETRY_WAITS_MS.slice(0, 2)) await wait(ms);
+  expect(files.get(NOTE)!.text).toBe(MINE);
+  expect(lines()).toEqual([]);
+});
+
+test("back online, they go at once", async () => {
+  failWrites = down;
+  await typeAndLeave();
+  online(false);
+  await wait(RETRY_WAITS_MS[4]);
+  expect(writes).toHaveLength(1);
+  failWrites = () => null;
+  online(true);
+  await settle();
+  expect(files.get(NOTE)!.text).toBe(MINE);
+});
+
+test("deleted offline, the note goes to the trash with them", async () => {
+  failWrites = down;
+  await typeAndLeave();
+  online(false);
+  await settle();
+  await act(async () => browser.destroy(NOTE));
+  await settle();
+  failWrites = () => null;
+  online(true);
+  await settle();
+  await wait(5_000);
+  expect(trashed).toEqual([NOTE]);
+  expect(files.get(`trash/${NOTE}`)!.text).toBe(MINE);
+});
+
+test("a delete that meets its own autosave landing goes ahead", async () => {
+  const read = actions[fn("readNote")]!;
+  await select(NOTE);
+  await type(MINE);
+  actions[fn("readNote")] = async (args: never) => {
+    const answer = await read(args);
+    actions[fn("readNote")] = read;
+    files.set(NOTE, { text: MINE, version: 2 });
+    return answer;
+  };
+  await act(async () => browser.destroy(NOTE));
+  await settle();
+  expect(trashed).toEqual([NOTE]);
+});
+
+test("opened to look at and left again, the words are saved", async () => {
+  failWrites = down;
+  await typeAndLeave();
+  await wait(1_000);
+  await select(NOTE);
+  expect(browser.editor.draft).toBe(MINE);
+  failWrites = () => null;
+  await select(OTHER);
+  await wait(1_000);
+  expect(files.get(NOTE)!.text).toBe(MINE);
+});
+
+test("typing newer than the save that failed is what is kept", async () => {
+  let refuse!: () => void;
+  const write = actions[fn("writeNote")]!;
+  await select(NOTE);
+  await type("# plan\n\nmy");
+  actions[fn("writeNote")] = () => new Promise((_, reject) => { refuse = () => reject(down()); });
+  await act(async () => void browser.flushAutosave());
+  await type(MINE);
+  await select(OTHER);
+  actions[fn("writeNote")] = write;
+  await act(async () => refuse());
+  await settle();
+  await wait(RETRY_WAITS_MS[0]);
+  expect(files.get(NOTE)!.text).toBe(MINE);
+});
+
+describe("another workspace, and signing out", () => {
+  const underKey = (id: string) => Object.keys(window.localStorage).filter((key) => key.includes(`\u001f${id}\u001f`) && (window.localStorage.getItem(key) ?? "").includes("my words"));
+  /** A save of `w1`'s note refused once `w2` is open, within the second its draft takes to be written down. */
+  const refusedNextDoor = async () => {
+    let refuse!: () => void;
+    actions[fn("writeNote")] = () => new Promise((_, reject) => { refuse = () => reject(down()); });
+    await select(NOTE);
+    await type(MINE);
+    await act(async () => void browser.flushAutosave());
+    await type(`${MINE}more`);
+    await open("w2");
+    await act(async () => refuse());
+    await settle();
+  };
+
+  test("words are never filed under the workspace opened since, by typing there", async () => {
+    await refusedNextDoor();
+    await act(async () => void browser.select(OTHER));
+    await settle();
+    await type("# other\n\nnext door\n");
+    await wait(2_000);
+    expect(underKey("w1").length).toBeGreaterThan(0);
+    expect(underKey("w2")).toEqual([]);
+  });
+
+  test("nor by closing the console", async () => {
+    await refusedNextDoor();
+    unmount();
+    await settle();
+    expect(underKey("w2")).toEqual([]);
+    mount();
+  });
+
+  test("nothing is sent once signing out has begun, or the console has closed", async () => {
+    failWrites = down;
+    await typeAndLeave();
+    act(() => void endSession());
+    window.localStorage.clear();
+    writes = [];
+    for (const ms of RETRY_WAITS_MS) await wait(ms);
+    expect(writes).toEqual([]);
+    expect(underKey("w1")).toEqual([]);
+  });
+});
+
+test("a refusal leaves the line after its time, and takes it from what was done before", async () => {
+  act(() => browser.say("Copied"));
+  await act(async () => browser.rename(NOTE, "a/b"));
+  expect(browser.toasts).toHaveLength(1);
+  expect(browser.toasts[0]).toMatchObject({ icon: "bang" });
+  act(() => browser.dismissToast(browser.toasts[0]!.id));
+  expect(lines()).toEqual(["Copied"]);
 });

@@ -149,6 +149,22 @@ describe("Toast as a line of text", () => {
     jest.useRealTimers();
   });
 
+  test("new words in the same line have their own eight seconds", () => {
+    jest.useFakeTimers();
+    const onDismiss = jest.fn();
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const say = (message: string) => act(() => root.render(createElement(ToastHost, { toasts: [{ id: "down", message }], onDismiss })));
+    say("Downloading 1 of 9");
+    act(() => { jest.advanceTimersByTime(TOAST_MS - 1); });
+    say("Downloading 2 of 9");
+    act(() => { jest.advanceTimersByTime(TOAST_MS - 1); });
+    expect(onDismiss).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(1); });
+    expect(onDismiss).toHaveBeenCalledWith("down");
+    act(() => root.unmount());
+    jest.useRealTimers();
+  });
+
   test("a line said while the window is hidden has its eight seconds once it is seen", () => {
     jest.useFakeTimers();
     const visible = (state: string) => act(() => {

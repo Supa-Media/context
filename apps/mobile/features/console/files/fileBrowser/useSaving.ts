@@ -228,7 +228,7 @@ export function useSaving(deps: SavingDeps) {
       const offline = offlineRef.current;
       // The open this text was typed in; see `afterLanding`.
       const session = typedIn ?? openRun.current;
-      const from = { workspaceId, device: offline };
+      const from = { workspaceId, device: offline, ...(editorRef.current.path === path ? { over: [editorRef.current.baseline] } : {}) };
       /*
         Whatever the timer was holding for this note is being written now, by
         this call. Leaving it armed would spend a second request writing the

@@ -11,6 +11,7 @@ import type { FileBrowser } from "../browser";
 import { useMemo } from "react";
 import type { ToastSpec } from "../../../design/components/Toast";
 import { put } from "../clipboard";
+import { opensAsDocument } from "../paths";
 import { noticeLine } from "../quietLines";
 import { localPathOf, opsOf } from "../../../offline/outbox";
 import { canSetVisibility } from "../../capabilities";
@@ -174,7 +175,9 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
   } = deps;
 
   const lines = useMemo((): readonly ToastSpec[] => {
-    const line = noticeLine(said);
+    const line = noticeLine(said, selectedPath !== null && opensAsDocument(selectedPath));
+    // What went wrong takes the line from what was done before it.
+    if (line !== null && said?.kind === "problem") return [line];
     const now = [
       ...(line === null ? [] : [line]),
       ...toasts,
@@ -182,7 +185,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       ...(checkingOpening === null ? [] : [{ id: "checking-who", message: checkingOpening }]),
     ];
     return now.length > 0 || stayingLine === null ? now : [stayingLine];
-  }, [checkingOpening, said, stayingLine, toasts]);
+  }, [checkingOpening, said, selectedPath, stayingLine, toasts]);
 
   return useMemo(
     () => ({

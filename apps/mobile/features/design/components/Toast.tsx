@@ -127,6 +127,11 @@ function Toast({
   const remaining = useRef(TOAST_MS);
   const startedAt = useRef(0);
 
+  // New words in the same line (a download getting on) are read from the start.
+  useEffect(() => {
+    remaining.current = TOAST_MS;
+  }, [toast.message]);
+
   useEffect(() => {
     if (paused || !seen || toast.stays === true) return;
     startedAt.current = Date.now();
@@ -135,7 +140,7 @@ function Toast({
       clearTimeout(timer);
       remaining.current = Math.max(0, remaining.current - (Date.now() - startedAt.current));
     };
-  }, [paused, seen, toast.id, toast.stays, onDismiss]);
+  }, [paused, seen, toast.id, toast.message, toast.stays, onDismiss]);
 
   const opacity = useRef(new Animated.Value(0)).current;
   useEffect(() => {

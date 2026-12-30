@@ -33,6 +33,7 @@ import { createRoot } from "react-dom/client";
 import { BrowsePane } from "../features/console/panes/BrowsePane";
 import type { ConsoleData } from "../features/console/types";
 import type { FileBrowser } from "../features/console/files/browser";
+import { noticeLine } from "../features/console/files/quietLines";
 import { emptyEditor } from "../features/console/files/editor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -153,6 +154,17 @@ describe("no storage", () => {
     expect(container.textContent).not.toContain("no bucket connected yet");
     unmount();
   });
+});
+
+test("no storage is said over a folder's page too, not over a note's words", () => {
+  const folder = { kind: "folder", path: "1-projects", name: "1-projects", visibility: "private", inherited: "private", exception: false, readOnly: false };
+  const root = { path: "", folderDefault: "private", entries: [folder], truncated: false, manifestUsable: true };
+  const { container, unmount } = mount(noBucketConsole({ selectedPath: "1-projects", listings: { "": root } } as never), () => {});
+  expect(container.querySelectorAll('[data-testid="browse-connect-storage"]')).toHaveLength(1);
+  unmount();
+  const refused = { id: "n", kind: "problem", text: "This context has no bucket connected yet. Connect storage before browsing files." } as const;
+  expect(noticeLine(refused)).toBeNull();
+  expect(noticeLine(refused, true)).toMatchObject({ message: "No storage connected" });
 });
 
 test("a message about a file is not drawn above the note", () => {

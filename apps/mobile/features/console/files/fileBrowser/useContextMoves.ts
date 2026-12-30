@@ -113,6 +113,7 @@ export function useContextMoves(deps: ContextMovesDeps) {
       objects: row.movedObjects,
       skipped: row.skipped,
       ...(row.error === undefined ? {} : { error: row.error }),
+      resumable: row.resumable === true,
     }));
   }, [moveRows, options.destinations]);
   const contextMovesRef = useRef(contextMoves);

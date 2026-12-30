@@ -18,7 +18,7 @@ let resumed: string[];
 let answer: () => Promise<unknown>;
 
 const move = (over: Partial<ContextMoveProgress> = {}): ContextMoveProgress =>
-  ({ id: "m1", from: "acme", to: "acme", destination: "@work", status: "failed", objects: 12, skipped: [], ...over });
+  ({ id: "m1", from: "acme", to: "acme", destination: "@work", status: "failed", objects: 12, skipped: [], resumable: true, ...over });
 const wait = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
 const visible = (state: "visible" | "hidden") => act(() => {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
@@ -60,6 +60,13 @@ test("is taken up again by itself, and asks only once every try has failed", asy
   await wait(600_000);
   expect(resumed).toHaveLength(RESUME_WAITS_MS.length);
   expect(deps.quietLine).not.toHaveBeenCalled();
+});
+
+test("one a co-owner started, or that lost its access, waits for a press", async () => {
+  render({ contextMoves: [move({ resumable: false })] });
+  expect(stuck).toMatchObject([{ id: "m1" }]);
+  await wait(600_000);
+  expect(resumed).toEqual([]);
 });
 
 test("goes quiet once it is moving again", async () => {

@@ -2,7 +2,8 @@
  * Moves into another workspace that did not finish, put right without being asked.
  *
  * One that stopped partway is picked up again by itself: it carries on where it stopped, so trying again is safe
- * (`functions/contextMoves.ts`). Only when that keeps failing does a line ask for the person, and it stays, because half
+ * (`functions/contextMoves.ts`). It goes on as whoever takes it up, so one a co-owner started, or that stopped because the
+ * access it was started with has gone, waits for a press. Only when that keeps failing does a line ask for the person, and it stays, because half
  * a folder is in each place until the move is finished (Dev2, 2026-12-30).
  *
  * One that carried nothing, or that finished and left something behind, is said once, and put away on every device.
@@ -58,7 +59,7 @@ export function useUnfinishedMoves(deps: UnfinishedMovesDeps): readonly ContextM
   useEffect(() => {
     if (!online) return;
     const timers = stopped.flatMap((move) => {
-      const wait = RESUME_WAITS_MS[tries.current.get(move.id) ?? 0];
+      const wait = move.resumable !== true ? undefined : RESUME_WAITS_MS[tries.current.get(move.id) ?? 0];
       return wait === undefined ? [] : [setTimeout(() => void again(move.id), wait)];
     });
     return () => timers.forEach(clearTimeout);
@@ -82,7 +83,7 @@ export function useUnfinishedMoves(deps: UnfinishedMovesDeps): readonly ContextM
 
   // Every try is followed by a new row, or by `tried`.
   return useMemo(
-    () => stopped.filter((move) => (tries.current.get(move.id) ?? 0) >= RESUME_WAITS_MS.length),
+    () => stopped.filter((move) => move.resumable !== true || (tries.current.get(move.id) ?? 0) >= RESUME_WAITS_MS.length),
     [stopped, tried],
   );
 }

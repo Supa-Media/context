@@ -5,12 +5,13 @@ the note: "i hate the look of these popups why are they here", and of the same w
 
 - **Nothing is drawn above a note to say something went wrong.** A message about a file is one quiet line at the foot of
   the page (`console/files/quietLines.ts`, drawn by `design/components/Toast.tsx`), for eight seconds that count only
-  while the window can be seen. One line at a time: the newest.
+  while the window can be seen. One line at a time, the newest, except what the server says of a change, which stands beside it.
 - **A save that failed after its note was left is the app's to fix.** The words are kept on the device, marked `unsent`,
-  and saved again on their own (`fileBrowser/useUnsavedWords.ts`), across a reload and a rename. Each try is checked
+  and saved again on their own (`fileBrowser/useUnsavedWords.ts`), across a reload, and wherever the note is renamed, moved or archived to. Each try is checked
   against the version the words were typed on, so it never writes over somebody else's newer words.
 - **So is a move into another workspace that stopped partway** (`fileBrowser/useUnfinishedMoves.ts`). Taking it up again
-  carries on where it stopped.
+  carries on where it stopped, as whoever takes it up: only the person who started it has that done for them, and never one
+  that stopped because the access it was started with is gone.
 - **The person is asked only when that isn't working**, after three quiet tries, or at once when trying again can't help
   because somebody else changed the note. That line stays until it is dealt with, and pressing it is not enough:
   "Unsaved words in …" with **Open note**, or "Couldn't finish moving …" with **Try again**.

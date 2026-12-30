@@ -30,7 +30,7 @@ type LeavingDeps =
   & Pick<FileActionsValues, "restoreTrashEntry" | "workspaceId" | "workspaceGenerationRef">
   & Pick<
     BrowserStateValues,
-    "autosave" | "dispatch" | "nextToastId" | "openRun" | "selectedPathRef" | "setOpening" | "setSelectedPath" | "setToasts"
+    "autosave" | "dispatch" | "nextToastId" | "openRun" | "selectedPathRef" | "setNotice" | "setOpening" | "setSelectedPath" | "setToasts"
   >
   & Pick<BesideNoteValues, "select">
   & Pick<RunOperationValues, "run">
@@ -40,7 +40,7 @@ export { lineName };
 
 export function useLeaving(deps: LeavingDeps) {
   const {
-    autosave, dispatch, lookUpTrashed, nextToastId, openRun, restoreTrashEntry, run, select, selectedPathRef, setOpening,
+    autosave, dispatch, lookUpTrashed, nextToastId, openRun, restoreTrashEntry, run, select, selectedPathRef, setNotice, setOpening,
     setSelectedPath, setToasts, workspaceGenerationRef, workspaceId,
   } = deps;
   const [left, setLeft] = useState<LeftNote | null>(null);
@@ -83,11 +83,12 @@ export function useLeaving(deps: LeavingDeps) {
   }, [select, selectedPathRef]);
 
   const quietLine = useCallback((line: Omit<ToastSpec, "id">): string => {
+    setNotice(null);
     nextToastId.current += 1;
     const id = `line-${nextToastId.current}`;
     setToasts([{ ...line, id }]);
     return id;
-  }, [nextToastId, setToasts]);
+  }, [nextToastId, setNotice, setToasts]);
 
   const unsay = useCallback(
     (id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)),

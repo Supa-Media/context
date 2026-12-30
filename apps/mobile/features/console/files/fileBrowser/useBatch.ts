@@ -30,6 +30,7 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { RunOperationValues } from "./useRunOperation";
+import type { UnsavedWordsValues } from "./useUnsavedWords";
 import type { LeavingValues } from "./useLeaving";
 import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 import { slideAway } from "../crossedOut";
@@ -47,6 +48,7 @@ type BatchDeps =
   & Pick<BrowserStateValues, "autosave" | "dispatch" | "drawRemoval" | "selectedPathRef" | "setNotice" | "setSelectedPath">
   & Pick<OfflineQueueValues, "listings" | "offlineRef">
   & Pick<RunOperationValues, "run">
+  & Pick<UnsavedWordsValues, "queueWords">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<CreateAndMoveValues, "drawMove" | "move" | "moveResult">
   & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy" | "dropBlank" | "firstSave">
@@ -59,7 +61,7 @@ type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" |
 export function useBatch(deps: BatchDeps) {
   const {
     archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, dropBlank, firstSave, leave, listings, move,
-    moveEntry, moveResult, offlineRef, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
+    moveEntry, moveResult, offlineRef, queueWords, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
 
@@ -101,6 +103,7 @@ export function useBatch(deps: BatchDeps) {
         };
         for (const step of steps) {
           const at = step.kind === "move" ? step.from : step.path;
+          queueWords(at);
           const folder = isFolderPath(at);
           const etag = folder ? null : await deviceEtag(at);
           const queued: QueuedOp & { dropped?: PendingWrite } =
