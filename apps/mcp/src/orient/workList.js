@@ -5,7 +5,7 @@
 import { interactionOf } from "../../../../packages/sdk/interactions.js";
 import { guidanceQuote } from "../approvals/decisionGuidance.js";
 import { forPersonHow } from "./forPeople.js";
-import { shortWords } from "../workspaceStore/lifecycleAsks.js";
+import { shortWords } from "../workspaceStore/shortWords.js";
 import { HELD_UNTIL } from "../workspaceStore/ownedProjects.js";
 import { toolError, toolText } from "../tools/results.js";
 

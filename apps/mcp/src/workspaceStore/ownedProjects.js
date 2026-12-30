@@ -34,8 +34,9 @@
  *     due field, since a timeline or lifecycle deadline may belong to another step.
  */
 
-import { KNOWN_WORDS, foldStatus } from "../lists/statuses.js";
-import { shortWords } from "./lifecycleAsks.js";
+import { foldStatus, isFinished } from "../lists/statuses.js";
+import { namesIn } from "./lineNames.js";
+import { shortWords } from "./shortWords.js";
 import { PROJECT_ZONE, isResting, nextStepAfter, parseDue, projectSteps } from "./projectSteps.js";
 
 /** What a project somebody else holds waits for: its end, or its coming back from a person who answered or a manager. */
@@ -43,28 +44,9 @@ export const HELD_UNTIL = "the assignee finishes it or gives it back";
 /** Projects one check-in lists at most. */
 export const MAX_OWNED = 40;
 
-const DONE = new Set(KNOWN_WORDS.done);
+export { isFinished };
 /** An `assignee:` that says there is none. */
 const NOBODY = /^(unassigned|nobody|none|tbd)$/i;
-
-/** Whether a project's status says it is finished: a Done word, or a status that starts with one ("done Dec 8"). */
-export function isFinished(status) {
-  const folded = foldStatus(typeof status === "string" ? status : Array.isArray(status) ? status.join(" ") : "");
-  if (folded === "") return false;
-  if (DONE.has(folded)) return true;
-  const first = folded.split(/[\s,;:(-]+/)[0];
-  return DONE.has(first);
-}
-
-/** Every name a project's `owner:` or `builder:` value holds: `"Steve Jobs (co-owner Bug Basher)"` → both. */
-export function namesIn(value) {
-  const text = Array.isArray(value) ? value.filter((each) => typeof each === "string").join(", ") : typeof value === "string" ? value : "";
-  return text
-    .replace(/[()[\]]/g, ",")
-    .split(/,|;|\/|\band\b|\bwith\b|\bco-owner\b|\bco-builder\b/i)
-    .map((each) => each.replace(/^\s*@?/, "").trim())
-    .filter((each) => each !== "");
-}
 
 /** The one name a project's `assignee:` line holds, or null: the first, when someone wrote several. */
 export function assigneeOf(props) {

@@ -43,3 +43,26 @@ test("Projects reaches into another app's folder only from its save hooks and th
     "asks/": ["projects/saveHooks.js"],
   });
 });
+
+// The workspace object ends with nothing about projects in it. What still reads a Projects file is listed, and only shrinks.
+const PROJECTS_IN_STORE = /^workspaceStore\/(project[A-Z]\w*|ownedProjects|assigneeRoutes|lifecycle[A-Z]\w*|ownSteps)\.js$/;
+
+test("the workspace object reads Projects' files only where this list says", () => {
+  assert.ok(files.filter((name) => PROJECTS_IN_STORE.test(name)).length > 0, "the pattern still names Projects' files");
+  const users = imports.filter((one) => /^workspaceStore[./]/.test(one.from) && !PROJECTS_IN_STORE.test(one.from) && PROJECTS_IN_STORE.test(one.to));
+  assert.deepEqual([...new Set(users.map((one) => one.from))].sort(), [
+    "workspaceStore.js",
+    "workspaceStore/askCloses.js",
+    "workspaceStore/asks/forPerson.js",
+    "workspaceStore/asks/rules.js",
+    "workspaceStore/botSpend.js",
+    "workspaceStore/facts.js",
+    "workspaceStore/flashCharge.js",
+    "workspaceStore/loginRuns.js",
+    "workspaceStore/mailRows/asks.js",
+    "workspaceStore/serve.js",
+    "workspaceStore/serveBotCheck.js",
+    "workspaceStore/serveMachines.js",
+    "workspaceStore/shareWork.js",
+  ]);
+});

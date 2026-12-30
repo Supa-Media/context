@@ -7,7 +7,8 @@
 // `mayRead` → "nobody is told of a project their person can't open" fails.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isResting, nextStepAfter, ownerWords, parseDue, projectSteps, stalledStep } from "../src/workspaceStore/projectSteps.js";
+import { isResting, nextStepAfter, ownerWords, projectSteps, stalledStep } from "../src/workspaceStore/projectSteps.js";
+import { parseDue } from "../src/workspaceStore/dueWords.js";
 import { projectStallWatch, STALL_ESCALATE_MS } from "../src/workspaceStore/projectStalls.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 

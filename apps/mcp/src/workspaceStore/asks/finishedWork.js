@@ -13,7 +13,7 @@ import { MAIL_ROW_TABLES as T } from "../mailRows/schema.js";
 import { threadKeyOf } from "../mailRows/seen.js";
 import { all } from "../mailRows/walk.js";
 import { obligations } from "../obligations.js";
-import { isFinished } from "../ownedProjects.js";
+import { isFinished } from "../../lists/statuses.js";
 import { readyReopens } from "./reopens.js";
 
 const PROJECT_ID = /\b[A-Z][A-Z0-9-]{0,40}-[1-9]\d{0,6}\b/g;
