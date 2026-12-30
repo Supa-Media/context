@@ -108,11 +108,12 @@ test("words whose faces come late during the opening still get shelves measured 
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator(".sp[data-opening=play]")).toBeVisible({ timeout: 15_000 });
   hold = false;
-  // How far each shelf stands from the foot of its own section, which is what a visitor sees.
+  // How far each shelf stands from the top of its section, and how tall that is.
   const floor = (tab: Page) =>
     tab.locator(".sp").evaluate((el) =>
       [...el.querySelectorAll<SVGElement>(".sp-shelf")]
-        .map((shelf) => Math.round((shelf.parentElement as HTMLElement).offsetHeight - parseFloat(shelf.style.top)))
+        .map((shelf) => [parseFloat(shelf.style.top), (shelf.parentElement as HTMLElement).offsetHeight])
+        .map(([top, high]) => `${Math.round(top!)} of ${high}`)
         .join(),
     );
   await page.evaluate(() => document.fonts.ready);
@@ -122,7 +123,7 @@ test("words whose faces come late during the opening still get shelves measured 
   await settled.goto("/");
   await expect(settled.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
   await settled.evaluate(() => document.fonts.ready);
-  await expect.poll(() => floor(page), { timeout: 5_000 }).toBe(await floor(settled));
+  await expect(async () => expect(await floor(page)).toBe(await floor(settled))).toPass({ timeout: 5_000 });
 });
 
 test("a sign-up mistake is said on a card over the drawings, and moves nothing", async ({ page }) => {
