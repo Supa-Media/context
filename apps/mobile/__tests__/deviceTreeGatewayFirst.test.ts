@@ -22,7 +22,7 @@ describe("manifestGatewayFirst", () => {
       return page(null);
     };
     const control = async () => { throw new Error("wrong reader"); };
-    expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: "g1", via, gateway, control })).toEqual(page(null));
+    expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: "g1", via, gateway, control })).toEqual({ ...page(null), unsure: true });
     expect(asked).toEqual(["g1", "g1"]);
   });
 

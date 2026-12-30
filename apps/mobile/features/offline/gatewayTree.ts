@@ -202,7 +202,8 @@ export async function manifestGatewayFirst<Page>(options: {
     const page = first == null && cursor !== undefined ? await ask() : first;
     if (page != null) {
       via.set(workspaceId, "gateway");
-      return page;
+      // A retried page may have crossed a change. Do not seed incremental sync from this walk.
+      return first == null ? { ...page, unsure: true } : page;
     }
     if (cursor !== undefined) throw new Error("the gateway's tree page failed mid-walk");
   }
