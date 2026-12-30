@@ -398,10 +398,7 @@ function unchangedParts(a: number, b: number, hunks: readonly Hunk[]): { from: n
   for (const hunk of hunks) {
     if (hunk.to <= a) continue;
     if (hunk.from >= b) break;
-    if (hunk.from === hunk.to) {
-      if (hunk.from > cursor) parts.push({ from: cursor, to: hunk.from });
-      continue;
-    }
+    // An insertion splits the deletion too. Resume after it, never at the old cursor.
     const from = Math.max(hunk.from, a);
     const to = Math.min(hunk.to, b);
     if (from > cursor) parts.push({ from: cursor, to: from });
@@ -411,6 +408,38 @@ function unchangedParts(a: number, b: number, hunks: readonly Hunk[]): { from: n
   return parts;
 }
 
+/** A replaced phrase can contain several concurrent edits. Keep those edits
+ * in base order before the replacement, whichever side delivered it. */
+function phraseConflict(base: string, broad: WordChange[], narrow: WordChange[]): string | null {
+  if (!broad.length || !narrow.length) return null;
+  const start = broad[0]!.at;
+  const end = broad.at(-1)!.at + broad.at(-1)!.count;
+  if (!/^\S+(?:[ \t]+\S+)+$/.test(base.slice(start, end))) return null;
+  let cursor = start, phrase = "";
+  for (const change of broad) {
+    const gap = base.slice(cursor, change.at);
+    if (!change.count || /\S/.test(gap)) return null;
+    phrase += gap + change.text;
+    cursor = change.at + change.count;
+  }
+  if (!phrase.trim()) return null;
+  const join = (a: string, b: string) => a && b && /\S$/.test(a) && /^\S/.test(b) ? a + " " + b : a + b;
+  let edits = "", untouched = "";
+  cursor = start;
+  for (const change of narrow) {
+    if (change.at < start || change.at >= end || change.at + change.count > end) return null;
+    untouched += base.slice(cursor, change.at);
+    cursor = change.at + change.count;
+    edits = join(edits, change.text);
+  }
+  untouched += base.slice(cursor, end);
+  if (!edits.trim()) return null;
+  // Replay of the completed replacement against either original delta.
+  const replay = phrase.startsWith(/\s$/.test(edits) ? edits : edits + " ") || phrase.endsWith(" " + edits);
+  if (!replay && (broad.length !== 1 || !untouched.trim())) return null;
+  return base.slice(0, start) + (replay ? phrase : join(edits, phrase)) + base.slice(end);
+}
+
 /**
  * `incoming` with the typed changes the arriving delta does not carry put in at their anchors mapped through the
  * arriving hunks. Every arriving hunk is kept, replacements keep their whole inserted text, and typed changes inside a
@@ -418,6 +447,9 @@ function unchangedParts(a: number, b: number, hunks: readonly Hunk[]): { from: n
  */
 function mergeLateWords(since: string, shown: string, incoming: string): string {
   const { changes, hunks } = competingEdits(since, shown, incoming);
+  const remote = hunks.map((h) => ({ at: h.from, count: h.to - h.from, text: h.text }));
+  const phrase = phraseConflict(since, changes, remote) ?? phraseConflict(since, remote, changes);
+  if (phrase !== null) return phrase;
   const ops: { at: number; deleteCount: number; text: string; order: number }[] = [];
   let order = 0;
   const add = (at: number, deleteCount: number, text: string) => {

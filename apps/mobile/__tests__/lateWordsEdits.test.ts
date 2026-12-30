@@ -3,6 +3,24 @@ import { withLateWords } from "../features/console/files/liveEditorWeb/lateWords
 
 describe("edits to words already handed to the room", () => {
   test.each([
+    ["red NEW blue ALT", "NEW ALT pink"],
+    ["red NEW blue yellow", "NEW pink"],
+    ["red NEW blue NEXT yellow", "NEW NEXT pink"],
+    ["red NEW green yellow", "NEW green pink"],
+    ["green blue NEW yellow", "green NEW pink"],
+  ])("a phrase replacement keeps edits inside it in both orders: %s", (edited, expected) => {
+    const agreed = "red blue yellow";
+    const merge = (shown: string, incoming: string) =>
+      withLateWords({ agreed, shown, incoming, own: [agreed] })?.text ?? incoming;
+    expect(merge("pink", edited)).toBe(expected);
+    expect(merge(edited, "pink")).toBe(expected);
+    for (const version of [edited, "pink"]) {
+      expect(merge(expected, version)).toBe(expected);
+      expect(merge(version, expected)).toBe(expected);
+    }
+  });
+
+  test.each([
     ["# Trip\n", "# Trip\none two", "# Trip\none 2 two"],
     ["beta pack\n", "beta pxack\n", "beta pXack\npe63\n"],
     ["call old office\n", "call new office\n", "call newer office\n"],
