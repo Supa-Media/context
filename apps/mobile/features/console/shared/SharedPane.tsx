@@ -1,3 +1,5 @@
+import { useMutation } from "convex/react";
+import { api } from "@context/convex/_generated/api";
 import { useContext, useEffect, useMemo, useState } from "react";
 
 import { ScreenScroll } from "../../app/Screen";
@@ -46,6 +48,7 @@ export function SharedPane({
   /** Go to another address: a link inside an open note follows the share's own page. */
   onGo: (href: string) => void;
 }) {
+  const markLegacy = useMutation(api.functions.sharedInbox.markSharedSeen);
   const { items, seenAt, markSeen, onRetry } = useContext(SharedEntryContext);
   const count = items?.length;
 
@@ -60,10 +63,10 @@ export function SharedPane({
   }, [arrivedSeenAt, seenAt]);
   useEffect(() => {
     if (count === undefined || !markSeen) return;
-    void markSeen().catch(() => {
+    void markSeen(() => markLegacy({})).catch(() => {
       // A missed mark leaves the dot on until next time; nothing to tell anyone.
     });
-  }, [count, markSeen]);
+  }, [count, markSeen, markLegacy]);
 
   if (grant !== null) {
     const key = openKeyOf(grant);

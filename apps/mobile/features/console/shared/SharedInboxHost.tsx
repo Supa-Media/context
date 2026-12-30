@@ -14,7 +14,7 @@ export interface SharedEntry {
   items?: SharedItem[];
   /** `null` = never opened, `undefined` = loading. */
   seenAt?: number | null;
-  markSeen?: () => Promise<unknown>;
+  markSeen?: (fallback: () => Promise<unknown>) => Promise<unknown>;
   onRetry?: () => void;
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useMutation, useQueries, type RequestForQueries } from "convex/react";
+import { useQueries, type RequestForQueries } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { objectFirst, useObjectAccess } from "../../access/useObjectAccess";
@@ -30,10 +30,9 @@ export function useSharedMarker(personal: string | null | undefined) {
   const at = current ? rows.seenAt : null;
   const legacy = useQueries(paused || waiting || at !== null ? NONE : SEEN).seenAt;
   const seenAt = at ?? (legacy instanceof Error ? undefined : legacy as number | null | undefined);
-  const mark = useMutation(api.functions.sharedInbox.markSharedSeen);
   const markSeen = useCallback(
-    () => objectFirst({ served: current, rows: undefined, run }, "mark_shared_seen", {}, () => mark({})),
-    [current, run, mark],
+    (fallback: () => Promise<unknown>) => objectFirst({ served: current, rows: undefined, run }, "mark_shared_seen", {}, fallback),
+    [current, run],
   );
   return { seenAt, markSeen: paused || waiting || (at === null && legacy === undefined) ? undefined : markSeen };
 }
