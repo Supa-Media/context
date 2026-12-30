@@ -285,6 +285,7 @@ test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs
 test/fileOpsRoute.test.mjs
+test/fileOpsArchive.test.mjs
 test/fileOpsRename.test.mjs
 test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs

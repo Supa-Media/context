@@ -16,6 +16,7 @@ import { mirrorOutbox } from "../src/workspaceStore/mirrorOutbox.js";
 import { serveWorkspaceStore } from "../src/workspaceStore/serve.js";
 import { renderAccess } from "../src/privacy/rowAccess.js";
 import { MOVE_MANY_LIMIT } from "../src/workspaceStore/moveManyWrites.js";
+import { MERGE_MOVES } from "../src/workspaceStore/moveWrites.js";
 import { withChatSeal } from "./helpers/chatSeal.mjs";
 import { durableSqlite } from "./durableSqlite.mjs";
 
@@ -189,4 +190,76 @@ test("a batch that is not one: duplicate or nested sources, empty, over the limi
   for (const body of bodies) assert.equal((await moveMany(store, body)).status, 422);
   assert.equal(pathOf(store, folderId(0)), "projects/p0");
   assert.equal(queued(store).length, 0);
+});
+
+/* -- `archive.merge`: a folder archived where Archive already holds one, the app's archive (2026-12-30) ------------- */
+
+const merge = (store, caller = { ...OWNER, userId: "user_1" }) => call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [], merge: true }, ...caller }).then((response) => response.json());
+
+test("a folder merged into its place in Archive: each move answered, a tree change for each, and the emptied folder gone", async () => {
+  const { store } = await ready();
+  store.rows.put([{ id: "row-held", noteId: noteId(901), path: "archive/projects/p3/about.md", kind: "file", storageKey: "notes/held.md", etag: "e-held", at: 2 }]);
+  const answer = await merge(store);
+  assert.equal(answer.ok, true, JSON.stringify(answer));
+  assert.equal(answer.to, "archive/projects/p3");
+  assert.deepEqual(answer.moves, [{ from: "projects/p3/about.md", to: "archive/projects/p3/about (2).md", kind: "note" }]);
+  assert.equal(pathOf(store, "row-n3"), "archive/projects/p3/about (2).md");
+  assert.equal(store.rows.get([folderId(3)]).some((row) => row.path === "projects/p3" && row.gone !== true), false);
+  assert.equal(queued(store).filter((change) => change.op === "tree").length, 1);
+});
+
+test("a merge is one audit line, the archive of the folder, whatever moves it took", async () => {
+  const { store } = await ready();
+  store.rows.put([1, 2].map((n) => ({ id: `row-x${n}`, noteId: noteId(2000 + n), path: `projects/p3/x${n}.md`, kind: "file", storageKey: `notes/x${n}.md`, etag: `e-x${n}`, at: 2 })));
+  assert.equal((await merge(store)).ok, true);
+  const audits = queued(store).filter((change) => change.op === "tree").map((change) => change.record.audit);
+  assert.deepEqual(audits, [{ actorUserId: "user_1", action: "move", files: 3, archived: { from: "projects/p3", to: "archive/projects/p3" } }, undefined, undefined]);
+});
+
+for (const [where, hidden] of [["it holds", "projects/p3/hush"], ["its place in Archive holds", "archive/projects/p3/hush"]]) {
+  test(`a folder held back from the caller, which ${where}, is never named: the whole folder goes, numbered`, async () => {
+    const { store } = await ready();
+    store.rows.put([
+      { id: "row-hush", path: hidden, kind: "folder", at: 2 },
+      ...(hidden.startsWith("archive") ? [
+        { id: "row-own", path: "projects/p3/hush", kind: "folder", at: 2 },
+        { id: "row-own-note", noteId: noteId(950), path: "projects/p3/hush/a.md", kind: "file", storageKey: "notes/own.md", etag: "e-own", at: 2 },
+      ] : []),
+    ]);
+    const set = [...SET_ROWS, { token: "row-hush", kind: "folder", path: hidden, base: "private", grantees: [] }];
+    const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
+    await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+    const answer = await merge(store, TEAM);
+    assert.equal(answer.ok, true, JSON.stringify(answer));
+    assert.equal(answer.to, "archive/projects/p3 (2)");
+    assert.equal(answer.moves, undefined);
+  });
+}
+
+test("a merge too big for one transaction rolls back everything it had moved", async () => {
+  const { store } = await ready();
+  store.rows.put(Array.from({ length: MERGE_MOVES }, (_, n) => ({ id: `row-x${n}`, noteId: noteId(2000 + n), path: `projects/p3/x${n}.md`, kind: "file", storageKey: `notes/x${n}.md`, etag: `e-x${n}`, at: 2 })));
+  assert.deepEqual(await merge(store), { ok: false, code: "DEFER" });
+  assert.equal(pathOf(store, "row-n3"), "projects/p3/about.md");
+  assert.equal(queued(store).length, 0);
+});
+
+test("a note held back from the caller in the place Archive has is never met by name: the whole folder goes, numbered", async () => {
+  for (const name of ["about.md", "other.md"]) {
+    const { store } = await ready();
+    const path = `archive/projects/p3/${name}`;
+    store.rows.put([{ id: "row-hush", noteId: noteId(960), path, kind: "file", storageKey: "notes/hush.md", etag: "e-hush", at: 2 }]);
+    const set = [...SET_ROWS, { token: noteId(960), kind: "file", path, base: "private", grantees: [] }];
+    const rules = { member: rendered(set, "member", 6), guest: rendered(set, "guest", 6) };
+    await call(store, "ws.apply", { rows: [], removed: [], at: 2, rules, access: { version: 6, rows: set, pending: [], accounts: false, sealsChats: false, moving: 0 } });
+    const answer = await merge(store, TEAM);
+    // The same whether or not the names meet, so the answer never says which name is taken.
+    assert.deepEqual([answer.ok, answer.to], [true, "archive/projects/p3 (2)"], JSON.stringify(answer));
+  }
+});
+
+test("without `merge`, a folder whose place in Archive is taken still arrives numbered", async () => {
+  const { store } = await ready();
+  const answer = await (await call(store, "ws.write.move", { from: "projects/p3", archive: { root: null, roots: [] }, ...OWNER })).json();
+  assert.equal(answer.to, "archive/projects/p3 (2)");
 });

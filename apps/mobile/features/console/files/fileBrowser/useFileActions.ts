@@ -189,7 +189,7 @@ export function useFileActions(deps: FileActionsDeps) {
     screen in step without a second read. A failed call moves nothing and
     rethrows, as the bare action does.
   */
-  // Trash, restore and moves go to the workspace's object when it serves the tree (`useObjectMoves`).
+  // Moves, archives, trash and restore go to the workspace's object, and to Convex where it leaves them (`useObjectMoves`).
   // Each file operation is addressed to its workspace by name, where that is the workspace on screen.
   const slugOf = useCallback((id: string) => (id === workspaceId ? slug : null), [workspaceId, slug]);
   // What the gateway added for the person to the last change's answer: `useRunOperation` shows it and takes it away.
@@ -200,12 +200,12 @@ export function useFileActions(deps: FileActionsDeps) {
   const moveEntry = useCallback<typeof moveEntryAction>(
     async (args) => {
       const result =
-        (await objectMoves.move(args.workspaceId, {
+        await objectMoves.move(args.workspaceId, {
           from: args.from,
           to: args.to,
           ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
           ...(args.followHeading === true ? { followHeading: true } : {}),
-        })) ?? (await moveEntryAction(args));
+        }, () => moveEntryAction(args));
       moved(args.from, args.to);
       return result;
     },
@@ -237,26 +237,29 @@ export function useFileActions(deps: FileActionsDeps) {
   const archiveEntryAction = useAction(api.functions.files.archiveEntry);
   const archiveEntry = useCallback<typeof archiveEntryAction>(
     async (args) => {
-      const result = await archiveEntryAction(args);
+      const result = await objectMoves.archive(args.workspaceId, {
+        path: args.path,
+        ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+      }, () => archiveEntryAction(args));
       moved(args.path, result.to);
       return result;
     },
-    [archiveEntryAction, moved],
+    [archiveEntryAction, moved, objectMoves],
   );
   /*
-    Trash and restore go to the workspace's object through the gateway when it
-    serves the tree (`objectServes`), and to the Convex action otherwise, or when
-    the gateway cannot answer. A refusal from the gateway is thrown as the
+    Trash and restore go to the workspace's object through the gateway, and to
+    the Convex action when it does not serve the workspace, or when the gateway
+    cannot answer. A refusal from the gateway is thrown as the
     action's own refusal, so it is not retried against Convex.
   */
   const trashEntryAction = useAction(api.functions.files.trashEntry);
   const trashEntry = useCallback<typeof trashEntryAction>(
     async (args) => {
       const result =
-        (await objectMoves.trash(args.workspaceId, {
+        await objectMoves.trash(args.workspaceId, {
           path: args.path,
           ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-        })) ?? (await trashEntryAction(args));
+        }, () => trashEntryAction(args));
       moved(args.path, result.to);
       return result;
     },
@@ -266,8 +269,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const restoreTrashEntry = useCallback<typeof restoreTrashEntryAction>(
     async (args) => {
       const result =
-        (await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to })) ??
-        (await restoreTrashEntryAction(args));
+        await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to }, () => restoreTrashEntryAction(args));
       moved(args.from, args.to);
       return result;
     },
