@@ -577,7 +577,7 @@ describe("deleting a new note its server has never heard of", () => {
   });
 
   test("a first save landing behind its own retry leaves nothing to choose between", async () => {
-    const path = await newNote();
+    await newNote();
     const land = late();
     await type("# \n\nBuy milk\n");
     await wait(3_000);
