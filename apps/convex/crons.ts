@@ -156,7 +156,7 @@ crons.interval("grant founding Premium", { hours: 1 }, internal.functions.foundi
  * One bounded check for lost row and permission pushes. Normal writes schedule their own
  * drains. The two independent full sweeps run on demand for larger backlogs.
  */
-crons.interval("push waiting rows to workspace objects", { minutes: 1 }, internal.functions.workspaceObjectPush.recover, {});
+crons.interval("push waiting rows to workspace objects", { minutes: 1 }, internal.functions.workspaceObjectPush.sweep, {});
 
 crons.interval(
   "re-read routine folders",

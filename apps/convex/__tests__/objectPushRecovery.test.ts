@@ -5,7 +5,7 @@ import { world } from "./workspaceObjectWorld.helpers";
 async function setup() {
   const { t, workspaceId } = await world();
   const recover = async () => {
-    await t.mutation(internal.functions.workspaceObjectPush.recover, {});
+    await t.mutation(internal.functions.workspaceObjectPush.sweep, {});
     const jobs = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
     return jobs.map(job => job.name.split("/").at(-1)?.replace(".js:", ":")).sort();
   };
@@ -53,6 +53,8 @@ describe("one minute check for missing Cloudflare pushes", () => {
         await ctx.db.insert("workspaceObjectOutbox", { workspaceId, nodeIds: [], access: true, at: 1 });
       }
     });
-    expect(await recover()).toEqual(["accessObjectPush:sweep", "workspaceObjectPush:sweep"]);
+    expect(await recover()).toEqual(["accessObjectPush:sweep", "accessObjectPush:sweep"]);
+    const jobs = await t.run(ctx => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.map(job => job.args)).toEqual([[{}], [{ rows: true }]]);
   });
 });

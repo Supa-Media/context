@@ -446,8 +446,6 @@ export const nodeTables = {
    * was handed out before a restart records nothing.
    */
   noteIdCopies: defineTable({
-    /** Last completed old mail cleanup. Missing and older versions remain eligible. */
-    hiddenVersion: v.optional(v.number()),
     workspaceId: v.id("workspaces"),
     status: v.union(v.literal("idle"), v.literal("copying"), v.literal("done"), v.literal("failed")),
     runId: v.number(),
@@ -513,7 +511,7 @@ export const nodeTables = {
       }),
     ),
     updatedAt: v.number(),
-  }).index("by_workspace", ["workspaceId"]).index("by_hidden_version", ["hiddenVersion"]),
+  }).index("by_workspace", ["workspaceId"]),
 
   /**
    * RETIRED 2026-10-22 (`docs/decisions/storage-and-credentials/notes-by-id.md`).

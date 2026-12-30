@@ -247,7 +247,7 @@ export const stale = internalQuery({
  * even a large outbox row must leave room for the other queue. When a probe fills,
  * let the original sweep handle that entire queue so the tail cannot starve.
  */
-export const recover = internalMutation({
+export const sweep = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
@@ -266,7 +266,7 @@ export const recover = internalMutation({
     const marks = await ctx.db.query("workspaceObjectMarks").take(limit);
     if (rows.length === limit || marks.length === limit) {
       // The full row sweep also prunes both kinds of marks.
-      await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.sweep, {});
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.sweep, { rows: true });
       return null;
     }
     const due = new Set(rows.filter(entry => entry.at < now - RETRY_MS).map(entry => entry.workspaceId));
@@ -283,20 +283,6 @@ export const recover = internalMutation({
     const expired = await ctx.db.query("workspaceObjectUnmarked")
       .withIndex("by_at", q => q.lt("at", now - UNMARKED_KEPT_MS)).first();
     if (expired) await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectMarks.pruneUnmarked, { now });
-    return null;
-  },
-});
-
-/** Large backlog recovery. */
-export const sweep = internalAction({
-  args: {},
-  returns: v.null(),
-  handler: async (ctx) => {
-    for (const workspaceId of await ctx.runQuery(internal.functions.workspaceObjectPush.stale, { before: Date.now() - RETRY_MS })) {
-      await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.drain, { workspaceId });
-    }
-    await ctx.runMutation(internal.functions.workspaceObjectMarks.prune, { now: Date.now() });
-    await ctx.runMutation(internal.functions.workspaceObjectMarks.pruneUnmarked, { now: Date.now() });
     return null;
   },
 });
