@@ -66,3 +66,11 @@ co-owner or hand over, if an `object` workspace's role is written to Convex befo
 account going leaves no owner.
 
 `apps/mobile/__tests__/offlineRemembered.test.ts` fails if a shared workspace's owner starts offline without their notes.
+
+## Reading a sole owner in the console (SUPA-93)
+
+The workspace object marks a member as the sole owner only when its live member page is complete
+and exactly one row holds the owner role. The console uses that answer for display when it knows the
+workspace kind. A truncated page, several owners, an older gateway or a socket failure still needs
+the handover record through `workspaces.ownership`. The owner-only operations above keep their
+server checks. The marker grants no permission.

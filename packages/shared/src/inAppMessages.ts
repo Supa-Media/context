@@ -77,6 +77,11 @@ export const IN_APP_MESSAGES = {
     store: "messageReads",
     variants: true,
   },
+  /**
+   * "Start here", opened by itself the first time a new person's workspace is on screen. Nothing is drawn over the
+   * app, so it is never offered to the arbiter: only its answer is kept here, so it opens once.
+   */
+  "first-note": { kind: "onboarding", priority: 65, scope: "workspace", store: "messageReads" },
   /** The one-time storage layout update. */
   "storage-layout-offer": { kind: "tip", priority: 20, scope: "workspace", store: "messageReads" },
   /** "Track these folders by status?" */

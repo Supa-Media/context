@@ -67,7 +67,7 @@ export const prune = internalMutation({
 });
 
 /** How long an unmarked write is kept for the report. */
-const UNMARKED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+export const UNMARKED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Unmarked writes past their week: gone, a page at a time (the minute sweep). */
 export const pruneUnmarked = internalMutation({

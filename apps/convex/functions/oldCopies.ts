@@ -25,7 +25,7 @@
  *    (`trashEmptying.ts`).
  *
  * Once every workspace has been looked through, each ten-minute pass is a read
- * of one row per keyed workspace.
+ * of the copy and its hide record for each completed workspace.
  */
 
 import { ConvexError, v } from "convex/values";
@@ -100,12 +100,13 @@ export const catchUp = internalMutation({
   handler: async (ctx, { cursor }) => {
     const page = await ctx.db.query("noteIdCopies").paginate({ cursor: cursor ?? null, numItems: WORKSPACE_PAGE });
     for (const copies of page.page) {
-      const workspace = await ctx.db.get(copies.workspaceId);
-      if (workspace === null || workspace.kind !== "personal") continue;
+      // Completed work only needs the small hide record. Skip loading the workspace itself.
       const record = await hideRecord(ctx, copies.workspaceId);
       // Looked through, and its channel folders hidden by the current version of that step.
       const foldersDone = (record?.foldersVersion ?? 0) >= FOLDERS_VERSION;
       if (record !== null && record.state !== "hiding" && (foldersDone || record.state !== "hidden")) continue;
+      const workspace = await ctx.db.get(copies.workspaceId);
+      if (workspace === null || workspace.kind !== "personal") continue;
       // A pass is under way and hands on to the next itself.
       if (record?.passAt !== undefined && Date.now() - record.passAt < PASS_LEASE_MS) continue;
       // Off Convex (SUPA-93): a pass picks and moves rows in Convex's copy of the tree. Once that copy has stopped for a

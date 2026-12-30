@@ -330,8 +330,7 @@ function Workspace({ ws, request, guard, ctx }) {
     </Notes.Provider>
   );
 }
-const nativeDevice =
-  window.location.protocol === "app:" && window.location.hostname === "device";
+const nativeDevice = window.location.href === "tauri://localhost/";
 function App() {
   const guard = useRef(false);
   const [session, setSession] = useState(null);

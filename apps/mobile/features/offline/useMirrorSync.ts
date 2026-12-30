@@ -480,6 +480,7 @@ export function useMirrorSync(options: {
   const serverDeps = useCallback(
     (): Pick<MirrorSyncDeps, "manifest" | "mine" | "now" | "epoch"> => {
       const epoch = epochRef.current;
+      const via = new Map<string, "gateway" | "convex">();
       return {
         epoch,
         mine: () => epoch === currentEpoch(),
@@ -490,22 +491,26 @@ export function useMirrorSync(options: {
         // (`lib/nodes/treeReads.ts`), never the bucket; the answer says where
         // it came from, and that sets how soon to walk again.
         manifest: async (workspaceId, cursor) => {
-          const fromObject = await actionsRef.current.gatewayTree?.({ workspaceId, ...(cursor === undefined ? {} : { cursor }) }).catch(() => null);
-          if (fromObject != null) {
-            walkedFrom.current.set(workspaceId, "nodes");
-            return fromObject;
-          }
-          const page = await withTimeout(
-            actionsRef.current.syncManifest({
-              workspaceId,
-              source: "tree",
-              ...(cursor === undefined ? {} : { cursor }),
-            }),
-            MANIFEST_TIMEOUT_MS,
-          );
-          walkedFrom.current.set(workspaceId, page.source);
-          // A walk the gateway began and the control plane ended is not the object's own list: no marker for it.
-          return cursor === undefined ? page : { ...page, unsure: true };
+          const page = await manifestGatewayFirst({
+            workspaceId,
+            cursor,
+            via,
+            gateway: actionsRef.current.gatewayTree,
+            control: async (asked) => {
+              const controlPage = await withTimeout(
+                actionsRef.current.syncManifest({
+                  workspaceId,
+                  source: "tree",
+                  ...(asked === undefined ? {} : { cursor: asked }),
+                }),
+                MANIFEST_TIMEOUT_MS,
+              );
+              walkedFrom.current.set(workspaceId, controlPage.source);
+              return controlPage;
+            },
+          });
+          if (via.get(workspaceId) === "gateway") walkedFrom.current.set(workspaceId, "nodes");
+          return page;
         },
       };
     },

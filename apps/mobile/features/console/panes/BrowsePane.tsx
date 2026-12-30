@@ -36,6 +36,7 @@ import { BrowseShareDialog } from "./browsePane/BrowseShareDialog";
 import { DocumentSurface } from "./browsePane/DocumentSurface";
 import type { BrowsePaneProps } from "./browsePane/props";
 import { makeStyles } from "./browsePane/styles";
+import { useFirstNote } from "./browsePane/useFirstNote";
 import { useBrowseNotices } from "./browsePane/useBrowseNotices";
 import { useFolderListing } from "./browsePane/useFolderListing";
 import { ListingMenu } from "./browsePane/ListingMenu";
@@ -346,6 +347,7 @@ export function BrowsePane({
   const mailPage = useMailRoute()?.open === true;
   const orgPage = useOrgRoute()?.open === true;
   const meetingPage = (useMeetingRoute()?.at ?? null) !== null;
+  useFirstNote({ data, files, current, pageOpen: pendingNote != null || mapPage || mailPage || orgPage || meetingPage });
 
   /**
    * What this pane has to say about the note, above it.
