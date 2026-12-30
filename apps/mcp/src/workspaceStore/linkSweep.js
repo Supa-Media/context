@@ -143,8 +143,9 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     // full-scan-ok: once each time the log empties.
     const rows = all(sql.exec("SELECT COUNT(*) AS n FROM ws_move_log"))[0].n;
     // Keep what the log held, so a repair can still tell a logged move it emptied from one made before the log began.
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log");
-    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost");
+    // full-scan-ok: moves the whole log to its emptied history, once each time the log empties.
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, lost, at FROM ws_move_log"); // full-scan-ok: whole log, once when it empties
+    sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
     setState(sql, "base", seq);
