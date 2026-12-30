@@ -1,4 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { byName } from "../../features/console/phoneShell/PhoneNotes";
 import { makeIds } from "../../features/console/phoneShell/makeMenu";
 import { notesMenuItems, syncWords } from "../../features/console/phoneShell/PhoneNotesKeys";
@@ -73,6 +75,15 @@ describe("the New key", () => {
     expect(made).toEqual(["meeting"]);
     expect(newKeyFor({ message: press, group: press })!.menu!.items.map((item) => item.label)).toEqual(["Message", "Group"]);
     expect(newKeyFor({ position: press, area: press })!.menu!.items.map((item) => item.label)).toEqual(["Position", "Area"]);
+  });
+  test("offers New drawing from the phone's New key, and PhoneShell passes the drawing make", () => {
+    const made: string[] = [];
+    const key = newKeyFor({ note: press, csv: press, drawing: () => made.push("drawing"), meeting: press })!;
+    expect(key.menu!.items.map((item) => item.label)).toEqual(["Note", "CSV", "Drawing", "Meeting"]);
+    key.menu!.onSelect("drawing");
+    expect(made).toEqual(["drawing"]);
+    const shell = readFileSync(join(__dirname, "../../features/console/phoneShell/PhoneShell.tsx"), "utf8");
+    expect(shell).toContain("drawing: makes.drawing");
   });
   test("is not there for somebody who can make nothing", () => {
     expect(newKeyFor({})).toBeNull();

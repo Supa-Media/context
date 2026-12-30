@@ -32,15 +32,17 @@ interface Props {
   record: boolean;
   /** Home of a workspace somebody else owns, whose Inbox is not shared. */
   privateHome?: boolean;
+  /** The path on screen; defaults to the `projects` folder. */
+  selectedPath?: string | null;
 }
 
-const dataFor = ({ canEdit, privateHome = false }: Props) =>
+const dataFor = ({ canEdit, privateHome = false, selectedPath }: Props) =>
   ({
     contexts: [{ id: "w1", role: privateHome ? "editor" : "owner" }],
     selectedContextId: "w1",
     files: {
       canEdit,
-      selectedPath: privateHome ? null : "projects",
+      selectedPath: selectedPath !== undefined ? selectedPath : privateHome ? null : "projects",
       listings: { "": { path: "", folderDefault: privateHome ? "private" : "team", entries: [{ kind: "folder", path: "projects", name: "projects", visibility: "team" }] } },
       editor: { path: null, status: "clean" },
       createUntitled: (folder: string, kind: string) => void made.push(`${kind} in ${folder}`),
@@ -51,7 +53,10 @@ const dataFor = ({ canEdit, privateHome = false }: Props) =>
 function Corner(props: Props) {
   const makes: Makes = useMakes({
     data: dataFor(props),
-    setBarDialog: (dialog) => void made.push(`asks ${Object.values(dialog as object).filter(Boolean).join(" ")}`),
+    setBarDialog: (dialog) => {
+      const d = dialog as { kind: string; folder?: string; make?: string };
+      made.push(d.kind === "newFolder" ? `asks newFolder ${JSON.stringify(d.folder)}` : `asks ${d.kind}${d.make === undefined ? "" : ` ${d.make}`}`);
+    },
     onRecord: props.record ? () => void made.push("meeting") : null,
   });
   return createElement(CreateButton, { makes });
@@ -79,7 +84,28 @@ test("each row makes its thing, in the folder on screen", () => {
     press(`create-${id}`);
     expect(rows()).toEqual([]);
   }
-  expect(made).toEqual(["note in projects", "sheet in projects", "drawing in projects", "meeting", "asks newFolder"]);
+  expect(made).toEqual(["note in projects", "sheet in projects", "drawing in projects", "meeting", 'asks newFolder "projects"']);
+});
+
+test("New folder opens in the folder on screen, not always the workspace root", () => {
+  mount({ canEdit: true, record: false, selectedPath: "projects/2026" });
+  press("console-create");
+  press("create-folder");
+  expect(made).toEqual(['asks newFolder "projects/2026"']);
+  undo.splice(0).forEach((each) => each());
+  made = [];
+
+  mount({ canEdit: true, record: false, selectedPath: "projects/note.md" });
+  press("console-create");
+  press("create-folder");
+  expect(made).toEqual(['asks newFolder "projects"']);
+  undo.splice(0).forEach((each) => each());
+  made = [];
+
+  mount({ canEdit: true, record: false, selectedPath: null });
+  press("console-create");
+  press("create-folder");
+  expect(made).toEqual(['asks newFolder ""']);
 });
 
 test("a reader is offered only the meeting, and nobody a + with nothing behind it", () => {

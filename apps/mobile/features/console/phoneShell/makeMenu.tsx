@@ -10,7 +10,7 @@ export interface Makes {
   photo?: () => void;
   /** A new CSV, which only the New key offers. */
   csv?: () => void;
-  /** A new drawing, which only a computer's corner + offers. */
+  /** A new drawing, offered by the phone's New key and a computer's corner +. */
   drawing?: () => void;
 }
 

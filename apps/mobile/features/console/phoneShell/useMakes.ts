@@ -2,6 +2,8 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { newNoteHere, quickNoteFolder } from "../ConsoleBottomBar";
 import type { Dialog } from "../files/actions";
 import { noteWriter } from "../files/noteWriter";
+import { standingAt } from "../files/notFound";
+import { targetFolder } from "../files/tree";
 import { isUntitled } from "../files/untitled";
 import { useNoteBarPresenceWhenAsked } from "../presence/noteBarPresence";
 import type { ConsoleData } from "../types";
@@ -33,6 +35,8 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
   }, [files, path, status, presenceNow]);
 
   const folder = quickNoteFolder(data);
+  /** The folder on screen, or the folder of the note on screen, and the workspace root at Home. */
+  const here = targetFolder(files.listings, standingAt(files.selectedPath, files.notFound, files.listings));
   const addPhoto = async (into: string) => {
     const picked = await pickPhoto();
     if (picked === null) return;
@@ -49,7 +53,7 @@ export function useMakes({ data, setBarDialog, onRecord }: { data: ConsoleData; 
           note: { onPress: () => newNoteHere(data, () => setBarDialog({ kind: "newNoteWhere" })), ...(folder === null ? {} : { onIntent: () => files.ensureListing(folder) }) },
           csv: make("sheet"),
           drawing: make("drawing"),
-          folder: () => setBarDialog({ kind: "newFolder", folder: "" }),
+          folder: () => setBarDialog({ kind: "newFolder", folder: here }),
         }
       : {}),
     ...(onRecord === null ? {} : { record: onRecord }),
