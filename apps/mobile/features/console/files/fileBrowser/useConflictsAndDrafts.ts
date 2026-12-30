@@ -408,7 +408,7 @@ export function useConflictsAndDrafts(deps: ConflictsAndDraftsDeps) {
       }
       // The draft from before live sync goes once the record holds its words, or it comes back as "Yours" (SUPA-456).
       const path = editorRef.current.path;
-      if (path !== null && next.status !== "storing") void offlineRef.current.handOverDraft(path, next.legacyAdopted?.text);
+      if (path !== null && next.status !== "storing") void offlineRef.current.handOverDraft(path, next.legacyAdopted?.path === path ? next.legacyAdopted.text : undefined);
       dispatch({ type: "collaboration", ...next });
     },
     [],

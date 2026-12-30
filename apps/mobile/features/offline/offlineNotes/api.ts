@@ -346,8 +346,19 @@ export function buildOfflineNotesApi({
       // Typed on meanwhile, or another session's by now: the next change of the record asks again.
       if (kept === draft || (waiting === null && !(await stillStored(draft)))) return;
       if (!stillMine() || (waiting !== null ? draftPending.current !== waiting : draftPending.current?.path === path)) return;
-      if (waiting !== null && draftPending.current === waiting) draftPending.current = null;
-      await (kept === "clear" ? clearDraft(store, workspace, path) : putDraft(store, workspace, kept as Draft)).catch(() => {});
+      if (kept === "clear") {
+        if (waiting !== null) draftPending.current = null;
+        await clearDraft(store, workspace, path).catch(() => {});
+        return;
+      }
+      // A failed write must leave the pending copy for the normal flush.
+      if (waiting !== null) writeDraftDown(kept);
+      try {
+        await putDraft(store, workspace, kept);
+        if (waiting !== null && draftPending.current === kept) draftPending.current = null;
+      } catch {
+        // The pending draft or the previous stored copy still holds the words.
+      }
     },
     rememberDraft: (draft) => {
       if (workspaceId === null) return;

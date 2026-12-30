@@ -223,3 +223,21 @@ test("a newer draft flushed during handover survives the old record", async () =
   await notes.handOverDraft(PATH);
   expect((await notes.savedDraft(PATH))?.text).toBe(BASE + "first second");
 });
+
+test("a failed handover write leaves unique words for the normal draft flush", async () => {
+  as("ana");
+  jest.useFakeTimers();
+  try {
+    const store = openStore();
+    const notes = lookup(store);
+    await store.set(KEY, draft("first"));
+    const text = BASE + "first second";
+    notes.rememberDraft({ path: PATH, text, baseEtag: ETAG, savedAt: 1 });
+    jest.spyOn(store, "set").mockRejectedValueOnce(new Error("temporarily full"));
+    await notes.handOverDraft(PATH, BASE + "first");
+    await jest.advanceTimersByTimeAsync(5000);
+    expect((await notes.savedDraft(PATH))?.text).toBe(text);
+  } finally {
+    jest.useRealTimers();
+  }
+});
