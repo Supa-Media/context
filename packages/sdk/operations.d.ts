@@ -4,4 +4,3 @@ export {
   botKey, botEnvironmentStatus, botEnvironmentDisconnect, botEnvironmentOpenRouterShare,
   botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart,
 } from "./data.js";
-export { queryProjects } from "./projectDirectory.js";

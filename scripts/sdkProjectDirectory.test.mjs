@@ -131,30 +131,6 @@ test("the list asks SDK and MCP for the same display fields, without diagnosis, 
   assert.deepEqual(rows, [direct, child]);
 });
 
-test("the legacy SDK paths re-export the same Projects implementations", async () => {
-  const projects = await import("../packages/projects/index.js");
-  const data = await import("../packages/sdk/data.js");
-  const ops = await import("../packages/sdk/operations.js");
-  const old = await import("../packages/sdk/projectDirectory.js");
-  const diagnosis = await import("../packages/sdk/diagnoseProject.js");
-  const workflow = await import("../packages/projects/workflow.js");
-  const previous = await import("../packages/sdk/workflow.js");
-  for (const module of [projects, data, ops, old]) assert.equal(module.queryProjects, queryProjects);
-  assert.equal(data.diagnoseProject, projects.diagnoseProject);
-  assert.equal(diagnosis.diagnoseProject, projects.diagnoseProject);
-  assert.equal(previous.workflow, workflow.workflow);
-  assert.equal(previous.diagnoseWorkflow, workflow.diagnoseWorkflow);
-});
-
-test("legacy SDK callers can still load a Projects view on demand", async () => {
-  const { queryProjects: legacy } = await import("../packages/sdk/operations.js");
-  const calls = [];
-  const rows = await legacy(async input => { calls.push(input); return page([direct]); }, folder, "list");
-  assert.deepEqual(rows, [direct]);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].app, "projects");
-});
-
 test("Projects bounds a stream of unique short pages", async () => {
   let calls = 0;
   await assert.rejects(queryProjects(async () => {

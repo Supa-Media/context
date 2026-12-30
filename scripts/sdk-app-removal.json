@@ -1,0 +1,28 @@
+{
+  "projects": [
+    "apps/mcp/src/projects/actions/create.js",
+    "apps/mcp/src/projects/appTools.js",
+    "apps/mcp/src/projects/editHooks.js",
+    "apps/mcp/src/projects/lifecycleOnCreate.js",
+    "apps/mcp/src/projects/projectIds.js",
+    "apps/mcp/src/projects/queryAdapter.js",
+    "apps/mcp/src/projects/saveHooks.js",
+    "apps/mcp/test/projectSaveHooks.test.mjs",
+    "apps/mcp/test/projectSheets.test.mjs",
+    "apps/mcp/test/projectsApp.test.mjs",
+    "apps/mcp/test/workspaceIndex.test.mjs",
+    "apps/mobile/__tests__/projectsInstallation.test.ts",
+    "apps/mobile/features/console/files/folderPage/model.ts",
+    "apps/mobile/features/console/files/folderPage/pageCache.ts",
+    "apps/mobile/features/console/files/folderPage/projects/ControllerPanel.tsx",
+    "apps/mobile/features/console/files/folderPage/projects/useDerivedProjectItems.ts",
+    "apps/mobile/features/console/files/folderPage/viewMemory.ts",
+    "apps/mobile/features/console/plugins/appViews.ts",
+    "apps/mobile/features/offline/gatewayFolderNotes.ts",
+    "apps/mobile/package.json",
+    "scripts/sdkPreferences.test.mjs",
+    "scripts/sdkProjectController.test.mjs",
+    "scripts/sdkProjectDiagnosis.test.mjs",
+    "scripts/sdkProjectDirectory.test.mjs"
+  ]
+}
