@@ -21,6 +21,7 @@
  *   the note's own words not recorded when the turn opens → "judged on the ask" fails
  *   `noteRunSession` keeping the app's client → "never the person's own hand" and "an email a run asks for" fail
  *   the note run's client on an action too → "a run's name lends them nothing" fails
+ *   `noteRunHolds` not asked in `tools/session.js` → "leaves nothing on the app's own connection" fails
  *   the batch without the refusal → "a batch follows the same rule" fails
  */
 
@@ -340,4 +341,15 @@ test("Tex's own actions stay the app's: a run's name lends them nothing", async 
   );
   await settle();
   assert.deepEqual(asked, ["context_console"]);
+});
+
+test("a run leaves nothing on the app's own connection: no bot, helper or joined mail", async () => {
+  const run = await askInNote("Set up my bot");
+  for (const field of ["bind_bot", "setup_bot", "unbind_bot", "start_helper", "end_helper"]) {
+    const result = await call(CONSOLE_TOKEN, "manage", { action: "area", args: { [field]: "Atlas" } }, { turn: run.turn });
+    assert.equal(result.isError, true, field);
+    assert.match(words(result), /can't change which bots their Context app is/, field);
+  }
+  const joined = await call(CONSOLE_TOKEN, "write_note", { path: "todo.md", mail: { join: "atlas" } }, { legacy: true, turn: run.turn });
+  assert.match(words(joined), /doesn't join a note's mail/);
 });
