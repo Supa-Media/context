@@ -204,12 +204,25 @@ export async function reachOf(ctx: QueryCtx, userId: Id<"users">, now: number): 
   return { rows, skipped: 0 };
 }
 
+/** The parity log is public. Its fields come only from this fixed vocabulary.
+ * Each unrepresentable inbox entry contributes to exactly one counter.
+ */
+export function inboxSkipCounts() {
+  return {
+    grantUnavailable: 0, grantChanged: 0, grantFileWithoutId: 0,
+    shareHiddenByLedger: 0, shareForwardTargetMissing: 0,
+    shareStampedTargetMissing: 0, shareUnstampedTargetMissing: 0,
+    shareTargetGone: 0, shareKindChanged: 0, shareFileWithoutId: 0, shareIdChanged: 0,
+  };
+}
+
 /**
  * What the "Shared with me" screen lists for `userId` (`sharedWithUser`), as
  * locators: a note by its id, a folder by its tree row's id. A by-name share
  * carries no role, so it is `view`; a grant's role is its row's.
  */
-export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows> {
+export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: number): Promise<Rows & { skippedByReason?: ReturnType<typeof inboxSkipCounts> }> {
+  const reasons = inboxSkipCounts();
   const entries = new Map<object, ShareEntry>();
   const nodes = new Map<object, Id<"nodes">>();
   const items = await sharedWithUser(ctx, userId, now, undefined, { entries, nodes });
@@ -217,7 +230,6 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
   const ledgers = new Map<Id<"workspaces">, ReturnType<typeof ledgerOf>>();
   const rows: Row[] = [];
   const seen = new Set<string>();
-  let skipped = 0;
   const push = (row: Row, key: string) => {
     if (seen.has(key)) return;
     seen.add(key);
@@ -231,9 +243,16 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
       const nodeId = nodes.get(item);
       if (!nodeId) throw new Error("Missing granted entry");
       const node = await ctx.db.get(nodeId);
-      if (!node || node.workspaceId !== from || node.goneAt !== undefined || node.kind !== item.itemKind ||
-          (node.noteId ?? node._id) !== item.noteId || (node.kind === "file" && !node.noteId)) {
-        skipped += 1;
+      if (!node || node.workspaceId !== from || node.goneAt !== undefined) {
+        reasons.grantUnavailable++;
+        continue;
+      }
+      if (node.kind !== item.itemKind || (node.noteId ?? node._id) !== item.noteId) {
+        reasons.grantChanged++;
+        continue;
+      }
+      if (node.kind === "file" && !node.noteId) {
+        reasons.grantFileWithoutId++;
         continue;
       }
       const role = await grantRole(ctx, nodeId, userId);
@@ -254,20 +273,42 @@ export async function sharedToMeOf(ctx: QueryCtx, userId: Id<"users">, now: numb
       ledgers.set(from, ledger);
       path = forwardPath(ledger, entry.path);
     }
-    const node = path === null ? null : await tree.liveAt(path);
+    if (path === null) {
+      reasons.shareHiddenByLedger++;
+      continue;
+    }
+    // As in tree.liveAt, refuse a tombstone. Distinguish it from a missing row.
+    const node = await tree.rowAt(path);
+    const forwarded = !entry.byId && path !== entry.path;
+    if (!node) {
+      if (forwarded) reasons.shareForwardTargetMissing++;
+      else if (share.entryNoteId === undefined) reasons.shareUnstampedTargetMissing++;
+      else reasons.shareStampedTargetMissing++;
+      continue;
+    }
+    if (node.goneAt !== undefined) {
+      reasons.shareTargetGone++;
+      continue;
+    }
+    if (node.kind !== (share.entryKind === "folder" ? "folder" : "file")) {
+      reasons.shareKindChanged++;
+      continue;
+    }
+    if (node.kind === "file" && !node.noteId) {
+      reasons.shareFileWithoutId++;
+      continue;
+    }
     // Legacy moves could re-id a note. Only an explicit forwarding
     // to another path can establish continuity for a changed id.
-    const forwarded = !entry.byId && path !== null && path !== entry.path;
-    if (!node || node.kind !== (share.entryKind === "folder" ? "folder" : "file") ||
-        (node.kind === "file" && !node.noteId) ||
-        (!forwarded && share.entryNoteId !== undefined && node.noteId !== share.entryNoteId)) {
-      skipped += 1;
+    if (!forwarded && share.entryNoteId !== undefined && node.noteId !== share.entryNoteId) {
+      reasons.shareIdChanged++;
       continue;
     }
     const locator = node.kind === "folder" ? { folder: String(node._id) } : { noteId: node.noteId as string };
     push({ fromWorkspaceId: String(from), ...locator, role: "view", ...displayOf(item, "share"), at: now }, `${from}:${JSON.stringify(locator)}`);
   }
-  return { rows, skipped };
+  const skipped = Object.values(reasons).reduce((total, count) => total + count, 0);
+  return { rows, skipped, ...(skipped > 0 ? { skippedByReason: reasons } : {}) };
 }
 
 /**

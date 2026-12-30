@@ -33,7 +33,7 @@
 import { sharedToMeOf } from "../functions/lib/accessObjects/expected";
 import { liveNodeAt } from "../functions/lib/nodes/paths";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { PRIVACY_KEY } from "../functions/lib/privacy";
 import { encryptSecret, requireKeyset } from "../functions/lib/crypto";
@@ -164,6 +164,23 @@ describe("a link already sent survives the note being moved", () => {
     expect(result.text).toContain("# Chapter transition");
   });
 
+  test("inbox diagnostics distinguish a gone note from a missing row without copying either", async () => {
+    const f = await fixture();
+    const token = await shareEntry(f);
+    const id = await f.t.run(async ctx => {
+      const share = await ctx.db.query("noteShares").withIndex("by_token", q => q.eq("token", token)).unique();
+      const node = await liveNodeAt(ctx.db, f.workspaceId, ENTRY);
+      if (!share || !node?.noteId) throw new Error("Missing share target");
+      await ctx.db.patch(share._id, { entryNoteId: node.noteId });
+      await ctx.db.patch(node._id, { goneAt: Date.now() });
+      return node._id;
+    });
+    const inbox = async () => (await f.t.query(internal.functions.accessObjectsExpected.person, { userId: f.lk, now: Date.now() })).sharedToMe;
+    expect(await inbox()).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareTargetGone: 1 } });
+    await f.t.run(async ctx => await ctx.db.delete(id));
+    expect(await inbox()).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareStampedTargetMissing: 1 } });
+  });
+
   test("the inbox accepts a legacy changed id only after a ledger move", async () => {
     const f = await fixture();
     const token = await shareEntry(f);
@@ -171,7 +188,7 @@ describe("a link already sent survives the note being moved", () => {
       const share = await ctx.db.query("noteShares").withIndex("by_token", q => q.eq("token", token)).unique();
       if (!share) throw new Error("Missing share");
       await ctx.db.patch(share._id, { entryNoteId: "former-id" });
-      expect((await sharedToMeOf(ctx, f.lk, Date.now())).skipped).toBe(1);
+      expect(await sharedToMeOf(ctx, f.lk, Date.now())).toMatchObject({ rows: [], skipped: 1, skippedByReason: { shareIdChanged: 1 } });
     });
     const target = "1-projects/transition/summary.md";
     await move(f, ENTRY, target);

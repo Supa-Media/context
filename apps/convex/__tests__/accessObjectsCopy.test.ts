@@ -252,6 +252,20 @@ describe("compareTables", () => {
     expect(isLocalTextDifference("object", true, 1)).toBe(false);
   });
 
+  test("revocation differences count only the active side and separate expiry from renewal", async () => {
+    const rows = ["context_console", "context_bot_runner_fake", "other", "other", "another"].map((clientId, i) => ({
+      grantId: String(i), clientId, scopes: ["a"], expiresAt: i === 4 ? 0 : i === 3 ? 101 : 100,
+      status: i === 1 || i === 3 ? "revoked" : "active",
+    }));
+    const list = vi.fn().mockResolvedValue({ rows, next: null });
+    const opposite = rows.map(row => ({ ...row, status: row.status === "active" ? "revoked" : "active" }));
+    const result = await explainConnections({ ...fakeDoor().door.table("connections"), list }, opposite, 5, 100);
+    expect(result).toMatchObject({
+      revokedInCopy: 3, objectExpiredFinal: 1, objectExpiredRenewable: 1, objectUnknown: 1, objectLiveWindow: 0,
+      revokedInObject: 2, copyExpiredFinal: 1, copyLiveWindow: 1, copyExpiredRenewable: 0, copyUnknown: 0,
+    });
+  });
+
   test("the redacted projection distinguishes missing, extra and changed grants across pages", async () => {
     const row = { grantId: "original", scopes: ["a"], status: "active" };
     const list = vi.fn().mockResolvedValueOnce({ rows: [{ ...row, scopes: ["b"] }], next: "original" })
