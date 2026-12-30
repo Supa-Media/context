@@ -155,3 +155,50 @@ test("an invalid copy is never counted as an empty grant set", async () => {
   const result = mirrorInventory({ ...store, access }, { ...copy, explain: true, access: { ...copy.access, rows: [null] } });
   assert.deepEqual(result, { served: false, reason: "copyAccess" });
 });
+
+test("empty grant metadata permits only opted-in structural counts, never verification", async () => {
+  const { store, copy, ask } = await world();
+  copy.access.rows = [OPEN, HELD];
+  copy.structure = true;
+  const empty = { rows: zero, settings: zero, grants: zero, pending: zero,
+    tombstones: 0, refused: 0, moves: 0, leftOut: 0, policyChanged: false };
+  for (const [flags, reason] of [[{ granters: false }, "grantorsEmpty"], [{ dated: false }, "datesEmpty"],
+    [{ granters: false, dated: false }, "bothEmpty"]]) {
+    store.access.put({ ...copy.access, ...flags });
+    copy.explain = false;
+    assert.deepEqual(await ask(), { served: false });
+    copy.explain = true;
+    assert.deepEqual(await ask(), { served: false, reason, structure: empty });
+  }
+  copy.access = store.access.set();
+  store.rows.remove(["row-plan"], 100);
+  store.access.put({ ...copy.access, accounts: true, rows: [OPEN, { ...HELD, base: "team" }],
+    pending: [{ path: "future.md", kind: "file", base: "private", at: 10 }] });
+  store.access.setLeftOut([{ token: HELD.token, id: "private-user" }]);
+  const before = store.access.set();
+  const expected = { served: false, reason: "bothEmpty", structure: {
+    ...empty, rows: { ...zero, extra: 1 }, settings: { ...zero, changed: 1 }, pending: { ...zero, missing: 1 },
+    tombstones: 1, leftOut: 1, policyChanged: true,
+  } };
+  assert.deepEqual(await ask(), expected);
+  assert.deepEqual(await ask(), expected);
+  assert.deepEqual(store.access.set(), before);
+  assert.deepEqual(store.access.leftOut(), [{ token: HELD.token, id: "private-user" }]);
+});
+
+test("structural counts require two complete, settled snapshots with no grants on either side", async () => {
+  const { store, copy } = await world();
+  const access = { ...copy.access, rows: [HELD], dated: false };
+  const data = { ...copy, access, explain: true, structure: true };
+  const check = (overrides, reason) => assert.deepEqual(mirrorInventory(store, { ...data, ...overrides }), { served: false, reason });
+  store.access.put({ ...access, rows: [note] });
+  check({}, "datesWithGrants");
+  store.access.put(access);
+  check({ access: copy.access }, "datesWithGrants");
+  for (const extra of [{ moving: 1 }, { accounts: undefined }, { sealsChats: true }, { pending: undefined },
+    { version: -1 }, { dated: "false" }, { rows: [null] }]) check({ access: { ...access, ...extra } }, "copyAccess");
+  check({ rows: [...copy.rows, ...copy.rows] }, "invalidSnapshot");
+  check({ rows: Array(501).fill(copy.rows[0]) }, "sizeLimit");
+  store.mirror.enqueue(WS, { op: "wrote", record: {}, objectAt: 1 }, 1);
+  check({}, "outbox");
+});

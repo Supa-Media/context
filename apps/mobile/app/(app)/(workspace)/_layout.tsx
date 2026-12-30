@@ -67,7 +67,13 @@ export default function ConsoleLayout() {
   const route = routeForPath(pathname, { cleanUrls });
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
-  const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity", sharingOpen: openSettingsSection === "sharing", ...(route.kind === "context" ? { openSlug: route.slug } : {}) });
+  const data = useLiveConsoleData({
+    auditOpen: openSettingsSection === "activity",
+    sharingOpen: openSettingsSection === "sharing",
+    // Browsing a note does not display an account-wide connection list.
+    deferConnections: route.kind === "context" && openSettingsSection === null && !mapOpen && !connectAgent,
+    ...(route.kind === "context" ? { openSlug: route.slug } : {}),
+  });
   const handledQuickNote = useRef(false);
   const frameRouter = useMailRouter(router, ownAddress && route.kind === "context" ? route.slug : null, data.files?.selectedPath ?? null, cleanUrls);
   /*

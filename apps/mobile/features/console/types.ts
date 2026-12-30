@@ -505,6 +505,8 @@ export interface ConsoleData {
   graph: MapGraph;
   stats: ConsoleStat[];
   clients: ConsoleClient[];
+  /** Attach while a shared workspace welcome needs to check the viewer's AI connections. */
+  watchWelcomeConnections?: () => () => void;
   /**
    * The bucket this context is bound to, `null` for a context with none, and
    * **`undefined` while the binding has not answered yet**.
