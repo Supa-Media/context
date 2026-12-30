@@ -14,9 +14,8 @@ import {
   LLMS_TEXT,
   agentDocFor,
   agentDocResponse,
-  markdownToHtml,
-  renderGuideHtml,
 } from "./agentDocs";
+import { markdownToHtml } from "./markdown";
 
 const notesPage = readFileSync(
   fileURLToPath(new URL("../../../apps/mobile/features/landing/StoryPage.web.tsx", import.meta.url)),
@@ -114,20 +113,22 @@ describe("agent docs", () => {
   });
 
   it("the HTML pages are the markdown, not a second copy", async () => {
+    // The title is in the page's header; everything under it is the article, unbroken.
+    const words = (markdown: string) => markdownToHtml(markdown).replace(/^<h1>.*<\/h1>\n/, "");
     const grok = await agentDocResponse("grokbot", "GET").text();
     const claude = await agentDocResponse("claude", "GET").text();
     const agents = await agentDocResponse("agents", "GET").text();
     expect(agentDocResponse("agents", "GET").headers.get("Content-Type")).toBe("text/html; charset=utf-8");
-    expect(agents).toContain(markdownToHtml(AGENTS_MARKDOWN));
+    expect(agents).toContain(words(AGENTS_MARKDOWN));
     expect(agents).toContain("<h1>Context for AI agents</h1>");
-    expect(agents).toContain(`<a href="/agents.md">Markdown</a>`);
+    expect(agents).toContain(`<link rel="alternate" type="text/markdown" href="/agents.md">`);
     expect(agents).toContain(MCP_ENDPOINT);
-    expect(grok).toContain(markdownToHtml(GROK_MARKDOWN));
-    expect(claude).toContain(markdownToHtml(CLAUDE_MARKDOWN));
+    expect(grok).toContain(words(GROK_MARKDOWN));
+    expect(claude).toContain(words(CLAUDE_MARKDOWN));
     expect(grok).toContain("<h1>Set up Context in Grok Bot</h1>");
     expect(claude).toContain("<h1>Set up Context in Claude</h1>");
-    expect(grok).toContain(`<a href="/grokbot.md">Markdown</a>`);
-    expect(claude).toContain(`<a href="/claude.md">Markdown</a>`);
+    expect(grok).toContain(`<link rel="alternate" type="text/markdown" href="/grokbot.md">`);
+    expect(claude).toContain(`<link rel="alternate" type="text/markdown" href="/claude.md">`);
     expect(grok).toContain(MCP_ENDPOINT);
     expect(claude).toContain("claude mcp add --transport http context https://mcp.context.lc/mcp");
   });
@@ -157,8 +158,8 @@ describe("agent docs", () => {
     expect(CLAUDE_MARKDOWN).toContain("Free can add one");
   });
 
-  it("escapes markup in the guide renderer", () => {
-    const html = renderGuideHtml("# Hi\n\n<script>alert(1)</script>\n", { path: "/agents", markdownPath: "/grokbot.md" });
+  it("escapes markup in the markdown renderer", () => {
+    const html = markdownToHtml("# Hi\n\n<script>alert(1)</script>\n");
     expect(html).not.toContain("<script>alert");
     expect(html).toContain("&lt;script&gt;");
   });
