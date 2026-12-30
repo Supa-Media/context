@@ -33,7 +33,7 @@ function index(rows: unknown[]) {
 // never issue a refresh credential (personRows.js, neverRefreshed).
 // A live window alone cannot prove membership, token possession or use.
 function windowOf(row: Listing, now: number) {
-  if (row.status !== "active" || !Number.isSafeInteger(row.expiresAt) || row.expiresAt < 0 || !row.clientId) return "Unknown";
+  if (row.status !== "active" || !Number.isSafeInteger(row.expiresAt) || row.expiresAt <= 0 || !row.clientId) return "Unknown";
   if (row.expiresAt > now) return "LiveWindow";
   return row.clientId === "context_console" || row.clientId.startsWith("context_bot_runner_") ? "ExpiredFinal" : "ExpiredRenewable";
 }

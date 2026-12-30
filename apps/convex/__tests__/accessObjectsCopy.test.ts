@@ -254,7 +254,7 @@ describe("compareTables", () => {
 
   test("revocation differences count only the active side and separate expiry from renewal", async () => {
     const rows = ["context_console", "context_bot_runner_fake", "other", "other", "another"].map((clientId, i) => ({
-      grantId: String(i), clientId, scopes: ["a"], expiresAt: i === 4 ? -1 : i === 3 ? 101 : 100,
+      grantId: String(i), clientId, scopes: ["a"], expiresAt: i === 4 ? 0 : i === 3 ? 101 : 100,
       status: i === 1 || i === 3 ? "revoked" : "active",
     }));
     const list = vi.fn().mockResolvedValue({ rows, next: null });
