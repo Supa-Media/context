@@ -61,6 +61,12 @@ const GIVE_UP_MS = 20_000;
 const AGAIN_AFTER_MS = [1000, 3000];
 /** A provider 400 can be a short-lived upstream refusal, so try it this many more times, waiting each time. */
 const FLASH_REFUSED_AGAIN_MS = [200, 400, 800];
+/**
+ * Non-retryable upstream refusals (auth, payment and forbidden) are a clean provider-refused answer, never a fatal 502
+ * charge_unconfirmed. A 400 is retried above; these are attempted once and keep the ledger's ambiguous charge.
+ */
+const PROVIDER_REFUSED_STATUSES = new Set([401, 402, 403]);
+const providerRefusedStatus = (status) => status === 400 || PROVIDER_REFUSED_STATUSES.has(status);
 const MAX_UPSTREAM_DETAIL_BYTES = 4096;
 
 /** The last of an event stream that was cut, in the shape Claude and OpenAI end one with an error. */
@@ -458,7 +464,7 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
     watch.cut();
     void response.body?.cancel().catch(() => {});
     // dispatch already recorded the ambiguous charge, including any reference fingerprint.
-    return response.status === 400 ? providerRefused() : unconfirmed();
+    return providerRefusedStatus(response.status) ? providerRefused() : unconfirmed();
   }
   const spellings = spellingsOf(secrets);
   const headers = new Headers({ "Cache-Control": "no-store" });
