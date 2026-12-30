@@ -614,12 +614,11 @@ export function workspaceMachines(sql, deps = {}) {
       return row;
     },
 
-    /** Changes a live run's row; the state only moves forward. */
+    /** Changes a live run's row; the state only moves forward. Leave the live-runs index alone on cache updates. */
     update(runId, patch, state) {
       const held = run(runId);
       if (!held || held.state === "ended") return null;
       const { state: _state, ...row } = { ...held, ...patch };
-      // A settled model call updates the cache window. Leave the live-runs index alone when the state stays put.
       if (state == null || state === held.state) sql.exec("UPDATE ws_machine_runs SET row = ?, at = ? WHERE run = ?", JSON.stringify(row), now(), runId);
       else sql.exec("UPDATE ws_machine_runs SET row = ?, state = ?, at = ? WHERE run = ?", JSON.stringify(row), state, now(), runId);
       return { ...row, state: state ?? held.state };
