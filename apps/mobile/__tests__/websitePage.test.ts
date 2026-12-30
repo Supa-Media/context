@@ -13,6 +13,8 @@
 
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 
+jest.mock("../features/report/ReportLink", () => ({ ReportPageLink: () => null, currentAddress: () => "/" }));
+
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -22,6 +24,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ResolvedWebsitePage } from "@context/shared";
+import { pageIcon, watchConsoleManifest } from "../features/app/homeScreen";
 import { NoteBody } from "../features/share/NoteBody";
 import { parseNote } from "../features/share/markdown";
 import { WebsitePage, type WebsiteView } from "../features/site/website/WebsitePage";
@@ -72,6 +75,45 @@ const byTestId = (root: HTMLElement, id: string) => [...root.querySelectorAll<HT
 const click = (element: HTMLElement) => act(() => element.click());
 
 describe("a page", () => {
+  test("Back restores the console manifest when history catches up, and leaving removes it", async () => {
+    const previous = location.href;
+    history.replaceState(null, "", "/acme/sunday");
+    const stop = watchConsoleManifest(window, "/console");
+    const links = () => document.head.querySelectorAll('link[rel="manifest"]');
+    try {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(links()).toHaveLength(0);
+      history.replaceState(null, "", "/console");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      expect(links()).toHaveLength(1);
+      expect(links()[0]?.getAttribute("href")).toBe("/manifest.webmanifest");
+    } finally {
+      stop();
+      history.replaceState(null, "", previous);
+    }
+    expect(links()).toHaveLength(0);
+  });
+
+  test("only the current public page supplies a Home Screen picture", () => {
+    const root = createRoot(document.createElement("div"));
+    roots.push(() => act(() => { root.unmount(); }));
+    const visit = (view: WebsiteView) => {
+      act(() => root.render(createElement(WebsitePage, {
+        name: "Acme", handle: "acme", view, navigate: jest.fn(), signIn: jest.fn(),
+      })));
+      return [...document.head.querySelectorAll('link[rel="apple-touch-icon"]')].map(link => link.getAttribute("href"));
+    };
+    const pictured = { ...page, routePath: "/sunday messages", previewImage: "card.png" };
+    const [icon] = visit(pictured);
+    expect(icon).toMatch(/^\/og\/w\/@acme\.png\?path=%2Fsunday%20messages&v=[a-f0-9]{8}$/);
+    expect(pageIcon(pictured, "acme", true)).toBe(icon?.replace("/w/@acme", "/page"));
+    const next = visit({ ...pictured, previewImage: "other.png" });
+    expect(next).toHaveLength(1);
+    expect(next[0]).not.toBe(icon);
+    expect(visit({ ...pictured, audience: "members" })).toEqual([]);
+    expect(visit(page)).toEqual([]);
+  });
+
   test("draws its title once, then its body, and names itself in the tab", () => {
     const { root } = mount(page);
     const text = root.textContent ?? "";
