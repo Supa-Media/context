@@ -269,7 +269,6 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
     if (means === UNSURE || means === null || under(means, OLD_COPIES)) return { mark: true };
     // A place only the log can say: the target's in the trash, or what a trashed note meant before it went there.
     if (trashed || under(means, TRASH)) return { since: tip, pin: means };
-    if (means === now) return { since: tip };
     // Rule 8 is judged at the moment this note itself moved: a target that was private then (by its move or by the
     // rules at that version) leaves the link as it was, even if the target opens or moves later. The rules at the
     // target's own move or a later event before this note's move can supersede its move-time visibility.
@@ -290,6 +289,7 @@ export function settleNote({ place, note, text, replay, tip, live, reaches = (_p
         else if (earlyRule === null && vis !== null && carried.rv !== null && own.rv > carried.rv && rulesNoNewer) vis = null;
       }
     }
+    if (means === now) return { since: tip };
     if (!live(means) || !rewrite || !reaches(means, vis)) return { mark: true };
     return { since: tip, to: means, ...(vis === null ? {} : { vis }) };
   };

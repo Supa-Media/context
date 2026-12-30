@@ -46,7 +46,7 @@ const TABLES = [
   "CREATE TABLE IF NOT EXISTS ws_move_dirty (seq INTEGER PRIMARY KEY)",
   // Visibility rule changes in order: a target made private (or opened) by rules between moves is judged at the note's
   // own move (rule 8).
-  "CREATE TABLE IF NOT EXISTS ws_rule_vis (kind TEXT NOT NULL, path TEXT NOT NULL, rv INTEGER NOT NULL, vis TEXT NOT NULL, PRIMARY KEY (kind, path, rv)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS ws_rule_vis (kind TEXT NOT NULL, path TEXT NOT NULL, rv INTEGER NOT NULL, vis TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (kind, path, rv)) WITHOUT ROWID",
 ];
 const NAMES = ["ws_move_log", "ws_move_lost", "ws_move_old", "ws_move_state", "ws_link_notes", "ws_link_state", "ws_move_dirty", "ws_rule_vis"];
 
@@ -120,6 +120,8 @@ export function prepareMoveLog(sql, { on, ledger = null, moves = [], now = Date.
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis TEXT"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN rv INTEGER"); } catch { /* already there */ }
   try { sql.exec("ALTER TABLE ws_move_log ADD COLUMN vis_map TEXT"); } catch { /* already there */ }
+  try { sql.exec("ALTER TABLE ws_rule_vis ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); } catch { /* already there */ }
+  seedRuleVis(sql);
   if (started) {
     if (!hadHistory) setState(sql, "history", 0);
     return true;
@@ -181,6 +183,24 @@ function destinationInfo(sql, to, held = memberRules(sql)) {
  * differs from the one held becomes an event at the new rules version. Used to judge a target's visibility at the
  * time the linking note moved, not only at its own last move (rule 8).
  */
+/** Seed ws_rule_vis with the rules already held when the table is first created (before any change is recorded). */
+function seedRuleVis(sql) {
+  try {
+    // full-scan-ok: an empty table check once when the log is prepared.
+    if (all(sql.exec("SELECT 1 AS hit FROM ws_rule_vis LIMIT 1")).length > 0) return;
+    const raw = all(sql.exec("SELECT value FROM ws_meta WHERE name = 'rules:member'"))[0]?.value;
+    if (typeof raw !== "string") return;
+    const held = JSON.parse(raw);
+    if (!held || !Array.isArray(held.folders) || !Array.isArray(held.notes)) return;
+    const rv = Number.isFinite(Number(held.accessVersion)) ? Number(held.accessVersion) : 0;
+    const put = (kind, path, vis) => sql.exec("INSERT OR IGNORE INTO ws_rule_vis (kind, path, rv, vis, active) VALUES (?, ?, ?, ?, 1)", kind, path, rv, String(vis));
+    for (const folder of held.folders) if (typeof folder?.prefix === "string") put("folder", folder.prefix, folder.visibility);
+    for (const note of held.notes) if (typeof note?.path === "string") put("note", note.path, note.visibility);
+  } catch {
+    // no rules held yet; the first putRules seeds its folders and notes
+  }
+}
+
 export function recordRuleVis(sql, oldRules, newRules) {
   if (!hasTable(sql, "ws_rule_vis") || !newRules || !Array.isArray(newRules.folders) || !Array.isArray(newRules.notes)) return;
   const rv = Number.isFinite(Number(newRules.accessVersion)) ? Number(newRules.accessVersion) : 0;
@@ -188,28 +208,38 @@ export function recordRuleVis(sql, oldRules, newRules) {
   const newF = new Map(newRules.folders.map((f) => [f.prefix, f.visibility]));
   const oldN = new Map((oldRules?.notes ?? []).map((n) => [n.path, n.visibility]));
   const newN = new Map(newRules.notes.map((n) => [n.path, n.visibility]));
-  const put = (kind, path, vis) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis) VALUES (?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis", kind, path, rv, String(vis));
-  const folders = [...newF].map(([prefix, vis]) => ({ prefix, vis }));
+  const put = (kind, path, vis, active = 1) => sql.exec("INSERT INTO ws_rule_vis (kind, path, rv, vis, active) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, path, rv) DO UPDATE SET vis = excluded.vis, active = excluded.active", kind, path, rv, String(vis), active);
   for (const [path, vis] of newF) if (oldF.get(path) !== vis) put("folder", path, vis);
-  for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, visibilityOf(path, folders));
+  for (const path of oldF.keys()) if (!newF.has(path)) put("folder", path, "private", 0);
   for (const [path, vis] of newN) if (oldN.get(path) !== vis) put("note", path, vis);
-  for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, visibilityOf(path, folders));
+  for (const path of oldN.keys()) if (!newN.has(path)) put("note", path, "private", 0);
 }
 
-/** What `path` was read by at rules version `rv` (latest event at or before it), or `null` where none was kept. */
+/** What `path` was read by at rules version `rv` (latest active event at or before it), default private. */
 export function ruleVisAt(sql, path, rv) {
-  if (typeof path !== "string" || path === "" || typeof sql?.exec !== "function") return null;
+  if (typeof path !== "string" || path === "" || typeof sql?.exec !== "function") return { vis: "private", rv: 0 };
   try {
-    if (!hasTable(sql, "ws_rule_vis")) return null;
-    const note = all(sql.exec("SELECT vis, rv FROM ws_rule_vis WHERE kind = 'note' AND path = ? AND rv <= ? ORDER BY rv DESC LIMIT 1", path, rv))[0];
-    if (note !== undefined) return { vis: note.vis, rv: Number(note.rv) };
-    const prefixes = [];
-    for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
-    const folder = all(sql.exec("SELECT vis, rv FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ? ORDER BY length(path) DESC, rv DESC LIMIT 1", JSON.stringify(prefixes), rv))[0];
-    return folder === undefined ? null : { vis: folder.vis, rv: Number(folder.rv) };
+    if (!hasTable(sql, "ws_rule_vis")) return { vis: "private", rv: 0 };
+    const note = all(sql.exec("SELECT vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND path = ? AND rv <= ? ORDER BY rv DESC LIMIT 1", path, rv))[0];
+    if (note !== undefined && Number(note.active) === 1) return { vis: note.vis, rv: Number(note.rv) };
+    if (note !== undefined && Number(note.active) === 0) return folderRuleVisAt(sql, path, rv);
+    return folderRuleVisAt(sql, path, rv);
   } catch {
-    return null;
+    return { vis: "private", rv: 0 };
   }
+}
+
+function folderRuleVisAt(sql, path, rv) {
+  const prefixes = [];
+  for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
+  const rows = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ? ORDER BY length(path) DESC, rv DESC", JSON.stringify(prefixes), rv));
+  const seen = new Set();
+  for (const row of rows) {
+    if (seen.has(row.path)) continue;
+    seen.add(row.path);
+    if (Number(row.active) === 1) return { vis: row.vis, rv: Number(row.rv) };
+  }
+  return { vis: "private", rv: 0 };
 }
 
 /**

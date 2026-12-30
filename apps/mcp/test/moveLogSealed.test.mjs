@@ -400,3 +400,12 @@ test("a move made while the target was still private does not follow it after a 
   await w.repair();
   assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](./k.md)\n");
 });
+
+test("a target private only by default rules stays left alone when its owner opens it later", async () => {
+  const w = await world({ [A]: "[k](/secret/k.md)\n", "secret/k.md": "k\n", [T]: "t\n" });
+  // secret is private by default (no folder rule); X moves while it is private, then the owner opens it.
+  await w.move(A, "projects/b/x.md");
+  await w.setRules({ projects: "team", inbox: "team", archive: "team", secret: "team" }, 6);
+  await w.repair();
+  assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](/secret/k.md)\n");
+});

@@ -25,7 +25,7 @@ type WaitingNote = { key: string; path: string; etag: string; rev: number; recor
 type Waiting =
   | { served: false }
   | { served: true; behind: true }
-  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string }[]; started?: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
+  | { served: true; behind?: undefined; tip: number; base: number; losses: number; rulesVersion?: number | null; ruleVis?: { kind: string; path: string; rv: number; vis: string; active?: number }[]; started?: number; rows: unknown[]; moved: MoveRow[]; notes: WaitingNote[]; more: boolean };
 type Saved = { served: boolean; saved: boolean; reason?: string; path?: string; blocked?: string[] };
 
 /** The object's link calls, as the store carries them (`apps/mcp/src/store/workspaceRouting.js`). */
@@ -106,16 +106,23 @@ export async function repairMovedLinks(
       (page.rows as MoveRow[]).some((row) => row.seq > saved && (under(place, row.from) || (row.to !== null && under(place, row.to))));
     const canReach = (place: string, path: string, seen: unknown) =>
       sees(path) && readerReaches(visibility(place), visibility(path), typeof seen === "string" ? seen : null);
-    const ruleVis = page.ruleVis ?? [];
+    const hasRuleVis = Array.isArray(page.ruleVis);
+    const ruleVis = hasRuleVis ? page.ruleVis! : [];
     const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => {
+      if (!hasRuleVis) return null;
+      let noteActive = false;
       let note: { vis: string; rv: number } | null = null;
       let folder: { vis: string; rv: number; length: number } | null = null;
       for (const row of ruleVis) {
         if (row.rv > rv) continue;
-        if (row.kind === "note" && row.path === path && (note === null || row.rv > note.rv)) note = { vis: row.vis, rv: row.rv };
+        if (row.kind === "note" && row.path === path && (note === null || row.rv > note.rv)) {
+          note = { vis: row.vis, rv: row.rv };
+          noteActive = row.active !== 0;
+        }
         if (row.kind === "folder" && (path === row.path || path.startsWith(`${row.path}/`)) && (folder === null || row.path.length > folder.length || (row.path.length === folder.length && row.rv > folder.rv))) folder = { vis: row.vis, rv: row.rv, length: row.path.length };
       }
-      return note ?? (folder === null ? null : { vis: folder.vis, rv: folder.rv });
+      if (note !== null && noteActive) return note;
+      return folder === null ? { vis: "private", rv: 0 } : { vis: folder.vis, rv: folder.rv };
     };
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
       const wire = recordFromWire(note.record as never);

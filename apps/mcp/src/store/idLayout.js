@@ -440,8 +440,7 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       expected === undefined ? options : { ...options, onlyIf: { ...options.onlyIf, etagMatches: expected } };
     const result = await store.put(entry.key, body, keyOptions);
     if (!written(result)) return result;
-    // A `beforePut` rewrite (links settled as a note is decrypted) stores bytes of another size: report what landed;
-    // otherwise report the submitted note text's logical size (R2/managed encryption may return a sealed size).
+    // Report the landed size after a beforePut rewrite, else the logical note size (R2 may return a sealed size).
     const size = result.replaced === true && typeof result.size === "number" ? result.size : sizeOf(body);
     await report({ path, key: entry.key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), keyed: true });
     return Object.assign(result, { noteId: entry.noteId });

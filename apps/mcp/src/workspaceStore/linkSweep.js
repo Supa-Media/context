@@ -206,7 +206,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         notes.push({ key, path, etag: objects.head(key).etag, rev: record.rev, record: recordToWire(record), text });
       }
       // full-scan-ok: rule visibility changes are small and travel with a repair page so it can judge at a note's move.
-      const ruleVis = all(sql.exec("SELECT kind, path, rv, vis FROM ws_rule_vis"));
+      const ruleVis = all(sql.exec("SELECT kind, path, rv, vis, active FROM ws_rule_vis"));
       return { ...stamp, rulesVersion, ruleVis, rows: notes.length === 0 ? [] : rowsPast(sql, oldest), moved, notes, more: found.more };
     },
 
