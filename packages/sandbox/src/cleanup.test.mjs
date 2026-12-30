@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  batchNumbers,
   RATE_LIMIT_ATTEMPTS,
   cloudflareApi,
   deletePreview,
@@ -370,4 +371,11 @@ test("the Cloudflare client waits and tries again on a 429, honours Retry-After,
     assert.equal(n, 1, `HTTP ${status} is tried once`);
   }
   assert.equal(rateLimitWait(reply(429, {}, { "Retry-After": "600" }), 1), 60_000, "a wait is never over a minute");
+});
+
+test("manual batches require an explicit bounded list of unique preview numbers", () => {
+  assert.deepEqual(batchNumbers("3,42"), ["3", "42"]);
+  for (const bad of ["", "0", "3,3", "4,", "1-100", "1,main", "1, 2", "1,*", Array.from({ length: 102 }, (_, i) => i + 1).join(",")]) {
+    assert.throws(() => batchNumbers(bad));
+  }
 });

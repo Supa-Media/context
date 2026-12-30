@@ -222,6 +222,20 @@ impl Controller {
         action: &str,
         chunk: &str,
     ) -> Result<serde_json::Value, String> {
+        if action == "preview" {
+            let allowed = match (self.courier.owner_of(id), self.deps.gateway.owner()) {
+                (Some(Some(expected)), Some(current)) => expected.is(&current),
+                (Some(None), None) => true,
+                _ => false,
+            };
+            if allowed
+                && self.state() == Some(MeetingState::Recording)
+                && self.view().is_some_and(|v| v.id == id)
+            {
+                return self.courier.read_preview(id);
+            }
+            return Err("Recording unavailable.".into());
+        }
         if action == "discard" && context_desktop_bridge::types::is_recording_id(id) {
             let _step = self.step.lock().unwrap();
             if self.recording() && self.view().is_some_and(|view| view.id == id) {

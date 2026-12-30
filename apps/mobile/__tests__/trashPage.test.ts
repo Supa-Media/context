@@ -1,9 +1,9 @@
 /**
- * The Trash page's words, groups and address (`features/console/trash/`,
- * design A, Dev2 2026-10-17).
+ * The Trash page's words, order and address (`features/console/trash/`,
+ * Dev2, 2026-12-29).
  *
  * Sabotage, each confirmed to fail a case here:
- *  - group by days left rather than by the 7-day line and an item 7 days out lands under Later;
+ *  - sort by when it was deleted rather than when it goes and the order fails;
  *  - round days down and "Erased in 3 days" reads "2" the morning it has 2.4 left;
  *  - drop `trash: undefined` from the map's open and the two pages are open at once.
  */
@@ -11,11 +11,14 @@ import { describe, expect, jest, test } from "@jest/globals";
 import { routeMap } from "../features/console/map/live/route";
 import { routeTrash, trashFromQuery, trashHref } from "../features/console/trash/TrashRouteContext";
 import {
-  byLine,
+  backLabel,
   daysLeftLabel,
+  deletedLine,
+  erasedSoon,
   eraseLabel,
   fromLabel,
-  groupTrash,
+  sentence,
+  soonestFirst,
   trashName,
   type TrashItem,
 } from "../features/console/trash/trashCopy";
@@ -36,7 +39,7 @@ const item = (path: string, daysLeft: number, extra: Partial<TrashItem> = {}): T
 });
 
 describe("what a row says", () => {
-  test("soon is bold-red words, later is a plain count", () => {
+  test("its last week says when it is erased, before that a plain count", () => {
     expect(eraseLabel(NOW + 2.4 * DAY, NOW)).toBe("Erased in 3 days");
     expect(eraseLabel(NOW + 0.5 * DAY, NOW)).toBe("Erased in 1 day");
     expect(eraseLabel(NOW - 1, NOW)).toBe("Erased today");
@@ -50,16 +53,24 @@ describe("what a row says", () => {
     expect(trashName({ path: "2-areas/old-onboarding", kind: "folder" })).toBe("old-onboarding");
     expect(fromLabel("1-projects/hiring/q.md")).toBe("from projects / hiring");
     expect(fromLabel("top.md")).toBeNull();
-    expect(byLine({ byYou: false, byName: "@ana" })).toBe("@ana deleted it");
-    expect(byLine({ byYou: false, byName: null })).toBe("Deleted");
+    expect(backLabel("1-projects/hiring/q.md")).toBe("back in projects / hiring");
+    expect(backLabel("top.md")).toBe("back in the workspace");
+  });
+
+  test("who deleted it, from where, and how many notes a folder took", () => {
+    expect(deletedLine(item("1-projects/hiring/q.md", 3))).toBe("deleted by you from projects / hiring");
+    expect(deletedLine(item("top.md", 3, { byYou: false, byName: "@ana" }))).toBe("deleted by @ana");
+    expect(deletedLine(item("2-areas/rota", 3, { kind: "folder", notes: 12, byYou: false }))).toBe("12 notes, deleted from areas");
+    expect(sentence("12 notes, deleted")).toBe("12 notes, deleted");
+    expect(sentence("deleted by you")).toBe("Deleted by you");
   });
 });
 
-describe("groups", () => {
-  test("erased within 7 days first, soonest first in each", () => {
-    const groups = groupTrash([item("a.md", 20), item("b.md", 3), item("c.md", 7), item("d.md", 8)], NOW);
-    expect(groups.soon.map((row) => row.path)).toEqual(["b.md", "c.md"]);
-    expect(groups.later.map((row) => row.path)).toEqual(["d.md", "a.md"]);
+describe("the order", () => {
+  test("soonest erased first, with the last seven days marked", () => {
+    const rows = soonestFirst([item("a.md", 20), item("b.md", 3), item("c.md", 7), item("d.md", 8)]);
+    expect(rows.map((row) => row.path)).toEqual(["b.md", "c.md", "d.md", "a.md"]);
+    expect(rows.map((row) => erasedSoon(row.eraseAt, NOW))).toEqual([true, true, false, false]);
   });
 });
 

@@ -569,7 +569,7 @@ export function mediaRecorderRecorder(): MeetingRecorder {
           kind: "call-audio-skipped",
         });
       } else if (options?.systemAudio === false && canShareSystemAudio) {
-        // "Nobody on a call? Record the room", from the first-time note.
+        // "Use microphone only", from the first-time note.
         report({ recoverable: true, message: CALL_AUDIO_ROOM, kind: "call-audio-room" });
       }
     },

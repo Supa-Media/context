@@ -16,8 +16,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fieldWordCounts } from "../src/search/sharedWords.js";
 import { DatabaseSync } from "node:sqlite";
-import { fileNameWords, projectNote, upsertStatements } from "../src/search/d1/project.js";
+import { projectNote, upsertStatements } from "../src/search/d1/project.js";
+import { fileNameOf, indexName, noteName, ownName } from "../src/search/noteName.js";
 import { mergeHits, searchParams, searchSql, toMatchExpression, toRelaxedMatchExpression, toTypingMatchExpression } from "../src/search/d1/query.js";
 import { wordForms } from "../src/search/d1/wordForms.js";
 import { LOG_PRIOR, notePrior } from "../src/search/priors.js";
@@ -48,8 +50,8 @@ const NOTES = {
 test("a note is found by its file name, whatever its first heading says", () => {
   const sqlite = db(NOTES);
   assert.deepEqual(found(sqlite, toMatchExpression("llc formation")), ["projects/llc-formation.md"]);
-  assert.equal(fileNameWords("a/b/plan.page.md"), "plan");
-  assert.equal(fileNameWords("a/sketch.excalidraw.md"), "sketch");
+  assert.equal(fileNameOf("a/b/plan.page.md"), "plan");
+  assert.equal(fileNameOf("a/sketch.excalidraw.md"), "sketch");
 });
 
 test("another form of a word finds the note: meetings, planning, stories, rivers", () => {
@@ -114,4 +116,30 @@ test("the any-word retry asks a question's content words, not its filler", () =>
   assert.ok(any.includes("resources/benchmarks.md"));
   // Still a superset of the strict half: a note holding every word holds every content word.
   for (const path of found(sqlite, toTypingMatchExpression("run the benchmarks"))) assert.ok(found(sqlite, toRelaxedMatchExpression("run the benchmarks")).includes(path), path);
+});
+
+test("a note goes by its folder's name and its file's; a workspace's front page by its file's alone", () => {
+  assert.equal(noteName("projects/instant-pages/about.md"), "instant-pages about");
+  assert.equal(noteName("areas/bible-study/README.md"), "bible-study README");
+  assert.equal(noteName("projects/instant-pages/brief.md"), "instant-pages brief");
+  assert.equal(ownName("projects/instant-pages/about.md"), "instant-pages");
+  assert.equal(ownName("projects/instant-pages/brief.md"), "brief");
+  assert.equal(ownName("@wedding/index.md"), "index");
+  assert.equal(noteName("index.md"), "index");
+  assert.equal(noteName("@wedding/index.md"), "index");
+  const about = { version: "1", visibility: "team", content: "# Reopen saved pages safely\n\nwords" };
+  const headings = (options) => projectNote("projects/instant-pages/about.md", about, options).chunks[0].headings.split("\n")[0];
+  assert.equal(headings({ folderNames: true }), "instant-pages about");
+  // The search database moves a note by its path alone (`follow.js`), so a private folder's name must never be in its rows.
+  assert.equal(headings(), "about");
+});
+
+test("the word index files a note under every folder above it but the top one", () => {
+  assert.equal(indexName("areas/health/bible-study/luke/luke-4.md"), "health bible-study luke luke-4");
+  assert.equal(indexName("projects/instant-pages/about.md"), "instant-pages about", "the top folder sorts, it does not name");
+  assert.equal(indexName("projects/plan.md"), "projects plan");
+  assert.equal(indexName("index.md"), "index");
+  assert.equal(indexName("@wedding/areas/venue/quotes/barn.md"), "venue quotes barn", "a workspace is not a folder");
+  // The scale across workspaces counts the same words the index matched.
+  assert.equal(fieldWordCounts({ path: "areas/reading-group/luke/untitled.md" }, ["reading", "luke"]).name.tf.reading, 1);
 });

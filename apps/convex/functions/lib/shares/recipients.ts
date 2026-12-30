@@ -150,7 +150,7 @@ export async function listSharedWithMeHandler(
  * copy and the screen read one truth. With `asks`, every listed note whose title
  * may be told is named there too, for `sharedTitles.ts` to read from its object.
  */
-export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: number, asks?: TitleAsk[]) {
+export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: number, asks?: TitleAsk[], locators?: { entries: Map<object, ShareEntry>; nodes: Map<object, Id<"nodes">> }) {
 
   const identifiers = await identifiersForUser(ctx, userId);
 
@@ -202,7 +202,7 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
     }
     const sharer = sharers.get(row.createdBy);
     if (!rules.has(workspace._id)) rules.set(workspace._id, await shareableRules(ctx, workspace._id));
-    summaries.push({
+    const summary: SharedSummary = {
       kind: "share",
       token: row.token,
       workspaceId: workspace._id,
@@ -215,15 +215,19 @@ export async function sharedWithUser(ctx: QueryCtx, userId: Id<"users">, now: nu
       sharedByName: sharer?.name ?? null,
       title: await sharedNoteTitle(ctx, workspace._id, row.entryPath, rules.get(workspace._id) ?? null, asks),
       createdAt: row.createdAt,
-    });
+    };
+    summaries.push(summary);
+    locators?.entries.set(summary, { entryPath: row.entryPath, workspaceId: row.workspaceId, entryNoteId: row.entryNoteId, entryKind: row.entryKind });
   }
 
   // The grants I hold in other people's workspaces, minus any note a share already lists. Then one list, newest first.
-  const granted = await grantedItemsFor(ctx, userId, new Set(summaries.map((item) => itemKey(item.workspaceId, item.entryPath))), asks);
+  const granted = await grantedItemsFor(ctx, userId, new Set(summaries.map((item) => itemKey(item.workspaceId, item.entryPath))), asks, locators?.nodes);
   return [...summaries, ...granted].sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /** One share item as the handler builds it, before the list is joined with grants. */
+// Internal locators stay separate from the public inbox response.
+export type ShareEntry = Pick<Doc<"noteShares">, "entryPath" | "workspaceId" | "entryNoteId" | "entryKind">;
 type SharedSummary = Infer<typeof sharedItemValidator>;
 
 export const authorizeShareReadArgs = {

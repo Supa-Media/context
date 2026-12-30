@@ -249,7 +249,7 @@ export function editorMenuItems(context: EditorMenuContext): MenuItem<EditorMenu
     },
     { id: "bulletList", label: "Bulleted list" },
     { id: "numberedList", label: "Numbered list" },
-    { id: "task", label: "Task checkbox" },
+    { id: "task", label: "Checklist" },
     { id: "quote", label: "Quote" },
 
     // The ellipsis is the menu convention for "this asks you something first" —

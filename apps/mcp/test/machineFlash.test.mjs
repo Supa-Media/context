@@ -250,7 +250,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const recovered = await w.out(assign, { body }, {
     site: (url, init, attempt) => {
       if (attempt === 1) {
-        return new Response(providerError("Provider refused https://openrouter.ai/api/v1/messages with gen-1234567890-SyntheticReference and sk-or-synthetic-fixture-only"), { status: 400, headers: { "content-type": "application/json" } });
+        return new Response(providerError("Provider refused unquoted private words in the prompt"), { status: 400, headers: { "content-type": "application/json" } });
       }
       return site();
     },
@@ -259,6 +259,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(recovered.status, 200);
   assert.equal(recovered.tries.length, 2);
   assert.equal(recovered.spent.length, 1);
+  assert.equal(recovered.tries[0].body, recovered.tries[1].body);
   assert.equal(recovered.spent[0][4], reply.usage.cost);
   const retryLine = recovered.lines.find((line) => line.includes('"outcome":"upstream_retry"'));
   assert.ok(retryLine);
@@ -266,8 +267,19 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(retryLog.status, 400);
   assert.equal(retryLog.errorType, "upstream_refused");
   assert.equal(retryLog.errorCode, "upstream_refused");
-  assert.match(retryLog.message, /Provider refused/);
+  assert.doesNotMatch(retryLine, /private words/);
   assert.doesNotMatch(retryLine, /raw-body-marker|SyntheticReference|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+
+  const abortRetry = new AbortController();
+  const stoppedRetry = await w.out(assign, { body, signal: abortRetry.signal }, {
+    site: () => {
+      abortRetry.abort();
+      return Response.json({ error: { code: 400 } }, { status: 400 });
+    },
+    deps: { flashRefusedAgainMs: [1] },
+  });
+  assert.equal(stoppedRetry.tries.length, 1);
+  assert.equal(stoppedRetry.spent.length, 0);
 
   const ledgerCalls = [];
   const persisted = await w.out(assign, { body }, {
@@ -296,10 +308,27 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(refusedLog.status, 400);
   assert.equal(refusedLog.errorType, "upstream_refused");
   assert.equal(refusedLog.errorCode, "upstream_refused");
-  assert.match(refusedLog.message, /Upstream provider refused/);
+  assert.doesNotMatch(refusedLine, /Upstream provider refused/);
   assert.doesNotMatch(refusedLine, /raw-body-marker|synthetic-fixture|\/v1\/|example\.org|authorization/i);
   assert.ok(persisted.text.includes("upstream_refused"));
   assert.ok(!persisted.text.includes("charge_unconfirmed"));
+
+  // A generation in the body is also evidence of potential spend. An unreadable
+  // response is no proof of a clean refusal. Never replay either.
+  for (const failure of [
+    JSON.stringify({ id: "gen-1234567890-SyntheticReference", error: { code: 400 } }),
+    JSON.stringify({ error: { type: "private", code: "sensitive" }, usage: { cost: 0.1 } }),
+    JSON.stringify({ error: { code: 400, message: "X".repeat(5000) } }),
+    "invalid json",
+  ]) {
+    const unsafe = await w.out(assign, { body }, {
+      site: () => new Response(failure, { status: 400 }),
+      deps: { flashRefusedAgainMs: [1] },
+    });
+    assert.equal(unsafe.tries.length, 1);
+    assert.equal(unsafe.status, 400);
+    assert.doesNotMatch(unsafe.text + unsafe.lines.join(""), /SyntheticReference|private|sensitive/);
+  }
 
   let referencedAttempts = 0;
   const referencedLedger = [];

@@ -193,6 +193,8 @@ export type ResolvedWebsitePage =
        * draws nothing with it.
        */
       previewImage?: string;
+      /** Optional tab and Home Screen icon, keyed into the page's published images. */
+      favicon?: string;
       /**
        * The site's own design, when it has code notes and its plan draws
        * them: already sanitized, and composed and sanitized again where it

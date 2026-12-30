@@ -20,7 +20,7 @@ import { usePhoneSignIn } from "../auth/usePhoneSignIn";
 import type { EmailSignIn } from "../auth/useEmailSignIn";
 
 /**
- * The landing sign-up (`StoryPage.web`, styled by `signUpCss.ts`): a labelled
+ * The landing sign-up (`ShelfPage.web`, styled by `signUpCss.ts`): a labelled
  * email field and a button that says what it does. Email leads because
  * context.lc markets Context and tex.lc markets Tex, which is the texting one
  * (Dev2, 2026-10-28: "change the main signup to email here instead of phone
@@ -43,10 +43,13 @@ export const LISTED_NEXT = "When you're let in, we'll text you Tex's number. Tex
 /** What the first line says under the field. */
 export const EMAIL_WHY = "We'll email you a code to sign in or create your account.";
 
+/** An address the button cannot send to, empty included. */
+export const NOT_EMAIL = "That isn't an email address yet. It looks like you@example.com.";
+
 /**
  * `name` starts the fields' ids, so a page can hold the sign-up twice. `note`
  * is said beside the field in place of what happens next, on a page whose nav
- * already leads to signing in with a phone.
+ * already leads to signing in with a phone; an empty one says nothing.
  */
 export function InlineSignUp({ name = "tp", note }: { name?: string; note?: string }) {
   const [mode, setMode] = useState<"phone" | "email">("email");
@@ -85,6 +88,7 @@ function Listed({ heading, children }: { heading: string; children: ReactNode })
 function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: string; note?: string; onPhone: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [useFor, setUseFor] = useState("");
+  const [notEmail, setNotEmail] = useState(false);
 
   // After the first step, each one puts the caret where the next keystroke
   // belongs, once the field is no longer disabled by the send. Never on
@@ -98,9 +102,10 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
     if (!flow.submitting) input.current?.focus({ preventScroll: true });
   }, [flow.step, flow.submitting]);
 
-  const error = flow.error ? (
-    <p className="tp-err" role="alert">
-      {flow.error}
+  const wrong = notEmail ? NOT_EMAIL : flow.error;
+  const error = wrong ? (
+    <p className="tp-err" role="alert" id={`${name}-email-wrong`}>
+      {wrong}
     </p>
   ) : null;
 
@@ -209,21 +214,30 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
     <form
       className="tp-in"
       data-step="email"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (flow.canSubmit && !flow.submitting) void flow.submitEmail();
+        if (flow.submitting) return;
+        // The browser still judges the address; only its own bubble is off.
+        const good = flow.canSubmit && input.current?.validity.valid !== false;
+        setNotEmail(!good);
+        if (good) void flow.submitEmail();
+        else input.current?.focus({ preventScroll: true });
       }}
     >
       <label className="tp-label" htmlFor={`${name}-email`}>
         Sign in or sign up
       </label>
       <div className="tp-row">
-        <span className="tp-field" data-bad={flow.error ? "" : undefined}>
+        <span className="tp-field" data-bad={wrong ? "" : undefined}>
           <input
             id={`${name}-email`}
             ref={input}
             value={flow.email}
-            onChange={(event) => flow.setEmail(event.target.value)}
+            onChange={(event) => {
+              setNotEmail(false);
+              flow.setEmail(event.target.value);
+            }}
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -231,26 +245,28 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
             autoCorrect="off"
             spellCheck={false}
             placeholder="Your email"
-            aria-describedby={`${name}-email-why`}
+            aria-describedby={wrong ? `${name}-email-wrong` : note === "" ? undefined : `${name}-email-why`}
             disabled={flow.submitting}
-            aria-invalid={flow.error ? true : undefined}
+            aria-invalid={wrong ? true : undefined}
           />
         </span>
         <button type="submit" className="tp-go" disabled={flow.submitting}>
-          Get started
+          Sign up
         </button>
       </div>
       {error}
-      <p className="tp-small" id={`${name}-email-why`}>
-        {note ?? (
-          <>
-            {EMAIL_WHY}{" "}
-            <button type="button" className="tp-link" onClick={onPhone}>
-              Sign in with your phone
-            </button>
-          </>
-        )}
-      </p>
+      {note === "" ? null : (
+        <p className="tp-small" id={`${name}-email-why`}>
+          {note ?? (
+            <>
+              {EMAIL_WHY}{" "}
+              <button type="button" className="tp-link" onClick={onPhone}>
+                Sign in with your phone
+              </button>
+            </>
+          )}
+        </p>
+      )}
     </form>
   );
 }

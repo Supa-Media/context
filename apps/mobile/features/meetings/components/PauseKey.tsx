@@ -1,19 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
-import { layout, radii } from "../../design/tokens";
+import { Icon } from "../../design/components/Icon";
 import { meetings } from "../controller";
-import { TransportMark } from "./TransportMark";
-
-const SIDE = { sm: 28, md: 36, lg: layout.minTouchTarget } as const;
 
 /**
- * Pause, as its mark, and Resume in its place as a word once it is held (the
- * approved mock, Dev, 2026-12-27). One control in two shapes, so a keyboard
- * that pressed the one is left on the other.
+ * Pause, and Resume in its place once it is held: the shared outlined button,
+ * a mark and a word (Dev2, 2026-12-29, of the bare mark it was: "make the
+ * buttons look better"). A keyboard that pressed the one is left on the other.
  */
-export function PauseKey({ paused, size, disabled, testID }: { paused: boolean; size: "sm" | "md" | "lg"; disabled: boolean; testID: string }) {
+export function PauseKey({ paused, bare = false, size, disabled, testID }: { paused: boolean; /** The word alone, where there is no room for its mark. */ bare?: boolean; size: "sm" | "md" | "lg"; disabled: boolean; testID: string }) {
   const place = useRef<View | null>(null);
   const pressed = useRef(false);
   useEffect(() => {
@@ -25,30 +22,22 @@ export function PauseKey({ paused, size, disabled, testID }: { paused: boolean; 
     pressed.current = true;
     void (paused ? meetings.resume() : meetings.pause());
   };
-  const key = paused ? (
-    <Button kind="quiet" size={size} label="Resume" disabled={disabled} onPress={press} accessibilityLabel="Resume recording" testID={testID} />
-  ) : (
-    <Pressable
-      onPress={press}
-      role="button"
-      accessibilityLabel="Pause recording"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      style={({ pressed: held }) => [styles.key, { width: SIDE[size], height: SIDE[size] }, (held || disabled) && styles.dim]}
-      testID={testID}
-    >
-      <TransportMark paused={false} tone="ink" size={size === "sm" ? 14 : 16} />
-    </Pressable>
-  );
   return (
     <View ref={place} style={styles.place}>
-      {key}
+      <Button
+        kind="quiet"
+        size={size}
+        label={paused ? "Resume" : "Pause"}
+        {...(bare ? {} : { icon: ({ size: glyph }: { size: number }) => <Icon name={paused ? "play" : "pause"} size={glyph} /> })}
+        disabled={disabled}
+        onPress={press}
+        accessibilityLabel={paused ? "Resume recording" : "Pause recording"}
+        testID={testID}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   place: { alignSelf: "center" },
-  key: { alignItems: "center", justifyContent: "center", borderRadius: radii.control },
-  dim: { opacity: 0.5 },
 });

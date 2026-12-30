@@ -62,7 +62,7 @@ const AGAIN_AFTER_MS = [1000, 3000];
 /** A provider 400 can be a short-lived upstream refusal, so try it this many more times, waiting each time. */
 const FLASH_REFUSED_AGAIN_MS = [200, 400, 800];
 const MAX_UPSTREAM_DETAIL_BYTES = 4096;
-const MAX_UPSTREAM_MESSAGE = 160;
+
 /** The last of an event stream that was cut, in the shape Claude and OpenAI end one with an error. */
 const CUT_EVENT = (() => {
   const message = "Context stopped this answer: this run may not use the login any more.";
@@ -76,6 +76,25 @@ const unconfirmed = () => Response.json({
 }, { status: 502, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
 const OVER = Symbol("over");
+const ASKING_RUN = /^[0-9a-f]{64}$/;
+/** Best effort: mark the asking bot run's original ws_tex_given row so a lost report holds its messages; never changes the refusal. */
+async function markCapStop({ env, workspaceId, run, callWorkspace }) {
+  const askingRun = run?.askingRun;
+  if (typeof askingRun !== "string" || !ASKING_RUN.test(askingRun) || typeof run?.bot !== "string" || run.bot === "") return false;
+  let marked = false;
+  try {
+    const answer = await callWorkspace(env, workspaceId, "ws.bots.texgiven", { act: "capStop", run: askingRun, bot: run.bot, limit: "bot_limit" });
+    marked = answer?.ok === true && answer.marked === true;
+  } catch {
+    marked = false;
+  }
+  try {
+    console.log(JSON.stringify({ event: "tex_cap_stop", workspaceId, bot: run.bot, marked }));
+  } catch {
+    // Logging never breaks the refusal.
+  }
+  return marked;
+}
 const STATUS = { unauthorized: 401, unknown_run: 403, not_allowed: 403, no_login: 409, over_limit: 409, login_in_answer: 502, unreachable: 502, busy: 503 };
 const refused = (error) => Response.json({ error }, { status: STATUS[error], headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
@@ -94,76 +113,44 @@ function log(fields) {
   }
 }
 
-/** A provider error message with links, credentials, references and quoted text removed, cut short. */
-function safeUpstreamMessage(raw) {
-  if (typeof raw !== "string" || raw.length === 0) return undefined;
-  const cleaned = raw
-    .replace(/https?:\/\/\S+/gi, "[url]")
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[email]")
-    .replace(/\b(?:sk-or-|sk-ant-|sk-|Bearer\s+)[A-Za-z0-9._-]{4,}/gi, "[redacted]")
-    .replace(/\bgen-[A-Za-z0-9_-]{6,120}\b/g, "[reference]")
-    .replace(/\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+/g, "[path]")
-    .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi, "[host]")
-    .replace(/"[^"\r\n]{0,400}"/g, '"[redacted]"')
-    .replace(/'[^'\r\n]{0,400}'/g, "'[redacted]'")
-    .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "[redacted]")
-    .replace(/[\u0000-\u001f\u007f]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (cleaned === "") return undefined;
-  return cleaned.length > MAX_UPSTREAM_MESSAGE ? `${cleaned.slice(0, MAX_UPSTREAM_MESSAGE - 3)}...` : cleaned;
-}
-
-/** Only the safe part of an upstream error answer: status is logged by the caller, these are its type, code and message. */
-async function upstreamDetail(response) {
-  let text = "";
-  if (response.body !== null && response.body !== undefined) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let bytes = 0;
-    try {
-      while (bytes < MAX_UPSTREAM_DETAIL_BYTES) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const left = MAX_UPSTREAM_DETAIL_BYTES - bytes;
-        const part = value.byteLength > left ? value.subarray(0, left) : value;
-        text += decoder.decode(part, { stream: true });
-        bytes += part.byteLength;
-        if (part.byteLength < value.byteLength) break;
-      }
-      text += decoder.decode();
-    } catch {
-      // An unreadable refusal body still leaves its status.
-    }
-    await reader.cancel().catch(() => {});
-  }
-  let parsed;
+// A refusal can echo any part of a prompt or a login, including in a code.
+// Keep only known classifications. An incomplete or unrecognized answer is
+// never evidence that another dispatch is safe.
+async function refusalOf(response) {
+  if (response.headers.has("x-generation-id") || !response.body) return null;
+  const reader = response.body.getReader();
   try {
-    parsed = JSON.parse(text);
+    const raw = await within(async () => {
+      const decoder = new TextDecoder();
+      let text = "", bytes = 0;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) return text + decoder.decode();
+        bytes += value.byteLength;
+        if (bytes > MAX_UPSTREAM_DETAIL_BYTES) return "";
+        text += decoder.decode(value, { stream: true });
+      }
+    }, 1000);
+    const parsed = JSON.parse(raw);
+    const error = parsed?.error;
+    if (!error || typeof error !== "object" || /gen-[a-z0-9]|"(?:id|generation[_-]?id|usage|cost)"\s*:/i.test(JSON.stringify(parsed))) return null;
+    if (error.code === 400) return { errorCode: 400 };
+    if (error.code === "upstream_refused" && error.type === "upstream_refused") {
+      return { errorCode: "upstream_refused", errorType: "upstream_refused" };
+    }
+    return null;
   } catch {
-    // Not JSON: never log the raw body.
+    return null;
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  if (parsed === null || typeof parsed !== "object") return {};
-  const failure = parsed.error !== null && typeof parsed.error === "object" ? parsed.error : parsed;
-  const token = (value) => (typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(value) ? value : undefined);
-  const fallback = typeof parsed.error === "string" ? parsed.error : null;
-  const errorType = token(failure.type) ?? (fallback !== null && !/\s/.test(fallback) ? token(fallback) : undefined);
-  const errorCode = token(failure.code);
-  const message = safeUpstreamMessage(typeof failure.message === "string" ? failure.message : fallback);
-  return { ...(errorType ? { errorType } : {}), ...(errorCode ? { errorCode } : {}), ...(message ? { message } : {}) };
 }
 
-/** A clean provider 400 for the runner, with no claim that an unconfirmed charge was zero. */
-const providerRefused = (detail) => Response.json({
+const providerRefused = () => Response.json({
   error: "upstream_refused",
-  ...detail,
-  message: detail.message ? `The model provider refused the request: ${detail.message}` : "The model provider refused the request. Check OpenRouter usage before retrying.",
+  message: "The model provider refused the request. Check OpenRouter usage before retrying.",
 }, { status: 400, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
-
-/** A refusal already read for its safe detail, when no retry can be sent. */
-const alreadyRefused = (detail) => new Response(JSON.stringify({
-  error: { ...(detail.errorType ? { type: detail.errorType } : {}), ...(detail.errorCode ? { code: detail.errorCode } : {}), ...(detail.message ? { message: detail.message } : {}) },
-}), { status: 400, headers: { "content-type": "application/json" } });
 
 /** `check`'s answer, made again when it threw; `check` is told how many times it did. */
 async function again(check, waits, signal) {
@@ -320,7 +307,10 @@ export async function handleLoginOut(request, env, deps = {}) {
     const flash = run.flash && url.hostname === CLAUDE_HOST;
     const ledger = flash && url.pathname === "/v1/messages" ? (deps.flashSpendOf ?? flashSpendHere)(env, workspaceId, run, { runId: ask.runId, nonce: ask.nonce }) : null;
     const spend = flash ? (ledger ?? {}) : model ? spendOf(env, workspaceId, run) : null;
-    if (!flash && spend !== null && (await sure(() => spend.over()))) return refused("over_limit");
+    if (!flash && spend !== null && (await sure(() => spend.over()))) {
+      await markCapStop({ env, workspaceId, run, callWorkspace });
+      return refused("over_limit");
+    }
     return await passOn({ request, env, ask, url, run, person, spend, ledger, where, callWorkspace, fetcher, codexOut, codexWait, now, times: { lookAgainMs, liveWaitMs, giveUpMs, flashRefusedAgainMs } });
   } catch {
     // What went wrong could quote the request or a login.
@@ -418,25 +408,21 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   let answer;
   let reached = false;
   const noted = (send) => send && ((...args) => ((reached = true), send(...args)));
-  const waits = times.flashRefusedAgainMs ?? FLASH_REFUSED_AGAIN_MS;
+  let refusal = null;
   const sendWithRetry = async (...args) => {
     for (let failed = 0; ; failed += 1) {
       const response = await noted(fetcher)(...args);
-      // A generation reference means the provider may have begun a paid answer: never send it twice.
-      const referenced = (response.headers?.get?.("x-generation-id") ?? "") !== "";
-      if (response.status !== 400 || referenced || failed >= waits.length) return response;
-      const detail = await upstreamDetail(response);
-      log({ ...where, kind: "openrouter", outcome: "upstream_retry", status: response.status, attempt: failed + 1, ...detail });
-      if (watch.signal.aborted) return alreadyRefused(detail);
-      await new Promise((resolve) => setTimeout(resolve, waits[failed]));
-      if (watch.signal.aborted) return alreadyRefused(detail);
-      if (operation) {
-        try {
-          await operation.allowed();
-        } catch {
-          return alreadyRefused(detail);
-        }
+      if (response.status !== 400) return response;
+      refusal = await refusalOf(response);
+      if (!refusal || failed >= times.flashRefusedAgainMs.length || watch.signal.aborted) return response;
+      await new Promise((resolve) => setTimeout(resolve, times.flashRefusedAgainMs[failed]));
+      try {
+        await operation.allowed();
+      } catch {
+        return response;
       }
+      log({ ...where, kind: "openrouter", outcome: "upstream_retry", status: 400, attempt: failed + 1, ...refusal });
+      refusal = null;
     }
   };
   const upstream = operation ? (...args) => operation.dispatch(() => sendWithRetry(...args), OVER) : noted(fetcher);
@@ -457,6 +443,7 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   if (answer === OVER || answer?.response === OVER) {
     watch.stop();
+    await markCapStop({ env, workspaceId: where.workspaceId, run, callWorkspace });
     return refused("over_limit");
   }
   if (answer === null) {
@@ -466,19 +453,11 @@ async function passOn({ request, env, ask, url, run, person, spend, ledger, wher
   }
   const { response, secrets, kind } = answer;
   if (operation && reached && !response.ok) {
-    if (response.status === 400) {
-      const detail = await upstreamDetail(response);
-      if (detail.message && holds(detail.message, spellingsOf(secrets))) detail.message = "[redacted]";
-      log({ ...where, kind, outcome: "upstream_refused", status: response.status, ...detail });
-      watch.cut();
-      void response.body?.cancel().catch(() => {});
-      // A provider 400 ends this call cleanly; any unconfirmed charge stays in the ledger for reconciliation.
-      return providerRefused(detail);
-    }
-    log({ ...where, kind, outcome: "upstream_refused", status: response.status });
+    log({ ...where, kind, outcome: "upstream_refused", status: response.status, ...refusal });
     watch.cut();
     void response.body?.cancel().catch(() => {});
-    return unconfirmed();
+    // dispatch already recorded the ambiguous charge, including any reference fingerprint.
+    return response.status === 400 ? providerRefused() : unconfirmed();
   }
   const spellings = spellingsOf(secrets);
   const headers = new Headers({ "Cache-Control": "no-store" });

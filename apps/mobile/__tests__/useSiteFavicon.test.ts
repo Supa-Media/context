@@ -22,8 +22,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { resetSiteFaviconCache } from "../features/site/siteFavicon";
 import { useSiteFavicon } from "../features/site/useSiteFavicon";
 
-function Probe({ handle }: { handle: string | null }) {
-  useSiteFavicon(handle);
+function Probe({ handle, icon }: { handle: string | null; icon?: string }) {
+  useSiteFavicon(handle, icon);
   return null;
 }
 
@@ -49,6 +49,17 @@ function iconHrefs(): string[] {
 }
 
 describe("useSiteFavicon", () => {
+  test("an optional page icon replaces the workspace icon only on that page", async () => {
+    mockRead.mockImplementation(async () => ({ kind: "emoji", emoji: "🌿" }));
+    await mount("atlas");
+    const original = iconHrefs();
+    const icon = "data:image/png;base64,AAAA";
+    await act(async () => root!.render(createElement(Probe, { handle: "atlas", icon })));
+    expect(iconHrefs()).toEqual([icon]);
+    await act(async () => root!.render(createElement(Probe, { handle: "atlas" })));
+    expect(iconHrefs()).toEqual(original);
+  });
+
   test("wears the site's icon while mounted and gives the Context one back after", async () => {
     document.head.innerHTML = '<link rel="shortcut icon" href="/favicon.ico">';
     mockRead.mockImplementation(async () => ({ kind: "emoji", emoji: "🪐" }));

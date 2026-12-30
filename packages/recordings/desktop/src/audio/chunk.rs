@@ -48,6 +48,7 @@ pub fn wav(samples: &[i16]) -> Vec<u8> {
 /// two channels stay in step. A piece the device put nothing into is not sent.
 pub struct Chunker {
     slice: usize,
+    local: bool,
     channel: Channel,
     resampler: Resampler,
     scratch: Vec<f32>,
@@ -63,6 +64,7 @@ impl Chunker {
     pub fn new(channel: Channel, rate: u32) -> Self {
         Self {
             slice: CHUNK_SAMPLES,
+            local: false,
             channel,
             resampler: Resampler::new(rate),
             scratch: Vec::new(),
@@ -74,7 +76,12 @@ impl Chunker {
     }
 
     pub fn use_short_slices(&mut self) {
-        self.slice = (3000 * PER_MS) as usize;
+        self.local = true;
+        self.slice = if crate::local::streaming() {
+            CHUNK_SAMPLES
+        } else {
+            (3000 * PER_MS) as usize
+        };
     }
 
     /// The device came back at another rate. The timeline carries on.
@@ -94,7 +101,7 @@ impl Chunker {
         for sample in &scratch {
             self.open.push((sample.clamp(-1.0, 1.0) * 32_767.0) as i16);
             self.heard += 1;
-            if self.open.len() == self.slice {
+            if self.open.len() == self.slice || self.speech_break() {
                 self.close(out);
             }
         }
@@ -121,10 +128,28 @@ impl Chunker {
         self.closed + self.open.len() as u64
     }
 
+    // Finalize near a natural break once at least two seconds are available.
+    // During speech the live draft grows over the same samples up to the cap.
+    fn speech_break(&self) -> bool {
+        let ms = PER_MS as usize;
+        self.local
+            && self.open.len() >= 2000 * ms
+            && self.open.len().is_multiple_of(100 * ms)
+            && self
+                .open
+                .iter()
+                .rev()
+                .take(300 * ms)
+                .all(|v| v.unsigned_abs() < 180)
+    }
+
     fn close(&mut self, out: &mut Vec<AudioFrame>) {
         let samples = std::mem::take(&mut self.open);
         let at = self.closed;
         self.closed += samples.len() as u64;
+        if self.local {
+            self.use_short_slices();
+        }
         let duration_ms = samples.len() as u64 / PER_MS;
         if std::mem::take(&mut self.heard) > 0 && duration_ms > 0 {
             out.push(AudioFrame {
@@ -197,6 +222,18 @@ mod tests {
 
     fn chunker() -> Chunker {
         Chunker::new(Channel::Mic, TARGET_RATE)
+    }
+
+    #[test]
+    fn local_speech_finalizes_at_a_pause_without_losing_audio() {
+        let (mut c, mut out) = (chunker(), Vec::new());
+        c.use_short_slices();
+        c.push(&vec![0.2; 32000], &mut out);
+        c.push(&vec![0.0; 8000], &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].duration_ms, 2300);
+        c.flush(&mut out);
+        assert_eq!((out[1].at_ms, out[1].duration_ms), (2300, 200));
     }
 
     #[test]

@@ -21,7 +21,7 @@ import {
   checkSharedRow,
   isAccessHome,
 } from "./access.js";
-import { personTexting, TEXTS_CLIENT_ID } from "./personTexting.js";
+import { personTexting, TEXTS_CLIENT_ID, TEXTING_GRANT_PREFIX } from "./personTexting.js";
 import { personFlags } from "./personFlags.js";
 import { personPhones } from "./personPhones.js";
 
@@ -186,7 +186,13 @@ export function personRows(sql, options = {}) {
 
   async function digest(tbl) {
     tableOf(tbl);
-    return await accessDigest(tbl, live(tbl));
+    const rows = live(tbl);
+    const full = await accessDigest(tbl, rows);
+    if (tbl !== "connections") return full;
+    // Text sessions are minted only here. Report the replicated subset
+    // separately, keeping the original full digest for every switch decision.
+    const copied = rows.filter((row) => !(row.clientId === TEXTS_CLIENT_ID && row.grantId.startsWith(TEXTING_GRANT_PREFIX)));
+    return copied.length === rows.length ? full : { ...full, copied: await accessDigest(tbl, copied) };
   }
 
   const connectionBy = (column, hash) => {
@@ -249,7 +255,7 @@ export function personRows(sql, options = {}) {
     if (!live("reach").some((held) => held.workspaceId === row.workspaceId && !held.pinned)) return { connection: null };
     const scopes = Array.isArray(next?.scopes) && next.scopes.length > 0 ? next.scopes.filter((scope) => row.scopes.includes(scope)) : row.scopes;
     if (scopes.length === 0) return { connection: null };
-    const rotated = checks.connections({ ...row, scopes, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
+    const rotated = checks.connections({ ...row, scopes, previousRefreshHash: row.refreshHash, tokenHash: next?.tokenHash, refreshHash: next?.refreshHash, expiresAt: next?.expiresAt, at: Math.max(Number.isFinite(at) ? at : now, row.at) });
     sql.exec(`INSERT INTO access_spent (refresh_hash, grant_id) VALUES (?, ?) ON CONFLICT(refresh_hash) DO NOTHING`, refreshHash, row.grantId);
     keep("connections", rotated);
     return { connection: { ...withoutHashes(rotated), userId: meta("person.userId") } };
@@ -328,7 +334,7 @@ export function holdsGrantedNames(clientId) {
 }
 
 /** A connection as a listing shows it: never a hash or its sign-in, so a list can be handed to a screen. */
-export function withoutHashes({ tokenHash, refreshHash, signIn, signInEnds, ...row }) {
+export function withoutHashes({ tokenHash, refreshHash, previousRefreshHash, signIn, signInEnds, ...row }) {
   return row;
 }
 

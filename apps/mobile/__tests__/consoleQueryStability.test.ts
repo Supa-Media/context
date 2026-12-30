@@ -1,4 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
+import { perWorkspaceQueries } from "../features/console/liveConsole/derive";
+import type { WorkspaceSummary } from "../features/console/liveConsole/summaries";
 import { api } from "@context/convex/_generated/api";
 import { EMPTY_QUERY_SPEC } from "../features/console/querySpec";
 import { resolveContextRoute, MAP_ROUTE } from "../features/console/nav";
@@ -97,3 +99,18 @@ describe("zero contexts settles instead of oscillating", () => {
  * renderer ignores a render-phase `setState` entirely, so a component that
  * loops forever in a browser renders exactly once and throws nothing.
  */
+
+test("only owned personal contexts subscribe to Google connections", () => {
+  const workspace = (slug: string, kind: string, role: string): WorkspaceSummary => ({
+    workspaceId: slug as WorkspaceSummary["workspaceId"], slug, displayName: slug, kind, role,
+  });
+  const mine = workspace("mine", "personal", "owner");
+  const shared = workspace("team", "shared", "owner");
+  const guest = workspace("guest", "personal", "editor");
+  const spec = perWorkspaceQueries([mine, shared, guest, { ...workspace("pinned", "personal", "owner"), pinned: true }]);
+  expect(Object.keys(spec).sort()).toEqual([
+    "google:mine", "grants:guest", "grants:mine", "grants:team", "storage:guest", "storage:mine", "storage:team",
+  ]);
+  expect(spec["google:mine"].args).toEqual({ workspaceId: mine.workspaceId });
+  expect(perWorkspaceQueries([{ ...mine, role: "editor" }])["google:mine"]).toBeUndefined();
+});

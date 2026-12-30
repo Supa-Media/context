@@ -1,12 +1,15 @@
 /**
  * The guide pages under `/guides/<slug>`: pages that answer what people
- * search for. The words are the ones approved under SUPA-328, so a wording
- * change goes through that project first. The markdown is the only source:
+ * search for, and how to use the app. The three search guides' words were
+ * approved under SUPA-328, so a wording change goes through that project
+ * first (Dev2 approved the ChatGPT, Gemini CLI and VS Code steps with the
+ * design, 2026-12-29); the other four are in `guideWords.ts`. The markdown is the only source:
  * `publicPages.ts` serves it as it is at `/guides/<slug>.md` and rendered at
  * `/guides/<slug>`, and lists both in the sitemap.
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
+import { MAKE_A_WEBSITE, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
 
 export interface GuidePage {
   /** The address, without the origin. The markdown is at the same path plus `.md`. */
@@ -108,6 +111,12 @@ Then open Claude Code, run \`/mcp\`, choose \`context\`, then Authenticate. Your
 
 Open Customize, then Connectors, and add a custom connector with the address above. For the sign-in method, choose **OAuth**, then **Automatic registration (DCR)**. The [Claude guide](https://context.lc/claude) shows each step. A free Claude plan allows one custom connector. On a Team or Enterprise plan, an owner adds it first.
 
+## ChatGPT
+
+Open [ChatGPT's Plugins page](https://chatgpt.com/plugins). Press **Add**, then **Add custom MCP server**. Name it Context, paste the address above, choose **OAuth**, then sign in.
+
+OpenAI lists this for its Business, Enterprise and Edu plans. An admin may need to add it for you.
+
 ## Codex CLI
 
 Run:
@@ -118,6 +127,20 @@ codex mcp login context
 \`\`\`
 
 Sign in to the same Context account.
+
+## Gemini CLI
+
+Run this, then sign in when it asks:
+
+\`\`\`
+gemini mcp add --transport http context ${MCP_ENDPOINT}
+\`\`\`
+
+The Gemini app can't add a custom connection. Gemini CLI can.
+
+## VS Code
+
+Open the Command Palette and choose **MCP: Add Server**, then **HTTP**. Paste the address and sign in.
 
 ## Grok Build (formerly Cursor) and other tools
 
@@ -217,6 +240,31 @@ Sign up at [context.lc](https://context.lc), connect one tool, and save one deci
 `;
 
 export const GUIDE_PAGES: readonly GuidePage[] = [
+  {
+    path: "/guides/start-here",
+    title: "Start here: what Context is and how to use it",
+    description: "Context is a place for less chaos. What it is, what we believe, and four things to do first.",
+    markdown: START_HERE,
+  },
+  {
+    path: "/guides/where-notes-go",
+    title: "Where your notes go in Context",
+    description: "Five folders, and what belongs in each. None of it is required.",
+    markdown: WHERE_NOTES_GO,
+  },
+  {
+    path: "/guides/meeting-notes",
+    title: "How to take meeting notes in Context",
+    description:
+      "Record a meeting on a Mac, an iPhone or in a browser, connect your Google Calendar, find the notes after, and share them.",
+    markdown: TAKE_MEETING_NOTES,
+  },
+  {
+    path: "/guides/websites",
+    title: "How to make a website with Context",
+    description: "Turn a folder of notes into a website, have your AI design it, publish it, and use your own address.",
+    markdown: MAKE_A_WEBSITE,
+  },
   {
     path: "/guides/claude-code",
     title: "How to share notes between Claude Code and other AI tools",

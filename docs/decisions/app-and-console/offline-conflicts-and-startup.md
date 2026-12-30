@@ -457,6 +457,11 @@ root is the landing page and somebody who installed this has an account;
 reserve a safe zone inside its own artwork, and claiming it for one that does
 not is how an icon ships with its edges cropped.
 
+Only the platform landing page and bare console offer that manifest. Safari
+uses its launch URL for Add to Home Screen, even from a different page.
+The layout removes the link on navigation so a saved note, share or website
+keeps its own address. Customer domains never offer the console manifest.
+
 What a simplification costs: caching per URL writes somebody's note paths into
 a store that survives sign-out; cache-first on a navigation reintroduces the
 stale-shell failure the drawing worker warns about and pins people to an old

@@ -17,6 +17,7 @@ on:
     paths:
       - "apps/desktop-tauri/**"
       - "packages/recordings/desktop/**"
+      - "packages/recordings/mac/**"
       - "packages/recordings/ios/MeetingSpeech.swift"
       - "packages/recordings/ios/DraftSpeech.swift"
       - "apps/desktop/src/core/shell/bridge.ts"
@@ -47,6 +48,14 @@ jobs:
         working-directory: apps/desktop-tauri
     steps:
       - uses: actions/checkout@v5
+
+      - name: Compile the local Parakeet engine
+        if: runner.os == 'macOS'
+        run: |
+          library="$(bash ../../packages/recordings/mac/build.sh)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 ../../packages/recordings/mac/check-model.py "$library"
+          fi
 
       - name: Install the system webview
         if: runner.os == 'Linux'

@@ -270,11 +270,13 @@ test/saveContextTier.test.mjs
 test/workspaceStore.test.mjs
 test/mirrorOutbox.test.mjs
 test/mirrorFlush.test.mjs
+test/mirrorSchedule.test.mjs
 test/writeOps.test.mjs
 test/serveWrites.test.mjs
 test/treeOpsMove.test.mjs
 test/treeOpsTrash.test.mjs
 test/treeWrites.test.mjs
+test/arrangeWrites.test.mjs
 test/writesTellTree.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
@@ -348,6 +350,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/refusedAccess.test.mjs
 test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs
@@ -488,6 +491,7 @@ test/heldEdit.test.mjs
 test/searchConfig.test.mjs
 test/searchOpens.test.mjs
 test/searchRerank.test.mjs
+test/topPick.test.mjs
 ../../packages/bench/test/beir.test.mjs
 test/usernameAliases.test.mjs
 test/emulators.test.mjs
@@ -533,9 +537,12 @@ test/dataSyncGithubReconnect.test.mjs
 test/dataSyncGithubBackfill.test.mjs
 test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
+test/dataSyncDailyWrites.test.mjs
+test/dataSyncPerformance.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
 test/dataSyncUsageCohorts.test.mjs
+test/dataSyncUsageCounts.test.mjs
 test/dataSyncUsageGuestChats.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
@@ -846,6 +853,7 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailReplyConfirmation.test.mjs
 test/fourMessages.test.mjs
 test/humanLine.test.mjs
 test/mailHand.test.mjs
@@ -913,6 +921,7 @@ test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
 test/helperCache.test.mjs
+test/helperCacheResume.test.mjs
 test/botsTotalGuard.test.mjs
 test/botHelperGrant.test.mjs
 test/redMainMail.test.mjs
@@ -931,6 +940,7 @@ test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
+test/searchSplitRouting.test.mjs
 test/checkInChatgpt.test.mjs
 test/linkedCreate.test.mjs
 test/serverForAllTurns.test.mjs
@@ -941,3 +951,7 @@ test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
+test/searchSplitFindings.test.mjs
+
+test/holdAtCap.test.mjs
+test/usageBatch.test.mjs

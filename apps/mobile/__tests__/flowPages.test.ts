@@ -102,7 +102,7 @@ describe("a page outside Settings is drawn from the settings rows", () => {
     recording. SABOTAGE: `<Dot tone="ok" />` in any other file fails.
   */
   test("no page marks a status with a coloured dot", () => {
-    const marks = ["console/aside/AsideStrip.tsx", "meetings/components/RecordingPill.tsx"];
+    const marks = ["console/aside/AsideStrip.tsx"];
     const all = (dir: string): string[] =>
       readdirSync(join(FEATURES, dir), { withFileTypes: true }).flatMap((entry) => {
         const at = dir === "" ? entry.name : `${dir}/${entry.name}`;

@@ -4,7 +4,9 @@ The meeting page uses Apple Speech first when the installed native host reports 
 
 With Xcode 26 and iOS or macOS 26, the host checks the current locale in the background when the meetings service or Expo module opens. Apple's AssetInventory installs the SpeechTranscriber assets on supported hardware. A capability check can retry after five minutes. There is no microphone request during setup. The OS controls availability and eviction. A first offline launch without an installed model cannot download one.
 
-Both apps collect three-second PCM slices. SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Independent slices may split words. Test accuracy across boundaries and throughput with both Mac channels active.
+On Apple silicon Macs from macOS 14, the signed app includes an optional FluidAudio library. Local capture warms the selected Parakeet model after speech authorization. The menu bar offers multilingual v3, English v2 and Apple Speech. The model is downloaded separately and local audio never goes to the model host. The SDK revises each open channel from in-memory checkpoints. These drafts are temporary and cannot acknowledge a clip. A natural pause closes a clip after two seconds, with a ten-second cap when Parakeet is loaded and three seconds otherwise. Dictate keeps Apple partials and refines the final draft with Parakeet on stop.
+
+The phone collects three-second PCM slices. SpeechAnalyzer processes them when the model is ready. Older builds, unsupported devices and analyzer failures use SFSpeechRecognizer with requiresOnDeviceRecognition enabled when available. Stop flushes a shorter final slice. The text that appears is final for that slice. Latency includes recording the slice and running recognition. Independent slices may split words. Test accuracy across boundaries and throughput with both Mac channels active.
 
 ## Connection and fallback
 

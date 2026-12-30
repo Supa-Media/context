@@ -45,6 +45,7 @@ import { toolSetMailMemo } from "./mailMemo.js";
 import { isMailClose, toolCloseMail } from "./mailClose.js";
 import { isMailFeedback, toolGiveFeedback } from "./mailFeedback.js";
 import { isArchivedPath } from "../../mail/archive.js";
+import { addressable } from "../../mail/addressable.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
@@ -107,16 +108,6 @@ function unjoinedName(actor) {
 /** Who is in the note's mail now: joined, and not left since (`mail.cjs` `joinedNames`). */
 export function members(events) {
   return joinedNames(events);
-}
-
-/**
- * Who a line may go to: everyone in the note's mail now, and anyone who has sent mail here (Tex sends without joining),
- * except a name whose newest line is its leave: a name that left is written to no more.
- */
-function addressable(events) {
-  const last = new Map();
-  for (const event of events) if (event.kind === "joined" || event.kind === "mail" || event.kind === "left") last.set(event.from, event.kind);
-  return [...last].filter(([, kind]) => kind !== "left").map(([name]) => name);
 }
 
 /** Whether `name`'s newest joined, mail or left line is its leave: it left this note and has not come back. */
@@ -566,11 +557,14 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // (`projects/context-mcp-memory`, 2026-12-05).
     if (!joining && !unkept) await keepSend(store, { path, from: entry.from, key: sendKey.key, at });
     console.log(JSON.stringify({ event: "mail_write_sizes", workspace: store.workspaceId ?? null, note_chars: text.length, events: events.length, attempt }));
+    let appReplyToBot = false;
     if (!joining) {
       // A person's own send to a bot with a card here is urgent, with no toggle (SUPA-267 rule 2). So is what they type
       // in the app to a position, for whichever bot holds it when the line lands (`mailUrgency.js`).
       const typed = appSigner(store, { bots, helper }) === entry.from;
       const person = !owner && personSend(store, { bots, helper, speakingBot }) && typeof entry.to === "string" && entry.to !== EVERYONE && (entry.to.startsWith("role:") ? typed : typeof (await botCardOf(store, entry.to, { byMail: true }).catch(() => null))?.path === "string");
+      // Reuse the resolved card. If urgent mail is off, keep the sequential path without another lookup.
+      appReplyToBot = typed && person && !!entry.replyTo && entry.to !== "tex" && !entry.to.startsWith("role:");
       const staged = stageMailWake(store, { path, at, entry, request, events, speakingBot, owner, person, typed });
       // An owner's send that can't be urgent is not sent, so nothing else is staged for it first. Any other asks both at once.
       if (owner && !(await staged).staged) return toolError("Urgent delivery unavailable. No ask sent.");
@@ -614,9 +608,18 @@ async function mailNoteAt(store, scope, rules, overrides, args, session = null) 
     // A bot's settled note is delivered to nobody, so it wakes no session, machine or Tex (SUPA-459).
     const sentEvents = (helper !== null || speakingBot !== null) && mailKind === "note" ? parseMail(next).events : [];
     const settled = isSettledNote(sentEvents, sentEvents.find((event) => event.kind === "mail" && event.at === at && event.from === entry.from), path);
-    const delivered = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind) ? await store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text, key: await sentKey(next, at, entry) }).catch(() => []) : [];
-    // Who it reaches, whether each can read the note, and when each last checked in (agent mail v2 change 1).
-    const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({ to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, texStarted: delivered.includes("tex"), personal: store.actor?.workspaceKind === "personal", readersOf: async (names) => (await store.objectMail?.readers?.(path, names)) ?? null });
+    const delivery = !settled && !refiled && !entry.to?.startsWith("role:") && typeof store.mail?.deliver === "function" && !SILENT_KINDS.includes(mailKind)
+      ? store.mail.deliver({ path, at, from: entry.from, app, to: entry.to, mailKind, text: request.text, key: await sentKey(next, at, entry) }).catch(() => [])
+      : null;
+    // A named bot's receipt reads just that bot. Start the informational read while delivery runs,
+    // then wait for both before keeping or returning the answer. Tex depends on the actual wake result.
+    const readers = async (names) => (await store.objectMail?.readers?.(path, names)) ?? null;
+    const readerLookup = delivery && appReplyToBot && mailKind !== "ack" && !ownKind ? readers([entry.to]).catch(() => null) : null;
+    const delivered = delivery === null ? [] : await delivery;
+    const told = entry.to?.startsWith("role:") || mailKind === "ack" || ownKind ? null : await readersLine({
+      to: entry.to, root: entry.replyTo ?? null, events, from: entry.from, texStarted: delivered.includes("tex"),
+      personal: store.actor?.workspaceKind === "personal", readersOf: readerLookup === null ? readers : () => readerLookup,
+    });
     const copied = escalationCopy ? await sendEscalationCopy((next) => toolMailNote(store, scope, rules, overrides, next, session), { copy: escalationCopy, path, as: helper ? undefined : (speakingBot?.bot ?? undefined) }) : null;
     if (copied) roleNotes.push(copied);
     const sent =

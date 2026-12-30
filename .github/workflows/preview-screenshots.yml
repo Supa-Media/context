@@ -47,9 +47,10 @@ concurrency:
   group: preview-screenshots-${{ inputs.pr || github.event.workflow_run.display_title }}
   cancel-in-progress: true
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   shoot:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository) }}
+    if: ${{ false && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 30
