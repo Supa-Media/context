@@ -209,7 +209,7 @@ const SIDEBAR = ["inbox", "projects", "areas", "resources", "archive", "Start he
 /** Which of the new workspace's rows are drawn now. */
 async function drawn(page) {
   const seen = [];
-  for (const name of SIDEBAR) if (await page.getByText(name, { exact: true }).first().isVisible().catch(() => false)) seen.push(name);
+  for (const name of SIDEBAR) if (await page.getByTestId("explorer-tree").getByText(name, { exact: true }).first().isVisible().catch(() => false)) seen.push(name);
   return seen;
 }
 
@@ -221,7 +221,6 @@ async function walkFirstRun(role) {
     await page.goto(`${APP}/welcome`, { waitUntil: "domcontentloaded" });
     const name = page.getByTestId("welcome-name");
     const skip = page.getByText("Skip for now", { exact: true });
-    const at = {};
     let claimed = 0;
     let shown = "";
     for (const until = Date.now() + 150_000; Date.now() < until; ) {
@@ -237,7 +236,6 @@ async function walkFirstRun(role) {
         const rows = await drawn(page);
         if (rows.join() !== shown) console.log(`      ${((Date.now() - claimed) / 1000).toFixed(1)}s after Continue: ${rows.join(", ") || "none"}`);
         shown = rows.join();
-        for (const row of rows) at[row] ??= Date.now();
         if (rows.length === SIDEBAR.length || Date.now() - claimed > 75_000) break;
       }
       await pause(400);
@@ -263,22 +261,25 @@ async function screenshot(ws) {
   try {
     for (const [size, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
       const { browser, page } = await openSignedIn(ws.tokens, viewport);
-      // The console, not the home page: `/` is the public page even when signed in.
-      await page.goto(`${APP}/console`, { waitUntil: "domcontentloaded" });
-      await pause(8000);
-      // The phone number's page comes first, and hid the note in every picture this took until 2026-12-30.
-      await page.getByText("Skip for now", { exact: true }).click({ timeout: 4000 }).catch(() => {});
-      await pause(6000);
-      console.log(`      ${size} opened ${new URL(page.url()).pathname.replace(/@[^/]+/, "@<handle>")}`);
-      for (const starter of STARTERS.slice(0, 1)) {
-        await page.evaluate((path) => {
-          history.pushState(null, "", `?note=${encodeURIComponent(path)}`);
-          dispatchEvent(new PopStateEvent("popstate"));
-        }, starter.path);
-        await pause(4000);
-        await page.screenshot({ path: `${shots}/${ws.role}-${size}-${starter.id}.png` });
+      try {
+        // The console, not the home page: `/` is the public page even when signed in.
+        await page.goto(`${APP}/console`, { waitUntil: "domcontentloaded" });
+        await pause(8000);
+        // The phone number's page comes first, and hid the note in every picture this took until 2026-12-30.
+        await page.getByText("Skip for now", { exact: true }).click({ timeout: 4000 }).catch(() => {});
+        await pause(6000);
+        console.log(`      ${size} opened ${new URL(page.url()).pathname.replace(/@[^/]+/, "@<handle>")}`);
+        for (const starter of STARTERS.slice(0, 1)) {
+          await page.evaluate((path) => {
+            history.pushState(null, "", `?note=${encodeURIComponent(path)}`);
+            dispatchEvent(new PopStateEvent("popstate"));
+          }, starter.path);
+          await pause(4000);
+          await page.screenshot({ path: `${shots}/${ws.role}-${size}-${starter.id}.png` });
+        }
+      } finally {
+        await browser.close();
       }
-      await browser.close();
     }
     console.log(`      screenshots of the ${ws.role}'s starter saved`);
   } catch (error) {
