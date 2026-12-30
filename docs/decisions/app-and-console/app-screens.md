@@ -7,7 +7,8 @@ look like the console.
 - **The SDK holds the contract and the host holds the code.** App screens import
   `@context/sdk/screens`. `packages/sdk/screens/index.d.ts` says what is there.
   `apps/mobile/features/sdk/screens.ts` supplies the app's own design controls,
-  and `apps/mobile/sdkHost.js` tells Metro and jest to use it. There is one copy
+  and `apps/mobile/sdkHost.js` tells every builder of the console to use it:
+  Metro, jest and the Mac app's on-device console. There is one copy
   of each control, so a design change reaches every app, and no wrapper is added
   around it. A host that supplies nothing fails with a sentence.
 - **A control goes in only when it fits a second app.** On this date the Areas

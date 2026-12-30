@@ -5,8 +5,10 @@ const path = require("node:path");
 
   An app package imports its controls from `@context/sdk/...` and never from
   this app. The SDK holds only the contract for these modules; the code is
-  ours, and Metro (`metro.config.js`) and jest (`jest.config.js`) both read
-  this list to put it there. Without the entry the SDK's own file throws.
+  ours, and everything that builds the console reads this list to put it
+  there: Metro (`metro.config.js`), jest (`jest.config.js`) and the Mac app's
+  on-device console (`engine/local/console/build.cjs`). A builder without it
+  gets the SDK's own file, which has no exports and throws.
 */
 const HOST_MODULES = {
   "@context/sdk/screens": path.join(__dirname, "features", "sdk", "screens.ts"),

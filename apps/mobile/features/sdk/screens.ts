@@ -1,7 +1,7 @@
 /**
  * The console's side of `@context/sdk/screens`: the shared design controls, handed to apps under the SDK's names.
  *
- * Metro and jest resolve `@context/sdk/screens` to this file (`sdkHost.js`), while TypeScript reads the SDK's own
+ * Every builder of the console resolves `@context/sdk/screens` to this file (`sdkHost.js`), while TypeScript reads the SDK's own
  * declarations. `HostScreens` at the foot is what holds the two together: a control whose props stop fitting the SDK's
  * contract fails the typecheck here, before an app's screen meets it.
  */
