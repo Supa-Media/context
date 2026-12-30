@@ -24,7 +24,7 @@ import { requireFolderPath } from "./lib/fileOps/paths";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { FileOpError } from "./lib/fileOps/errors";
 import type { Visibility } from "./lib/privacy";
-import { arrangeInObject } from "./lib/nodes/arrangeInObject";
+import { arrange } from "./lib/nodes/arrangeInObject";
 import { located, nodeAt } from "./lib/nodes/paths";
 import { getAuthUserId } from "./lib/signedIn";
 import { getMembership } from "./lib/workspaceAuth";
@@ -119,34 +119,29 @@ export const set = action({
         minimum: "editor",
       });
       const reader = { scope, groups: grantedNames ?? [], userId: actorUserId };
-      const arranged = await arrangeInObject(ctx, args.workspaceId, reader, {
-        folder,
-        ...(folder === "" ? {} : { sort: args.sort }),
-        ...(args.inside === true ? { inside: true } : {}),
+      const arrangement = { folder, ...(folder === "" ? {} : { sort: args.sort }), ...(args.inside === true ? { inside: true } : {}) };
+      const rowsWritten = await arrange(ctx, args.workspaceId, reader, arrangement, async () => {
+        const clearance = clearanceOf(scope, grantedNames ?? []);
+        const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
+        const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));
+        const overrides = new Map(held.overrides.map((note): [string, Visibility] => [note.path, note.vis as Visibility]));
+        const visible = (path: string) => folderVisibleAtScope(path, clearance, rules, overrides);
+        // A folder the caller cannot see answers as an absent one: never written to, never confirmed.
+        if (folder !== "" && !visible(folder)) throw new FileOpError("FILE_NOT_FOUND", "That folder is not there any more.");
+        const inside =
+          args.inside === true
+            ? await ctx.runQuery(internal.functions.folderSort.heldInside, { workspaceId: args.workspaceId, folder })
+            : [];
+        await ctx.runMutation(internal.functions.folderSort.write, {
+          workspaceId: args.workspaceId,
+          folder,
+          sort: args.sort,
+          // Only the folders beneath that the caller can see: a hidden one keeps its setting.
+          clear: inside.filter((row) => visible(row.path)).map((row) => row.id),
+        });
       });
-      if (arranged) {
-        // The top level has no row in the object: its setting stays the workspace's.
-        if (folder === "") await ctx.runMutation(internal.functions.folderSort.write, { workspaceId: args.workspaceId, folder, sort: args.sort, clear: [] });
-        return null;
-      }
-      const clearance = clearanceOf(scope, grantedNames ?? []);
-      const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
-      const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));
-      const overrides = new Map(held.overrides.map((note): [string, Visibility] => [note.path, note.vis as Visibility]));
-      const visible = (path: string) => folderVisibleAtScope(path, clearance, rules, overrides);
-      // A folder the caller cannot see answers as an absent one: never written to, never confirmed.
-      if (folder !== "" && !visible(folder)) throw new FileOpError("FILE_NOT_FOUND", "That folder is not there any more.");
-      const inside =
-        args.inside === true
-          ? await ctx.runQuery(internal.functions.folderSort.heldInside, { workspaceId: args.workspaceId, folder })
-          : [];
-      await ctx.runMutation(internal.functions.folderSort.write, {
-        workspaceId: args.workspaceId,
-        folder,
-        sort: args.sort,
-        // Only the folders beneath that the caller can see: a hidden one keeps its setting.
-        clear: inside.filter((row) => visible(row.path)).map((row) => row.id),
-      });
+      // The top level has no row in the object: its setting is the workspace's, written with Convex's rows or on its own.
+      if (folder === "" && !rowsWritten) await ctx.runMutation(internal.functions.folderSort.write, { workspaceId: args.workspaceId, folder, sort: args.sort, clear: [] });
       return null;
     } catch (error) {
       throw toConvexError(error);

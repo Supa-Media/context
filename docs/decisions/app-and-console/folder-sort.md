@@ -60,8 +60,9 @@ was a Z to A flip that reset on every reload.
 - **A number in a name counts as a number** (Dev2, 2026-12-29): "Chapter 10"
   comes after "Chapter 9" wherever a list is in name order
   (`compareNames` in `folderRoles.cjs`).
-- **Orders and settings are written in the workspace's object** once Convex's
-  copy of its tree has stopped (`ws.write.arrange`,
+- **Orders and settings are written in the workspace's object** where its
+  notes live there, and in Convex's rows only while that copy is kept
+  (`ws.write.arrange`,
   `apps/mcp/src/workspaceStore/arrangeWrites.js`, called by
   `lib/nodes/arrangeInObject.ts`; 2026-12-29). The copy stopped for everyone on
   2026-12-26 and these two writers were missed: they went on writing Convex's

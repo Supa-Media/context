@@ -3,7 +3,7 @@
  * (`functions/lib/nodes/arrangeInObject.ts`), through the gateway's real door to a real workspace object. Written to
  * Convex's rows, an order never reached a note made since the copy stopped: it has no row there.
  *
- * SABOTAGE (temporary local edits, reverted): make `arrangeInObject` always answer false and the first three cases
+ * SABOTAGE (temporary local edits, reverted): make `arrange` always run `inRows` alone and the first three cases
  * fail; swallow the object's failure and "an object that does not answer" fails.
  */
 
@@ -19,10 +19,10 @@ afterEach(() => {
 });
 
 /** The rows are the object's alone: Convex has none of them, as for notes made since its copy stopped. */
-async function stoppedWorld({ stopped = true } = {}) {
+async function stoppedWorld() {
   const w = await world();
   await putOnObject(w.t, w.workspaceId);
-  if (stopped) await stopTreeCopy(w.t);
+  await stopTreeCopy(w.t);
   await w.lookup("x", "private");
   w.env.WORKSPACE_STORE.get(`workspace:${w.workspaceId}`);
   const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
@@ -83,9 +83,22 @@ describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
   });
 });
 
-test("while the copy is kept, Convex's own rows are written and the object is not asked to arrange", { timeout: 60_000 }, async () => {
-  const w = await stoppedWorld({ stopped: false });
-  await setHome(w.t, w.workspaceId, "object");
-  await w.me.action(api.functions.folderOrder.set, { workspaceId: w.workspaceId, parent: "Kings", folders: ["Kings/2.md"] });
-  expect(w.ops()).not.toContain("ws.write.arrange");
+describe("the tree's copy is kept", { timeout: 60_000 }, () => {
+  test("a folder arranged while the copy was stopped still takes a new order once the copy is kept again", async () => {
+    const w = await stoppedWorld();
+    await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "Kings", sort: "custom" });
+    await w.t.run(async (ctx) => {
+      for (const flag of await ctx.db.query("featureFlags").collect()) await ctx.db.delete(flag._id);
+    });
+    // Convex has no row for this folder, so only the object can hold the choice; that is not the person's error.
+    await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "Kings", sort: "name-asc" });
+    expect(w.held("d").sort).toBe("name-asc");
+  });
+
+  test("a workspace not on its object writes Convex's rows and never asks the object", async () => {
+    const w = await stoppedWorld();
+    await setHome(w.t, w.workspaceId, "bucket");
+    await w.me.action(api.functions.folderOrder.set, { workspaceId: w.workspaceId, parent: "Kings", folders: ["Kings/2.md"] });
+    expect(w.ops()).not.toContain("ws.write.arrange");
+  });
 });

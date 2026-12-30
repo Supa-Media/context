@@ -25,7 +25,7 @@ import { requireFolderPath } from "./lib/fileOps/paths";
 import { toConvexError } from "./lib/filesFns/operationErrors";
 import { FileOpError } from "./lib/fileOps/errors";
 import { canSee, type Visibility } from "./lib/privacy";
-import { arrangeInObject } from "./lib/nodes/arrangeInObject";
+import { arrange } from "./lib/nodes/arrangeInObject";
 import { nodeAt } from "./lib/nodes/paths";
 
 /** Rows one call may order: past any real level, a bound on the writes. */
@@ -96,21 +96,22 @@ export const set = action({
         minimum: "editor",
       });
       const reader = { scope, groups: grantedNames ?? [], userId: actorUserId };
-      if (await arrangeInObject(ctx, args.workspaceId, reader, { folder: parent, order: folders })) return null;
-      const clearance = clearanceOf(scope, grantedNames ?? []);
-      const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
-      const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));
-      const overrides = new Map(held.overrides.map((note): [string, Visibility] => [note.path, note.vis as Visibility]));
-      // Only what the caller can see is ordered; a hidden row is never written to or confirmed. Each path is judged
-      // both ways, and the write keeps it only as the kind of row it turns out to be.
-      const asFolder = folders.filter((path) => folderVisibleAtScope(path, clearance, rules, overrides));
-      const asNote = folders.filter((path) => canSee(path, clearance.scope, rules, overrides, clearance.names));
-      await ctx.runMutation(internal.functions.folderOrder.write, {
-        workspaceId: args.workspaceId,
-        parent,
-        folders: folders.filter((path) => asFolder.includes(path) || asNote.includes(path)),
-        notes: asNote,
-        visibleFolders: asFolder,
+      await arrange(ctx, args.workspaceId, reader, { folder: parent, order: folders }, async () => {
+        const clearance = clearanceOf(scope, grantedNames ?? []);
+        const held = await ctx.runQuery(internal.functions.nodesPrivacy.readerRules, { workspaceId: args.workspaceId });
+        const rules = held.rules.map((rule) => ({ prefix: rule.prefix, vis: rule.vis as Visibility }));
+        const overrides = new Map(held.overrides.map((note): [string, Visibility] => [note.path, note.vis as Visibility]));
+        // Only what the caller can see is ordered; a hidden row is never written to or confirmed. Each path is judged
+        // both ways, and the write keeps it only as the kind of row it turns out to be.
+        const asFolder = folders.filter((path) => folderVisibleAtScope(path, clearance, rules, overrides));
+        const asNote = folders.filter((path) => canSee(path, clearance.scope, rules, overrides, clearance.names));
+        await ctx.runMutation(internal.functions.folderOrder.write, {
+          workspaceId: args.workspaceId,
+          parent,
+          folders: folders.filter((path) => asFolder.includes(path) || asNote.includes(path)),
+          notes: asNote,
+          visibleFolders: asFolder,
+        });
       });
       return null;
     } catch (error) {
