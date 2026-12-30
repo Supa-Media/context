@@ -490,6 +490,7 @@ test/heldEdit.test.mjs
 test/searchConfig.test.mjs
 test/searchOpens.test.mjs
 test/searchRerank.test.mjs
+test/topPick.test.mjs
 ../../packages/bench/test/beir.test.mjs
 test/usernameAliases.test.mjs
 test/emulators.test.mjs

@@ -464,6 +464,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A workspace object keeps its own word index
 - A workspace object keeps its own meaning index
 - The finished list is read once more, by path, title and opening
+- A language model can pick the leader, off on main
 - Tex searches every workspace; a named one is a boost, never a fence
 - Search is measured on three sets, and a search change merges only if the right note stays first
 - Across workspaces, word hits are scored on one scale (and a workspace can be weighed by its evidence)

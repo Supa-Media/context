@@ -138,6 +138,10 @@ Moved to [A workspace object keeps its own meaning index](./search/object-meanin
 
 Moved to [The finished list is read once more](./search/reread.md).
 
+### A language model can pick the leader, off on main (2026-12-30)
+
+Moved to [A language model can pick the leader](./search/top-pick.md).
+
 ### Days, whole lines, and the pinned workspace (2026-11-05)
 
 Moved to [Days, whole lines, and the pinned workspace](./search/dates-and-lines.md).
