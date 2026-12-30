@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { defineApp } from "../packages/sdk/app.js";
 import { installationRecord } from "../packages/sdk/installation.js";
@@ -44,7 +45,7 @@ test("the manifest bounds declarative upgrades and checks surface references", (
   for (const value of [
     [...migrations, migrations[0]], [{ from: 1, to: 3, bind: ["detail"] }],
     [{ from: 1, to: 2, bind: ["unknown"] }], [{ ...migrations[0], run: () => {} }],
-    [{ ...migrations[0], bind: [] }], Array(17).fill(migrations[0]),
+    [{ ...migrations[0], bind: [] }], [{ from: 1, to: 2 }], Array(17).fill(migrations[0]),
   ]) assert.throws(() => defineApp({ ...input(), migrations: value }), TypeError);
   for (const surface of [{ id: "folder", view: "missing" }, { id: "folder", view: "info", role: "../" }]) {
     assert.throws(() => defineApp({ ...input(), ui: { ...ui, surfaces: [surface] } }), TypeError);
@@ -78,4 +79,89 @@ test("registration and migration reject ambiguous or non-data records", () => {
   duplicate.ui.surfaces[1].role = "work";
   assert.throws(() => defineApp(duplicate), /role/);
   assert.throws(() => registerUI([{ ...app, ui: undefined }]), /Missing/);
+});
+
+// Three releases of one app: the first has a single index, the second adds one
+// and re-versions the first, the third retires that and re-versions the new one.
+const folderIndex = (id, version, fields = ["title"]) => ({ id, version, fields });
+const releases = app => [
+  defineApp({ ...app, version: "1.0.0", schemaVersion: 1, indexes: [folderIndex("titles", 1)] }),
+  defineApp({ ...app, version: "1.1.0", schemaVersion: 2, indexes: [folderIndex("titles", 2), folderIndex("dates", 1)],
+    migrations: [{ from: 1, to: 2, indexes: [{ id: "titles", from: 1, to: 2 }, { id: "dates", from: null, to: 1 }] }] }),
+  defineApp({ ...app, version: "1.2.0", schemaVersion: 3, indexes: [folderIndex("dates", 2)],
+    migrations: [
+      { from: 1, to: 2, indexes: [{ id: "titles", from: 1, to: 2 }, { id: "dates", from: null, to: 1 }] },
+      { from: 2, to: 3, indexes: [{ id: "titles", from: 2, to: null }, { id: "dates", from: 1, to: 2 }] },
+    ] }),
+];
+// The shapes the next two apps have: Meetings reads notes, with no folder of
+// its own, and Areas has a folder role and saves.
+const shapes = {
+  meetings: { id: "meetings", name: "Meetings", permissions: ["notes.read"], actions: [], views: [] },
+  areas: { id: "areas", name: "Areas", permissions: ["notes.read", "notes.write"], actions: [], hooks: ["checkSave"],
+    views: [{ id: "board" }],
+    ui: { description: "Areas.", offMeans: "Files stay.", surfaces: [{ id: "folder", view: "board", role: "areas" }] } },
+};
+
+for (const [name, shape] of Object.entries(shapes)) {
+  test("an install follows added, re-versioned and retired indexes across skipped releases: " + name, () => {
+    const [first, second, third] = releases(shape);
+    const saved = installationRecord(first);
+    const before = structuredClone(saved);
+    assert.deepEqual(installationRecord(second, saved).indexes, { titles: 2, dates: 1 });
+    const direct = installationRecord(third, saved);
+    assert.deepEqual(direct.indexes, { dates: 2 });
+    assert.deepEqual(installationRecord(third, installationRecord(second, saved)), direct);
+    assert.deepEqual(installationRecord(third, direct), direct);
+    assert.deepEqual(saved, before);
+    // Going back to an older release refuses and keeps the newer record.
+    assert.throws(() => installationRecord(second, direct), /newer release/);
+  });
+}
+
+test("an index change the migrations do not account for is still refused, with the reason", () => {
+  const [first, second, third] = releases(shapes.meetings);
+  const saved = installationRecord(first);
+  for (const [app, record, reason] of [
+    [{ ...second, schemaVersion: 1, migrations: [] }, saved, /indexes changed without a migration/],
+    [third, { ...saved, indexes: { titles: 2 } }, /index titles is not at the version/],
+    [third, { ...saved, indexes: { titles: 1, dates: 1 } }, /index dates is not at the version/],
+    [third, { ...saved, indexes: { titles: 1, other: 1 } }, /indexes changed without a migration/],
+    [third, { ...saved, indexes: { titles: "1" } }, /damaged/],
+    [third, { ...saved, schemaVersion: 4 }, /newer release/],
+    [{ ...third, migrations: third.migrations.slice(1) }, saved, /no upgrade from schema 1/],
+    [{ ...third, migrations: third.migrations.slice(0, 1) }, saved, /no upgrade from schema 2/],
+  ]) {
+    const before = structuredClone(record);
+    assert.throws(() => installationRecord(app, record), reason);
+    assert.deepEqual(record, before);
+  }
+});
+
+test("a manifest's index changes must chain and end at the versions it declares", () => {
+  const good = releases(shapes.meetings)[2];
+  const app = { ...shapes.meetings, version: "1.2.0", schemaVersion: 3, indexes: good.indexes };
+  const steps = (one, two) => [{ from: 1, to: 2, indexes: one }, { from: 2, to: 3, indexes: two }];
+  const add = { id: "dates", from: null, to: 1 };
+  const raise = { id: "dates", from: 1, to: 2 };
+  assert.ok(defineApp({ ...app, migrations: steps([add], [raise]).reverse() }));
+  for (const migrations of [
+    steps([add], [{ ...raise, from: null }]), steps([add], [{ ...raise, to: 3 }]), steps([add], [{ ...raise, to: 1 }]),
+    steps([add], [{ id: "dates", from: 1, to: null }]), steps([add], [raise, { id: "gone", from: null, to: 1 }]),
+    steps([{ id: "dates", from: null, to: null }], [raise]), steps([add, add], [raise]), steps([], [raise]),
+    steps([{ ...add, run: () => {} }], [raise]),
+  ]) assert.throws(() => defineApp({ ...app, migrations }), TypeError);
+});
+
+// A release that changes an app's schema or indexes and forgets the step would
+// switch the app off for everyone who had it. This list is what they saved.
+test("every released install of a bundled app still upgrades to this version", async () => {
+  const released = JSON.parse(readFileSync(new URL("./sdk-app-releases.json", import.meta.url), "utf8"));
+  const { bundledApps } = await import("../apps/mcp/src/apps/catalog.js");
+  for (const { manifest } of bundledApps) {
+    const current = installationRecord(manifest);
+    for (const saved of released[manifest.id] ?? []) assert.deepEqual(installationRecord(manifest, saved), current);
+    assert.deepEqual({ ...released[manifest.id]?.at(-1), version: current.version }, current,
+      "add this version's record to the end of scripts/sdk-app-releases.json, and never edit an older one");
+  }
 });

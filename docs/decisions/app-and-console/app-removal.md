@@ -17,6 +17,14 @@ date the gateway, the console and the SDK itself all failed to build without
   in the gateway must be exactly the listed files, so an empty list means a
   clean build. It runs in `pnpm check` with the other SDK tests.
 
+- **An index change needs a declared upgrade.** A saved install names the index
+  versions it was made with, and one no migration step accounts for is refused
+  (`packages/sdk/installation.js`). The refusal is the safety check, so it
+  stays; the step is how a release passes it. The upgrade touches the saved
+  settings record and never a note, all of it or none of it.
+  `scripts/sdk-app-releases.json` keeps every record a release saved, and each
+  has to upgrade to the current one.
+
 What it does not cover: Projects code that sits in shared folders without
 importing the package (screens, tables, the gateway's `projects` folder), and
 the web and phone bundles, which only the import list stands for. An empty list

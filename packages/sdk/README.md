@@ -64,7 +64,21 @@ const binding = catalog.folder("team")
 migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }]
 ```
 
-A workspace that skipped releases follows each consecutive step, up to 16. Missing steps, unknown fields, incompatible indexes, changed bindings and newer releases or schemas block reinstallation. The only migration operation adds declared view bindings. It cannot read or rewrite notes, change permissions or execute code. Reading compatibility leaves settings untouched. Re-enabling commits the complete record and switch together using the host's conditional settings write where available. Removing an app retains its record and separate tools preference.
+A workspace that skipped releases follows each consecutive step, up to 16. Missing steps, unknown fields, index changes no step declares, changed bindings and newer releases or schemas block reinstallation, with the reason. The saved record stays as it was. A step can add declared view bindings and change index versions. It cannot read or rewrite notes, change permissions or execute code. Reading compatibility leaves settings untouched. Re-enabling commits the complete record and switch together using the host's conditional settings write where available. Removing an app retains its record and separate tools preference.
+
+To add, change or retire an index, raise its version in `indexes`, increment `schemaVersion` and declare the change in the same step. `from: null` adds the index and `to: null` retires it.
+
+```js
+migrations: [
+  { from: 1, to: 2, bind: ["folder", "controller"] },
+  { from: 2, to: 3, indexes: [
+    { id: "stalled", from: null, to: 1 },
+    { id: "list", from: 1, to: 2 },
+  ] },
+]
+```
+
+`defineApp` refuses changes that do not chain to the declared versions. Then add the new record to the end of `scripts/sdk-app-releases.json`. A test upgrades every record in that list, so a release that forgets a step fails before it switches the app off for anyone. An install that was left on keeps working without a settings write. The new record is saved the next time someone turns the app on. No upgrade rewrites a note. A folder index is only a projection and has no rows to rebuild. A workspace index rebuilds its rows from cached facts, in the batches described under [workspace indexes](#workspace-indexes-and-installed-apps), and only when its `where` changes.
 
 ## Record audio
 
