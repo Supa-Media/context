@@ -11,7 +11,7 @@
  * Who is calling is the session's, never an argument. A group chat and a guest have no asks to read.
  */
 
-import { HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { HEARTBEAT_CLIENT_ID, NOTE_RUN_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
@@ -32,7 +32,7 @@ const SAY = {
 };
 
 /** Tex acting for one person: their texts, its check-ins on its own, and their routines. */
-const TEX_FOR_ONE = new Set([TEXTS_CLIENT_ID, HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID]);
+const TEX_FOR_ONE = new Set([TEXTS_CLIENT_ID, HEARTBEAT_CLIENT_ID, ROUTINES_CLIENT_ID, NOTE_RUN_CLIENT_ID]);
 const LEAVE_SAY = {
   invalid: "leave takes asks (1 to 50 ids from the list) and seen (the at that list answered).",
   why: "why is one line of at most 200 characters.",

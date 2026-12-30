@@ -59,6 +59,7 @@ import { canonicalToolName, coercedArguments, toolArgumentRefusal } from "./adve
 import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { MACHINE_RUN_REFUSAL, machineRunHolds, machineRunRefuses } from "./machineRun.js";
+import { noteRunHolds } from "./noteRunHolds.js";
 import { asSeatAck, seatRunActionRefusal, seatRunRefusal } from "./seatRun.js";
 import { texMachineCall } from "../machines/texTools.js";
 import { toolMoveNoteAcrossContexts } from "./moves/acrossContexts.js";
@@ -153,6 +154,9 @@ async function egressGate(suppliedName, supplied, args, { store, session, target
   const name = canonicalToolName(suppliedName);
   // An email or a calendar change always waits for a yes to its exact copy.
   if (Object.hasOwn(HELD_GATES, name)) return await HELD_GATES[name](supplied, { store, session, target });
+  // A run in a note's comments leaves nothing on the app's own connection (`noteRunHolds.js`).
+  const heldNoteRun = noteRunHolds(session, name, args);
+  if (heldNoteRun !== null) return toolError(heldNoteRun);
   // A job on a person's computer never shares or starts a routine, whatever words it passes (`machineRun.js`).
   const widens = () => callWidening(name, args, { target, targetStore, into });
   const heldRun = await machineRunHolds(session, name, args, widens);

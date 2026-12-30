@@ -7,6 +7,7 @@ export declare const DREAMS_CLIENT_ID: "context_dreams";
 export declare const HEARTBEAT_CLIENT_ID: "context_heartbeat";
 export declare const HOUSEKEEPING_CLIENT_ID: "context_housekeeping";
 export declare const ROUTINES_CLIENT_ID: "context_routines";
+export declare const NOTE_RUN_CLIENT_ID: "context_note_run";
 export declare const TEX_OWN_CLIENT_IDS: readonly string[];
 export declare const MAIL_ROSTER_NAMES: readonly ["tex", "advisor"];
 export declare function isTexOwnClient(clientId: unknown): boolean;

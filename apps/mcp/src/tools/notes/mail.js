@@ -49,7 +49,7 @@ import { addressable } from "../../mail/addressable.js";
 import { boardSendRefusal, isBoardCall, makeBoardNote, withBoardPruned } from "./mailBoard.js";
 import { AGENT_MAIL_NOTE, fileLine, threadLineRequest } from "./mailThread.js";
 import { readersLine, unboundSendVerdict, unnamedAskVerdict } from "./mailReaders.js";
-import { HEARTBEAT_CLIENT_ID, MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
+import { HEARTBEAT_CLIENT_ID, NOTE_RUN_CLIENT_ID, MAIL_ROSTER_NAMES, isTexOwnClient } from "../../../../../packages/shared/src/texContract/texClients.cjs";
 import { UNKEPT_LINE, keepSend, priorSend, sendKeyOf } from "./mailSendKey.js";
 import { waitForAnswer } from "./mailWait.js";
 import { isOwnInbox, joinedAppOf, notMemberRefusal } from "./mailMember.js";
@@ -99,7 +99,7 @@ export function botAppFor(bot, actor) {
  * A check-in answers what a position Tex holds was sent (`workspaceStore/texInbox.js`), as the Tex its person texts.
  */
 function unjoinedName(actor) {
-  if (actor?.clientId === HEARTBEAT_CLIENT_ID) return "tex";
+  if (actor?.clientId === HEARTBEAT_CLIENT_ID || actor?.clientId === NOTE_RUN_CLIENT_ID) return "tex";
   const name = mailName(actor?.client);
   if (name === null || name === undefined) return "agent";
   return MAIL_ROSTER_NAMES.includes(name) && !isTexOwnClient(actor?.clientId) ? "agent" : name;

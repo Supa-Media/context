@@ -481,6 +481,7 @@ test/searchSpeedEquality.test.mjs
 test/searchWordsFirst.test.mjs
 test/appChatDoor.test.mjs
 test/noteRunRoute.test.mjs
+test/noteRunWrites.test.mjs
 test/emailChooseSender.test.mjs
 test/calendarEnds.test.mjs
 test/emailIdForms.test.mjs
