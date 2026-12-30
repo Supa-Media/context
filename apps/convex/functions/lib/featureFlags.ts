@@ -111,11 +111,21 @@ export async function peopleWithFlag(
 
 /** Every flag `userId` has on, sorted, with the launched ones an earlier app update still asks about. */
 export async function flagsFor(ctx: Db, userId: Id<"users">): Promise<string[]> {
+  const read = await pageFlagReader(ctx);
+  return await read(userId);
+}
+
+/** Share only the flag definitions in one query snapshot. Membership and staff checks stay per person. */
+export async function pageFlagReader(ctx: Db) {
   const ids = new Set(flagIds());
   const modes = new Map<string, FlagMode>();
   for (const row of await ctx.db.query("featureFlags").collect()) {
     if (ids.has(row.flagId)) modes.set(row.flagId, row.mode);
   }
+  return (userId: Id<"users">) => personFlags(ctx, userId, ids, modes);
+}
+
+async function personFlags(ctx: Db, userId: Id<"users">, ids: ReadonlySet<string>, modes: ReadonlyMap<string, FlagMode>): Promise<string[]> {
   const on = new Set<string>();
   for (const [flagId, mode] of modes) if (mode === "everyone") on.add(flagId);
   for (const flagId of ids) if (!modes.has(flagId) && defaultOn(flagId)) on.add(flagId);

@@ -97,3 +97,18 @@ Simplifying back to one file brings the full rewrite back.
 `gmailSync.test.mjs`): a pass leaves the original byte-identical, writes only
 the new entries to the month shard, and the sweep writes back only the
 manifest that changed.
+
+### Large Gmail attachment lists roll over to daily files (SUPA-93, 2026-12-30)
+
+A [55-second production sample](https://github.com/Supa-Media/context/actions/runs/52807669827)
+recorded 8,326,236 bytes in a single manifest write. After 512 resolved
+attachments, new entries go to the day's file beside the monthly file.
+The threshold limits repeated writes of large months. A single busy day
+can still grow large. Each render checks one extra key and an identical
+new attachment can be stored again on another day after rollover.
+
+Keep the daily reader and expiry sweep on rollback. Older releases cannot
+see daily entries. Restoring an older month leaves existing days in use,
+including their expiry records. Sync leaves the old mailbox and full
+month in place. The existing expiry sweep still updates expired records.
+The manifestShards test covers restore, re-opening, write size and expiry.

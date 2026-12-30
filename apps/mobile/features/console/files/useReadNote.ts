@@ -7,11 +7,11 @@
  * `files.app-reads-in-objects` is gone and this is every person's read.
  *
  * `peek` is for a reader that only looks at the words (a preview, a peek, follow-text, a copy): no editing history is
- * started for it, and no open or mail read is counted. A reader that saves what it read, or reads mail, is not a peek.
+ * started for it, and no open or mail read is counted. A background edit needs that history without a read receipt.
  *
  * The same callable `useAction(api.functions.files.readNote)` hands back, with a stable identity: what it reads
- * changes through a ref, so effects that list it do not re-run. The slugs are read when a read is made, once a minute
- * at most, never subscribed to on render.
+ * changes through a ref, so effects that list it do not re-run. Only peeks use slugs, to distinguish addresses when merging in-flight requests.
+ * Ordinary opens already have a grant minted for exactly the requested workspace.
  */
 
 import { useCallback, useRef } from "react";
@@ -36,6 +36,7 @@ export function gatewayFirstReader(deps: {
   route: (workspaceId: string) => Promise<{ slug: string | null }>;
   token: (workspaceId: string, refresh: false | { rejected: string }) => Promise<string>;
   peek?: boolean;
+  background?: boolean;
   endpoint?: string;
   fetchImpl?: typeof fetch;
 }): ReadNoteAction {
@@ -50,6 +51,7 @@ export function gatewayFirstReader(deps: {
         token: (refresh) => deps.token(args.workspaceId, refresh),
         path: args.path,
         ...(deps.peek === true ? { peek: true } : {}),
+        ...(deps.background === true ? { background: true } : {}),
         ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
       });
       if (answer !== null) return answer as Awaited<ReturnType<ReadNoteAction>>;
@@ -59,7 +61,7 @@ export function gatewayFirstReader(deps: {
 }
 
 /** The app's note read; `peek` for a reader that only looks at the words. */
-export function useReadNote(options: { peek?: boolean } = {}): ReadNoteAction {
+export function useReadNote(options: { peek?: boolean; background?: boolean } = {}): ReadNoteAction {
   const action = useAction(api.functions.files.readNote);
   const client = useConvex();
   const mintGrant = useConsoleGrant();
@@ -67,13 +69,14 @@ export function useReadNote(options: { peek?: boolean } = {}): ReadNoteAction {
   now.current = { action, client, mintGrant };
   const reader = useRef<ReadNoteAction | null>(null);
   if (reader.current === null) {
-    const route = readRouteReader(() => mySlugs(now.current.client));
+    const route = options.peek ? readRouteReader(() => mySlugs(now.current.client)) : async () => ({ slug: null });
     reader.current = gatewayFirstReader({
       action: ((args: Parameters<ReadNoteAction>[0]) => now.current.action(args)) as ReadNoteAction,
       route,
       token: async (workspaceId, refresh) =>
         (await now.current.mintGrant({ workspaceId: workspaceId as Parameters<ReadNoteAction>[0]["workspaceId"] }, refresh)).accessToken,
       ...(options.peek === true ? { peek: true } : {}),
+      ...(options.background === true ? { background: true } : {}),
     });
   }
   return useCallback(((args: Parameters<ReadNoteAction>[0]) => reader.current!(args)) as ReadNoteAction, []);

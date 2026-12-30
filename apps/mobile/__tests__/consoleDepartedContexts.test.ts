@@ -110,9 +110,10 @@ const OTHER_RESULTS: Record<string, unknown> = {
  * parameter. `undefined` for it is what an in-flight subscription looks like —
  * the case the purge must not act on.
  */
-function fakeConvexClient(workspaces: unknown) {
+function fakeConvexClient(workspaces: unknown, watched: Set<string>) {
   const watchFor = (query: unknown) => {
     const name = getFunctionName(query as never);
+    watched.add(name);
     const result =
       name === getFunctionName(api.functions.workspaces.listMyWorkspaces)
         ? workspaces
@@ -135,7 +136,7 @@ function fakeConvexClient(workspaces: unknown) {
 }
 
 /** Mounts the live hook, lets its effects and their promises settle, unmounts. */
-async function mountConsole(workspaces: unknown): Promise<void> {
+async function mountConsole(workspaces: unknown, watched = new Set<string>()): Promise<void> {
   const container = document.createElement("div");
   document.body.appendChild(container);
 
@@ -147,7 +148,7 @@ async function mountConsole(workspaces: unknown): Promise<void> {
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   await act(async () => {
     root.render(
-      createElement(ConvexProvider, { client: fakeConvexClient(workspaces) }, createElement(Harness)),
+      createElement(ConvexProvider, { client: fakeConvexClient(workspaces, watched) }, createElement(Harness)),
     );
   });
   // The purge is fire-and-forget from the effect, so the render pass returning
@@ -166,6 +167,13 @@ beforeEach(() => {
 });
 
 describe("the console's context list as a revocation signal", () => {
+  test("ordinary console startup watches membership without opening a search subscription", async () => {
+    const watched = new Set<string>();
+    await mountConsole(MY_WORKSPACES, watched);
+    expect(watched.has(getFunctionName(api.functions.workspaces.listMyWorkspaces))).toBe(true);
+    expect(watched.has(getFunctionName(api.functions.fastSearch.searchableContexts))).toBe(false);
+  });
+
   test("a context that is no longer listed loses its cached bodies on mount", async () => {
     await mountConsole(MY_WORKSPACES);
 

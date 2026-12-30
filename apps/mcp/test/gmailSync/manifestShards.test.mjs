@@ -9,6 +9,7 @@
 
 import {
   manifestPath,
+  openDayManifest,
   manifestShardPath,
   readManifest,
   sha256Hex,
@@ -110,4 +111,34 @@ export async function runGmailManifestShardChecks(check) {
     writes.length === 1 && writes[0][0] === shardKey && (await textAt(store, manifestPath(slug))) === originalText,
   );
   check("...and the expired file is gone", (await store.get(shard.files[newHash].path)) === null);
+
+  // Loaded mailboxes keep their monthly file as another read-only base for sync.
+  const month = { version: 1, resolved: {}, files: {} };
+  for (let i = 0; i < 2000; i++) month.resolved["month" + i] = { contentHash: "old" + i };
+  month.files.old0 = { path: oldPath, expiresAt: null };
+  const monthText = JSON.stringify(month);
+  await put(shardKey, monthText);
+  writes.length = 0;
+  const day = await openDayManifest(store, slug, "2026-12-06");
+  check("a rolled day still knows old monthly and mailbox entries", day.manifest.files.old0.path === oldPath && day.manifest.resolved["m-old/ATT-OLD"].contentHash === oldHash);
+  const path = oldPath.replace("/05/", "/06/");
+  await put(path, oldBytes);
+  day.manifest.files.today = { path, expiresAt: "2026-12-08T00:00:00.000Z" };
+  day.manifest.resolved.today = { contentHash: "today" };
+  await day.save();
+  const dayKey = shardKey.replace(".json", "-06.json");
+  check("large month untouched and daily write small", writes.length === 1 && writes[0][0] === dayKey && writes[0][1] < 512 && await textAt(store, shardKey) === monthText);
+  const again = await openDayManifest(store, slug, "2026-12-06");
+  check("reopening the same day remembers the new file", again.manifest.files.today.path === path);
+  check("other days do not copy this day's file", !(await openDayManifest(store, slug, "2026-12-07")).manifest.files.today);
+  check("the merged reader finds daily files", (await readManifest(store, slug)).files.today.path === path);
+  const sweep = await sweepExpiredAttachments({ store, mailboxSlug: slug, now: "2026-12-09T00:00:00.000Z" });
+  check("daily expiry clears the file and retains the tombstone", sweep.expiredHashes.includes("today") && await store.get(path) === null && (await openDayManifest(store, slug, "2026-12-06")).manifest.files.today.expired);
+  await put(shardKey, JSON.stringify({ version: 1, resolved: {}, files: {} }));
+  const restored = await openDayManifest(store, slug, "2026-12-06");
+  check("rolling back a month cannot hide a day's expired files", restored.manifest.files.today?.expired === true);
+  writes.length = 0;
+  restored.manifest.resolved.more = { contentHash: "today" };
+  await restored.save();
+  check("an existing day remains the write target after restore", writes.length === 1 && writes[0][0] === dayKey);
 }

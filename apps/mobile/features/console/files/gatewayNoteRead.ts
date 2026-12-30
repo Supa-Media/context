@@ -114,10 +114,12 @@ export function readNoteThroughGateway(options: {
   token: (refresh: false | { rejected: string }) => Promise<string>;
   path: string;
   peek?: boolean;
+  background?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayNoteRead | null> {
   // Only a peek is shared: it starts nothing and counts nothing, so two of them are the same read. An open is never merged.
+  if (options.peek && options.background) return Promise.reject(new TypeError("Choose one read mode."));
   if (options.peek !== true) return inTurn(() => readOnce(options));
   const key = `${options.url}\n${options.path}`;
   const shared = peeksInFlight.get(key);
@@ -133,6 +135,7 @@ async function readOnce(options: {
   path: string;
   /** A look at the words only (a folder page's description): no editing history started, no open counted. */
   peek?: boolean;
+  background?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<GatewayNoteRead | null> {
@@ -145,7 +148,7 @@ async function readOnce(options: {
       const response = await doFetch(options.url, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify(options.peek === true ? { path: options.path, peek: true } : { path: options.path }),
+        body: JSON.stringify({ path: options.path, ...(options.peek ? { peek: true } : {}), ...(options.background ? { background: true } : {}) }),
         ...(abort === null ? {} : { signal: abort.signal }),
       });
       const body = await response.json().catch(() => null);
