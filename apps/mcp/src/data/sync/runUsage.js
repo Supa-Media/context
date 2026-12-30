@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in sheets only its owners can open (plus, where made, a totals-only one outside its folder, `usageCounts.js`): four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in sheets only its owners can open (plus, where made, team-readable totals and aggregates outside its folder, `usageCounts.js`): four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -41,7 +41,7 @@ import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
 import { COHORT_SHEET, cohortRows } from "./usageCohorts.js";
 import { GUEST_CHAT_SHEET, GUEST_STRETCH_SHEET, STRETCH_CUT, cutSaid, dueStretch, guestChatRows, guestStretchRows } from "./usageGuestChats.js";
-import { writeActiveCounts } from "./usageCounts.js";
+import { writeUsageCounts } from "./usageCounts.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
@@ -659,12 +659,12 @@ async function runUsageOnce(deps) {
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
   }
-  // Totals alone, for readers who can't open these sheets (`usageCounts.js`); never from an activity sheet held back.
-  if (!refused.some((why) => why.includes(pathOf.activity))) {
-    const counted = await writeActiveCounts({ store, client, workspaceId, armedBy: source.armedBy, reader, dataFolder: found.dataFolder, activity: rows.activity, now });
-    if (counted.result) return counted.result;
-    if (counted.refused) refused.push(counted.refused);
-  }
+  // Team-readable totals and aggregates (`usageCounts.js`); never from a usage sheet held back.
+  const counted = await writeUsageCounts(
+    { store, client, workspaceId, armedBy: source.armedBy, reader, dataFolder: found.dataFolder, now },
+    { rows, pathOf, refused, channels: SIGNUP_CHANNELS, isRef: (ref) => REF_TOKEN.test(ref) },
+  );
+  if (counted.result) return counted.result;
   // Bug reports routed to their holders' mailboxes, once the sheets are written (`bugRouting.js`); off unless the flag is on.
   if (bugRoutingOn(env) && present.includes("bugs")) {
     try {

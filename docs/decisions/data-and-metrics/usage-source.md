@@ -151,9 +151,47 @@ correction, counted twice. Adding a total row, or a percentage beside `<5`, name
 - **Outside `data/usage/`**, which stays owners only whole. The team reads this one; that is its purpose.
 - **Optional and off until the sheet is made**; removing it turns it off. The usage sheets and who opens them don't
   change, and no bot gains private reading.
-- **Anything more goes back for a privacy review**: another column, a split by channel or a shorter window.
+- **Anything beyond the sheets below goes back for a privacy review**: another column, a finer split or a shorter
+  window.
 
 Test: `apps/mcp/test/dataSyncUsageCounts.test.mjs`.
+
+## Team-readable usage aggregates
+
+*Approved by the owner on 2026-12-30 (relayed to the CTO by Product & Growth, @supa SUPA-498): publish team-safe
+aggregate totals in `data/usage-counts/`, including read times and `<5` for small groups, while `data/usage/` stays
+owners only.*
+
+The hourly usage sync also writes these optional sheets in `data/usage-counts/`, beside `active.csv`. Each sheet is
+off until somebody makes it and removing it turns it off. Every destination is checked team-only by both the member
+and guest renderings before a write, and a wider sheet is refused. No person id and no raw sheet is copied here. Each
+row carries `read_at`, the run's read time; a row whose values did not change keeps its `read_at` and writes nothing.
+
+- **`daily.csv`** (`day`, `read_at`, `sign_ups`, `sign_ups_non_staff`, `active`, `active_non_staff`): one row per UTC
+  day for the last 30 days, the earlier totals-only sheet from #2435. Counts only, small totals included as reviewed
+  there; each run works the last 30 days out again.
+- **`signup-refs.csv`** (`ref`, `read_at`, `sign_ups`, `sign_ups_non_staff`): sign-ups by their first-touch `ref`
+  token, including `reddit` and `reddit-community` (always named, even under 5) and every other valid token; a blank or
+  invalid token is `(none)`. Counts are over every sign-up row the sheet keeps (up to 400 days). No total row; counts
+  under 5 read `<5`.
+- **`signup-sources.csv`** (`id`, `product`, `channel`, `read_at`, `sign_ups`, `sign_ups_non_staff`): sign-ups by
+  product (`tex` for the `tex` channel, else `context`) and channel (`unknown` when blank or not a known channel), over
+  the same rows. No total row; counts under 5 read `<5`.
+- **`cohorts.csv`** (`id`, `week`, `product`, `channel`, `read_at`, `signed_up`, `day1_active`, `week2_active`,
+  `week2_percent`, `week4_active`, `week4_percent`): the weekly sign-up cohorts from `usageCohorts.js` with `read_at`,
+  rewritten whole each run; counts under 5 read `<5` and a percentage is shown only when both its counts are at least
+  5. No total row.
+- **`returning.csv`** (`day`, `read_at`, `returning`, `returning_non_staff`): people with a `returning` 1 row on that
+  UTC day or any of the 6 before, everyone and non-staff, rolling like `active.csv`; counts under 5 read `<5`.
+- **`guest-conversions.csv`** (`start`, `read_at`, `own_chat`): group-chat guests who texted Tex 1:1 within 7 days of
+  their first day in each three-week stretch, the same three-week total as `guest-chats-3-weeks.csv`; counts under 5
+  read `<5`. No weekly `guests` or `own_chat` is published beside it, because a total beside small weekly counts would
+  let them be recovered.
+
+Staff are left out of every `*_non_staff` column; a blank staff mark counts only in the everyone total (as in
+`daily.csv`). The panels and counts are for the team, never a public page, website publish or share link. A further
+column, split or finer time step needs a new privacy review. Tests:
+`apps/mcp/test/dataSyncUsageCounts.test.mjs`, `apps/mcp/test/dataSyncUsageAggregates.test.mjs`.
 
 ## Group-chat guests who start their own chat, in the same source
 
