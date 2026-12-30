@@ -68,6 +68,8 @@ const RESERVED_FIRST_SEGMENTS = new Set([
   "cards",
   // A person's own computers, `/machines/pair` and the rest, on the gateway.
   "machines",
+  // The Mac runner handles these requests before workspace slug routing.
+  "device-workspace",
   // The app's file operations, `/files/trash` and the rest, on the gateway.
   "files",
   // The app's search bar, `/app/search` on the gateway.

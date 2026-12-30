@@ -61,7 +61,7 @@ export function useWrites(ws, request, setSelected, say, guard, api) {
         guard.current = note.draft !== note.saved;
         const message =
           e.status === 409
-            ? "Another tab saved first. Copy your draft before reloading."
+            ? "This note changed elsewhere. Copy your draft before reloading."
             : "Save failed. Check the note and try again.";
         say(message);
         dispatch({ type: "saveFailed", error: { code: "LOCAL", message } });

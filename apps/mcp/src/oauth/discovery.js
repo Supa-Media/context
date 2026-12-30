@@ -28,7 +28,7 @@ export function publicOrigin(request, env) {
  * more than one legitimate spelling for the same server.
  */
 export function canonicalResources(origin, slug) {
-  const forms = [`${origin}/mcp`, origin, `${origin}/mcp/chatgpt`, `${origin}/mcp/chatgpt/v2`];
+  const forms = [`${origin}/mcp`, origin, `${origin}/mcp/chatgpt`, `${origin}/mcp/chatgpt/v2`, `${origin}/mcp/device`];
   if (slug) forms.unshift(`${origin}/@${slug}/mcp`, `${origin}/${slug}/mcp`);
   return forms;
 }
@@ -88,8 +88,8 @@ export function slugFromResource(resource, origin) {
  *
  * The parameter is `resource_metadata`, not `resource_metadata_uri`.
  */
-export function challengeHeader(origin, slug, { error, description, scope } = {}) {
-  const metadataUrl = protectedResourceMetadataUrl(origin, slug);
+export function challengeHeader(origin, slug, { error, description, scope, suffix = "" } = {}) {
+  const metadataUrl = protectedResourceMetadataUrl(origin, slug) + suffix;
   const parts = [];
   if (error) parts.push(`error="${error}"`);
   if (description) {
@@ -121,11 +121,11 @@ function protectedResourceMetadataUrl(origin, slug) {
 }
 
 /** Build the 401 that starts a discovery flow. */
-export function unauthorizedResponse(origin, slug, refusal) {
+export function unauthorizedResponse(origin, slug, refusal, suffix = "") {
   return jsonResponse(
     { error: "invalid_token", error_description: refusal?.description || "Unauthorized." },
     401,
-    { "WWW-Authenticate": challengeHeader(origin, slug, { error: "invalid_token" }) }
+    { "WWW-Authenticate": challengeHeader(origin, slug, { error: "invalid_token", suffix }) }
   );
 }
 

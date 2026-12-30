@@ -529,6 +529,10 @@ export interface MeetingWriteAck {
  * visibly.
  */
 export interface DesktopBridge {
+  /** Open or focus the Mac workspace window. All local data stays in that window. */
+  openLocalWorkspaces?(): Promise<void>;
+  /** Supports a locally approved reader. This flag never indicates an active share. */
+  deviceSharing?: boolean;
   /** Optional on native shells. No filenames or audio cross the bridge. */
   dictate?(id: string, action: "open" | "read" | "stop" | "cancel"): Promise<string>;
   recordingPreview?(id: string): Promise<{ mic: string; system: string }>;

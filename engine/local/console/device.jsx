@@ -1,3 +1,4 @@
+import { Sharing } from "./sharing";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { SwitcherMenu as Account } from "@app/console/SwitcherMenu";
 import {
@@ -82,6 +83,7 @@ export function DevicePage({
   error,
   desktop,
   nativeDevice,
+  request,
 }) {
   const dialog = useRef(null);
   const colors = useColors();
@@ -133,8 +135,9 @@ export function DevicePage({
           >
             {nativeDevice && (
               <Text>
-                Only on this Mac. These notes are stored locally without cloud
-                sync. Keep a separate backup.
+                Work offline on this Mac. Keep a separate backup. If you share
+                notes, others have access only while this Mac is awake,
+                online, and running Context with this window open.
               </Text>
             )}
             <FieldBox
@@ -175,6 +178,9 @@ export function DevicePage({
                 />
               )}
             </SettingsGroup>
+            {nativeDevice && request && (
+              <Sharing key={ws.id} ws={ws} request={request} />
+            )}
             {code && (
               <SettingsGroup title="Reader code">
                 <Text>

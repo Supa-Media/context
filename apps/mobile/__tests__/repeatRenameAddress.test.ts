@@ -24,11 +24,16 @@ import type { FileBrowser } from "../features/console/files/browser";
 
 const mockActions: Record<string, (args: never) => Promise<unknown>> = {};
 const mockBound: Record<string, (args: never) => Promise<unknown>> = {};
+let mockOverlay: string | null = null;
 let mockHistory: string[] = [];
 let mockMoved: () => void = () => {};
 const mockRouter = {
   push: (href: string) => { mockHistory = [...mockHistory, href]; mockMoved(); },
-  replace: (href: string) => { mockHistory = [...mockHistory.slice(0, -1), href]; mockMoved(); },
+  replace: (href: string) => {
+    if (mockOverlay !== null) { mockOverlay = href; mockMoved(); return; }
+    mockHistory = [...mockHistory.slice(0, -1), href];
+    mockMoved();
+  },
   setParams: () => {},
 };
 
@@ -44,9 +49,10 @@ jest.mock("convex/react", () => {
 const mockHere = () => mockHistory[mockHistory.length - 1]!;
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ slug: "nora", note: mockHere().split("/").slice(3).map(decodeURIComponent) }),
-  usePathname: () => mockHere(),
+  usePathname: () => mockOverlay ?? mockHere(),
   useRouter: () => mockRouter,
   useNavigation: () => ({
+    isFocused: () => mockOverlay === null,
     setParams: () => {},
     // The same screen at a corrected address (SUPA-439).
     replaceParams: ({ slug, note }: { slug: string; note: string[] }) => mockRouter.replace(`/console/${[slug, ...note].join("/")}`),
@@ -94,6 +100,7 @@ function Console(): ReactNode {
 const settle = () => act(async () => { for (let n = 0; n < 20; n += 1) await Promise.resolve(); });
 
 beforeEach(async () => {
+  mockOverlay = null;
   files = new Map([[FIRST, "words\n"], [`${FOLDER}/Other.md`, "other\n"]]);
   reads = [];
   mockHistory = ["/console/nora/projects"];
@@ -193,4 +200,21 @@ test("an old name gives way to a note that has it now, and is forgotten in anoth
   await show(["Other.md"], "w2");
   expect(resolveCleanNotePath(index, "first-name.md")).toBeNull();
   await act(async () => root.unmount());
+});
+
+test("Projects cannot replace New workspace while Browse remains mounted underneath", async () => {
+  const previous = mockHere();
+  await act(async () => {
+    mockOverlay = "/workspace/new";
+    mockMoved();
+  });
+  await settle();
+  expect(mockOverlay).toBe("/workspace/new");
+  await act(async () => {
+    mockOverlay = null;
+    mockMoved();
+  });
+  await settle();
+  expect(mockHere()).toBe(previous);
+  expect(browser.selectedPath).toBe(FIRST);
 });
