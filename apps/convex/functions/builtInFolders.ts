@@ -31,6 +31,9 @@ import { type FileErrorCode, FileOpError, notFound } from "./lib/fileOps/errors"
 import { folderJobsOf } from "./lib/nodes/folderJobs";
 import { decideJobChange, isRefusal, surveyFolders } from "./lib/nodes/folderJobSettings";
 import type { Visibility } from "./lib/privacy";
+import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
+import { objectHomeNow } from "./lib/nodes/listing";
+import { copyStale, markTreeCopyStale } from "./lib/nodes/treeCopyStop";
 import { nodeAt } from "./lib/nodes/paths";
 
 /** Add the folder for `role` ("clients", "teams", "products", or a main role) under its fixed name. */
@@ -62,6 +65,7 @@ export const survey = internalQuery({
     folders: v.array(v.object({ path: v.string(), role: v.optional(v.string()) })),
   }),
   handler: async (ctx, { workspaceId }) => {
+    if (await copyStale(ctx, workspaceId)) throw retryJob();
     const [jobs, folders] = await Promise.all([folderJobsOf(ctx.db, workspaceId), surveyFolders(ctx.db, workspaceId)]);
     return {
       jobs: jobs.jobs,
@@ -72,9 +76,18 @@ export const survey = internalQuery({
 
 /** Gives `job` to `path`, or takes it away (`path` null), in one transaction (`decideJobChange`). INTERNAL. */
 export const writeJob = internalMutation({
-  args: { workspaceId: v.id("workspaces"), job: v.string(), path: v.union(v.string(), v.null()) },
+  args: { workspaceId: v.id("workspaces"), job: v.string(), path: v.union(v.string(), v.null()), objectOnly: v.optional(v.literal(true)) },
   returns: v.union(v.null(), v.object({ code: v.string(), message: v.string() })),
-  handler: async (ctx, { workspaceId, job, path }) => {
+  handler: async (ctx, { workspaceId, job, path, objectOnly }) => {
+    // This operation has no mirrored change. Record the stopped copy before
+    // the object writes, so even a lost response cannot expose the old job.
+    if (objectOnly) {
+      if (!await objectHomeNow(ctx.db, workspaceId) || !await copyStale(ctx, workspaceId)) throw retryJob();
+      await markTreeCopyStale(ctx, workspaceId);
+      return null;
+    }
+    // Recheck inside the transaction in case ownership changed during the action.
+    if (await copyStale(ctx, workspaceId)) throw retryJob();
     const rowAt = async (at: string) => {
       const row = await nodeAt(ctx.db, workspaceId, at);
       return row !== null && row.goneAt === undefined && row.kind === "folder"
@@ -139,8 +152,8 @@ export const jobs = action({
         workspaceId: args.workspaceId,
         minimum: "member",
       });
-      const visible = await visibleTo(ctx, args.workspaceId, clearanceOf(access.scope, access.grantedNames ?? []));
-      const held: Survey = await ctx.runQuery(internal.functions.builtInFolders.survey, { workspaceId: args.workspaceId });
+      const clearance = clearanceOf(access.scope, access.grantedNames ?? []);
+      const { held, visible } = await jobSurvey(ctx, args.workspaceId, clearance, actorUserId);
       const folders = held.folders.filter((folder) => visible(folder.path));
       const seen = new Set(folders.map((folder) => folder.path));
       const shownJobs: FolderJobs = { jobs: {} as FolderJobs["jobs"], roots: [] };
@@ -186,7 +199,7 @@ export const setJob = action({
         workspaceId: args.workspaceId,
         minimum: "owner",
       });
-      await giveJob(ctx, args.workspaceId, clearanceOf(access.scope, access.grantedNames ?? []), args.job, path);
+      await giveJob(ctx, args.workspaceId, clearanceOf(access.scope, access.grantedNames ?? []), args.job, path, actorUserId);
       return null;
     } catch (error) {
       throw toConvexError(error);
@@ -208,13 +221,48 @@ export function jobFolderPath(input: string | null): string | null {
  * AI client's `layout` with a job (`gatewayRoutes/workspaces.ts`). A folder the
  * caller cannot see is not found. Refusals are `FileOpError`s in words.
  */
-export async function giveJob(ctx: ActionCtx, workspaceId: Id<"workspaces">, clearance: Clearance, job: string, path: string | null): Promise<void> {
+export async function giveJob(ctx: ActionCtx, workspaceId: Id<"workspaces">, clearance: Clearance, job: string, path: string | null, userId: Id<"users">): Promise<void> {
+  const copy = await ctx.runQuery(internal.functions.jobPaths.carry, { workspaceId, paths: [] });
+  if (!Array.isArray(copy)) {
+    const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "folderJob" });
+    if (!client) throw retryJob();
+    await ctx.runMutation(internal.functions.builtInFolders.writeJob, { workspaceId, job, path, objectOnly: true });
+    const answer = await client.write.folderJob({ job, path, scope: clearance.scope, groups: [...clearance.names], userId })
+      .catch(() => null) as { ok?: boolean; code?: string; message?: string } | null;
+    if (answer?.ok !== true) {
+      if (answer?.code === "FILE_NOT_FOUND") throw notFound();
+      if ((answer?.code === "PATH_INVALID" || answer?.code === "DESTINATION_EXISTS") && answer.message) {
+        throw new FileOpError(answer.code, answer.message);
+      }
+      throw retryJob();
+    }
+    return;
+  }
   if (path !== null) {
     const visible = await visibleTo(ctx, workspaceId, clearance);
     if (!visible(path)) throw notFound();
   }
   const refused: { code: string; message: string } | null = await ctx.runMutation(internal.functions.builtInFolders.writeJob, { workspaceId, job, path });
   if (refused !== null) throw new FileOpError(refused.code as FileErrorCode, refused.message);
+}
+
+const retryJob = () => new FileOpError("CONFLICT", "Folder settings are unavailable. Try again shortly.");
+
+/** Filter at the authoritative tree. An unreachable object never falls back to stale paths. */
+export async function jobSurvey(ctx: ActionCtx, workspaceId: Id<"workspaces">, clearance: Clearance, userId: Id<"users">):
+    Promise<{ held: Survey; visible: (path: string) => boolean }> {
+  const copy = await ctx.runQuery(internal.functions.jobPaths.carry, { workspaceId, paths: [] });
+  if (Array.isArray(copy)) {
+    const visible = await visibleTo(ctx, workspaceId, clearance);
+    const held: Survey = await ctx.runQuery(internal.functions.builtInFolders.survey, { workspaceId });
+    return { visible, held };
+  }
+  const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "folderSurvey" });
+  if (!client) throw retryJob();
+  const answer = await client.facts({ ask: "folderSurvey", scope: clearance.scope, groups: [...clearance.names], audience: "member", userId })
+    .catch(() => null) as (Survey & { served?: boolean; behind?: boolean }) | null;
+  if (answer?.served !== true || answer.behind === true || !answer.jobs || !Array.isArray(answer.folders)) throw retryJob();
+  return { held: answer, visible: () => true };
 }
 
 /** Whether the caller can see the folder at a path (`folderVisibleAtScope`). */

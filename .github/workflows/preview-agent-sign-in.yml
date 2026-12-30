@@ -39,8 +39,10 @@ on:
 permissions:
   contents: read
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   mint:
+    if: ${{ false }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 10

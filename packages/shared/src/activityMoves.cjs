@@ -32,6 +32,15 @@ function movePairsOf(action, touched) {
   return pairs.slice(0, MAX_MOVE_PAIRS);
 }
 
+/**
+ * `[from, to]` of an archive whose record says so (`details.archived`), whatever moves it took: a folder merged into the
+ * one Archive already had is one archive to whoever asked, and a folder's own move reads as any move. Null for the rest.
+ */
+function archivedPair(details) {
+  const pair = details?.archived;
+  return typeof pair?.from === "string" && typeof pair?.to === "string" ? [pair.from, pair.to] : null;
+}
+
 /** Pairs merged onto an existing line, oldest first, distinct, capped. */
 function mergeMoves(existing, added) {
   const out = [];
@@ -75,4 +84,4 @@ function visibleMoves(entry, canSee) {
   return kept;
 }
 
-module.exports = { MAX_MOVE_PAIRS, decodeMoves, mergeMoves, movePairsOf, visibleMoves };
+module.exports = { archivedPair, MAX_MOVE_PAIRS, decodeMoves, mergeMoves, movePairsOf, visibleMoves };

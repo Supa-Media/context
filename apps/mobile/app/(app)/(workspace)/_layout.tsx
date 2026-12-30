@@ -1,3 +1,4 @@
+import { needsGrantLists } from "../../../features/agentSetup/useSetupConnections";
 import { useRef } from "react";
 import { Slot, useRouter, usePathname } from "expo-router";
 import { Avatar } from "../../../features/console/AccountBlock";
@@ -67,7 +68,13 @@ export default function ConsoleLayout() {
   const route = routeForPath(pathname, { cleanUrls });
   // The audit trail is drawn only in Settings' Activity section, so it is
   // subscribed only while the URL has that section open.
-  const data = useLiveConsoleData({ auditOpen: openSettingsSection === "activity", ...(route.kind === "context" ? { openSlug: route.slug } : {}) });
+  const data = useLiveConsoleData({
+    auditOpen: openSettingsSection === "activity",
+    sharingOpen: openSettingsSection === "sharing",
+    // Browsing a note does not display an account-wide connection list.
+    deferConnections: !needsGrantLists(route, openSettingsSection, mapOpen),
+    ...(route.kind === "context" ? { openSlug: route.slug } : {}),
+  });
   const handledQuickNote = useRef(false);
   const frameRouter = useMailRouter(router, ownAddress && route.kind === "context" ? route.slug : null, data.files?.selectedPath ?? null, cleanUrls);
   /*

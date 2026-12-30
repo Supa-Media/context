@@ -50,12 +50,13 @@ function namesIn(rows, prefix, depth) {
  * once each and in no order, with some deeper rows a page happened to hold: the caller drops those.
  *
  * @param {(from: string | null, limit: number, fromHere: boolean) => {path: string}[]} page live rows in path order, past `from`, or from it on with `fromHere`
- * @param {(paths: string[]) => {path: string}[]} named the live rows at these paths
+ * @param {(paths: string[], limit: number) => {path: string}[]} named the live rows at these paths
  * @param {string} prefix `""` for the root, or a folder with its `/`
  * @param {number} depth 1 is the files directly in the folder
  * @param {string | null} after the cursor: rows at or before it may be left out
+ * @param {number} budget Raw rows and extra front probes. Return null on overflow, never a partial list.
  */
-export function rowsWithin(page, named, prefix, depth, after = null) {
+export function rowsWithin(page, named, prefix, depth, after = null, budget = Infinity) {
   const found = [];
   const fronts = [];
   let from = after;
@@ -64,7 +65,11 @@ export function rowsWithin(page, named, prefix, depth, after = null) {
   let wait = 0;
   let patience = 1;
   for (;;) {
-    const rows = page(from, size, fromHere);
+    // Reserve the named lookups and ask for at most one sentinel row.
+    const left = budget - found.length - fronts.length;
+    if (left < 0) return null;
+    const rows = page(from, Math.min(size, left + 1), fromHere);
+    if (rows.length > left) return null;
     for (const row of rows) found.push(row);
     if (rows.length < size) break;
     const last = rows[rows.length - 1].path;
@@ -94,7 +99,13 @@ export function rowsWithin(page, named, prefix, depth, after = null) {
     from = `${deep.slice(0, -1)}0`;
     fromHere = true;
   }
-  if (fronts.length > 0) for (const row of named(fronts)) found.push(row);
+  const batch = Number.isFinite(budget) ? 128 : Infinity;
+  for (let i = 0; i < fronts.length; i += batch) {
+    const left = budget - found.length;
+    const extra = named(fronts.slice(i, i + batch), Number.isFinite(left) ? left + 1 : -1);
+    if (extra.length > left) return null;
+    for (const row of extra) found.push(row);
+  }
   return found;
 }
 

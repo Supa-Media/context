@@ -33,6 +33,7 @@ import type { BesideNoteValues } from "./useBesideNote";
 import type { PendingOpsValues } from "./usePendingOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { LeavingValues } from "./useLeaving";
+import type { OpeningNoticeValues } from "./useOpeningNotice";
 import type { TrashedNoteValues } from "./useTrashedNote";
 import type { SavingValues } from "./useSaving";
 import type { ShareScopeValues } from "./useShareScope";
@@ -41,7 +42,7 @@ import type { VisibilityValues } from "./useVisibility";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type FileBrowserValueDeps =
-  & { options: FileBrowserOptions }
+  & { options: FileBrowserOptions; loadNoteIcon: FileBrowser["loadNoteIcon"] }
   & Pick<
     BrowserStateValues,
     | "busy"
@@ -117,6 +118,8 @@ type FileBrowserValueDeps =
     | "copyTo"
     | "destroy"
     | "download"
+    | "workspaceExport"
+    | "imageExport"
     | "duplicate"
     | "paste"
     | "rename"
@@ -143,6 +146,7 @@ type FileBrowserValueDeps =
   & Pick<FolderJobsValues, "moveFolder" | "placeFolder" | "setFolderSort">
   & Pick<BuiltInFoldersValues, "addBuiltInFolder" | "folderJobs" | "setFolderJob">
   & Pick<OpenNoteValues, "prefetch" | "prefetchShown">
+  & Pick<OpeningNoticeValues, "archiveOpens" | "checkingOpening" | "mayMove" | "openingNotice">
   & Pick<LeavingValues, "left" | "leaving" | "landed">
   & Pick<TrashedNoteValues, "trashed" | "restoreTrashed" | "restoringTrashed" | "keptOpen">;
 
@@ -151,9 +155,9 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     options, answerOp, applyPluginNoteWrite, archive, archiveMany, beside, busy, clipboard, closeBeside, collapseAll,
     conflict, contextId, contextMoves, copyManyTo, copyShareLink, copyTo, createDrawing,
     createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
-    discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
+    discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download, workspaceExport, imageExport,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
-    linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
+    linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
     opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
@@ -163,7 +167,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     setShareSlug, setVisibility, share, shareWithGroup, shares, storeImage, submitForm, toasts,
     toggleFolder, updateFormResponse, updateStorageLayout, useTheirs, voteForm, iconOf, setIcon, suggestIcon,
     addBuiltInFolder, folderJobs, setFolderJob, prefetch, prefetchShown, left, leaving, landed, trashed, restoreTrashed, restoringTrashed, keptOpen, moveFolder,
-    placeFolder, setFolderSort,
+    placeFolder, setFolderSort, archiveOpens, checkingOpening, mayMove, openingNotice,
   } = deps;
 
   return useMemo(
@@ -180,6 +184,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setFolderSort,
       submitForm,
       loadImage,
+      ...(offline.reachability !== "offline" && loadNoteIcon ? { loadNoteIcon } : {}),
       storeImage,
       readFormResponses,
       voteForm,
@@ -256,7 +261,11 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       didntOpen,
       notFound,
       dismissNotice,
-      toasts,
+      // Beside the messages about what was done, whose place it is.
+      toasts: checkingOpening === null ? toasts : [...toasts, { id: "checking-who", message: checkingOpening }],
+      openingNotice,
+      archiveOpens,
+      mayMove,
       say,
       dismissToast,
       clipboard,
@@ -280,6 +289,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissContextMove,
       duplicate,
       download,
+      workspaceExport,
+      imageExport,
       archive,
       destroy,
       moveMany,
@@ -331,6 +342,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       focusTitle,
       submitForm,
       loadImage,
+      loadNoteIcon,
       storeImage,
       readFormResponses,
       voteForm,
@@ -359,6 +371,8 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       dismissNotice,
       dismissToast,
       download,
+      workspaceExport,
+      imageExport,
       duplicate,
       editor,
       expanded,
@@ -451,6 +465,10 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       moveFolder,
       placeFolder,
       setFolderSort,
+      openingNotice,
+      checkingOpening,
+      archiveOpens,
+      mayMove,
     ],
   );
 }

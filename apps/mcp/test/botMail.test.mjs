@@ -81,6 +81,8 @@ test("a person's new line tells the area's bot once, and never the bot's own rep
   assert.deepEqual(untagged(told), [{ bot: "finance", area: "areas/finance", note: "areas/finance/mail/nora.md", from: "@nora" }]);
   // The line's own words go with it to the gate, which lets them leave only where the bot reads the note (GB-276).
   assert.equal(told[0].text, "Can you check the budget?");
+  assert.equal(told[0].mailOriginId, "n1:" + Date.parse("2026-11-25T03:00:00.000Z"));
+  assert.equal(JSON.stringify(told[0]).includes("mailOriginId"), false);
   // Saved again with a heading edit: the newest line is the same, so nobody is told.
   save("n1", "areas/finance/mail/nora.md", text.replace("# Mail with Finance", "# Mail with the Finance bot"));
   assert.equal(told.length, 1);

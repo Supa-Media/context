@@ -80,17 +80,21 @@ export const release = internalMutation({
 
 /** The entries the object took, gone; `true` while more wait (the lease is kept), else the lease goes too. */
 export const ack = internalMutation({
-  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
+  args: { workspaceId: v.id("workspaces"), entryIds: v.array(v.id("accessObjectOutbox")), retryShared: v.optional(v.boolean()), now: v.number(), facts: v.optional(v.array(v.id("workspaces"))) },
   returns: v.boolean(),
-  handler: async (ctx, { workspaceId, entryIds, now, facts }) => {
+  handler: async (ctx, { workspaceId, entryIds, now, facts, retryShared }) => {
     // Workspaces whose grant facts did not land with this round: each has its own entry and its own retry.
     for (const owed of facts ?? []) {
       await ctx.db.insert("accessObjectOutbox", { workspaceId: owed, tables: ["grantFacts"], at: now });
       await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId: owed });
     }
+    let retried = false;
     for (const id of entryIds) {
       const entry = await ctx.db.get(id);
-      if (entry !== null && entry.workspaceId === workspaceId) await ctx.db.delete(id);
+      if (entry !== null && entry.workspaceId === workspaceId) {
+        if (entry.sharedRetry) retried = true;
+        await ctx.db.delete(id);
+      }
     }
     const next = await ctx.db
       .query("accessObjectOutbox")
@@ -100,7 +104,13 @@ export const ack = internalMutation({
       .query("accessObjectPushLeases")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
       .unique();
-    if (next === null) {
+    if (retryShared) {
+      // Keep only the incomplete table outstanding and release the lease.
+      // Let the scheduled retry pick it up instead of spinning in this drain.
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now, sharedRetry: retried ? "parked" : "waiting" });
+      if (!retried || next !== null) await ctx.scheduler.runAfter(next && !next.sharedRetry ? 0 : RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
+    }
+    if (next === null || retryShared) {
       if (held !== null) await ctx.db.delete(held._id);
       return false;
     }
@@ -135,7 +145,7 @@ export const stale = internalQuery({
   handler: async (ctx, { before }) => {
     const found = new Set<Id<"workspaces">>();
     for await (const entry of ctx.db.query("accessObjectOutbox")) {
-      if (entry.at >= before) continue;
+      if (entry.sharedRetry === "parked" || entry.at >= before) continue;
       found.add(entry.workspaceId);
       if (found.size >= SWEEP_LIMIT) break;
     }
@@ -252,10 +262,7 @@ export async function drainOnce(
   try {
     for (let round = 0; round < ROUNDS_PER_DRAIN; round += 1) {
       const { entries, homes } = await ctx.runQuery(internal.functions.accessObjectPush.pending, { workspaceId });
-      if (entries.length === 0) {
-        await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
-        return "done";
-      }
+      // Even an empty batch must reach ack: a write may have joined this push since pending.
       // A table whose switch went back to `convex` holds no copy to keep current; the copy rewrites it whole if armed again.
       // At `object` the object is the authority for its own tables: only copies are ever sent there.
       const sendable = (table: AccessTable) => {
@@ -268,6 +275,7 @@ export async function drainOnce(
       const named = new Set(entries.flatMap((entry) => entry.tables));
       const sendFacts = named.delete("grantFacts") && homes.workspace !== "convex";
       const tables = ([...new Set([...named, ...addTables])].sort() as AccessTable[]).filter(sendable);
+      let retryShared = false;
       const owed: Id<"workspaces">[] = [];
       for (const scope of ["workspace", "person"] as const) {
         const sending = tables.filter((table) => scopeOf(table) === scope);
@@ -284,7 +292,15 @@ export async function drainOnce(
         if (sending.includes("reach")) owed.push(...(await pushFactsNaming(ctx, expected.naming ?? [], openAdds)));
         const door = openDoor(workspaceId, scope);
         if (door === null) throw new Error("access push: the object cannot take access tables yet");
-        for (const table of sending) await writeTable(door, table, expected.tables[table] ?? [], epoch);
+        for (const table of sending) {
+          // Never replace the complete listing with a partial snapshot.
+          if (table === "sharedToMe" && expected.sharedSkipped) {
+            retryShared = true;
+            console.warn(JSON.stringify({ event: "access_shared_incomplete", skipped: expected.sharedSkipped }));
+            continue;
+          }
+          await writeTable(door, table, expected.tables[table] ?? [], epoch);
+        }
       }
       // At `object`, joins and invitations go row by row (`lib/accessHandOff/adds.ts`); at `convex` nothing holds them.
       if (homes.workspace === "object" && (adds.userIds.length > 0 || adds.inviteIds.length > 0)) await pushAdds(ctx, workspaceId, adds, openAdds);
@@ -292,12 +308,14 @@ export async function drainOnce(
       if (sendFacts) await pushFacts(ctx, workspaceId, openAdds);
       const more = await ctx.runMutation(internal.functions.accessObjectPush.ack, {
         workspaceId,
+        retryShared,
         entryIds: entries.map((entry) => entry.id),
         now: Date.now(),
         ...(owed.length > 0 ? { facts: owed } : {}),
       });
       if (!more) return "done";
     }
+    await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
     return "more";
   } catch (error) {
     console.warn(JSON.stringify({ event: "access_push_failed", ...failureOf(error) }));

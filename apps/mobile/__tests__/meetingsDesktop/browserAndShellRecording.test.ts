@@ -442,7 +442,7 @@ describe("inside the shell, the shell records", () => {
   /**
    * The rule the lifted state machine holds — for the three recorders that
    * answer to it. The two that hold a real device still hold it by hand, each
-   * with its own test of the same name; `packages/meetings/src/recorder.js`
+   * with its own test of the same name; `packages/recordings/recorder.js`
    * says why and names converting them as the next step.
    */
   test("a meeting that ended does not reopen the microphone", async () => {

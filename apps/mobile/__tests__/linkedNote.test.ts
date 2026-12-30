@@ -527,12 +527,12 @@ describe("the URL follows the note that is open", () => {
 
   test("archiving the open note clears ?note= rather than leaving a dead one", async () => {
     /**
-     * The stale-state requirement, from the other end. `useFileBrowser` drops
-     * the selection when the open note is archived or moved away; if the URL
-     * kept naming it, the next reload would follow a link to a note that no
-     * longer exists and land on "That file does not exist".
+     * The stale-state requirement, from the other end. `useFileBrowser` drops the selection when the open note is
+     * archived or moved away; if the URL kept naming it, the next reload would land on "That file does not exist".
      */
     actions[name("archiveEntry")] = async () => ({ path: NOTE, to: `4-archive/stamp/${NOTE}` });
+    // Nobody new could open it in the archive, so it isn't asked about first.
+    actions["functions/nodesAccessObjects:shareListNow"] = async () => ({ served: true, list: null, opening: { readers: null } });
     unmount = mount(NOTE);
     await settle();
     await act(async () => setContext("w1"));

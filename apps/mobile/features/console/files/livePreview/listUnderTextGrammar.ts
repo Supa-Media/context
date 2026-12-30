@@ -21,7 +21,28 @@
  * `../livePreview.ts` is the facade that re-exports the public names.
  */
 
-import type { MarkdownConfig } from "@lezer/markdown";
+import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
+
+/**
+ * And words at the margin under a list item end the list.
+ *
+ * CommonMark reads `- one` over `after` as one item, "one after". Typed, that
+ * is somebody pressing Enter to leave a list and finding what they write next
+ * still drawn inside its last item (2026-12-30). The share page and website
+ * reader already ends a list at any line that is not an item, so this agrees
+ * with them too. A line indented past where it would start a list of its own is
+ * still the item's, however few spaces it has: notes are wrapped by hand.
+ *
+ * Lists only: a quote or a callout goes on until a blank line, which is the UI
+ * guide's rule for them.
+ */
+function leavesItem(cx: BlockContext, line: Line): boolean {
+  // How many of the open blocks this line is still in. Not in the package's types.
+  const { depth } = line as Line & { readonly depth: number };
+  if (line.indent > line.baseIndent) return false;
+  for (let at = depth; at < cx.depth; at += 1) if (cx.parentType(at).name === "ListItem") return true;
+  return false;
+}
 
 /** A list marker and at least one space, then nothing else on the line. */
 const EMPTY_ITEM = /^(?:[-*+]|\d{1,9}[.)])[ \t]+$/;
@@ -33,5 +54,6 @@ export const listUnderTextGrammar: MarkdownConfig = {
       parse: () => false,
       endLeaf: (_cx, line) => EMPTY_ITEM.test(line.text.slice(line.pos)),
     },
+    { name: "ListEndsAtMargin", parse: () => false, endLeaf: leavesItem },
   ],
 };

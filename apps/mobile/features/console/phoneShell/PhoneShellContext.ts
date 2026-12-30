@@ -15,6 +15,8 @@ export interface WorkPage {
 
 /** What anything inside the phone shell can ask of it. */
 export interface PhoneShellApi {
+  /** The same recording flow as Home's New menu, including consent. */
+  recordMeeting?: () => void;
   openFiles: () => void;
   openTools: (pane?: ToolsPane) => void;
   /** Search over the notes, from a page that draws its own top. */

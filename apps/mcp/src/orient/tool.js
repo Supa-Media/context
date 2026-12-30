@@ -29,6 +29,7 @@ import { splitReducedRecallNotes } from "../search/visible.js";
 import { toolError, toolText } from "../tools/results.js";
 import { chaosSection } from "../chaos/orient.js";
 import { HOW_TO_WORK, inToolNames } from "./howToWork.js";
+import { disabledToolNames } from "../plugins/enablement.js";
 import { actionManual, actionNames, findAction, toolsManual } from "./manual.js";
 import { FETCH_ACTIONS, SEARCH_ACTIONS, findSearchFetchAction, rowManual } from "./searchFetchActions.js";
 import { connectedBlock, openOnce, surveyOf, surveyOtherContexts } from "./workspaces.js";
@@ -200,12 +201,13 @@ async function aboutAnswer(store, scope, rules, overrides, about) {
   // Each bot's obligations opened and fulfilled over 24h and 7d (`obligationsAnswer.js`, SUPA-255).
   if (about === "obligations") return toolText(await obligationsAnswer(store.objectBots));
   const found = findAction(about, scope, store);
-  if (found) return toolText(actionManual(found));
+  const disabled = await disabledToolNames(store);
+  if (found && !disabled.has(about)) return toolText(actionManual(found));
   const routed = findSearchFetchAction(about);
   if (routed) return toolText(rowManual(routed));
   return toolError(
     `orient has no "about" value "${about.length > 40 ? `${about.slice(0, 40)}…` : about}". ` +
-      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope, store), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
+      `Use one of: ${ABOUT_WORDS.join(", ")}, or an action name: ${[...actionNames(scope, store, disabled), ...SEARCH_ACTIONS.map((row) => row.name), ...FETCH_ACTIONS.map((row) => row.name)].join(", ")}.`
   );
 }
 

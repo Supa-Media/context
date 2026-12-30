@@ -641,6 +641,10 @@ pub struct Welcome {
     pub name: Option<String>,
     pub rules: Rules,
     pub keep_runs: Vec<String>,
+    /// The server offers the optional `healthV1` readings on this connection. Absent for an older server, and an
+    /// older runner refuses this field, so the server sends it only to an allowlisted runner version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health_status_v1: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -831,7 +835,8 @@ pub enum NotReady {
     Paused,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// Not Eq: `load` is a float.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Status {
     pub ready: bool,
@@ -843,6 +848,58 @@ pub struct Status {
     pub paused_until: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools: Option<Vec<ToolFact>>,
+    /// The one-minute load average. Optional: a system without one sends none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load: Option<f64>,
+    /// Free space on the root filesystem, in MiB. Optional, as `load` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_disk_mb: Option<u64>,
+    /// Optional bounded health readings, sent only when this runner's own health flag is on and the current
+    /// connection's welcome advertised `healthStatusV1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health_v1: Option<HealthV1>,
+}
+
+/// One timestamped sample of the runner host's health (`machineProtocol.schema.json` `HealthV1`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HealthV1 {
+    pub sampled_at_ms: u64,
+    pub sample_interval_ms: u64,
+    pub cpu_percent: Option<f64>,
+    pub memory: HealthMemory,
+    pub root_disk: HealthRootDisk,
+    pub processes: Option<Vec<HealthProcess>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HealthMemory {
+    #[serde(rename = "totalMiB")]
+    pub total_mib: Option<u64>,
+    #[serde(rename = "availableMiB")]
+    pub available_mib: Option<u64>,
+    pub used_percent: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HealthRootDisk {
+    #[serde(rename = "totalMiB")]
+    pub total_mib: Option<u64>,
+    #[serde(rename = "availableMiB")]
+    pub available_mib: Option<u64>,
+    pub used_percent: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HealthProcess {
+    pub pid: u32,
+    pub name: String,
+    pub cpu_percent: Option<f64>,
+    #[serde(rename = "rssMiB")]
+    pub rss_mib: Option<u64>,
 }
 
 /// Every frame a runner sends.

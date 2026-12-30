@@ -101,6 +101,16 @@ describe("Toast as a line of text", () => {
     expect(byTestId("quiet-icon-trash").querySelectorAll("path").length).toBeGreaterThan(1);
   });
 
+  test("a short notice fits the window even beside the open explorer", () => {
+    widthIs(390);
+    const message = "Copied. Only owners can open the copy, because some people there can't open the original.";
+    mount(createElement(ToastHost, { toasts: [{ id: "copy", message }], onDismiss: () => {} }));
+    expect(css(byTestId("toast-host")).position).toBe("fixed");
+    const line = byTestId("toast-copy").querySelector('[dir="auto"]');
+    expect(line?.textContent).toBe(message);
+    expect(css(line as HTMLElement).getPropertyValue("-webkit-line-clamp")).not.toBe("2");
+  });
+
   test("with no action there is no Undo at all", () => {
     mount(createElement(ToastHost, { toasts: [plain], onDismiss: () => {} }));
     expect(document.querySelector("[data-testid='toast-undo-saved']")).toBeNull();

@@ -305,7 +305,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
   // person's change made since they were read.
   const tierKept = exists && (!requestedVisibility || ownPrivate) && !publishedForLink;
   /*
-   * `create_form` NEVER OVERWRITES, AND SAYS SO HERE RATHER THAN LOOKING FIRST.
+   * Create-only callers refuse an existing note here, after visibility checks.
    *
    * A caller that probed for the note itself would be a second existence
    * oracle beside this one, answering under its own rules. This sits *after*
@@ -315,6 +315,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
    * told by the write.
    */
   if (options.mustCreate && exists) {
+    if (options.alreadyExists) return toolError(options.alreadyExists);
     const there = await openNoteBeingWritten(store, path, found);
     return toolError(
       `that note already exists (etag ${there?.etag}). A form block is ordinary Markdown: ` +
@@ -477,9 +478,10 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
       // first only to name that generation was a second whole load per write.
       const replace = options.selectedPath ? replaceSelectedNote : replaceNoteText;
       collaborationResult = await phase(store, "write_collab", () =>
-        replace(store, path, { expectedEtag, onlyCurrent: true, text: content }),
+        replace(store, path, { expectedEtag, onlyCurrent: true, text: content, ...(options.selectedPath ? { propertySurface: "mcp" } : {}) }),
       );
     } catch (error) {
+      if (error?.code === "WRITE_BUDGET_EXCEEDED") return toolError("write_budget_exceeded: wait a minute and refresh before editing.");
       if (error?.code === "MAIL_READ_ONLY") return toolError(String(error.message)); // The object's memo check.
       if (error?.code === "CONFLICT") return toolError(await conflictRefusal(store, path, { mailOwn: options.mailOwn === true }));
       // A supported ordinary note has one write authority: the collaboration

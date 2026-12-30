@@ -40,6 +40,7 @@ import { mayEditNote } from "../asks/mayEdit.js";
 import { askRowsAhead, takeRowsAhead } from "../mail/rowsAhead.js";
 import { askMailRows } from "../mail/rowsRead.js";
 import { startLaps, timed } from "./laps.js";
+import { labelOwnRequests } from "../asks/interactionHints.js";
 import { runAskRulesBehind } from "../asks/ruleRun.js";
 
 export const MAIL_NOTES_PATH = "/files/mail";
@@ -93,6 +94,7 @@ async function rowsRead(asked, store, session, laps) {
   // On the four messages only whoever asked or owes it ends one (`endsFor` in `mailRows/reads.js`).
   if (answer.thread?.may_close === true) answer.thread.may_close = (answer.thread.ends !== null || !fourMessagesOn(store.env)) && mayEditNote(store, session, privacy, answer.thread.note);
   // The reader's standing rules close what they fit behind this answer; the page hears of it as of any close.
+  if (asked.ask === "asks") await labelOwnRequests(store, session, answer.you);
   if (asked.ask === "asks") runAskRulesBehind(store, session, { person: session.actorUserId, asks: answer.you });
   return json({ kind: "mailRows", ask: asked.ask, ...answer });
 }

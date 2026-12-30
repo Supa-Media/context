@@ -2,13 +2,17 @@
  * Bringing a push up to what this object has already done (`docs/decisions/storage-and-credentials/
  * object-row-writes.md`, "Keeping a push in step with the object").
  *
- * The object's own access changes and moves are laid over the access set and rules just kept, and laying them over
- * only ever takes access away: a change made here that would show a row to more people than the push does is left out,
- * and a fresh push is asked for, which has the control plane's own answer.
+ * The object's own access changes and moves are laid over the access set and rules just kept. Laying them over never
+ * adds a grantee to the pushed set: for an add missing from the push, `lay` sets `skipped` and records `leftOut` for
+ * row-name resolution only (`rowNames.js`); it can only narrow a role or giver/time. A change made here that would show
+ * a row to more people than the push does is left out, and a fresh push is asked for, which has the control plane's own
+ * answer. A change answered `stopped` means the control plane declined to copy the object's own change while
+ * `files.tree-copy-stopped` is on, not that it denied the grant: access rows live in the workspace object.
  *
  * - The changes laid over are those still queued for the control plane and those it took lately (`mirrorOutbox.js`
  *   `unseen`), by the last word on each row. It is judged by what it does to who sees the row, not by its name: a return
- *   to `inherit` may do either.
+ *   to `inherit` may do either. Those it answered `stopped` to are laid over too, for as long as they are kept
+ *   (`refusedAccess.js`).
  * - A person added here and left out is kept beside the set (`accessRows.js` `leftOut`): the names they bring to that row
  *   are answered as brought (`rowNames.js`) until the next push.
  * - Where this object's rendering equals the control plane's, the rules are then rendered here, each row at its path now.
@@ -130,7 +134,10 @@ function lastWords(changes, pending, rowOf) {
 const givenOtherwise = (state, grant, given) =>
   (state.granters && writerOf(grant, grant.grantedBy) !== given.by) || (state.dated && given.at !== undefined && grant.grantedAt !== given.at);
 
-/** Lay `words` over the set, as far as they take access away. */
+/**
+ * Lay `words` over the set: never add a grantee; narrow a role or giver/time, and an add missing from the push sets
+ * `skipped` and records `leftOut`.
+ */
 function lay({ state, rowAt, close }, { rows, dropped, waiting }) {
   for (const word of rows.values()) {
     const row = rowAt(word.token, word.kind, word.path);
@@ -292,6 +299,8 @@ function pathsHeld(store, held, moved, unseen) {
 export function catchUpPush(store, parity, readAt, now) {
   const held = store.access.set();
   if (held === null) return false;
+  // Only a push whose set was just kept: `held` is that set as sent.
+  if (parity !== null) store.mirror?.settleStopped?.(held, readAt);
   const moved = store.access.moved();
   const unseen = store.mirror?.unseen?.(readAt) ?? [];
   if (parity === null) {
@@ -308,15 +317,22 @@ export function catchUpPush(store, parity, readAt, now) {
   const standing = standingUnder(store, held, readAt, false);
   const behind = moved.length > 0 || unseen.length > 0;
   if (!behind && standing.apart.length === 0 && standing.shared.length === 0) return false;
-  const set = closingSet(held, store.access);
-  lay(set, lastWords(unseen, held.pending, store.access.rowOf));
-  const { rows, pending, changed, skipped, leftOut } = set.state;
+  const laid = (changes) => {
+    const set = closingSet(held, store.access);
+    lay(set, lastWords(changes, held.pending, store.access.rowOf));
+    return set.state;
+  };
+  const whole = laid(unseen);
+  const { rows, pending, changed, leftOut } = whole;
+  // A fresh push is asked for only on account of what it would have: none has a kept change.
+  const coming = store.mirror?.unseen?.(readAt, { coming: true }) ?? [];
+  const wanted = coming.length === unseen.length ? whole : laid(coming);
   store.access.setLeftOut(leftOut);
   if (changed) store.access.amend({ rows: [...rows.values()], pending });
   if (equalFor(parity)) {
     keepRules({ access: store.access, rows: store.rows, now }, held.version);
-    return changed || skipped;
+    return wanted.changed || wanted.skipped;
   }
   keepNarrower(store, moved, null, now, standing);
-  return behind;
+  return moved.length > 0 || coming.length > 0;
 }

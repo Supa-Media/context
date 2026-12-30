@@ -39,7 +39,8 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     objects: { head: (key) => store().objects.head(key), get: (key, options) => store().objects.get(key, options) },
     numbers,
     current: () => store().facts.linkIndexCurrent(),
-    busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER) ?? []).length > 0,
+    // Only changes on their way to or from the control plane: kept `stopped` words (`refusedAccess.js`) never drain while the copy is stopped.
+    busy: () => coming() || waitingMoves().length > 0 || (store().mirror?.unseen(EVER, { coming: true }) ?? []).length > 0,
     now,
   });
   let kept = false;

@@ -98,6 +98,15 @@ describe("which store a walk reads", () => {
 });
 
 describe("a console change", () => {
+  test("Cloudflare keeps facts for object writes, including text-only edits, and tree audiences still hear changes", async () => {
+    const fake = fakeCtx({ served: true });
+    const args = { ...ARGS, factsInObject: true };
+    await ops.keepTreeAndAnnounce(fake.ctx, args, { paths: ["a.md"], files: [], audiences: ["private"] });
+    await ops.announceTreeChange(fake.ctx, bucket(), args, null, { kind: "nodesKept", complete: true }, null, ["b.md"]);
+    expect(fake.scheduled).toEqual([]);
+    expect(fake.events).toEqual(["functions/treeSignals:markTreeChanged"]);
+  });
+
   test("tells its audiences, and schedules nothing but the facts fill", async () => {
     const fake = fakeCtx({ served: true });
     await ops.keepTreeAndAnnounce(fake.ctx, ARGS, { paths: ["1-projects/a.md"], files: [], audiences: ["private", "team"] });
@@ -106,7 +115,7 @@ describe("a console change", () => {
       ([ref]) => getFunctionName(ref as never).endsWith("treeSignals:markTreeChanged"),
     );
     expect(markCall?.[1]).toEqual({ workspaceId: WS, audiences: ["private", "team"] });
-    expect(fake.scheduled.filter((operation) => operation.kind !== "nodesFactFill")).toEqual([]);
+    expect(fake.scheduled.map((operation) => operation.kind)).toEqual(["nodesFactFill"]);
     expectNoD1(fake);
   });
 

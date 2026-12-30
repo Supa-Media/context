@@ -210,6 +210,13 @@ describe("the page", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  test("a cold offline Projects page uses the device copy without loading a query", async () => {
+    const queryNotes = jest.fn(async () => { throw new Error("unavailable"); });
+    const source = { ...page().source, isOffline: () => true, queryNotes };
+    expect((await readFolder(source, "projects")).notes.length).toBeGreaterThan(0);
+    expect(queryNotes).not.toHaveBeenCalled();
+  });
+
   test("an explicitly offline Projects page can still use the device copy", async () => {
     const source = {...page().source,queryNotes:async()=>{throw new Error("offline");}};
     expect((await readFolder(source,"projects")).notes.length).toBeGreaterThan(0);
@@ -280,6 +287,23 @@ describe("the page", () => {
     expect([...words("projects-focus-parked"), ...words("projects-focus-finished")]).toEqual(["1 parked", "1 finished"]);
     await click(one("projects-focus-finished"));
     expect(labels("projects-focus-row")).toEqual(["Spring rota, Stage · Finished, Activity Finished, Size unset · Progress unavailable, Assignee till-bot · CFO, Owner till-bot"]);
+  });
+
+  test("stale active steps cannot return finished or backlog projects to a lead's work", async () => {
+    const files = ["finished", "backlog", "in progress"].flatMap((status, index) => [
+      [`projects/work-${index}/about.md`, `---\ntitle: Work ${index}\npriority: p0\nstatus: ${status}\nowner: oven-bot\nassignee: menu-bot\n---\n`] as const,
+      [`projects/work-${index}/lifecycle.csv`, "id,step,state\na,Build,active\n"] as const,
+    ]);
+    await mount(page(LEADS_CHART, files), store(files).listing("projects"));
+    expect(words("projects-focus-parked")).toEqual(["1 parked"]);
+    expect(words("projects-focus-finished")).toEqual(["1 finished"]);
+    await click(one("projects-focus-finished"));
+    expect(labels("projects-focus-row")[0]).toContain("Stage · Finished");
+    await click(one("projects-focus-parked"));
+    expect(labels("projects-focus-row")[0]).toContain("Stage · Backlog");
+    await click(at("projects-focus-place", "Kitchen lead"));
+    expect(words("projects-focus-row")).toHaveLength(1);
+    expect(one("projects-focus-row").textContent).toContain("Work 2");
   });
 
   test("a lead's page is theirs alone, and a position under them has a page of its own", async () => {

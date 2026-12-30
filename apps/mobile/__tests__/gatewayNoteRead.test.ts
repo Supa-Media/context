@@ -144,5 +144,8 @@ describe("a wave of reads (SUPA-203)", () => {
     sent.length = 0;
     await Promise.all([1, 2, 3].map(() => readNoteThroughGateway({ url: URL_, token, path: NOTE.path, fetchImpl: fakeFetch(answers(), sent) })));
     expect(sent).toHaveLength(3);
+    sent.length = 0;
+    await Promise.all([1, 2].map(() => readNoteThroughGateway({ url: URL_, token, path: NOTE.path, background: true, fetchImpl: f })));
+    expect(sent.map(({ init }) => JSON.parse(String(init.body)))).toEqual(Array(2).fill({ path: NOTE.path, background: true }));
   });
 });

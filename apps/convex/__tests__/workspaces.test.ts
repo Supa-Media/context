@@ -98,7 +98,7 @@ describe("createWorkspace", () => {
     );
   });
 
-  test("a shared workspace is the same row with a different kind", async () => {
+  test("only a personal workspace starts with Meetings setup pending", async () => {
     const t = setupTest();
     const user = await createUser(t, "alice@example.invalid");
     const personal = await createWorkspace(t, user, "alice", {
@@ -112,8 +112,10 @@ describe("createWorkspace", () => {
       t.run((ctx) => ctx.db.get(personal)),
       t.run((ctx) => ctx.db.get(shared)),
     ]);
-    // Identical field sets — nothing about "shared" is modelled separately.
-    expect(Object.keys(a!).sort()).toEqual(Object.keys(b!).sort());
+    const { meetingsSetupPending, ...personalFields } = a!;
+    expect(meetingsSetupPending).toBe(true);
+    expect(b).not.toHaveProperty("meetingsSetupPending");
+    expect(Object.keys(personalFields).sort()).toEqual(Object.keys(b!).sort());
   });
 });
 

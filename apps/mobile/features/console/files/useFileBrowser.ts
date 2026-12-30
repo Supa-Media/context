@@ -39,6 +39,7 @@ import { useRunOperation } from "./fileBrowser/useRunOperation";
 import { useSaving } from "./fileBrowser/useSaving";
 import { useConflictsAndDrafts } from "./fileBrowser/useConflictsAndDrafts";
 import { useQueuedOps } from "./fileBrowser/useQueuedOps";
+import { useOpeningNotice } from "./fileBrowser/useOpeningNotice";
 import { useLeaving } from "./fileBrowser/useLeaving";
 import { useCreateAndMove } from "./fileBrowser/useCreateAndMove";
 import { useNoteCreate } from "./fileBrowser/useNoteCreate";
@@ -100,8 +101,10 @@ export function useFileBrowser(options: FileBrowserOptions): FileBrowser {
   const withSaving = { ...withRunOperation, ...useSaving(withRunOperation) };
   const withConflictsAndDrafts = { ...withSaving, ...useConflictsAndDrafts(withSaving) };
   const withQueuedOps = { ...withConflictsAndDrafts, ...useQueuedOps(withConflictsAndDrafts) };
+  // Asked before a copy, a move or an archive that would let somebody new open something.
+  const withOpeningNotice = { ...withQueuedOps, ...useOpeningNotice(withQueuedOps) };
   // What a delete leaves, its line, and Undo's way back.
-  const withLeaving = { ...withQueuedOps, ...useLeaving(withQueuedOps) };
+  const withLeaving = { ...withOpeningNotice, ...useLeaving(withOpeningNotice) };
   const withCreateAndMove = { ...withLeaving, ...useCreateAndMove(withLeaving) };
   const withNoteCreate = { ...withCreateAndMove, ...useNoteCreate(withCreateAndMove) };
   const withContextMoves = { ...withNoteCreate, ...useContextMoves(withNoteCreate) };

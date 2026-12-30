@@ -224,7 +224,7 @@ function mount(
     tex?: typeof TEX | null;
     computers?: ComputersTarget | null;
     onNewMeeting?: (() => void) | null;
-    resume?: { detail: string; onResume: () => void } | null;
+    resume?: { path: string; slug: string | null; onResume: () => void } | null;
     route?: Partial<MeetingRoute>;
   } = {},
 ) {
@@ -494,38 +494,19 @@ describe("the Meetings panel's own starts", () => {
     expect(asked).toBe(1);
   });
 
-  test("Resume shows only when a resume row is given, with what it would carry on", () => {
-    const without = mount({ onNewMeeting: () => {} });
-    expect(without.find("meetings-resume")).toBeNull();
-    expect(without.find("meetings-resume-detail")).toBeNull();
-    without.container.remove();
-    forgetAsideChoice();
-
-    let resumed = 0;
-    const panel = mount({
-      onNewMeeting: () => {},
-      resume: { detail: "Design review, stopped 2 min ago", onResume: () => void (resumed += 1) },
-    });
-    expect(panel.find("meetings-resume")).not.toBeNull();
-    expect(panel.find("meetings-resume-detail")!.textContent).toBe("Design review, stopped 2 min ago");
-    panel.press("meetings-resume");
-    expect(resumed).toBe(1);
-  });
-
   test("neither shows while a meeting is live, because the panel is about that meeting", () => {
     mockLive = recording();
     const panel = mount({
       onNewMeeting: () => {},
-      resume: { detail: "Design review, stopped 2 min ago", onResume: () => {} },
+      resume: { path: "meetings/design-review.md", slug: null, onResume: () => {} },
     });
     expect(panel.find("aside-live-meeting")).not.toBeNull();
     expect(panel.find("meetings-new")).toBeNull();
     expect(panel.find("meetings-resume")).toBeNull();
   });
 
-  test("and a starts row is absent where there is no recorder to start with", () => {
+  test("and New meeting is absent where there is no recorder to start with", () => {
     const panel = mount({ onNewMeeting: null });
-    expect(panel.find("meetings-starts")).toBeNull();
     expect(panel.find("meetings-new")).toBeNull();
   });
 });

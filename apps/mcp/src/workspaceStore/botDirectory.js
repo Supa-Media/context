@@ -58,13 +58,22 @@ export function botDirectory({ sql = null, rows, facts, areasRoot, seats = () =>
     /** The bots folder's own `daily_total:` line, as written (`botsTotal.js`), or null. Read each time: it holds money
      *  back, so a note that is there and can't be read throws rather than reading as no total. */
     dailyTotal() {
+      return directory.botSettings()?.daily_total ?? null;
+    },
+    agentCacheFloor() {
+      return directory.botSettings()?.agent_cache_floor ?? null;
+    },
+    helperCacheFloor() {
+      return directory.botSettings()?.helper_cache_floor ?? null;
+    },
+    botSettings() {
       const root = areasRoot();
       if (root === null) return null;
       const path = `${botsHome(root)}/about.md`;
       if (rows.byPath(path) === null) return null;
       const note = facts.props({ paths: [path] }, () => true).props?.[0];
       if (note === undefined || note.sealed || note.props === null) throw new Error("the bots' total could not be read");
-      return JSON.parse(note.props)?.properties?.daily_total ?? null;
+      return JSON.parse(note.props)?.properties ?? null;
     },
     /** The mail name an area's holder line (`Muse`, `Muse (@shyoh)`) reaches. */
     mailOf: (holder) => mailNameFor(cards(), holder),

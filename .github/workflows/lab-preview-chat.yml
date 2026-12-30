@@ -34,9 +34,10 @@ concurrency:
   group: lab-preview-chat-${{ inputs.bridge }}
   cancel-in-progress: false
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   carry:
-    if: github.ref == 'refs/heads/main'
+    if: ${{ false && (github.ref == 'refs/heads/main') }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     timeout-minutes: 55

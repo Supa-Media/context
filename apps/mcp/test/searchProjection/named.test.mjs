@@ -12,6 +12,9 @@
  *   NAMED_MIN_TERMS lowered to 1                        → "one shared word is not a name match" and four `oneTrip` checks fail
  *   names lifted where no note held every word          → nothing here fails (the order is the same in this corpus);
  *                                                          the search benchmark's q54 ("book club snack rules") does
+ *   `closeness` answering 1 for every name              → "the note whose name is what was asked leads…" fails
+ *   `closeness` reading the file name alone             → "a note titled with exactly the query leads…" fails
+ *   `logsLast` returning the hits unchanged             → "a bot's runs come after every other note…" fails
  */
 
 import { DESCRIPTOR, answerFromProjection, createD1Backend, createD1Client, createSearchBudget, noteStore, projectPass } from "./fixtures.mjs";
@@ -64,4 +67,45 @@ export async function runNamedChecks(check) {
   const sent = backend.requests.slice(before).map((request) => request.sql ?? "").join("\n");
   check("a long note asks the name search once: the name search reads first chunks alone", /\{title headings\}/.test(sent) === false && /ord = 0/.test(sent));
   backend.close();
+  await runCloseNameChecks(check);
+}
+
+/** The closest name first, and logs after every other note (the test-bench runs of 2026-12-30). */
+async function runCloseNameChecks(check) {
+  const ask = async (notes, query) => {
+    const backend = createD1Backend();
+    const client = createD1Client(DESCRIPTOR, { fetchImpl: (url, init) => backend.handle(url, init) });
+    await projectPass(noteStore(notes), client, { census: new Map(Object.keys(notes).map((path) => [path, "v1"])), visibilityOf: () => "team", budget: createSearchBudget(400) });
+    const answer = await answerFromProjection(client, { query, tier: "team", isVisible: () => true, missIsAnswer: true });
+    backend.close();
+    return answer.hits.map((hit) => hit.key);
+  };
+  const many = (count, path, text) => Object.fromEntries(Array.from({ length: count }, (_, n) => [path(n), text(n)]));
+  const says = "The code review guide says what a review reads.";
+  const notes = {
+    "engineering/code-guide.md": `# How we write code\n\n${says}\n`,
+    "projects/lanes/code-guide-review-2081-round-two-findings.md": `# Code guide review, round two findings\n\n${says} ${says}\n`,
+    ...Object.fromEntries(Array.from({ length: 12 }, (_, n) => [`bots/ada/forge/helpers/code-guide-${n}.md`, `# Code guide run ${n}\n\n${says} ${says} ${says}\n`])),
+  };
+  const paths = await ask(notes, "code guide");
+  check("the note whose name is what was asked leads one whose name says more besides", paths.indexOf("engineering/code-guide.md") === 0);
+  check("a bot's runs come after every other note, though their titles hold the whole query", paths.length > 2 && paths.slice(0, 2).every((path) => !path.startsWith("bots/")) && paths.slice(2).every((path) => path.startsWith("bots/")));
+
+  const dated = await ask({ "notes/2026-12-30.md": "# Code guide review\n\nWhat we said.\n", "engineering/code-guide.md": `# How we write\n\n${says}\n` }, "code guide review");
+  check("a note titled with exactly the query leads a partly matching name, though its file name is a date", dated[0] === "notes/2026-12-30.md");
+
+  const captured = await ask({ "inbox/passport-renewal.md": "# Passport renewal\n\nBook it.\n", ...many(12, (n) => `areas/n${n}.md`, (n) => `# Area ${n}\n\n${"The passport and its renewal came up. ".repeat(9)}\n`) }, "passport renewal");
+  check("a note captured in the Inbox is not a log: it keeps its place", captured[0] === "inbox/passport-renewal.md");
+
+  const loose = await ask({ "inbox/sessions/s1.md": "# Session\n\nzebra turbine calibration procedure\n", ...many(12, (n) => `areas/n${n}.md`, (n) => `# Area ${n}\n\nthe procedure\n`) }, "zebra turbine calibration procedure xylophone");
+  check("where no note holds every word, a log holding most of them stays first", loose[0] === "inbox/sessions/s1.md");
+
+  const mail = await ask({ "inbox/email/dentist-appointment.md": "# Dentist appointment\n\nTuesday at ten.\n", ...many(12, (n) => `areas/n${n}.md`, (n) => `# Area ${n}\n\n${"The dentist moved the appointment. ".repeat(6)}\n`) }, "dentist appointment");
+  check("a person's own email with exactly the asked title stays on the page", mail[0] === "inbox/email/dentist-appointment.md");
+
+  const typed = await ask({ "notes/2081.md": "# Why we started the lantern\n\nA story.\n", "notes/lantern-started-late.md": "# Late\n\nWhy we started the lantern late.\n" }, "why we started the lantern");
+  check("a title typed exactly, fillers and all, leads a name holding only its telling words", typed[0] === "notes/2081.md");
+
+  const whole = await ask({ "notes/a.md": "# Review of lantern search speed after the December index change\n\nBody.\n", "notes/lantern-search-speed.md": "# Numbers\n\nA review of lantern search speed.\n" }, "lantern search speed review");
+  check("a name holding every word leads a closer one that lacks a word", whole[0] === "notes/a.md");
 }

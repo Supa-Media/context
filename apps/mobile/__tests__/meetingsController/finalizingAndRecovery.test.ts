@@ -1,3 +1,5 @@
+import { MeetingGatewayError } from "../../features/meetings/gateway";
+import { ERRORS } from "../../features/meetings/protocol";
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { FINALIZE_TIMEOUT_MS } from "../../features/meetings/recovery";
 import { pendingSteps } from "../../features/meetings/record";
@@ -344,3 +346,25 @@ describe("a meeting recovery gave up on can still be filed", () => {
   });
 });
 
+
+test("a destination refusal stays parked past a finalize timeout and relaunch", async () => {
+  const gateway = fakeGateway();
+  let attempts = 0;
+  gateway.finalize = async () => {
+    attempts++;
+    throw new MeetingGatewayError(ERRORS.invalid, "Unverified destination");
+  };
+  const store = memoryStore();
+  const { controller, clock } = await harness({ gateway, store });
+  const id = await controller.start({ title: "Moved note" });
+  controller.setNotes(id, "kept on device");
+  await controller.end();
+  await settle();
+  await controller.sync();
+  expect(attempts).toBe(1);
+  clock.advance(FINALIZE_TIMEOUT_MS + 1000);
+  const next = await harness({ gateway, store, startAt: clock.now() });
+  await next.controller.sync();
+  expect(next.controller.getSnapshot().records[0]!.rejection?.code).toBe(ERRORS.invalid);
+  expect(attempts).toBe(1);
+});

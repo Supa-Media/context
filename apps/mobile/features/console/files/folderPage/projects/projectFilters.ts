@@ -244,7 +244,7 @@ export function formatStatusLabel(status: string): string {
 
 /** Whether a project falls under a quick filter. `isDone` says a finished status word. */
 export function inQuick(item: ProjectRow, quick: ProjectQuick, now: number, isDone: (status: string) => boolean): boolean {
-  if (isDone(item.status)) return false;
+  if (isDone(item.status) || lower(item.status) === "backlog") return false;
   if (quick === "active") return true;
   if (quick === "progress") return lower(item.status) === "in progress";
   if (quick === "verifying") return lower(item.status) === "verifying";

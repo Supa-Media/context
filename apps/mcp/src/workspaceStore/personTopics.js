@@ -11,7 +11,8 @@
  * Only the person's own rows are here. An owner's view of every member's connections in a shared workspace stays on
  * Convex: narrowing it to their own would change who sees what, which is the owner's decision, not this file's.
  *
- * The one write is taking a connection back (`revoke_connection`): this object is the authority for a connection
+ * The Shared read marker is local to this person and uses only the object clock.
+ * Taking a connection back (`revoke_connection`): this object is the authority for a connection
  * (`access.js`, writes across objects), so it is revoked here first and the control plane's copy written behind it,
  * asked again with the same clock; still failing, the write answers `copy_behind` though the revocation stands.
  */
@@ -59,6 +60,13 @@ export function personAccessTopics(store, deps = {}) {
           .slice(0, MAX_RETURNED)
           .map((row) => ({ workspaceId: row.workspaceId, slug: row.slug, kind: row.kind, role: row.role, groups: row.groups, at: row.at })),
     },
+    shared_seen: {
+      served: decides,
+      rows: (reader) => {
+        if (!mine(reader)) throw refused("forbidden");
+        return { workspaceId: reader.workspaceId, seenAt: person.sharedSeenAt() };
+      },
+    },
     shared_to_me: {
       served: decides,
       rows: () =>
@@ -81,6 +89,12 @@ export function personAccessTopics(store, deps = {}) {
   };
 
   const ops = {
+    async mark_shared_seen(reader) {
+      if (!decides()) throw refused("not_served");
+      if (!mine(reader)) throw refused("forbidden");
+      person.markSharedSeen(now());
+      return null;
+    },
     async revoke_connection(reader, { grantId }) {
       if (!decides()) throw refused("not_served");
       if (!mine(reader)) throw refused("forbidden");

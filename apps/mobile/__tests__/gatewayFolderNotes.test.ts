@@ -1,3 +1,4 @@
+import { folderGateway } from "../features/offline/folderGateway";
 import { describe, expect, test } from "@jest/globals";
 import { queryNotesThroughGateway, aboutNotesThroughGateway, folderNotesAnswer, folderNotesThroughGateway, folderNotesUrl, folderPageThroughGateway, projectNotesThroughGateway, frontNotesThroughGateway, peekNoteThroughGateway } from "../features/offline/gatewayFolderNotes";
 import { tableListNotes, withinDepth } from "../features/offline/serverLists";
@@ -339,4 +340,10 @@ test("a refused query remains refused if renewal fails", async () => {
     fetchImpl: fakeFetch([{ status: 401, body: {} }]),
   };
   await expect(queryNotesThroughGateway(args, { folder: "projects" })).rejects.toThrow("folder_query_refused");
+});
+
+test("the on-demand folder client uses the same SDK query and Projects reader", async () => {
+  const gateway = await folderGateway();
+  expect(gateway.queryNotesThroughGateway).toBe(queryNotesThroughGateway);
+  expect(gateway.projectNotesThroughGateway).toBe(projectNotesThroughGateway);
 });

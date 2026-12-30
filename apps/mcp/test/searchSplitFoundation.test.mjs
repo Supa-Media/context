@@ -649,3 +649,14 @@ test("door.js blocks all ws.search.* ops as GATEWAY_ONLY", async () => {
     assert.deepEqual(await res.json(), { error: "forbidden" });
   }
 });
+
+test("a dormant search store has a bounded outbox and a lagging consumer must rebuild", async (t) => {
+  const ws = makeStore(t, { outboxMode: "on" });
+  const sql = ws.disk.sql;
+  sql.exec("INSERT INTO ws_search_outbox (seq, row_id, kind, tex) VALUES (1, 'old', 'changed', 0)");
+  sql.exec("INSERT INTO ws_search_outbox (seq, row_id, kind, tex) VALUES (65792, 'new', 'changed', 0)");
+  const { generation, trimmedTo } = ws.store.searchOutbox.head();
+  assert.equal(trimmedTo, 256);
+  assert.deepEqual(sql.exec("SELECT seq FROM ws_search_outbox").toArray().map(({ seq }) => seq), [65792]);
+  assert.equal((await ws.call("ws.search.outbox.pull", { after: 0, generation })).body.resync, true);
+});

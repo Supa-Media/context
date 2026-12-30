@@ -284,7 +284,7 @@ export function HomeShell() {
 
   /*
     Recording a meeting, into this tab (`features/home/meeting`). The console's
-    own + and panel start and show it; the first one writes `inbox/meetings`.
+    own + and panel start and show it; the first one writes `meetings`.
     A phone has no panel, so the meeting's own screen is drawn over the page,
     and the note opens in the tree once it has been written.
   */

@@ -15,7 +15,7 @@ import type { RunHealth, RunStatus } from "../../features/console/files/folderPa
 import type { BotRunIO } from "../../features/console/files/folderPage/areas/useBotRunIO";
 import type { FolderListSource, ListNote } from "../../features/console/files/listBlock/model";
 import type { PropertyChanges } from "../../features/console/files/folderPage/useFolderPage";
-import { one, press, strip } from "../projectPage/fixtures";
+import { one, press } from "../projectPage/fixtures";
 
 export const unmounts: Array<() => void> = [];
 afterEach(() => {

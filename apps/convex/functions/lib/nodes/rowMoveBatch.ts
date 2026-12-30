@@ -25,7 +25,7 @@ import { remapIcons } from "@context/shared/src/folderIcons.cjs";
 import type { Clearance } from "../clearance";
 import { FileOpError, notFound } from "../fileOps/errors";
 import { folderVisibleAtScope } from "../fileOps/listing";
-import { assertDestinationsVisible, assertMoveDestinationsVisible } from "../fileOps/moveRules";
+import { assertMoveDestinationsVisible } from "../fileOps/moveRules";
 import { hidesBeneath } from "./builtJudge";
 import type { MoveResult } from "../fileOps/moving";
 import { loadPrivacyState, type PrivacyState } from "../fileOps/privacyState";
@@ -37,7 +37,7 @@ import { rowEtagFor } from "./handedVersion";
 import { PRIVACY_KEY, canSee } from "../privacy";
 import { type AddedRules, carryPrivacy, releasePrivacy } from "./movePrivacy";
 import { ROW_MOVE_MAX, type RowMoveRefusal } from "./rowMove";
-import { refusal } from "./rowMoveStart";
+import { narrowingRefusal, refusal } from "./rowMoveStart";
 
 /** One note or folder to move in the batch, old name to new. */
 export interface BatchMove {
@@ -120,7 +120,7 @@ export async function startRowMoveBatch(
       clearance,
       state,
     );
-    if (entry.builtFolder) assertDestinationsVisible([move.to], clearance, state.rules, state.overrides);
+    if (entry.builtFolder) assertMoveDestinationsVisible([{ destination: move.to }], clearance, state);
   }
 
   // Each move's rules go to its new name before any row moves, as one move's do; a batch that fails takes them back.
@@ -136,10 +136,13 @@ export async function startRowMoveBatch(
   try {
     // Every move's narrowing in one call: one a move read the workspace's rows again for each note.
     if (rowsTruth) {
-      await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
+      const refused = await ctx.runMutation(internal.functions.nodesAccess.narrowMoves, {
         workspaceId,
         moves: planned.map(({ move }) => ({ from: move.from, to: move.to })),
+        owner: clearance.scope === "private",
+        names: [...clearance.names],
       });
+      if (refused !== null) throw narrowingRefusal(refused);
     }
     for (const { move } of planned) {
       if (rowsTruth) continue;

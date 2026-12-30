@@ -80,24 +80,12 @@ each call by what the object says it did: `inside:meaning_query_cold` or `inside
 
 The warm call goes only after that workspace's word search has answered (`search/wordsFirst.js`, 2026-11-21). An
 object answers one call at a time, and in a large workspace the warm-up's read held the word search until meaning came
-back: live, Words ended on the same millisecond as Meaning in nearly every search, so Rerank word hits could not start
-early and added about 310 ms. The word search is about 20 ms of the object's time, well inside the model's embedding
+back: live, Words ended on the same millisecond as Meaning in nearly every search, so the reranker that then read
+word hits could not start early and added about 310 ms. The word search is about 20 ms of the object's time, well inside the model's embedding
 call, so meaning loses nothing. `apps/mcp/test/searchWordsFirst.test.mjs` fails if the warm call can go first.
 
-Rerank word hits is then called once per workspace, by Words over a `uses` wire, the moment that workspace's word
-search answers, rather than once for every workspace after the slowest has answered (Dev2, 2026-11-21: "rerank each
-workspace's word hits as soon as that workspace answers"). With one call after all of them, the search waited for the
-slowest workspace's word search and then for the whole batch; now each workspace's call starts as soon as it can and
-reads only its own hits. It is still a node, logged once per workspace, so nothing runs that the config does not
-name. A test in `apps/mcp/test/searchConfig.test.mjs` holds one workspace's word search until another's hits were
-read, and fails if the reranker waits for every workspace.
-
-A search also waits for a workspace's rerank only so long once Meaning has answered (`waitAfterMeaning` on Rerank word
-hits, 2026-11-22): past that, that workspace's hits go on in the word search's order, unread, and the call's scores are
-still remembered for the next search. Live after the per-workspace change, a search over six workspaces still added
-about 160 ms at p50, all of it the slowest workspace's own rerank after its late word search. Main keeps the wait at
-5,000 ms, which is no change; a lower wait is a ranking choice, made in the search config. A test in
-`apps/mcp/test/searchConfig.test.mjs` fails if the wait is not kept, or if a search with Meaning off gets a deadline.
+Each workspace's word hits were then reranked as they answered, from 2026-11-21 until 2026-12-30, when one reread of the
+finished list replaced it ([reread](./reread.md)).
 
 A query's fingerprint is also kept in the gateway's memory for ten minutes for the person who asked it
 (`search/meaning/queryVectors.js`), so the same words asked again skip the model. It is kept per person, never per
@@ -128,3 +116,14 @@ after a failed model, the batched model calls or the served-after-build rule goe
 a change of tier, a changed text), if the build is sent ahead of the query again, or if it is sent with nothing
 waiting. `apps/mcp/test/meaningPackedRead.test.mjs` fails if a woken object's packed read gives any other answer than
 the passages' own table, reads every passage when every row is packed, or trusts a missing or broken copy.
+
+## Activity refresh on SearchStore (SUPA-93)
+
+A gateway write on the live split search route asks the workspace's existing SearchStore to schedule its
+five-minute refresh. The first search still starts the index. Further writes share the same durable alarm,
+which drains the search outbox and embeds changes without a Convex job. A pending earlier wake stays earlier.
+
+The activity dot still goes to the control plane. Only a confirmed alarm and a workspace on its object with
+a latched stale tree copy together suppress that activity's Vectorize catch-up. A timeout, a refused alarm,
+rollback, a behind binding or a console edit keeps the usual path. Vectorize's daily repair and stalled
+backfills still cover its other readers. No flag change or new stored field is required.

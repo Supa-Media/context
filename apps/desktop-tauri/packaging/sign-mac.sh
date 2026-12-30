@@ -16,6 +16,7 @@ sign() { quietly codesign --force --timestamp --options runtime --sign "$SIGNING
 # From the inside out: the app's signature covers the runner's. Named rather
 # than searched for, and `--deep --strict` below fails if there is another.
 sign "$app/Contents/MacOS/context-machine"
+if [ "$arch" = arm64 ]; then sign "$app/Contents/Frameworks/libContextASR.dylib"; fi
 sign --entitlements "$tauri_folder/packaging/entitlements.plist" "$app"
 quietly codesign --verify --deep --strict "$app"
 

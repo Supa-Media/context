@@ -181,7 +181,10 @@ export function ownedProjects({ projects, propsAt, textOf, isBot, isKnown = () =
     if (assignee !== null) Object.assign(item, { assignee: shortWords(assignee, 80), holds });
     const ask = shortWords(raised?.ask ?? said(props.ask), 300);
     if (holds && holder.triage) Object.assign(item, { unassigned: true, ask: triageAsk(openStep(row.path)), room: (room ??= roomFor()) });
-    else if (holds && ask) item.ask = ask;
+    else if (holds && ask) {
+      item.ask = ask;
+      if (!raised?.ask && typeof props.expects === "string") item.expects = shortWords(props.expects, 20);
+    }
     if (assignee !== null && !holds) {
       // Someone else holds it, and keeps it until it is finished.
       item.state = "blocked";

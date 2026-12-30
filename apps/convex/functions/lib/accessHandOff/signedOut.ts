@@ -80,7 +80,14 @@ export async function signedOutSteps(ctx: QueryCtx, job: Doc<"accessTakeAways">)
 }
 
 /** Convex's rows, behind the object that took them. */
-export async function finishSignedOut(ctx: MutationCtx, job: Doc<"accessTakeAways">): Promise<void> {
+export async function finishSignedOut(ctx: MutationCtx, job: Doc<"accessTakeAways">, signedOutIds?: Id<"oauthGrants">[]): Promise<void> {
   if (job.userId === undefined || job.authSessionId === undefined) return;
-  await revokeRows(ctx, await liveSessionGrants(ctx, job.userId, job.authSessionId));
+  if (signedOutIds === undefined) return await revokeRows(ctx, await liveSessionGrants(ctx, job.userId, job.authSessionId));
+  // The object already ended these grants. Expiry during the round trip does not undo that,
+  // but a row reused by another sign-in now belongs to that sign-in.
+  const rows = await Promise.all(signedOutIds.map((id) => ctx.db.get(id)));
+  await revokeRows(ctx, rows.filter((grant): grant is Doc<"oauthGrants"> =>
+    grant !== null && grant.status === "active" && grant.clientId === CONSOLE_CLIENT_ID &&
+    grant.userId === job.userId && grant.authSessionId === job.authSessionId,
+  ));
 }

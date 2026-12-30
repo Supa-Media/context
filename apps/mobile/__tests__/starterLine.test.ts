@@ -7,9 +7,10 @@ import { afterEach, describe, expect, jest, test } from "@jest/globals";
 /*
   A starter note's plain line (SUPA-205, projects/context-starter-notes).
 
-  A new workspace opens on three starter notes. Each carries `starter: web` or
-  `starter: tex` in its frontmatter, and the reader says which in one muted
-  line of words, with no pill and no dot (UI guide sections 3 and 7). The mark
+  A new workspace opens on a starter note, which carries `starter: web` or
+  `starter: tex` in its frontmatter. The reader says so in one muted line under
+  the title, with a link that moves the note to the trash (Dev2, 2026-12-29), and
+  no pill and no dot (UI guide sections 3 and 7). The mark
   itself is not a property somebody wrote, so a note whose only field is the
   mark opens without the "1 property" row. The file stays byte for byte.
 */
@@ -46,7 +47,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-function mount(file: string, width = 1440) {
+function mount(file: string, width = 1440, more: { canEdit?: boolean; onTrash?: () => void } = {}) {
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 956, configurable: true });
   window.dispatchEvent(new Event("resize"));
@@ -57,7 +58,7 @@ function mount(file: string, width = 1440) {
     act(() => root.unmount());
     container.remove();
   });
-  act(() => {
+  const show = (file: string) =>
     root.render(
       createElement(NoteEditor, {
         state: { ...emptyEditor, status: "clean", path: "What I'm working on.md", baseline: file, draft: file },
@@ -67,10 +68,11 @@ function mount(file: string, width = 1440) {
         onDiscard: jest.fn() as () => void,
         onUseTheirs: jest.fn() as () => void,
         onKeepMine: jest.fn() as () => void,
+        ...more,
       }),
     );
-  });
-  return (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  act(() => show(file));
+  return Object.assign((testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`), { show });
 }
 
 const BODY = "\n# What I'm working on\n\nPut what is on your plate this week here, one line each.\n";
@@ -131,6 +133,36 @@ describe("the note reader", () => {
     const find = mount(`---\nstarter: tex\nupdated: 2026-12-09\n---${BODY}`);
     expect(find("note-starter-line")?.textContent).toBe("Starter note · from your chats with Tex");
     expect(find("note-properties")?.textContent).toContain("1 property");
+  });
+
+  for (const width of [1440, 390]) {
+    test(`somebody who can edit it is told so, and the link moves it to the trash (${width})`, () => {
+      const onTrash = jest.fn();
+      const find = mount(`---\nstarter: web\n---${BODY}`, width, { onTrash });
+      expect(find("note-starter-line")?.textContent).toBe("Starter note · Edit it or\u00a0move it to trash");
+      act(() => find("note-starter-trash")!.click());
+      expect(onTrash).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  test("somebody who can only read it sees what it is and no link", () => {
+    const find = mount(`---\nstarter: web\n---${BODY}`, 1440, { canEdit: false, onTrash: jest.fn() });
+    expect(find("note-starter-line")?.textContent).toBe("Starter note");
+    expect(find("note-starter-trash")).toBeNull();
+  });
+
+  test("it comes before the note's other details, in the same place", () => {
+    const find = mount(`---\nstarter: web\nstatus: done\n---${BODY}`, 1440, { onTrash: jest.fn() });
+    const line = find("note-starter-line")!;
+    const chip = find("note-chip-status")!;
+    expect(line.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("and still first when the mark comes to a note already open with its details", () => {
+    const find = mount(`---\nstatus: done\n---${BODY}`);
+    act(() => find.show(`---\nstarter: web\nstatus: done\n---${BODY}`));
+    const chip = find("note-chip-status")!;
+    expect(find("note-starter-line")!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("an ordinary note draws no starter line", () => {

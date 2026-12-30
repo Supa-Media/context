@@ -12,6 +12,8 @@ import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { ACTIONS } from "../apps/mcp/src/tools/v2/actions.js";
 import capabilities from "../packages/shared/src/texContract/capabilities.cjs";
 import * as sdk from "../packages/sdk/index.js";
+import * as data from "../packages/sdk/data.js";
+import * as operations from "../packages/sdk/operations.js";
 import { FOLDER_NOTES_PATH } from "../apps/mcp/src/live/folderNotesRoute.js";
 import { translateFetch } from "../apps/mcp/src/tools/v2/searchFetch.js";
 import { FETCH_ACTIONS } from "../apps/mcp/src/orient/searchFetchActions.js";
@@ -52,6 +54,12 @@ export function inventory(definitions = tools) {
     const id = "tool:" + name;
     ids.push(id);
     function visit(prefix, schema) {
+      if (prefix === "tool:list_notes.query") {
+        const app = schema.properties?.app;
+        if (app?.type !== "string" || app.minLength !== 1 || app.maxLength !== 32 || app.enum !== undefined) {
+          throw Error("invalid query app ID schema");
+        }
+      }
       if (schema.items) {
         const items = Array.isArray(schema.items) ? schema.items : [schema.items];
         for (const item of items) visit(prefix + "[]", item);
@@ -105,11 +113,25 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
     const tool = "tool:" + agent.tool;
     const operation = tool + "." + (action ?? field);
     if (agent.family === "fetch") {
-      const request = binding.mcp({ folder: "products", limit: 3 });
+      const sample = { folder: "products", limit: 3, app: "store_list" };
+      const request = binding.mcp(sample);
       const routed = translateFetch(request.arguments);
       if (request.name !== agent.family || routed.name !== agent.tool || routed.action !== agent.name ||
-          routed.arguments?.[field]?.limit !== 3) throw Error("missing MCP mapping for " + id);
+          routed.arguments?.[field]?.limit !== 3 || routed.arguments[field].app !== sample.app ||
+          binding.request(sample).query.app !== sample.app) throw Error("missing MCP mapping for " + id);
       if (typeof binding.call !== "function" || path !== FOLDER_NOTES_PATH) throw Error("missing implementation for " + id);
+      // These selectors share the folder query's route, grant and client.
+      // A new selector needs its own parity case before registration here.
+      for (const op of ["count", "sum", "min", "max", "avg"]) {
+        const entry = operation + ".aggregate." + op;
+        if (!current.has(entry)) throw Error("missing " + entry);
+        const aggregate = op === "count" ? { op } : { op, field: "price" };
+        const input = { folder: "products", aggregate };
+        const translated = translateFetch(binding.mcp(input).arguments);
+        if (translated.name !== agent.tool || translated.arguments?.[field]?.aggregate?.op !== op ||
+            binding.request(input).query.aggregate?.op !== op) throw Error("missing mapping for " + entry);
+        paired.add(entry);
+      }
     } else if (ACTIONS[agent.family]?.[agent.name]?.tool !== agent.tool || !capabilities.coveredActions().has(family)) {
       throw Error("missing MCP mapping for " + id);
     } else if (field ? typeof binding.apply !== "function" : typeof binding.call !== "function" || !APP_ROUTES.has(path)) {
@@ -140,7 +162,10 @@ export function inspectSdk({ entries = inventory(), previous = legacy, bindings 
 // A parity test still has to show that the result reaches the right handler.
 export function callsSdk(path, source, symbol, method) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false);
-  const imported = file.statements.some(n => ts.isImportDeclaration(n) && n.moduleSpecifier.text === "@context/sdk" &&
+  const imported = file.statements.some(n => ts.isImportDeclaration(n) &&
+    (n.moduleSpecifier.text === "@context/sdk" ||
+      (n.moduleSpecifier.text === "@context/sdk/data" && Object.hasOwn(data, symbol) && data[symbol] === sdk[symbol]) ||
+      (n.moduleSpecifier.text === "@context/sdk/operations" && Object.hasOwn(operations, symbol) && operations[symbol] === sdk[symbol])) &&
     !n.importClause?.isTypeOnly && n.importClause?.namedBindings?.elements?.some(spec =>
       !spec.isTypeOnly && !spec.propertyName && spec.name.text === symbol));
   const visit = n => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) &&

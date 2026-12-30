@@ -140,6 +140,7 @@ function helperFailures(value, started) {
 /** One line a person can read for a failed helper: how it ended, never what it said. */
 function helperFailureLine(failure) {
   const parts = [failureWords[failure.reason] ?? "failed"];
+  if (failure.reason === "worktree" && failure.detail === "worktree-blocked") parts[0] = "checkout was blocked before launch";
   if (failure.detail) {
     const sub = failure.cleanup?.check ? `: ${failure.cleanup.check}` : "";
     parts[0] += ` (${failure.detail}${sub})`;

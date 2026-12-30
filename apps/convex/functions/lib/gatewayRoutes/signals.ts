@@ -103,7 +103,7 @@ export async function gatewaySearchIndexProgressHandler(
  * every load. The console stamps the same field directly; this is the other
  * writer saying the same thing across a network boundary.
  *
- * **It carries a workspace id and one boolean.** What changed, who changed it
+ * **It carries a workspace id, a tier and an optional search alarm acknowledgement.** What changed, who changed it
  * and where are in the customer's bucket, and a route that reported any of
  * that would be the control plane holding note metadata it has no business
  * holding (non-negotiable #1). The boolean is not about the note: it says
@@ -129,6 +129,7 @@ export async function gatewayActivityHandler(
       workspaceId: workspaceId as Id<"workspaces">,
       at: Date.now(),
       teamVisible: body.teamVisible === true,
+      ...(body.searchScheduled === true ? { searchScheduled: true } : {}),
     });
   } catch {
     // As above: the difference between "that is not an id" and "that context
@@ -330,10 +331,12 @@ export async function gatewayUsageHandler(
   try {
     let applied = 0;
     if (events.length > 0) {
+      // Daily and hourly counts now travel together. A rejected daily write
+      // must not suppress the independent hourly breakdown.
       const result = await ctx.runMutation(internal.functions.usage.record, {
         events,
         surface: "mcp",
-      });
+      }).catch(() => ({ applied: 0 }));
       applied += result.applied;
     }
     if (people.length > 0) {

@@ -211,3 +211,15 @@ test("a message is shown in a list by its own words, past what it quotes and att
   assert.equal(excerptOf("> Only this"), "Only this");
   assert.equal(excerptOf("Plain first\n> quoted"), "Plain first");
 });
+
+test("a favicon is readable through the Markdown note that names it, including mixed-case extensions", async () => {
+  const w = await world();
+  const { leaf } = await w.ask("nora", PNG, "image/png");
+  for (const note of ["areas/weekly.md", "areas/Weekly.MD"]) {
+    await w.put(note, `---\nfavicon: ${leaf}\n---\n# Weekly\n`);
+    const icon = await w.open("nora", note, leaf);
+    assert.equal(icon.status, 200);
+    assert.deepEqual(icon.bytes, PNG);
+    assert.equal(icon.headers.get("content-type"), "image/png");
+  }
+});

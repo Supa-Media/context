@@ -77,13 +77,13 @@ export function PhoneTopPage({
   const downloadRow = useSteadyDownloadRow(downloadRows.find((row) => row.workspaceId === data.selectedContextId));
   const entryOf = useCallback((path: string) => findEntry(files.listings, path), [files.listings]);
   const { bulk } = useMemo(() => folderMenuFor(""), [folderMenuFor]);
-  const inShell = usePhoneShell() !== null;
+  const shell = usePhoneShell();
   const router = useRouter();
   const { live } = useMeetingsSnapshot();
   // One picked back up is its own note, already on the list.
   const recording = live === null || live.continues !== undefined ? null : { title: live.session.title === UNTITLED_MEETING ? "New meeting" : live.session.title, paused: live.session.state === "paused", onOpen: () => router.push(meetingHref(live.session.id)) };
   // The phone's tabs have their own Notes: names and times, by day.
-  if (inShell && data.visitor === undefined) {
+  if (shell !== null && data.visitor === undefined) {
     return (
       <PhoneNotes
         source={homeSource}
@@ -99,6 +99,7 @@ export function PhoneTopPage({
         entryOf={entryOf}
         bulk={bulk}
         onMeetings={() => router.push(MEETINGS_ROUTE)}
+        onRecord={live === null ? shell.recordMeeting : undefined}
         // A shared workspace's own are some of them: that page lists the person's own as well.
         countMeetings={current?.kind !== "shared"}
         recording={recording}

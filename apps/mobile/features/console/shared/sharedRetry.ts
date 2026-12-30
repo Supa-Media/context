@@ -3,8 +3,8 @@ import { useSyncExternalStore } from "react";
 /**
  * Asking for the Shared with me list again after it failed.
  *
- * Convex keeps a failed answer for as long as anything subscribes to the query, and the page and the console's host
- * subscribe to the same one. So a retry has every reader let go for a moment, and then ask afresh.
+ * Convex keeps a failed answer for as long as anything subscribes to the query, so the inbox host drops its
+ * subscriptions for a moment before asking afresh.
  */
 
 /** Long enough for every reader to have let go; short enough not to be seen. */

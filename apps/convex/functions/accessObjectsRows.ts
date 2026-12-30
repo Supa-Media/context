@@ -14,10 +14,13 @@
  * `object` (the object decides).
  */
 
+import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalQuery, type DatabaseReader } from "../_generated/server";
+import { internalQuery, type DatabaseReader, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { personHome } from "./lib/accessHandOff/heldGrants";
+import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
 import { accessHomeOf } from "./lib/accessObjects/home";
 
 export const accessValidator = v.union(v.literal("convex"), v.literal("dual"), v.literal("object"));
@@ -74,26 +77,81 @@ export const workspacesPage = internalQuery({
   },
 });
 
+/** Re-read the disputed copies under the same ownership rule as objectHolding.
+ * Only bot helpers can outlive these grants. Machine, earlier and seat tokens
+ * require a texting parent, excluded here. Never return a partial count. */
+async function renewalFor(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  userId: Id<"users">,
+  ids: Id<"oauthGrants">[],
+  observed?: { clientId: string; workspaceId: string; scopes: string[]; expiresAt: number }[],
+): Promise<{ home: AccessHome; helpers: number } | undefined> {
+  if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length) return;
+  const holder = await personHome(ctx, userId);
+  if (holder?.personalWorkspaceId !== workspaceId) return;
+  const now = Date.now();
+  let remaining = 500;
+  let helpers = 0;
+  if (observed && observed.length !== ids.length) return;
+  for (const [index, id] of ids.entries()) {
+    const grant = await ctx.db.get(id);
+    if (!grant || grant.userId !== userId || grant.status !== "active" || grant.texGroup !== undefined ||
+        !grant.clientId || CONVEX_ONLY_CLIENTS.has(grant.clientId) || grant.clientId === "context_console" ||
+        grant.clientId.startsWith("context_bot_runner_") || !grant.scopes.length) return;
+    const expiry = grant.accessTokenExpiresAt;
+    if (expiry === undefined || !Number.isSafeInteger(expiry) || expiry <= 0 || expiry > now) return;
+    const row = observed?.[index];
+    if (row && (grant.workspaceId !== row.workspaceId || grant.clientId !== row.clientId ||
+        expiry !== row.expiresAt || JSON.stringify(grant.scopes) !== JSON.stringify(row.scopes))) return;
+    const children = await ctx.db.query("botHelpers").withIndex("by_parent", q => q.eq("parentGrantId", id)).take(remaining + 1);
+    if (children.length > remaining) return;
+    remaining -= children.length;
+    for (const child of children) {
+      if (!Number.isFinite(child.expiresAt) || !Number.isFinite(child.ticketExpiresAt)) return;
+      if (child.expiresAt <= now) continue;
+      if (child.hashedAccessToken !== undefined || (child.hashedTicket !== undefined && child.ticketExpiresAt > now)) helpers++;
+    }
+  }
+  return { home: holder.access, helpers };
+}
+
 /**
  * Whether `workspaceId` is a personal workspace, and its person (its one owner
  * member), whose reach, connections and "shared with me" its object holds.
  * `null` for a workspace that is gone.
  */
 export const workspaceFacts = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.null(), v.object({ personal: v.boolean(), personId: v.union(v.id("users"), v.null()) })),
-  handler: async (ctx, { workspaceId }) => {
+  args: { workspaceId: v.id("workspaces"), checkGrants: v.optional(v.array(v.id("oauthGrants"))),
+    observed: v.optional(v.array(v.object({ clientId: v.string(), workspaceId: v.string(), scopes: v.array(v.string()), expiresAt: v.number() }))),
+  },
+  returns: v.union(v.null(), v.object({
+    personal: v.boolean(),
+    personId: v.union(v.id("users"), v.null()),
+    renewalCheck: v.optional(v.object({ home: accessValidator, helpers: v.number() })),
+  })),
+  handler: async (ctx, { workspaceId, checkGrants, observed }) => {
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return null;
     if (workspace.kind !== "personal") return { personal: false, personId: null };
-    const owners = (
+    const members = (
       await ctx.db
         .query("workspaceMembers")
         .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-        .take(10)
-    ).filter((member) => member.role === "owner");
+        .take(checkGrants ? 11 : 10)
+    );
+    const owners = members.slice(0, 10).filter((member) => member.role === "owner");
     // A personal workspace has exactly one owner; anything else is not copied as a person.
-    return { personal: true, personId: owners.length === 1 ? owners[0]!.userId : null };
+    const personId = owners.length === 1 ? owners[0]!.userId : null;
+    const facts = { personal: true, personId };
+    if (!checkGrants || !personId || members.length > 10) return facts;
+    try {
+      const renewalCheck = await renewalFor(ctx, workspaceId, personId, checkGrants, observed);
+      return renewalCheck ? { ...facts, renewalCheck } : facts;
+    } catch {
+      // An ambiguous owner record or a failed read cannot establish renewal authority.
+      return facts;
+    }
   },
 });
 
@@ -123,11 +181,19 @@ export const recordAccessCopy = internalMutation({
 
 /** One scope's last parity check. */
 export const recordAccessParity = internalMutation({
-  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator },
+  args: { workspaceId: v.id("workspaces"), scope: scopeValidator, parity: accessParityValidator, refreshShared: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { workspaceId, scope, parity }) => {
+  handler: async (ctx, { workspaceId, scope, parity, refreshShared }) => {
     const record = await recordOf(ctx.db, workspaceId);
-    if (record !== null) await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
+    if (record === null) return null;
+    await ctx.db.patch(record._id, { [FIELDS[scope].parity]: parity });
+    // Only the derived list can be rebuilt. Never copy over the person's
+    // connections. The normal serialized push reads the latest source rows.
+    if (refreshShared && scope === "person" && record.personAccess === "object" &&
+        parity.tables.some((row) => row.table === "sharedToMe" && !row.match)) {
+      await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: Date.now() });
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+    }
     return null;
   },
 });

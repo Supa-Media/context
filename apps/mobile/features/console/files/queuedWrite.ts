@@ -220,6 +220,9 @@ export function queuedOpSender(actions: OpActions): QueuedOpSender {
         needing somebody's attention.
       */
       if (op.kind === "folder" && failure.code === "DESTINATION_EXISTS") return { kind: "done" };
+      // The workspace's object has made the change and is still telling the control plane: sent again, it would find
+      // nothing at the old name and be set aside as refused.
+      if (failure.code === "SYNCING") return { kind: "done" };
       return classifyOpFailure(failure);
     }
   };

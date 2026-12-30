@@ -180,6 +180,21 @@ describe("a switched person", () => {
 });
 
 describe("keepConnection", () => {
+  test("a late failed put cannot revoke a newer console mint on the same row", async () => {
+    const { t, alice, aliceWs } = await world();
+    const grantId = await switchedConsoleGrant(t, alice, aliceWs);
+    const stale = await t.query(internal.functions.accessConnections.connectionOf, { grantId });
+    const next = await t.mutation(internal.functions.agentGrant.applyConsoleGrantBehind, {
+      ...await consoleArgs(t, alice, aliceWs),
+      hashedAccessToken: await hashToken("cat_fake-console-access-token-0002"),
+      hashedRefreshToken: await hashToken("unissued_fake-console-refresh-0002"),
+    });
+    expect(next.grantId).toBe(grantId);
+    const error = await captureError(() => t.action(async (ctx) => keepConnection(ctx, aliceWs, grantId, alice, () => null, stale)));
+    expect(errorCode(error)).toBe("CONNECTION_NOT_KEPT");
+    expect((await grantRow(t, grantId))?.status).toBe("active");
+  });
+
   test("a put that answers kept leaves the grant active and sends the object exactly one row for it", async () => {
     const { t, alice, aliceWs } = await world();
     const grantId = await switchedConsoleGrant(t, alice, aliceWs);

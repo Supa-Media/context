@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { Image, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Icon, type IconName } from "../../design/components/Icon";
 import { Text } from "../../design/components/Text";
 import { TouchSlop } from "../../design/components/TouchSlop";
@@ -15,7 +15,6 @@ import { TexPageKeys } from "./TexPageKeys";
 import { useChatOnPage } from "./chatPage";
 import { chatPlainText } from "./appChatMarkdown";
 import { pageOnComputer } from "../../app/density";
-import { densityFor } from "../../app/frame";
 import { useComposerDictation } from "./useComposerDictation";
 import type { DictationEngine } from "../../voice/engine";
 import { isComposing } from "../../engine/composing";
@@ -147,11 +146,7 @@ export function TexChatComposer({
   const [pictures, setPictures] = useState<Picture[]>(() => (box?.pictures ?? []).map(pictureOf));
   const [files, setFiles] = useState<PickedFile[]>(() => [...(box?.files ?? [])]);
   const [attachHover, setAttachHover] = useState(false);
-  /*
-    On a phone the box's own edge is the focus mark, as it is on every field (`Input.tsx`: the browser's ring would be a
-    second frame inside it), and the two keys take a thumb past their edges (`TouchSlop`).
-  */
-  const phone = densityFor(useWindowDimensions().width) === "compact";
+  // The outside edge is the focus indicator for the entire composer.
   const [focused, setFocused] = useState(false);
   // The box grows with its words, one line to start (a web textarea is two rows tall by default), up to 120 px.
   const [inputHeight, setInputHeight] = useState(INPUT_MIN);
@@ -161,7 +156,15 @@ export function TexChatComposer({
   picturesNow.current = pictures;
   const textNow = useRef(text);
   textNow.current = text;
-  const dictation = useComposerDictation({ getText: () => textNow.current, setText, engine: dictationEngine });
+  const dictation = useComposerDictation({
+    getText: () => textNow.current,
+    setText: (update) => {
+      textNow.current = update(textNow.current);
+      setText(textNow.current);
+    },
+    draftKey: edit?.id ?? reply?.id,
+    engine: dictationEngine,
+  });
 
   // An edit puts its row's words in the box; leaving the edit empties it.
   const editId = edit?.id ?? null;
@@ -204,10 +207,15 @@ export function TexChatComposer({
   const micKey = !stopping && !editing && dictation.available && (dictation.live || !(hasWords || hasAttachments) || pageOnComputer());
   const buttonEnabled = stopping || (micKey ? !disabled : canSend);
 
+  const latestSubmit = useRef<() => void>(() => {});
   const submit = () => {
-    if (!canSend) return;
+    if (dictation.settleBeforeSend(() => latestSubmit.current())) return;
+    submitReady();
+  };
+  const submitReady = () => {
+    const words = textNow.current.trim();
+    if (disabled || sending || words.length > MAX_TEXT || (!words && (editing || !hasAttachments))) return;
     dictation.close();
-    const words = text.trim();
     onSend(words, editing ? [] : pictures.map((picture) => picture.file), editing ? [] : files);
     if (!editing) {
       pictures.forEach(forget);
@@ -216,6 +224,8 @@ export function TexChatComposer({
     }
     setText("");
   };
+
+  latestSubmit.current = submitReady;
 
   const press = () => {
     if (stopping) {
@@ -268,6 +278,7 @@ export function TexChatComposer({
 
   return (
     <View style={[styles.composer, page && styles.composerPage]} testID="tex-composer">
+      {dictation.phone?.sheet}
       {hasAttachments ? (
         <View style={styles.thumbs} testID="tex-thumbs">
           {pictures.map((picture, index) => (
@@ -334,7 +345,7 @@ export function TexChatComposer({
         </Text>
       ) : null}
 
-      <View style={[styles.box, page && styles.boxPage, page && (editing || !clips) && styles.boxPageBare, attached && styles.boxAttached, phone && focused && (page ? styles.boxPageFocused : styles.boxFocused)]}>
+      <View style={[styles.box, page && styles.boxPage, page && (editing || !clips) && styles.boxPageBare, attached && styles.boxAttached, focused && (page ? styles.boxPageFocused : styles.boxFocused)]}>
         {editing || !clips ? null : (
           <Pressable
             ref={attachRef}
@@ -354,6 +365,7 @@ export function TexChatComposer({
         <TextInput
           value={text}
           onChangeText={(next) => {
+            textNow.current = next;
             setText(next);
             if (dictation.error !== null) dictation.dismiss();
             if (next.trim() !== "") onTyping?.();
@@ -377,7 +389,7 @@ export function TexChatComposer({
           accessibilityLabel="Message to Tex"
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          style={[styles.input, phone && styles.inputPhone, page && styles.inputPage, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
+          style={[styles.input, styles.inputOutline, page && styles.inputPage, fieldFont, { height: text === "" ? INPUT_MIN : inputHeight }]}
           testID="tex-input"
         />
         {page ? (
@@ -393,7 +405,7 @@ export function TexChatComposer({
             accessibilityLabel={stopping ? "Stop Tex" : micKey ? (dictation.live ? "Stop dictating" : "Dictate") : editing ? "Save edit" : "Send"}
             accessibilityState={{ disabled: !buttonEnabled }}
             style={({ pressed }) => [
-              stopping ? styles.stop : micKey ? (dictation.live ? [styles.micLive, primaryDark] : styles.mic) : [styles.send, primaryDark],
+              stopping ? styles.stop : micKey ? (dictation.live ? styles.micLive : styles.mic) : [styles.send, primaryDark],
               !buttonEnabled && styles.sendDisabled,
               pressed && buttonEnabled && styles.pressed,
             ]}
@@ -401,9 +413,9 @@ export function TexChatComposer({
           >
             <TouchSlop y={KEY_SLOP} x={KEY_SLOP} />
             {stopping ? (
-              <Icon name="stop" size={20} color={colors.ground} />
+              <Icon name="stop" size={20} color={colors.text} />
             ) : micKey ? (
-              <Icon name="mic" size={17} color={dictation.live ? colors.ink : colors.accent} />
+              <Icon name="mic" size={17} color={dictation.live ? colors.text : colors.accent} />
             ) : (
               <Icon name="arrowUp" size={16} color={colors.ink} />
             )}
@@ -520,7 +532,7 @@ const makeStyles = (colors: Colors) =>
     boxPageFocused: { borderColor: colors.muted },
     boxAttached: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
     boxFocused: { borderColor: colors.accent },
-    inputPhone: { outlineStyle: "none" } as never,
+    inputOutline: { outlineStyle: "none" } as never,
     iconButton: {
       width: 32,
       height: 32,
@@ -555,7 +567,8 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radii.tile,
-      backgroundColor: colors.text,
+      borderWidth: 1,
+      borderColor: colors.text,
     },
     mic: {
       width: 32,
@@ -570,7 +583,8 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radii.tile,
-      backgroundColor: colors.accent,
+      borderWidth: 1,
+      borderColor: colors.text,
     },
     primaryDark: { backgroundColor: colors.white },
     listening: { color: colors.muted, fontSize: texChatType.small, paddingHorizontal: 4, paddingBottom: 6 },

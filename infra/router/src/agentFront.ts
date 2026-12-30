@@ -12,8 +12,9 @@
 
 export const MCP_ENDPOINT = "https://mcp.context.lc/mcp";
 
-/** The homepage's own headline (`StoryPage.web`). Kept identical on purpose. */
-export const LANDING_H1 = "Your notes, sheets and meetings, in one place you can share.";
+/** The homepage's own headline and the line under it (`ShelfPage.web`). Kept identical on purpose. */
+export const LANDING_H1 = "Less chaos.";
+export const LANDING_LEAD = "Your notes, sheets and meetings, in one place you can share.";
 
 export const AGENT_SENTENCE =
   "Context is shared Markdown notes for people, groups, and the AI tools they use. " +
@@ -34,6 +35,7 @@ ${guideLinks}
 </nav>
 <main>
 <h1>${LANDING_H1}</h1>
+<p>${LANDING_LEAD}</p>
 <h2>What is Context.LC?</h2>
 <p>One place for notes, sheets and meetings that you share with other people. Record a meeting, write a note, keep a sheet, and pick who sees each one. You do not need AI to use it, and any AI tool you connect can read the same notes.</p>
 <h2>For AI agents</h2>

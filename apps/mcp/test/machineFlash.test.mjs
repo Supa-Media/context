@@ -182,6 +182,21 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(lost.code, "charge_unconfirmed");
   assert.equal(lost.tries.length, 1);
   assert.deepEqual(ambiguous, [true]);
+  const issues = [];
+  const refused = await w.out(assign, { body }, {
+    site: async () => new Response("private", { status: 429, headers: { "x-generation-id": "gen-1234567890-SyntheticReference" } }),
+    deps: { flashSpendOf: () => ({ begin: async () => true, ambiguous: async (info) => issues.push(info) }) },
+  });
+  assert.equal(refused.code, "charge_unconfirmed");
+  assert.equal(refused.tries.length, 1);
+  const refusal = refused.lines.find((line) => line.includes("upstream_refused"));
+  assert.ok(refusal);
+  assert.equal(JSON.parse(refusal).status, 429);
+  assert.doesNotMatch(refusal, /private|SyntheticReference|fingerprint|authorization/i);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].cause, "upstream");
+  assert.equal(issues[0].http, 429);
+  assert.match(issues[0].fingerprint, /^[0-9a-f]{64}$/);
   for (const stream of [true, false]) {
     const abort = new AbortController();
     let charges = 0;
@@ -221,6 +236,125 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   const direct = await w.out(assign, { body }, { site });
   assert.equal(direct.tries.length, 0);
   assert.equal(direct.code, "no_login");
+  assert.ok((await fake(billing)).ok);
+
+  const providerError = (message) => JSON.stringify({
+    type: "error",
+    error: {
+      type: "upstream_refused",
+      code: "upstream_refused",
+      message,
+      metadata: { raw: "raw-body-marker /v1/messages example.org sk-or-synthetic-fixture-only authorization" },
+    },
+  });
+  const recovered = await w.out(assign, { body }, {
+    site: (url, init, attempt) => {
+      if (attempt === 1) {
+        return new Response(providerError("Provider refused unquoted private words in the prompt"), { status: 400, headers: { "content-type": "application/json" } });
+      }
+      return site();
+    },
+    deps: { flashRefusedAgainMs: [1, 1, 1] },
+  });
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.tries.length, 2);
+  assert.equal(recovered.spent.length, 1);
+  assert.equal(recovered.tries[0].body, recovered.tries[1].body);
+  assert.equal(recovered.spent[0][4], reply.usage.cost);
+  const retryLine = recovered.lines.find((line) => line.includes('"outcome":"upstream_retry"'));
+  assert.ok(retryLine);
+  const retryLog = JSON.parse(retryLine);
+  assert.equal(retryLog.status, 400);
+  assert.equal(retryLog.errorType, "upstream_refused");
+  assert.equal(retryLog.errorCode, "upstream_refused");
+  assert.doesNotMatch(retryLine, /private words/);
+  assert.doesNotMatch(retryLine, /raw-body-marker|SyntheticReference|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+
+  const abortRetry = new AbortController();
+  const stoppedRetry = await w.out(assign, { body, signal: abortRetry.signal }, {
+    site: () => {
+      abortRetry.abort();
+      return Response.json({ error: { code: 400 } }, { status: 400 });
+    },
+    deps: { flashRefusedAgainMs: [1] },
+  });
+  assert.equal(stoppedRetry.tries.length, 1);
+  assert.equal(stoppedRetry.spent.length, 0);
+
+  const ledgerCalls = [];
+  const persisted = await w.out(assign, { body }, {
+    site: () => new Response(providerError("Upstream provider refused https://openrouter.ai/api/v1/messages for sk-or-synthetic-fixture-only"), { status: 400, headers: { "content-type": "application/json" } }),
+    deps: {
+      flashRefusedAgainMs: [1, 1, 1],
+      flashSpendOf: () => ({
+        begin: async () => true,
+        ambiguous: async (info) => ledgerCalls.push({ kind: "ambiguous", info }),
+        cancel: async () => ledgerCalls.push({ kind: "cancel" }),
+        settle: async () => ledgerCalls.push({ kind: "settle" }),
+      }),
+    },
+  });
+  assert.equal(persisted.status, 400);
+  assert.equal(persisted.code, "upstream_refused");
+  assert.notEqual(persisted.code, "charge_unconfirmed");
+  assert.equal(persisted.tries.length, 4);
+  assert.equal(persisted.spent.length, 0);
+  assert.deepEqual(ledgerCalls.map((call) => call.kind), ["ambiguous"]);
+  assert.equal(ledgerCalls[0].info.cause, "upstream");
+  assert.equal(ledgerCalls[0].info.http, 400);
+  const refusedLine = persisted.lines.find((line) => line.includes('"outcome":"upstream_refused"'));
+  assert.ok(refusedLine);
+  const refusedLog = JSON.parse(refusedLine);
+  assert.equal(refusedLog.status, 400);
+  assert.equal(refusedLog.errorType, "upstream_refused");
+  assert.equal(refusedLog.errorCode, "upstream_refused");
+  assert.doesNotMatch(refusedLine, /Upstream provider refused/);
+  assert.doesNotMatch(refusedLine, /raw-body-marker|synthetic-fixture|\/v1\/|example\.org|authorization/i);
+  assert.ok(persisted.text.includes("upstream_refused"));
+  assert.ok(!persisted.text.includes("charge_unconfirmed"));
+
+  // A generation in the body is also evidence of potential spend. An unreadable
+  // response is no proof of a clean refusal. Never replay either.
+  for (const failure of [
+    JSON.stringify({ id: "gen-1234567890-SyntheticReference", error: { code: 400 } }),
+    JSON.stringify({ error: { type: "private", code: "sensitive" }, usage: { cost: 0.1 } }),
+    JSON.stringify({ error: { code: 400, message: "X".repeat(5000) } }),
+    "invalid json",
+  ]) {
+    const unsafe = await w.out(assign, { body }, {
+      site: () => new Response(failure, { status: 400 }),
+      deps: { flashRefusedAgainMs: [1] },
+    });
+    assert.equal(unsafe.tries.length, 1);
+    assert.equal(unsafe.status, 400);
+    assert.doesNotMatch(unsafe.text + unsafe.lines.join(""), /SyntheticReference|private|sensitive/);
+  }
+
+  let referencedAttempts = 0;
+  const referencedLedger = [];
+  const referenced = await w.out(assign, { body }, {
+    site: () => {
+      referencedAttempts += 1;
+      return new Response(providerError("Provider returned error"), { status: 400, headers: { "content-type": "application/json", "x-generation-id": "gen-1234567890-SyntheticReference" } });
+    },
+    deps: {
+      flashRefusedAgainMs: [1, 1, 1],
+      flashSpendOf: () => ({
+        begin: async () => true,
+        ambiguous: async (info) => referencedLedger.push(info),
+        cancel: async () => referencedLedger.push("cancel"),
+        settle: async () => referencedLedger.push("settle"),
+      }),
+    },
+  });
+  assert.equal(referencedAttempts, 1);
+  assert.equal(referenced.status, 400);
+  assert.equal(referenced.code, "upstream_refused");
+  assert.equal(JSON.parse(referenced.text).charge, "unconfirmed");
+  assert.equal(referencedLedger.length, 1);
+  assert.equal(referencedLedger[0].cause, "upstream");
+  assert.equal(referencedLedger[0].http, 400);
+  assert.match(referencedLedger[0].fingerprint, /^[0-9a-f]{64}$/);
 });
 
 test("unreported cost uses the upper pinned tariff and flags it", () => {

@@ -9,6 +9,7 @@ test/hookFields.test.mjs
 test/botLoginsEnd.test.mjs
 test/agentCallBudgets.test.mjs
 test/oneApproval.test.mjs
+test/instructionApproval.test.mjs
 test/orientBatchedReads.test.mjs
 test/fetchOneHop.test.mjs
 test/agentMakeLogin.test.mjs
@@ -28,6 +29,7 @@ test/workWake.test.mjs
 test/finishedAsks.test.mjs
 test/settleComment.test.mjs
 test/asksList.test.mjs
+test/interactionHints.test.mjs
 test/checkInEmail.test.mjs
 test/contextOpenOnce.test.mjs
 test/chatHomeWrite.test.mjs
@@ -268,17 +270,23 @@ test/saveContextTier.test.mjs
 test/workspaceStore.test.mjs
 test/mirrorOutbox.test.mjs
 test/mirrorFlush.test.mjs
+test/mirrorSchedule.test.mjs
 test/writeOps.test.mjs
 test/serveWrites.test.mjs
 test/treeOpsMove.test.mjs
 test/treeOpsTrash.test.mjs
 test/treeWrites.test.mjs
+test/arrangeWrites.test.mjs
 test/writesTellTree.test.mjs
+test/moveIntoLists.test.mjs
+test/moveAsksFirst.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs
 test/fileOpsRoute.test.mjs
+test/fileOpsArchive.test.mjs
+test/fileOpsRename.test.mjs
 test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs
 test/routeWords.test.mjs
@@ -346,6 +354,7 @@ test/accessPending.test.mjs
 test/accessDrop.test.mjs
 test/accessMove.test.mjs
 test/pushBehindObject.test.mjs
+test/refusedAccess.test.mjs
 test/apartRows.test.mjs
 test/trashKeepsAccess.test.mjs
 test/accessBetweenCalls.test.mjs
@@ -378,6 +387,7 @@ test/bulkMove.test.mjs
 test/readerNames.test.mjs
 test/workspaceTreeSort.test.mjs
 test/machineProtocol.test.mjs
+test/machineHealth.test.mjs
 test/machineMailOnly.test.mjs
 test/machineMailDelivery.test.mjs
 test/pairDevice.test.mjs
@@ -395,6 +405,7 @@ test/machineApp.test.mjs
 test/machineWhen.test.mjs
 test/machineBots.test.mjs
 test/botOnMachine.test.mjs
+test/botChargeStatus.test.mjs
 test/botRestart.test.mjs
 test/botOwnFolder.test.mjs
 test/botOwnFolderRoutes.test.mjs
@@ -440,6 +451,7 @@ test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/projectsApp.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -458,6 +470,7 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
@@ -473,6 +486,7 @@ test/searchSpeedEquality.test.mjs
 test/searchWordsFirst.test.mjs
 test/appChatDoor.test.mjs
 test/noteRunRoute.test.mjs
+test/noteRunWrites.test.mjs
 test/emailChooseSender.test.mjs
 test/calendarEnds.test.mjs
 test/emailIdForms.test.mjs
@@ -484,6 +498,7 @@ test/heldEdit.test.mjs
 test/searchConfig.test.mjs
 test/searchOpens.test.mjs
 test/searchRerank.test.mjs
+test/topPick.test.mjs
 ../../packages/bench/test/beir.test.mjs
 test/usernameAliases.test.mjs
 test/emulators.test.mjs
@@ -529,9 +544,12 @@ test/dataSyncGithubReconnect.test.mjs
 test/dataSyncGithubBackfill.test.mjs
 test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
+test/dataSyncDailyWrites.test.mjs
+test/dataSyncPerformance.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
 test/dataSyncUsageCohorts.test.mjs
+test/dataSyncUsageCounts.test.mjs
 test/dataSyncUsageGuestChats.test.mjs
 test/dataSyncUsageTools.test.mjs
 test/dataSyncUsageStaff.test.mjs
@@ -842,6 +860,7 @@ test/mailRowsPins.test.mjs
 test/mailPins.test.mjs
 test/mailSubjects.test.mjs
 test/mailActRoute.test.mjs
+test/mailReplyConfirmation.test.mjs
 test/fourMessages.test.mjs
 test/humanLine.test.mjs
 test/mailHand.test.mjs
@@ -883,6 +902,10 @@ test/texSeatRunObject.test.mjs
 test/texBatch.test.mjs
 test/texLimits.test.mjs
 test/texBots.test.mjs
+test/privateOwnerMail.test.mjs
+test/texThreads.test.mjs
+test/threadNotice.test.mjs
+test/threadV1.test.mjs
 test/texSigns.test.mjs
 test/texBots.workerd.test.mjs
 test/savesInPlace.test.mjs
@@ -904,6 +927,9 @@ test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
+test/botSpendMessages.test.mjs
+test/helperCache.test.mjs
+test/helperCacheResume.test.mjs
 test/botsTotalGuard.test.mjs
 test/botHelperGrant.test.mjs
 test/redMainMail.test.mjs
@@ -922,6 +948,7 @@ test/settledReplies.test.mjs
 test/searchSplitFoundation.test.mjs
 test/searchRefreshOutcome.test.mjs
 test/searchStoreShadow.test.mjs
+test/searchSplitRouting.test.mjs
 test/checkInChatgpt.test.mjs
 test/linkedCreate.test.mjs
 test/serverForAllTurns.test.mjs
@@ -932,3 +959,8 @@ test/projectUse.test.mjs
 test/serverWatch.test.mjs
 test/commentAsks.test.mjs
 test/oldPageLinks.test.mjs
+test/searchSplitFindings.test.mjs
+
+test/holdAtCap.test.mjs
+test/usageBatch.test.mjs
+test/mirrorRecovery.test.mjs

@@ -2,27 +2,29 @@ import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackButton } from "../../design/components/BackButton";
 import { CloseButton } from "../../design/components/CloseButton";
 import { Button } from "../../design/components/Button";
-import { Icon } from "../../design/components/Icon";
-import { ListGroup, ListRow } from "../../design/components/ListRow";
+import { EmptyState } from "../../design/components/EmptyState";
+import { ListGroup, ListRow, RowFact } from "../../design/components/ListRow";
 import { PageTitle } from "../../design/components/PageTitle";
+import { StatusWords } from "../../design/components/StatusWords";
 import { Text } from "../../design/components/Text";
 import { type Colors, useThemedStyles } from "../../design/theme";
-import { space } from "../../design/tokens";
+import { pointerType, space, touchType } from "../../design/tokens";
 import { toFileError } from "../files/browser";
 import { useObjectMoves } from "../files/useObjectMoves";
-import { relativeTime } from "../format";
 import type { TrashListing } from "./gatewayTrashList";
 import { useTrashListing } from "./useTrashListing";
 import {
-  byLine,
+  backLabel,
   daysLeftLabel,
+  deletedLine,
   erasedSoon,
   eraseLabel,
-  fromLabel,
-  groupTrash,
+  sentence,
+  soonestFirst,
   trashCopy,
   trashName,
   type TrashItem,
@@ -30,17 +32,18 @@ import {
 import { Loading } from "../../design/components/Loading";
 
 /**
- * The Trash page (design A, Dev2 2026-10-17, project file `trash-page/`):
- * drawn where a note would be (`?trash=1`, `BrowseDocument`), so the tree
- * stays beside it. What goes soonest first, in bold red under "Erased this
- * week"; Restore on every row; no Delete forever (Dev2, 2026-10-14).
+ * The Trash page (Dev2, 2026-12-29, replacing design A of 2026-10-17): drawn
+ * where a note would be (`?trash=1`, `BrowseDocument`), so the tree stays
+ * beside it. One list, what goes soonest first, with an amber clock in its
+ * last week; Restore in the same place on every row, a phone's included; no
+ * Delete forever (Dev2, 2026-10-14).
  *
  * The list is the workspace object's list through the gateway (or
  * `trash.listTrash` when the object is not the one to answer; see `useTrashListing`), which
  * shows only what this person could see before it was trashed. A refused list
- * shows no rows, only the unavailable line. Restore is the ordinary `restoreTrashEntry`; the row
- * leaves the list when the server says it is back, and a "Restored" line with
- * Open stays in its place until the page closes.
+ * shows the unavailable line, and only the rows put back from here. Restore is the ordinary `restoreTrashEntry`; the row
+ * stays where it is when the server says it is back, saying so with Open in
+ * Restore's place, until the page closes.
  */
 export function TrashPage({
   workspaceId,
@@ -71,8 +74,8 @@ export function TrashPage({
     setRestoring(item.trash);
     setFailure(null);
     // The object's gateway route when it serves this workspace, else the action (see `useObjectMoves`).
-    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path })
-      .then((answer) => answer ?? restoreAction({ workspaceId: workspaceId as Id<"workspaces">, from: item.trash, to: item.path }))
+    void objectMoves.restore(workspaceId, { from: item.trash, to: item.path }, () =>
+      restoreAction({ workspaceId: workspaceId as Id<"workspaces">, from: item.trash, to: item.path }))
       .then(() => setRestored((done) => [...done, item]))
       .catch((error: unknown) => setFailure(toFileError(error).message))
       .finally(() => setRestoring(null));
@@ -111,80 +114,78 @@ export function TrashView({
   onClose: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const { height } = useWindowDimensions();
   const back = new Set(restored.map((item) => item.trash));
-  const items = (listing?.items ?? []).filter((item) => !back.has(item.trash));
-  const { soon, later } = groupTrash(items, now);
-
-  const row = (item: TrashItem) => (
-    <TrashRow
-      key={item.trash}
-      item={item}
-      now={now}
-      compact={compact}
-      busy={restoring === item.trash}
-      disabled={restoring !== null}
-      onRestore={() => onRestore(item)}
-      onOpen={item.kind === "file" ? () => onOpen(item.path) : undefined}
-    />
+  // The server's list drops what went back; the page keeps its row until it closes.
+  const items = soonestFirst([...restored, ...(refused ? [] : listing?.items ?? []).filter((item) => !back.has(item.trash))]);
+  const keepDays = listing?.keepDays ?? 30;
+  const failed = failure !== null || refused;
+  const empty = !failed && listing !== undefined && items.length === 0;
+  // The way out: a close beside the tree, and on a phone, where this is a page of its own, the way back.
+  const leave = compact ? <BackButton to="Home" touch alone onPress={onClose} testID="trash-close" /> : (
+    <View style={styles.close}>
+      <CloseButton onPress={onClose} label={trashCopy.close} testID="trash-close" />
+    </View>
   );
 
+  if (empty) {
+    return (
+      <View style={[styles.page, compact && styles.pagePhone]} testID="trash-page">
+        {leave}
+        <View style={[styles.empty, compact && styles.emptyPhone, { minHeight: Math.max(EMPTY_MIN, height - (compact ? EMPTY_ROOM_PHONE : EMPTY_ROOM)) }]}>
+          <EmptyState icon="trash" level={1} headline={trashCopy.empty} detail={trashCopy.emptyDetail(keepDays)} testID="trash-empty" />
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.page} testID="trash-page">
-      <View style={styles.head}>
+    <View style={[styles.page, compact && styles.pagePhone]} testID="trash-page">
+      {compact ? leave : null}
+      <View style={[styles.head, !compact && styles.headWide]}>
         <View style={styles.headText}>
           <PageTitle compact={compact} level={1}>
             {trashCopy.heading}
           </PageTitle>
-          <Text variant="hint" style={styles.lede}>
-            {trashCopy.lede(listing?.keepDays ?? 30)}
-            <Text variant="hint" style={styles.bold}>{trashCopy.ledeBold}</Text>
-            {trashCopy.ledeEnd}
+          <Text variant="hint" style={[styles.lede, compact && styles.ledePhone]}>
+            {trashCopy.lede(keepDays)}
           </Text>
         </View>
-        <CloseButton onPress={onClose} label={trashCopy.close} touch={compact} testID="trash-close" />
+        {compact ? null : leave}
       </View>
 
-      {failure !== null || refused ? (
-        <Text variant="meta" style={styles.failure} testID="trash-failure">
+      {failed ? (
+        <Text variant="meta" role="alert" style={styles.failure} testID="trash-failure">
           {failure ?? trashCopy.unavailable}
         </Text>
       ) : null}
 
-      {restored.length === 0 ? null : (
-        <ListGroup>
-          {restored.map((item) => (
-            <ListRow
-              key={`back:${item.trash}`}
-              icon="check"
-              title={trashName(item)}
-              oneLine
-              sub={[trashCopy.restored, fromLabel(item.path)?.replace(/^from/, "to")].filter(Boolean).join(" ")}
-              button={<Button label={trashCopy.open} accessibilityLabel={`${trashCopy.open} ${trashName(item)}`} variant="dialog" onPress={() => onOpen(item.path)} testID="trash-open-restored" />}
-              testID="trash-restored"
-            />
-          ))}
-        </ListGroup>
-      )}
-
-      {refused ? null : listing === undefined ? (
-        <Loading words="Loading the trash" />
-      ) : items.length === 0 ? (
-        <Text variant="body" style={styles.muted} testID="trash-empty">
-          {trashCopy.empty}
-        </Text>
+      {items.length === 0 ? (
+        refused ? null : listing === undefined ? (
+          <Loading words="Loading the trash" />
+        ) : (
+          <Text variant="meta" style={styles.muted} testID="trash-empty">
+            {trashCopy.empty}
+          </Text>
+        )
       ) : (
         <>
-          {soon.length > 0 ? (
-            <ListGroup title={trashCopy.soon} testID="trash-soon">
-              {soon.map(row)}
-            </ListGroup>
-          ) : null}
-          {later.length > 0 ? (
-            <ListGroup title={trashCopy.later} testID="trash-later">
-              {later.map(row)}
-            </ListGroup>
-          ) : null}
-          {listing.more ? (
+          <ListGroup testID="trash-list">
+            {items.map((item) => (
+              <TrashRow
+                key={item.trash}
+                item={item}
+                now={now}
+                compact={compact}
+                back={back.has(item.trash)}
+                busy={restoring === item.trash}
+                disabled={restoring !== null}
+                onRestore={() => onRestore(item)}
+                onOpen={() => onOpen(item.path)}
+              />
+            ))}
+          </ListGroup>
+          {listing?.more && !refused ? (
             <Text variant="meta" style={styles.muted}>
               {trashCopy.more}
             </Text>
@@ -195,10 +196,16 @@ export function TrashView({
   );
 }
 
+/** The empty page's words sit in the middle of the screen: its height, less what is above and below them, never under this. */
+const EMPTY_MIN = 280;
+const EMPTY_ROOM = 260;
+const EMPTY_ROOM_PHONE = 288;
+
 function TrashRow({
   item,
   now,
   compact,
+  back,
   busy,
   disabled,
   onRestore,
@@ -207,54 +214,86 @@ function TrashRow({
   item: TrashItem;
   now: number;
   compact: boolean;
+  /** Put back while the page was open. */
+  back: boolean;
   busy: boolean;
   disabled: boolean;
   onRestore: () => void;
-  onOpen?: () => void;
+  onOpen: () => void;
 }) {
   const styles = useThemedStyles(makeStyles);
+  const name = trashName(item);
   const soon = erasedSoon(item.eraseAt, now);
-  const days = compact ? daysLeftLabel(item.eraseAt, now) : eraseLabel(item.eraseAt, now);
-  const who = compact ? (item.byYou ? "You" : (item.byName ?? "Someone")) : byLine(item);
-  const meta = [item.kind === "folder" ? trashCopy.notes(item.notes) : null, who, compact ? null : relativeTime(item.at, now), fromLabel(item.path)]
-    .filter(Boolean)
-    .join(" · ");
-  // On a phone a note has no button: it opens, and Restore is there.
-  const restore = compact && item.kind === "file" ? undefined : (
-    <Button
-      label={busy ? trashCopy.restoring : trashCopy.restore}
-      accessibilityLabel={`${busy ? trashCopy.restoring : trashCopy.restore} ${trashName(item)}`}
-      variant="dialog"
-      disabled={disabled}
-      onPress={onRestore}
-      leading={<Icon name="undo" size={12} />}
-      testID="trash-restore"
-    />
+  const when = back ? trashCopy.restored : compact ? daysLeftLabel(item.eraseAt, now) : eraseLabel(item.eraseAt, now);
+  const rest = back ? backLabel(item.path) : deletedLine(item);
+  const status = back || soon ? (
+    <StatusWords tone={back ? "ok" : "waiting"} numberOfLines={1} style={styles.whole}>
+      {when}
+    </StatusWords>
+  ) : (
+    <RowFact>{when}</RowFact>
   );
+  const does = back ? trashCopy.open : busy ? trashCopy.restoring : trashCopy.restore;
   return (
     <ListRow
       icon={item.kind === "folder" ? "folder" : "file"}
-      title={trashName(item)}
+      title={name}
       oneLine
-      sub={meta}
-      side={soon ? <Text variant="meta" style={styles.soonLabel} numberOfLines={1}>{days}</Text> : days}
-      button={restore}
+      stacked
+      sub={
+        compact ? (
+          <>
+            {status}
+            <RowFact>{sentence(rest)}</RowFact>
+          </>
+        ) : (
+          <View style={styles.facts}>
+            <View style={styles.whole}>{status}</View>
+            <RowFact>·</RowFact>
+            <View style={styles.rest}>
+              <RowFact>{rest}</RowFact>
+            </View>
+          </View>
+        )
+      }
+      button={
+        <Button
+          label={does}
+          accessibilityLabel={`${does} ${name}`}
+          kind="quiet"
+          size="sm"
+          disabled={!back && disabled}
+          onPress={back ? onOpen : onRestore}
+          testID={back ? "trash-open-restored" : "trash-restore"}
+        />
+      }
       role="link"
-      label={`Open ${trashName(item)}, ${meta}, ${days}`}
-      onPress={onOpen}
-      testID="trash-row"
+      label={`Open ${name}, ${when}, ${rest}`}
+      // A folder in the trash has no page to open; a note opens read-only.
+      onPress={back || item.kind === "file" ? onOpen : undefined}
+      testID={back ? "trash-restored" : "trash-row"}
     />
   );
 }
 
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
-    page: { paddingTop: space.x8, paddingBottom: space.x8, gap: space.x4 },
+    page: { flexGrow: 1, paddingTop: space.x8, paddingBottom: space.x8, gap: space.x5 },
+    pagePhone: { paddingTop: 0 },
     head: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.x4 },
+    headWide: { marginBottom: space.x1 },
     headText: { flex: 1, minWidth: 0, gap: space.x2 },
-    lede: { color: colors.chromeMuted },
-    bold: { color: colors.critText, fontWeight: "700" },
+    // Its × lines up with the ends of the rows' buttons, so the drawing's empty side hangs outside the column.
+    close: { flexDirection: "row", justifyContent: "flex-end", marginRight: -10 },
+    empty: { flexGrow: 1, justifyContent: "center" },
+    // `EmptyState` keeps its own margin, which the page's would double.
+    emptyPhone: { marginHorizontal: -space.x4 },
+    lede: { fontSize: pointerType.ui, lineHeight: 20, color: colors.muted },
+    ledePhone: { fontSize: touchType.ui, lineHeight: 24 },
     failure: { color: colors.critText },
-    muted: { color: colors.chromeMuted },
-    soonLabel: { color: colors.critText, fontWeight: "700" },
+    muted: { color: colors.muted },
+    facts: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
+    // How long it has is never the part that is cut.
+    whole: { flexShrink: 0 },
+    rest: { flexShrink: 1, minWidth: 0 },
   });

@@ -151,6 +151,8 @@ export function selectRows(
  * The editor adds the note it has open and where a row goes.
  */
 export interface FolderListSource {
+  /** Check reachability before loading a remote query module. */
+  isOffline?(): boolean;
   /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
   queryNotes?(input: NoteQueryInput): Promise<NotePage>;
   /**

@@ -215,7 +215,7 @@ describe("offline drafts of a shared note", () => {
     for (const more of [
       { initialEtag: null },
       { initialEtag: "plain-etag" },
-      { legacyDraft: { baseline: "hello", desired: "hello!", baseEtag: "plain-etag" } },
+      { initialEtag: "plain-etag", legacyDraft: { baseline: "hello", desired: "hello!", baseEtag: "plain-etag" } },
       { canWrite: () => false },
     ]) {
       const offline = setup(never, { online: () => false, ...more });
@@ -237,6 +237,27 @@ describe("offline drafts of a shared note", () => {
       fresh.controller.changeForHook("hello there, and more");
       expect(fresh.controller.state.text).toBe("hello there, and more");
       fresh.controller.stop();
+    });
+
+    test("a raw create version keeps taking typing once the note holds its shared version", async () => {
+      const sent: Body[] = [];
+      // A new note made offline: its draft is typed over the create answer's raw version, and the note has been
+      // reread with its shared version by the time live sync starts (queueCanonicalized).
+      const rawLegacy = { baseline: "hello", desired: "hello there", baseEtag: "raw-e1" };
+      const taken = setup(async (body) => {
+        sent.push(body);
+        return answer(body.replacement?.text ?? "hello");
+      }, { legacyDraft: rawLegacy });
+      expect(taken.controller.state.documentId).toBe("doc-1");
+      expect(taken.controller.state.drafting).toBe(true);
+      taken.controller.changeForHook("hello there, and more");
+      expect(taken.controller.state.text).toBe("hello there, and more");
+      await taken.controller.start();
+      await tick();
+      expect(sent.map((body) => body.replacement)).toEqual([{ expectedEtag: "raw-e1", text: "hello there, and more" }]);
+      expect(taken.controller.state.ready).toBe(true);
+      expect(taken.controller.state.text).toBe("hello there, and more");
+      taken.controller.stop();
     });
 
     test("goes as one replacement against its version, typing on top included, and clears the queue it came from", async () => {

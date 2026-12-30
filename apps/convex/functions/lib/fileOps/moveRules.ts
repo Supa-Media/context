@@ -91,8 +91,14 @@ export function assertDestinationsVisible(
   }
 }
 
+/** Whether a caller may move something into a folder seen as `folder`: one open to the team, or one whose list they are on. */
+export function mayLandIn(folder: Visibility, clearance: Clearance): boolean {
+  return clearance.scope === "private" || folder === "team" || (folder.startsWith("@#") && clearance.names.has(folder));
+}
+
 /**
- * The same question, asked of the manifest as it stands.
+ * The same question for a move, asked of the manifest as it stands. A folder shared by a list the caller is on is a
+ * place they may move to: they are told first who that opens it to (`nodes/opening.ts`; Seyi, 2026-12-24).
  *
  * This used to be asked of the rules the move would LEAVE BEHIND, so that a
  * folder carrying its own `team` rule could be renamed inside a private parent
@@ -117,16 +123,14 @@ export function assertDestinationsVisible(
  * rules and has never renamed a folder rule.
  */
 export function assertMoveDestinationsVisible(
-  pairs: readonly { source: string; destination: string }[],
+  pairs: readonly { destination: string }[],
   clearance: Clearance,
   state: PrivacyState,
 ): void {
-  assertDestinationsVisible(
-    pairs.map((pair) => pair.destination),
-    clearance,
-    state.rules,
-    state.overrides,
-  );
+  for (const { destination } of pairs) {
+    if (!mayLandIn(visibilityOf(destination, state.rules), clearance)) throw notFound();
+    if (clearance.scope !== "private" && hasOverride(state.overrides, destination)) throw notFound();
+  }
 }
 
 /**

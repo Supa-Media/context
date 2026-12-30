@@ -12,12 +12,11 @@
  */
 
 import { useCallback, useRef } from "react";
-import { useAction, useConvex } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../placeholderData";
 import { noteReadManyUrl, readNotesThroughGateway } from "./gatewayNoteRead";
-import { mySlugs, readRouteReader } from "./readRoute";
 
 type ReadNotesAction = ReturnType<typeof useAction<typeof api.functions.files.readNotes>>;
 type ReadNotesAnswer = Awaited<ReturnType<ReadNotesAction>>;
@@ -60,15 +59,15 @@ export function gatewayFirstBatchReader(deps: {
 /** The app's batch note read. */
 export function useReadNotes(): ReadNotesAction {
   const action = useAction(api.functions.files.readNotes);
-  const client = useConvex();
   const mintGrant = useConsoleGrant();
-  const now = useRef({ action, client, mintGrant });
-  now.current = { action, client, mintGrant };
+  const now = useRef({ action, mintGrant });
+  now.current = { action, mintGrant };
   const reader = useRef<ReadNotesAction | null>(null);
   if (reader.current === null) {
     reader.current = gatewayFirstBatchReader({
       action: ((args: Parameters<ReadNotesAction>[0]) => now.current.action(args)) as ReadNotesAction,
-      route: readRouteReader(() => mySlugs(now.current.client)),
+      // The console grant already addresses the workspace. No workspace-list lookup per hook.
+      route: async () => ({ slug: null }),
       token: async (workspaceId, refresh) =>
         (await now.current.mintGrant({ workspaceId: workspaceId as Parameters<ReadNotesAction>[0]["workspaceId"] }, refresh)).accessToken,
     });

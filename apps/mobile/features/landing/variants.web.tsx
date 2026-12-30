@@ -1,7 +1,13 @@
 import { LandingEditor } from "./LandingEditor";
-import { LandingMap } from "./LandingMap";
+import { lazyView } from "../app/lazyView";
 import { Footer, Headline, JoinLink, Nav } from "./parts.web";
 import { LandingSignUp } from "./LandingSignUp";
+
+const LandingMap: import("react").ComponentType<import("./LandingMap.web").LandingMapProps> =
+  process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
+    ? lazyView(() => import("../console/map/live/ui/mapViews").then(m => m.LandingMap))
+    : // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("./LandingMap").LandingMap;
 
 /**
  * Page b, the landing page `/` showed from 2026-10-09 to 2026-10-11 (then

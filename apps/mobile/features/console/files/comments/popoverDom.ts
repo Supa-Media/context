@@ -20,8 +20,7 @@ import { mentionMenu, refusal } from "./mentionMenu";
 import { TEX_AUTHOR, type Mentionable } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import type { TexRunLive } from "./tex/runner";
-import { createDictationEngine } from "../../../voice/engine.web";
-import type { DictationEngine } from "../../../voice/engine";
+import { createMessageDictation } from "../../../voice/messageDictation";
 import { joinDictated } from "../../../voice/dictation";
 import { reasonFor } from "../../../voice/audience";
 import { isComposing } from "../../../engine/composing";
@@ -288,13 +287,6 @@ function runRow(run: TexRunLive, quote: string): HTMLElement {
   return row(texAvatar(), TEX_AUTHOR, [step]);
 }
 
-/** One engine for the window: the browser allows one recognition at a time. */
-let shared: DictationEngine | null = null;
-function dictationEngine(): DictationEngine {
-  shared ??= createDictationEngine();
-  return shared;
-}
-
 /** The mention menu, the input, the microphone and the round send button. */
 function composer(
   model: CardModel,
@@ -322,7 +314,7 @@ function composer(
   mic.setAttribute("aria-pressed", "false");
   mic.append(drawnIcon("mic", "cm-mic-icon"));
   mic.addEventListener("mousedown", (event) => event.preventDefault());
-  const engine = dictationEngine();
+  const engine = createMessageDictation();
   mic.hidden = !engine.available;
   const refused = refusal(model.people, input, model.draft && model.asks === true);
   const field = el("div", "cm-cwfield");
@@ -344,7 +336,7 @@ function composer(
     input.value = before + value.slice(caret);
     input.focus({ preventScroll: true });
     input.setSelectionRange(before.length, before.length);
-    sync();
+    input.dispatchEvent(new Event("input"));
   };
   const submit = () => {
     if (model.run !== null || send.disabled) return;
@@ -374,7 +366,14 @@ function composer(
     const tail = joinDictated(before + said, interim);
     input.value = before + said + (interim.trim() === "" ? "" : tail);
   };
+  const detached = new MutationObserver(() => {
+    if (input.isConnected) return;
+    detached.disconnect();
+    if (live) engine.abandon();
+    live = false;
+  });
   const stopped = () => {
+    detached.disconnect();
     live = false;
     mic.setAttribute("aria-pressed", "false");
     mic.setAttribute("aria-label", "Dictate");
@@ -395,6 +394,7 @@ function composer(
       return;
     }
     live = true;
+    detached.observe(document.body, { childList: true, subtree: true });
     said = "";
     before = input.value;
     mic.setAttribute("aria-pressed", "true");
@@ -411,13 +411,28 @@ function composer(
         said += joinDictated(before + said, text);
         if (input.isConnected) shown("");
       },
-      error: (reason) => report(reasonFor(reason, engine.unavailable)),
+      error: (reason) => {
+        sendWhenDone = false;
+        stopped();
+        report(reasonFor(reason, engine.unavailable));
+      },
       ended: stopped,
     });
   };
   mic.addEventListener("click", listen);
 
-  input.addEventListener("input", sync);
+  input.addEventListener("input", () => {
+    // An edit takes ownership of the visible draft, including any preview.
+    // A late recognition result must never restore removed text or send it.
+    if (live) {
+      before = input.value;
+      said = "";
+      sendWhenDone = false;
+      engine.abandon();
+      stopped();
+    }
+    sync();
+  });
   input.addEventListener("keydown", (event) => {
     event.stopPropagation();
     if (event.key === "Escape" && !isComposing(event)) {
@@ -425,7 +440,9 @@ function composer(
       if (live) {
         // Esc while the microphone is open drops what it was hearing, not the comment.
         said = "";
+        sendWhenDone = false;
         engine.abandon();
+        stopped();
         return;
       }
       if (mentions.open) {
@@ -451,7 +468,11 @@ function composer(
       mentions.move(event.key === "ArrowDown" ? 1 : -1);
     }
   });
-  send.addEventListener("click", submit);
+  send.addEventListener("click", () => {
+    if (!live) return submit();
+    sendWhenDone = true;
+    engine.finalize();
+  });
   sync();
   return { menu, box: composed(box, refused.line), input };
 }

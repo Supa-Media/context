@@ -59,11 +59,12 @@ export function useHomeMeetings(put: (path: string, text: string) => boolean): v
         }),
     });
     void (async () => {
-      const recorder = await createRecorderFor("web");
+      const recorder = await createRecorderFor(HOME_MEETINGS_WORKSPACE, id);
       if (cancelled) return;
       await meetings.configure({
         workspaceId: HOME_MEETINGS_WORKSPACE,
         store: memoryStore(),
+        visitor: true,
         gateway,
         recorder,
         device: { platform: "web", appVersion: undefined },

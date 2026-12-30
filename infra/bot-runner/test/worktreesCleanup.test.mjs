@@ -232,3 +232,38 @@ test("a branch switch reports the retained checkout without logging the branch o
   assert.equal(failures[0].repoIndex, 0);
   assert.doesNotMatch(JSON.stringify(events), /private-branch|"repo"/);
 });
+
+test("publishing a named PR and checking another revision leave the assigned checkout removable", async t => {
+  const { space, git: main } = await checkout(t);
+  const base = mkdtempSync(join(tmpdir(), "publish-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const git = (cwd, ...args) => main("-C", cwd, ...args);
+  const remote = join(base, "remote.git");
+  git(base, "init", "--bare", "-q", remote);
+  main("remote", "add", "origin", remote);
+  const original = main("rev-parse", "HEAD");
+  const assigned = git(space.cwd, "symbolic-ref", "HEAD");
+  git(space.cwd, "commit", "-qm", "change", "--allow-empty");
+  const tip = git(space.cwd, "rev-parse", "HEAD");
+  git(space.cwd, "push", "origin", "HEAD:refs/heads/team/change");
+  // The requested PR tip is not on any local branch or tag.
+  const review = join(base, "review");
+  main("clone", "-q", ".", review);
+  git(review, "-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-qm", "revision", "--allow-empty");
+  main("remote", "add", "review", review);
+  git(space.cwd, "fetch", "-q", "--depth=1", "--no-tags", "--refmap=", "review", "HEAD");
+  const revision = git(space.cwd, "rev-parse", "--verify", "--end-of-options", "FETCH_HEAD^{commit}").trim();
+  assert.notEqual(revision, original);
+  const qa = mkdtempSync(join(base, "qa-"));
+  git(space.cwd, "clone", "--no-local", "-q", ".", qa);
+  git(qa, "fetch", "-q", "--update-shallow", "--no-tags", "origin", revision);
+  git(qa, "checkout", "-q", "--detach", revision);
+  assert.equal(git(qa, "rev-parse", "HEAD").trim(), revision);
+  rmSync(qa, { recursive: true });
+  assert.equal(git(space.cwd, "symbolic-ref", "HEAD"), assigned);
+  assert.equal(await space.cleanup(), true);
+  assert.equal(existsSync(space.root), false);
+  assert.doesNotMatch(main("worktree", "list"), /wt-1/);
+  assert.equal(git(remote, "rev-parse", "refs/heads/team/change"), tip);
+  assert.equal(main("rev-parse", "HEAD"), original);
+});

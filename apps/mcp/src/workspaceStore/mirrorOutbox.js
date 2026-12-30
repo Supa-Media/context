@@ -9,6 +9,7 @@
  */
 
 import { apartRows } from "./apartRows.js";
+import { refusedAccess } from "./refusedAccess.js";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS ws_mirror (
@@ -33,12 +34,16 @@ const TAKEN_KEPT_MS = 10 * 60 * 1000;
 const CLOCK_MARGIN_MS = 2000;
 /** Fresh pushes asked for in a row before this object waits for the next one that comes on its own. */
 const MAX_ASKS = 5;
+/** The control plane's word for a change it leaves to this object (`treeCopyStop.ts` `TREE_COPY_STOPPED`). */
+const COPY_STOPPED = "stopped";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 
 export function mirrorOutbox(sql) {
   for (const statement of SCHEMA) sql.exec(statement);
   const apart = apartRows(sql);
+  const refused = refusedAccess(sql);
+  const accessChange = (seq) => all(sql.exec(`SELECT change FROM ws_mirror WHERE seq = ? AND json_extract(change, '$.op') IN ${ACCESS_CHANGES}`, seq)).map((row) => JSON.parse(row.change))[0] ?? null;
   const counter = (name) => Number(all(sql.exec("SELECT value FROM ws_mirror_meta WHERE name = ?", name))[0]?.value ?? 0);
   const bump = (name, by) => sql.exec("INSERT INTO ws_mirror_meta (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = value + excluded.value", name, by);
 
@@ -65,38 +70,72 @@ export function mirrorOutbox(sql) {
     /**
      * What the control plane said of `items` (`pending`'s): the seqs it `applied`, and those it `skipped`
      * (`[{seq, reason}]`), which are dropped. A move it did not take is remembered as it goes (`apartRows.js`), so this
-     * runs in one transaction.
+     * runs in one transaction. Only locally held moves also need the short-lived path history. Access changes
+     * stay in the stopped-access log until the control plane catches up.
      */
-    answered(items, applied, skipped, now = Date.now()) {
+    answered(items, applied, skipped, now = Date.now(), heldMoves = []) {
       const took = new Set(applied);
       const reasons = new Map(skipped.map((entry) => [entry.seq, entry.reason ?? null]));
       apart.answered(
         items.flatMap(({ seq, change }) => (took.has(seq) ? [{ change, taken: true }] : reasons.has(seq) ? [{ change, taken: false, reason: reasons.get(seq) }] : [])),
         now,
       );
-      outbox.taken(applied, now);
+      // Before the changes taken: one of those may be the later word on the same row.
+      outbox.stopped([...reasons].filter(([, reason]) => reason === COPY_STOPPED).map(([seq]) => seq), now);
+      outbox.taken([...applied, ...heldMoves], now);
       outbox.drop([...reasons.keys()]);
       outbox.noteSkipped(skipped.length);
+    },
+
+    /** Whether the control plane said, recently enough to be believed, that it keeps no copy of `workspaceId`. */
+    copyStopped(workspaceId, now) {
+      return counter(`stopped:${workspaceId}`) > now;
+    },
+
+    noteCopyStopped(workspaceId, until) {
+      sql.exec("INSERT OR REPLACE INTO ws_mirror_meta (name, value) VALUES (?, ?)", `stopped:${workspaceId}`, until);
+    },
+
+    noteCopyKept(workspaceId) {
+      sql.exec("DELETE FROM ws_mirror_meta WHERE name = ?", `stopped:${workspaceId}`);
     },
 
     /** The mirror applied these: forgotten, but for the access changes and moves a push may still arrive without. */
     taken(seqs, now = Date.now()) {
       for (const seq of seqs) {
+        const change = accessChange(seq);
+        if (change !== null) refused.took(seq, change, now);
         sql.exec(`INSERT OR REPLACE INTO ws_mirror_taken (seq, change, at) SELECT seq, change, ? FROM ws_mirror WHERE seq = ? AND (json_extract(change, '$.op') IN ${ACCESS_CHANGES} OR ${MOVES})`, now, seq);
       }
       sql.exec("DELETE FROM ws_mirror_taken WHERE at < ?", now - TAKEN_KEPT_MS);
       outbox.drop(seqs);
     },
 
+    /** The mirror answered `stopped` to these: what the access changes among them said is kept (`refusedAccess.js`). Called before they are dropped. */
+    stopped(seqs, now = Date.now()) {
+      for (const seq of [...seqs].sort((a, b) => a - b)) {
+        const change = accessChange(seq);
+        if (change !== null) refused.keep(seq, change, now);
+      }
+    },
+
+    /** End the kept words that `set`, read at `readAt`, says for itself. */
+    settleStopped(set, readAt) {
+      refused.settle(set, readAt - CLOCK_MARGIN_MS);
+    },
+
     /**
-     * The access changes a push read at `readAt` may not have seen, oldest first: taken since then, or still queued. Not
-     * a push asked for (`askPush`), which changes nothing.
+     * The access changes a push read at `readAt` may not have seen, oldest first: taken since then, still queued, or
+     * kept (`stopped`). Not a push asked for (`askPush`), which changes nothing. `coming`: only those a fresh push would
+     * have.
      */
-    unseen(readAt) {
+    unseen(readAt, { coming = false } = {}) {
       const taken = all(sql.exec(`SELECT seq, change FROM ws_mirror_taken WHERE at >= ? AND json_extract(change, '$.op') IN ${ACCESS_CHANGES}`, readAt - CLOCK_MARGIN_MS));
       // full-scan-ok: the queue holds only what the mirror has not taken yet, and every queued access change is wanted.
       const queued = all(sql.exec(`SELECT seq, change FROM ws_mirror WHERE json_extract(change, '$.op') IN ${ACCESS_CHANGES}`));
-      return [...taken, ...queued].sort((a, b) => Number(a.seq) - Number(b.seq)).map((row) => JSON.parse(row.change)).filter((change) => change.record.rows?.length !== 0);
+      const known = [...taken, ...queued].map((row) => ({ seq: Number(row.seq), change: JSON.parse(row.change) }));
+      const changes = coming ? known : [...known, ...refused.changes()];
+      return changes.sort((a, b) => a.seq - b.seq).map(({ change }) => change).filter((change) => change.record.rows?.length !== 0);
     },
 
     /** The moves a push read at `readAt` may not have seen, trash and restore among them, oldest first: `[{kind, from, to}]`. `queue: false` leaves out those not taken yet. */

@@ -380,7 +380,7 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   cleanup.failure = null;
   const fail = async (detail) => {
     if (await cleanup()) return failed(detail);
-    return { ...failed("worktree-cleanup"), cleanupFailure: cleanup.failure };
+    return { ...failed("worktree-cleanup"), setupFailure: detail, cleanupFailure: cleanup.failure };
   };
   try {
     fs.chmodSync?.(root, 0o2775);
@@ -424,4 +424,113 @@ export async function createHelperWorktrees({ base, group, tasks, env = process.
   const cwd = created.length === 1 ? join(root, created[0]) : root;
   console.log(JSON.stringify({ event: "worktree_ready", group, checkouts: created.length, elapsedMs: Date.now() - started }));
   return { root, cwd, repos: created, cleanup };
+}
+
+// Count only simultaneously live children whose assigned directories are still listed by Git.
+// A second check after cleanup requires both physical absence and absence from every registry.
+export function trialMonitor(base, stats, until, visible) {
+  const proof = stats.trial = { launched: 0, registered: 0, concurrent: 0, removed: 0, done: 0, blocked: false };
+  const live = new Map();
+  const registered = new Set();
+  const block = reason => sharedWorktrees.blockTrial(stats, reason);
+  const allowed = () => {
+    try {
+      if (!Number.isSafeInteger(until) || Date.now() >= until) block("expired");
+      else if (stats.failed) block("helper-failed");
+      else if (stats.snapshotErrors) block("snapshot-error");
+      else if (stats.toolFailures.some(item => !Number.isSafeInteger(item?.outsideCheckout))) block("tool-failed");
+      else if (!visible()) block("lease-missing");
+    } catch { block("lease-read"); }
+    return !proof.blocked;
+  };
+  const listed = async (space, present) => {
+    if (!space.repos.length) return false;
+    for (const repo of space.repos) {
+      const path = join(realpathSync(join(base, WORKTREE_DIR)), space.root.split("/").at(-1), repo);
+      const list = await runGit(["worktree", "list", "--porcelain", "-z"], { cwd: join(base, repo) });
+      if (!list.ok || list.stdout.split("\0").includes("worktree " + path) !== present) return false;
+      if (present && realpathSync(join(space.root, repo)) !== path) return false;
+    }
+    return true;
+  };
+  const running = ({child, pid}) => {
+    if (child.exitCode !== null || child.signalCode !== null || !(pid > 0)) return false;
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const spawned = async (space, child, pid = child.pid) => {
+    try {
+      if (!registered.has(space)) proof.launched++;
+      live.set(space, { child, pid });
+      child.once("exit", () => { if (live.get(space)?.child === child) live.delete(space); });
+      const sample = [...live];
+      if (!await listed(space, true)) return block("registration-missing");
+      registered.add(space);
+      proof.registered = registered.size;
+      const roots = new Set();
+      for (const [other, proc] of sample) {
+        if (!running(proc) || !registered.has(other)) continue;
+        if (other !== space && !await listed(other, true)) {
+          if (running(proc)) return block("registration-lost");
+          continue;
+        }
+        const root = realpathSync(other.root);
+        if (roots.has(root)) return block("duplicate-root");
+        roots.add(root);
+      }
+      if (sample.every(([,proc]) => running(proc))) proof.concurrent = Math.max(proof.concurrent, roots.size);
+    } catch { block("registration-probe"); }
+  };
+  const finished = async (space, success) => {
+    try {
+      if (!registered.has(space)) return block("registration-missing");
+      if (lstatSync(space.root, {throwIfNoEntry:false})) return block("root-remains");
+      if (!await listed(space, false)) return block("registration-remains");
+      proof.removed++;
+      if (success) proof.done++;
+      else block("helper-failed");
+    } catch { block("cleanup-probe"); }
+  };
+  return { allowed, block, spawned, finished };
+}
+
+export function checkTrialEvent(event, sawResult, rejectTrial) {
+  const failed = (value) => value?.error || value?.errors?.length || value?.is_error === true ||
+    value?.success === false || ["error", "failed", "failure"].includes(value?.status) ||
+    (value?.exit_code != null && value.exit_code !== 0);
+  if (sawResult || typeof event?.type !== "string" || !event.type ||
+      ["turn.completed", "turn.failed", "error"].includes(event.type) ||
+      /^error/.test(event.subtype) || failed(event) || failed(event.item) || failed(event.result) ||
+      (event.type === "result" && (event.subtype !== "success" || event.is_error !== false)))
+    rejectTrial(sawResult || !event?.type ? "helper-event" : event.type === "result" ? "helper-result" : "helper-error");
+}
+
+export function admitHelper(child, admission, cwd, stats) {
+  const socket = child.stdio[3];
+  socket.on("error", () => admission.block("admission-socket"));
+  socket.once("data", async data => {
+    const pid = Number(data.toString().trim());
+    try {
+      // A non-code miss can arrive while light-run is queued. Hold the shell until
+      // that part finishes, with a short read timeout if its supervisor disappears.
+      while (stats.pendingOutside && admission.allowed() && !socket.destroyed && !child.killedBy) {
+        socket.write("wait\n");
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      if (socket.destroyed) return;
+      if (child.killedBy) { admission.block("helper-killed"); socket.end("stop\n"); return; }
+      if (!Number.isSafeInteger(pid) || pid <= 0 || !admission.allowed() ||
+          (process.platform === "linux" && realpathSync("/proc/" + pid + "/cwd") !== realpathSync(cwd))) {
+        admission.block(!Number.isSafeInteger(pid) || pid <= 0 ? "admission-pid" : "admission-cwd");
+        socket.end("stop\n");
+        return;
+      }
+      // An admission shell can still fail to exec. Require helper output before credit.
+      admission.awaitingOutput = true;
+      child.stdout.once("data", () => { admission.awaitingOutput = false; admission.started(child, pid); });
+      socket.end("go\n");
+    } catch {
+      admission.block("admission-probe");
+      socket.destroy();
+    }
+  });
 }

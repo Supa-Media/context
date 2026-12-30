@@ -55,9 +55,9 @@ export const accessChangeValidator = v.union(
 export type MirrorAnswer = { applied: boolean; refused?: "NOT_FOUND" | "OWNER" | "WRONG_WORKSPACE" };
 
 export const apply = internalMutationMirrored({
-  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator },
+  args: { workspaceId: v.id("workspaces"), change: accessChangeValidator, failedMintHash: v.optional(v.string()) },
   returns: v.object({ applied: v.boolean(), refused: v.optional(v.union(v.literal("NOT_FOUND"), v.literal("OWNER"), v.literal("WRONG_WORKSPACE"))) }),
-  handler: async (ctx, { workspaceId, change }): Promise<MirrorAnswer> => {
+  handler: async (ctx, { workspaceId, change, failedMintHash }): Promise<MirrorAnswer> => {
     const actor = "by" in change && change.by !== undefined ? ctx.db.normalizeId("users", change.by) : null;
     const now = Date.now();
 
@@ -143,6 +143,8 @@ export const apply = internalMutationMirrored({
       });
       return { applied: true };
     }
+    // A console row can be reused while a failed put is in flight. Only roll back the mint that failed.
+    if (failedMintHash !== undefined && grant.hashedAccessToken !== failedMintHash) return { applied: false };
     // Revoked by the person, or by their own client: either way the person acted.
     const by = actor ?? grant.userId;
     await forgetGrantResolveCache(ctx, { grantId: grant._id, hashedAccessToken: grant.hashedAccessToken });

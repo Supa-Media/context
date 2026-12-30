@@ -39,6 +39,7 @@ export const DataSync = local(gateway.DataSync);
 export const TexStore = local(gateway.TexStore);
 export const BotStore = local(gateway.BotStore);
 export const SearchStore = local(gateway.SearchStore);
+export const UsageBatch = local(gateway.UsageBatch);
 // The one class a new preview binds instead of every class here. A preview made before keeps what it was made
 // with (the four in PreviewObjects, or a class each): the same bundle serves all three, and which one runs is the
 // trusted deploy's config, never this file.

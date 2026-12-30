@@ -3,7 +3,7 @@
  *
  * `useDemoConsoleData.ts` carries a copy of the catalogue rather than
  * importing it, and its own comment says why: the landing page is a static
- * demo and must not pull the gateway's module into a web bundle for five rows
+ * demo and must not pull the gateway's module into a web bundle for a handful of rows
  * of copy. The same comment promises the copy is faithful — "so the demo
  * cannot show a product that does not exist" — and until this file that
  * promise was a comment.

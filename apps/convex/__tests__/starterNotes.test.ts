@@ -1,12 +1,12 @@
 /**
- * Starter notes (SUPA-205): a new personal workspace opens with "What I'm working on", "People" and "Ask Tex"
- * beside its folders, behind `notes.starter-notes`, in Tex's words for a Tex sign-up.
+ * The starter note: a new personal workspace opens with "Start here" beside its folders and no other note (Dev2,
+ * 2026-12-29). The three it used to open with are not laid, and keep working for whoever has them.
  *
- * What must hold: the exact approved words; off without the flag; never for a shared workspace or for somebody
+ * What must hold: only the guide is laid; the older three's exact words; never for a shared workspace or for somebody
  * who is not its creator; never over a note that is already there; never into a workspace that held anything.
  *
- * Sabotage (checked locally, reverted): dropping the flag check in `startersFor` fails "off without the flag";
- * dropping the `get` in `layStarterNotes` fails "never over a note already there"; laying them on any scaffold
+ * Sabotage (checked locally, reverted): laying every starter in `starterFiles` fails "writes Start here and nothing
+ * else"; dropping the `get` in `layStarterNotes` fails "never over a note already there"; laying them on any scaffold
  * reason in `step.ts` is covered by the `created` guard named in the test below.
  */
 
@@ -25,6 +25,7 @@ import {
 import { FLAGS } from "@context/shared/src/flags.cjs";
 import { layStarterNotes } from "../functions/lib/scaffold/starters";
 import { scaffoldContext } from "../functions/lib/scaffold/run";
+import { PARA_FOLDERS } from "../functions/lib/scaffold";
 import type { ScaffoldStore } from "../functions/lib/scaffold/store";
 import { startersFor } from "../functions/lib/workspaces/starters";
 import { createUser, createWorkspace, setupTest } from "./fixtures.helpers";
@@ -51,15 +52,16 @@ function memoryStore(seed: Record<string, string> = {}): ScaffoldStore & { files
 }
 
 const quiet = () => {};
+const STANDARD = { standardFolders: true };
 
 describe("the words", () => {
-  test("are the approved three, at the root, in order", () => {
-    expect(STARTERS.map((s) => s.path)).toEqual(["What I'm working on.md", "People.md", "Ask Tex.md"]);
+  test("are the guide and the older three, known by their paths at the root", () => {
+    expect(STARTERS.map((s) => s.path)).toEqual(["Start here.md", "What I'm working on.md", "People.md", "Ask Tex.md"]);
     // Launched to everyone on 2026-12-10 (Sayo, 2026-12-09): the flag is deleted.
     expect(FLAGS[STARTER_FLAG]).toBeUndefined();
   });
 
-  test("a web sign-up's notes", () => {
+  test("the older three, as a web sign-up was given them", () => {
     expect(renderStarter("work", "web")).toBe(
       "---\nstarter: web\n---\nPut what is on your plate this week here, one line each. Tex reads this note when you ask it something.\n\n- [ ] \n",
     );
@@ -71,13 +73,29 @@ describe("the words", () => {
     );
   });
 
-  test("a Tex sign-up's notes", () => {
+  test("the older three, as a Tex sign-up was given them", () => {
     expect(FIRST_LINE.tex.work).toBe("What you have told Tex so far. Change anything that is wrong.");
     expect(FIRST_LINE.tex.people).toBe("The people you have mentioned to Tex.");
     expect(FIRST_LINE.tex.ask).toBe(
       "Ask Tex anything about your notes. It already knows what is in [[What I'm working on]] and [[People]].",
     );
     expect(starterKindOf(renderStarter("people", "tex"))).toBe("tex");
+  });
+
+  test("Start here explains the space and its five folders in 100 to 200 words, and says it can go", () => {
+    const note = renderStarter("welcome", "web");
+    const body = note.replace("---\nstarter: web\n---\n", "");
+    expect(renderStarter("welcome", "tex")).toBe(`---\nstarter: tex\n---\n${body}`);
+    // The folders as the sidebar names them: the layout's own five, in its order.
+    const named = [...body.matchAll(/^- \*\*(\w+)\*\*: /gm)].map((match) => match[1].toLowerCase());
+    expect(named).toEqual([...PARA_FOLDERS]);
+    const words = body.split(/\s+/).filter((word) => /\w/.test(word)).length;
+    expect(words).toBeGreaterThanOrEqual(100);
+    expect(words).toBeLessThanOrEqual(200);
+    expect(body).toContain("move it to trash");
+    // It stands alone: a link to another note would break once that note is moved to trash.
+    expect(body).not.toContain("[[");
+    expect(isUntouchedTexStarter("welcome", renderStarter("welcome", "tex"))).toBe(false);
   });
 
   test("a fill keeps each item to one plain line", () => {
@@ -110,34 +128,67 @@ describe("the words", () => {
 });
 
 describe("laying them down", () => {
-  test("writes all three beside a fresh layout", async () => {
+  test("writes Start here and nothing else, for a web and a Tex sign-up", async () => {
+    for (const kind of ["web", "tex"] as const) {
+      const store = memoryStore();
+      const laid = await layStarterNotes(store, kind, STANDARD, quiet);
+      expect(laid.written).toEqual(["Start here.md"]);
+      expect([...store.files.keys()]).toEqual(["Start here.md"]);
+      expect(starterKindOf(store.files.get("Start here.md")!)).toBe(kind);
+    }
+  });
+
+  test("beside a fresh layout", async () => {
     const store = memoryStore();
     const layout = await scaffoldContext(store, { structureTemplate: "para", kind: "personal" });
     // `step.ts` lays them only on this reason: a bucket found empty and laid out now.
     expect(layout.reason).toBe("created");
-    const laid = await layStarterNotes(store, "web", quiet);
-    expect(laid.written).toEqual(starterFiles("web").map((f) => f.key));
-    for (const file of starterFiles("web")) expect(store.files.get(file.key)).toBe(file.body);
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet);
+    expect(laid.written).toEqual(starterFiles("web", STANDARD).map((f) => f.key));
+    for (const file of starterFiles("web", STANDARD)) expect(store.files.get(file.key)).toBe(file.body);
+  });
+
+  test("no note beside folders of the person's own, which it would describe wrongly", async () => {
+    const store = memoryStore();
+    const laid = await layStarterNotes(store, "web", { standardFolders: false }, quiet);
+    expect(laid.written).toEqual([]);
   });
 
   test("never over a note already there", async () => {
-    const store = memoryStore({ "People.md": "mine" });
-    const laid = await layStarterNotes(store, "tex", quiet);
-    expect(store.files.get("People.md")).toBe("mine");
-    expect(laid.skipped).toEqual(["People.md"]);
-    expect(laid.written).toHaveLength(2);
+    const store = memoryStore({ "Start here.md": "mine" });
+    const laid = await layStarterNotes(store, "tex", STANDARD, quiet);
+    expect(store.files.get("Start here.md")).toBe("mine");
+    expect(laid.skipped).toEqual(["Start here.md"]);
+    expect(laid.written).toEqual([]);
   });
 
-  test("a refused write drops that note and keeps the rest", async () => {
+  test("a refused write is dropped, never thrown", async () => {
     const store = memoryStore();
-    const put = store.put.bind(store);
-    store.put = async (key, value, options) => {
-      if (key === "Ask Tex.md") throw new Error("refused");
-      return await put(key, value, options);
+    store.put = async () => {
+      throw new Error("refused");
     };
-    const laid = await layStarterNotes(store, "web", quiet);
-    expect(laid.failed).toEqual(["Ask Tex.md"]);
-    expect(laid.written).toHaveLength(2);
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
+    expect(laid.failed).toEqual(["Start here.md"]);
+    expect(laid.written).toEqual([]);
+  });
+
+  test("a name taken with no note behind it is a failure, not a skip", async () => {
+    const store = memoryStore();
+    store.put = async () => null;
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
+    expect(laid).toEqual({ written: [], skipped: [], failed: ["Start here.md"] });
+  });
+
+  test("a write refused once is tried again", async () => {
+    const store = memoryStore();
+    const put = store.put;
+    let refusals = 1;
+    store.put = async (...args) => {
+      if (refusals-- > 0) throw new Error("refused");
+      return await put(...args);
+    };
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
+    expect(laid).toEqual({ written: ["Start here.md"], skipped: [], failed: [] });
   });
 });
 
@@ -150,7 +201,7 @@ describe("who gets them", () => {
     expect(kind).toBe("web");
   });
 
-  test("web words for a web sign-up, Tex words for a Tex sign-up", async () => {
+  test("marked web for a web sign-up, tex for a Tex sign-up", async () => {
     const t = setupTest();
     const owner = await createUser(t, "owner@example.com");
     const workspaceId = await createWorkspace(t, owner, "owner-ws", { kind: "personal" });

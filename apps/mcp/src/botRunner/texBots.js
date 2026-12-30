@@ -22,7 +22,10 @@
  * bots or workspaces there are. Logs carry ids and reasons: never a token, a hash, a path or a word of mail.
  */
 
+import threads from "../../../../packages/shared/src/texContract/threadV1.cjs";
+import { texBotCard } from "./texBotCard.js";
 import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
+import { inOwnFolder } from "../privacy/engine.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { sessionFacts } from "../http/noteRunDoor.js";
 import { attachLinkCalls } from "../http/routing.js";
@@ -235,6 +238,12 @@ export async function giveToTex(call, env, deps = {}) {
           env.TEXTING.botRun({
             grantToken: opened.grant.accessToken,
             grants: opened.mine.grants,
+            ...(opened.session.actorUserId && !opened.session.onboarding ? {
+              ...(given.privateOwnerMail ? { privateOwnerMail: true } : {}),
+              originId: call.again ?? opened.mine.grants[0],
+              ...(typeof call.mailOriginId === "string" && /^[A-Za-z0-9-]{1,128}:\d+(~\d+)?$/.test(call.mailOriginId)
+                ? { mailOriginId: call.mailOriginId } : {})
+            } : {}),
             expiresAt: opened.grant.expiresAt ?? null,
             bot,
             session: sessionFacts(opened.session),
@@ -326,20 +335,74 @@ const CAP_NOTICE = {
 };
 
 /** This hand-over in the workspace's own object, without the message's words, or null when it could not be kept. */
-async function keepGiven(tools, env, { workspaceId, bot, message }, opened, again = null) {
+async function keepGiven(tools, env, { workspaceId, bot, message, mailOriginId, mailProof }, opened, again = null) {
   const workspace = tools.openWorkspace(env, workspaceId);
   const run = opened.mine.grants[0];
-  const { text: _words, ...facts } = message;
+  const { text: _words, mailProof: _discard, ...facts } = message;
+  // texGiven replays these facts after a lost turn on a different grant.
+  const { session } = opened;
+  if (mailOriginId && session.actorUserId && !session.onboarding) {
+    facts.mailOriginId = mailOriginId;
+    if (session.workspaceKind === "personal" && session.role === "owner" && session.actorUserId &&
+        mailProof?.account === session.actorUserId && typeof message.note === "string" &&
+        inOwnFolder(message.note, new Set(session.grantedGroups ?? []))) facts.mailProof = mailProof;
+  }
   const kept = await workspace?.texGiven({ act: "given", run, bot, owner: opened.mine.owner, again, message: facts }).catch(() => null);
   if (kept?.ok !== true) return null;
   // What Agent Mail shows of the bot (`workspaceStore/texSigns.js`). One that can't be kept never holds up a message.
-  return { taken: (keeps) => workspace.texGiven({ act: "taken", run, keeps }).catch(() => null), dropped: () => workspace.texGiven({ act: "dropped", run }).catch(() => null) };
+  return { privateOwnerMail: !!facts.mailProof && kept.privateOwnerMail === true, taken: (keeps) => workspace.texGiven({ act: "taken", run, keeps }).catch(() => null), dropped: () => workspace.texGiven({ act: "dropped", run }).catch(() => null) };
+}
+
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+function validNotice(call) {
+  const notice = call.threadNotice;
+  return call.message.type === "thread_notice" && Object.keys(call.message).length === 1 &&
+    Object.keys(call).every(key => ["bot", "owner", "botId", "userId", "workspaceId", "message", "threadNotice"].includes(key)) &&
+    [call.userId, call.botId].every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)) &&
+    notice && Object.keys(notice).length === 3 && threads.validRef(notice.thread) && notice.thread.storeId === call.workspaceId &&
+    /^[A-Za-z0-9._:~-]+$/.test(notice.thread.id) &&
+    [notice.ticket, notice.requestId].every(id => typeof id === "string" && UUID.test(id));
+}
+
+// The thread outbox owns retries. No texGiven row: losing this turn must never trigger
+// a normal mail wake, even after the bot changes owner or stops running on Tex.
+async function deliverNotice(call, env, deps) {
+  if (!await texRunsBots(env, true)) return false;
+  const { workspaceId, bot, botId, threadNotice } = call;
+  const tools = dependencies(env, deps);
+  const { opened, end } = await openTexBot(env, call, tools);
+  if (!opened) return false;
+  const { session, store, grant, mine } = opened;
+  let answer = readBotRunAnswer(null);
+  let limits;
+  try {
+    if (!session.actorUserId || session.onboarding || session.workspaceId !== workspaceId ||
+        botOfClient(session.actorClientId) !== bot || session.helper || session.texChatId || !hasScope(session, SCOPE_WRITE)) return false;
+    const { card } = await texBotCard(store, session, bot, { readNote: deps.readNote, findCard: tools.findCard });
+    if (card?.botId !== botId || card.owner !== mine.owner || !cardOnOurModels(card)) return false;
+    limits = limitsOf(tools, env, workspaceId, bot, opened);
+    const day = await limits.check(false);
+    if (day?.ok !== true || day.over) return false;
+    answer = readBotRunAnswer(await inTime(Promise.resolve().then(() => env.TEXTING.botRun({
+      grantToken: grant.accessToken, grants: mine.grants, expiresAt: grant.expiresAt ?? null,
+      session: sessionFacts(session), bot, threadNotice, originId: threadNotice.ticket, message: { type: "thread_notice" },
+    })), deps.timeoutMs ?? TEX_TIMEOUT_MS));
+    return answer.taken;
+  } finally {
+    if (!answer.keeps) await end();
+    if (!answer.taken) await limits?.unused();
+  }
 }
 
 /** `TexBotGate`: a message the workspace object heard of (`deliver.js` `texFirst`) → `{answer, until?}`. */
 export async function serveTexBotMessage(request, env, deps = {}) {
   const call = messageCall(await bodyOf(request, MAX_MESSAGE_BYTES * 2));
   if (call === null) return Response.json({ error: "invalid_request" }, { status: 400 });
+  if (call.message.type === "thread_notice" || call.threadNotice !== undefined) {
+    if (!validNotice(call)) return Response.json({ error: "invalid_request" }, { status: 400 });
+    const taken = await deliverNotice(call, env, deps).catch(() => false);
+    return Response.json({ answer: taken ? "taken" : "not_taken" });
+  }
   return Response.json(await giveToTex(call, env, deps));
 }
 

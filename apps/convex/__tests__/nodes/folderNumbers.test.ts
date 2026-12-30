@@ -283,6 +283,7 @@ describe("the run leaves a workspace whose notes live in its object alone", () =
     const ws = await objectWorkspace(f);
 
     const counts = await f.t.action(internal.functions.folderNumbers.run, { dryRun: false });
+    if (!("left" in counts)) throw new Error("Expected folder rename counts");
 
     expect(counts.left).toEqual({ object: 1 });
     expect(counts.workspaces).toBe(2);
@@ -299,6 +300,7 @@ describe("the run leaves a workspace whose notes live in its object alone", () =
     await objectWorkspace(f);
 
     const counts = await f.t.action(internal.functions.folderNumbers.run, { dryRun: true });
+    if (!("left" in counts)) throw new Error("Expected folder rename counts");
 
     expect(counts.left).toEqual({ object: 1 });
     expect(counts.wouldRename).toBe(2);

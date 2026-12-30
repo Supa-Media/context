@@ -4,10 +4,19 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { register } from "node:module";
 import test from "node:test";
 
 import { boxOf } from "../src/box.js";
 import { REFRESH_MS, REFRESH_RETRY_MS, gaveUp, refreshDue, refreshFailed, refreshedInjects, registerInjects, swapInjects } from "../src/refresh.js";
+
+const STUB = "export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }";
+const HOOKS = `export async function resolve(specifier, context, next) {
+  if (specifier === "cloudflare:workers") return { url: "data:text/javascript," + encodeURIComponent(${JSON.stringify(STUB)}), shortCircuit: true };
+  return next(specifier, context);
+}`;
+register(`data:text/javascript,${encodeURIComponent(HOOKS)}`);
+const { BotRunner } = await import("../src/runner.js");
 
 const run = { harness: "claude-code", model: "claude-sonnet-5-5", startedAt: 1_000, injectHosts: ["api.anthropic.com", "mcp.context.lc", "api.github.com"] };
 const answer = (extra = {}) => ({
@@ -96,4 +105,64 @@ test("refresh: what may pass is tried again; a decided refusal is not", () => {
   for (const each of [null, { skip: "not bound" }, { skip: "no grant" }, { skip: "repository unavailable" }, { skip: "workspace busy" }, { skip: "models unread" }, { skip: "no environment" }, answer()]) assert.equal(refreshFailed(each, none), true, JSON.stringify(each?.skip));
   for (const skip of ["limit", "paused", "off", "flag off", "self-hosted", "not found"]) assert.equal(refreshFailed({ skip }, none), false, skip);
   assert.equal(refreshFailed(answer(), { swapped: 3, failed: null }), false);
+});
+
+test("refresh: a swapped GitHub inject keeps the runner routing props", () => {
+  const routes = [];
+  const container = { running: true, interceptOutboundHttps: (host, handler) => routes.push({ host, props: handler.props }), interceptOutboundHttp: () => assert.fail("no http") };
+  const exports = { InjectSecrets: ({ props }) => ({ props }) };
+  const github = { runnerKey: "runner-1", runKey: "gen-1", cacheEnabled: true, reserveMode: "log" };
+  const throughRegister = refreshedInjects(run, answer());
+  assert.equal(registerInjects(boxOf({ container, exports }), throughRegister, github), 3);
+  const gh = routes.find((each) => each.host === "api.github.com");
+  assert.deepEqual(
+    { host: gh.props.host, header: gh.props.header, value: gh.props.value, runnerKey: gh.props.runnerKey, runKey: gh.props.runKey, cacheEnabled: gh.props.cacheEnabled, reserveMode: gh.props.reserveMode },
+    { host: "api.github.com", header: "Authorization", value: "Bearer fake-gh-2", ...github },
+  );
+  assert.equal(routes.find((each) => each.host === "api.anthropic.com").props.runnerKey, undefined, "only GitHub hosts carry routing props");
+  routes.length = 0;
+  registerInjects(boxOf({ container, exports }), refreshedInjects(run, answer(), null, github));
+  assert.deepEqual(routes.find((each) => each.host === "api.github.com").props, gh.props);
+});
+
+test("refresh: through the runner's own refreshCredentials the api.github.com inject keeps its routing props", async () => {
+  const data = new Map([
+    ["who", { workspaceId: "ws_1", bot: "ledger", owner: "@nora", botName: "Ledger" }],
+    ["state", "running"],
+    ["generation", "gen-1"],
+    ["run", { startedAt: 1_000, secretsAt: 1_000, generation: "gen-1", harness: "claude-code", model: "test", injectHosts: ["api.github.com", "github.com"] }],
+  ]);
+  const storage = {
+    get: async (key) => structuredClone(data.get(key)),
+    put: async (key, value) => { for (const [k, v] of typeof key === "object" ? Object.entries(key) : [[key, value]]) data.set(k, structuredClone(v)); },
+    delete: async (key) => data.delete(key),
+    setAlarm: async () => undefined,
+  };
+  const routes = [];
+  const container = { running: true, interceptOutboundHttps: (host, handler) => routes.push({ host, props: handler.props }), interceptOutboundHttp: () => undefined, setInactivityTimeout: async () => undefined };
+  const ctx = { id: "runner-1", storage, container, exports: { InjectSecrets: ({ props }) => ({ props }) }, waitUntil: () => undefined, blockConcurrencyWhile: (work) => work() };
+  const fresh = {
+    run: {
+      harness: "claude-code", model: "test", env: {}, environment: null,
+      secrets: [
+        { host: "api.github.com", header: "Authorization", value: "Bearer fake-gh-2" },
+        { host: "github.com", header: "Authorization", value: "Bearer fake-git-2" },
+      ],
+    },
+  };
+  const env = {
+    GITHUB_READ_CACHE: "1", GITHUB_CALL_RESERVE: "log",
+    GATEWAY: { fetch: async (request) => Response.json(new URL(request.url).pathname === "/runner/start" ? fresh : { ok: true }) },
+  };
+  const runner = new BotRunner(ctx, env);
+  await runner.refreshCredentials(data.get("run"));
+  const github = { runnerKey: "runner-1", runKey: "gen-1", cacheEnabled: true, reserveMode: "log" };
+  for (const [host, value] of [["api.github.com", "Bearer fake-gh-2"], ["github.com", "Bearer fake-git-2"]]) {
+    const route = routes.find((each) => each.host === host);
+    assert.ok(route, host);
+    assert.deepEqual(
+      { value: route.props.value, runnerKey: route.props.runnerKey, runKey: route.props.runKey, cacheEnabled: route.props.cacheEnabled, reserveMode: route.props.reserveMode },
+      { value, ...github }, host,
+    );
+  }
 });

@@ -4,9 +4,8 @@ import { normalizePath } from "../notes/paths.js";
 import { canSee, isPlumbing } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
-import { isEncryptedNote } from "../encryption.js";
-import { drawnSheet, lifecycleCandidatesOf } from "../workspaceStore/projectSheets.js";
-import { QUERY_NOTES } from "../workspaceStore/noteQuery.js";
+import { queryExtension } from "../queryExtensions.js";
+import { QUERY_NOTES, emptyQueryPage } from "../workspaceStore/noteQuery.js";
 
 const unavailable = { error: "note_query_unavailable" };
 const invalid = { error: "invalid_query" };
@@ -38,24 +37,23 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
   try {
     const access = privacy ?? await loadPrivacyState(store);
     if (access.error) return unavailable;
-    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged });
+    const surface = privacy == null ? "app" : "mcp";
+    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface, app: query.app });
+    if (manifest?.error === "query_budget_exceeded") return { error: manifest.error };
     if (!manifest?.served || settledBehind(manifest) || !Array.isArray(manifest.entries)) return unavailable;
     if (manifest.cursor != null) return { error: "folder_too_large" };
+    const extension = queryExtension(query);
+    const sees = path => names === undefined ? canSee(path, scope, access.rules, access.overrides)
+      : canSee(path, scope, access.rules, access.overrides, names);
     const candidates = [];
     for (const { path, noteId } of manifest.entries) {
-      if (!isRow(path, folder + "/")) continue;
-      const visible = names === undefined ? canSee(path, scope, access.rules, access.overrides)
-        : canSee(path, scope, access.rules, access.overrides, names);
-      if (!visible) continue;
-      const sheet = query.diagnose && lifecycleCandidatesOf(path)?.paths[0];
-      const sheetVisible = sheet && (names === undefined ? canSee(sheet, scope, access.rules, access.overrides)
-        : canSee(sheet, scope, access.rules, access.overrides, names));
-      candidates.push({ path, noteId, ...(sheetVisible ? { sheetVisible: true } : {}) });
+      if (!isRow(path, folder + "/") || !sees(path)) continue;
+      candidates.push({ path, noteId, ...extension?.candidate(path, sees) });
     }
     if (candidates.length > QUERY_NOTES) return { error: "folder_too_large" };
-    if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : { kind: "noteQuery", rows: [], nextCursor: null };
+    if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : emptyQueryPage(query.aggregate);
     if (typeof manifest.stamp !== "string") return unavailable;
-    const request = { ask: "queryNotes", stamp: manifest.stamp, folder, candidates, query, ...judged };
+    const request = { ask: "queryNotes", stamp: manifest.stamp, folder, candidates, query, ...judged, surface };
     const approved = new Map(candidates.map(row => [row.path, row]));
     let result = await client.facts(request);
     for (let pass = 0; ; pass++) {
@@ -63,28 +61,12 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
       if (result.error) return { error: result.error };
       const rows = result.page?.rows;
       if (!Array.isArray(rows) || rows.some(r => !r.noteId || approved.get(r.path)?.noteId !== r.noteId)) return unavailable;
-      if (pass || !query.diagnose || !result.missing?.length || typeof store.get !== "function") return result.page;
-      // Only the internal facts reply can request a fallback. Derive its path
-      // again from the session-approved project, never from a caller's input.
-      const pending = result.missing;
-      if (pending.length > 8 || pending.some(m => !approved.get(m.path)?.sheetVisible ||
-          !rows.some(r => r.path === m.path) || !m.etag)) return unavailable;
-      const copies = await Promise.all(pending.map(async ({ path, etag }) => {
-        try {
-          const sheet = await store.get(lifecycleCandidatesOf(path).paths[0]);
-          if (sheet?.etag !== etag || sheet.size > 512 * 1024) return null;
-          const raw = await sheet.text();
-          if (typeof raw !== "string" || raw.length > 512 * 1024 || isEncryptedNote(raw)) return null;
-          const text = drawnSheet(raw);
-          return text.length <= 48000 ? { path, etag, text } : null;
-        } catch {
-          return null;
-        }
-      }));
-      const projections = copies.filter(Boolean);
+      if (pass || !extension || !result.missing?.length || typeof store.get !== "function") return result.page;
+      const projections = await extension.projections(store, approved, rows, result.missing);
+      if (projections === null) return unavailable;
       if (!projections.length) return result.page;
-      // Recheck the same manifest stamp, visibility and sheet versions.
-      // Do not admit unread rows if another sheet warms or a diagnosis shrinks.
+      // Recheck the manifest stamp and visibility. Enrichment may shrink
+      // a row, but must never admit additional rows on this second pass.
       result = await client.facts({ ...request, query: { ...query, limit: rows.length }, projections });
     }
   } catch {

@@ -3,8 +3,9 @@
  * docs/decisions/app-and-console/runners.md): the bot's own environment and the computers its card lets it use, as
  * `tex_bot { op: "runners" }` answers them. Tex states its own Worker and box itself.
  *
- * Facts for Tex's code: names of tools, repositories and computers, counts, and a word for why one is closed. Never a
- * sign-in, a secret, a variable or a host.
+ * Facts for Tex's code: names of tools, repositories and computers, counts, a word for why one is closed, and the last
+ * reported runner readings (load, free disk, and bounded health with timestamps and freshness). Never a sign-in, a
+ * secret, a variable or a host.
  */
 
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";

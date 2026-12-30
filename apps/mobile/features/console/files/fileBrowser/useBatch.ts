@@ -31,6 +31,7 @@ import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RowCommandsValues } from "./useRowCommands";
 import type { RunOperationValues } from "./useRunOperation";
 import type { LeavingValues } from "./useLeaving";
+import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 import { slideAway } from "../crossedOut";
 
 type BatchDeps =
@@ -49,14 +50,15 @@ type BatchDeps =
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
   & Pick<CreateAndMoveValues, "drawMove" | "move" | "moveResult">
   & Pick<RowCommandsValues, "archive" | "copyTo" | "destroy">
-  & Pick<LeavingValues, "leave" | "reopen">;
+  & Pick<LeavingValues, "leave" | "reopen">
+  & Pick<OpeningNoticeValues, "archiveItems" | "isOffline" | "whenAllowed">;
 
 /** One item of a batch, as the offline queue takes it. */
 type QueuedStep = { kind: "move"; from: string; to: string } | { kind: "trash" | "archive"; path: string };
 
 export function useBatch(deps: BatchDeps) {
   const {
-    archive, archiveEntry, autosave, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, leave, listings, move,
+    archive, archiveEntry, archiveItems, autosave, isOffline, whenAllowed, deviceEtag, isFolderPath, queuedToast, copyEntry, copyTo, destroy, dispatch, drawMove, drawRemoval, leave, listings, move,
     moveEntry, moveResult, offlineRef, reopen, restoreTrashEntry, run, selectedPathRef, setNotice,
     setSelectedPath, trashEntry, viaQueue, workspaceId,
   } = deps;
@@ -181,6 +183,8 @@ export function useBatch(deps: BatchDeps) {
         cascadeFrom?: readonly string[];
         /** The same, for the Undo: the folders as they are once moved back. */
         undoCascadeFrom?: readonly string[];
+        /** The batch moved things: its Undo is asked about where it would let somebody new open one. */
+        moves?: boolean;
       } = {},
     ) => {
       const drawn = options.drawn ?? [];
@@ -191,12 +195,14 @@ export function useBatch(deps: BatchDeps) {
         async () => {
           const touched: string[] = [];
           const inverses: (() => Promise<unknown>)[] = [];
+          const back: { from: string; to: string }[] = [];
           const settled = () => ({ touched, ...(options.landed === undefined ? {} : { drawn: true }) });
           for (const [index, step] of steps.entries()) {
             try {
               const done = await step.work();
               touched.push(...done.touched);
               inverses.push(done.undo);
+              if (options.moves === true) back.push({ from: done.touched[1]!, to: done.touched[0]! });
               options.landed?.[index]!();
             } catch (error) {
               if (step.removing !== undefined && toFileError(error).code === "FILE_NOT_FOUND") {
@@ -226,7 +232,7 @@ export function useBatch(deps: BatchDeps) {
             ...(words.icon === undefined ? {} : { icon: words.icon }),
             ...(options.cascadeFrom === undefined ? {} : { cascadeFrom: options.cascadeFrom }),
             undo: () => {
-              void run(async () => {
+              void whenAllowed("move", back, () => run(async () => {
                 // Last first, so a batch whose steps depend on one another —
                 // a later one landing where an earlier one left — unwinds in
                 // the order that makes each inverse valid.
@@ -238,14 +244,14 @@ export function useBatch(deps: BatchDeps) {
                     ? {}
                     : { cascadeFrom: options.undoCascadeFrom }),
                 };
-              });
+              }), { undo: true });
             },
           };
         },
         () => revertFrom(0),
       );
     },
-    [run],
+    [run, whenAllowed],
   );
 
   const moveMany = useCallback(
@@ -266,46 +272,49 @@ export function useBatch(deps: BatchDeps) {
         listings,
       );
       if (!plan.ok) return setNotice(plan.reason);
-      if (paths.some(viaQueue)) {
-        return queueMany(
-          plan.moves.map((step) => ({ kind: "move", from: step.from, to: step.to })),
-          `Moved ${countOf(plan.moves.length)} to ${folderLabel(destinationFolder)}.`,
-        );
-      }
-      // Verdicts before drawings — see `moveResult`.
-      const results = plan.moves.map((step) => moveResult(step.from, step.to));
-      const drawn = plan.moves.map((step) => drawMove(step.from, step.to));
-      const where = folderLabel(destinationFolder);
-      runBatch(
-        plan.moves.map((step) => ({
-          name: folderLabel(baseName(step.from)),
-          work: async () => {
-            const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
-            announceDid(workspaceId ?? null, { kind: "move", from: step.from, to });
-            return {
-              touched: [step.from, to],
-              undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
-            };
+      void whenAllowed("move", plan.moves, () => {
+        if (paths.some(viaQueue)) {
+          return queueMany(
+            plan.moves.map((step) => ({ kind: "move", from: step.from, to: step.to })),
+            `Moved ${countOf(plan.moves.length)} to ${folderLabel(destinationFolder)}.`,
+          );
+        }
+        // Verdicts before drawings — see `moveResult`.
+        const results = plan.moves.map((step) => moveResult(step.from, step.to));
+        const drawn = plan.moves.map((step) => drawMove(step.from, step.to));
+        const where = folderLabel(destinationFolder);
+        runBatch(
+          plan.moves.map((step) => ({
+            name: folderLabel(baseName(step.from)),
+            work: async () => {
+              const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
+              announceDid(workspaceId ?? null, { kind: "move", from: step.from, to });
+              return {
+                touched: [step.from, to],
+                undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
+              };
+            },
+          })),
+          {
+            done: (count) => `Moved ${countOf(count)} to ${where}.`,
+            undone: (count) => `Moved ${countOf(count)} back.`,
           },
-        })),
-        {
-          done: (count) => `Moved ${countOf(count)} to ${where}.`,
-          undone: (count) => `Moved ${countOf(count)} back.`,
-        },
-        {
-          drawn,
-          cascadeFrom: results.flatMap((result) =>
-            result.cascadeFrom === undefined ? [] : [result.cascadeFrom],
-          ),
-          // A folder moved back carries its subtree back under the other
-          // folder's rules, exactly as it did on the way out.
-          undoCascadeFrom: results.flatMap((result) =>
-            result.cascadeFrom === undefined ? [] : [result.touched[0]!],
-          ),
-        },
-      );
+          {
+            moves: true,
+            drawn,
+            cascadeFrom: results.flatMap((result) =>
+              result.cascadeFrom === undefined ? [] : [result.cascadeFrom],
+            ),
+            // A folder moved back carries its subtree back under the other
+            // folder's rules, exactly as it did on the way out.
+            undoCascadeFrom: results.flatMap((result) =>
+              result.cascadeFrom === undefined ? [] : [result.touched[0]!],
+            ),
+          },
+        );
+      });
     },
-    [drawMove, listings, move, moveEntry, moveResult, queueMany, runBatch, viaQueue, workspaceId],
+    [drawMove, listings, move, moveEntry, moveResult, queueMany, runBatch, viaQueue, whenAllowed, workspaceId],
   );
 
   const copyManyTo = useCallback(
@@ -322,7 +331,7 @@ export function useBatch(deps: BatchDeps) {
       );
       if (!plan.ok) return setNotice(plan.reason);
       const where = folderLabel(destinationFolder);
-      runBatch(
+      const make = () => runBatch(
         plan.moves.map((step) => ({
           name: folderLabel(baseName(step.from)),
           work: async () => {
@@ -341,14 +350,15 @@ export function useBatch(deps: BatchDeps) {
             count === 1 ? "Moved the copy to trash." : `Moved the ${count} copies to trash.`,
         },
       );
+      // Copies need a connection, and `run` says so without one: nothing to ask first.
+      if (isOffline()) return make();
+      void whenAllowed("copy", plan.moves, make);
     },
-    [copyEntry, copyTo, listings, runBatch, trashEntry, workspaceId],
+    [copyEntry, copyTo, isOffline, listings, runBatch, trashEntry, whenAllowed, workspaceId],
   );
 
-  const archiveMany = useCallback(
+  const archiveManyNow = useCallback(
     (paths: readonly string[]) => {
-      if (paths.length === 1) return archive(paths[0]!);
-      if (paths.length === 0) return;
       slideAway(paths);
       if (paths.some(viaQueue)) {
         return queueMany(paths.map((path) => ({ kind: "archive", path })), `Archived ${countOf(paths.length)}.`);
@@ -370,11 +380,21 @@ export function useBatch(deps: BatchDeps) {
           done: (count) => `Archived ${countOf(count)}.`,
           undone: (count) => `Restored ${countOf(count)}.`,
         },
-        { drawn: rows.map((row) => row.refused), landed: rows.map((row) => row.landed) },
+        { moves: true, drawn: rows.map((row) => row.refused), landed: rows.map((row) => row.landed) },
       );
       closeIfWithin(paths);
     },
-    [archive, archiveEntry, closeIfWithin, drawRemoval, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
+    [archiveEntry, closeIfWithin, drawRemoval, moveEntry, queueMany, runBatch, viaQueue, workspaceId],
+  );
+
+  /** `told`: what the archive dialog has already said about who will newly be able to open them. */
+  const archiveMany = useCallback(
+    (paths: readonly string[], how: ArchiveHow = {}) => {
+      if (paths.length === 1) return archive(paths[0]!, how);
+      if (paths.length === 0) return;
+      void whenAllowed("archive", archiveItems(paths), () => archiveManyNow(paths), how);
+    },
+    [archive, archiveItems, archiveManyNow, whenAllowed],
   );
 
   const restoreMany = useCallback(
@@ -402,43 +422,46 @@ export function useBatch(deps: BatchDeps) {
         names.add(baseName(step.to));
         taken.set(folder, names);
       }
-      if (paths.some(viaQueue)) {
-        return queueMany(
-          steps.map((step) => ({ kind: "move", from: step.from, to: step.to })),
-          `Restored ${countOf(steps.length)}.`,
-        );
-      }
-      const results = steps.map((step) => moveResult(step.from, step.to));
-      const drawn = steps.map((step) => drawMove(step.from, step.to));
-      runBatch(
-        steps.map((step) => ({
-          name: folderLabel(baseName(step.from)),
-          work: async () => {
-            const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
-            return {
-              touched: [step.from, to],
-              undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
-            };
+      void whenAllowed("move", steps, () => {
+        if (paths.some(viaQueue)) {
+          return queueMany(
+            steps.map((step) => ({ kind: "move", from: step.from, to: step.to })),
+            `Restored ${countOf(steps.length)}.`,
+          );
+        }
+        const results = steps.map((step) => moveResult(step.from, step.to));
+        const drawn = steps.map((step) => drawMove(step.from, step.to));
+        runBatch(
+          steps.map((step) => ({
+            name: folderLabel(baseName(step.from)),
+            work: async () => {
+              const to = await moveToFreeName(step.to, (at) => moveEntry({ workspaceId: workspaceId!, from: step.from, to: at }));
+              return {
+                touched: [step.from, to],
+                undo: () => moveEntry({ workspaceId: workspaceId!, from: to, to: step.from }),
+              };
+            },
+          })),
+          {
+            done: (count) => `Restored ${countOf(count)}.`,
+            undone: (count) => `Archived ${countOf(count)} again.`,
           },
-        })),
-        {
-          done: (count) => `Restored ${countOf(count)}.`,
-          undone: (count) => `Archived ${countOf(count)} again.`,
-        },
-        {
-          drawn,
-          cascadeFrom: results.flatMap((result) =>
-            result.cascadeFrom === undefined ? [] : [result.cascadeFrom],
-          ),
-          // A folder moved back carries its subtree back under the other
-          // folder's rules, exactly as it did on the way out.
-          undoCascadeFrom: results.flatMap((result) =>
-            result.cascadeFrom === undefined ? [] : [result.touched[0]!],
-          ),
-        },
-      );
+          {
+            moves: true,
+            drawn,
+            cascadeFrom: results.flatMap((result) =>
+              result.cascadeFrom === undefined ? [] : [result.cascadeFrom],
+            ),
+            // A folder moved back carries its subtree back under the other
+            // folder's rules, exactly as it did on the way out.
+            undoCascadeFrom: results.flatMap((result) =>
+              result.cascadeFrom === undefined ? [] : [result.touched[0]!],
+            ),
+          },
+        );
+      });
     },
-    [drawMove, listings, move, moveEntry, moveResult, queueMany, runBatch, viaQueue, workspaceId],
+    [drawMove, listings, move, moveEntry, moveResult, queueMany, runBatch, viaQueue, whenAllowed, workspaceId],
   );
 
   const destroyMany = useCallback(

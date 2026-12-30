@@ -35,6 +35,7 @@ plist() { plutil -extract "$1" raw -o - "$built/Contents/Info.plist"; }
 [ "$(plist CFBundleExecutable)" = Context ]
 [ "$(plist LSMinimumSystemVersion)" = 13.0 ]
 plist NSMicrophoneUsageDescription > /dev/null
+plist NSSpeechRecognitionUsageDescription > /dev/null
 plist NSAudioCaptureUsageDescription > /dev/null
 links="$(plist CFBundleURLTypes || echo 0)" # `raw` on a list is its length
 if [ "$kind" = preview ]; then
@@ -48,4 +49,12 @@ else
 fi
 rm -rf "$app"
 ditto "$built" "$app"
+if [ "$arch" = arm64 ]; then
+  library="$(bash "$repo_root/packages/recordings/mac/build.sh")"
+  mkdir -p "$app/Contents/Frameworks"
+  cp "$library" "$app/Contents/Frameworks/libContextASR.dylib"
+  codesign --force --sign - "$app/Contents/Frameworks/libContextASR.dylib"
+  codesign --force --sign - "$app"
+  codesign --verify --deep --strict "$app"
+fi
 echo "Installed size: $(du -sk "$app" | cut -f1) KB"

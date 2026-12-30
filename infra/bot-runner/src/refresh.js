@@ -17,7 +17,7 @@
  * its mail for 45 minutes by one busy answer). After the last try the bot's person is told, once a day, and the run is
  * asked for again only at the usual REFRESH_MS. A refusal that was decided (the limit, a paused bot) is not tried again.
  */
-import { egressPlan } from "./egressPlan.js";
+import { egressPlan, withGithubProps } from "./egressPlan.js";
 import { OPENROUTER_HOST } from "./openRouter.js";
 
 // Late in the grant's hour on purpose: minting again replaces the grant's token on its one row (`botRunGrants.ts`), so a
@@ -68,7 +68,7 @@ export function refreshDue(run, now = Date.now()) {
  * every running run without fresh credentials until it ended (2026-12-25: nine bots moved from Opus to Sonnet at
  * 16:29Z, and every refresh after that swapped nothing).
  */
-export function refreshedInjects(run, answer, count = null) {
+export function refreshedInjects(run, answer, count = null, github = {}) {
   const fresh = answer?.run;
   if (!fresh || typeof fresh !== "object" || fresh.harness !== run.harness) return [];
   const hosts = new Set(Array.isArray(run.injectHosts) ? run.injectHosts : []);
@@ -76,8 +76,11 @@ export function refreshedInjects(run, answer, count = null) {
   // An OpenRouter key names the model, companies and price its run started with, so it is replaced only by one of the same
   // kind: never by an environment's own secret for that host, which names none and would send the run's notes anywhere.
   // A picked model's key stays for the whole run. A DeepSeek card's names the same ones every time.
+  // The GitHub hosts keep their routing props: a fresh inject without them replaces the working api.github.com and
+  // github.com handlers with ones that call no runner object.
   return egressPlan(fresh, count).intercepts.filter((each) => each.kind === "inject" && hosts.has(each.host) &&
-    (each.host !== OPENROUTER_HOST || (keyKind(each) !== "picked" && keyKind(each) === run.openRouterKey)));
+    (each.host !== OPENROUTER_HOST || (keyKind(each) !== "picked" && keyKind(each) === run.openRouterKey)))
+    .map((each) => withGithubProps(each, github));
 }
 
 /** What an inject for OpenRouter is: a DeepSeek card's key, a picked model's, or null for an environment's own secret. */
@@ -87,15 +90,15 @@ const keyKind = ({ props }) => (props?.openRouter === undefined ? null : props.o
 export const openRouterKeyIn = (plan) => plan.intercepts.filter((each) => each.kind === "inject" && each.host === OPENROUTER_HOST).map(keyKind)[0] ?? null;
 
 /** Registers `injects` on the running `box` again: registering a host again replaces its handler. */
-export function registerInjects(box, injects) {
-  for (const intercept of injects) box.route(intercept);
+export function registerInjects(box, injects, github = {}) {
+  for (const intercept of injects) box.route(withGithubProps(intercept, github));
   return injects.length;
 }
 
 /** `{swapped, failed}`: the injects registered on a running box, or the error's name when registering threw. */
-export function swapInjects(box, injects) {
+export function swapInjects(box, injects, github = {}) {
   try {
-    return { swapped: injects.length && box.running ? registerInjects(box, injects) : 0, failed: null };
+    return { swapped: injects.length && box.running ? registerInjects(box, injects, github) : 0, failed: null };
   } catch (error) {
     return { swapped: 0, failed: String(error?.name ?? "Error").slice(0, 40) };
   }

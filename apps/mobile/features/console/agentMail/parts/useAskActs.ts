@@ -4,10 +4,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { asksInOrder, orderThreads, pageName } from "../data/words";
+import { asksInOrder, mineGroups, orderThreads, pageName } from "../data/words";
 import { focusFromKeyboard } from "../../../design/focusModality";
 import { keepFocus } from "./keepFocus";
-import type { Section } from "../data/askList";
+export type Section = keyof ReturnType<typeof mineGroups> | "directs" | "team";
 import { backWords } from "../data/later";
 import { END_WORDS, endsOfAsk, PLAIN_REASON, type Ends } from "../data/ends";
 import type { AskResult, AskRow } from "../data/types";
@@ -141,7 +141,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
   const [whole, setWhole] = useState<readonly Section[]>([]);
   useEffect(() => {
     if (whole.length === 0 || sections === null) return;
-    setMarked((was) => new Set([...was, ...whole.flatMap((of) => sections[of]).filter((each) => endsOfAsk(each, me) !== null).map((each) => each.ask)]));
+    setMarked((was) => new Set([...was, ...whole.flatMap((of) => of === "directs" || of === "team" ? [...sections[of]] : mineGroups(sections.you)[of]).filter((each) => endsOfAsk(each, me) !== null).map((each) => each.ask)]));
     if (asks.next === null || asks.failed) setWhole([]);
     else if (!asks.loading) void store.readAsks(true);
   }, [whole, asks, sections, store, me]);
@@ -238,7 +238,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
           setAt(null);
           setNext({ ask: rowAfter(store, asks[0]!.ask) ?? asks[0]!.ask, from: null });
         }
-        setSaid({ words: first === null ? "Back in Your turn." : backWords(new Date(first).toISOString(), now()), back, chat });
+        setSaid({ words: first === null ? "Back in Needs you." : backWords(new Date(first).toISOString(), now()), back, chat });
         for (const ask of asks) void store.putOff(ask.ask, to(ask)).then((problem) => problem !== null && setSaid({ words: `“${ask.topic}”: ${problem}`, chat }));
       };
       move(() => until, () => move((ask) => (ask.back_at == null ? null : Date.parse(ask.back_at))));
@@ -294,12 +294,13 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
     send: async (ask, kind, asker) => {
       const after = rowAfter(store, ask.ask);
       const cant = kind === "close" && endsOfAsk(ask, me) === "cant";
+      const assignment = !ask.escalatedToMe && kind === "close" && ask.by === "assignee" && !ask.interaction?.stale;
       const words = (drafts[key(ask.ask, kind)] ?? "").trim();
       const mine = (was: AskActs["at"]) => was?.ask === ask.ask;
       setRefused(null);
       setAt((was) => (mine(was) ? null : was));
       onward(after, setNext);
-      setSaid({ words: kind === "close" && !cant ? "Marking it done." : ask.answer !== undefined ? "Asking again." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
+      setSaid({ words: assignment ? "Saving your answer." : kind === "close" && !cant ? "Marking it done." : ask.answer !== undefined ? "Asking again." : asker === null ? "Sending your answer." : `Answering ${asker}.` });
       const done = await (kind === "close" ? store.closeAsks([ask.ask], words, cant) : store.answerAsk(ask.ask, words));
       const result = done.ok ? done.results[0] : undefined;
       if (result === undefined || result.outcome === "refused") {
@@ -313,7 +314,7 @@ export function useAskActs(store: MailStore, asks: HeldAsks, me: string, now: ()
       }
       write(ask.ask, kind, "");
       const told = result.told && asker !== null && kind === "close" && !cant ? ` ${asker} was told why.` : "";
-      setSaid({ words: result.outcome === "already" ? "That one was already done." : kind === "close" && !cant ? `Done.${told}` : ask.answer !== undefined ? `Asked${asker === null ? "" : ` ${asker}`} again.` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && !cant && done.ok ? closedIn(done.results) : [] });
+      setSaid({ words: result.outcome === "already" ? "That one was already done." : assignment ? "Answer saved." : kind === "close" && !cant ? `Done.${told}` : ask.answer !== undefined ? `Asked${asker === null ? "" : ` ${asker}`} again.` : asker === null ? "Answered." : `Answered ${asker}.`, closed: kind === "close" && !cant && done.ok ? closedIn(done.results) : [] });
       return null;
     },
     now,

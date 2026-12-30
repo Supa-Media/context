@@ -252,7 +252,7 @@ export function lifecycleLine(result) {
 export async function fillLifecyclesPage(store, { roots, rules = [], overrides, dryRun = false, budgetMs = LIFECYCLE_BUDGET_MS, now = Date.now } = {}) {
   const empty = { served: false, total: 0, had: 0, written: 0, skipped: 0, left: 0 };
   if (typeof store?.objectFacts !== "function") return empty;
-  const answer = await store.objectFacts({ ask: "projectIds", roots });
+  const answer = await store.objectFacts({ ask: "projectIds", roots, purpose: dryRun ? "preview" : "list" });
   if (!answer || !Array.isArray(answer.projects)) return empty;
   const projects = answer.projects.filter((project) => lifecyclePathFor(project.path, roots) !== null);
   const result = { served: true, total: projects.length, had: 0, written: 0, skipped: 0, left: 0 };
@@ -285,7 +285,7 @@ export async function fillLifecyclesPage(store, { roots, rules = [], overrides, 
  */
 export async function projectsMissingFields(store, { roots, sees = () => true } = {}) {
   if (typeof store?.objectFacts !== "function") return [];
-  const answer = await store.objectFacts({ ask: "projectIds", roots }).catch(() => null);
+  const answer = await store.objectFacts({ ask: "projectIds", roots, purpose: "list" }).catch(() => null);
   const paths = (Array.isArray(answer?.projects) ? answer.projects : []).map((project) => project.path).filter((path) => projectFieldsApply(path) && sees(path));
   if (paths.length === 0) return [];
   const props = await store.objectFacts({ ask: "props", paths }).catch(() => null);

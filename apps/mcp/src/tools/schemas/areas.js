@@ -180,6 +180,7 @@ export function areaToolDefinitions() {
               testId: { type: "string", description: "switch: successful connection test, valid for five minutes." },
               recipient: { type: "string", description: "environment-openrouter-share: workspace member handle without @." },
               allow: { type: "boolean", description: "environment-openrouter-share: true permits this member's shared-environment OpenRouter spending. false revokes." },
+              keepInstructions: { type: "boolean", enum: [true], description: "Owner only. On logins-approve for one paid bot on your dedicated server, retain approval across instruction-only saves by your own bots and connected AI clients. Other editors, settings or environment changes require approval again." },
               all: { type: "boolean", enum: [true], description: "Owner only. logins-approve: all own bots on this server and environment. logins-withdraw with backAll: withdraw all your workspace approvals across environments. Omit for one bot." },
               version: { type: "string", description: "logins-approve uses the logins-status version." },
               revision: { type: "string", description: "switch or disconnect: revision from test or status. order-save: revision from order." },

@@ -139,3 +139,20 @@ describe("healing a workspace that never got its folders", () => {
     expect(ran).toEqual({ looked: 0, queued: 0 });
   });
 });
+
+describe("saying which accounts are short", () => {
+  test("a layout that landed in part is listed with the standard files it lacks, and never the owner's own names", async () => {
+    const t = setupTest();
+    const workspaceId = await newAccount(t, "in-part");
+    await seedRow(t, workspaceId, "inbox");
+    await t.run(async (ctx) => {
+      const binding = await ctx.db
+        .query("storageBindings")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+        .unique();
+      await ctx.db.patch(binding!._id, { scaffoldReason: "partial", scaffoldMissing: ["archive/about.md", "acme-secret/about.md"] });
+    });
+    const short = await t.query(internal.functions.layoutHeal.explainMissing, {});
+    expect(short.map(({ reason, missing }) => ({ reason, missing }))).toEqual([{ reason: "partial", missing: ["archive/about.md"] }]);
+  });
+});

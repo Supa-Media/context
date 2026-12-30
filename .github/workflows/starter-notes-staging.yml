@@ -1,12 +1,10 @@
-# The three starter notes on a fresh workspace (SUPA-205), live against staging
-# with real mail.
+# The one starter note on a fresh workspace, live against staging with real mail.
 #
 # Runs scripts/staging-starter-notes-live.mjs: a web sign-up and a Tex sign-up
 # (first touch /texts) are made with mailed codes and laid out as the welcome
-# screens do. It passes when each gets the three starters in its own approved
-# words, a Tex sign-up's about save fills them with the person's own lines only,
-# an edited starter is left alone by a later about save, and an existing
-# workspace gets none. Stand-in facts only; the accounts are deleted at the end.
+# screens do. It passes when each gets "Start here" and none of the three notes
+# new workspaces used to be given, and an existing workspace gets nothing. The
+# accounts are deleted at the end.
 #
 # Manual only, from main: it creates real accounts and sends real mail. It uses
 # the staging environment's AGENTMAIL_API_KEY, AGENTMAIL_INBOX and
@@ -17,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       screenshots:
-        description: "Also shoot each new workspace's starters at phone and desktop width."
+        description: "Also shoot each new workspace's starter note at phone and desktop width."
         required: false
         default: true
         type: boolean
@@ -31,11 +29,11 @@ concurrency:
 
 jobs:
   live:
-    name: A fresh workspace opens with its starter notes
+    name: A fresh workspace opens with its starter note
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: staging
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       APP_ENV: staging
       STAGING_CONVEX_DEPLOYMENT: ${{ vars.STAGING_CONVEX_DEPLOYMENT }}

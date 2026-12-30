@@ -67,7 +67,7 @@ function selectedRow(store) {
 test("MCP write.save takes the SDK patch with a live etag through the same grant checks", async () => {
   const path = "projects/site/about.md";
   const raw = createMemoryStore();
-  await raw.put(path, "---\nstatus: active\n---\n# Keep me");
+  await raw.put(path, "---\nstatus: 'active'\n---\n# Keep me");
   const store = withPrivacyAuthority(withServedTree(raw), {
     rules: { etag: "rows-v1", accessVersion: 1, folders: [{ prefix: "projects", visibility: "team" }], notes: [] },
   });
@@ -78,6 +78,11 @@ test("MCP write.save takes the SDK patch with a live etag through the same grant
   const first = (await read()).content[0].text;
   const version = /^etag: (\S+)$/m.exec(first)?.[1];
   assert.ok(version, first);
+  const unchanged = await callToolForSession(propertyEdit.mcp(path, version, [["status", "active"]]), store, editor);
+  assert.match(unchanged.content[0].text, /nothing would change/);
+  assert.equal(unchanged.structuredContent?.unchanged, true);
+  assert.ok(!unchanged.isError);
+  assert.equal((await read()).content[0].text, first);
   const cmd = propertyEdit.mcp(path, version, [["status", "done"]]);
   assert.ok((await callToolForSession(cmd, store, reader)).isError);
   cmd.arguments.args.mailbox = "test-mailbox";
@@ -205,4 +210,30 @@ test("a composed list save replays exactly one permitted scalar change", () => {
   }
   assert.equal(propertyEdit.matchesCell(body, body.replace("[Alex, Sam]", "[Alex]")), false);
   assert.equal(propertyEdit.matchesCell(body, body.replace("pos-5", "pos-9")), false);
+});
+
+test("the lightweight SDK shares every data export with the full SDK", async () => {
+  const data = await import("../packages/sdk/data.js");
+  const root = await import("../packages/sdk/index.js");
+  const { createRecordingSDK, readNoteDirectory, ...actions } = root;
+  assert.equal(typeof createRecordingSDK, "function");
+  assert.equal(typeof readNoteDirectory, "function");
+  assert.deepEqual({ ...data }, actions);
+});
+
+test("a repeated SDK patch preserves the Markdown bytes, including scalar quotes and block lists", () => {
+  const before = "---\r\nstatus: 'done'\r\npeople:\r\n  - Ana\r\n  - Bo\r\n---\r\n# Keep";
+  const same = [["status", "done"], ["people", ["Ana", "Bo"]], ["absent", null]];
+  assert.deepEqual(propertyEdit.apply(before, same), { text: before });
+  assert.deepEqual(propertyEdit.apply(before, [...same, ["owner", "Ada"]]), {
+    text: before.replace("Bo\r\n", "Bo\r\nowner: Ada\r\n"),
+  });
+  assert.ok(propertyEdit.apply("---\nstatus: done # keep\n---", [["status", "done"]]).error);
+  assert.ok(propertyEdit.apply(before, [["people", "Ana"]]).error);
+});
+
+test("strict website values that must be bare still normalize on an edit", () => {
+  const input = '---\ndraft: "false"\nnav: "3"\nbase: on\n---\nBody';
+  assert.deepEqual(propertyEdit.apply(input, [["draft", "false"], ["nav", "3"], ["base", "on"]]),
+    { text: "---\ndraft: false\nnav: 3\nbase: on\n---\nBody" });
 });

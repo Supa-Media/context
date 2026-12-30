@@ -1,21 +1,24 @@
 /**
  * A move's narrowing, decided in the workspace object (`apps/convex/functions/lib/nodes/setAccess.ts`
- * `narrowRowsForMoves`, the control plane's): a row moved where it would be seen wider than where it stood takes base
- * `private` (or `team`, the narrower of the two tiers) on its own row, before the move, so the move carries it. A row
- * whose base is already that is left alone, and nothing else is rewritten: a child that inherits follows its parent.
+ * `narrowRowsForMoves`, the control plane's): a row moved from a narrower place into a folder open to the whole team
+ * takes base `private` on its own row, before the move, so the move carries it. A row whose base is already that is left
+ * alone, its list included, and nothing else is rewritten: a child that inherits follows its parent.
  *
  * `narrowForMoves(ctx, moves)` runs inside the caller's transaction (a tree op that moves rows calls it first) and
  * returns the mirror's change, or null when no move narrowed. `ws.write.narrowMoves` is the same as an op of its own.
  * Each move is judged by the rules the moves before it left, as the control plane judges a batch.
+ *
+ * What each move does is `moveOutcome` (`../privacy/landing.js`). One its mover may not make answers `refused`, the
+ * code, with nothing written.
  */
 
-import { effectiveVisibility, narrowerVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
+import { effectiveVisibility, PrivacyOverrides, visibilityOf } from "../privacy/engine.js";
+import { moveOutcome } from "../privacy/landing.js";
 import { judgingSet, keepRules, WAIT_FOR_MIRROR } from "./accessWrite.js";
 import { WriteOpRefused } from "./writeRefusal.js";
 
 const MAX_MOVES = 500;
 const text = (value) => typeof value === "string" && value !== "" && value.length <= 1024 && !value.includes("\0");
-const tierOf = (visibility) => (visibility === "team" ? "team" : "private");
 
 /** The member rules as the privacy engine reads them. */
 function judged(rules) {
@@ -28,7 +31,7 @@ function judged(rules) {
  * Pin each moved row that would widen. `null` when none did (or there is no set to decide by: the caller then
  * leaves the narrowing to the control plane). Otherwise the change for the mirror.
  */
-export function narrowForMoves(ctx, moves) {
+export function narrowForMoves(ctx, moves, { owner = true, names = new Set() } = {}) {
   const set = judgingSet(ctx);
   if (set === null) return { ready: false, change: null };
   let rules = null;
@@ -42,18 +45,21 @@ export function narrowForMoves(ctx, moves) {
       // Where it goes is read without what only a record closes: that ends with the record, and the row stays.
       lasting = member.lasting === member.rules ? rules : judged(member.lasting);
     }
-    const was = tierOf(effectiveVisibility(from, rules.folders, rules.overrides));
-    const there = tierOf(visibilityOf(to, lasting.folders));
-    const carry = tierOf(narrowerVisibility(was, there) ?? "private");
-    if (carry === there) continue;
+    const was = effectiveVisibility(from, rules.folders, rules.overrides);
+    const there = visibilityOf(to, lasting.folders);
+    const outcome = moveOutcome(was, there, ctx.access.set().rows, { owner, names });
+    if (outcome === null) continue;
     const row = ctx.rows.byPath(from);
     if (row === null) continue;
     const token = row.noteId ?? row.id;
     const held = ctx.access.set().rows.find((record) => record.token === token && record.kind === row.kind) ?? null;
-    if (held?.base === carry) continue;
+    // Its own access goes with it, so nobody is refused it; one with a list and no base is still written down as private.
+    if (held?.base === "private" || (outcome !== "narrow" && was === `@#${token}`)) continue;
+    // The first row that needs it stops the rest, so nothing has been written.
+    if (outcome !== "narrow") return { ready: true, refused: outcome, change: null };
     version ??= Math.max(ctx.now, set.version + 1);
-    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: carry, grantees: held?.grantees ?? [] }, version);
-    pinned.push({ rowId: row.id, base: carry });
+    ctx.access.writeRecord({ token, kind: row.kind, path: row.path, base: "private", grantees: held?.grantees ?? [] }, version);
+    pinned.push({ rowId: row.id, base: "private" });
     rules = null;
   }
   if (pinned.length === 0) return { ready: true, change: null };

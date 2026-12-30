@@ -95,7 +95,9 @@ test("a real workspace projects note properties and links during the save, befor
   const w = workspace();
   w.place("projects/app/about.md");
   for (const table of ["ws_facts", "ws_links"]) {
-    const result = await w.built(() => w.save(`---\nstatus: ${table}\n---\n[[plan]]`), [table]);
+    const result = await w.built(() => w.save(`---\nstatus: ${table}\n---\n[[${table}]]`), [table]);
     assert.deepEqual(result, { written: true, outside: [] }, table);
   }
+  const repeated = await w.built(() => w.save("---\nstatus: done\n---\n[[ws_links]]"), ["ws_links"]);
+  assert.deepEqual(repeated, { written: false, outside: [] }, "an unchanged link needs no write");
 });
