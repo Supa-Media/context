@@ -122,12 +122,6 @@ test("words whose faces come late during the opening still get shelves measured 
   await settled.goto("/");
   await expect(settled.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
   await settled.evaluate(() => document.fonts.ready);
-  const TEMP = (tab: Page) => tab.locator(".sp").evaluate((el) => JSON.stringify({ tops: [...el.querySelectorAll<SVGElement>(".sp-shelf")].map((s) => s.style.top), boxes: [".sp-one", ".sp-two", ".sp-three", ".sp-two h2", ".sp-two .sp-lead", ".sp-two .sp-txt", ".sp-two .sp-ui", ".sp-three h2", ".sp-three .sp-lead"].map((q) => [q, (el.querySelector(q) as HTMLElement).offsetWidth, (el.querySelector(q) as HTMLElement).offsetHeight]), fonts: [...document.fonts].filter((f) => f.status !== "unloaded").map((f) => f.family + f.status) }));
-  console.log("TEMP late", await TEMP(page));
-  console.log("TEMP settled", await TEMP(settled));
-  await page.waitForTimeout(2000);
-  console.log("TEMP late+2s", await TEMP(page));
-  console.log("TEMP settled+2s", await TEMP(settled));
   await expect.poll(() => floor(page), { timeout: 5_000 }).toBe(await floor(settled));
 });
 
