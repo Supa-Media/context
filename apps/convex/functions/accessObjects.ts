@@ -38,7 +38,7 @@ import { accessDigest } from "../../mcp/src/workspaceStore/access.js";
 import { consoleWorkspaceClient } from "./lib/workspaceObjects/door";
 import { emptyDifferences, explainConnections, isLocalTextDifference } from "./lib/accessObjects/comparison";
 import { accessDoor, type AccessDoor, type AccessScope } from "./lib/accessObjects/door";
-import { PERSON_TABLES, WORKSPACE_TABLES, type AccessTable } from "./lib/accessObjects/expected";
+import { inboxSkipCounts, PERSON_TABLES, WORKSPACE_TABLES, type AccessTable } from "./lib/accessObjects/expected";
 import type { AccessHome } from "./lib/accessObjects/home";
 import { failureOf } from "./lib/workspaceObjects/failures";
 import { accessFailureKind, tally } from "./lib/accessObjects/failure";
@@ -69,6 +69,7 @@ export interface Expected {
   tables: Tables;
   skipped: number;
   sharedSkipped?: number;
+  inboxSkips?: Record<string, number>;
   connectionSkipped?: number;
   /** A person's: the workspaces whose rows name an address they hold (`lib/accessObjects/grantFacts.ts`). */
   naming?: Id<"workspaces">[];
@@ -92,6 +93,7 @@ export async function expectedFor(ctx: ActionCtx, workspaceId: Id<"workspaces">,
       tables: { reach: person.reach.rows, sharedToMe: person.sharedToMe.rows, connections: person.connections.rows },
       skipped: person.reach.skipped + person.sharedToMe.skipped + person.connections.skipped,
       sharedSkipped: person.sharedToMe.skipped,
+      inboxSkips: person.sharedToMe.skippedByReason,
       connectionSkipped: person.connections.skipped,
       naming: person.naming,
     };
@@ -316,7 +318,7 @@ export const parity = internalAction({
   args: { cursor: v.optional(v.string()), only: v.optional(v.string()), refreshShared: v.optional(v.boolean()) },
   returns: parityCounts,
   handler: async (ctx, { cursor, only, refreshShared }) => {
-    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, differences: emptyDifferences(), connectionCounts: { textOnly: 0, moreInObject: 0, fewerInObject: 0, sameSize: 0 }, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
+    const counts = { scopes: 0, clean: 0, differing: 0, notReady: 0, unreachable: 0, differences: { ...emptyDifferences(), ...inboxSkipCounts() }, connectionCounts: { textOnly: 0, moreInObject: 0, fewerInObject: 0, sameSize: 0 }, tablesDiffer: { members: 0, invites: 0, reach: 0, sharedToMe: 0, connections: 0 } };
     const state = await startState(ctx, cursor, only);
     if (state === "NO_WORKSPACE") return { ...counts, refused: "NO_WORKSPACE", cursor: "", done: true };
     const started = Date.now();
@@ -337,10 +339,12 @@ export const parity = internalAction({
           }
           let complete = true;
           let textOnly = false;
+          let inboxSkips: Expected["inboxSkips"];
           let last: Expected = { tables: {}, skipped: 0 };
           const tables = await compareTables(scope, async () => {
             const source = await expectedFor(ctx, workspaceId, scope, found.personId, Date.now());
             last = source;
+            if (source.inboxSkips) inboxSkips = source.inboxSkips;
             if (source.skipped > 0) complete = false;
             return source;
           }, door, { recheckMs: RECHECK_MS, wait: sleep, textOnly: (value) => { textOnly = value; } });
@@ -349,6 +353,12 @@ export const parity = internalAction({
           // local texting session has no counterpart in the replicated set.
           const localOnly = isLocalTextDifference(home, textOnly, last.connectionSkipped ?? 0);
           if (!complete) counts.differences.incomplete++;
+          // Count the last incomplete inbox read once and never propagate dynamic keys to the public workflow.
+          if (inboxSkips) {
+            for (const key of Object.keys(inboxSkipCounts()) as (keyof ReturnType<typeof inboxSkipCounts>)[]) {
+              counts.differences[key] += inboxSkips[key] ?? 0;
+            }
+          }
           let different = false;
           for (const table of tables) {
             if (table.match) continue;
