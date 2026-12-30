@@ -1,5 +1,5 @@
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { normalizePath } from "@context/shared/src/texContract/notePath.cjs";
+import { isNotePath } from "../shared/src/fileKinds.cjs";
+import { normalizePath } from "../shared/src/texContract/notePath.cjs";
 import { propertyEdit } from "./propertyEdit.js";
 
 // One client belongs to one signed-in grant in one workspace. Never cache a

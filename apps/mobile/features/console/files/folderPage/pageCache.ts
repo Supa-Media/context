@@ -30,7 +30,7 @@
  */
 
 import { isServerRefusal } from "../browser/errors";
-import { queryProjects } from "@context/sdk/data";
+import { queryProjects } from "@context/sdk/operations";
 import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { isEncryptedNote } from "../../encryption/envelope";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";

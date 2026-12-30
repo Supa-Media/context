@@ -1,7 +1,8 @@
 /** Read-only projection shared by Projects, a lead, one project and a bot. */
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { diagnoseProject, queryProjects, type NoteRow, type ProjectDiagnosis } from "@context/sdk/data";
+import { diagnoseProject, type ProjectDiagnosis } from "@context/sdk/diagnoseProject";
+import { queryProjects, type NoteRow } from "@context/sdk/operations";
 import { Icon } from "../../../../design/components/Icon";
 import { Loading } from "../../../../design/components/Loading";
 import { StatusWords } from "../../../../design/components/StatusWords";

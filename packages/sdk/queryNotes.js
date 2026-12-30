@@ -1,6 +1,5 @@
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
-import { decodeSegment, normalizePath } from "@context/shared/src/texContract/notePath.cjs";
-import { dataClient } from "./dataClient.js";
+import { isNotePath } from "../shared/src/fileKinds.cjs";
+import { decodeSegment, normalizePath } from "../shared/src/texContract/notePath.cjs";
 
 // One contract for the signed-in folder endpoint and MCP fetch. No schema
 // registration: keys name top-level properties in the Markdown reader.
@@ -117,7 +116,3 @@ export const queryNotes = Object.freeze({
     return page;
   },
 });
-
-export function createDataClient(send, options) {
-  return dataClient(queryNotes, send, options);
-}
