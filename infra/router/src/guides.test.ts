@@ -82,7 +82,7 @@ describe("the guides", () => {
     expect(app("SettingsStorageChoice.tsx")).toContain('title="Obsidian vault"');
     expect(app("VaultImport.tsx")).toContain('title: "Keep in one folder"');
     expect(app("VaultImport.tsx")).toContain('"Import complete"');
-    for (const words of ["**Obsidian vault**", "**Keep in one folder**", "**Import complete**"]) expect(markdown).toContain(words);
+    for (const words of ["**Obsidian vault**", "**Keep in one folder**", "**Import**", "**Choose**", "**Storage**", "**Import complete**"]) expect(markdown).toContain(words);
   });
 
   it("claude-code scopes automatic chat capture to the coding-tool plugin", () => {
