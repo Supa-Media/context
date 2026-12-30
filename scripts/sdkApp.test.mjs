@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
-import { defineApp } from "../packages/sdk/app.js";
+import { defineApp, noteViewQuery } from "../packages/sdk/app.js";
 import { queryNotes } from "../packages/sdk/queryNotes.js";
 
 const manifest = () => ({
@@ -47,6 +47,30 @@ test("the manifest accepts only explicit data and declared permissions", () => {
   }
   const input = manifest();
   Object.defineProperty(input.actions[0].mcp, "tool", { get: () => assert.fail("accessor invoked") });
+  assert.throws(() => defineApp(input), TypeError);
+});
+
+test("note views resolve declared projections without requiring a matching view and index name", () => {
+  const input = { ...manifest(), views: [{ id: "list", index: "by_owner" }, { id: "help" }] };
+  const app = defineApp(input);
+  input.views[0].index = "other";
+  input.indexes[0].fields.push("extra");
+  const projection = noteViewQuery(app, "list");
+  assert.deepEqual(projection, { app: "team_work", select: ["title", "owner"] });
+  assert.ok(Object.isFrozen(projection) && Object.isFrozen(projection.select));
+  assert.deepEqual(noteViewQuery(defineApp(JSON.parse(JSON.stringify(app))), "list"), projection);
+  for (const id of ["help", "by_owner", "missing", "constructor", null, undefined]) {
+    assert.throws(() => noteViewQuery(app, id), TypeError);
+  }
+});
+
+test("an indexed view requires a declared index and notes.read", () => {
+  const input = { ...manifest(), views: [{ id: "list", index: "by_owner" }] };
+  assert.throws(() => defineApp({ ...input, permissions: ["notes.write"], actions: [] }), /view permission/);
+  for (const index of ["missing", "", null, undefined, {}, ["by_owner"]]) {
+    assert.throws(() => defineApp({ ...input, views: [{ id: "list", index }] }), TypeError);
+  }
+  Object.defineProperty(input.views[0], "index", { get: () => assert.fail("accessor invoked") });
   assert.throws(() => defineApp(input), TypeError);
 });
 

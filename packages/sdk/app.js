@@ -57,9 +57,23 @@ export function defineApp(input) {
     return Object.freeze(action);
   });
   app.views = list("views", app.views, 64, item => {
-    const view = record(item, ["id"]);
+    const indexed = item != null && Object.hasOwn(item, "index");
+    const view = record(item, indexed ? ["id", "index"] : ["id"]);
     check(identifier(view.id), "view");
+    if (indexed) {
+      check(app.permissions.includes("notes.read"), "view permission");
+      check(app.indexes.some(index => index.id === view.index), "view index");
+    }
     return Object.freeze(view);
   });
   return Object.freeze(app);
+}
+
+/** Resolve a declared projection locally. The host still authorizes each notes.query. */
+export function noteViewQuery(app, id) {
+  const view = app.views.find(view => view.id === id);
+  if (!view) throw new TypeError("Unknown app view");
+  const index = Object.hasOwn(view, "index") && app.indexes.find(index => index.id === view.index);
+  if (!index || !app.permissions.includes("notes.read")) throw new TypeError("Expected a readable note view");
+  return Object.freeze({ app: app.id, select: index.fields });
 }

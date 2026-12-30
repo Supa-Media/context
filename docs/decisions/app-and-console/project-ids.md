@@ -90,7 +90,15 @@ the counter) from being handed out again. Each workspace has its own counter.
   above every id already written. It writes one `id:` line and nothing else,
   logs `project_ids_backfill` with its counts (never a path), and names numbers
   held by more than one project rather than renumbering them. `dry_run: true`
-  only counts.
+  only counts. A single-note request with `path` cannot also request a dry
+  run or a workspace lifecycle pass. The tool rejects either combination
+  before reading or writing a note.
+
+A preview reads stale facts without refreshing the cache or recording the
+workspace as numbered. Only a backfill with notes to number needs the highest
+ID. It uses the project index when ready and falls back to the note facts
+when the index cannot answer. Hidden projects and IDs outside the projects
+folder still raise this floor without exposing their paths.
 
 **Lookup.** `fetch` with `SUPA-12` (or the same number under an old prefix)
 reads that project's note, wherever it sits. The object names only projects

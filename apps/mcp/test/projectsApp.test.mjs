@@ -121,3 +121,16 @@ test("discovery and help do not suggest disabled actions", async () => {
     assert.doesNotMatch(result.content[0].text, hidden);
   }
 });
+
+test("the write carrier and Projects agree on the note for each supported slug form", async () => {
+  const { translateV2Params } = await import("../src/tools/v2/translate.js");
+  const { readOpenProject } = await import("../src/tools/notes/openProject.js");
+  for (const slug of ["build-cmd", "Build-Cmd.md", "projects/Build-Cmd/about.md", "build-cmd/overview.md",
+    "projects/build-cmd/README.md", "build-cmd/index.md"]) {
+    const args = { slug, title: "Build", priority: "P1", builder: "Wren" };
+    const translated = translateV2Params({ name: "write", arguments: { action: "open_project", args } });
+    const path = translated.params.arguments.path;
+    assert.equal(path, "projects/build-cmd/about.md", slug);
+    assert.equal(path, `projects/${readOpenProject(args).fields.slug}/about.md`, slug);
+  }
+});

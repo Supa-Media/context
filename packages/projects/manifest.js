@@ -13,7 +13,7 @@ export const projectsApp = defineApp({
     { id: "controller", version: 1, fields: select },
     { id: "list", version: 1, fields: listFields },
   ],
-  views: [{ id: "controller" }, { id: "list" }],
+  views: [{ id: "controller", index: "controller" }, { id: "list", index: "list" }],
   actions: [
     { id: "create", permission: "notes.write", mcp: { tool: "open_project" } },
     { id: "number", permission: "notes.write", mcp: { tool: "project_ids" } },
