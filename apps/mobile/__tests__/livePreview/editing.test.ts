@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { expect, test } from "@jest/globals";
+import { forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { history, undo } from "@codemirror/commands";
@@ -13,7 +14,9 @@ function editor(doc: string, words: string, shown = false) {
     doc, selection: { anchor: head + words.length, head },
     extensions: [writingKeys(), markdownLanguage(), livePreview(), markdownShown.init(() => shown), history()],
   });
-  return new EditorView({ state, parent: document.body });
+  const view = new EditorView({ state, parent: document.body });
+  forceParsing(view, doc.length, 10_000);
+  return view;
 }
 
 function send(view: EditorView, type: string, text = "") {
@@ -101,3 +104,16 @@ test.each(["### Hello", "- Hello", "- [x] Hello", "1. Hello", "> Hello", "**Hell
     } finally { view.destroy(); }
   },
 );
+
+test.each([
+  ["1. One\n2. Two", "1. One", "1. One\n2. One"],
+  ["- [ ] Two", "- [x] One", "- [x] One"],
+  ["### Two", "## One", "## One"],
+  ["### **Two**", "**One**", "### **One**"],
+])("a whole formatted line pasted over %s replaces the marker once", (doc, paste, expected) => {
+  const view = editor(doc, "Two");
+  try {
+    send(view, "paste", paste);
+    expect(view.state.doc.toString()).toBe(expected);
+  } finally { view.destroy(); }
+});

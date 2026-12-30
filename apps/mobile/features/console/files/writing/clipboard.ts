@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { wikiLinkExtent, type TextRange } from "../livePreview/reveal";
 import { symbolsHidden } from "../livePreview/symbols";
 import { spotAt } from "./caretPlace";
+import { itemLine } from "./listLines";
 import { wordsStart } from "./lineOpening";
 
 /** Include a wrapper only if all its visible content was selected. A mark
@@ -69,13 +70,32 @@ const pasteOverFormatting = EditorState.transactionFilter.of((tr) => {
   const state = tr.startState;
   const { main, ranges } = state.selection;
   if (!tr.isUserEvent("input.paste") || ranges.length !== 1 || main.empty || !symbolsHidden(state)) return tr;
-  const { from, to } = clipboardRange(state, main);
+  let { from, to } = clipboardRange(state, main);
   if (from === main.from && to === main.to) return tr;
   let insert = "";
   tr.changes.iterChanges((a, b, _start, _end, text) => {
     if (a === main.from && b === main.to) insert = text.toString();
   });
-  if (!insert || !insert.startsWith(state.sliceDoc(from, main.from)) || !insert.endsWith(state.sliceDoc(main.to, to))) return tr;
+  if (!insert) return tr;
+  const line = state.doc.lineAt(from);
+  const incoming = itemLine(insert);
+  const prefix = from === line.from && to >= line.to ? wordsStart(state, line) : 0;
+  const block = prefix > 0
+    && (incoming !== null || /^ {0,3}(?:#{1,6}[ \t]|>)/.test(insert));
+  if (block) {
+    // Moving text between numbered items keeps the destination's ordinal.
+    const target = itemLine(line.text);
+    if (target && incoming && target.marker.length > 1 && incoming.marker.length > 1) {
+      insert = line.text.slice(0, target.markerFrom + target.marker.length)
+        + insert.slice(incoming.markerFrom + incoming.marker.length);
+    }
+  } else {
+    // A pasted inline span can replace a matching span within a heading
+    // or list item without changing the line itself.
+    from = Math.min(main.from, from + prefix);
+    if (from === main.from && to === main.to) return tr;
+    if (!insert.startsWith(state.sliceDoc(from, main.from)) || !insert.endsWith(state.sliceDoc(main.to, to))) return tr;
+  }
   return {
     changes: { from, to, insert },
     selection: { anchor: from + insert.length },
