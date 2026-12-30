@@ -58,7 +58,7 @@ function mount(file: string, width = 1440, more: { canEdit?: boolean; onTrash?: 
     act(() => root.unmount());
     container.remove();
   });
-  act(() => {
+  const show = (file: string) =>
     root.render(
       createElement(NoteEditor, {
         state: { ...emptyEditor, status: "clean", path: "What I'm working on.md", baseline: file, draft: file },
@@ -71,8 +71,8 @@ function mount(file: string, width = 1440, more: { canEdit?: boolean; onTrash?: 
         ...more,
       }),
     );
-  });
-  return (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  act(() => show(file));
+  return Object.assign((testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`), { show });
 }
 
 const BODY = "\n# What I'm working on\n\nPut what is on your plate this week here, one line each.\n";
@@ -156,6 +156,13 @@ describe("the note reader", () => {
     const line = find("note-starter-line")!;
     const chip = find("note-chip-status")!;
     expect(line.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("and still first when the mark comes to a note already open with its details", () => {
+    const find = mount(`---\nstatus: done\n---${BODY}`);
+    act(() => find.show(`---\nstarter: web\nstatus: done\n---${BODY}`));
+    const chip = find("note-chip-status")!;
+    expect(find("note-starter-line")!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("an ordinary note draws no starter line", () => {

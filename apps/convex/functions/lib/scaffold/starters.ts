@@ -4,9 +4,9 @@
  *
  * Runs only after `scaffoldContext` wrote a layout into a bucket it found empty
  * (`created`), so a workspace that already held anything, and every existing
- * workspace, is never given them. The note is checked and written on its own,
+ * workspace, is never given one. The note is checked and written on its own,
  * the scaffolder's second guard: a key that exists is left byte for byte. A
- * refusal is logged and dropped: the layout stands without its starters.
+ * refusal is logged and dropped: the layout stands without its starter.
  */
 
 import { starterFiles, type StarterKind } from "@context/shared/src/starterNotes.cjs";

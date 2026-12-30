@@ -412,7 +412,8 @@ export function noteDocument(view: NoteView) {
         )}
         {chipsOn ? (
           <ChipsPlacement
-            key={state.path}
+            // The starter line and the chips share a host, which keeps them in the order they arrived: a line that arrives late brings the chips after it.
+            key={`${starterWords === null ? "" : "starter:"}${state.path}`}
             host={chipHost}
             gutter={gutter}
             compact={compact}
