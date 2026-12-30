@@ -54,7 +54,17 @@ describe("folder permissions under the queue (SUPA-528)", () => {
           if (next instanceof Error) throw next;
           return next;
         },
+        readNote: async (path) => ({
+          path,
+          text: `# ${path}\n`,
+          etag: "e1",
+          visibility: "team" as const,
+          inherited: "team" as const,
+          exception: false,
+          readOnly: false,
+        }),
         readNotes: async () => [],
+        writeNote: async (path) => ({ path }),
       },
     });
     expect((await source.load("projects/p", true))?.notes.map((note) => note.path)).toEqual(["projects/p/about.md", "projects/p/team.md"]);
@@ -90,7 +100,17 @@ describe("folder permissions under the queue (SUPA-528)", () => {
           if (next instanceof Error) throw next;
           return next;
         },
+        readNote: async (path) => ({
+          path,
+          text: `# ${path}\n`,
+          etag: "e1",
+          visibility: "team" as const,
+          inherited: "team" as const,
+          exception: false,
+          readOnly: false,
+        }),
         readNotes: async () => [],
+        writeNote: async (path) => ({ path }),
       },
     });
     await source.load("bots/team", true);
@@ -98,12 +118,13 @@ describe("folder permissions under the queue (SUPA-528)", () => {
     expect(held?.notes.map((note) => note.path)).toEqual(["bots/team/bot.md"]);
   });
 
-  test.each([
-    ["team", "mobile"],
-    ["team", "desktop"],
-    ["owner", "mobile"],
-    ["owner", "desktop"],
-  ] as const)("permission variant %s on %s: same permitted rows as baseline, no withheld path shown", async (scope, device) => {
+  const variants: readonly { scope: "team" | "owner"; device: "mobile" | "desktop" }[] = [
+    { scope: "team", device: "mobile" },
+    { scope: "team", device: "desktop" },
+    { scope: "owner", device: "mobile" },
+    { scope: "owner", device: "desktop" },
+  ];
+  test.each(variants)("permission variant $scope on $device: same permitted rows as baseline, no withheld path shown", async ({ scope, device }) => {
     const fixture = buildFixture(false);
     const target = "projects/project-0";
     const withheld = (note: ListNote) => note.path === `${target}/plan.md` || note.path === `${target}/tasks/t1.md`;
@@ -158,7 +179,17 @@ describe("folder permissions under the queue (SUPA-528)", () => {
           }
           return listing(folder);
         },
+        readNote: async (path) => ({
+          path,
+          text: `# ${path}\n`,
+          etag: "e1",
+          visibility: "team" as const,
+          inherited: "team" as const,
+          exception: false,
+          readOnly: false,
+        }),
         readNotes: async () => [],
+        writeNote: async (path) => ({ path }),
       },
     });
     const stop = source.subscribe?.(() => {});
@@ -209,7 +240,17 @@ describe("folder permissions under the queue (SUPA-528)", () => {
           }
           return listing(folder);
         },
+        readNote: async (path) => ({
+          path,
+          text: `# ${path}\n`,
+          etag: "e1",
+          visibility: "team" as const,
+          inherited: "team" as const,
+          exception: false,
+          readOnly: false,
+        }),
         readNotes: async () => [],
+        writeNote: async (path) => ({ path }),
       },
     });
     const open = readFolder(source, fixture.target, false, { priority: "page" });
