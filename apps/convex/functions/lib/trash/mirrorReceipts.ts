@@ -17,7 +17,12 @@ export async function keepEraseReceipts(
   removed: readonly { row: Doc<"nodes">; at: number }[],
 ): Promise<void> {
   if (removed.length === 0 || await copyStale(ctx, workspaceId)) return;
-  const claims = await ctx.db.query("trashErasures").withIndex("by_workspace", q => q.eq("workspaceId", workspaceId)).collect();
+  // The current page belongs to a recently opened claim. Older claims outside
+  // the batch stay pending for ordinary settlement, never inferred from absence.
+  const claims = await ctx.db.query("trashErasures")
+    .withIndex("by_workspace", q => q.eq("workspaceId", workspaceId))
+    .order("desc")
+    .take(50);
   const pending = new Map(claims
     .filter(claim => claim.objectPending && !claim.mirrorOnly && claim.mirrorKeys?.length)
     .map(claim => [claim.folder, { claim, candidates: new Set(claim.mirrorKeys), receipts: new Set<string>() }]));
