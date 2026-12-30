@@ -75,6 +75,7 @@ export async function chatgptTools(session, store) {
   const offered = await toolsForSession(session, store, { shape: "all" });
   const names = new Set(offered.map(t => t.name));
   const operations = chatgptOperations().filter(op => !op.target || names.has(op.target)).filter(op => {
+    if (op.nested && !Object.hasOwn(offered.find(t => t.name === op.target)?.inputSchema.properties ?? {}, op.nested)) return false;
     if (op.target === "project_authority") {
       return hasScope(session, SCOPE_READ) && (op.fixed.action === "chart" || hasScope(session, SCOPE_WRITE));
     }

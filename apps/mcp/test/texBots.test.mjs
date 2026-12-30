@@ -551,13 +551,13 @@ test("through the real workspace object: new mail for a Tex bot reaches the gate
   }
 });
 
-test("only staff bot runs get an opaque stable origin and mail row id", async t => {
+test("both staff and ordinary bot runs get an opaque stable origin and mail row id", async t => {
   quiet(t);
   const w = gateway();
   const mailOriginId = "note-1:1795604400000";
   await w.message({ mailOriginId });
-  assert.equal(w.seen.told[0].originId, undefined);
-  assert.equal(w.seen.told[0].mailOriginId, undefined);
+  assert.equal(w.seen.told[0].originId, w.seen.told[0].grants[0]);
+  assert.equal(w.seen.told[0].mailOriginId, mailOriginId);
   const resolve = w.deps.resolve;
   w.deps.resolve = async token => ({ ...await resolve(token), workspaces: [{ slug: "context-lc", role: "editor" }] });
   await w.message({ mailOriginId });
@@ -573,7 +573,7 @@ test("privateOwnerMail requires the owner's verified line, own folder and privat
   const w = gateway();
   const resolve = w.deps.resolve;
   w.deps.resolve = async token => ({ ...await resolve(token), workspaceKind: "personal", role: "owner",
-    grantedGroups: [ownFolderName("bots/nora/ledger")], workspaces: [{ slug: "context-lc", role: "editor" }] });
+    grantedGroups: [ownFolderName("bots/nora/ledger")], workspaces: [] });
   const TexBotGate = { fetch: async (_url, init) => serveTexBotMessage(new Request("https://tex-bots/message", init), w.env, w.deps) };
   const space = await objectOf(WS, { exports: { TexBotGate } });
   w.objects.set(WS, space);

@@ -34,6 +34,26 @@ function withMainSettings(node) {
   return { ...node, settings: { ...copy(main.settings), ...(node.settings ?? {}) } };
 }
 
+/** Steps main no longer has, which a Lab deployed before they went still draws. */
+const RETIRED = Object.freeze(["rerankWords"]);
+
+/**
+ * Main's steps and wires with what the draft set on the steps both have: a Lab that still draws a retired step has its
+ * draft tried on main's, rather than refused until it is deployed again. "Rerank" keeps main's settings there, because
+ * the same names meant other things on the step that Lab draws. Any other step a draft adds or lacks is refused.
+ */
+function onMainSteps(drafted) {
+  const config = copy(SEARCH_CONFIG);
+  for (const node of config.nodes) {
+    const draft = drafted.find((n) => n.id === node.id);
+    if (!draft) continue;
+    if (typeof draft.on === "boolean") node.on = draft.on;
+    if (node.id === "rerank") continue;
+    for (const name of Object.keys(node.settings ?? {})) if (draft.settings?.[name] !== undefined) node.settings[name] = copy(draft.settings[name]);
+  }
+  return config;
+}
+
 /**
  * A draft's search steps as a search config, or null when the draft holds none (it then searches as main does). Only
  * the fields search's file keeps survive, so the Lab's own fields never reach it.
@@ -42,6 +62,8 @@ function searchConfigFromDraft(graph) {
   const nodes = (Array.isArray(graph?.nodes) ? graph.nodes : []).filter(isSearchStep);
   if (nodes.length === 0) return null;
   const ids = new Set(nodes.map((n) => n.id));
+  const kept = [...ids].filter((id) => !RETIRED.includes(id));
+  if (kept.length < ids.size && kept.length === SEARCH_CONFIG.nodes.length && SEARCH_CONFIG.nodes.every((n) => ids.has(n.id))) return onMainSteps(nodes);
   const edges = (Array.isArray(graph?.edges) ? graph.edges : []).filter((e) => e && ids.has(e.from) && ids.has(e.to));
   return {
     [VERSION_KEY]: SEARCH_CONFIG[VERSION_KEY],

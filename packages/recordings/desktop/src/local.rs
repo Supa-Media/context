@@ -61,3 +61,37 @@ pub fn decode(_: &[u8]) -> Option<String> {
 pub fn dictate(_: &str, _: &str) -> Option<String> {
     None
 }
+
+pub fn streaming() -> bool {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn context_asr_ready() -> i32;
+        }
+        context_asr_ready() == 1
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+#[cfg(target_os = "macos")]
+pub fn preview(data: &[u8]) -> Option<String> {
+    use std::ffi::{c_char, CStr};
+    extern "C" {
+        fn context_speech_preview(bytes: *const u8, count: usize) -> *mut c_char;
+    }
+    // One borrowed WAV, one caller-owned copy, no retained pointer.
+    unsafe {
+        let ptr = context_speech_preview(data.as_ptr(), data.len());
+        if ptr.is_null() {
+            return None;
+        }
+        let text = CStr::from_ptr(ptr).to_string_lossy().into_owned();
+        libc::free(ptr.cast());
+        Some(text)
+    }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn preview(_: &[u8]) -> Option<String> {
+    None
+}

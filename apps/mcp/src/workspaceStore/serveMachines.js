@@ -16,6 +16,7 @@ import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
 import { boxesRuns, memoryOf, pairedByService, runsThere, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
+import { priorCacheStopped, withSavedWork } from "./helperCache.js";
 import { serveLogins } from "./loginRuns.js";
 import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
@@ -88,7 +89,8 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry, cardId: whose.cardId, cardEtag: whose.cardEtag } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
+  const askingRun = typeof fields.askingRun === "string" && /^[0-9a-f]{64}$/.test(fields.askingRun) ? fields.askingRun : null;
+  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, ...(askingRun === null ? {} : { askingRun }), hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry, cardId: whose.cardId, cardEtag: whose.cardEtag } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
 }
 
 /**
@@ -149,6 +151,10 @@ function assign(store, fields) {
   // The gateway mints the id first when it mints the run's grant for it (`machines/jobRoutes.js`).
   const runId = typeof fields.runId === "string" && RUN_ID.test(fields.runId) ? fields.runId : mintRunId();
   const words = inBox(fields, machine, logins);
+  // A helper part after a cache-stop starts fresh with saved work: no old session, bounded recap in the brief.
+  const prior = node && fields.kind === "helper" ? priorCacheStopped(machines, { jobId: fields.jobId, part: fields.part, askerId: ask.askerId, bot: bot?.name ?? null }) : null;
+  const recap = prior === null ? null : withSavedWork(words.brief, prior);
+  if (recap !== null) words.brief = recap.brief;
   const frame = {
     type: "assign",
     runId,
@@ -162,7 +168,7 @@ function assign(store, fields) {
     brief: words.brief,
     doneWhen: fields.doneWhen ?? "",
     ...(typeof fields.advice === "string" ? { advice: fields.advice } : {}),
-    ...(typeof fields.resumeSession === "string" ? { resumeSession: fields.resumeSession } : {}),
+    ...(typeof fields.resumeSession === "string" && recap === null ? { resumeSession: fields.resumeSession } : {}),
     grant: fields.grant,
     deadline,
     fromOwner: ask.fromOwner,
@@ -188,6 +194,7 @@ function assign(store, fields) {
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
   const projects = bot === null ? [] : projectsFor(store, fields);
+  if (recap !== null) console.log(JSON.stringify({ event: "helper_cache_resume", runId, jobId: fields.jobId, part: fields.part, priorRunId: prior.runId, calls: prior.cacheStopped.calls, percent: prior.cacheStopped.percent, steps: recap.steps, said: recap.said }));
   const run = machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, resumed: !!frame.resumeSession, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}), ...(projects.length > 0 ? { projects } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
@@ -382,7 +389,8 @@ export async function serveMachineCall(store, op, fields) {
         return await toRun(store, fields.runId, { type: "interrupt", messageId: fields.messageId, from: fields.from, text: fields.text, ...(fields.path ? { path: fields.path } : {}) });
       case MACHINE_OPS.CANCEL: {
         // Its logins end here, whatever the computer does with the word it is sent (`loginRuns.js`).
-        store.machines.update(fields.runId, { stoppedAt: store.machines.now() });
+        // A caller's or Tex's cancel is terminal, never the gateway cache stop's continuation.
+        store.machines.update(fields.runId, { stoppedAt: store.machines.now(), cacheStopCancel: undefined });
         const answer = toRun(store, fields.runId, { type: "cancel", reason: fields.reason ?? "stopped" });
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.

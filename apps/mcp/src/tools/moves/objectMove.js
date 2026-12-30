@@ -30,6 +30,12 @@ import { toolError, toolText } from "../results.js";
 /** A destination something already holds, in the control plane's words; `archive.js` asks the next numbered name. */
 export const TAKEN_REFUSAL = "conflict: destination already exists";
 
+/** The refusals over who could open it, for an archive, whose person never named a place to move to. */
+export const ARCHIVE_REFUSALS = {
+  MOVE_NOT_ALLOWED: "You can't archive this, because some people in the Archive can't open it. Ask an owner to archive it.",
+  MOVE_VIEW_ONLY: "You can't archive this, because you can only view the folder it's in.",
+};
+
 /** The object's refusals, in the words the control plane's move uses. */
 const REFUSALS = new Map([
   ["NOT_FOUND", "not found"],
@@ -39,7 +45,11 @@ const REFUSALS = new Map([
   ["ARCHIVE_STAYS", "that folder stays where it is"],
   ["BUILT_IN_ARCHIVED", "that folder stays where it is"],
   ["INVALID", "invalid path"],
+  ["MOVE_NOT_ALLOWED", "You can't move this here, because some people here can't open it."],
+  ["MOVE_VIEW_ONLY", "You can't move this, because you can only view the folder it's in."],
 ]);
+
+const refusalWords = (code, archiving) => (archiving ? ARCHIVE_REFUSALS[code] : undefined) ?? REFUSALS.get(code);
 
 /**
  * A batch call that threw: it may have committed before its answer was lost, so the list is never walked again one
@@ -56,9 +66,10 @@ const FOLLOWING_LINE = "\nreferences: updated in the background (old links forwa
  * editor is told (`files`, every note moved), the change is recorded once (which also has search follow it), and,
  * behind the answer, the forwarding ledger and the folder icons follow. One record per batch rather than per note: a
  * housekeeping run that moved dozens of notes one record each re-wrote `activity.md` and asked the search indexes
- * once per note, and the request died before its log was written (@seyi, 2026-11-09).
+ * once per note, and the request died before its log was written (@seyi, 2026-11-09). `details` joins the record's own.
+ * A pair that is not of `kind` says its own `kind` (a merge into Archive moves notes and folders).
  */
-export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files }) {
+export async function afterObjectMoves(store, scope, { action, kind, privacy, pairs, files, details = {} }) {
   // Each step after the object's answer is timed on its own (`phase:move_*`), so a move over 0.1 s says where.
   await phase(store, "move_announce", () => announceMoves(store, files, privacy));
   const paths = pairs.flatMap((pair) => [pair.from, pair.to]);
@@ -66,12 +77,13 @@ export async function afterObjectMoves(store, scope, { action, kind, privacy, pa
     recordChange(store, action, scope, paths, {
       rowed: true,
       object: true,
+      ...details,
       ...(kind === "folder" ? { count: files.length } : pairs.length > 1 ? { count: pairs.length } : {}),
     }),
   );
   await phase(store, "move_behind", () => behind(store, async () => {
     await Promise.all([
-      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind }))),
+      recordForwarding(store, pairs.map((pair) => ({ from: pair.from, to: pair.to, kind: pair.kind ?? kind }))),
       remapIcons(store, pairs),
     ]);
   }));
@@ -117,7 +129,8 @@ export async function startObjectMoveBatch(store, scope, items, { kind, action, 
   if (answer?.ok !== true) {
     const item = Number.isInteger(answer?.index) ? items[answer.index] : undefined;
     const worded = item === undefined || typeof onCode !== "function" ? undefined : onCode(answer?.code, item);
-    const refusal = worded ?? (REFUSALS.has(answer?.code) ? toolError(REFUSALS.get(answer.code)) : undefined);
+    const words = refusalWords(answer?.code, item?.archive !== undefined);
+    const refusal = worded ?? (words === undefined ? undefined : toolError(words));
     if (refusal === undefined || item === undefined) {
       reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null, batch: items.length });
       return null;
@@ -238,7 +251,7 @@ export async function startObjectMove(store, scope, source, destination, expecte
     // A code only the caller can word (an archive's `NO_ARCHIVE`, `ARCHIVED`, `HIDDEN_DESTINATION`).
     const worded = typeof onCode === "function" ? onCode(answer?.code) : undefined;
     if (worded !== undefined) return worded;
-    const refusal = REFUSALS.get(answer?.code);
+    const refusal = refusalWords(answer?.code, archive !== undefined);
     if (refusal !== undefined) return toolError(refusal);
     // `DEFER`, `UNKEYED` and anything else the object did not decide: nothing moved, so the control plane decides.
     reading.log?.("workspace_object_move_passed", { workspaceId: reading.workspaceId, code: answer?.code ?? null });

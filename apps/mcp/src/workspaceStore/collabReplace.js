@@ -63,7 +63,7 @@ function passes(meta, onlyIf) {
  * object's own clock on the work read 0 — the wait is the commits after the handler). Held here, the same writes
  * commit once. A row that moved meanwhile fails the whole flush, and the save is computed again.
  */
-function heldObjects(objects, saver = null, own = () => false) {
+function heldObjects(objects, saver, own, measure) {
   const ops = [];
   // The open put of each key: the one a later put to it (with no delete of it between) folds into.
   const openPut = new Map();
@@ -74,7 +74,7 @@ function heldObjects(objects, saver = null, own = () => false) {
       const held = overlay.get(key);
       return held.deleted ? null : { etag: held.etag, size: held.size };
     }
-    const head = typeof objects.head === "function" ? objects.head(key) : null;
+    const head = typeof objects.head === "function" ? measure(() => objects.head(key)) : null;
     return head;
   };
   const api = {
@@ -86,14 +86,14 @@ function heldObjects(objects, saver = null, own = () => false) {
         if (!passes(meta, options.onlyIf)) return meta;
         return { ...meta, body: held.body };
       }
-      return objects.get(key, options);
+      return measure(() => objects.get(key, options));
     },
     head(key) {
       if (overlay.has(key)) {
         const held = overlay.get(key);
         return held.deleted ? null : { key, etag: held.etag, size: held.size };
       }
-      return objects.head(key);
+      return measure(() => objects.head(key));
     },
     async put(key, value, options = {}) {
       const bytes = typeof value === "string" ? encoder.encode(value) : value instanceof Uint8Array ? value : encoder.encode(String(value ?? ""));
@@ -322,7 +322,12 @@ export async function serveCollabReplace(store, fields) {
   const { expectedEtag, text } = fields ?? {};
   if (typeof expectedEtag !== "string" || typeof text !== "string") return { served: false, reason: "bad_call" };
   const onlyCurrent = fields.onlyCurrent !== false;
-  return await serveInObject(store, fields, (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true }));
+  const replace = (engine, path) => replaceText(engine, path, { expectedEtag, onlyCurrent, text, unseen: fields.unseen === true });
+  if (fields.propertySurface && store.sdkBudget) {
+    return store.sdkBudget.save(fields.propertySurface, measure =>
+      serveInObject(store, fields, replace, { measure }));
+  }
+  return await serveInObject(store, fields, replace);
 }
 
 /**
@@ -340,7 +345,7 @@ export async function serveCollabCommit(store, fields) {
  * One engine call over this object's own storage for the note `fields` names, with what it wrote handed back. A repair
  * of links (`linkSave.js`) lands its own rows with the text (`transact`) and is not a person writing (`judged: false`).
  */
-export async function serveInObject(store, fields, run, { transact = store.transact, judged = true } = {}) {
+export async function serveInObject(store, fields, run, { transact = store.transact, judged = true, measure = work => work() } = {}) {
   // The object's own clock, which moves only across its awaits (a digest, a read): the call's time inside, without the trip.
   const started = Date.now();
   // How long the call waited before it ran: queued behind the object's other work, and on the way here. By two
@@ -352,37 +357,37 @@ export async function serveInObject(store, fields, run, { transact = store.trans
     return { served: false, reason: "bad_call" };
   }
   const { rows, sql, objects } = store;
-  if (!sql || !objects || rows.home() !== HOMES.OBJECT || typeof rows.backfilledAt() !== "number") {
+  if (!sql || !objects || measure(() => rows.home() !== HOMES.OBJECT || typeof rows.backfilledAt() !== "number")) {
     return { served: false, reason: "not_held" };
   }
-  const live = liveNoteAt(sql, path);
+  const live = measure(() => liveNoteAt(sql, path));
   if (live === null || live.key !== key || live.noteId !== noteId) return { served: false, reason: "row_moved" };
 
   // A save that loses a race against another writer is computed again. Three is the engine's own bound for one attempt
   // (`MAX_RETRIES` there covers a retry inside the attempt); past that the caller is told it was a conflict.
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null, () => fields.writer?.own === true && !engine.leftover());
+    const held = heldObjects(objects, typeof fields.writer?.userId === "string" ? fields.writer.userId : null, () => fields.writer?.own === true && !engine.leftover(), measure);
     const engine = engineStore(held.api, { path, key, noteId, legacyEtag: typeof fields.legacyEtag === "string" ? fields.legacyEtag : null, rowEtag: typeof fields.rowEtag === "string" ? fields.rowEtag : null });
     // Only where each key ended goes back: the bucket keeps the last write of each key the engine made.
     // Nothing is handed back until the flush commits: a refused save wrote nothing.
     const handedBack = () => ({ writes: lastWriteEach(engine.writes), deletes: engine.deletes });
     // The note as it stands, for a memo's check (`memoCheck.js`): read before the engine runs, from what is committed.
-    const stored = storedTextAt(objects, key);
+    const stored = measure(() => storedTextAt(objects, key));
     try {
       const result = await run(engine.store, path);
       // A save that posts in a memo, or turns one on or off, as someone who may not: refused, and nothing is flushed.
-      const refused = judged ? memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer }) : null;
+      const refused = judged ? measure(() => memoRefusedHere(store, { path, stored, next: result?.text, writer: fields.writer })) : null;
       if (refused !== null) return timed({ served: true, error: refused, writes: [], deletes: [] });
       // Another person's delegate seat, changed from any door (`seatCheck.js`): refused the same way.
-      const seatRefused = judged ? seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer }) : null;
+      const seatRefused = judged ? measure(() => seatRefusedHere({ setting: store.seatSetting?.(), root: store.areasRootNow?.(), path, stored, next: result?.text, writer: fields.writer })) : null;
       if (seatRefused !== null) return timed({ served: true, error: seatRefused, writes: [], deletes: [] });
       // The engine awaited the document. Verify the same row immediately
       // before the synchronous flush, including on a retry.
-      const current = liveNoteAt(sql, path);
+      const current = measure(() => liveNoteAt(sql, path));
       if (current?.key !== key || current.noteId !== noteId) return timed({ served: false, reason: "row_moved" });
-      if (held.flush(transact) === "conflict") continue;
+      if (measure(() => held.flush(transact)) === "conflict") continue;
       const markdown = engine.writes.filter((write) => write.key === key).at(-1) ?? null;
-      const recorded = markdown !== null && wantsRecord(fields) && recordVersion(store, fields, markdown);
+      const recorded = markdown !== null && wantsRecord(fields) && measure(() => recordVersion(store, fields, markdown));
       return timed({ served: true, result, markdown: markdown === null ? null : { etag: markdown.etag, size: markdown.size }, recorded, sizes: sizesOf(held.landedPuts(), key), ...handedBack() });
     } catch (error) {
       const missed = heldBack(error);

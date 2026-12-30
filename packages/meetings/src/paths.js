@@ -354,27 +354,9 @@ export function normalizeMeetingFolder(folder) {
  * locale, so the same session resolves to the same key on every device that
  * syncs the bucket.
  *
- * ## The folder replaces the whole default, and a meeting is dumped in it
- *
- * `MEETINGS_FOLDER` is one concept — "where meetings are filed" — that happens
- * to be spelled in two segments, so a chosen folder replaces both. Appending
- * `meetings/` under somebody's `2-areas/team` would hand them a folder they did
- * not ask for, and the decision record's own example of a customer who has
- * changed this has no `meetings` segment in it.
- *
- * **There are no `YYYY/MM` folders under it, and that reversed a decision.**
- * They were kept "for humans and for Obsidian", on the reasoning that one
- * folder holding every meeting somebody ever recorded is unusable in a file
- * browser. In use it is the tree that is unusable: a person who records twice a
- * month gets two directory levels per meeting, every folder holding one or two
- * notes, and the owner has to open two folders to reach a note whose *filename*
- * already starts with its date. Sorting a flat folder by name is the same
- * ordering the tree was drawn to give, one level up. So the folder somebody
- * chooses is the folder the note lands in, whatever it is.
- *
- * Meetings already filed under `YYYY/MM/` stay where they are and stay
- * readable: nothing parses a path to *find* a meeting, and `isMeetingNotePath`
- * still recognises the dated shape — see its own note.
+ * File the built-in top-level Meetings destination by UTC start month.
+ * Keep the legacy Inbox and explicit custom destinations flat. Readers
+ * also accept older YYYY/MM paths.
  *
  * A folder `normalizeMeetingFolder` refuses is a `TypeError` here rather than a
  * silent fallback: the caller is the one that can tell whoever sent it, and a
@@ -402,27 +384,17 @@ export function meetingNotePath(session, options = {}) {
   const folder = normalizeMeetingFolder(options.folder);
   if (folder === null) throw new TypeError("options.folder is not a folder a meeting can be filed into");
 
-  return `${normalizeRoot(options.root)}${folder}/${file}`;
+  const group = folder === "meetings" ? year + "-" + month + "/" : "";
+  return `${normalizeRoot(options.root)}${folder}/${group}${file}`;
 }
 
 /**
  * The tail of a meeting key, relative to the folder it was filed into.
  *
- * `YYYY-MM-DD-<slug>-<shortId>.md` is what `meetingNotePath` writes today; the
- * optional `YYYY/MM/` in front of it is what it wrote until the date folders
- * were dropped, and is read for the reason `isMeetingNotePath` gives.
- *
- * **`[^/]+` and never `.+`, because `.` matches a separator.** This was `.+`,
- * and the slug therefore ate any number of path segments: with the flat shape
- * accepted, `0-inbox/meetings/2026-03-04-offsite/agenda.md` answered true —
- * somebody's ordinary note, inside a folder they happened to name after a date,
- * listed and read as a meeting. The dated branch had the same hole before the
- * flat one existed (`…/2026/03/2026-03-04-offsite/agenda.md`), so this closes a
- * latent case as well as the one it opened. A meeting is one file directly in
- * the folder it was filed into; the whole point of `meetingNotePath` no longer
- * nesting is that there is nothing under it.
+ * Top-level Meetings uses YYYY-MM. Keep reading flat and YYYY/MM keys.
+ * A slug never eats a path separator or an unrelated nested note.
  */
-const MEETING_FILE = /^(?:\d{4}\/\d{2}\/)?\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
+const MEETING_FILE = /^(?:\d{4}[-/]\d{2}\/)?\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
 
 /**
  * Is this key the shape this module writes into that folder?
@@ -430,33 +402,8 @@ const MEETING_FILE = /^(?:\d{4}\/\d{2}\/)?\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
  * Used by the gateway to answer "list my meetings" without keeping a second
  * index — the files are canonical, everything else is a disposable derivative.
  *
- * **It answers about the folder it is given, and `meetingNotePath` must be
- * given the same one**, which is the whole of the contract between these two
- * functions: `isMeetingNotePath(meetingNotePath(s, o), o)` is true for every
- * `o` this module accepts. Before a client could choose a folder there was
- * only one to derive, and the pair agreed by accident; now they agree because
- * they take the same argument and validate it with the same function.
- *
- * It is deliberately **not** a global "is this a meeting" oracle, and cannot
- * become one. Nothing records which folder a meeting was filed into — there is
- * no meetings table, by decision — and a dated note in somebody's own folder is
- * not a meeting. So a meeting filed outside the folder asked about is not
- * recognised, which is exactly what already happens to a meeting its owner
- * *moves*: it stops being listed and stays a note, "which is the correct
- * behaviour for a product whose whole claim is that the files are theirs".
- *
- * ## It recognises the `YYYY/MM/` shape too, and that is not symmetry
- *
- * `meetingNotePath` stopped writing date folders; every meeting recorded before
- * that is still sitting under one. This function is what "list my meetings"
- * is built out of — there is no meetings table — so a version that recognised
- * only the flat shape would not migrate anybody's bucket, it would make their
- * existing meetings stop being meetings, in place, with no way to tell.
- *
- * Reading the old shape is therefore permanent rather than a transition, and it
- * costs one alternation. The pair's contract is unchanged in the direction that
- * matters: `isMeetingNotePath(meetingNotePath(s, o), o)` still holds for every
- * `o`, because what was added is accepted *in addition* to what is written.
+ * An explicit folder scopes recognition to that folder. With no folder,
+ * recognise both built-in locations, including records from before a move.
  *
  * @param {string} path
  * @param {{root?: string, folder?: string}} [options]
@@ -472,6 +419,7 @@ export function isMeetingNotePath(path, options = {}) {
   // 2026-10-21 rename skipped, `0-inbox`: a meeting under either is in the folder asked about.
   const prefix = `${inboxSpelledPlain(folder)}/`;
   const key = inboxSpelledPlain(path.slice(root.length));
+  if (options.folder === undefined && key.startsWith("meetings/")) return MEETING_FILE.test(key.slice("meetings/".length));
   if (!key.startsWith(prefix)) return false;
   return MEETING_FILE.test(key.slice(prefix.length));
 }

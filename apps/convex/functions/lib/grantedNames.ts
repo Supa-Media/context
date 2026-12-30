@@ -26,9 +26,8 @@
  *
  * ## Why the caller's membership is re-checked here
  *
- * The only caller is `authorizeFileAccess`, which has just established
- * membership — so the check below is redundant *today*. It is here because this
- * function returns a **capability**, and a capability function that is safe
+ * Some callers already checked membership. This function returns a
+ * **capability**, and a capability function that is safe
  * only because of what its caller happened to do first is one refactor away
  * from handing a group's folders to somebody who left. The cost is one indexed
  * read, and none when the caller hands in the row it read in this same
@@ -84,6 +83,28 @@ export async function grantedNamesFor(
    */
   held?: Doc<"workspaceMembers">,
 ): Promise<string[]> {
+  return await namesForMember(ctx, workspaceId, userId, held, () => accessRowsOf(ctx, workspaceId));
+}
+
+/** A shared room in one query. Only the workspace rows are common. Each
+ * participant still proves their own membership, groups, handles and email. */
+export function roomGrants(ctx: QueryCtx, workspaceId: Id<"workspaces">) {
+  let pending: ReturnType<typeof accessRowsOf> | undefined;
+  const rows = () => (pending ??= accessRowsOf(ctx, workspaceId));
+  return {
+    rows,
+    namesFor: (userId: Id<"users">, membership: Doc<"workspaceMembers">) =>
+      namesForMember(ctx, workspaceId, userId, membership, rows),
+  };
+}
+
+async function namesForMember(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  userId: Id<"users">,
+  held: Doc<"workspaceMembers"> | undefined,
+  readRows: () => ReturnType<typeof accessRowsOf>,
+): Promise<string[]> {
   const membership =
     held !== undefined
       ? held.workspaceId === workspaceId && held.userId === userId
@@ -132,7 +153,7 @@ export async function grantedNamesFor(
   // An email grant matches only an address this account alone holds (`ownedConfirmedEmailsOf`).
   // The rows first, and the caller's addresses only when a row grants an address: an email grant is the one thing
   // they match (`accessNamesFor`), and proving each address the caller's alone is several reads per address.
-  const rows = await accessRowsOf(ctx, workspaceId);
+  const rows = await readRows();
   const emails = rows.some((row) => row.grantees.some((grantee) => grantee.kind === "email"))
     ? await ownedConfirmedEmailsOf(ctx, userId)
     : [];

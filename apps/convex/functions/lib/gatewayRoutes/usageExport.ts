@@ -10,6 +10,7 @@
 import { internal } from "../../../_generated/api";
 import type { ActionCtx } from "../../../_generated/server";
 import { json } from "../gatewayAuth";
+import { dailyWrites } from "../dailyWrites";
 import { usageTimings, type UsageTimings } from "../usagePeopleTimings";
 import { MAX_EXPORT_DAYS, type UsageExport } from "../../usagePeople";
 import { VITALS_RETENTION_DAYS, type VitalsExport } from "../../appVitals";
@@ -25,19 +26,18 @@ export async function gatewayUsageExportHandler(ctx: ActionCtx, body: Record<str
   // Calls are read back 14 days at most: the sheet keeps no more, and a busy fortnight stays under its rows.
   const callsSince = Math.max(since, now - 14 * DAY_MS);
   const vitalsSince = Math.max(since, now - VITALS_RETENTION_DAYS * DAY_MS);
-  const [rows, vitals, timings]: [UsageExport, VitalsExport, UsageTimings] = await Promise.all([
+  const analytics = {
+    CLOUDFLARE_ANALYTICS_TOKEN: process.env.CLOUDFLARE_ANALYTICS_TOKEN,
+    CLOUDFLARE_ANALYTICS_ACCOUNT_ID: process.env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID,
+    APP_ENV: process.env.APP_ENV,
+  };
+  const [rows, vitals, timings, writes]: [UsageExport, VitalsExport, UsageTimings, Awaited<ReturnType<typeof dailyWrites>>] = await Promise.all([
     ctx.runQuery(internal.functions.usagePeople.exportRows, { since, bugsSince, ...(toolsSince === undefined ? {} : { toolsSince }), ...(body.guestChats === true ? { guestChats: true } : {}), ...(typeof body.guestStretch === "string" ? { guestStretch: body.guestStretch.slice(0, 10) } : {}) }),
     ctx.runQuery(internal.functions.appVitals.exportRows, { since: vitalsSince }),
-    usageTimings(
-      {
-        CLOUDFLARE_ANALYTICS_TOKEN: process.env.CLOUDFLARE_ANALYTICS_TOKEN,
-        CLOUDFLARE_ANALYTICS_ACCOUNT_ID: process.env.CLOUDFLARE_ANALYTICS_ACCOUNT_ID,
-        APP_ENV: process.env.APP_ENV,
-      },
-      callsSince,
-    ),
+    usageTimings(analytics, callsSince, fetch, body.performance === true ? now : undefined),
+    body.dailyWrites === true ? dailyWrites(analytics, now) : null,
   ]);
   // `cut` is any list's, `listsCut` any but the guest count's: only those are read on from where they stopped.
   const listsCut = rows.cut || vitals.cut;
-  return json({ ...rows, cut: listsCut || rows.guestChatsCut === true, ...(rows.guestChatsCut === undefined ? {} : { listsCut }), vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
+  return json({ ...rows, ...(writes ? { dailyWrites: writes } : {}), ...(timings.performance ? { performance: timings.performance } : {}), cut: listsCut || rows.guestChatsCut === true, ...(rows.guestChatsCut === undefined ? {} : { listsCut }), vitals: vitals.vitals, calls: timings.calls.filter((call) => call.at >= callsSince), connectors: timings.connectors.filter((c) => c.at >= callsSince), replies: timings.replies, timingsError: timings.error });
 }

@@ -456,3 +456,53 @@ test("a project whose stored note is gone is not listed, whether or not the inde
     }
   }
 });
+
+function traceSql(sql) {
+  const statements = [];
+  const exec = sql.exec;
+  sql.exec = (query, ...args) => {
+    statements.push(query);
+    return exec(query, ...args);
+  };
+  return statements;
+}
+
+test("project previews count cold notes without writes, counter queries or a second workspace scan", { skip }, async () => {
+  const { sql, facts, ws } = await seeded();
+  await ws.bodies.put(`notes/${ID(4)}.md`, "---\nid: SUPA-40\n---\n# Numbered\n");
+  sql.exec("DELETE FROM ws_facts");
+  const statements = traceSql(sql);
+  const preview = facts.projectIds({ purpose: "preview", label: "SUPA" }, () => true);
+  assert.equal(preview.projects.length, 5);
+  assert.ok(preview.projects.some(p => p.id === "SUPA-40"));
+  assert.ok(statements.every(q => /^\s*SELECT/i.test(q)), "no cache repair or numbered stamp");
+  for (const purpose of ["list", "backfill"]) {
+    const result = facts.projectIds({ purpose, label: "SUPA" }, () => true);
+    assert.deepEqual(result, preview);
+  }
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 3);
+  assert.ok(!statements.some(q => /props LIKE|ws_project_index|SELECT .* FROM ws_project_ids/.test(q)));
+});
+
+test("the backfill floor uses the index, including hidden old labels outside the folder, with a stale fallback", { skip }, async () => {
+  const { sql, ws } = await seeded({ wired: false });
+  await ws.facts({ ask: "projectIdNext", label: "OLD", ...owner });
+  await ws.bodies.put(`notes/${ID(6)}.md`, "---\nid: OLD-50\n---\n# Budget\n");
+  await ws.bodies.put(`notes/${ID(7)}.md`, "---\nid: ENG-99\n---\n# External\n");
+  await same(ws);
+  const statements = traceSql(sql);
+  const ask = () => ws.facts({ ask: "projectIds", purpose: "backfill", label: "SUPA", ...team });
+  const result = await ask();
+  assert.equal(result.top, 50);
+  assert.ok(!result.projects.some(row => row.path.includes("secret") || row.path.includes("budget")));
+  assert.ok(!statements.some(q => q.includes("props LIKE")));
+  assert.equal(statements.filter(q => q.includes("r.path LIKE '%.md'")).length, 1);
+
+  await ws.bodies.put(`notes/${ID(5)}.md`, "---\nid: SUPA-70\n---\n# Hidden\n");
+  sql.exec("UPDATE ws_project_index_state SET v = 'notes/~' WHERE k = 'sweep'");
+  statements.length = 0;
+  const fallback = await ask();
+  assert.equal(fallback.top, 70);
+  assert.deepEqual(fallback.projects, result.projects);
+  assert.ok(statements.some(q => q.includes("props LIKE")));
+});

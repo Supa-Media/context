@@ -153,6 +153,7 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     try {
       token = await options.token(refresh);
     } catch {
+      unserved();
       failures += 1;
       return later(failures >= 3 ? NOT_SERVED_RETRY_MS : backoffMs(failures - 1));
     }
@@ -163,6 +164,7 @@ export function openObjectAccess(options: ObjectAccessOptions): ObjectAccess {
     try {
       ticket = await (options.ticket ?? ((value: string) => fetchLiveTicket({ gatewayOrigin: options.gatewayOrigin, token: value, socket: ACCESS_SOCKET_PATH })))(token);
     } catch (error) {
+      unserved();
       failures += 1;
       // A token the gateway refused is minted afresh next time.
       if ((error as { status?: number })?.status === 401) refresh = { rejected: token };

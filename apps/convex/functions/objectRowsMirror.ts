@@ -27,7 +27,7 @@ import { adoptKeyedRow, keyedPathOf, recordKeyedRow } from "./noteIdsKeyed";
 import { nodeByObjectId, OBJECT_ROW_ID } from "./lib/nodes/objectIds";
 import { mirrorTree, MIRROR_TREE_MAX } from "./lib/nodes/mirrorTree";
 import type { MutationCtx } from "../_generated/server";
-import { treeCopyStopped, TREE_COPY_STOPPED } from "./lib/nodes/treeCopyStop";
+import { stopTreeMirror, TREE_COPY_STOPPED } from "./lib/nodes/treeCopyStop";
 
 export const mirrorRecordValidator = v.object({
   path: v.string(),
@@ -45,7 +45,7 @@ export const wrote = internalMutationMirrored({
   args: { workspaceId: v.id("workspaces"), objectAt: v.number(), record: mirrorRecordValidator },
   returns: v.union(v.object({ applied: v.literal(true) }), v.object({ applied: v.literal(false), reason: v.string() })),
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorWroteAnswer> => {
-    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
+    if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
     if (record.keyed) {
       // A keyed write is the note's own time; without it the write has nothing to say when it happened.
       if (record.at === undefined) return { applied: false, reason: "bad_record" };
@@ -91,7 +91,7 @@ export const adopt = internalMutationMirrored({
   returns: v.union(v.object({ applied: v.literal(true) }), v.object({ applied: v.literal(false), reason: v.string() })),
   handler: async (ctx, { workspaceId, objectAt, record }): Promise<MirrorWroteAnswer> => {
     if (!OBJECT_ROW_ID.test(record.objectId)) return { applied: false, reason: "bad_record" };
-    if (await treeCopyStopped(ctx, workspaceId)) return TREE_COPY_STOPPED;
+    if (await stopTreeMirror(ctx, workspaceId)) return TREE_COPY_STOPPED;
     const known = await nodeByObjectId(ctx.db, workspaceId, record.objectId);
     if (known !== null) {
       if (known.goneAt !== undefined || known.noteId !== record.noteId) return { applied: false, reason: "refused" };
@@ -122,7 +122,9 @@ export const mirrorTreeValidator = v.object({
   trash: v.boolean(),
   erase: v.optional(v.boolean()),
   /** Who asked for this change, when a person did through the app (`apps/mcp/src/live/fileOpsRoute.js`): recorded as their audit line. */
-  audit: v.optional(v.object({ actorUserId: v.string(), action: v.union(v.literal("trash"), v.literal("restore"), v.literal("move")), files: v.number() })),
+  audit: v.optional(v.object({ actorUserId: v.string(), action: v.union(v.literal("trash"), v.literal("restore"), v.literal("move")), files: v.number(),
+    /** A move that archived: what was archived and where it went, which a merge's own moves do not say. */
+    archived: v.optional(v.object({ from: v.string(), to: v.string() })) })),
 });
 
 export const tree = internalMutationMirrored({
@@ -133,7 +135,7 @@ export const tree = internalMutationMirrored({
       return { applied: false, reason: "bad_record" };
     }
     // A stopped copy still takes the audit line: the audit trail stays in the control plane (`treeCopyStop.ts`).
-    const answer = (await treeCopyStopped(ctx, workspaceId)) ? TREE_COPY_STOPPED : await mirrorTree(ctx, { workspaceId, objectAt, record });
+    const answer = (await stopTreeMirror(ctx, workspaceId)) ? TREE_COPY_STOPPED : await mirrorTree(ctx, { workspaceId, objectAt, record });
     if (record.audit !== undefined) await auditTreeChange(ctx, workspaceId, record);
     return answer;
   },
@@ -152,13 +154,15 @@ async function auditTreeChange(ctx: MutationCtx, workspaceId: Id<"workspaces">, 
   await recordAudit(ctx, {
     workspaceId,
     actorUserId,
-    action: audit.action === "trash" ? "file.archive" : "file.move",
-    paths: [moved.from, moved.to],
+    action: audit.action === "trash" || audit.archived !== undefined ? "file.archive" : "file.move",
+    paths: audit.archived === undefined ? [moved.from, moved.to] : [audit.archived.from, audit.archived.to],
     details:
       audit.action === "trash"
         ? { files: audit.files, recoverable: true, trash: true }
         : audit.action === "restore"
           ? { files: audit.files, restoredFromTrash: true }
+          : audit.archived !== undefined
+          ? { files: audit.files, recoverable: true }
           : { files: audit.files },
   });
 }

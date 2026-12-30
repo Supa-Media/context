@@ -184,4 +184,3 @@ export function newSeatId(models: readonly OrgModel[], title: string): string {
   while (taken.has(`${base}-${n}`)) n += 1;
   return `${base}-${n}`;
 }
-

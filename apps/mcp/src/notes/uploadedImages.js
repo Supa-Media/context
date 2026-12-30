@@ -284,6 +284,19 @@ function rewriteCodeReferences(content, byName, embedded) {
       .replace(url, (_, lead, quote, dot, close) => `${lead}${quote}${dot}${image.leaf}${quote}${close}`);
     if (next !== before) embedded.add(name);
   }
+  // A note icon belongs only in frontmatter. Leave a matching example in
+  // prose or code alone, and never append the icon below the note.
+  const front = /^---\r?\n(?:[^\n]*\n)*?---(?=\r?\n|$)/.exec(next);
+  if (front) {
+    const header = front[0].replace(/^favicon:([^\r\n]*)/m, (line, value) => {
+      const name = value.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+      const image = byName.get(name);
+      if (!image) return line;
+      embedded.add(image.name);
+      return "favicon:" + value.replace(name, image.leaf);
+    });
+    next = header + next.slice(front[0].length);
+  }
   return rewritePageFields(next, byName, embedded);
 }
 

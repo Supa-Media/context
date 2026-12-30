@@ -157,13 +157,13 @@ export type FileOperation =
   /** Undo of a new folder, only while it holds nothing but its placeholder (`removeNewFolder`). */
   | { kind: "removeNewFolder"; path: string }
   | { kind: "move"; from: string; to: string; expectedEtag?: string; followHeading?: boolean }
-  | { kind: "copy"; from: string; to: string }
+  | { kind: "copy"; from: string; to: string; intoShared?: boolean }
   | { kind: "folderPaths" }
   | { kind: "contextMoveExport"; from: string; to: string; skip: string[] }
   | { kind: "contextMoveImport"; objects: ContextMoveObject[]; root?: string }
   | { kind: "contextMoveDelete"; sources: Array<{ path: string; etag: string }> }
   | { kind: "contextMoveFinish"; from: string; survivors: string[] }
-  | { kind: "duplicate"; path: string }
+  | { kind: "duplicate"; path: string; intoShared?: boolean }
   | { kind: "archive"; path: string; expectedEtag?: string }
   /** The one-time tidy of Archive's date folders into its matching places (`fileOps/archiving.ts`); owner only. */
   | { kind: "archiveTidy" }

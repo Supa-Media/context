@@ -5,20 +5,21 @@
  * topics and closes when the last one leaves.
  *
  *   const object = useObjectAccess("workspace", workspaceId, "members");
- *   const convex = useQuery(api.functions.workspaces.listMembers, object.served ? "skip" : { workspaceId });
+ *   const convex = useQuery(api.functions.workspaces.listMembers, object.served || object.pending ? "skip" : { workspaceId });
  *   const members = object.served ? object.rows : convex;
  *
- * `served` is false until the object sends the topic's rows, and again whenever
- * it stops (not switched yet, socket down), so the Convex query runs exactly
- * while the object does not answer.
+ * A workspace topic or the personal inbox waits briefly for its first answer. A refusal, a
+ * disconnect or a timeout hands that topic back to Convex.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { gatewayOriginFrom } from "../meetings/gateway";
 import { AccessRefusal, openObjectAccess, type AccessSide, type ObjectAccess } from "./objectAccess";
+
+export const TOPIC_WAIT_MS = 1_500;
 
 type Listener = (rows: unknown | undefined) => void;
 
@@ -31,10 +32,10 @@ interface Shared {
 const sockets = new Map<string, Shared>();
 
 type Mint = ReturnType<typeof useConsoleGrant>;
-/** Each grant minter (one per signed-in account and app instance) gets its own sockets: an account switch never reuses one. */
-const minters = new WeakMap<Mint, number>();
+/** Hooks have distinct callbacks but share an opaque scope for this sign-in. */
+const minters = new WeakMap<object, number>();
 let mintersSeen = 0;
-function minterId(mint: Mint): number {
+function minterId(mint: object): number {
   let id = minters.get(mint);
   if (id === undefined) {
     mintersSeen += 1;
@@ -54,6 +55,7 @@ function join(key: string, side: AccessSide, workspaceId: Id<"workspaces">, orig
       side,
       token: async (refresh) => (await mint({ workspaceId }, refresh)).accessToken,
       onTopic: (name, rows) => {
+        if (!listeners.has(name)) return;
         if (rows === undefined) latest.delete(name);
         else latest.set(name, rows);
         for (const held of listeners.get(name) ?? []) held(rows);
@@ -70,7 +72,10 @@ function join(key: string, side: AccessSide, workspaceId: Id<"workspaces">, orig
   if (latest.has(topic)) listener(latest.get(topic));
   return () => {
     held.delete(listener);
-    if (held.size === 0) listeners.delete(topic);
+    if (held.size === 0) {
+      listeners.delete(topic);
+      latest.delete(topic);
+    }
     if (listeners.size > 0) return access.subscribe([...listeners.keys()]);
     access.close();
     sockets.delete(key);
@@ -80,6 +85,8 @@ function join(key: string, side: AccessSide, workspaceId: Id<"workspaces">, orig
 export interface ObjectTopic<T> {
   /** Whether the object answers this topic now; when false, read Convex. */
   served: boolean;
+  /** Waiting for the first topic answer. Ends on refusal, disconnect or timeout. */
+  pending?: boolean;
   rows: T | undefined;
   /** One write through the object; rejects with `AccessRefusal("not_served")` when the caller should ask Convex. */
   run: (op: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -88,14 +95,30 @@ export interface ObjectTopic<T> {
 export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"workspaces"> | null | undefined, topic: string): ObjectTopic<T> {
   const mint = useConsoleGrant();
   const origin = gatewayOriginFrom(MCP_ENDPOINT);
-  const [rows, setRows] = useState<T | undefined>(undefined);
-  const key = workspaceId && origin ? `${minterId(mint)}:${side}:${workspaceId}` : null;
+  const key = workspaceId && origin && mint.socketScope !== null ? `${minterId(mint.socketScope ?? mint)}:${side}:${workspaceId}` : null;
+  // Never carry rows across a workspace or account change, even for the render
+  // before the old effect is cleaned up. A -> B -> A also needs a new answer.
+  const request = useMemo(() => key === null ? null : { key, topic }, [key, topic]);
+  const [answer, setAnswer] = useState<{ request: object; rows: T | undefined } | null>(null);
+  const current = answer?.request === request ? answer : null;
+  const rows = current?.rows;
+  const waitForTopic = side === "workspace" || topic === "shared_to_me";
+  const pending = waitForTopic && request !== null && current === null;
 
   useEffect(() => {
-    setRows(undefined);
-    if (key === null || !workspaceId || origin === null) return;
-    return join(key, side, workspaceId, origin, mint, topic, (next) => setRows(next as T | undefined));
-  }, [key, side, workspaceId, origin, mint, topic]);
+    if (!request || !workspaceId || origin === null) return;
+    const wait = waitForTopic
+      ? setTimeout(() => setAnswer({ request, rows: undefined }), TOPIC_WAIT_MS)
+      : undefined;
+    const leave = join(request.key, side, workspaceId, origin, mint, request.topic, (next) => {
+      clearTimeout(wait);
+      setAnswer({ request, rows: next as T | undefined });
+    });
+    return () => {
+      clearTimeout(wait);
+      leave();
+    };
+  }, [request, side, workspaceId, origin, mint, waitForTopic]);
 
   const run = useCallback(
     (op: string, args?: Record<string, unknown>) => {
@@ -104,7 +127,7 @@ export function useObjectAccess<T = unknown>(side: AccessSide, workspaceId: Id<"
     },
     [key],
   );
-  return { served: rows !== undefined, rows, run };
+  return { served: rows !== undefined, pending, rows, run };
 }
 
 /**

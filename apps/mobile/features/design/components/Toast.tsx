@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
-import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { arriveAlone, leaveBehind } from "../leaving";
 import { motion, space } from "../tokens";
 import { useThemedStyles, type Colors } from "../theme";
@@ -84,12 +84,15 @@ export function ToastHost({
   strip?: boolean;
 }): JSX.Element {
   const styles = useThemedStyles(makeStyles);
+  const { width } = useWindowDimensions();
+  // A narrow desktop still has its explorer. The remaining pane can be too thin for even a short notice.
+  const narrow = Platform.OS === "web" && !strip && width > 0 && width < 640;
   return (
     <View
       // `box-none`: the host spans the width, so it must not swallow clicks
       // aimed at the editor underneath. Only the toasts themselves are targets.
       pointerEvents="box-none"
-      style={[styles.host, { bottom: strip ? Math.max(0, bottomInset - space.x4) : bottomInset + space.x4 }]}
+      style={[styles.host, { bottom: strip ? Math.max(0, bottomInset - space.x4) : bottomInset + space.x4 }, narrow && styles.windowLine]}
       testID="toast-host"
     >
       {toasts.map((toast) => (
@@ -186,6 +189,7 @@ function Toast({
     >
       <UndoLine
         announce={false}
+        whole={!toast.undo && toast.message.length <= 160}
         message={toast.message}
         tone={tone}
         touch={strip}
@@ -206,6 +210,7 @@ function Toast({
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
+  windowLine: { position: "fixed" as never, bottom: space.x4 * 3, zIndex: 100 },
   host: {
     position: "absolute",
     left: 0,

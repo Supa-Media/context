@@ -113,6 +113,7 @@ export function RecipientPicker({
 
   return (
     <View style={{ gap: 22 }}>
+      <Text variant="eyebrow">Share with</Text>
       <FieldBox
         label="Share with"
         answered={picked !== null}
@@ -143,7 +144,7 @@ export function RecipientPicker({
         onChangeText={setRecipient}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder="Add people, groups or emails"
+        placeholder="Add people or emails"
         testID="share-field"
         onSubmitEditing={pickFirst}
       />

@@ -1,25 +1,30 @@
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useMemo, useContext } from "react";
 import { useAction, useConvex } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { sessionOfToken } from "../auth/sessionOfToken";
-import { ConsoleGrantCache, type GrantRefresh } from "./consoleGrantCache";
+import { ConsoleGrantCache, type ConsoleGrant, type GrantRefresh } from "./consoleGrantCache";
 import { noteReaderHandoff } from "../console/files/noteReaderHandoff";
 import { mailAhead } from "../console/mailPage/mailAhead";
 
-const sessions = new WeakMap<object, { session: string | null; cache: ConsoleGrantCache }>();
+const sessions = new WeakMap<object, { session: string | null; cache: ConsoleGrantCache; socketScope: object }>();
 
 /** Cache identity for hosts using another Convex auth transport, including the
  * local browser fixture. This cannot authorize minting: the client/server do. */
 export const ConsoleGrantSessionContext = createContext<string | null | undefined>(undefined);
+
+type Mint = ((args: { workspaceId: Id<"workspaces"> }, refresh?: GrantRefresh) => Promise<ConsoleGrant>) & {
+  /** Opaque identity shared across hooks in this sign-in. Never a credential. */
+  socketScope?: object | null;
+};
 
 /**
  * Signing in as somebody else, or again, discards the cache; credentials never enter persistent storage. The cache is
  * kept by the sign-in session's id rather than by the auth token itself: that token is renewed when it is near its end,
  * as a page opens or later, and keeping by it minted a second grant for every workspace each time.
  */
-export function useConsoleGrant() {
+export function useConsoleGrant(): Mint {
   const client = useConvex();
   const authToken = useAuthToken();
   const hostSession = useContext(ConsoleGrantSessionContext);
@@ -33,17 +38,17 @@ export function useConsoleGrant() {
     const instanceId = noteReaderHandoff().instanceId() ?? mailAhead().instanceId() ?? globalThis.crypto?.randomUUID?.() ??
       `console-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     entry?.cache.forget();
-    entry = { session, cache: new ConsoleGrantCache(instanceId) };
+    entry = { session, socketScope: {}, cache: new ConsoleGrantCache(instanceId) };
     // A clientless console (no Convex client yet) keeps nothing, and its minter refuses below.
     if (client) sessions.set(client, entry);
   }
-  const cache = entry.cache;
-  return useCallback(({ workspaceId }: { workspaceId: Id<"workspaces"> }, refresh: GrantRefresh = false) => {
+  const { cache, socketScope } = entry;
+  return useMemo(() => Object.assign(({ workspaceId }: { workspaceId: Id<"workspaces"> }, refresh: GrantRefresh = false) => {
     if (!session || sessions.get(client)?.cache !== cache) return Promise.reject(new Error("Not authenticated"));
     // The grant the note reader minted before the app booted, held instead of minting again (memory only).
     const handed = noteReaderHandoff().takeGrant(workspaceId);
     if (handed !== null) cache.seed(workspaceId, handed.grant);
     // The one Agent Mail's early start asked for, arrived or still on its way: a second would cancel it.
     return cache.get(workspaceId, async () => (await mailAhead().grant(workspaceId, session)) ?? mint({ workspaceId, consoleInstanceId: cache.instanceId }), refresh);
-  }, [cache, client, mint, session]);
+  }, { socketScope: session && client ? socketScope : null }), [cache, client, mint, session, socketScope]);
 }

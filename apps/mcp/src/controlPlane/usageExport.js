@@ -6,8 +6,8 @@
  */
 export function createUsageExportMethods({ post }) {
   return {
-    async usageExport(since, bugsSince, toolsSince, guestChats, guestStretch) {
-      const body = { since, ...(Number.isFinite(bugsSince) ? { bugsSince } : {}), ...(Number.isFinite(toolsSince) ? { toolsSince } : {}), ...(guestChats === true ? { guestChats: true } : {}), ...(typeof guestStretch === "string" ? { guestStretch } : {}) };
+    async usageExport(since, bugsSince, toolsSince, guestChats, guestStretch, performance, dailyWrites) {
+      const body = { since, ...(dailyWrites === true ? { dailyWrites: true } : {}), ...(performance === true ? { performance: true } : {}), ...(Number.isFinite(bugsSince) ? { bugsSince } : {}), ...(Number.isFinite(toolsSince) ? { toolsSince } : {}), ...(guestChats === true ? { guestChats: true } : {}), ...(typeof guestStretch === "string" ? { guestStretch } : {}) };
       return await post("/gateway/usage/export", body, { timeoutMs: 30_000, maxBytes: 16 * 1024 * 1024 });
     },
   };

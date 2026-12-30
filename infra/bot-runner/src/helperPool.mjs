@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { helperFolder, helperNotes } from "./managedHelperNote.mjs";
 import { codexTokens, usedSince } from "./codexUsage.mjs";
 import { messageEnv } from "./helperMessages.mjs";
-import { heaviestOf, killThread, openedPull, preferForOom, processTable, readThread, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
+import { heaviestOf, freshWorkToken, killThread, openedPull, preferForOom, processTable, readThread, relaunchCacheStopped, stopAsked, threadBoard, threadMemoryLimit, workHeader } from "./threads.mjs";
 import { readSteps, stepsFolder, stepsPrompt } from "./threadSteps.mjs";
 import { messagesPrompt } from "./threadMessages.mjs";
 import { peoplePrompt } from "./peopleNote.mjs";
@@ -169,8 +169,8 @@ async function execute(command, input, children, usage, stats, save, model, deta
       if (admission) detail.firstCheckoutPart ??= detail.parts ?? 1;
       console.log(JSON.stringify({ event: "worktree_spawned", group: detail.group, cwdKind }));
     }
-    // A thread that goes on is still one thread.
-    if (!detail.parts) stats.started++;
+    // A thread that goes on, or is relaunched fresh, is still one thread.
+    if (!detail.parts && !detail.cacheRelaunches) stats.started++;
     stats.running++;
     stats.peak = Math.max(stats.peak, stats.running);
     save();
@@ -414,6 +414,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
   }
   const board = threadBoard(dir);
   const records = threadRecords();
+  const usedTokens = new Set();
   stepsFolder(dir);
   // What each running thread reported goes to threads.json and to its note, scrubbed like everything else it says.
   const reports = new Map();
@@ -468,6 +469,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
         continue;
       }
       stopWanted();
+      for (const id of groups.keys()) usedTokens.add("t-" + id);
       for (const [group, tasks] of groups) {
         if (active.size >= limit || stopping() || late()) break;
         if (!Number.isSafeInteger(group) || active.has(group)) continue;
@@ -544,9 +546,9 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               const rules = stepsPrompt(group) + messagesPrompt(group) + peoplePrompt(dir) + (note?.path
                 ? "\nYour note is " + JSON.stringify(note.path) + ". Your checklist and status are copied into it for you, so don't edit it; people's messages to you arrive in its mail.\n"
                 : "") + worktreeRule(space);
-              const go = async (words, extra, before) => {
+              const go = async (words, extra, before, token = null) => {
                 if (trial && space.root && !trial.allowed()) {
-                  if (!detail.parts) stats.started++;
+                  if (!detail.parts && !detail.cacheRelaunches) stats.started++;
                   return setupFailure({ error: "worktree-blocked" });
                 }
                 // Claude Code looks for --resume sessions under the cwd the helper will spawn in: its worktree when it
@@ -555,7 +557,7 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 if (!placeClaudeSession(record.sessionId, space.cwd ?? process.cwd(), process.env)) {
                   console.log(JSON.stringify({ event: "claude_session_move_failed" }));
                 }
-                const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
+                const part = await execute(command, words, children, usage, stats, save, model, detail, thread, { AGENTS: space.root ? agents : ownAgents, HELPER_OF: helperTag(dir, group), ANTHROPIC_CUSTOM_HEADERS: workHeader(group, tasks, token ?? undefined), ...(space.root ? { HELPER_WORKTREE: space.root } : {}), ...messageEnv(dir, note, group), ...extra }, idleMs, graceMs, before, space.cwd,
                   trial && space.root ? {
                     allowed: trial.allowed, block: trial.block,
                     started: (child, pid) => { observation = trial.spawned(space, child, pid).then(save); },
@@ -567,7 +569,13 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
               const earlier = [];
               const stoppedAgain = beforeSpawn();
               if (stoppedAgain !== null) return stoppedAgain;
-              let ran = await go(inputOf(helperFor()) + rules, record.env, record.before), given = [];
+              let base = inputOf(helperFor()) + rules;
+              const relaunch = (first) => relaunchCacheStopped({ first, base, group, tasks, go,
+                stopped: () => cancelled() || late() || Boolean(trial && space.root && !trial.allowed()),
+                recapOf: () => readSteps(dir, group).steps,
+                onAttempt: (attempt) => { detail.cacheRelaunches = attempt; },
+                attempt: () => { const started = record.fresh(); return { ...started, token: freshWorkToken(usedTokens) }; } });
+              let ran = await relaunch(await go(base, record.env, record.before)), given = [];
               // What its coordinator added while it worked is done in the same conversation, before the thread ends (`threadMore.mjs`).
               while (record.next && ran.status === "done" && (given = takeMore(dir, group)).length > 0) {
                 openMore(dir, group);
@@ -598,7 +606,8 @@ export async function supervise(dir, snapshot, command, limit, notes = notesOf(d
                 earlier.push(ran);
                 detail.parts = earlier.length + 1;
                 const { env, fresh, before } = record.next(added);
-                ran = await go((fresh ? helperFor() + "\n" : "") + morePrompt(given, group, { fresh, report: ran.report }) + (fresh ? rules : "") + moreRule, env, before);
+                base = (fresh ? helperFor() + "\n" : "") + morePrompt(given, group, { fresh, report: ran.report }) + (fresh ? rules : "") + moreRule;
+                ran = await relaunch(await go(base, env, before));
               }
               return joinResults(earlier, ran);
             })();

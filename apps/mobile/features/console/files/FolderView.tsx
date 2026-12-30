@@ -85,6 +85,7 @@ import { orderByRank } from "./folderPage/rankOrder";
 import { useEffect, useState, type ReactNode } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Reveal } from "../../design/components/Reveal";
+import { LoadingGroup } from "../../design/components/LoadingGroup";
 import { Text } from "../../design/components/Text";
 import { EmptyState } from "../../design/components/EmptyState";
 import { useArrivals } from "../../design/useArrivals";
@@ -432,6 +433,8 @@ export function FolderView({
             {...(menu === undefined ? {} : { onMore: (anchor: { x: number; y: number }) => void menu.onBackground(anchor) })}
           />
         ) : (
+        // The parts it draws load on their own: one # between them.
+        <LoadingGroup>
         <FolderPage
           folder={entry.path}
           rows={rows}
@@ -563,6 +566,7 @@ export function FolderView({
             </>
           }
         />
+        </LoadingGroup>
         )}
 
         {/*

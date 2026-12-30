@@ -5,6 +5,7 @@ import { MailApp } from "../console/agentMail/MailApp";
 import { densityFor } from "../app/frame";
 import { AsideStrip } from "../console/aside/AsideStrip";
 import { BUSY_CARDS, BUSY_DIRECTS, BUSY_PEOPLE, BUSY_THREADS, BUSY_TITLES } from "../console/agentMail/fake/busy";
+import { fakeReviewAuthority, reviewAskRow } from "../console/agentMail/fake/reviews";
 import { fakeMail, type FakeMail } from "../console/agentMail/fake/api";
 import { fakeBots, learnFakeBots } from "../console/agentMail/fake/bots";
 import { FAKE_PICTURE, FAKE_SHEET, fakeFiles } from "../console/agentMail/fake/files";
@@ -33,6 +34,7 @@ import { fakeTurn, useFakeTexChat } from "./TexChatFixture";
  * `progress` has two asks whose bots have sent an update and no answer yet.
  * `sign-` and a name in `FAKE_SIGNS` is a message to a bot that is at work on it, or is not.
  * `tex-` and `5`, `90` or `done` is Tex's chat that many seconds into a turn, or once it is answered.
+ * `review` puts a formal review in Needs you, with a vote kept only in the fixture.
  * `busy` is the whole app window over mail in the
  * shape a busy workspace has: long lists of sides named by id, bots writing to each other, and 208 closed threads. `pins1` to `pins12` is that window with that many chats pinned, over bosses, peers and directs. `sections` is it with two sections of the reader's own.
  */
@@ -44,6 +46,8 @@ export function AgentMailFixture({ at }: { at?: string }) {
   return pins === null ? <OnePage at={at} /> : <InWindow mail={() => peopleMail(Number(pins[1]))} cards={[]} />;
 }
 
+/** `&slow=1` with `at=files`: a file never finishes going up. */
+const SLOW = typeof location !== "undefined" && new URLSearchParams(location.search).get("slow") === "1";
 const ROUTE = { open: true, workspaceId: "ws-fixture", slug: "harbor", me: "@ada", openMail: () => {}, openThread: () => {}, closeMail: () => {}, toggle: () => {} } as MailRoute;
 
 const groupsMail = () => fakeMail({ threads: GROUP_THREADS, named: GROUP_PEOPLE, directs: GROUP_DIRECTS, groups: FAKE_GROUPS });
@@ -72,6 +76,14 @@ function OnePage({ at }: { at?: string }) {
   const sign = at?.startsWith("sign-") ? FAKE_SIGNS[at.slice(5)] : undefined;
   const ports = useMemo(() => {
     learnFakeBots(fakeBots({ every: at === "problems" }));
+    if (at === "review") {
+      const review = {
+        id: "rv-0123456789abcdef0123456789abcdef", topic: "Release checklist", revision: 4,
+        position: { id: "pos-2", title: "Operations lead" }, owed: ["pos-2"], note: "projects/slipway/plan.md",
+      };
+      const authority = fakeReviewAuthority({ reviews: [review], positions: ["pos-2"] });
+      return fakePorts(fakeMail({ pages: [reviewAskRow(review)] }), { Tex: FakeTex, authority: authority.ask });
+    }
     if (sign !== undefined) learnBot(["marlow"], sign.bot());
     const threads = at === "clear" ? FAKE_THREADS.map((each) => ({ ...each, waiting_on: null })) : at === "long" ? [longer(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : sign !== undefined ? [signThread(sign), ...FAKE_THREADS.slice(1)] : at === "answers" ? [...ANSWER_THREADS, ...FAKE_THREADS.slice(1, 5)] : at === "progress" ? progressThreads() : at === "files" ? [carrying(FAKE_THREADS[0]!), ...FAKE_THREADS.slice(1)] : FAKE_THREADS;
     const drawn = at === "first" ? threads.map((each) => ({ ...each, unread: false })) : threads;
@@ -83,7 +95,7 @@ function OnePage({ at }: { at?: string }) {
     if (at === "pages") askOnPages(mail);
     const saved = fakeSaved();
     if (at === "updating") saved.keep(mail.saved());
-    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}), ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: 2_000 }) } : {}) });
+    return fakePorts(mail, { Tex: at?.startsWith("tex-") ? TURNS[at.slice(4)] ?? FakeTex : FakeTex, offline: at === "offline", ...(at === "nobody" ? { addBot: () => {}, invite: () => {} } : {}), ...(at === "refused" ? { outbox: refused(mail) } : at === "full" ? { outbox: full(mail) } : at === "unheard" ? { outbox: null } : {}), tex: { working: false, waiting: at === "tex" }, saved, ...(at === "files" ? { files: fakeFiles({ wait: SLOW ? 600_000 : 2_000 }) } : {}) });
   }, [at, sign]);
   return (
     <View style={styles.page}>

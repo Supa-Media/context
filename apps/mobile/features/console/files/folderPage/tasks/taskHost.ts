@@ -15,6 +15,8 @@ export interface TaskHost {
   readonly io: TaskWriteIO;
   /** A toast: what just happened, with Undo beside it when there is one (`FileBrowser.say`). */
   say(message: string, undo?: () => void): void;
+  /** Asked before a task is moved: false when somebody new could open it there and the person said Cancel (`FileBrowser.mayMove`). */
+  mayMove?(moves: readonly { readonly from: string; readonly to: string }[], how?: { undo?: boolean }): Promise<boolean>;
   /** Read these folders' listings again, so a row that moved is where it went. */
   refresh(folders: readonly string[]): void;
   /** The console's archive dialog, for one or several. Absent where there is none. */

@@ -154,7 +154,7 @@
   "packages/meetings/src/paths.js": 1,
   "packages/shared/src/contextIconSuggest.ts": 1,
   "packages/shared/src/iconSuggest.ts": 2,
-  "packages/shared/src/linkedHeading.ts": 1,
+  "packages/shared/src/linkedHeading.cjs": 1,
   "packages/shared/src/links.ts": 4,
   "packages/shared/src/texContract/v2SearchFetch.cjs": 3,
   "packages/shared/src/texShared/notePreview.cjs": 1,

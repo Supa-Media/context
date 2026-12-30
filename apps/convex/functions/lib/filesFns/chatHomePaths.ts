@@ -7,6 +7,7 @@
  * (`texChatLanding.chatsOfHomes`, which answers only for the pinned workspace and a path under exactly one home):
  *
  * - a move landing notes, every destination;
+ * - a copy or a duplicate, the note and where it goes: without these the copy failed for everyone in the chat;
  * - a read, a batch read or a save, its paths under `tex/groups/`, where the homes are. Without this the app could
  *   list a chat's notes but not open one: the store refused the chat's key and the app showed "Your bucket did not
  *   complete that request" (2026-11-02).
@@ -26,6 +27,8 @@ export function chatHomePaths(operation: Operation): string[] {
   }
   let paths: unknown[] = [];
   if (operation.kind === "read" || operation.kind === "write") paths = [operation.path];
+  else if (operation.kind === "copy") paths = [operation.from, operation.to];
+  else if (operation.kind === "duplicate") paths = [operation.path];
   else if (operation.kind === "readMany") paths = Array.isArray(operation.paths) ? operation.paths : [];
   return paths.filter((path): path is string => typeof path === "string" && path.startsWith(HOMES));
 }

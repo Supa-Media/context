@@ -130,7 +130,9 @@ function treeChanged(store, result) {
   // New rules re-judge everything a socket shows (`ws.write.access`), as after a push's rules.
   // `renamed` either way: a move that carried rules with it may still have taken other notes out of reach (`treeHead.js`).
   const renamed = changesOf(result).flatMap((landed) => (Array.isArray(landed?.record?.moves) ? landed.record.moves : []));
-  const change = result.rules === true ? { paths: null, rules: true, renamed } : { paths: [...new Set(changesOf(result).flatMap(pathsOfChange))], rules: false, moves: movesOfChange(changesOf(result)), renamed };
+  // `touched`: rows an op wrote that no mirror change names (`arrangeWrites.js`).
+  const named = [...changesOf(result).flatMap(pathsOfChange), ...(result.touched ?? [])];
+  const change = result.rules === true ? { paths: null, rules: true, renamed } : { paths: [...new Set(named)], rules: false, moves: movesOfChange(changesOf(result)), renamed };
   if (change.paths !== null && change.paths.length === 0) return;
   try {
     store.onTreeChange(change);

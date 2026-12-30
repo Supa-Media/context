@@ -59,11 +59,11 @@ concurrency:
 permissions:
   contents: read
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   resolve:
     name: Find the pull request and choose what to deploy
-    # Only a successful build of a branch of this repository, pushed or dispatched here.
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
+    if: ${{ false && (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 8
     environment: preview
@@ -241,7 +241,7 @@ jobs:
   deploy:
     name: Deploy preview ${{ needs.resolve.outputs.pr }}
     needs: [resolve, build-runner, deploy-runner]
-    if: ${{ always() && needs.resolve.outputs.has_pr == 'true' && ((needs['build-runner'].result == 'skipped' && needs['deploy-runner'].result == 'skipped') || needs['deploy-runner'].result == 'success') }}
+    if: ${{ false && (always() && needs.resolve.outputs.has_pr == 'true' && ((needs['build-runner'].result == 'skipped' && needs['deploy-runner'].result == 'skipped') || needs['deploy-runner'].result == 'success')) }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     # `queue: max` keeps up to 100 runs waiting, in order. Without it GitHub keeps one and cancels the others. A run
@@ -949,7 +949,7 @@ jobs:
   # SUPA-432 route 2: keyless runner build (PR head, no secrets), then a separate main-pinned deploy job. Label-only.
   build-runner:
     needs: resolve
-    if: ${{ needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes' }}
+    if: ${{ false && (needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes') }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions: { contents: read }
     env: { PR: "${{ needs.resolve.outputs.pr }}" }
@@ -967,7 +967,7 @@ jobs:
         with: { name: preview-runner-build, path: "${{ runner.temp }}/preview-runner-build/", retention-days: 3, if-no-files-found: error }
   deploy-runner:
     needs: [resolve, build-runner]
-    if: ${{ needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes' }}
+    if: ${{ false && (needs.resolve.outputs.has_pr == 'true' && needs.resolve.outputs.runner == 'yes') }}
     runs-on: ${{ vars.CTX_DEPLOY_RUNNER || 'ubuntu-latest' }}
     environment: preview
     concurrency: { group: "preview-runner-${{ needs.resolve.outputs.pr }}", cancel-in-progress: true }

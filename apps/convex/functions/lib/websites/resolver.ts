@@ -33,7 +33,7 @@ import { renderPublicWebsiteLists } from "./lists";
 import { probeWebsitePage } from "./probe";
 import { PUBLICATION_CLEARANCE } from "./publication";
 import { readPublishedEmoji } from "./emoji";
-import { readPublishedImages } from "./images";
+import { pagePictures } from "./images";
 import { readableSharePaths } from "./shareReadability";
 import { folderListFor, folderPagesUnder, routeStatusKey, type FolderPage } from "./folders";
 import { pageDesign } from "./bakedDesign";
@@ -644,11 +644,11 @@ export async function renderWebsitePage(
       : pageDesign(ctx, args.workspaceId, args.objectKey, args.viewerAudience, args.design);
   // An HTML page's words are its HTML; its prose is notes, never published.
   if (args.design?.html === true) {
-    const drawn = await designing;
+    const [drawn, assets] = await Promise.all([designing, pagePictures(ctx, args.workspaceId, args.page)]);
     if (drawn === "failed" || drawn.design === null) {
-      return { ...args.page, kind: "page", ...(drawn === "failed" ? { incomplete: true as const } : {}) };
+      return { ...args.page, ...assets, kind: "page", ...(drawn === "failed" ? { incomplete: true as const } : {}) };
     }
-    return { ...args.page, markdown: "", design: drawn.design };
+    return { ...args.page, ...assets, markdown: "", design: drawn.design };
   }
   const catalog = await ctx
     .runQuery(internal.functions.websites.websiteLinkCatalog, {
@@ -678,9 +678,9 @@ export async function renderWebsitePage(
   );
 
   const markdown = rewriteWebsiteLinks(withLists, linkOptions, readableShares);
-  const [emoji, images, drawn] = await Promise.all([
+  const [emoji, assets, drawn] = await Promise.all([
     readPublishedEmoji(ctx, args.workspaceId, [markdown]).catch(() => ({})),
-    readPublishedImages(ctx, args.workspaceId, [markdown]).catch(() => ({})),
+    pagePictures(ctx, args.workspaceId, args.page, markdown),
     designing,
   ]);
   const design = drawn === "failed" ? null : drawn.design;
@@ -688,7 +688,7 @@ export async function renderWebsitePage(
     ...args.page,
     markdown,
     ...(Object.keys(emoji).length > 0 ? { emoji } : {}),
-    ...(Object.keys(images).length > 0 ? { images } : {}),
+    ...assets,
     ...(design === null ? {} : { design }),
     ...(drawn === "failed" ? { incomplete: true as const } : {}),
   };

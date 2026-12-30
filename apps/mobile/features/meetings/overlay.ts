@@ -30,5 +30,7 @@ export function overlayAction(value: unknown, id: string) {
   if (action === "pause" || action === "resume" || action === "stop") return { action };
   if (action !== "ask" || !("text" in value) || typeof value.text !== "string") return null;
   const text = value.text.trim();
-  return text && text.length <= 4000 ? { action, text } : null;
+  return text && text.length <= 4000 ? { action, text,
+    ...("submission" in value && typeof value.submission === "string" && value.submission.length <= 64
+      ? { submission: value.submission } : {}) } : null;
 }

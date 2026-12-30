@@ -144,12 +144,16 @@ fn menu(shell: &Shell, choices: &Choices) -> tauri::Result<Menu<Wry>> {
         }
         menu = menu.separator();
     }
+    menu = menu.item(&if choices.recording {
+        item("tray-end", "End & write up")?
+    } else {
+        item("tray-record", "Record a meeting")?
+    });
+    #[cfg(target_os = "macos")]
+    {
+        menu = menu.item(&item("tray-voice", "Voice model…")?);
+    }
     menu = menu
-        .item(&if choices.recording {
-            item("tray-end", "End & write up")?
-        } else {
-            item("tray-record", "Record a meeting")?
-        })
         .item(&item("tray-open", "Open Context")?)
         .separator()
         .item(
@@ -180,6 +184,13 @@ pub fn chosen(shell: &Arc<Shell>, id: &str) {
         "tray-record" => calendar::record(shell, None),
         "tray-end" => calendar::end(shell),
         "tray-open" => window::show(shell),
+        #[cfg(target_os = "macos")]
+        "tray-voice" => {
+            extern "C" {
+                fn context_voice_options();
+            }
+            unsafe { context_voice_options() };
+        }
         "tray-watch" => watch(shell),
         "tray-connect" => connect::connect(shell),
         "tray-disconnect" => shell.services().connection.disconnect(),

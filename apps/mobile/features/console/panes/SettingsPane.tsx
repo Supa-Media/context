@@ -18,7 +18,7 @@ import { DeleteWorkspaceCard } from "../settings/DeleteWorkspaceCard";
 import { PluginsPanel } from "../settings/panels/PluginsPanel";
 import { selectedContext, type ConsoleData } from "../types";
 import { settingsSectionLabel, type SettingsSectionKey } from "../settings/sections";
-import { RowButton, SettingsGroup, SettingsPage, SettingsRow } from "../settings/rows/SettingsRow";
+import { SettingsGroup, SettingsPage, SettingsRow } from "../settings/rows/SettingsRow";
 import { ConnectForm } from "../storage/ConnectForm";
 import { isSupportedProvider } from "../storage/connect";
 import { StorageRows } from "../settings/panels/StorageCard";
@@ -27,7 +27,7 @@ import { HANDOFF_FORM_LEDE, MOVE_FORM_WORDS, OWN_MOVE, OWN_MOVE_FORM_LEDE, TAKE_
 import { LeftBehindNotice } from "../storage/handoff/LeftBehindNotice";
 import { HandoffCard } from "../storage/handoff/HandoffCard";
 import type { SetupAgent } from "../../agentSetup/guides";
-import { downloadEverything } from "../settings/downloadEverything";
+import { DownloadRow } from "../settings/DownloadRow";
 
 /**
  * A context's settings: its bucket, its credentials, and its ingestion rules.
@@ -212,19 +212,7 @@ export function SettingsPane({
           <EncryptionKeysRow action={data.advanced.keyExport} />
           {/* Taking everything is a row of its own in every state: the exit is never a connection detail (non-negotiable #1). */}
           {data.demo ? null : (
-            <SettingsRow
-              icon="archive"
-              title="Download a copy"
-              value="All notes, as folders"
-              control={
-                <RowButton
-                  label="Download"
-                  accessibilityLabel="Download every note you can open here, as a .zip"
-                  onPress={() => downloadEverything(data)}
-                  testID="storage-download-all"
-                />
-              }
-            />
+            <DownloadRow data={data} testID="storage-download-all" />
           )}
           <HandoffCard
             storage={storage}

@@ -50,6 +50,8 @@ export interface ListRowProps {
   expanded?: boolean;
   /** A name, never a title: one line with an ellipsis (UI guide section 7, Long words). Two lines when absent. */
   oneLine?: boolean;
+  /** `sub` is two facts, one to a line on a phone: the row there has more room above and below. */
+  stacked?: boolean;
   /** Greyed: kept, and does nothing now. */
   idle?: boolean;
   onPress?: () => void;
@@ -65,7 +67,7 @@ export interface ListRowProps {
  * two rows starts at the words. Rows go in a `ListGroup`, which hides the first
  * one's line. A list somebody sorts by its columns is a `Table`.
  */
-export function ListRow({ title, sub, face, icon, side, button, fresh = false, picked = false, expanded, oneLine = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
+export function ListRow({ title, sub, face, icon, side, button, fresh = false, picked = false, expanded, oneLine = false, stacked = false, idle = false, onPress, label, role = "button", testID }: ListRowProps) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const touch = densityFor(useWindowDimensions().width) === "compact";
@@ -91,7 +93,7 @@ export function ListRow({ title, sub, face, icon, side, button, fresh = false, p
           <Icon name={icon} size={touch ? 20 : 18} />
         </View>
       ) : null}
-      <View style={[styles.words, idle && styles.idle]}>
+      <View style={[styles.words, touch && stacked && styles.wordsStacked, idle && styles.idle]}>
         {picked ? (
           <SketchBox look="pick" color={colors.pickWash} seed={`list:${title}`} arrives={justPicked} style={[styles.pick, oneLine && styles.pickFits]}>
             {name}
@@ -106,7 +108,7 @@ export function ListRow({ title, sub, face, icon, side, button, fresh = false, p
     </StatusSizeContext.Provider>
   );
   const short = sub === undefined || sub === null;
-  const shape = [styles.row, touch && styles.rowTouch, short && (touch ? styles.shortTouch : styles.short), button !== undefined && styles.beside];
+  const shape = [styles.row, touch && styles.rowTouch, touch && stacked && styles.stackedTouch, short && (touch ? styles.shortTouch : styles.short), button !== undefined && styles.beside];
   const row = onPress === undefined ? (
     <View style={shape} testID={testID}>
       {body}
@@ -189,6 +191,7 @@ const makeStyles = (colors: Colors) =>
     button: { flexShrink: 0, paddingRight: REACH },
     short: { minHeight: 40 },
     rowTouch: { minHeight: 60 },
+    stackedTouch: { paddingVertical: 10 },
     shortTouch: { minHeight: 48 },
     line: { position: "absolute", top: 0, right: REACH, height: 1, backgroundColor: colors.line },
     hover: { backgroundColor: colors.chipFill },
@@ -196,6 +199,7 @@ const makeStyles = (colors: Colors) =>
     face: { width: ROW_FACE, height: ROW_FACE, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     icon: { width: ROW_ICON, alignItems: "center", flexShrink: 0 },
     words: { flex: 1, minWidth: 0, gap: 1 },
+    wordsStacked: { gap: 2 },
     idle: { opacity: 0.45 },
     name: { fontSize: pointerType.ui, lineHeight: 18, color: colors.text },
     nameTouch: { fontSize: touchType.ui, lineHeight: 22 },

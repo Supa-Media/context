@@ -12,9 +12,9 @@ import { useMeetingShown } from "../../meetings/shownMeeting";
 import { useMeetingsSnapshot } from "../../meetings/useMeetings";
 import type { PastWorkspace } from "../../meetings/usePastMeetings";
 import { useMeetingRoute } from "../meetingPage/MeetingRouteContext";
-import { MeetingLists } from "./MeetingLists";
+import { MeetingLists, type ResumeHere } from "./MeetingLists";
 import { MeetingNow } from "./MeetingNow";
-import { MeetingStarts } from "./MeetingStarts";
+import { Button } from "../../design/components/Button";
 
 /**
  * The Meetings tab: the meeting recording now, today's from the calendar, and
@@ -50,8 +50,8 @@ export function MeetingsTab({
   pastFrom?: readonly PastWorkspace[] | null;
   /** Start a meeting, from the top of the list; `null` hides it. */
   onNewMeeting?: (() => void) | null;
-  /** Carry on a meeting that just stopped (`resumeRowFor`); `null` hides the row. */
-  resume?: { detail: string; onResume: () => void } | null;
+  /** Carry on a meeting that just stopped, from its own row (`resumeRowFor`); `null` for none. */
+  resume?: ResumeHere | null;
 }) {
   const snapshot = useMeetingsSnapshot();
   const shown = useMeetingShown();
@@ -133,16 +133,19 @@ export function MeetingsTab({
   // The page that is the meeting has its controls; a second set beside it would be one meeting drawn twice.
   return (
     <View ref={frame} style={styles.frame}>
-      <Text variant="paneTitle" role="heading" aria-level={2} style={styles.title}>
-        Meetings
-      </Text>
-      {live === null ? <MeetingStarts onNewMeeting={onNewMeeting} resume={resume} /> : shown ? (
+      <View style={styles.head}>
+        <Text variant="paneTitle" role="heading" aria-level={2} style={styles.title}>
+          Meetings
+        </Text>
+        {live !== null || onNewMeeting === null ? null : <Button label="New meeting" kind="quiet" size="sm" onPress={onNewMeeting} testID="meetings-new" />}
+      </View>
+      {live === null ? null : shown ? (
         <Text variant="rowSub" style={styles.current} numberOfLines={2}>
           {live.session.title} · {live.session.state === "paused" ? "Paused" : "Open"}
         </Text>
       ) : <MeetingNow record={live} onOpen={openLive} />}
       <View style={styles.body}>
-        <MeetingLists running={live !== null} records={snapshot.records} onOpenRecord={openRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} onSeeAll={route === undefined || pastFrom === null ? null : route.openAll} />
+        <MeetingLists resume={live === null ? resume : null} running={live !== null} records={snapshot.records} onOpenRecord={openRecord} onOpenNote={onOpenNote} onJoin={onJoin} pastFrom={pastFrom} onSeeAll={route === undefined || pastFrom === null ? null : route.openAll} />
       </View>
     </View>
   );
@@ -150,7 +153,8 @@ export function MeetingsTab({
 
 const styles = StyleSheet.create({
   frame: { flex: 1, minHeight: 0 },
-  title: { fontFamily: fonts.body, fontSize: pointerType.h3, lineHeight: 28, paddingHorizontal: space.x4, paddingTop: space.x3, paddingBottom: space.x1 },
+  title: { fontFamily: fonts.body, fontSize: pointerType.h3, lineHeight: 28 },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.x4, paddingTop: space.x3, paddingBottom: space.x1 },
   current: { paddingHorizontal: space.x4, paddingVertical: space.x2 },
   body: { flex: 1, minHeight: 0 },
 });

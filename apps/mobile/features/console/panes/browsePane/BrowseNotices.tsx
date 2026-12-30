@@ -1,3 +1,5 @@
+import { DownloadRow } from "../../settings/DownloadRow";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
@@ -69,6 +71,11 @@ export function BrowseNotices({
   const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // The intro, drawn as B2-02's welcome where it can be — see `sharedWelcome`.
+  // Eligibility must not depend on the result of the subscription itself.
+  const needsConnections = introVisible && intro != null && intro.kind !== "pinned" &&
+    !compact && !data.demo && current != null && current.role !== "owner";
+  const watch = data.watchWelcomeConnections;
+  useEffect(() => needsConnections ? watch?.() : undefined, [needsConnections, watch]);
   const welcome = introVisible
     ? sharedWelcome({
         intro,
@@ -94,6 +101,7 @@ export function BrowseNotices({
         the wrong way round.
       */}
 
+      <DownloadRow data={data} browse />
       {setupPromptVisible(setup) && current?.id !== undefined ? (
         <SetupPrompt
           setup={setup}
@@ -245,7 +253,7 @@ export function BrowseNotices({
 
       {files.notice !== null && !isNoBucketNotice(files.notice) ? (
         <View style={[styles.notice, styles.noticeWarn]}>
-          <Text variant="hint" style={styles.noticeWarnText}>
+          <Text variant="hint" role="status" style={styles.noticeWarnText}>
             {files.notice}
           </Text>
           {/*

@@ -405,6 +405,68 @@ fails if either person's sentence is cut.
 the screen or are typed over, on the web, with the browser copy, or with a
 device copy.
 
+## Once a note has a sync record, its older draft counts only for words found nowhere else (2026-12-25)
+
+A new note is first saved whole, with its typing kept as a device draft, and
+then joins live sync, which keeps typing in the durable record. The draft
+stayed where the note joined. With sync refused for the rest of the visit, the
+next opening sent the record, the note's version moved on, and the draft, now
+typed on an older version, was offered as "Yours" against the person's own newer
+words. "Keep mine" wrote it over them (SUPA-456). It showed only when the send
+finished before the read.
+
+Now the record is what this device typed (`apps/mobile/features/offline/oldDraft.ts`):
+
+- **Hand-over.** Each time the record moves, it is read back from the device, and
+  the draft goes only if every word of it is there. What is in memory proves
+  nothing: a record that could not be saved clears nothing. A draft with a word
+  the record lacks stays, with the text the note joined live sync with (`took`).
+- **On opening**, a draft whose words are all in the record, in the stored note or
+  in `took` is dropped. A word that was in `took` and is gone from the record was
+  deleted by its person, and does not come back. Without `took` nothing says so,
+  and the draft is kept. A correction that loses no letter (case, punctuation,
+  two letters swapped, one put in) still counts as held, so a typo fixed after
+  the draft was written does not bring the page back; a sentence deleted before
+  `took` was recorded is still offered, because nothing tells it from the only
+  copy of one.
+- **A draft with a word of its own** waits while the record has words to send, and
+  is then offered on the two-version page, with everything else typed on this
+  device in it, so "Keep mine" loses none of it.
+
+A note with no record is restored as before, so a real change by somebody else
+still shows both versions. When the record holds all of the draft, somebody
+else's change is merged by live sync and no page is needed.
+`apps/mobile/__tests__/oldDraftOnReopen.test.ts` fails if either half is taken out.
+
+## Text put over the editor keeps what was typed since (2026-12-25)
+
+The app draws a keystroke a moment after it is typed. So a text it hands back
+to the editor, or fills a live room with, can be some letters behind, and
+written in as it was it took them off the screen with the cursor still in
+place (SUPA-455). It happened in three places as a new note went live: when
+the room was filled, at live sync's first read, and when the stored text came
+back.
+
+- **Only what was typed since the last text both sides had is put in**
+  (`files/liveEditorWeb/lateWords.ts`). The editor is never compared with the
+  text that arrives: words only the other side has would read as deleted here,
+  and letting the editor win would undo somebody else's edit. With no common
+  text known, both are kept.
+- **A late word travels one way.** From the moment live sync owns a note,
+  `setDraft` hands typing to it (`take` in `useCollaboration.ts`) and to
+  nothing else, without waiting for the page to be drawn. A key typed between
+  the last draw and that moment is handed over with it.
+- **It is in the note's record on this device before it is sent**, in the
+  fields that were already there, so an older app can still read the record.
+- A discarded draft, a settled conflict and another note still replace the
+  text.
+
+- **A new note made offline stays editable as it joins live sync.** Its queued create answers with the bucket's raw version, and the canonical reread answers with the shared `c2.` version. When the text changed in between (a server or peer edit), the draft keeps the raw base it was typed on as its ancestor and takes only the document id from the shared version, rather than going read-only until the controller's first read answers (`draftFromLegacy` in `offlineDraft.ts`, `durable.ts`). `offlineNewNoteReconnect.test.ts` fails if the editor turns read-only or drops words through that handover.
+
+Tests: `newNoteTypedAsItSyncs.test.ts`, `offlineNewNoteReconnect.test.ts`,
+`lateWords.test.ts`, `durableLateWords.test.ts` and, in `liveEditorMount/`,
+`storedTextBehind.test.ts` and `liveSyncBehind.test.ts`.
+
 ## A new note whose name is taken moves on, offline as online (SUPA-457)
 
 A note made with no signal is a queued create. When another note already had

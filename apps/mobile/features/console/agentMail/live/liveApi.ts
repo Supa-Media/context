@@ -1,6 +1,6 @@
 /** Agent Mail's reads and actions at the gateway: `POST /files/mail` with the console grant (SUPA-292, `api.md`). */
 
-import { interactionRequest as interactions } from "@context/sdk/data";
+import { interactionRequest as interactions } from "@context/sdk/interactions";
 import type { MailApi } from "../data/types";
 import { NOT_MOVED, NOT_PINNED, NOT_UNPINNED } from "../data/pins";
 import { MAY_HAVE_HANDED, NOT_HANDED } from "../data/closing";

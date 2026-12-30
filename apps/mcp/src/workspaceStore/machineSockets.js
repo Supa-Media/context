@@ -296,8 +296,12 @@ export function machineSockets(state, sql, machines, deps = {}) {
         return;
       }
       case "result": {
-        const result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
         const held = machines.run(message.runId);
+        let result = { outcome: message.outcome, answer: message.answer ?? "", session: message.session ?? null, lastStep: message.lastStep ?? null, wallMs: message.wallMs, error: message.error ?? null, branch: message.branch ?? null };
+        // Only the cancel the gateway's own cache stop sent continues the thread as `limit`; every other end stays terminal.
+        if (result.outcome === "cancelled" && held?.cacheStopped && held.cacheStopCancel === true && !held.cacheStop) {
+          result = { ...result, outcome: "limit", session: result.session ?? held.session ?? null };
+        }
         await runEvent(machineId, message.runId, { kind: "result", ...result }, { result, ...(result.session ? { session: result.session } : {}), ...skipped(held, message.lastStep), ...failures(held, message) }, "ended");
         return;
       }

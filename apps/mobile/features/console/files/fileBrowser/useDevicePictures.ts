@@ -28,13 +28,13 @@ import type { OfflineQueueValues } from "./useOfflineQueue";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type DevicePicturesDeps =
-  & Pick<FileActionsValues, "imageCache" | "storeNoteImageAction" | "workspaceId">
+  & Pick<FileActionsValues, "loadNoteIcon" | "imageCache" | "storeNoteImageAction" | "workspaceId">
   & Pick<BrowserStateValues, "editorRef">
   & Pick<WritesAndImagesValues, "loadImage" | "storeImage">
   & Pick<OfflineQueueValues, "offline" | "offlineRef">;
 
 export function useDevicePictures(deps: DevicePicturesDeps) {
-  const { editorRef, imageCache, loadImage: fromServer, offline, offlineRef, storeImage: toServer, storeNoteImageAction, workspaceId } = deps;
+  const { editorRef, imageCache, loadImage: fromServer, loadNoteIcon: fromGateway, offline, offlineRef, storeImage: toServer, storeNoteImageAction, workspaceId } = deps;
 
   const loadImage = useCallback(
     async (target: string): Promise<string | null> => {
@@ -57,6 +57,17 @@ export function useDevicePictures(deps: DevicePicturesDeps) {
     },
     [fromServer, workspaceId],
   );
+
+  const loadNoteIcon = useCallback(async (note: string, leaf: string) => {
+    const device = offlineRef.current;
+    if (!fromGateway || workspaceId === null || device.reachability === "offline") return loadImage(leaf);
+    const src = await fromGateway(note, leaf);
+    if (src !== null) {
+      imageCache.current.set(`${workspaceId}|${leaf}`, src);
+      device.keepPicture(leaf, src);
+    }
+    return src;
+  }, [fromGateway, workspaceId, loadImage]);
 
   const storeImage = useCallback(
     async (image: { bytes: ArrayBuffer; contentType: string }): Promise<{ target: string } | { error: string }> => {
@@ -90,5 +101,5 @@ export function useDevicePictures(deps: DevicePicturesDeps) {
       .catch(() => {});
   }, [reachability, workspaceId]);
 
-  return { loadImage, storeImage };
+  return { loadImage, loadNoteIcon, storeImage };
 }

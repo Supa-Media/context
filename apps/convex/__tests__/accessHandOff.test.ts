@@ -15,7 +15,8 @@
 import { describe, expect, test } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import { getFunctionName } from "convex/server";
+import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { watchDb } from "../functions/lib/rowWatch/watch";
 import { flushAccessWrites, WORKSPACE_SWITCHED } from "../functions/lib/accessHandOff/flush";
 import { targetsOf } from "../functions/lib/accessHandOff/record";
@@ -76,6 +77,43 @@ async function grant(t: TestConvex, workspaceId: Id<"workspaces">, userId: Id<"u
 }
 
 describe("which object a write lands in", () => {
+  test.each([2, 20])("an empty snapshot still checks concurrent arrivals and yields after %i rounds", async (rounds) => {
+    const { shared } = await world();
+    let checked = 0;
+    let released = false;
+    const push = internal.functions.accessObjectPush;
+    const ctx = {
+      runQuery: async () => ({ entries: [], homes: { workspace: "dual", person: "dual" } }),
+      runMutation: async (ref: typeof push.claim | typeof push.ack | typeof push.release) => {
+        if (getFunctionName(ref) === getFunctionName(push.claim)) return true;
+        if (getFunctionName(ref) === getFunctionName(push.ack)) {
+          checked++;
+          return rounds === 20 || checked < rounds;
+        }
+        released = true;
+        return null;
+      },
+    } as unknown as ActionCtx;
+    expect(await drainOnce(ctx, shared, fakeDoor().open)).toBe(rounds === 20 ? "more" : "done");
+    expect(checked).toBe(rounds);
+    expect(released).toBe(rounds === 20);
+  });
+
+  test("a write during a push survives an empty batch without starting a second job", async () => {
+    const { t, shared: workspaceId, guest } = await world();
+    await setHomes(t, workspaceId, { access: "dual" });
+    const push = internal.functions.accessObjectPush;
+    expect(await t.mutation(push.claim, { workspaceId, now: Date.now() })).toBe(true);
+    await watched(t, (db) => db.insert("workspaceMembers", { workspaceId, userId: guest, role: "member", joinedAt: 1 }));
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.some((job) => job.name.includes("accessObjectPush") && job.name.includes("drain"))).toBe(false);
+    expect(await t.mutation(push.ack, { workspaceId, entryIds: [], now: Date.now() })).toBe(true);
+    const entryIds = await t.run(async (ctx) => (await ctx.db.query("accessObjectOutbox").collect()).filter((row) => row.workspaceId === workspaceId).map((row) => row._id));
+    expect(entryIds.length).toBeGreaterThan(0);
+    expect(await t.mutation(push.ack, { workspaceId, entryIds, now: Date.now() })).toBe(false);
+    expect(await t.mutation(push.claim, { workspaceId, now: Date.now() })).toBe(true);
+  });
+
   test("a membership changes its workspace's members and its person's reach; a group chat's grant reaches nobody", () => {
     expect(targetsOf({ id: "x", op: "insert", table: "workspaceMembers", doc: { workspaceId: "w", userId: "u" } }).map((target) => "table" in target && target.table)).toEqual(["members", "reach"]);
     expect(targetsOf({ id: "x", op: "insert", table: "oauthGrants", doc: { userId: "u", clientId: "claude" } })).toEqual([{ kind: "person", userId: "u", table: "connections" }]);
@@ -227,6 +265,22 @@ describe("through a real mutation", () => {
 });
 
 describe("the push", () => {
+  test("a partial sharing refresh retains only that table until the next complete round", async () => {
+    const { t, guestPersonal: workspaceId } = await world();
+    await setHomes(t, workspaceId, { personAccess: "object" });
+    const id = await t.run((ctx) => ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["reach", "sharedToMe"], at: 1 }));
+    expect(await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [id], now: 2, retryShared: true })).toBe(false);
+    expect(await outbox(t)).toEqual([{ workspaceId, tables: ["sharedToMe"] }]);
+    const retry = await t.run((ctx) => ctx.db.query("accessObjectOutbox").unique());
+    expect(retry?.sharedRetry).toBe("waiting");
+    await t.mutation(internal.functions.accessObjectPush.ack, { workspaceId, entryIds: [retry!._id], now: 3, retryShared: true });
+    expect(await t.query(internal.functions.accessObjectPush.stale, { before: 100 })).toEqual([]);
+    const door = fakeDoor();
+    expect(await t.action(async (ctx) => await drainOnce(ctx, workspaceId, door.open))).toBe("done");
+    expect(door.writes.map(({ table }) => table)).toEqual(["sharedToMe"]);
+    expect(await outbox(t)).toEqual([]);
+  });
+
   test("sends each named table whole, then empties the outbox; a failed round keeps its entries", async () => {
     const { t, shared, guest } = await world();
     await setHomes(t, shared, { access: "dual" });

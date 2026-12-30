@@ -208,6 +208,27 @@ describe("a meeting can be got off the device", () => {
     expect(has(document.body, "meeting-discard")).toBe(true);
   });
 
+  // SABOTAGE: discarding on the menu's own press fails this.
+  test("Discard asks first, and Cancel keeps the recording", async () => {
+    await configure();
+    let id = "";
+    await act(async () => {
+      id = await meetings.start({ title: "Private" });
+    });
+    const kept = () => meetings.getSnapshot().records.some((each) => each.session.id === id);
+    const mounted = mount(createElement(OnPage, { meetingId: id }));
+    choose(mounted.container, "meeting-discard");
+    expect(has(document.body, "meeting-discard-ask")).toBe(true);
+    press(document.body, "meeting-discard-no");
+    expect([has(document.body, "meeting-discard-ask"), kept()]).toEqual([false, true]);
+    choose(mounted.container, "meeting-discard");
+    await act(async () => {
+      press(document.body, "meeting-discard-yes");
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(kept()).toBe(false);
+  });
+
   test("what lands on the clipboard is the note the gateway would have written", async () => {
     await configure();
     const clipboard = grantClipboard();

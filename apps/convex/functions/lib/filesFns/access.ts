@@ -15,6 +15,8 @@ import type { Scope } from "../privacy";
 import type { TreeChange } from "../treeAnnounce";
 import { type WorkspaceRole, requireWorkspaceAccess, requireWorkspaceRole } from "../workspaceAuth";
 import { getAuthUserId } from "../signedIn";
+import { flagOnFor } from "../featureFlags";
+import { COPY_INTO_SHARED_FLAG } from "../fileOps/refusals";
 import { grantedNamesFor } from "../grantedNames";
 import { guestNamesIn } from "../pinnedReaders";
 import { reachesPinnedContext } from "../pinnedContext";
@@ -188,6 +190,8 @@ export interface FileAccessArgs {
    * other call still needs the role, and a member is refused as before.
    */
   memberWrite?: MemberWrite;
+  /** Ask whether they may copy into a folder shared by a list (`files.copy-into-shared`). */
+  copying?: boolean;
 }
 
 /**
@@ -204,11 +208,13 @@ export async function resolveFileAccess(
   scope: Scope;
   grantedNames: string[];
   actorName: string | null;
+  copiesIntoShared?: boolean;
 }> {
   const { role, scope, admission } = await resolveFileRole(ctx, args);
   return {
     role,
     scope,
+    ...(args.copying === true ? { copiesIntoShared: await flagOnFor(ctx, args.actorUserId, COPY_INTO_SHARED_FLAG) } : {}),
     grantedNames: await namesFor(ctx, args, admission),
     /*
       Resolved only for a caller who can change something.

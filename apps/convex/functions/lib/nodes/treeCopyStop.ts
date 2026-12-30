@@ -10,14 +10,12 @@
  *
  * What a stopped change still writes is the control plane's own record of it: the audit lines (`objectRowsMirror.tree`
  * and `objectAccessMirror.access` carry them on the record). Rows, versions and clocks are left as they were. Turning
- * the flag off resumes the writes; nothing replays what was skipped, so the copy is behind until the object's
- * next change to that row (the tables were kept for the rollback, not as the truth).
+ * the flag off resumes the writes; the copy stays untrusted until recovery verifies the whole tree and access set.
  */
 
 import type { Id } from "../../../_generated/dataModel";
-import type { QueryCtx } from "../../../_generated/server";
+import type { MutationCtx, QueryCtx } from "../../../_generated/server";
 import { flagOnForEveryMember } from "../featureFlags";
-import { objectHomeNow } from "./listing";
 
 export const TREE_COPY_STOP_FLAG = "files.tree-copy-stopped";
 
@@ -31,14 +29,39 @@ export async function treeCopyStopped(ctx: Pick<QueryCtx, "db">, workspaceId: Id
   return await flagOnForEveryMember(ctx, workspaceId, TREE_COPY_STOP_FLAG, { maxMembers: TREE_COPY_STOP_MAX_MEMBERS });
 }
 
-/**
- * Whether Convex's copy of this workspace's tree is no longer kept: the workspace is on its object and the copy has
- * stopped for it (`treeCopyStopped`). A reader that falls back to Convex's rows while the object cannot answer (it is
- * behind, a push is waiting, a move is being drawn, or the gateway is unreachable) must not do so then, because those
- * rows are the stale side: it answers as not served, and the caller asks again (SUPA-93). While the flag is off this
- * is always `false`, and every fallback reads the copy as before.
- */
+function copyRecord(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">) {
+  return ctx.db.query("workspaceObjectHomes").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).unique();
+}
+
+/** Latch the first missed write in the transaction that acknowledges it. No per-skip write once latched. */
+export async function markTreeCopyStale(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<void> {
+  const held = await copyRecord(ctx, workspaceId);
+  if (held?.treeCopyStoppedAt !== undefined) return;
+  const treeCopyStoppedAt = Date.now();
+  // An absent home means bucket. Do not move it to the object on the strength of a mirror request.
+  if (held === null) {
+    if (await ctx.db.get(workspaceId) === null) throw new Error("Missing workspace for stopped mirror");
+    await ctx.db.insert("workspaceObjectHomes", { workspaceId, home: "bucket", since: 0, treeCopyStoppedAt });
+  } else await ctx.db.patch(held._id, { treeCopyStoppedAt });
+}
+
+/** Only the flag gates writes. A resumed mirror can still be missing older writes. */
+export async function stopTreeMirror(ctx: MutationCtx, workspaceId: Id<"workspaces">): Promise<boolean> {
+  if (!(await treeCopyStopped(ctx, workspaceId))) return false;
+  await markTreeCopyStale(ctx, workspaceId);
+  return true;
+}
+
+/** A flag change, a new member, or a home change is never proof of a complete copy. */
 export async function copyStale(ctx: Pick<QueryCtx, "db">, workspaceId: Id<"workspaces">): Promise<boolean> {
-  if (!(await objectHomeNow(ctx.db, workspaceId))) return false;
-  return await treeCopyStopped(ctx, workspaceId);
+  try {
+    if (!workspaceId) return true;
+    const held = await copyRecord(ctx, workspaceId);
+    if (held?.treeCopyStoppedAt !== undefined) return true;
+    if (held === null) return (await ctx.db.get(workspaceId)) === null;
+    return held.home === "object" && await treeCopyStopped(ctx, workspaceId);
+  } catch {
+    // An ambiguous home or an unreadable mark cannot authorize fallback to the copy.
+    return true;
+  }
 }

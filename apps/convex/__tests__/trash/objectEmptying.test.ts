@@ -492,6 +492,33 @@ describe("emptying the trash once Convex's copy has stopped", () => {
     expect(f.store.snapshot()[restored.storageKey!]).toBeDefined();
   });
 
+  test.each(["another holder", "older receipt", "stale copy"])("an erase receipt cannot claim a key with %s", async (reason) => {
+    const f = await keyedFixture();
+    const path = await trash(f, "1-projects/keep.md", Date.now() - 31 * DAY);
+    const folder = stampFolderOf(path)!;
+    const file = await rowOf(f, path);
+    await putOnObject(f.t, f.ws);
+    const id = await f.t.mutation(internal.functions.trashObject.begin, { workspaceId: f.ws, folder });
+    if (reason === "another holder") {
+      const other = await rowOf(f, "1-projects/launch/brief.md");
+      await f.t.run(ctx => ctx.db.patch(other._id, { storageKey: file.storageKey }));
+    }
+    if (reason === "stale copy") {
+      // Writes resumed after a stop. A mirrored row is no longer proof that this is the right key.
+      await f.t.mutation(internal.functions.workspaceObjectsRows.recordHome, {
+        workspaceId: f.ws, home: "object", now: Date.now(), markPriorStop: true,
+      });
+    }
+    const at = reason === "older receipt" ? 1 : Date.now();
+    const answer = await f.t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: f.ws, objectAt: at,
+      record: { moves: [], folders: [], removed: [{ id: file._id, at }], trash: true, erase: true },
+    });
+    expect(answer).toEqual({ applied: true });
+    expect(await f.t.run(ctx => ctx.db.get(id))).toMatchObject({ objectPending: true, keys: [], mirrorKeys: [file.storageKey] });
+    expect(await f.t.query(internal.functions.trash.pendingErasures, { workspaceId: f.ws })).toEqual([]);
+  });
+
   test.each([0, 1])("a skipped final folder update cannot hide 400 mirrored erasures with %i restored siblings", async (restored) => {
     const f = await keyedFixture();
     await bigFolder(f, "1-projects/big", 401 + restored);
@@ -511,6 +538,10 @@ describe("emptying the trash once Convex's copy has stopped", () => {
     });
     // The copy received the first page but the caller never got that response.
     expect(await mirror(ids.slice(0, 400))).toMatchObject({ applied: true });
+    const receipt = (await erasures(f)).find(row => row._id === record);
+    expect(receipt?.objectPending).toBe(true);
+    expect(receipt?.keys.slice().sort()).toEqual(keysOf(files.slice(0, 400)).sort());
+    expect(await f.t.query(internal.functions.trash.pendingErasures, { workspaceId: f.ws })).toEqual([]);
     await stopTreeCopy(f.t);
     expect(await mirror(ids.slice(400, 401))).toMatchObject({ reason: "stopped" });
     await f.t.mutation(internal.functions.trashObject.append, { id: record, keys: keysOf(files.slice(400, 401)), done: true, audit: true, files: 1 });

@@ -230,18 +230,15 @@ guest pass door needs a live Tex guest chat and a real number, so
 
 ### Starter notes, live
 
-**Actions → Starter notes (staging)** checks SUPA-205's three starter notes. With
-real mail on the same inbox, it makes a web sign-up (first touch `/`) and a Tex
-sign-up (first touch `/texts`, channel `tex`), lays each out as the welcome
-screens do, and reads the root: each has "What I'm working on", "People" and
-"Ask Tex" in its own approved words. It then saves the Tex sign-up's `tex/about.md`
-through the gateway's `write` tool with stand-in lines of every source: only the
-person's own (`you said so`, `from your texts`) may fill the starters. After an
-app edit of People, a second about save must leave both starters alone. A second
-layout must be refused and the staff persona's workspace must have none. With
-`screenshots` on it keeps phone and desktop shots as an artifact. A real
-never-seen phone can't be set up on staging (Tex there answers only the
-persona), so the `/texts` first touch stands in for the text sign-up's layout.
+**Actions → Starter notes (staging)** checks the note a new workspace opens
+with. With real mail on the same inbox, it makes a web sign-up (first touch `/`)
+and a Tex sign-up (first touch `/texts`, channel `tex`), lays each out as the
+welcome screens do, and reads the root: each has "Start here" and none of the
+three notes new workspaces were given before 2026-12-29. A second layout must be
+refused and the staff persona's workspace must have none. With `screenshots` on
+it keeps phone and desktop shots as an artifact. A real never-seen phone can't
+be set up on staging (Tex there answers only the persona), so the `/texts` first
+touch stands in for the text sign-up's layout.
 
 ### Position memory, live
 
@@ -295,6 +292,16 @@ unnamed sheet woke nothing. `form_rows_in outcome=no_chat` means the persona
 has no Tex chat on staging. **Actions → Form wake one text (staging)** (`scripts/staging-form-wake-one-text.mjs`) sends exactly one staging text from the persona's simulated number and does not unlink, so a 1:1 exists for that e2e. Everything it made is archived and its grant
 revoked, whatever happened. The deploy key sits on the run step alone and the
 Cloudflare token on the log step alone.
+
+## Tex in a note's comments, live
+
+Staging Tex (`context-agent-staging`) calls production's gateway, which refuses
+a staging grant. A comment run calls back with the person's own grant, so
+staging's gateway asks `context-agent-fresh` for it (`NOTE_RUNS`,
+`apps/mcp/wrangler.toml`): the same code, deployed with staging Tex and bound to
+staging's gateway. **Tex in notes Live (staging)** in Supa-Media/tex, from
+`main` only, asks for a separate note, some research and an email that must
+wait, with the real model.
 
 ## A new number texting Tex, live
 

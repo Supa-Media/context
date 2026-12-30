@@ -13,7 +13,7 @@ import type { Presence } from "../console/presence/presenceContract";
 import type { ConsoleData } from "../console/types";
 import { notePageTree, type NotePageState } from "./notePageNotes";
 
-const STATES: readonly NotePageState[] = ["note", "fresh", "long", "view", "offline", "tex", "untitled"];
+const STATES: readonly NotePageState[] = ["note", "fresh", "long", "view", "offline", "tex", "untitled", "starter"];
 const NO_PARAMS = { openSettingsSection: null, checkoutReturn: null, connectAgent: null };
 const WORKSPACE = "lumio";
 
@@ -32,7 +32,7 @@ const ALONE: Presence = {
 
 /**
  * The note page in the whole console, in each state the approved mock draws (`?screen=note-page&state=…`): an everyday
- * note, a new one, a long one, one this person may only read, one written offline, and one Tex is writing in. For the
+ * note, a new one, a long one, one this person may only read, one written offline, one Tex is writing in, and a new person's "Start here". For the
  * design review, which compares it with the mock, and for `e2e/webkit/notePage.spec.ts`.
  *
  * The real `ConsoleFrame` and `BrowsePane` over fixed notes: typing, ticking and the details line work, and nothing is
@@ -60,7 +60,7 @@ export function NotePageFixture() {
     demo: false,
     activity: undefined,
     selectedContextId: WORKSPACE,
-    contexts: [{ id: WORKSPACE, slug: WORKSPACE, displayName: "Lumio", role: readOnly ? "member" : "owner", kind: "shared", status: "ok" }],
+    contexts: [{ id: WORKSPACE, slug: WORKSPACE, displayName: "Lumio", role: readOnly ? "member" : "owner", kind: state === "starter" ? "personal" : "shared", status: "ok" }],
     viewer: { ...demo.viewer!, name: readOnly ? "Billie Tran" : "Alpha Morgan" },
     members: {
       ...demo.members,
