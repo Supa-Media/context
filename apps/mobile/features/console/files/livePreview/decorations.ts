@@ -45,6 +45,7 @@ import { htmlPreviews } from "./htmlPreview";
 import { drawnMockEmbeds, mockDecorations } from "../mockFrame/decorate";
 import { stillBlocks, stillDecorations } from "../mockFrame/still";
 import { MermaidWidget, diagramHost, mermaidFences } from "./diagram";
+import { LIST_SPACE } from "./listMetrics";
 import { completedTasks, hangingIndents, listGlyphs, orderedMarks } from "./lists";
 import { fenceLines, ruleLines } from "./fences";
 import { rhythmLines } from "./rhythm";
@@ -626,7 +627,7 @@ export function decorationsFor(state: EditorState): DecorationSet {
   }
   for (const mark of orderedMarks(state, frontEnd)) {
     const end = markerEnd(mark.to);
-    const width = end < mark.to ? `calc(${mark.width}px - var(--lp-list-space))` : `${mark.width}px`;
+    const width = end < mark.to ? `calc(${mark.width}px - ${LIST_SPACE})` : `${mark.width}px`;
     styles.push(
       Decoration.mark({ class: "cm-lp-number", attributes: { style: `min-width:${width}` } }).range(mark.from, end),
     );
