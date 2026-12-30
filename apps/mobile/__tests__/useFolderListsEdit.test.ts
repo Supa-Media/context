@@ -4,12 +4,18 @@
 /**
  * Who a folder list lets change a note: `useFolderLists` offers `setProperty`
  * to an owner or an editor and to nobody else, and what it writes goes through
- * `files.writeNote` against the version `files.readNote` returned. The server
+ * the existing writer against the version the workspace returned. The server
  * refuses a member's write too (`minimum: "editor"`); this is the console not
  * offering a button that would only ever fail.
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock("../features/agent/useConsoleGrant", () => ({
+  useConsoleGrant: () => async ({ workspaceId }: { workspaceId: string }) => ({ accessToken: workspaceId }),
+}));
 
 const mockCalls: Array<[string, Record<string, unknown>]> = [];
 jest.mock("convex/react", () => ({
@@ -101,4 +107,19 @@ describe("changing a note from a folder list", () => {
       ["writeNote", { workspaceId: "ws_one", path: "p/new/overview.md", text: "---\nstatus: active\n---\n" }],
     ]);
   });
+});
+
+test("a list edit preserves the workspace object's version without reading a Convex copy", async () => {
+  const saved = globalThis.fetch;
+  const body = { kind: "file", path: "p/web.md", text: "---\nstatus: planned\n---\n", etag: "object-version", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
+  const send = jest.fn(async () => ({ status: 200, json: async () => body }));
+  globalThis.fetch = send as unknown as typeof fetch;
+  try {
+    mockCalls.length = 0;
+    expect(await sourceFor("editor")!.setProperty!("p/web.md", "status", "active")).toBeNull();
+    expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/read$/), expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer ws_one" }) }));
+    expect(mockCalls).toEqual([["writeNote", expect.objectContaining({ expectedEtag: "object-version" })]]);
+  } finally {
+    globalThis.fetch = saved;
+  }
 });

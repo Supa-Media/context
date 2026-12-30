@@ -10,8 +10,8 @@
  * started for it, and no open or mail read is counted. A reader that saves what it read, or reads mail, is not a peek.
  *
  * The same callable `useAction(api.functions.files.readNote)` hands back, with a stable identity: what it reads
- * changes through a ref, so effects that list it do not re-run. The slugs are read when a read is made, once a minute
- * at most, never subscribed to on render.
+ * changes through a ref, so effects that list it do not re-run. Only peeks use slugs, to distinguish addresses when merging in-flight requests.
+ * Ordinary opens already have a grant minted for exactly the requested workspace.
  */
 
 import { useCallback, useRef } from "react";
@@ -67,7 +67,7 @@ export function useReadNote(options: { peek?: boolean } = {}): ReadNoteAction {
   now.current = { action, client, mintGrant };
   const reader = useRef<ReadNoteAction | null>(null);
   if (reader.current === null) {
-    const route = readRouteReader(() => mySlugs(now.current.client));
+    const route = options.peek ? readRouteReader(() => mySlugs(now.current.client)) : async () => ({ slug: null });
     reader.current = gatewayFirstReader({
       action: ((args: Parameters<ReadNoteAction>[0]) => now.current.action(args)) as ReadNoteAction,
       route,

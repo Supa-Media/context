@@ -27,6 +27,7 @@ jest.mock("convex/react", () => {
   const { getFunctionName } = require("convex/server") as typeof import("convex/server");
   const { ConvexError: Refusal } = require("convex/values") as typeof import("convex/values");
   return {
+    useConvex: () => ({ query: async () => { convexCalls.push("discovery"); return []; } }),
     useAction: (ref: never) => async () => {
       convexCalls.push(getFunctionName(ref));
       throw new Refusal({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
@@ -35,7 +36,8 @@ jest.mock("convex/react", () => {
 });
 const mockGrant = jest.fn(async (_args: unknown, _refresh?: unknown) => ({ accessToken: "tok", expiresAt: Date.now() + 600_000, scopes: [] }));
 jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => mockGrant }));
-let mockDrain: { op: (workspaceId: string, op: unknown) => Promise<unknown> } | null = null;
+type Read = (workspaceId: string, path: string) => Promise<unknown>;
+let mockDrain: { read: Read; stored: Read; op: (workspaceId: string, op: unknown) => Promise<unknown> } | null = null;
 jest.mock("../features/offline/useBackgroundDrain", () => ({ useBackgroundDrain: (given: never) => { mockDrain = given; } }));
 jest.mock("../features/console/collaboration/useSendClosedNotes", () => ({ useSendClosedNotes: () => undefined }));
 jest.mock("../features/console/liveConsole/useSendWaitingMail", () => ({ useSendWaitingMail: () => undefined }));
@@ -43,6 +45,7 @@ jest.mock("../features/offline/useMirrorSync", () => ({ useMirrorSync: () => und
 jest.mock("../features/offline/useNodeFeed", () => ({ useNodeFeed: () => undefined }));
 jest.mock("../features/offline/mirrorStatus", () => ({ useMirrorStatuses: () => new Map() }));
 
+import { useReadNotes } from "../features/console/files/useReadNotes";
 import { useOfflineUpkeep } from "../features/console/liveConsole/useOfflineUpkeep";
 
 const NOTE = "projects/new.md";
@@ -53,6 +56,7 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   convexCalls.length = 0;
+  mockGrant.mockClear();
   sent = [];
   globalThis.fetch = jest.fn(async (url: string, init: { body: string }) => {
     sent.push({ url, body: JSON.parse(init.body) });
@@ -102,5 +106,43 @@ test("a change the object has made and is still telling the control plane is don
 test("a refusal is the object's, and Convex is not asked", async () => {
   replies = [{ status: 409, body: { error: "changed", currentEtag: "e9" } }];
   expect(await mockDrain!.op("w-other", op("move", { to: "projects/named.md" }))).toMatchObject({ kind: "conflict", currentEtag: "e9" });
+  expect(convexCalls).toEqual([]);
+});
+
+test("a pending link and a taken name read the object for the queued workspace without discovering slugs", async () => {
+  const body = { kind: "file", path: NOTE, text: "kept", etag: "c2.v2", visibility: "team", inherited: "team", exception: false, readOnly: false, encrypted: false };
+  replies = [{ status: 200, body }, { status: 200, body }];
+  expect(await mockDrain!.read("w-left", NOTE)).toEqual({ text: "kept", etag: "c2.v2" });
+  expect(await mockDrain!.stored("w-right", NOTE)).toEqual({ text: "kept", etag: "c2.v2" });
+  expect(mockGrant.mock.calls.map(([args]) => args)).toEqual([{ workspaceId: "w-left" }, { workspaceId: "w-right" }]);
+  expect(sent.map(({ url }) => new URL(url).pathname)).toEqual(["/files/read", "/files/read"]);
+  expect(convexCalls).toEqual([]);
+});
+
+test("a gateway outage cannot turn an occupied name into a free one", async () => {
+  replies = [{ status: 503, body: { error: "unavailable" } }];
+  await expect(mockDrain!.stored("w-other", NOTE)).rejects.toBeDefined();
+  expect(convexCalls).toEqual([]);
+});
+
+test("a legacy workspace still checks the queued note against its control plane", async () => {
+  replies = [{ status: 409, body: { error: "not_object" } }];
+  expect(await mockDrain!.read("w-other", NOTE)).toBeNull();
+  expect(sent).toHaveLength(1);
+  expect(convexCalls).toEqual(["functions/files:readNote"]);
+});
+
+test("a batch uses the requested workspace's grant without a workspace list query", async () => {
+  let read!: ReturnType<typeof useReadNotes>;
+  function Batch() {
+    read = useReadNotes();
+    return null;
+  }
+  act(() => root.render(createElement(Batch)));
+  const results = [{ path: NOTE, outcome: "deferred" }];
+  replies = [{ status: 200, body: { results } }];
+  expect(await read({ workspaceId: "w-other" as never, paths: [NOTE], plain: true })).toMatchObject({ results });
+  expect(mockGrant).toHaveBeenCalledWith({ workspaceId: "w-other" }, false);
+  expect(sent.map(({ url }) => new URL(url).pathname)).toEqual(["/files/read-many"]);
   expect(convexCalls).toEqual([]);
 });

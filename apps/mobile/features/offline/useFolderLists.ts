@@ -23,6 +23,7 @@ import type { FolderListSource } from "../console/files/listBlock/model";
 import { visibilityTierForRole } from "../console/visibility";
 import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
+import { useReadNote } from "../console/files/useReadNote";
 import { useReadNotes } from "../console/files/useReadNotes";
 
 /**
@@ -37,11 +38,11 @@ import { useReadNotes } from "../console/files/useReadNotes";
  * whenever the mirror commits a new listing or new bodies.
  *
  * An owner or editor can also change a listed note's status or owner from the
- * list: `setProperty` reads the note from the bucket, changes that one line and
+ * list: `setProperty` reads the current note through the gateway, changes that one line and
  * writes it back against the version read, then puts the note it wrote back
  * into this device's copy so the list — and the next reload — reads what was
  * saved. `folderListSource` carries the whole road; this hook only hands it
- * the Convex actions. A folder page may ask for the note to be created
+ * the readers and writer. A folder page may ask for the note to be created
  * (`create`), for a folder whose first property has nowhere to go yet.
  *
  * An owner is picked, never typed: `searchOwners` asks the control plane for
@@ -56,7 +57,7 @@ export function useFolderLists(
   role: string | undefined,
 ): (FolderListSource & ListWriteBack) | undefined {
   const tier = visibilityTierForRole(role);
-  const readNote = useAction(api.functions.files.readNote);
+  const readNote = useReadNote();
   const readNotes = useReadNotes();
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
   // Read at load time, not render time, so going offline does not rebuild the source.
