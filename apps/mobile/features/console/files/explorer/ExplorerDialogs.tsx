@@ -2,7 +2,6 @@ import { loadedFolders, type FileBrowser } from "../browser";
 import { FolderJobDialog } from "../FolderJobDialog";
 import type { Dialog } from "../actions";
 import {
-  Confirm,
   CreatePrompt,
   MovePicker,
   NamePrompt,
