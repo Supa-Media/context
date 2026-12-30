@@ -132,6 +132,7 @@ describe("the inline sign-up on page a", () => {
       await view.submit();
       expect(view.q("[role=alert]")!.textContent).toBe(NOT_EMAIL);
       expect(view.q("#tp-email")!.getAttribute("aria-invalid")).toBe("true");
+      expect(view.q("#tp-email")!.getAttribute("aria-describedby")).toBe(view.q("[role=alert]")!.id);
       expect(view.q<HTMLFormElement>("form")!.noValidate).toBe(true);
     }
     expect(mockEntered).toEqual([]);

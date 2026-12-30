@@ -104,7 +104,7 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
 
   const wrong = notEmail ? NOT_EMAIL : flow.error;
   const error = wrong ? (
-    <p className="tp-err" role="alert">
+    <p className="tp-err" role="alert" id={`${name}-email-wrong`}>
       {wrong}
     </p>
   ) : null;
@@ -245,7 +245,7 @@ function EmailLine({ flow, name, note, onPhone }: { flow: EmailSignIn; name: str
             autoCorrect="off"
             spellCheck={false}
             placeholder="Your email"
-            aria-describedby={note === "" ? undefined : `${name}-email-why`}
+            aria-describedby={wrong ? `${name}-email-wrong` : note === "" ? undefined : `${name}-email-why`}
             disabled={flow.submitting}
             aria-invalid={wrong ? true : undefined}
           />

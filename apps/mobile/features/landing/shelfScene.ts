@@ -307,6 +307,8 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   /** End the opening, or stand Tex up after a new layout. */
   const settle = () => {
     playing = false;
+    // Words that come back later, like the line beside the form, do not fade in again.
+    page.dataset.opening = "done";
     cancelAnimationFrame(frame);
     // The words' faces came while things were flying, so the shelves were measured without them.
     if (facesLate) {

@@ -39,6 +39,7 @@ test("the opening settles by itself, at once when somebody does anything, and pl
   const moving = () => page.locator(".sp-one").evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length);
   await expect.poll(moving, { timeout: 1_000 }).toBe(0);
   await expect(page.locator(".sp-front ellipse")).toHaveCount(2);
+  await expect(page.locator(".sp[data-opening=done]")).toBeVisible();
   await page.reload();
   await expect(page.locator(".sp[data-opening=done]")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".sp-front ellipse")).toHaveCount(2);
