@@ -281,6 +281,11 @@ export async function deleteAccountFor(ctx: MutationCtx, userId: Id<"users">): P
  *    **`renderAssetChunks`**, **`adminAuditEvents`**, **`appSecrets`** — not
  *    workspace-owned at all: keyed by an arbitrary string, by client, or
  *    platform-scoped, so a workspace teardown has nothing to key a sweep on.
+ *  - **The workspace's object copies** — Tex's notes and the SearchStore's
+ *    copy of note text and indexes (`texStoreWipe.ts`, `lib/searchStoreWipe.ts`)
+ *    live in per-workspace Durable Objects outside the bucket; both are wiped
+ *    explicitly and retried until verified empty (SUPA-461 design.md 2.6 R4),
+ *    because the Tex wipe alone does not reach the SearchStore.
  */
 export async function deleteWorkspaceCascade(
   ctx: MutationCtx,
@@ -288,7 +293,7 @@ export async function deleteWorkspaceCascade(
 ): Promise<void> {
   // Premium usage analytics go with the workspace (`usage.purgeWorkspaceHourly`).
   await ctx.scheduler.runAfter(0, internal.functions.usage.purgeWorkspaceHourly, { workspaceId });
-  // Tex's notes live in the workspace's Durable Object, not its bucket: wiped too (`texStoreWipe.ts`).
+  // Tex's notes and the SearchStore's copy live in workspace Durable Objects, not the bucket: wiped too (`texStoreWipe.ts`).
   await ctx.scheduler.runAfter(0, internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
   // A managed-storage copy parks a second encrypted bucket credential. Remove
   // it before its source binding so no orphan can survive account deletion;
