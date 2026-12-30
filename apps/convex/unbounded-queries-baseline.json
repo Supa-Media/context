@@ -148,7 +148,6 @@
     "lay out starting folders that never landed",
     "move workspaces onto their objects",
     "purge expired feedback receipts",
-    "push waiting access changes to objects",
     "push waiting rows to workspace objects",
     "re-check revoked Google grants",
     "re-probe unprobed storage capabilities",

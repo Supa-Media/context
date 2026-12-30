@@ -153,17 +153,10 @@ crons.interval("hide old copies of mail and calendar", { minutes: 10 }, internal
 crons.interval("grant founding Premium", { hours: 1 }, internal.functions.foundingPremium.catchUp, {});
 
 /**
- * Re-drives each workspace whose row changes have waited for its object longer than a retry
- * (`functions/workspaceObjectPush.ts`): a lost scheduled push, or an object that was down.
- * Nothing is waiting in a workspace whose notes are not judged in its object.
+ * One bounded check for lost row and permission pushes. Normal writes schedule their own
+ * drains. The two independent full sweeps run on demand for larger backlogs.
  */
-crons.interval("push waiting rows to workspace objects", { minutes: 1 }, internal.functions.workspaceObjectPush.sweep, {});
-
-/**
- * Access changes still waiting for an object on `dual` (`functions/accessObjectPush.ts`): a lost scheduled push, or
- * an object that was down.
- */
-crons.interval("push waiting access changes to objects", { minutes: 1 }, internal.functions.accessObjectPush.sweep, {});
+crons.interval("push waiting rows to workspace objects", { minutes: 1 }, internal.functions.workspaceObjectPush.recover, {});
 
 crons.interval(
   "re-read routine folders",
