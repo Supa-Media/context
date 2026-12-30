@@ -312,8 +312,8 @@ export function ManagedHarness({
           <TextLink label="Retry models" onPress={() => void fetchCodexModels(info)} testID="managed-retry-models" />
         ) : (
           <OptionRows
-            options={rows.map((id) => ({ id, label: providerId === "google" ? id : labelOf(id) }))}
-            label={providerId === "google" ? "Model" : "OpenAI model"}
+            options={rows.map((id) => ({ id, label: labelOf(id) }))}
+            label="OpenAI model"
             testID="managed-model"
             value={model}
             onPick={(id) => {
