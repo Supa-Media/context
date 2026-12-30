@@ -34,14 +34,16 @@ export function usePanelBody(source: FolderListSource | undefined, path: string 
   useEffect(() => {
     if (path === null || source === undefined || readBody === undefined) return;
     let current = true;
+    const controller = new AbortController();
     // Read again on every open and every change, behind whatever `pageCache` already holds;
     // a first read that is already on its way (the row's preload) is shared.
     const fresh = changes > 0 || cachedBody(source, path) !== undefined;
-    void readAbout(source, path, fresh).then((body) => {
+    void readAbout(source, path, fresh, { priority: "page", signal: controller.signal }).then((body) => {
       if (current) setRead({ path, body });
     });
     return () => {
       current = false;
+      controller.abort();
     };
   }, [path, source, readBody, changes]);
 

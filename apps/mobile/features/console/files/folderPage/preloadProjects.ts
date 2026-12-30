@@ -15,6 +15,7 @@
  */
 
 import type { FolderListSource } from "../listBlock/model";
+import type { FolderReadOptions } from "../folderReadQueue";
 import { aboutOf, cachedBody, cachedFolder, cachedFront, preloadFolderPage, readAbout, readFolder, type FolderRead } from "./pageCache";
 
 /** Folders whose words one preload reads, at most: the rest are read when opened, as before. */
@@ -35,8 +36,9 @@ export function foldersUnder(root: string, paths: readonly string[]): string[] {
 }
 
 /** Read the description of every folder under `root` that `read` (the root's read) shows has one. */
-export async function preloadWords(source: FolderListSource, root: string, read: FolderRead): Promise<void> {
+export async function preloadWords(source: FolderListSource, root: string, read: FolderRead, options?: FolderReadOptions): Promise<void> {
   if (source.readBody === undefined) return;
+  const pass: FolderReadOptions = options ?? { priority: "readAhead" };
   const abouts: string[] = [];
   for (const folder of foldersUnder(root, read.notes.map((note) => note.path))) {
     const front = cachedFront(source, folder);
@@ -45,20 +47,21 @@ export async function preloadWords(source: FolderListSource, root: string, read:
     if (abouts.length >= PRELOAD_WORDS) break;
   }
   for (let at = 0; at < abouts.length; at += WORDS_AT_ONCE) {
-    await Promise.all(abouts.slice(at, at + WORDS_AT_ONCE).map((about) => readAbout(source, about)));
+    await Promise.all(abouts.slice(at, at + WORDS_AT_ONCE).map((about) => readAbout(source, about, false, pass)));
   }
 }
 
 /** The root's own read, shared with the one `preloadFolderPage` started. */
-export function readAhead(source: FolderListSource, root: string): Promise<FolderRead> {
-  preloadFolderPage(source, root);
+export function readAhead(source: FolderListSource, root: string, options?: FolderReadOptions): Promise<FolderRead> {
+  preloadFolderPage(source, root, options);
   const kept = cachedFolder(source, root);
-  return kept === undefined ? readFolder(source, root) : Promise.resolve(kept);
+  return kept === undefined ? readFolder(source, root, false, options) : Promise.resolve(kept);
 }
 
-export function preloadProjects(source: FolderListSource | undefined, root: string): void {
+export function preloadProjects(source: FolderListSource | undefined, root: string, options?: FolderReadOptions): void {
   if (source === undefined || root === "") return;
-  void readAhead(source, root)
-    .then((read) => preloadWords(source, root, read))
+  const pass: FolderReadOptions = options ?? { priority: "readAhead" };
+  void readAhead(source, root, pass)
+    .then((read) => preloadWords(source, root, read, pass))
     .catch(() => {});
 }

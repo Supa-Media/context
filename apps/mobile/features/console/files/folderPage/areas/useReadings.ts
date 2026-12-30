@@ -19,12 +19,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ListNote } from "../../listBlock/model";
+import type { FolderReadOptions } from "../../folderReadQueue";
 import { pageCacheGeneration, tabKeyOfBody } from "../pageCache";
 import { keepSection, keptSection } from "../pageCacheTab";
 import { METRICS_SHEET, readingsOf, type Reading, type Readings } from "./readings";
 import type { AreaNode } from "./seat";
 
-export type ReadBody = (path: string) => Promise<{ text: string; encrypted: boolean } | null>;
+export type ReadBody = (path: string, options?: FolderReadOptions) => Promise<{ text: string; encrypted: boolean } | null>;
 
 /** How long a sheet read stands before a page opening asks again behind it, as a list's server answer does. */
 const READ_AGAIN_AFTER = 15_000;
@@ -92,14 +93,14 @@ function fresh(readBody: ReadBody, folders: readonly string[], since: number): b
   });
 }
 
-/** Read every one of `folders`' sheets, all at once, filing each as it lands. */
-export function readReadings(readBody: ReadBody, folders: readonly string[]): Promise<void> {
+/** Read every one of `folders`' sheets; the shared folder-read queue bounds how many reach the server at once. */
+export function readReadings(readBody: ReadBody, folders: readonly string[], options?: FolderReadOptions): Promise<void> {
   const cache = keptFor(readBody);
   return Promise.all(
     folders.map((folder) => {
       const going = cache.reading.get(folder);
       if (going !== undefined) return going;
-      const started = readBody(`${folder}/${METRICS_SHEET}`)
+      const started = readBody(`${folder}/${METRICS_SHEET}`, options)
         .catch(() => null)
         .then((body): Readings => (body === null || body.encrypted ? new Map() : readingsOf(body.text)))
         .then((readings) => {
@@ -138,11 +139,13 @@ export function useReadings(tree: AreaNode, notes: readonly ListNote[], readBody
     if (readBody === undefined || folders.length === 0) return;
     if (fresh(readBody, folders, stamp)) return;
     let current = true;
-    void readReadings(readBody, folders).then(() => {
+    const controller = new AbortController();
+    void readReadings(readBody, folders, { priority: "readAhead", signal: controller.signal }).then(() => {
       if (current) setLanded((count) => count + 1);
     });
     return () => {
       current = false;
+      controller.abort();
     };
     // `key` names exactly the folders and how fresh their notes are; `folders` and `stamp` follow it.
     // eslint-disable-next-line react-hooks/exhaustive-deps

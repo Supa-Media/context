@@ -198,7 +198,7 @@ test("a folder page reads its levels, never its subtree", async () => {
   const asked: unknown[][] = [];
   await readFolder({ load: async (...args: unknown[]) => (asked.push(args), { notes: [], complete: true }) } as never, "1-projects", true);
   expect(PAGE_DEPTH).toBe(2);
-  expect(asked).toContainEqual(["1-projects", true, 2]);
+  expect(asked.some((args) => args[0] === "1-projects" && args[1] === true && args[2] === 2)).toBe(true);
 });
 
 /**
