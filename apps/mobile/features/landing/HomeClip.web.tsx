@@ -8,8 +8,8 @@ import { TABLET_MAX } from "./shelfScene";
  * view, and rests on its last frame; under reduce motion it rests there from
  * the start. The button beside it stops it and plays it again.
  *
- * The file is fetched whole and played from memory, because Safari asks a
- * server for a video in pieces and the app's files are not served that way.
+ * Safari asks for a video in pieces, which the router answers
+ * (`infra/router/src/videoRange.ts`).
  */
 const SAYS =
   "A note in Context. Tex comments that the title seems a little unprofessional, you reply that you don't really care, " +
@@ -34,27 +34,15 @@ export function HomeClip() {
 
 function Clip({ name, width, height }: { name: string; width: number; height: number }) {
   const video = useRef<HTMLVideoElement>(null);
-  const loading = useRef<Promise<void> | null>(null);
   const [still] = useState(() => matches("(prefers-reduced-motion:reduce)"));
   const [poster, setPoster] = useState(still ? "last" : "first");
   const [state, setState] = useState<"ready" | "playing" | "ended">("ready");
 
-  const load = () => {
-    loading.current ??= (async () => {
-      const response = await fetch(`/static/home/${name}.mp4`);
-      if (!response.ok) throw new Error(`the clip answered ${response.status}`);
-      const blob = await response.blob();
-      if (video.current !== null) video.current.src = URL.createObjectURL(blob);
-    })();
-    return loading.current;
-  };
   /** Play it, or, where it cannot be had or may not start on its own, show how it ends. */
   const play = async () => {
     try {
-      await load();
       await video.current?.play();
     } catch {
-      loading.current = video.current?.src ? loading.current : null;
       setPoster("last");
     }
   };
@@ -74,10 +62,7 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
             { threshold: 0.55 },
           );
     seen?.observe(el);
-    return () => {
-      seen?.disconnect();
-      if (el.src) URL.revokeObjectURL(el.src);
-    };
+    return () => seen?.disconnect();
     // Once for each player: `play` only reads refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -88,6 +73,7 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
       <div className="sp-ui">
         <video
           ref={video}
+          src={`/static/home/${name}.mp4`}
           poster={`/static/home/${name}-${poster}.webp`}
           width={width}
           height={height}

@@ -46,6 +46,7 @@ import { ingestResponse } from "./analyticsIngest";
 import { pageViewerResponse } from "./pageViewer";
 import { withSecurityHeaders } from "./securityHeaders";
 import { withExpoAssetCache } from "./expoCache";
+import { withVideoRange } from "./videoRange";
 import { assetsWithStyleNonce } from "./styleNonce";
 import { withNoteReaderShell } from "./noteReader";
 import { cspReportResponse, isCspReportPath } from "./cspReport";
@@ -347,6 +348,7 @@ async function respond(
           const pathname = new URL(request.url).pathname;
           const served = await assetsWithStyleNonce(request, env.ASSETS, pathname, env.CONVEX_ORIGIN);
           if (pathname.startsWith("/_expo/")) return withExpoAssetCache(served);
+          if (pathname.endsWith(".mp4")) return await withVideoRange(request, served);
           // A note's address also gets the note reader (`noteReader.ts`).
           return await withNoteReaderShell(request, served, env);
         }
