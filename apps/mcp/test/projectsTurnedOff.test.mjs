@@ -52,6 +52,14 @@ const inSwitched = (notes, work) =>
     };
     return await work({ ...w, settings, raw, turn, read, reads });
   });
+/** `many` ordinary notes landed in the workspace's object, as an import leaves them. */
+async function imported(w, many) {
+  for (let n = 0; n < many; n += 1) {
+    const storageKey = `notes/0199b000-0000-7000-8000-${String(n).padStart(12, "0")}.md`;
+    const { etag } = await w.store.objects.put(storageKey, `# Import ${n}\n`);
+    w.store.rows.put([{ id: `i${n}`, path: `areas/import-${n}.md`, noteId: storageKey.slice(6, -3), storageKey, etag, uploaded: 1, size: 12, kind: "file", at: 3 }]);
+  }
+}
 const idIn = (text) => /^id: (\S+)$/m.exec(text)?.[1] ?? null;
 const missing = async (w, path) => (await w.tool("fetch", { id: path })).isError;
 
@@ -83,8 +91,25 @@ test("on: the same saves are numbered, owned and started, and other saves never 
     }
     assert.equal(await w.reads(() => w.write({ path: "areas/plain.md", content: "# Plain\n" })), 0);
     assert.equal(await w.reads(() => w.app("areas/plain.md", "# Plain, again\n")), 0);
+    // In a projects folder, and no project: the app's save looks at the note first.
+    assert.equal(await w.reads(() => w.app("projects/loose.md", "# Loose\n")), 0);
     assert.equal(await w.reads(() => w.write({ path: ABOUT, args: { edits: [{ old: "Words.", new: "More words." }] } })), 0);
   }));
+
+test("a big import never costs the projects made after it their numbers", { skip }, () =>
+  inSwitched({}, async (w) => {
+    await imported(w, 4_000);
+    for (let n = 1; n <= 10; n += 1) {
+      await w.write({ path: `projects/p${n}/about.md`, content: project(`P${n}`) });
+      assert.equal(idIn(await w.read(`projects/p${n}/about.md`)), `ALICE-${n}`);
+    }
+  }));
+
+test("a switch that can't be reached counts as on", async () => {
+  const { appSwitches } = await import("../src/apps/switch.js");
+  const isOn = appSwitches({ get: async () => { throw new Error("storage is down"); } })({ id: "projects" });
+  assert.equal(await isOn(), true);
+});
 
 test("a switch file that can't be read counts as on", { skip }, () =>
   inSwitched({}, async (w) => {
@@ -111,6 +136,18 @@ test("planning closes by itself only while Projects is on; one save asks the swi
       assert.equal(await w.reads(() => w.write({ path: ABOUT, content: project("Orbit", FACTS), expected_etag: etag })), 1);
       assert.match(w.sheet(), on ? /^fields,.*,done,Context,/m : /^fields,.*,waiting,,/m);
       assert.equal(idIn(await w.read(ABOUT)), on ? "ALICE-1" : null);
+    });
+  }
+});
+
+test("off: a last fact saved or typed in the app closes no planning", { skip }, async () => {
+  for (const way of ["app", "typed"]) {
+    await inSwitched({ [ABOUT]: project("Orbit", "id: ALICE-1\nstatus: to do") }, async (w) => {
+      await w.write({ path: SHEET, content: PLAN });
+      await w.turn(false);
+      await w[way](ABOUT, project("Orbit", `id: ALICE-1\n${FACTS}`));
+      await w.settled();
+      assert.match(w.sheet(), /^fields,.*,waiting,,/m, way);
     });
   }
 });
@@ -143,15 +180,13 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     const etag = before[0].match(/^etag: (\S+)/m)[1];
     await w.write({ path: ABOUT, content: project("Orbit, renamed"), expected_etag: etag });
     assert.equal(idIn(await w.read(ABOUT)), "ALICE-1");
+    await w.app(ABOUT, project("Orbit, renamed in the app"));
+    await w.settled();
+    assert.equal(idIn(await w.read(ABOUT)), "ALICE-1");
+    // Many other notes change first, and nothing lists projects meanwhile, so the typed one waits behind them.
+    await imported(w, 260);
     await w.write({ path: "projects/typed/about.md", content: project("Typed", "id: ALICE-3\nstatus: to do") });
     await w.write({ path: "projects/bare/about.md", content: project("Bare") });
-
-    // Many other notes change after it, and nothing lists projects meanwhile.
-    for (let n = 0; n < 260; n += 1) {
-      const storageKey = `notes/0199b000-0000-7000-8000-${String(n).padStart(12, "0")}.md`;
-      const { etag } = await w.store.objects.put(storageKey, `# Import ${n}\n`);
-      w.store.rows.put([{ id: `i${n}`, path: `areas/import-${n}.md`, noteId: storageKey.slice(6, -3), storageKey, etag, uploaded: 1, size: 12, kind: "file", at: 3 }]);
-    }
 
     await w.turn(true);
     const now = (await readEnablement(w.settings)).decisions;

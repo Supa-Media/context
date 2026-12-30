@@ -35,12 +35,12 @@ date the gateway, the console and the SDK itself all failed to build without
 - **Turning it back on repairs nothing by itself and loses nothing.** A project
   made while it was off is numbered on its next save or by `project_ids`. An ID
   typed while it was off stays as written, so a copied note can hold a second
-  project's ID until someone changes it; `project_ids` counts those. The next
+  project's ID until someone
+  removes it in the editor (a tool's save puts it back); `project_ids` counts those. The next
   new number passes over up to 32 in a row that notes already hold, found in the
-  ID index. Past that it gives none that time and carries on from there.
+  ID index in the usual spellings (`ORBIT-2`, `orbit-2`, `Orbit-2`). Past that it gives none that time and carries on from there.
   The counter never goes down. The index can miss a number while it is first
-  being built, or while more changed notes wait for it than one list read takes
-  (at most 2,000, 500 of them read from their text); `project_ids` counts what slips by.
+  being built, or while about 2,000 changed notes wait for it; `project_ids` counts what slips by.
 - **Stall alerts still run while Projects is off.** They run inside the
   workspace object, which cannot read the switch: that file is in the bucket.
   This is the next change, and the app's own text says so until then.
