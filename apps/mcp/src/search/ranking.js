@@ -21,8 +21,9 @@
  *   hits          most hits a search across every workspace shows (12).
  *   logPrior      what an archived note or a log scores, as a share of a live note with the same evidence (0.5).
  *   inboxPrior    the same for a note captured in the Inbox and not yet filed, outside its log folders (1 on main).
- *   rerankTop     how many of the finished list's first notes the reranker reads (`rerank.js`): all 12 shown.
- *   rerankWeight  the places a note climbs for each unit the reranker's log-odds for it are higher (1).
+ *   rerankTop     how many of the finished list's first notes the reranker reads (`rerank.js`): the 12 shown and the
+ *                 next 18, which can climb onto it (30).
+ *   rerankWeight  the places a note climbs for each unit the reranker's log-odds for it are higher (1.5).
  *   rerankChars   how much it reads of each note, its path, title, opening and snippets together (900).
  *   leadChars     how much of that is the note's opening (500); 0 reads its path and snippets alone.
  *   rerankWait    how long, in ms, a search waits for it before answering in the order it had (1,500).

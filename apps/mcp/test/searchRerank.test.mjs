@@ -1,7 +1,7 @@
 /**
  * The rerank step (`src/search/rerank.js`, `rerank` in searchConfig.json, the last rank before the answer): the
  * finished list's first notes read beside the query by a cross-encoder, each by its path, title, opening and snippet, and put
- * in the model's order by how much surer it is. Never adds or drops a note, and the list stands when the model fails
+ * in the model's order by how much surer it is. Reads only notes the search found, and the list stands when the model fails
  * or is slow.
  *
  * Sabotage record (temporary local edits, reverted, 2026-12-30):
@@ -12,6 +12,13 @@
  *   rerankStep reading a hit's workspace off its key           "a folder named like a workspace…" fails
  *   rerankStep reading openings without canSee                 "an opening is read only while…" fails
  *   scoreTexts reading its scores back from KNOWN              "a full score memory never loses…" fails
+ *   fuseStep handing on no spare notes                         "a note crowded out…" fails
+ *   rerankStep not cutting the list back                       "a note crowded out…" fails
+ *   answerStep keeping the merge's `crossWorkspace`            "a spare note climbs on…" fails
+ *   visibleStep ignoring `leaves`                              "a spare note climbs on…" fails
+ *   toolSearchNotes not passing `leaves`                       "a search aimed nowhere…" fails
+ *   fuseStep dropping `private` from spare notes               "a spare note climbs on…" fails
+ *   answerStep leaving `spare` in                              "a note crowded out…" fails
  *   rerankStep without its timer                               "a model slower than rerankWait…" fails
  */
 import test, { beforeEach } from "node:test";
@@ -20,7 +27,7 @@ import { RERANK_MODEL, byAnswer, forgetRerankScores, readOpenings, rerankNotes, 
 import { SEARCH_NODES } from "../src/search/config/nodes.js";
 import { laySavePhase } from "../src/mcp/phase.js";
 import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
-import { findNotes } from "../src/tools/search.js";
+import { findNotes, toolSearchNotes } from "../src/tools/search.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import searchConfig from "../src/search/config/searchConfig.cjs";
@@ -182,6 +189,75 @@ test("a folder named like a workspace is never read as that workspace: a note he
   assert.ok(held.every((hit) => !("from" in hit)), "where a hit lives is not part of the answer");
 });
 
+test("a note crowded out of the list by other workspaces is read and can climb onto it; the rest never leave the search", async () => {
+  // Fourteen notes hold the word more plainly than the one asked about, over two workspaces; the list shows twelve.
+  const crowd = (name) => Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`${name}-${i}.md`, `# Renewal ${name} ${i}\n\nrenewal renewal renewal`]));
+  const rules = { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } };
+  const search = async (scoreOf) => {
+    forgetRerankScores();
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ ...crowd("ops"), "right.md": `# Lease\n\nThe one asked about. ${"Other words. ".repeat(80)} renewal` })), rules);
+    const mine = withPrivacyAuthority(
+      withServedTree(scanned(crowd("mine"), {
+        ai: scoreOf && aiScoring(scoreOf),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rules,
+    );
+    return findNotes(mine, "private", [], new Map(), "renewal", "");
+  };
+  const unread = await search(null);
+  assert.equal(unread.hits.length, 12);
+  assert.ok(!keys(unread.hits).includes("@ops/right.md"), "the merge alone leaves it out");
+  const read = await search((text) => (text.includes("The one asked about") ? 0.999999 : 0.0001));
+  assert.equal(keys(read.hits)[0], "@ops/right.md");
+  assert.equal(read.hits.length, 12, "the list is as long as it was");
+  for (const answer of [unread, read]) assert.ok(!("spare" in answer) && answer.hits.every((hit) => !("from" in hit)));
+});
+
+test("a spare note climbs on with what the merge knew of it, and a note the search leaves out is gone before the reread", async () => {
+  const mine = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`mine-${i}.md`, `# Renewal ${i}\n\nrenewal renewal renewal`]));
+  const buried = `${"Other words. ".repeat(80)} renewal`;
+  const rows = (folders) => ({ rules: { etag: "r", accessVersion: 1, folders, notes: [] } });
+  const seen = [];
+  const config = structuredClone(SEARCH_CONFIG);
+  config.nodes.find((n) => n.id === "fuse").settings.hits = 8;
+  const search = async (options = {}) => {
+    forgetRerankScores();
+    seen.length = 0;
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ "held/right.md": `# Lease\n\nThe one asked about. ${buried}` })), rows([{ prefix: "held", visibility: "private" }]));
+    const store = withPrivacyAuthority(
+      withServedTree(scanned(mine, {
+        ai: options.unread ? undefined : aiScoring((text) => (seen.push(text), text.includes("The one asked about") ? 0.999999 : 0.0001)),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rows([]),
+    );
+    return findNotes(store, "private", [], new Map(), "renewal", "", { config, leaves: options.leaves });
+  };
+  const unread = await search({ unread: true });
+  assert.deepEqual([unread.crossWorkspace, unread.hits.length], [false, 8], "every note shown is from this workspace");
+  const read = await search();
+  assert.deepEqual([read.hits[0].key, read.hits[0].private, read.crossWorkspace], ["@ops/held/right.md", true, true]);
+  const left = await search({ leaves: (path) => path === "held/right.md" });
+  assert.ok(!seen.some((text) => text.includes("The one asked about")), "it is never read");
+  assert.deepEqual([keys(left.hits), left.matchCount], [keys(unread.hits), unread.matchCount - 1], "and leaves no gap");
+});
+
+test("a search aimed nowhere leaves a bot position's records out before the reread", async () => {
+  const seen = [];
+  const files = { "a.md": "# A\n\nrenewal a", "b.md": "# B\n\nrenewal b", "organization/positions/lead/lessons/renewal.md": "# Lesson\n\nrenewal lesson" };
+  const store = withPrivacyAuthority(
+    withServedTree(scanned(files, { env: { CONTEXT_ORG_CORE: "on" }, actor: { workspaceSlug: "acme" }, ai: aiScoring((text) => (seen.push(text), 0.5)) })),
+    { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } },
+  );
+  const { content } = await toolSearchNotes(store, "private", [], new Map(), "renewal");
+  assert.match(content[0].text, /^2 matching notes\n/);
+  assert.equal(seen.length, 2);
+  assert.ok(![content[0].text, ...seen].some((text) => /lesson/i.test(text)));
+});
+
 test("an opening is read only while the person may see the note there", async () => {
   const ai = aiScoring(() => 0.5);
   const opened = new Map([["@ops", { scope: "team", rules: [{ prefix: "", visibility: "private" }], overrides: new Map(), store: storeOf({ "same.md": "# Same\n\nHeld back." }) }]]);
@@ -222,10 +298,10 @@ test("a model slower than rerankWait does not hold the answer, and the list stan
   assert.equal(ai.calls.length, 0);
 });
 
-test("it runs last, once, on main, and reads every note an answer shows", () => {
+test("it runs last, once, on main, and reads more notes than an answer shows", () => {
   assert.equal(NODE.on, true);
   assert.deepEqual(Object.keys(NODE.settings).sort(), ["leadChars", "rerankChars", "rerankTop", "rerankWait", "rerankWeight"]);
-  assert.equal(NODE.settings.rerankTop, SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits);
+  assert.ok(NODE.settings.rerankTop > SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits, "and some that just missed it");
   const wires = SEARCH_CONFIG.edges.filter((e) => e.from === "rerank" || e.to === "rerank").map((e) => `${e.from}>${e.to}`);
   assert.deepEqual(wires.sort(), ["code>rerank", "fuse>rerank", "rerank>answer"]);
 });
