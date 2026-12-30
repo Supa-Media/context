@@ -1,4 +1,5 @@
 import { errorWords } from "../../files/browser/errorWords";
+import { View } from "react-native";
 import { useState } from "react";
 import { FormError } from "../../../design/components/Input";
 import { RowButton, RowDetail, RowNote, SettingsRow } from "../rows/SettingsRow";
