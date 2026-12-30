@@ -244,6 +244,21 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.equal(store.rows.length, 0, "a try-out writes no counted row, nor a timing row");
 });
 
+test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {
+  const run = async (ai) => {
+    const store = homeStore();
+    store.ai = ai;
+    return searchAnswer({ store, scope: "private", rules: [], overrides: new Map(), query: "renewal", config: configWith("rerank", { judgeModel: 1 }) });
+  };
+  const rerank = (input) => ({ response: input.contexts.map((_, id) => ({ id, score: 0.5 })) });
+  const says = (best) => ({ run: async (model, input) => (/reranker/.test(model) ? rerank(input) : { choices: [{ message: { content: JSON.stringify({ best }) } }], usage: { prompt_tokens: 50, completion_tokens: 7 } }) });
+  const picked = await run(says(2));
+  assert.equal(picked.draft.hits[0].key, picked.main.hits[1].key);
+  assert.deepEqual([picked.draft.picked.from, picked.draft.picked.input], [1, 50]);
+  assert.ok(!("picked" in picked.main));
+  assert.equal((await run(says(99))).draft.picked.skipped, "the model named no note on the list");
+});
+
 test("a real search's steps still count their notes when the log cuts their long output", async () => {
   // Forty renewal notes with long bodies: each step's rows run far past the runner's log size (3,500 characters),
   // so a count taken from the logged output would be lost, as it was on the live Lab (2026-11-21).

@@ -469,14 +469,14 @@ function graphFor(config, log) {
  * draft that names a setting out of bounds is refused, never half-used). `log` receives each step's run (the Lab
  * shows them). Answers what `findNotes` has always answered.
  */
-export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null, leaves = undefined }) {
+export async function runSearch({ store, scope, rules, overrides, query, prefix = "", only = null, boost = null, askerFirstPerson = false, config = SEARCH_CONFIG, log = null, leaves = undefined, onPick = undefined }) {
   const draft = config !== SEARCH_CONFIG;
   if (draft) searchConfigOf(config);
   const input = { query, prefix, ...(Array.isArray(only) ? { only } : {}), ...(typeof boost === "string" ? { boost } : {}), ...(askerFirstPerson === true ? { askerFirstPerson: true } : {}) };
   // "Merge across workspaces" scoring every word hit on one scale needs each workspace's word statistics, which the
   // word search asks for only then (`../sharedWords.js`): a search that will not use them never pays for them.
   const sharedWords = config.nodes?.find((node) => node.id === "fuse")?.settings?.sharedWords >= 1;
-  const ctx = { store, scope, rules, overrides, draft, sharedWords, leaves };
+  const ctx = { store, scope, rules, overrides, draft, sharedWords, leaves, onPick };
   try {
     const { outputs } = await graphFor(config, log).run("search", input, ctx);
     return outputs.answer?.answer ?? { ...NOTHING };

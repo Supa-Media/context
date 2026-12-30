@@ -39,6 +39,7 @@ export { AS_ONE_OF_SEVERAL, searchOne } from "../search/config/nodes.js";
  * `record`, false from the Lab's try-outs, answers the same and writes no counted row (`reportCountedSearch`): a
  * try-out is not a real search, so it does not count in the search-quality numbers.
  *
+ * `onPick` is told what a language model that picked the leader read, or why none did, as counts (`search/topPick.js`).
  * `leaves` names, by its path in its workspace, a note this search leaves out though the person may see it (a bot
  * position's records); it goes with the notes they may not see, before the ranking.
  *
@@ -59,7 +60,7 @@ export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
 
-export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined } = {}) {
+export async function findNotes(store, scope, rules, overrides, query, prefix = "", { only = null, boost = null, askerFirstPerson = false, config = undefined, log = null, record = true, leaves = undefined, onPick = undefined } = {}) {
   store.lastSearch = null;
   // The one counted row for this search is written from here, after the answer is fused (`search/quality.js`).
   store.searchRowPending = true;
@@ -78,7 +79,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     };
     // A bench run's draft (`search/config/benchDraft.js`) when no config is named.
     const chosen = config ?? store.searchConfig
-    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, ...(chosen ? { config: chosen } : {}), log: keep });
+    const answer = await runSearch({ store, scope, rules, overrides, query, prefix, only, boost, askerFirstPerson, leaves, onPick, ...(chosen ? { config: chosen } : {}), log: keep });
     logStepTimes(steps);
     if (record) reportCountedSearch(store, answer.hits.map((hit) => hit.key));
     return answer;

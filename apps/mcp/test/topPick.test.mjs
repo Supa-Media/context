@@ -10,6 +10,8 @@
  *   pickText not fencing                                        "a note's own words can close no tag…" fails
  *   the pick's own wait dropped                                 "a model slower than judgeWait…" fails
  *   rerankStep giving it a note's body from another workspace   "it reads what the reread read…" fails
+ *   askHaiku asking again past its wait                        "Claude Haiku is not asked again…" fails
+ *   searchAnswer dropping what the pick read                    "a try-out says what the pick read…" (searchTryout) fails
  *   rerankStep not cutting the list back after the pick         "a note that just missed the list…" fails
  */
 import test, { beforeEach } from "node:test";
@@ -91,6 +93,19 @@ test("Claude Haiku is asked through the gateway's own client, with no log copy, 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].headers["cf-aig-collect-log"], "false");
   assert.match(sent[0].body.model, /haiku/);
+});
+
+test("Claude Haiku is not asked again once the search has answered", async () => {
+  let asked = 0;
+  let late = false;
+  const fetchImpl = async () => {
+    asked += 1;
+    late = true;
+    return new Response("{}", { status: 503 });
+  };
+  const got = await pickTop({ ai: null, env: GATEWAY }, "q", notes, HAIKU, { fetchImpl, tooLate: () => late });
+  assert.equal(asked, 1);
+  assert.equal(got.judged.skipped, "the model failed");
 });
 
 const storeOf = (bodies) => ({ async get(path) { return bodies[path] ? { text: async () => bodies[path] } : null; } });

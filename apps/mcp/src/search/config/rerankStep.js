@@ -92,11 +92,12 @@ export async function rerankStep(input, io) {
     const askedAt = Date.now();
     const picked = await within(
       waitOf(judgeWait),
-      () => pickTop({ ai, env: store?.env }, input.query, list, { judgeModel, judgeTop }),
+      (tooLate) => pickTop({ ai, env: store?.env }, input.query, list, { judgeModel, judgeTop }, { tooLate }),
       () => ({ notes: list, judged: { skipped: `still picking after ${judgeWait} ms` } }),
     );
     ranked = picked.notes.map(({ hit }) => hit);
     judged = picked.judged;
+    io.ctx.onPick?.(judged);
     phaseSpent(store, judged.skipped ? "search_top_pick_skipped" : "search_top_pick", Date.now() - askedAt);
   }
   const log = { reranked: got.reranked, ...(judged ? { judged } : {}) };

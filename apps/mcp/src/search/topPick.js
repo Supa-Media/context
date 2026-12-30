@@ -61,11 +61,16 @@ async function askGlm(ai, user) {
   return { best: Number(best), input: answer?.usage?.prompt_tokens, output: answer?.usage?.completion_tokens };
 }
 
-async function askHaiku(config, user, fetchImpl) {
+async function askHaiku(config, user, { fetchImpl = (...args) => globalThis.fetch(...args), tooLate }) {
+  // The client tries again when the provider is busy, and then the next payer: not for an answer already given.
+  const inTime = async (...args) => {
+    if (tooLate()) throw new Error("too late");
+    return fetchImpl(...args);
+  };
   const answer = await askModel(
     { model: DEFAULT_MODEL, system: SYSTEM, user, tools: [PICK_TOOL], toolChoice: PICK_TOOL.name, maxTokens: 100, cacheTail: false },
     config,
-    { metadata: { feature: "search-top-pick" }, fetchImpl },
+    { metadata: { feature: "search-top-pick" }, fetchImpl: inTime },
   );
   const best = answer.toolCalls.find((call) => call.name === PICK_TOOL.name)?.args?.best;
   return { best, input: answer.usage.input + answer.usage.cacheRead + answer.usage.cacheWrite, output: answer.usage.output };
@@ -79,9 +84,9 @@ const counted = (n) => (Number.isFinite(n) ? n : 0);
  * others' on purpose, so each side keeps its places (`rerank.js` `rerankNotes`).
  *
  * Answers `{ notes, judged }`: `judged` is `{ read, from, input, output, ms }` (`from`, the place the leader came from),
- * or `{ skipped }` saying why the list stands. Never throws.
+ * or `{ skipped }` saying why the list stands. `tooLate` says the search has answered: no new request is sent. Never throws.
  */
-export async function pickTop({ ai, env }, query, notes, { judgeModel, judgeTop }, { fetchImpl, now = Date.now } = {}) {
+export async function pickTop({ ai, env }, query, notes, { judgeModel, judgeTop }, { fetchImpl, tooLate = () => false, now = Date.now } = {}) {
   const stands = (skipped) => ({ notes, judged: { skipped } });
   if (typeof query !== "string" || !query.trim()) return stands("no words to read beside");
   const places = notes.map((_, i) => i).filter((i) => notes[i].side === notes[0].side).slice(0, judgeTop);
@@ -92,7 +97,7 @@ export async function pickTop({ ai, env }, query, notes, { judgeModel, judgeTop 
   const started = now();
   let said;
   try {
-    said = judgeModel === GLM ? await askGlm(ai, user) : await askHaiku(config, user, fetchImpl);
+    said = judgeModel === GLM ? await askGlm(ai, user) : await askHaiku(config, user, { fetchImpl, tooLate });
   } catch {
     return stands("the model failed");
   }
