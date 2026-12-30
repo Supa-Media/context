@@ -136,7 +136,7 @@ async function pushRows(
   const rules = await convexRules(ctx, workspaceId);
   // Never replace authoritative rows or delete an object-only note from a stopped copy.
   const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
-  if (record?.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
+  if (!record || record.home !== (mode === "replace" ? "dual" : "object") || record.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
   if (rows.length === 0) await client.rows.snapshot({ epoch, rows: [], last: true, mode });
   for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
