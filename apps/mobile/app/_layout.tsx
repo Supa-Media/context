@@ -1,4 +1,4 @@
-import { Slot } from "expo-router";
+import { Slot, useUnstableGlobalHref } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -31,10 +31,24 @@ import { SiteRoot } from "../features/site/SiteRoot";
 import { EmailProofHost } from "../features/account/EmailProofDialog";
 import { AlertTaps } from "../features/notifications/alerts/AlertTaps";
 import { RenderLanding } from "../features/renderPage/RenderPassScreen";
+import { headLink, installsConsole } from "../features/app/homeScreen";
 import { siteHostname } from "../features/site/host";
 
 /** Read once: a page does not change host. */
 const SITE_HOSTNAME = siteHostname();
+
+function ConsoleManifest() {
+  // Subscribe to query-only changes too. The browser owns the exact address.
+  const href = useUnstableGlobalHref();
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const { pathname: path, search, hash } = window.location;
+    if (installsConsole(path + search + hash)) {
+      return headLink(document, "manifest", "/manifest.webmanifest");
+    }
+  }, [href]);
+  return null;
+}
 
 /**
  * Root layout for Context.
@@ -213,6 +227,7 @@ function AppGround() {
               <SiteRoot hostname={SITE_HOSTNAME} />
             ) : (
               <>
+                <ConsoleManifest />
                 <Slot />
                 {/* "Check it's you" for big changes, from any screen. See `features/account/emailProofGate.ts`. */}
                 <EmailProofHost />

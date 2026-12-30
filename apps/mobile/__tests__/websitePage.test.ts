@@ -22,6 +22,7 @@ jest.mock("react-native-safe-area-context", () => ({
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { ResolvedWebsitePage } from "@context/shared";
+import { pageIcon } from "../features/app/homeScreen";
 import { NoteBody } from "../features/share/NoteBody";
 import { parseNote } from "../features/share/markdown";
 import { WebsitePage, type WebsiteView } from "../features/site/website/WebsitePage";
@@ -72,6 +73,26 @@ const byTestId = (root: HTMLElement, id: string) => [...root.querySelectorAll<HT
 const click = (element: HTMLElement) => act(() => element.click());
 
 describe("a page", () => {
+  test("only the current public page supplies a Home Screen picture", () => {
+    const root = createRoot(document.createElement("div"));
+    roots.push(() => act(() => { root.unmount(); }));
+    const visit = (view: WebsiteView) => {
+      act(() => root.render(createElement(WebsitePage, {
+        name: "Acme", handle: "acme", view, navigate: jest.fn(), signIn: jest.fn(),
+      })));
+      return [...document.head.querySelectorAll('link[rel="apple-touch-icon"]')].map(link => link.getAttribute("href"));
+    };
+    const pictured = { ...page, routePath: "/sunday messages", previewImage: "card.png" };
+    const [icon] = visit(pictured);
+    expect(icon).toMatch(/^\/og\/w\/@acme\.png\?path=%2Fsunday%20messages&v=[a-f0-9]{8}$/);
+    expect(pageIcon(pictured, "acme", true)).toBe(icon?.replace("/w/@acme", "/page"));
+    const next = visit({ ...pictured, previewImage: "other.png" });
+    expect(next).toHaveLength(1);
+    expect(next[0]).not.toBe(icon);
+    expect(visit({ ...pictured, audience: "members" })).toEqual([]);
+    expect(visit(page)).toEqual([]);
+  });
+
   test("draws its title once, then its body, and names itself in the tab", () => {
     const { root } = mount(page);
     const text = root.textContent ?? "";

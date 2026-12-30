@@ -9,6 +9,7 @@ import {
   LIBRON_STYLESHEET_HREF,
   LIBRON_STYLESHEET_ID,
 } from "../features/design/fonts.web";
+import { installsConsole } from "../features/app/homeScreen";
 import { darkColors, lightColors } from "../features/design/tokens";
 
 /**
@@ -223,10 +224,13 @@ describe("the files the origin serves from `public/`", () => {
     expect(existsSync(join(mobileRoot, "public", name))).toBe(true);
   });
 
-  test("the shell links the manifest exactly once", () => {
-    // Once, for the reason the placeholder tests above give: this head is a
-    // template Expo edits by plain string replacement.
-    expect(shell.split('<link rel="manifest"')).toHaveLength(2);
+  test("the shared shell never forces page shortcuts to launch the console", () => {
+    expect(shell).not.toContain('rel="manifest"');
+    expect(installsConsole("/")).toBe(true);
+    expect(installsConsole("/console")).toBe(true);
+    for (const url of ["/@church/sunday", "/church/objectives", "/s/link", "/console/@church", "/console?path=note"]) {
+      expect(installsConsole(url)).toBe(false);
+    }
   });
 
   test("the manifest is JSON, and says what an installed window opens into", () => {
