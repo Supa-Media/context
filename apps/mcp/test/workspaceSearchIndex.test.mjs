@@ -365,39 +365,3 @@ test("an object that refuses the stats ask (older code mid-deploy) still answers
   assert.deepEqual(answer.hits.map((hit) => hit.key), ["plans/a.md"]);
   assert.equal(answer.wordStats, undefined);
 });
-
-test("a folder's own note indexed before folder names counted gets its folder's name in place, unread", { skip }, async () => {
-  const object = await seeded();
-  await note(object, 40, "plans/instant-pages/about.md", "# Reopen saved pages safely\n\nzinnia");
-  const find = async () => paths((await object.call("ws.search", { asks: [{ ...ask(TEAM, "instant"), match: '{title headings} : ("instant")' }] })).body.answers[0]);
-  assert.deepEqual(await find(), ["plans/instant-pages/about.md"]);
-  const { sql } = object.store;
-  sql.exec(`UPDATE ${TEAM} SET headings = 'about' WHERE path = 'plans/instant-pages/about.md'`);
-  assert.deepEqual(await find(), [], "done once, it is not looked at again");
-  sql.exec("DELETE FROM ws_search_meta WHERE name = 'folder_names'");
-  assert.deepEqual(await find(), ["plans/instant-pages/about.md"]);
-  const held = sql.exec(`SELECT headings FROM ${TEAM} WHERE path = 'plans/instant-pages/about.md'`).toArray()[0].headings;
-  assert.equal(held.split("\n")[0], "instant-pages about");
-  assert.ok(!held.split("\n").slice(1).includes("about"));
-});
-
-test("a moved folder note goes by its new folder's name, never its old one", { skip }, async () => {
-  const object = await seeded();
-  const find = async (word) => paths((await object.call("ws.search", { asks: [{ ...ask(TEAM, word), match: `{title headings} : ("${word}")` }] })).body.answers[0]);
-  await note(object, 41, "plans/merger/about.md", "# Overview\n\nzinnia");
-  assert.deepEqual(await find("merger"), ["plans/merger/about.md"]);
-  await row(object, 41, "plans/launch/about.md", 20);
-  assert.deepEqual(await find("launch"), ["plans/launch/about.md"]);
-  assert.deepEqual(await find("merger"), []);
-});
-
-test("folder notes are named eight a call, until none is left", { skip }, async () => {
-  const object = await seeded();
-  const { sql } = object.store;
-  for (let n = 100; n < 120; n += 1) await note(object, n, `plans/folder-${n}/about.md`, "# Overview\n\nzinnia");
-  while ((await object.call("ws.search.build")).body.waiting > 0);
-  sql.exec(`UPDATE ${TEAM} SET headings = 'about'`);
-  sql.exec("DELETE FROM ws_search_meta WHERE name = 'folder_names'");
-  const named = async () => (await object.call("ws.search", { asks: [{ ...ask(TEAM, "folder"), match: '{title headings} : ("folder")' }] })).body.answers[0].length;
-  assert.deepEqual([await named(), await named(), await named()], [8, 16, 20]);
-});

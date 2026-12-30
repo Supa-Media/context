@@ -15,8 +15,6 @@
  * there, the same tables the existing BM25 already scores against.
  */
 
-import { noteName } from "./noteName.js";
-
 /** BM25's constants, FTS5's own. */
 const K1 = 1.2;
 const B = 0.75;
@@ -55,7 +53,7 @@ export function wordCounts(text, terms) {
  */
 export const FIELD_WEIGHTS = { title: 4, name: 2.5, body: 1 };
 export function fieldWordCounts({ title = "", path = "", body = "" }, terms) {
-  const name = noteName(String(path ?? ""));
+  const name = String(path ?? "").split("/").pop().replace(/\.[^.]*$/, "");
   return { ...wordCounts(body, terms), title: wordCounts(title, terms), name: wordCounts(name, terms) };
 }
 
