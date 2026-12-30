@@ -71,7 +71,7 @@ flowchart LR
 | Read snippets | Each kept note only meaning found is read for its title and the passage that matched, snippetChars long, all at once. | apps/mcp/src/search/meaning/serve.js readMeaningOnly |
 | Drop code passages | Filters: a code passage found only by meaning is not offered for a question in prose (one workspace; across several, Merge across workspaces does it), and a note that could not be read is dropped. | apps/mcp/src/search/stages.js answerHits |
 | Merge across workspaces | Merges and ranks when several workspaces answered: one list ranked by evidence rather than by workspace: word rank (a loose hit counted lower), rank among every meaning match, title and phrase evidence, the path prior and a named workspace's boost; the meaning-only budget once for the whole answer; at most hits shown. | apps/mcp/src/search/config/nodes.js · tools/search.js |
-| Rerank | Ranks: the first rerankTop notes of the finished list, and of those just past it when several workspaces answered, read beside the query by a cross-encoder in one call, each as its path, its title, the first leadChars characters of its note and its matched snippet, rerankChars in all. A note climbs rerankWeight places for each unit its log-odds of answering are higher, so near-equal notes keep their order. Past rerankWait ms the list goes on as it was. Never adds a note the search did not find. | apps/mcp/src/search/rerank.js |
+| Rerank | Ranks: the first rerankTop notes of the finished list, and of those just past it when several workspaces answered, read beside the query by a cross-encoder in one call, each as its path, its title, the first leadChars characters of its note and its matched snippet, rerankChars in all. A note climbs rerankWeight places for each unit its log-odds of answering are higher, so near-equal notes keep their order. Past rerankWait ms the list goes on as it was. With judgeModel above 0 (0 on main: off) a language model then reads the first judgeTop side by side and names the one that leads, or, past judgeWait ms, the list goes on as it was. Never adds a note the search did not find. | apps/mcp/src/search/rerank.js |
 | Answer | The fused list across workspaces, or the one workspace's, with who answered and who could not be reached. | apps/mcp/src/search/config/nodes.js answerStep |
 
 ## Settings
@@ -112,6 +112,9 @@ flowchart LR
 | Merge across workspaces | `openMine` | 0.3 |
 | Merge across workspaces | `openPeople` | 0.1 |
 | Merge across workspaces | `openAi` | 0.02 |
+| Rerank | `judgeModel` | 0 |
+| Rerank | `judgeTop` | 12 |
+| Rerank | `judgeWait` | 2000 |
 | Rerank | `leadChars` | 500 |
 | Rerank | `rerankChars` | 900 |
 | Rerank | `rerankTop` | 30 |

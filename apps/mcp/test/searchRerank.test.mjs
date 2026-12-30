@@ -300,7 +300,7 @@ test("a model slower than rerankWait does not hold the answer, and the list stan
 
 test("it runs last, once, on main, and reads more notes than an answer shows", () => {
   assert.equal(NODE.on, true);
-  assert.deepEqual(Object.keys(NODE.settings).sort(), ["leadChars", "rerankChars", "rerankTop", "rerankWait", "rerankWeight"]);
+  assert.deepEqual(Object.keys(NODE.settings).sort(), ["judgeModel", "judgeTop", "judgeWait", "leadChars", "rerankChars", "rerankTop", "rerankWait", "rerankWeight"]);
   assert.ok(NODE.settings.rerankTop > SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits, "and some that just missed it");
   const wires = SEARCH_CONFIG.edges.filter((e) => e.from === "rerank" || e.to === "rerank").map((e) => `${e.from}>${e.to}`);
   assert.deepEqual(wires.sort(), ["code>rerank", "fuse>rerank", "rerank>answer"]);
