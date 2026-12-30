@@ -350,6 +350,7 @@ test("pinned Flash on a server, with provider usage counted once", async () => {
   assert.equal(referencedAttempts, 1);
   assert.equal(referenced.status, 400);
   assert.equal(referenced.code, "upstream_refused");
+  assert.equal(JSON.parse(referenced.text).charge, "unconfirmed");
   assert.equal(referencedLedger.length, 1);
   assert.equal(referencedLedger[0].cause, "upstream");
   assert.equal(referencedLedger[0].http, 400);

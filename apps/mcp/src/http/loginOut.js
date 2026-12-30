@@ -149,6 +149,7 @@ async function refusalOf(response) {
 
 const providerRefused = () => Response.json({
   error: "upstream_refused",
+  charge: "unconfirmed",
   message: "The model provider refused the request. Check OpenRouter usage before retrying.",
 }, { status: 400, headers: { [STATE]: "refused", "Cache-Control": "no-store" } });
 
