@@ -58,6 +58,14 @@ describe("scheduled jobs on a preview", () => {
     expect(previewInterval({ minutes: 30 })).toEqual({ hours: 1 });
   });
 
+  test("one timer covers both recovery queues and Gmail keeps its independent minute", async () => {
+    const live = await jobsWith({ APP_ENV: "production" });
+    expect(Object.keys(live).filter(name => seconds(live[name]!) === 60).sort()).toEqual([
+      "copy mail into notes for flagged people",
+      "push waiting rows to workspace objects",
+    ]);
+  });
+
   test("only a preview's own variables pace it", () => {
     expect(pacedAsPreview(PREVIEW)).toBe(true);
     expect(pacedAsPreview({ APP_ENV: "preview" })).toBe(false);
