@@ -99,7 +99,7 @@ test("ping, lease renewal, stale sockets and disconnect", async () => {
   w.relay.message(ws, "device:ping");
   assert.equal(ws.sent.at(-1), "device:pong");
   w.config.time += 45_000;
-  assert.deepEqual(await list(w), ["share"]);
+  assert.deepEqual(await list(w), [{ shareId: "share", deviceId: "mac" }]);
   w.config.time += LEASE_MS + 1;
   assert.deepEqual(await list(w), []);
   assert.equal(ws.code, 4410);

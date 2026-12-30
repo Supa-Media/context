@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 import { expect, jest, test } from "@jest/globals";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup } from "react-dom/server.node";
 import SharedRoute from "../app/(app)/(workspace)/console/shared";
 
 const mockData = { demo: false, contexts: [{ id: "team", kind: "shared" }, { id: "me", kind: "personal" }] };
