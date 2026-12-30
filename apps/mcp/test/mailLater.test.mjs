@@ -107,6 +107,17 @@ test("one ask put off leaves the reader's other one in the same thread on their 
   w.later(ADA, { asks: [first], until: w.now + 3_600_000 });
   const after = w.page(ADA, w.now + 1);
   assert.deepEqual([ids(after.you).sort(), ids(after.later)], [[second, ...others].sort(), [first]]);
+  // Each keeps its own time, whatever is done to the other.
+  const off = () => ids(w.page(ADA, w.now + 1).later).sort();
+  w.later(ADA, { asks: [second], until: w.now + 7_200_000 });
+  assert.deepEqual(off(), [first, second].sort());
+  w.later(ADA, { asks: [first], until: null });
+  assert.deepEqual(off(), [second]);
+  // So does one that was put off with its whole topic.
+  w.later(ADA, { threads: [thread.id], until: w.now + 7_200_000 });
+  assert.deepEqual(off(), [first, second].sort());
+  w.later(ADA, { asks: [first], until: null });
+  assert.deepEqual(off(), [second]);
 });
 
 test("turning the rows off keeps what was put off", async () => {

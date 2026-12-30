@@ -8,7 +8,9 @@
  *  3. `ctx.sees(row)` dropped from `putThreadsAside` → "attack";
  *  4. `ctx.withAsides` always true in `serveMailRowAsk` → "for its reader alone" and "assistant do it";
  *  5. `t.archived IS NOT NULL` made false in `LIVE` → "a long reminder";
- *  6. `shown` left out of `setAside` → "landed after the page was drawn".
+ *  6. `shown` left out of `setAside` → "landed after the page was drawn";
+ *  7. `unseen` always true in `putThreadsAside` → "own reply";
+ *  8. `NOT IN` a live row in place of `IN` an ended one in `setAside` → "being read again".
  */
 
 import assert from "node:assert/strict";
@@ -58,7 +60,7 @@ async function office() {
   const names = (answer) => answer.threads.map((each) => each.topic);
   const ids = Object.fromEntries(topics(false).threads.map((each) => [each.topic, each.thread]));
   return {
-    store, sql: space.sql, told, now, ids, asked: at(30), read, topics,
+    store, sql: space.sql, told, now, ids, asked: at(30), colours: at(20), read, topics,
     open: (when, options) => names(topics(false, when, options)),
     done: (when, options) => names(topics(true, when, options)),
     row: (when, options) => read({ ask: "chats", view: "inbox" }, when, options).chats.find((each) => each.chat === CHAT),
@@ -151,8 +153,27 @@ test("the next act keeps the other archived ones, and a reminder not read yet", 
 test("a message that landed after the page was drawn is not archived with what was on it", async () => {
   const w = await office();
   const at = Object.fromEntries(w.topics(false).threads.map((each) => [each.topic, each.last_at]));
-  assert.deepEqual(w.later({ threads: [w.ids.Tent, w.ids.News], until: "reply", shown: [at.Tent - 1, at.News] }), OK);
-  assert.deepEqual([w.open().includes("Tent"), w.done()], [true, ["News"]]);
+  assert.deepEqual(w.later({ threads: [w.ids.Colours, w.ids.News], until: "reply", shown: [at.Colours - 1, at.News] }), OK);
+  assert.deepEqual([w.open().includes("Colours"), w.done()], [true, ["News"]]);
+});
+
+test("the reader's own reply, not on the page's row yet, does not keep a topic from being archived", async () => {
+  const w = await office();
+  const drawn = w.topics(false).threads.find((each) => each.topic === "Colours").last_at;
+  await w.write("@ada", "planner", "Red, please.", { re: w.colours });
+  assert.ok(w.topics(false, Date.now() + 10).threads.find((each) => each.topic === "Colours").last_at > drawn);
+  assert.deepEqual(w.later({ threads: [w.ids.Colours], until: "reply", shown: [drawn] }), OK);
+  assert.deepEqual(w.done(Date.now() + 10), ["Colours"]);
+});
+
+test("what is put aside outlasts the rows being read again", async () => {
+  const w = await office();
+  w.later({ threads: [w.ids.Tent], until: "reply" });
+  const [tent] = w.sql.exec("SELECT * FROM ws_mail_threads WHERE id = ?", w.ids.Tent).toArray();
+  w.sql.exec("DELETE FROM ws_mail_threads WHERE id = ?", w.ids.Tent);
+  w.later({ threads: [w.ids.News], until: "reply" });
+  w.sql.exec(`INSERT INTO ws_mail_threads (${Object.keys(tent).join(", ")}) VALUES (${Object.keys(tent).map(() => "?").join(", ")})`, ...Object.values(tent));
+  assert.deepEqual(w.done(), ["News", "Tent"]);
 });
 
 test("a long reminder outlives its topic being moved to an archive note, and an end by somebody ends it", async () => {
@@ -166,6 +187,8 @@ test("a long reminder outlives its topic being moved to an archive note, and an 
   const of = (when) => w.topics(false, when).threads.map((each) => [each.topic, each.state, each.back_at, each.unread]);
   assert.deepEqual(of(w.now + 20 * DAY), [["News", "open", until, false]]);
   assert.deepEqual(of(until), [["News", "open", undefined, true]]);
+  const { thread } = w.read({ ask: "thread", thread: w.ids.News }, until);
+  assert.deepEqual([thread.ends, thread.may_close], [null, false], "nothing is left to end where it was moved to");
   assert.equal(w.row(until).unread_count, 1);
   assert.equal(w.topics(false, until).closed_count, w.done(until).length);
 });

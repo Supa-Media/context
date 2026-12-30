@@ -29,7 +29,7 @@ export class Asides {
   private telling: Promise<unknown> = Promise.resolve();
   constructor(private readonly page: Page) {}
 
-  over = (chat: string, lists: ChatThreads): ChatThreads => [...this.going].reduce((now, [thread, each]) => (each.chat === chat ? moveAside(now, thread, each.to) : now), lists);
+  over = (chat: string, lists: ChatThreads): ChatThreads => [...this.going].reduce((now, [thread, each]) => (each.chat === chat ? moveAside(now, thread, each.to, this.kept.get(thread)) : now), lists);
   overAsks = (asks: HeldAsks): HeldAsks => [...this.going].reduce((now, [thread, each]) => asksAside(now, thread, each.to), [...this.putting].reduce((now, [ask, until]) => moveLater(now, ask, until), asks));
 
   private tell(call: () => Promise<string | null>, otherwise: string): Promise<string | null> {

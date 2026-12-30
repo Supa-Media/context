@@ -239,7 +239,8 @@ function threadOf(ctx, row) {
     waiting_on: ctx.id(stands.waiting_on),
     ...progressOf(ctx, row.id, stands.waiting_on),
     closed_by: ctx.id(stands.closed_by),
-    ends: endsFor(ctx, row, stands),
+    // One the tidy job moved to an archive note is there for its reminder alone: nothing is left to end in it.
+    ends: row.state === "closed" ? null : endsFor(ctx, row, stands),
     // An Answer whoever it waits on may accept, or ask again (SUPA-493).
     ...(row.answer && stands.state === "waiting" ? { answer: row.answer } : {}),
     last_at: row.last_at,
@@ -315,7 +316,7 @@ function readThread(ctx, { thread, next }) {
   const read = next === undefined ? readTimes(ctx.sql, id, items, (name) => ctx.reader.botAt(name)) : new Map();
   return {
     // Whether the reader may also edit the note is the gateway's to say (`live/mailNotesRoute.js`).
-    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" },
+    thread: { ...shown, chat, note: ctx.uses(row.note_id), ...headOf(ctx, chat), may_close: shown.state !== "closed" && row.state !== "closed" },
     messages: items.map((message) => {
       ctx.draws(message);
       return { message: message.id, at: message.sent, from: ctx.id(message.sender), to: ctx.id(message.recipient), kind: message.kind, ...(message.kind === "reply" && answerOf(message.text) !== null ? { answer: answerOf(message.text) } : {}), text: spoken(message.text), reply_to: message.reply_to, app: message.app, used: message.used, ...(read.has(message.id) ? { read_at: read.get(message.id) } : {}) };
@@ -421,7 +422,9 @@ function putThreadsAside(store, ctx, { threads, until, shown }) {
   const rows = threads.map((thread) => all(ctx.sql.exec(`SELECT ${THREAD} FROM ${T.threads} WHERE id = ?`, thread))[0]);
   const may = (row) => row !== undefined && ctx.sees(row) && (until === null || ctx.asides().has(row.id) || ctx.stands(row).state !== "closed");
   if (!rows.every(may)) return { served: true, ok: false, error: "not_found" };
-  setAside(ctx.sql, person, rows, until, ctx.now, shown);
+  // Their own message is not one they have not seen: a reply just sent may not be on the page's rows yet.
+  const unseen = (row, at) => all(ctx.sql.exec(`SELECT DISTINCT sender FROM ${T.messages} WHERE thread = ? AND at > ?`, row.id, at)).some(({ sender }) => !ctx.reader.isMe(sender));
+  setAside(ctx.sql, person, rows, until, ctx.now, shown?.map((at, index) => (unseen(rows[index], at) ? at : Infinity)));
   for (const row of rows) store.mailRows.changes.changed({ note_id: row.note_id, chat: row.chat, threads: [row.id], at: ctx.now, what: "seen", person });
   return { served: true, ok: true };
 }

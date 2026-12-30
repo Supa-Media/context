@@ -16,7 +16,8 @@
  *  7. `row.archived` left out of `quiet` in `Topics.tsx` → "in Done it is quiet";
  *  8. `tell` in `asides.ts` calling at once → "an undo is told";
  *  9. `going` kept until after the last read in `put` → "a message that lands";
- * 10. `backIn` left out of the deadline in `store.ts` → "a chat that was not opened".
+ * 10. `backIn` left out of the deadline in `store.ts` → "a chat that was not opened";
+ * 11. `kept` left out of `over` in `asides.ts` → "between an archive and its undo".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -251,6 +252,25 @@ describe("in the store", () => {
     answer(null);
     await undo;
     expect(store.get().threads[CHAT]!.open.rows!.some((each) => each.thread === THEIRS.thread)).toBe(true);
+  });
+  test("a read that lands between an archive and its undo keeps the topic in Open", async () => {
+    const mail = fakeMail();
+    const store = new MailStore(mail.api, mail.live, null, ME);
+    await store.openThreads(CHAT);
+    const inOpen = () => store.get().threads[CHAT]!.open.rows!.some((each) => each.thread === THEIRS.thread);
+    const real = mail.api.aside;
+    let undone = () => {};
+    mail.api.aside = async (...said) => {
+      if (said[1] === null) await new Promise<void>((done) => (undone = done));
+      return real(...said);
+    };
+    const first = store.asides.put(CHAT, new Map([[THEIRS.thread, "reply"]]));
+    const undo = store.asides.put(CHAT, new Map([[THEIRS.thread, null]]));
+    await first;
+    expect(inOpen()).toBe(true);
+    undone();
+    await undo;
+    expect(inOpen()).toBe(true);
   });
   test("a message that lands as it is archived keeps its topic in Open", async () => {
     const mail = fakeMail();

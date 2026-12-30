@@ -89,15 +89,18 @@ export const isAside = ({ threads, until, shown }, now) =>
 export function setAside(sql, person, rows, until, now, shown) {
   const meant = new Map(rows.map((row, at) => [row.id, Math.min(shown?.[at] ?? Infinity, Math.max(now, row.last_at))]));
   const asks = offThreads(sql, person, now).filter(({ id }) => meant.has(id)).map(({ ask }) => ask);
-  // One written in or ended since says nothing any more, so it goes with the next act.
+  // One written in or ended since says nothing any more, so it goes with the next act. One whose thread has no row stays: the rows may be being read again.
   sql.exec(
     `DELETE FROM ${T.later} WHERE who = ? AND (ask IN (SELECT value FROM json_each(?))
-       OR (${WHOLE} AND ask NOT IN (SELECT l.ask FROM ${T.later} l JOIN ${T.threads} t ON t.id = substr(l.ask, ${THREAD.length + 1}) WHERE l.who = ? AND ${LIVE})))`,
+       OR (${WHOLE} AND ask IN (SELECT l.ask FROM ${T.later} l JOIN ${T.threads} t ON t.id = substr(l.ask, ${THREAD.length + 1}) WHERE l.who = ? AND NOT (${LIVE}))))`,
     person, JSON.stringify([...asks, ...[...meant.keys()].map((id) => THREAD + id)]), person,
   );
   if (until === null) return;
   for (const [id, at] of meant) sql.exec(`INSERT INTO ${T.later} (who, ask, until, at) VALUES (?, ?, ?, ?)`, person, THREAD + id, until === "reply" ? ARCHIVED : until, at);
 }
+
+/** These threads are no longer put aside whole; an ask in one that was put off by itself stays so. */
+export const dropWhole = (sql, person, threads) => void sql.exec(`DELETE FROM ${T.later} WHERE who = ? AND ask IN (SELECT value FROM json_each(?))`, person, JSON.stringify(threads.map((id) => THREAD + id)));
 
 /** Read since it came back, so it says nothing more: one thread, or with null every one. Answers whether there was any. */
 export function heardBack(sql, person, thread, now) {

@@ -386,7 +386,7 @@ export function fakeMail({ threads: given = FAKE_THREADS, size = 50, wait = 0, n
       answer(`aside:${which.join(",")}:${until}`, () => {
         for (const [at, thread] of which.entries()) {
           const held = threads.find((each) => each.thread === thread);
-          if (until !== null && held !== undefined && Date.parse(last(held).at) > (shown?.[at] ?? Infinity)) continue;
+          if (until !== null && held !== undefined && last(held).from !== ME && Date.parse(last(held).at) > (shown?.[at] ?? Infinity)) continue;
           if (until === null) shelf.delete(thread);
           else shelf.set(thread, until);
           if (typeof until === "number") off.set(`ob-${thread}`, until);

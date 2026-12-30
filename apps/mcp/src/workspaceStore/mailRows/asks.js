@@ -30,7 +30,7 @@ import { positionReviews } from "../positionReviews.js";
 import { headOf, noteTitle } from "./chatSides.js";
 import { MAIL_ROW_TABLES as T, PAGE, seqOf } from "./schema.js";
 import { threadKeyOf } from "./seen.js";
-import { isLater, putOff, setAside, setLater } from "./later.js";
+import { isLater, putOff, dropWhole, setLater } from "./later.js";
 import { progressOf } from "./progress.js";
 import { spoken } from "./words.js";
 import { chainNames, inboxQueue } from "./escalations.js";
@@ -179,7 +179,13 @@ export function putAsksOff(ctx, { asks, until }) {
   const mine = new Map(openAsks(ctx, ctx.now).filter((each) => each.section === 0).map((each) => [askId(each.ref), each.thread]));
   if (!asks.every((ask) => mine.has(ask))) return { served: true, ok: false, error: "not_found" };
   const threads = asks.flatMap((ask) => mine.get(ask) ?? []);
-  if (threads.length > 0) setAside(ctx.sql, person, threads.map((id) => ({ id, last_at: 0 })), null, ctx.now);
+  ctx.withAsides = true;
+  // A topic put off whole is off by its asks from here, so the ones not named keep their time.
+  for (const [ask, thread] of mine) {
+    const whole = threads.includes(thread) && !asks.includes(ask) ? ctx.asides().get(thread) : undefined;
+    if (whole?.whole === true && !whole.archived && !whole.due) setLater(ctx.sql, person, [ask], whole.until, ctx.now);
+  }
+  dropWhole(ctx.sql, person, threads);
   setLater(ctx.sql, person, asks, until, ctx.now);
   return { served: true, ok: true };
 }
