@@ -25,6 +25,7 @@
  * never a note's path.
  */
 
+import areaRoutines from "../../../../packages/shared/src/areaRoutines.cjs";
 import presence from "../../../../packages/shared/src/botPresence.cjs";
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import { seatOf } from "./positionMail.js";
@@ -36,9 +37,11 @@ import { orgChartAsWritten, seatsSeen } from "./orgChart.js";
 import { lastActs, OWN_ACTS } from "./botEvents.js";
 import { asksBetween, noneOwed, orgOwed } from "./orgOwed.js";
 import { hasTable } from "./hasTable.js";
+import { spendingToday } from "./botsTotal.js";
 
 const { presenceOf, checkMinutes, offlineAfterMs, managedBatchOf, botRuntime } = presence;
 const { cardMailName } = botFolders;
+const { botsHome } = areaRoutines;
 
 /** A bot that is online, owes nothing and did nothing of its own for this long is idle. */
 export const IDLE_AFTER_MS = 30 * 60 * 1000;
@@ -361,5 +364,12 @@ export function serveOrgLive(store, fields, judge) {
     if (!replayWindowOk(fields.from, fields.to, now)) return { served: true, error: "bad_window" };
     return { served: true, replay: orgReplay(store.sql, { ...deps, from: fields.from, to: fields.to }) };
   }
-  return { served: true, ...orgLive(store.sql, { ...deps, inbox: store.areaRoutines.inbox ?? null, now }) };
+  let spending;
+  try {
+    // The cap is a line in bots/about.md: a reader who may not open that note is not shown the total or today's spend.
+    spending = deps.sees(`${botsHome("")}/about.md`) ? spendingToday(store, now) : { unread: true };
+  } catch {
+    spending = { unread: true };
+  }
+  return { served: true, spending, ...orgLive(store.sql, { ...deps, inbox: store.areaRoutines.inbox ?? null, now }) };
 }

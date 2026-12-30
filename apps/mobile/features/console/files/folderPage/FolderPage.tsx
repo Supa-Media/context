@@ -7,13 +7,9 @@
  * tasks as columns — switched by two words on the title's row and remembered
  * per viewer, per folder (`viewMemory.ts`). It opens in List. With the Projects redesign on
  * (`projectsLook.ts`), a projects folder's List is the ranked, grouped one (`projects/RankedList.tsx`)
- * and a third view, Lanes, is offered beside them. Any other folder
+ * and a third view, Lanes, is offered beside them; in a workspace with an org chart the Projects folder's views are
+ * Leads, Areas and Board (`projects/FocusPage.tsx`). Any other folder
  * is its listing with no switch and no `Set status`.
- *
- * There were three views until the owner, 2026-10-14, merged Notes into List:
- * "they are very similar. It's just that for projects, we have special UI on
- * it." List had been the Notes rows with thin extras since 2026-10-10, so the
- * two drew the same rows and differed only in the extras.
  *
  * Anything with a status is a task. A note's status goes in its own
  * frontmatter, a folder's in its front note, and a folder with none gets an
@@ -25,11 +21,7 @@
  * a right-click, a selection, a drag — each write undoable from its toast (`tasks/useFolderTasks.tsx`), and on a desktop page
  * a card opens beside the Board in the side panel (`panel/`).
  *
- * Nothing new is stored and nothing is read that a list block could not read:
- * the notes are the device's copy at the role's clearance, and every change is
- * one frontmatter line written against the version read. Without a host —
- * no device copy for this role, or a surface that passes none — the page is
- * the listing exactly as before, with no switch to offer.
+ * Bots uses a one-level SDK directory behind its rollout flag. The file listing supplies folders with no front note.
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -51,11 +43,16 @@ import { laneBands } from "./projects/laneBands";
 import { OwnerFace } from "./Glyphs";
 import { useProjectsPage } from "./projects/useProjectsPage";
 import { useDerivedProjectItemsState } from "./projects/useDerivedProjectItems";
-import { projectListItems } from "./projects/projectIds";
+import { ControllerPanel } from "./projects/ControllerPanel";
+import { isProjectId, projectListItems, withAlternateFronts } from "./projects/projectIds";
 import { useOutsideProjectsState } from "./projects/useOutsideProjects";
 import { useDetailsHold } from "./projects/detailsHold";
 import { useFlagOrDefaultWhereConnected } from "../../../flags/useFlag";
 import { INSTANT_PAGES_FLAG } from "../prefetchWorkspaceViews";
+import { useLeadChart } from "./projects/useLeadChart";
+import { useProjectFocus } from "./projects/useProjectFocus";
+import { FocusHead } from "./projects/FocusHead";
+import { FocusPage } from "./projects/FocusPage";
 import { useSheetIndex } from "./projects/sheetPrs";
 import { ranksKey, ranksOf } from "./rankOrder";
 import { projectsLook, useProjectsRedesign } from "./projectsLook";
@@ -66,13 +63,15 @@ import { rowExtras, RowExtrasProvider, type RowEdit } from "./rowExtras";
 import { faceFor } from "./taskFace";
 import { useTaskOwners } from "./useTaskOwners";
 import { estimateOf } from "./taskProps";
-import { AREA_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
+import { PhoneWorkPage, usePhoneShell } from "../../phoneShell/PhoneShellContext";
+import { AREA_VIEWS, FOCUS_VIEWS, FolderHead, PROJECT_VIEWS, PropertyLine, ViewSwitch } from "./Head";
 import { AreasView } from "./areas/AreasView";
 import { areaTree } from "./areas/seat";
 import { archiveFolderNow, areasFolderNow, dataFolderNow, inAreasNow, projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { projectAreaTag } from "./areas/areaProjects";
 import { useAreaChoices } from "./areas/useAreaChoices";
 import { TEX_AND_BOTS } from "./areas/TexFirst";
+import { useBotDirectory } from "./areas/useBotDirectory";
 import { botsShelfOf, useBotsFolderNotes } from "./areas/useBotsFolder";
 import type { LedeEditing } from "./LedeEditor";
 import { AboutBlock } from "./AboutBlock";
@@ -128,8 +127,10 @@ import { useFolderTasks } from "./tasks/useFolderTasks";
 import { planNewTask } from "./tasks/taskWrites";
 import { BOARD_LOOPS, NEW_PROJECT_NAME, inBoardLoop, waitingOnMeCard, type BoardLoop } from "./projects/boardHead";
 import { SwipeChoice } from "../../../design/components/sketch/SwipeChoice";
+import { pageTitleText } from "../../../design/components/PageTitle";
 import { SideScroll } from "../../../design/components/SideScroll";
 import { Button } from "../../../design/components/Button";
+import { BusyPart } from "../../../observability/timing/busy";
 
 export type { FolderPageHost } from "./useFolderPage";
 
@@ -199,10 +200,17 @@ export function FolderPage({
   bare?: boolean;
 }) {
   const styles = useThemedStyles(makeStyles);
-  const loaded = useFolderNotes(host, folder);
+  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
+  const directory = useBotDirectory(host?.botsByOwner && !bare && botsShelf ? host : undefined, areasFolderNow(), folder, rows, listingLoading || host?.botsByOwner === "pending", aboutPath, onSelect);
+  const loaded = useFolderNotes(host, folder, directory?.notes);
   const redesign = useProjectsRedesign();
   // What the List itself just wrote, drawn before the device's copy and the listing catch up.
-  const pending = usePendingNotes(folder, loaded.notes, rows);
+  const outside = useOutsideProjectsState(host?.source, redesign && folder !== "" && folder === projectsFolderNow());
+  const listingNotes = useMemo(() => loaded.directoryOnly && loaded.notes
+    ? withAlternateFronts(folder, loaded.notes, outside.notes) : loaded.notes, [loaded.directoryOnly, loaded.notes, outside.notes, folder]);
+  const listingRows = useMemo(() => loaded.directoryOnly && listingNotes
+    ? entriesIn(folder, listingNotes) : rows, [loaded.directoryOnly, listingNotes, folder, rows]);
+  const pending = usePendingNotes(folder, listingNotes, listingRows);
   const notes = pending.notes;
   // How long the Areas folder waits, empty, for its notes before it draws the plain listing instead.
   const [gaveUp, setGaveUp] = useState<string | null>(null);
@@ -229,7 +237,7 @@ export function FolderPage({
 
   const now = Date.now();
   // The folder's own front note says what the title and description are, and is read ahead of the rest.
-  const described = notes ?? loaded.front;
+  const described = directory ? null : notes ?? loaded.front;
   const projectsRoot = projectsFolderNow();
   const projectsParent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
   /** The rows here are projects: the Projects folder, or a folder of projects in it with no status of its own. */
@@ -247,10 +255,14 @@ export function FolderPage({
   );
   // The id is what makes a project: the Projects List's rows are the folder's id'd projects and those kept anywhere else.
   const projectsList = redesign && projectsRoot !== "" && folder === projectsRoot;
-  const outside = useOutsideProjectsState(host?.source, projectsList);
   const outsideProjects = outside.notes;
   // The pull requests sheet, so a row's "N PRs" counts what its panel lists (`projects/sheetPrs.ts`).
   const prSheet = useSheetIndex(host?.source.readBody, dataFolderNow(), projectsList);
+  const leads = useLeadChart(host?.leadChart, host?.workspaceId ?? null, projectsList);
+  // Leads, Areas and Board, in place of List, Board and Lanes, where the workspace has an org chart; while it is still asked for, too.
+  /** The Projects half of the phone's Work tab: its bar over the page says Projects, and its New key makes one. */
+  const workTab = usePhoneShell()?.work.at === "projects" && folder === projectsRoot;
+  const focusHere = projectsList && (!leads.known || (leads.chart !== null && leads.chart.positions.length > 0));
   // While the folder listing is still on its way, draw from the notes already loaded (e.g. from preload or mirror)
   // rather than throwing them away and rendering an empty Projects List.
   const effectiveRows = useMemo(
@@ -337,9 +349,8 @@ export function FolderPage({
   const me = isProjectsFolder(folder) ? host?.me : undefined;
   const ownerWords = useMemo(() => [...inUse, ...siblingsInUse, ...(me ?? [])], [inUse, siblingsInUse, me]);
   const resolved = useOwnerLabels(host?.source.resolveOwners, ownerWords);
-  // The bots folder beside the Areas folder, and each bot's folder in it, is drawn as the bots (`areas/useBotsFolder.ts`).
-  const botsShelf = host === undefined || host.personal === true || isProjectsFolder(folder) ? null : botsShelfOf(areasFolderNow(), folder);
-  const botsNotes = useBotsFolderNotes(host?.source, areasFolderNow(), botsShelf !== null, notes);
+  const legacy = useBotsFolderNotes(host?.source, areasFolderNow(), botsShelf !== null && !directory, notes);
+  const botsNotes = directory ? loaded.notes : legacy;
   // Agents are the workspace's own short list, and somebody may add to it here (`agents.ts`). The bots folder's page
   // reads and adds to the Areas folder's list, where every area's owner picker finds its bots.
   const agents = useAgents(loaded, botsShelf !== null ? areasFolderNow() : folder, botsShelf !== null ? botsNotes : notes, searchOwners);
@@ -384,7 +395,7 @@ export function FolderPage({
   // With the redesign on, a narrow page's project List (a phone's, or under 880 wide) opens a row as the panel in
   // place of the list, with a back (the Areas page's phone pattern); the List is the page's own otherwise.
   const phoneList =
-    drawsRedesign && isProjectsFolder(folder) && (picked ?? "list") === "list" && (compact || (pageWidth > 0 ? pageWidth : screen.width) < NARROW_BELOW);
+    drawsRedesign && isProjectsFolder(folder) && (focusHere ? picked !== "board" : (picked ?? "list") === "list") && (compact || (pageWidth > 0 ? pageWidth : screen.width) < NARROW_BELOW);
   // Any row pressed on a desktop page opens beside the list (`panel/`); on a phone, on its own page.
   const panel = useTaskPanel(folder, compact, pageWidth, phoneList);
   // What the Areas page draws in the side panel: an area's details (`areas/AreaPanel.tsx`), or null.
@@ -426,10 +437,24 @@ export function FolderPage({
     [items, toneOf, faceOf, owners, parkedIn, projectRows],
   );
   // A project's own page offers the areas it can serve.
-  // The Projects List's rows show the areas too, so the page reads them as a project's page does.
-  const areaChoices = useAreaChoices(host, areasFolderNow(), projectPage || drawsRedesign);
+  // The Projects List's rows show the areas too, so the page reads them as a project's page does. The org chart knows
+  // where the Areas folder is before anybody has opened the folder holding it.
+  const areaChoices = useAreaChoices(host, (focusHere ? leads.chart?.root : undefined) ?? areasFolderNow(), projectPage || drawsRedesign);
   // The folder's projects with the Backlog folder left out: the Board, Lanes and panel write these.
-  const projectItems = items.filter((item) => item.path !== parkedIn?.path);
+  const projectItems = useMemo(() => items.filter((item) => item.path !== parkedIn?.path), [items, parkedIn]);
+  const isDone = useCallback((status: string) => groupOfStatus(status, list) === "done", [list]);
+  const closePanel = panel.close;
+  const focus = useProjectFocus({
+    view: picked === "areas" ? "areas" : "leads",
+    items: projectItems,
+    held: derived.held,
+    chart: focusHere ? leads.chart : null,
+    areaTitled: areaChoices?.titled,
+    isDone,
+    workspaceId: host?.workspaceId ?? null,
+    folder,
+    onMove: closePanel,
+  });
   // The Projects folder's own `repos:` line: where the team's short "context#371" is read and opened (`reposOf`).
   const folderRepos = useMemo(() => reposOf(summary?.properties), [summary?.properties]);
   const projectWrites = drawsRedesign
@@ -444,6 +469,7 @@ export function FolderPage({
           icon={icon}
           switcher={null}
           large={compact}
+          untitled={workTab}
           actions={titleActions}
           plain={!isProjectsFolder(folder) && folder !== areasFolderNow()}
         >
@@ -472,17 +498,23 @@ export function FolderPage({
   const seatView = botsHere ? "bots" : picked === "chart" ? picked : "list";
   // Lanes is drawn as the Board until its own drawing lands; with the redesign off it is not a view.
   const lanesOff = picked === "lanes" && !drawsRedesign;
-  const view: FolderPageView = tracks ? (picked === "chart" || picked === "bots" || lanesOff ? "list" : (picked ?? "list")) : seats || seatsWaiting ? seatView : "list";
+  const projectView: FolderPageView = focusHere
+    ? picked === "board" || picked === "areas" ? picked : "list"
+    : picked === "chart" || picked === "bots" || picked === "areas" || lanesOff ? "list" : (picked ?? "list");
+  const view: FolderPageView = tracks ? projectView : seats || seatsWaiting ? seatView : "list";
   // The Board, and Lanes while it draws as the Board.
   const boardLike = view === "board" || view === "lanes";
   // With the redesign on, a Projects List is the ranked, grouped one (`projects/RankedList.tsx`).
-  const ranked = drawsRedesign && tracks && view === "list";
+  const ranked = drawsRedesign && tracks && view === "list" && !focusHere;
+  // Leads and Areas (`projects/FocusPage.tsx`), laid out beside an open panel as the ranked List is.
+  const focused = focusHere && !boardLike;
+  const tabled = ranked || focused;
   // Until the notes can say which group each item is in (and which rows hold a project id on the ranked Projects List),
   // hold the place rather than drawing an empty "0 active / P0 · 0" list or cards under No status.
-  const waiting = (boardLike || ranked) && (!loaded.settled || holdingDetails);
+  const waiting = ((boardLike || tabled) && (!loaded.settled || holdingDetails)) || (focused && (!leads.known || (view === "areas" && areaChoices === undefined && gaveUp !== folder)));
   // A read that never completed, after every retry: said, with a way to try again, never drawn as an empty list (SUPA-312).
   const couldNotLoad =
-    (boardLike || ranked) && loaded.failed && !loaded.settled ? (
+    (boardLike || tabled) && loaded.failed && !loaded.settled ? (
       <View style={styles.waiting} testID="folder-load-failed">
         <Text variant="meta" style={styles.aside}>
           {tracks ? "Couldn’t load projects." : "Couldn’t load this list."}
@@ -496,8 +528,8 @@ export function FolderPage({
   // "New project" on a writer's Board or Lanes: the folder's own convention for a project (`planNewTask`, as "+ Add project"
   // writes it), named "Untitled project" in its first To do, and opened so the person can name it.
   const projectControls = tasks.controls;
-  const addProject =
-    writer && projectControls !== null && drawsRedesign && boardLike
+  const makeProject =
+    writer && projectControls !== null && drawsRedesign
       ? () => {
           const planned = planNewTask(
             { title: NEW_PROJECT_NAME, status: projectControls.firstToDo, folder, project: true },
@@ -506,6 +538,7 @@ export function FolderPage({
           void projectControls.perform(planned, { after: (path) => (panel.fits ? panel.show(path) : onSelect(path)) });
         }
       : null;
+  const addProject = boardLike ? makeProject : null;
   const choose = (view: FolderPageView) => {
     setPicked(view);
     rememberView(host.workspaceId, folder, view);
@@ -586,7 +619,7 @@ export function FolderPage({
   // The Board's width on a wide page, centred on the column; the panel keeps it when it lies over the Board.
   const wideBoard = compact || pageWidth <= 0 || !boardLike ? null : boardWidth(columnCount, bands.length, pageWidth, drawsRedesign ? LANE_WANT : undefined);
   // The ranked List on a wide page keeps its own width, and an open panel takes the rest.
-  const rankedWide = ranked && !compact && pageWidth >= NARROW_BELOW ? RANKED_WIDTH : null;
+  const rankedWide = tabled && !compact && pageWidth >= NARROW_BELOW ? RANKED_WIDTH : null;
   // The ranked List's drawn width (it stops at its widest row), so an open panel starts right after it.
   const rankedMain = rankedWide === null ? null : rankedDrawn > 0 ? Math.min(rankedDrawn, rankedWide) : rankedWide;
   // The Areas chart spreads like the Board: one column per area, plus its "Add area".
@@ -609,13 +642,13 @@ export function FolderPage({
             path={openRow}
             folder={folder}
             notes={notes ?? []}
-            projectTitle={summary?.title ?? fallbackTitle}
+            projectTitle={(phoneList && focused ? focus.trail.at(-1)?.label : undefined) ?? summary?.title ?? fallbackTitle}
             actions={actions}
             chooseMany={loaded.canEdit ? loaded.chooseMany : null}
             perform={tasks.controls?.perform ?? null}
             choose={tasks.choose}
             projects={projectWrites}
-            {...(phoneList ? { onBack: panel.close } : {})}
+            {...(phoneList ? { onBack: panel.close, ...(workTab ? { backInBar: true } : {}) } : {})}
             paths={pending.rows.map((row) => row.path)}
             now={now}
             source={host.source}
@@ -656,7 +689,7 @@ export function FolderPage({
             {...(host.editing === undefined ? {} : { editing: host.editing })}
           />
         )
-      : !(boardLike || ranked) || waiting || taskPanel === null || phoneList
+      : !(boardLike || tabled) || waiting || taskPanel === null || phoneList
       ? null
       : taskPanel;
 
@@ -665,16 +698,27 @@ export function FolderPage({
   const headShift = rankedPeek === null ? 0 : rankedPeek.marginLeft;
   // A phone's ranked List with a row open is the row's page alone: the head and the switch give way to it (the mock's "full screen with back").
   const phonePanelOpen = listPanel !== null;
+  // A lead's position can be vacant. Never show the whole workspace's checks as that lead's.
+  const lead = focused ? focus.trail.at(-1) : undefined;
+  const targets = lead && new Set([...lead.items, ...focus.parked.items, ...focus.finished.items].map(item => item.target));
+  const checkList = tracks && folder === projectsRoot && view === "list" && (lead === undefined || !!lead.position?.actor?.trim());
+  const checkProject = tracks && folder !== projectsRoot && isProjectId(summary?.properties.id);
+  // The reading column is 800px. Let the lead title and its eight
+  // columns share the wider ranked list measure when the pane permits.
+  const focusWidth = lead && !compact && beside === null && pageWidth > pageColumnWidth + 64
+    ? Math.min(pageWidth - 64, RANKED_WIDTH) : null;
+  const focusStyle = focusWidth === null ? undefined : [styles.wide, { width: focusWidth }];
   const headBoard = wideBoard !== null && beside === null && allTasks.length > 0;
 
   const areasNode = (
     <AreasView
+      key={directory ? JSON.stringify([host.workspaceId, directory.me, folder]) : undefined}
       folder={botsHere ? areasFolderNow() : folder}
       root={areasFolderNow()}
       rootName={workspaceName}
       notes={(botsHere ? botsNotes : notes) ?? NO_NOTES}
       view={view === "chart" || view === "bots" ? view : "list"}
-      {...(botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
+      {...(directory ? { directory } : botsShelf?.bot == null ? {} : { bot: botsShelf.bot })}
       compact={compact}
       canEdit={loaded.canEdit}
       complete={loaded.complete}
@@ -700,18 +744,23 @@ export function FolderPage({
 
   return (
     <>
+      {workTab ? <PhoneWorkPage back={phonePanelOpen ? panel.close : null} news={makeProject === null ? {} : { project: makeProject }} /> : null}
       {phonePanelOpen ? null : (
-      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : undefined}>
+      <View style={headShift !== 0 ? { marginLeft: headShift } : headBoard ? [styles.wide, { width: wideBoard }] : focusStyle}>
+      {focused && !waiting && couldNotLoad === null && focus.trail.length > 0 ? (
+        <FocusHead focus={focus} title={pageTitleText(summary?.title ?? fallbackTitle)} compact={compact} />
+      ) : (
       <FolderHead
         large={compact}
-        plain={plainHead}
+        untitled={workTab}
+        plain={plainHead || !!directory}
         countLine={plainHead && !compact && (summary?.lede ?? null) === null ? folderCount : null}
-        title={botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle)}
+        title={directory?.title ?? (botsShelf?.bot === null && host?.botsOnTex?.tex === true ? TEX_AND_BOTS : (summary?.title ?? fallbackTitle))}
         icon={icon}
         onOpenTitle={summary !== null && !summary.creates && summary.title !== null ? () => onSelect(summary.target) : undefined}
         switcher={
           tracks ? (
-            <ViewSwitch view={view} onChange={choose} compact={compact} {...(drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
+            <ViewSwitch view={view} onChange={choose} compact={compact} {...(focusHere ? { views: FOCUS_VIEWS } : drawsRedesign ? { views: PROJECT_VIEWS } : {})} />
           ) : (seats || seatsWaiting) && !botsHere ? (
             <ViewSwitch view={view} onChange={choose} compact={compact} views={AREA_VIEWS} />
           ) : null
@@ -738,7 +787,7 @@ export function FolderPage({
         ) : null}
         {/* The ranked List leads with its counts (the approved mock): the folder's description and note count give way,
             and on its Board and Lanes too, so the three views share one head (A-P16, UI audit 2026-12-07). */}
-        {boardReadFailed || ranked || (drawsRedesign && tracks) ? null : (
+        {directory || boardReadFailed || ranked || (drawsRedesign && tracks) ? null : (
           <AboutBlock
           path={about}
           title={summary?.heading ?? fallbackTitle}
@@ -766,8 +815,17 @@ export function FolderPage({
             ))}
           </SideScroll>
         ) : null}
-        {boardReadFailed || isProject || ranked ? null : rule}
+        {directory || boardReadFailed || isProject || ranked ? null : rule}
       </FolderHead>
+      )}
+      {!waiting && couldNotLoad === null && (checkList || checkProject) ? (
+        <ControllerPanel
+          key={JSON.stringify([host.workspaceId, folder, lead?.id, lead?.position?.actor])}
+          source={host.source}
+          folder={projectsRoot}
+          {...(checkProject && summary ? { project: summary.target } : targets ? { targets } : {})}
+        />
+      ) : null}
       </View>
       )}
       {/* Lines that come and go above the list ease in and out rather than shoving it. */}
@@ -803,9 +861,22 @@ export function FolderPage({
           {phonePanel === null ? null : <View testID="areas-phone-panel">{phonePanel}</View>}
           {/* Kept mounted under the phone's panel: the list holds which area it shows. */}
           <View style={phonePanel !== null ? styles.hidden : wideAreas === null || beside !== null ? undefined : [styles.wide, { width: wideAreas }]}>
-          {areasNode}
+          {directory && !directory.ready ? directory.failed ? (
+            <View><Text role="alert">Couldn’t load these bots.</Text><Button kind="quiet" size={compact ? "lg" : "md"} style={{ alignSelf: "flex-start" }} label="Try again" onPress={directory.retry} testID="bots-retry" /></View>
+          ) : <Loading place="pane" words="Loading bots" /> : areasNode}
           </View>
           </>
+        ) : focused ? (
+          couldNotLoad ?? (waiting ? (
+            <Loading place="pane" words="Loading projects" style={styles.waiting} testID="projects-waiting" />
+          ) : (
+            <View style={focusStyle ?? (rankedWide === null ? undefined : [styles.rankedWide, { maxWidth: rankedWide }])} onLayout={(event) => setRankedDrawn(Math.round(event.nativeEvent.layout.width))}>
+              {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
+              <View style={listPanel === null ? undefined : styles.hidden}>
+                <FocusPage readWork={host?.botRun?.work} focus={focus} compact={compact} openPath={panel.path} onOpen={openItem} faceOf={(name) => faceFor({ faceOf, owners }, name)} />
+              </View>
+            </View>
+          ))
         ) : view === "list" ? (
           tracks ? (
             <RowExtrasProvider extras={extras} edit={rowEdit} onArea={onSelect}>
@@ -817,7 +888,7 @@ export function FolderPage({
                   {listPanel === null ? null : <View testID="projects-phone-panel">{listPanel}</View>}
                   <View style={listPanel === null ? undefined : styles.hidden}>
                   <RankedList
-                    items={items.filter((item) => item.path !== parkedIn?.path)}
+                    items={projectItems}
                     rows={rows}
                     by={projectLook.look.by}
                     filter={projectLook.look.filter}
@@ -850,7 +921,9 @@ export function FolderPage({
         ) : boardLike && couldNotLoad !== null ? (
           couldNotLoad
         ) : waiting ? (
-          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting" />
+          <View style={styles.waiting} accessibilityLabel="Loading" testID="folder-waiting">
+            <BusyPart id="folder-waiting" />
+          </View>
         ) : boardLike && items.length === 0 ? (
           <Text variant="meta" style={styles.aside}>
             Nothing here to track yet. A note or folder added here can be given a status.

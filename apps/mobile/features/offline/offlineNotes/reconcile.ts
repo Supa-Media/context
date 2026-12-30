@@ -2,6 +2,7 @@ import {
   find,
   findOp,
   opsOf,
+  retargetCreate,
   settle,
   type Outbox,
   type PendingOp,
@@ -51,17 +52,26 @@ export function reconcile(
   /** For the one op reconciling can add — see the inverse move below. */
   make: { id: () => string; now: number } = { id: newOpId, now: Date.now() },
 ): Outbox {
-  let result = live;
+  // Names first, so everything below matches by the name the drain ended on.
+  const renamed = report.moved.reduce((outbox, { from, to }) => retargetCreate(outbox, from, to), live);
+  let result = renamed;
 
-  for (const entry of live.writes) {
+  for (const entry of renamed.writes) {
     const sent = report.sent.find((one) => one.path === entry.path);
 
     if (sent !== undefined) {
       if (entry.updatedAt <= sent.sentUpdatedAt) {
         result = settle(result, entry.path);
       } else {
-        result = patch(result, entry.path, { baseEtag: sent.etag, state: "pending" });
+        result = patch(result, entry.path, { baseEtag: sent.etag, state: "pending", tried: undefined });
       }
+      continue;
+    }
+
+    const left = report.dropped?.writes.find((one) => one.path === entry.path);
+    // Typed since it was looked at: kept, and the next pass judges the new words.
+    if (left !== undefined && entry.updatedAt <= left.sentUpdatedAt) {
+      result = settle(result, entry.path);
       continue;
     }
 
@@ -74,6 +84,7 @@ export function reconcile(
       conflict: after.conflict,
       rejection: after.rejection,
       lastError: after.lastError,
+      tried: after.tried,
     });
   }
 
@@ -108,7 +119,7 @@ function reconcileOps(
   const done = new Map(report.ops.done.map((one) => [one.id, one]));
   const ops: PendingOp[] = [];
   for (const op of opsOf(live)) {
-    if (done.has(op.id)) continue;
+    if (done.has(op.id) || report.dropped?.ops.includes(op.id)) continue;
     const after = findOp(drained, op.id);
     if (after !== undefined) {
       ops.push({

@@ -245,6 +245,7 @@ jobs:
           node --test scripts/staging-text-signup-live.test.mjs
           node --test scripts/staging-sign-in-alerts-live.test.mjs
           node --test scripts/staging-about-you-live.test.mjs
+          node --test scripts/staging-run-accounts.test.mjs
           node --test scripts/first-five-live.test.mjs
           node --test scripts/day-two-live.test.mjs
           # Deletes made-up people on one preview: who it refuses, that it only reads Cloudflare, that its log is counts.
@@ -263,7 +264,7 @@ jobs:
           node --test scripts/precheck-tests.test.mjs
           # What stops a deploy after a merge, and what merges: a break here would only show on main, where nothing
           # would stop it.
-          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/machine-runner-install.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs
+          node --test scripts/full-checks.test.mjs scripts/promote-production.test.mjs scripts/production-release.test.mjs scripts/machine-runner-install.test.mjs scripts/auto-merge-sweep.test.mjs scripts/revert-red-main.test.mjs scripts/red-main-mail.test.mjs
           node --test scripts/cloudflare-retry.test.mjs
           node --test scripts/apple-alert-key.test.mjs
           node scripts/check-secrets-allowlist.mjs
@@ -311,6 +312,7 @@ jobs:
           TEX_PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           HEAD_REF: ${{ github.head_ref }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -335,6 +337,9 @@ jobs:
           # the description names a faster lane than the change is in.
           node scripts/pr-size.mjs --self-test
           node scripts/pr-size.mjs
+          # Its builder's self-review passed, on the change as it is now (Seyi, 2026-12-27, scripts/pr-self-review.mjs).
+          node --test scripts/pr-self-review.test.mjs
+          node scripts/pr-self-review.mjs
 
       # A pull request that adds shell logic to a workflow's run steps changes a test that runs that step, or says how
       # the step ran before the merge: workflow steps are otherwise first run on main, which made them twice as likely

@@ -99,6 +99,7 @@ export function manifestPage(rows, fields, judge) {
   const page = visible.slice(0, limit);
   return {
     served: true,
+    ...(fields.queryStamp === true ? { stamp: rows.queryStamp(judge) } : {}),
     entries: page.map((row) => ({
       path: row.path,
       ...(typeof row.etag === "string" && row.etag !== "" ? { etag: row.etag } : {}),

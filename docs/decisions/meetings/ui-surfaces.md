@@ -1,5 +1,12 @@
 # Meetings — UI surfaces
 
+*Since 2026-12-27 a meeting is the note page with a little added, every meeting is
+in one table on a computer too, and the floating recording bar is a pill at the
+top of every page: [meeting-page](./meeting-page.md). `LiveMeetingScreen`,
+`MeetingNoteScreen`, `RecordingBar` and `MEETINGS_PANEL_HREF` below are gone. The
+reasons they were built the way they were are kept, because the page has to
+answer the same ones.*
+
 ### The way in is on the surface each density has, and it navigates rather than records
 
 Everything above is about a recording that is already running. **Nothing in the
@@ -319,6 +326,8 @@ itself, `the app's other place is the last key, and pressing it records`.
 
 ### The meetings list is a phone's page, and the panel is everyone else's (2026-10-21)
 
+*Reversed 2026-12-27: a computer has the same table where a note would be ([meeting-page](./meeting-page.md)).*
+
 **On a layout with a right panel, `/meetings` was a second copy of the panel's
 Meetings tab**, drawn full-window with its own record button and no console
 around it. On the Mac app that window had no way out but quitting. The owner's
@@ -338,6 +347,8 @@ Reversing it fails `Meetings in the switcher opens the right panel`
 (`consoleChrome/switcherAndNav.test.ts`) and `meetingsPanelRedirect.test.ts`.
 
 ### A meeting opens in the panel, and the corner is a `+` (2026-09-19)
+
+*The first half was reversed 2026-12-27: a meeting opens on the note page ([meeting-page](./meeting-page.md)).*
 
 **A meeting was a page, and it should not have been.** `/meetings/:id` is a full
 screen: opening a running meeting from the console replaced the note somebody
@@ -654,3 +665,21 @@ and a fake file system. That a locked iPhone now records for the length of a
 meeting is the claim this change is *for*, and it cannot be made by this suite —
 it needs a native build and a phone with its screen off. Until somebody has run
 that, the honest statement is that the call iOS refuses is no longer made.
+
+### A Mac can offer notes before the person opens Context (Dec 29, 2026)
+
+The floating control uses the same meeting as the console. A call hint never
+starts a recorder. On a new Mac installation, Watch for meetings checks for
+two-way call audio in supported apps on macOS 14.2 or later. It does not open
+an input or request Automation. Existing stored choices survive upgrades,
+including an older saved false that cannot be distinguished from a refusal.
+The menu bar switch turns off call detection. Calendar reminders keep their
+own timing preference. The Mac carries the chosen calendar event through wake
+so a sleeping console never has to guess which call the person pressed.
+
+Pressing Enter in Ask Tex sends the question to the person's own Tex chat
+with a text attachment containing the current transcript, including a marked
+interim line when available. The attachment stays in that conversation.
+The compact view shows only recent text. Sending that excerpt alone would
+lose the beginning of the call. The meetingOverlay test checks long speech
+and rejects controls from another meeting. The settings tests cover opting out.

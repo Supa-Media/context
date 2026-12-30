@@ -41,6 +41,9 @@ export declare function isMainFolder(path: string): boolean;
 export declare function isExtraRole(role: FolderRole | null): role is ExtraRole;
 export declare function folderRank(name: string): number;
 export declare function compareTopLevelFolders(a: string, b: string): number;
+/** Names in the order a person reads them: "Chapter 10" follows "Chapter 9". */
+export declare function compareNames(a: string, b: string): number;
+
 export declare function compareListingEntries(
   parent: string,
   a: { kind: string; name: string; role?: string | null; order?: number | null },

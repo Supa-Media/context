@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  batchNumbers,
   RATE_LIMIT_ATTEMPTS,
   cloudflareApi,
   deletePreview,
@@ -91,8 +92,9 @@ test("deleting a preview removes its Workers in order, and tolerates one that is
     ["emulators", "context-emulators-pr7-preview"],
   ]);
   assert.ok(logs.some((line) => line.includes("context-agent-pr7 was already gone")));
-  // Workflows, the scoped tokens, storage, then the check that nothing is left. No CONVEX_DEPLOY_KEY: Convex is skipped.
-  assert.deepEqual(requests.slice(0, 5), ["GET /accounts/gateway/workflows?per_page=100&page=1", "GET /accounts/gateway/tokens?per_page=50&page=1", "GET /accounts/gateway/r2/buckets?per_page=1000", "GET /accounts/gateway/d1/database?per_page=1000", "GET /accounts/gateway/vectorize/v2/indexes"]);
+  // Runner scripts (to see if a preview runner exists), then Workflows, the scoped tokens, storage, the check.
+  // No CONVEX_DEPLOY_KEY: Convex is skipped.
+  assert.deepEqual(requests.slice(0, 6), ["GET /accounts/gateway/workers/scripts", "GET /accounts/gateway/workflows?per_page=100&page=1", "GET /accounts/gateway/tokens?per_page=50&page=1", "GET /accounts/gateway/r2/buckets?per_page=1000", "GET /accounts/gateway/d1/database?per_page=1000", "GET /accounts/gateway/vectorize/v2/indexes"]);
   assert.ok(requests.includes("GET /accounts/gateway/workers/durable_objects/namespaces?per_page=1000"), "the check looks for Durable Object namespaces");
   assert.ok(logs.some((line) => line.includes("verified, nothing of its preview is left")));
 });
@@ -369,4 +371,11 @@ test("the Cloudflare client waits and tries again on a 429, honours Retry-After,
     assert.equal(n, 1, `HTTP ${status} is tried once`);
   }
   assert.equal(rateLimitWait(reply(429, {}, { "Retry-After": "600" }), 1), 60_000, "a wait is never over a minute");
+});
+
+test("manual batches require an explicit bounded list of unique preview numbers", () => {
+  assert.deepEqual(batchNumbers("3,42"), ["3", "42"]);
+  for (const bad of ["", "0", "3,3", "4,", "1-100", "1,main", "1, 2", "1,*", Array.from({ length: 102 }, (_, i) => i + 1).join(",")]) {
+    assert.throws(() => batchNumbers(bad));
+  }
 });

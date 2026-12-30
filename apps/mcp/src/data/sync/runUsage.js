@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in fourteen sheets only its owners can open: four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in fourteen sheets only its owners can open (plus, where made, a totals-only one outside its folder, `usageCounts.js`): four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -14,15 +14,18 @@
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
  * 4. **That its fourteen sheets are owners only**, by both of the workspace's renderings (member and guest): each must
- *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
+ *    be `private`, and none sealed. A core sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
- *    path is checked before anything is read, and only then is it skipped.
+ *    path is checked before anything is read, and only then is it skipped. The optional performance.csv is checked on
+ *    every run, including a missing path, but an open or unreadable path withholds only its export and write: the core
+ *    sheets still run and the run reports it as partial.
  *
  * Then it reads what happened since its last rows (`controlPlane.usageExport`), puts every account id through the
  * person MAC (`usage/person.js`), and merges each sheet by its key, as every sync does. No name, address, path or
  * word reaches a sheet: the export never carried one.
  */
 
+import { usageAppSheets, writePerformance } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -32,11 +35,13 @@ import { mergeSynced } from "./keep.js";
 import { routeBugReports } from "./bugRouting.js";
 import { alertWhenStuck } from "./usageAlert.js";
 import { bugRoutingOn } from "../../workspaceStore/bugRoutes.js";
+import { redMainIndex } from "../../workspaceStore/redMainIndex.js";
 import { sourceFolderOf } from "./run.js";
 import { writeSignupTotal } from "./signupTotal.js";
 import { ownerReader } from "./runApp.js";
 import { COHORT_SHEET, cohortRows } from "./usageCohorts.js";
 import { GUEST_CHAT_SHEET, GUEST_STRETCH_SHEET, STRETCH_CUT, cutSaid, dueStretch, guestChatRows, guestStretchRows } from "./usageGuestChats.js";
+import { writeActiveCounts } from "./usageCounts.js";
 import { TOOL_SHEETS, toolCallRows, toolDayRows, toolsSinceOf } from "./usageToolCalls.js";
 import { failed, noteAndDataFolder, noteText, openStoreFor, readSheet, sheetRowAt, stopped, writeOver } from "./runParts.js";
 
@@ -189,22 +194,7 @@ export const USAGE_SHEETS = Object.freeze({
       { name: "weight", type: "number" },
     ],
   },
-  // The app's own vitals (Start time, Load time, Clean sessions): one row per app session per kind, by a random
-  // session id the app made at launch (`apps/convex/functions/appVitals.ts`).
-  app: {
-    file: "app.csv",
-    key: "id",
-    date: "at",
-    keepDays: 30,
-    columns: [
-      { name: "id", type: "text" },
-      { name: "at", type: "date" },
-      { name: "platform", type: "text" },
-      { name: "kind", type: "text" },
-      { name: "ms", type: "number" },
-      { name: "session", type: "text" },
-    ],
-  },
+  ...usageAppSheets,
   // Tex onboarding (`apps/convex/functions/texOnboarding.ts`, `docs/decisions/data-and-metrics/onboarding-funnel.md`):
   // one row per setup step outcome, connect moment (started, returned, finished, failed) and change in a fact Tex
   // reports. Codes and numbers only. 400 days, as sign-ups keep.
@@ -580,15 +570,22 @@ async function runUsageOnce(deps) {
       absent.add(name);
       continue;
     }
-    if (row.result) return row.result;
+    if (row.result && name !== "performance") return row.result;
     rowOf[name] = row.row;
   }
-  const present = names.filter((name) => !absent.has(name));
+  // Treat the optional performance file separately so widening that file alone cannot
+  // stop other private sheets. Its path is still checked by both renderings, even when
+  // missing; no performance request or sheet read without that check passing.
+  const requested = !absent.has("performance");
+  const performanceAllowed = (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
+  const performance = requested && !!rowOf.performance?.key && performanceAllowed;
+  const performanceIssue = !performanceAllowed || (requested && !rowOf.performance?.key);
+  const present = names.filter((name) => name !== "performance" && !absent.has(name));
 
-  // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
+  // 4. Owners only, every core sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
   try {
-    only = await ownersOnly(client, names.map((name) => pathOf[name]));
+    only = await ownersOnly(client, names.filter((name) => name !== "performance").map((name) => pathOf[name]));
   } catch {
     return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
   }
@@ -601,6 +598,8 @@ async function runUsageOnce(deps) {
   const opened = await openStoreFor(deps, workspaceId, source.armedBy);
   if (opened.result) return opened.result;
   const { store } = opened;
+  // This workspace and owner, both just checked, are where the red-main mail goes (`redMain/door.js`). Never fails a run.
+  if (env?.CONTEXT_RED_MAIN_MAIL === "on") await redMainIndex(env)?.arm({ workspaceId, userId: source.armedBy }).catch(() => console.log(JSON.stringify({ event: "red_main_arm_failed" })));
   const read = {};
   for (const name of present) {
     const sheet = await readSheet(store, rowOf[name].key, pathOf[name]);
@@ -620,7 +619,7 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined];
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(performance ? [true] : [])];
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
@@ -665,6 +664,12 @@ async function runUsageOnce(deps) {
     const wrote = await writeOver({ store, client, workspaceId, armedBy: source.armedBy, path: pathOf[name], key: rowOf[name].key, current, next: merged.text, now, details: { rows: merged.rows, added: merged.added, changed: merged.changed, from: "context usage" } });
     if (wrote !== null) return wrote.result;
   }
+  // Totals alone, for readers who can't open these sheets (`usageCounts.js`); never from an activity sheet held back.
+  if (!refused.some((why) => why.includes(pathOf.activity))) {
+    const counted = await writeActiveCounts({ store, client, workspaceId, armedBy: source.armedBy, reader, dataFolder: found.dataFolder, activity: rows.activity, now });
+    if (counted.result) return counted.result;
+    if (counted.refused) refused.push(counted.refused);
+  }
   // Bug reports routed to their holders' mailboxes, once the sheets are written (`bugRouting.js`); off unless the flag is on.
   if (bugRoutingOn(env) && present.includes("bugs")) {
     try {
@@ -674,10 +679,21 @@ async function runUsageOnce(deps) {
     }
   }
   if (refused.length > 0) return failed(`The other sheets were written, but ${refused.join("; ")}.`);
-  if (exported.cut === true) return failed(cutSaid(exported));
+  // A cut guest count alone is not a failed run: that would read every other sheet further back each hour and send the
+  // stuck-sync notice. An older control plane sends no `listsCut`, and then any cut fails the run.
+  const guestsOnly = exported.guestChatsCut === true && exported.listsCut === false;
+  if (exported.cut === true && !guestsOnly) return failed(cutSaid(exported));
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
-  const said = exported.guestStretchCut === true ? [STRETCH_CUT] : [];
-  for (const name of absent) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  const said = guestsOnly ? [cutSaid(exported)] : [];
+  if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
+  if (performanceIssue) said.push("Performance sheet unavailable. Check its location and make it owners only.");
+  if (performance) {
+    const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
+      path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });
+    if (result.error) said.push(result.error);
+    else total += result.rows;
+  }
+  for (const name of absent) if (name !== "performance") said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };

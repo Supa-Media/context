@@ -1,203 +1,307 @@
 /**
- * The rerank step (`src/search/rerank.js`, `rerank` in searchConfig.json after `snippets`, off on main): each
- * workspace's first rows read again beside the query, each adding a part for its place under the path prior and
- * keeping the model's score, which "Rank across workspaces" ranks together. Never adds or drops a note, and the rows
- * stand when the model fails.
+ * The rerank step (`src/search/rerank.js`, `rerank` in searchConfig.json, the last rank before the answer): the
+ * finished list's first notes read beside the query by a cross-encoder, each by its path, title, opening and snippet, and put
+ * in the model's order by how much surer it is. Reads only notes the search found, and the list stands when the model fails
+ * or is slow.
  *
- * Sabotage record (temporary local edits, reverted, 2026-11-21):
- *   rerankEntries ignoring the reranker's scores           "the reranker's order moves the rows it read" fails
- *   rerankEntries letting a thrown model call escape       "a failing model leaves the rows" fails
- *   rerankScores accepting a missing id                    "an answer out of shape is not used" fails
- *   scoreOf leaving `r` outside the path prior             "an archived copy … still ranks below it" fails
- *   fuseEverywhere ignoring rerankScore                    "across workspaces, the reranker's scores rank together" fails
- *   earlyScore ignoring a word hit's score                 "Rerank uses the early scores without a call…" fails
- * (2026-12-06):
- *   rowText ignoring a row's lead                           "with leads, Rerank reads each row's title and lead…" fails
- *   earlyScore keeping a word hit's score beside a lead     "with leads, Rerank reads each row's title and lead…" fails
- *   readLeads reading past the first `top` rows             "readLeads reads the first rows' leads…" fails
- *   rowText dropping the matched snippet beside a lead      "with leads, Rerank reads each row's title and lead…" fails
+ * Sabotage record (temporary local edits, reverted, 2026-12-30):
+ *   byAnswer comparing scores alone, not places               "near-equal scores keep the search's order…" fails
+ *   rerankNotes ignoring `side`                                "a named workspace's notes keep the places…" fails
+ *   rerankText dropping the path or the opening                "each note is read by its path, title…" fails
+ *   rerankStep reading every opening from this workspace       "across workspaces, one call reads every note…" fails
+ *   rerankStep reading a hit's workspace off its key           "a folder named like a workspace…" fails
+ *   rerankStep reading openings without canSee                 "an opening is read only while…" fails
+ *   scoreTexts reading its scores back from KNOWN              "a full score memory never loses…" fails
+ *   fuseStep handing on no spare notes                         "a note crowded out…" fails
+ *   rerankStep not cutting the list back                       "a note crowded out…" fails
+ *   answerStep keeping the merge's `crossWorkspace`            "a spare note climbs on…" fails
+ *   visibleStep ignoring `leaves`                              "a spare note climbs on…" fails
+ *   toolSearchNotes not passing `leaves`                       "a search aimed nowhere…" fails
+ *   fuseStep dropping `private` from spare notes               "a spare note climbs on…" fails
+ *   answerStep leaving `spare` in                              "a note crowded out…" fails
+ *   rerankStep without its timer                               "a model slower than rerankWait…" fails
  */
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { RERANK_MODEL, forgetRerankScores, readLeads, rerankAcross, rerankEntries, rerankScores, rerankText, rerankWordHits } from "../src/search/rerank.js";
-import { lowerByPath, mergeLists, scoreOf } from "../src/search/stages.js";
-import { fuseEverywhere } from "../src/search/fuse.js";
-import { FUSE_RANKING } from "../src/search/ranking.js";
+import { RERANK_MODEL, byAnswer, forgetRerankScores, readOpenings, rerankNotes, rerankScores, rerankText } from "../src/search/rerank.js";
+import { SEARCH_NODES } from "../src/search/config/nodes.js";
+import { laySavePhase } from "../src/mcp/phase.js";
+import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
+import { findNotes, toolSearchNotes } from "../src/tools/search.js";
+import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
+import { withServedTree } from "./servedTree.mjs";
 import searchConfig from "../src/search/config/searchConfig.cjs";
 
-const hits = ["a", "b", "c", "d"].map((key) => ({ key: `${key}.md`, title: key, snippets: [`text ${key}`] }));
-const rowsOf = (list) => mergeLists(list, [], "key", undefined, undefined, true);
-const aiScoring = (scores) => ({
+const { SEARCH_CONFIG } = searchConfig;
+const NODE = SEARCH_CONFIG.nodes.find((n) => n.id === "rerank");
+const settings = { rerankTop: 3, rerankWeight: 3, rerankChars: 900 };
+const notes = ["a", "b", "c", "d"].map((key) => ({ hit: { key: `${key}.md`, title: key, snippets: [`text ${key}`] }, path: `${key}.md`, opening: `opens ${key}`, side: false }));
+const keys = (hits) => hits.map((hit) => hit.key);
+const aiScoring = (scoreOf) => ({
   calls: [],
   async run(model, input) {
     this.calls.push({ model, input });
-    return { response: scores.slice(0, input.contexts.length).map((score, id) => ({ id, score })) };
+    return { response: input.contexts.map(({ text }, id) => ({ id, score: Array.isArray(scoreOf) ? scoreOf[id] : scoreOf(text) })) };
   },
 });
-const settings = { rerankTop: 3, rerankWeight: 1, rrfK: 60 };
 beforeEach(() => forgetRerankScores());
 
-test("the reranker's order moves the rows it read, and the rest keep their place below", async () => {
-  const ai = aiScoring([0.1, 0.2, 0.9]);
-  // Weight 2: the reranker's order counts twice the words' (at 1, c's last-but-one word rank and first rerank place
-  // tie a's first word rank and last rerank place).
-  const { entries, reranked } = await rerankEntries(ai, "find c", rowsOf(hits), { ...settings, rerankWeight: 2 });
-  assert.deepEqual(entries.map((e) => e.key), ["c.md", "b.md", "a.md", "d.md"]);
-  assert.equal(entries[0].rerankScore, 0.9);
-  assert.equal(entries[3].rerankScore, undefined);
-  assert.equal(reranked.read, 3);
+test("the note the model is much surer of leads, and notes past rerankTop stay after them", async () => {
+  const ai = aiScoring([0.1, 0.2, 0.99]);
+  const { hits, reranked } = await rerankNotes(ai, "find c", notes, settings);
+  assert.deepEqual(keys(hits), ["c.md", "b.md", "a.md", "d.md"]);
+  assert.equal(ai.calls.length, 1);
   assert.equal(ai.calls[0].model, RERANK_MODEL);
-  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["a\ntext a", "b\ntext b", "c\ntext c"]);
+  assert.deepEqual({ calls: reranked.calls, read: reranked.read }, { calls: 1, read: 3 });
 });
 
-test("weight 0 keeps the order the steps before gave", async () => {
-  const { entries } = await rerankEntries(aiScoring([0, 0, 1]), "q", rowsOf(hits), { ...settings, rerankWeight: 0 });
-  assert.deepEqual(entries.map((e) => e.key), ["a.md", "b.md", "c.md", "d.md"]);
+test("near-equal scores keep the search's order, and weight 0 keeps it whatever the scores", () => {
+  assert.deepEqual(byAnswer(["a", "b", "c"], [0.9, 0.91, 0.2], 3), ["a", "b", "c"]);
+  assert.deepEqual(byAnswer(["a", "b", "c"], [0.9, 0.99, 0.2], 3), ["b", "a", "c"]);
+  assert.deepEqual(byAnswer(["a", "b", "c"], [0, 0.5, 1], 0), ["a", "b", "c"]);
+  assert.deepEqual(byAnswer(["a", "b"], [1, 1], 5), ["a", "b"], "a score of exactly 0 or 1 is no infinity");
 });
 
-test("a note only meaning found is read by what the snippets step read for it", async () => {
-  const rows = [{ key: "m.md", word: null, meaning: { path: "m.md", score: 0.8 }, read: { title: "Met", snippets: ["passage"] }, w: 0, m: 0.01, title: 0, prior: 1, order: 0 }, ...rowsOf(hits.slice(0, 1))];
-  const ai = aiScoring([0.5, 0.4]);
-  await rerankEntries(ai, "q", rows, settings);
-  assert.equal(ai.calls[0].input.contexts[0].text, "Met\npassage");
+test("each note is read by its path, title, opening and plain snippets, cut to rerankChars", async () => {
+  const note = { path: "projects/instant-pages/about.md", opening: "Pages open at once.", title: "About", snippets: ["the **page** opens"] };
+  const text = rerankText(note, 900);
+  assert.ok(text.startsWith("projects / instant pages / about\nAbout\nPages open at once.\n"), text);
+  assert.equal(rerankText(note, 20).length, 20);
+  assert.equal(rerankText({ path: "x.md" }, 900), "x", "a note that could not be read is read by its path");
 });
 
-test("a failing model leaves the rows, and says why", async () => {
-  const rows = rowsOf(hits);
-  const out = await rerankEntries({ async run() { throw new Error("down"); } }, "q", rows, settings);
-  assert.equal(out.entries, rows);
-  assert.equal(out.reranked.skipped, "the reranker failed");
-  assert.equal((await rerankEntries(null, "q", rows, settings)).reranked.skipped, "no model here");
-  assert.equal((await rerankEntries(aiScoring([1]), "q", rows.slice(0, 1), settings)).reranked.skipped, "fewer than two notes");
-});
-
-test("an answer out of shape is not used", async () => {
-  const ai = { async run() { return { response: [{ id: 0, score: 1 }] }; } };
-  assert.equal(await rerankScores(ai, "q", ["a", "b"]), null);
-});
-
-test("it reads the title and snippets, capped, and has its five settings", () => {
-  assert.equal(rerankText({ key: "x.md", title: "T", snippets: ["s"] }), "T\ns");
-  assert.ok(rerankText({ key: "x.md", snippets: ["y".repeat(5000)] }).length <= 2000);
-  const node = searchConfig.SEARCH_CONFIG.nodes.find((n) => n.id === "rerank");
-  assert.deepEqual(Object.keys(node.settings).sort(), ["leadChars", "readLate", "rerankChars", "rerankTop", "rerankWeight"]);
-  assert.equal(node.settings.leadChars, 0, "main reads snippets until a bench shows leads win");
-  const ids = searchConfig.SEARCH_CONFIG.nodes.map((n) => n.id);
-  assert.equal(ids.indexOf("rerank"), ids.indexOf("snippets") + 1, "after the step where every row has text");
-});
-
-test("an archived copy the reranker scores above the live note still ranks below it, by the path prior", async () => {
-  const pair = lowerByPath(rowsOf([{ key: "archive/plan-2024.md", title: "Plan" }, { key: "projects/plan.md", title: "Plan" }]));
-  const { entries } = await rerankEntries(aiScoring([0.9, 0.8]), "plan", pair, settings);
-  assert.equal(entries[0].key, "projects/plan.md");
-  // The reranker's part is under the prior like the others: a log's counts half.
-  assert.equal(scoreOf({ w: 0, m: 0, title: 0, r: 0.02, prior: 0.5 }), 0.01);
-});
-
-test("across workspaces, the reranker's scores rank together, and without them the fusion is as before", () => {
-  // Each workspace's first word hit ties on its word rank; the reranker read both and liked @b's far more.
-  const a = [{ key: "a.md", title: "A", wordRank: 0, meaningScore: null }];
-  const b = [{ key: "@b/b.md", title: "B", wordRank: 0, meaningScore: null }];
-  assert.deepEqual(fuseEverywhere([a, b]).map((h) => h.key), ["a.md", "@b/b.md"]);
-  const scored = (list, rerankScore) => list.map((h) => ({ ...h, rerankScore }));
-  assert.deepEqual(fuseEverywhere([scored(a, 0.1), scored(b, 0.9)]).map((h) => h.key), ["@b/b.md", "a.md"]);
-  assert.deepEqual(fuseEverywhere([scored(a, 0.1), scored(b, 0.9)], 12, { ranking: { ...FUSE_RANKING, rerankWeight: 0 } }).map((h) => h.key), ["a.md", "@b/b.md"]);
-});
-
-test("every workspace's rows go in one call, each read as at most rerankChars, and each list ranks by its own places", async () => {
-  const ai = aiScoring([0.1, 0.9, 0.8, 0.2]);
-  const a = rowsOf([{ key: "a1.md", title: "A1", snippets: ["x".repeat(900)] }, { key: "a2.md", title: "A2" }]);
-  const b = rowsOf([{ key: "@b/b1.md", title: "B1" }, { key: "@b/b2.md", title: "B2" }]);
-  const { lists, reranked } = await rerankAcross(ai, "q", [a, null, b], { ...settings, rerankWeight: 2, rerankChars: 120 });
-  assert.equal(ai.calls.length, 1, "one call for every workspace");
-  assert.equal(ai.calls[0].input.contexts.length, 4);
-  assert.ok(ai.calls[0].input.contexts.every((c) => c.text.length <= 120));
-  assert.deepEqual(lists[0].map((e) => e.key), ["a2.md", "a1.md"]);
-  assert.equal(lists[1], null);
-  assert.deepEqual(lists[2].map((e) => e.key), ["@b/b1.md", "@b/b2.md"]);
-  assert.deepEqual({ calls: reranked.calls, read: reranked.read, sent: reranked.sent }, { calls: 1, read: 4, sent: 4 });
+test("a failing model, one that answers out of shape, or none leaves the list, and says why", async () => {
+  const order = ["a.md", "b.md", "c.md", "d.md"];
+  const failed = await rerankNotes({ async run() { throw new Error("down"); } }, "q", notes, settings);
+  assert.deepEqual([keys(failed.hits), failed.reranked.skipped], [order, "the reranker failed"]);
+  const short = { async run() { return { response: [{ id: 0, score: 1 }] }; } };
+  assert.equal(await rerankScores(short, "q", ["a", "b"]), null);
+  assert.deepEqual(keys((await rerankNotes(short, "q", notes, settings)).hits), order);
+  assert.equal((await rerankNotes(null, "q", notes, settings)).reranked.skipped, "no model here");
+  assert.equal((await rerankNotes(aiScoring([1]), "q", notes.slice(0, 1), settings)).reranked.skipped, "fewer than two notes");
 });
 
 test("a query and text already scored in this isolate is not sent again", async () => {
   const ai = aiScoring([0.3, 0.7, 0.5]);
-  await rerankEntries(ai, "find c", rowsOf(hits), settings);
-  const again = await rerankEntries(ai, "find c", rowsOf(hits), settings);
+  const first = await rerankNotes(ai, "find c", notes, settings);
+  const again = await rerankNotes(ai, "find c", notes, settings);
   assert.equal(ai.calls.length, 1);
   assert.equal(again.reranked.calls, 0);
-  assert.deepEqual(again.entries.map((e) => e.rerankScore).slice(0, 3).sort(), [0.3, 0.5, 0.7]);
+  assert.deepEqual(keys(again.hits), keys(first.hits));
 });
 
-test("the word hits are scored early, in one call for every workspace, the first rerankTop of each", async () => {
-  const ai = aiScoring([0.2, 0.9, 0.5, 0.4]);
-  const byWords = {
-    "@me": { hits: [{ key: "a.md", title: "A" }, { key: "b.md", title: "B" }, { key: "c.md", title: "C" }], matchCount: 3 },
-    "@ops": { hits: [{ key: "x.md", title: "X" }, { key: "y.md", title: "Y" }], matchCount: 2 },
-    "@gone": null,
-  };
-  const { byWords: out, reranked } = await rerankWordHits(ai, "q", byWords, { rerankTop: 2, rerankChars: 100 });
-  assert.equal(ai.calls.length, 1);
-  assert.deepEqual(out["@me"].hits.map((h) => h.rerankScore), [0.2, 0.9, undefined]);
-  assert.deepEqual(out["@ops"].hits.map((h) => h.rerankScore), [0.5, 0.4]);
-  assert.equal(out["@gone"], null);
-  assert.equal(out["@me"].matchCount, 3);
-  assert.deepEqual({ calls: reranked.calls, read: reranked.read }, { calls: 1, read: 4 });
-  const failed = await rerankWordHits({ async run() { throw new Error("down"); } }, "another query", byWords, { rerankTop: 2 });
-  assert.equal(failed.byWords, byWords);
-  assert.equal(failed.reranked.skipped, "the reranker failed");
+test("a full score memory never loses a score this list needs", async () => {
+  const ai = aiScoring((text) => (text.includes("opens c") ? 0.99 : 0.1));
+  await rerankNotes(ai, "find c", notes, settings);
+  // 1,199 more: the memory (1,200) keeps only c's score, the oldest, which goes as soon as a new one is remembered.
+  const many = (j) => Array.from({ length: j < 29 ? 40 : 39 }, (_, i) => ({ hit: { key: `${i}.md`, title: `${j}-${i}` }, path: `${i}.md`, opening: "", side: false }));
+  for (let j = 0; j < 30; j++) await rerankNotes(ai, "other", many(j), { ...settings, rerankTop: 40 });
+  const edited = notes.map((note, i) => (i === 0 ? { ...note, opening: "edited" } : note));
+  assert.deepEqual(keys((await rerankNotes(ai, "find c", edited, settings)).hits), ["c.md", "a.md", "b.md", "d.md"]);
 });
 
-test("Rerank uses the early scores without a call, and with readLate 0 a row nobody read keeps its place", async () => {
-  const early = (key, score) => ({ key, word: { key, title: key, rerankScore: score }, meaning: null, w: 0.01, m: 0, title: 0, prior: 1, order: 0 });
-  const meaningOnly = { key: "m.md", word: null, meaning: { path: "m.md", score: 0.8 }, read: { title: "M", snippets: ["s"] }, w: 0, m: 0.0095, title: 0, prior: 1, order: 1 };
-  const rows = [early("a.md", 0.1), meaningOnly, early("c.md", 0.9)];
-  const ai = aiScoring([0.5]);
-  const { entries, reranked } = await rerankEntries(ai, "q", rows, { ...settings, rerankWeight: 2, readLate: 0 });
-  assert.equal(ai.calls.length, 0, "every score it needs was read early, or is not read");
-  assert.equal(reranked.calls, 0);
-  assert.equal(reranked.early, 2);
-  // c and a swap the places they held (0 and 2); m keeps place 1 and its own part.
-  const byKey = Object.fromEntries(entries.map((e) => [e.key, e]));
-  assert.equal(byKey["c.md"].r, 2 / (60 + 0 + 1));
-  assert.equal(byKey["m.md"].r, 2 / (60 + 1 + 1));
-  assert.equal(byKey["a.md"].r, 2 / (60 + 2 + 1));
-  assert.equal(byKey["m.md"].rerankScore, undefined);
-  assert.equal(entries[0].key, "c.md");
-  // readLate 1: only the row nobody read early is sent.
-  const late = await rerankEntries(ai, "q", rows, { ...settings, readLate: 1 });
-  assert.equal(ai.calls.length, 1);
-  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["M\ns"]);
-  assert.equal(late.reranked.early, 2);
+test("a named workspace's notes keep the places the boost gave them, each side in the model's order", async () => {
+  const sided = notes.slice(0, 4).map((note, i) => ({ ...note, side: i < 2 }));
+  const { hits } = await rerankNotes(aiScoring([0.1, 0.5, 0.2, 0.99]), "my plan", sided, { ...settings, rerankTop: 4 });
+  assert.deepEqual(keys(hits), ["b.md", "a.md", "d.md", "c.md"]);
 });
 
-test("readLeads reads the first rows' leads in one call to the object, and a store off its object reads each note", async () => {
+test("openings are read in one call to the object, and a store off its object reads each note", async () => {
   const asked = [];
-  const objectStore = {
+  const object = {
     objectMeaning: {
       async meaningSnippets(asks, chars) {
         asked.push({ asks, chars });
-        return { served: true, snippets: Object.fromEntries(asks.map((a) => [a.path, a.path === "c.md" ? null : { title: a.path.toUpperCase(), snippets: ["opens"] }])) };
+        return { served: true, snippets: { "a.md": { title: "A", snippets: ["a opens"] }, "b.md": null } };
       },
     },
   };
-  const rows = rowsOf(hits);
-  const out = await readLeads(objectStore, rows, 3, 400);
-  assert.equal(asked.length, 1);
-  assert.deepEqual(asked[0], { asks: ["a.md", "b.md", "c.md"].map((path) => ({ path, chunk: 0 })), chars: 400 });
-  assert.deepEqual(out.map((e) => e.lead?.title ?? null), ["A.MD", "B.MD", null, null], "a note not read, and rows past top, keep no lead");
-  const bodies = { "a.md": "---\ntitle: A\n---\nAlpha opens here and goes on.", "b.md": "# B\nBeta opens." };
-  const bucket = { async get(path) { return bodies[path] ? { text: async () => bodies[path] } : null; } };
-  const read = await readLeads(bucket, rows, 2, 11);
-  assert.deepEqual(read.slice(0, 2).map((e) => e.lead.snippets[0].length <= 11), [true, true]);
-  assert.match(read[0].lead.snippets[0], /^Alpha/);
-  assert.equal(await readLeads(bucket, rows, 2, 0), rows, "leadChars 0 reads nothing");
+  const got = await readOpenings(object, ["a.md", "b.md"], 500);
+  assert.deepEqual(asked, [{ asks: [{ path: "a.md", chunk: 0 }, { path: "b.md", chunk: 0 }], chars: 500 }]);
+  assert.deepEqual([...got], [["a.md", "a opens"], ["b.md", ""]]);
+  const bodies = { "a.md": "---\ntitle: A\n---\nAlpha opens here and goes on." };
+  const bucket = { async get(path) { if (path === "down.md") throw new Error("down"); return bodies[path] ? { text: async () => bodies[path] } : null; } };
+  assert.deepEqual([...(await readOpenings(bucket, ["a.md", "gone.md", "down.md"], 11))], [["a.md", "Alpha opens"], ["gone.md", ""], ["down.md", ""]]);
+  assert.equal((await readOpenings(bucket, ["a.md"], 0)).size, 0, "leadChars 0 reads nothing");
 });
 
-test("with leads, Rerank reads each row's title and lead, word hits it scored early included", async () => {
-  const early = (key, score) => ({ key, word: { key, title: key, snippets: ["shared words"], rerankScore: score }, meaning: null, w: 0.01, m: 0, title: 0, prior: 1, order: 0 });
-  const rows = [early("a.md", 0.9), early("b.md", 0.1)].map((e) => ({ ...e, lead: { title: e.key, snippets: [`${e.key} opens`] } }));
-  const ai = aiScoring([0.2, 0.8]);
-  const { entries } = await rerankEntries(ai, "q", rows, { ...settings, rerankWeight: 2, readLate: 0 });
-  assert.equal(ai.calls.length, 1, "a lead is read even where the snippet was scored early");
-  assert.deepEqual(ai.calls[0].input.contexts.map((c) => c.text), ["a.md\na.md opens\nshared words", "b.md\nb.md opens\nshared words"], "title, opening, then the matched snippet");
-  assert.deepEqual(entries.map((e) => e.key), ["b.md", "a.md"]);
+/** A workspace's notes as a store the search reads. */
+function scanned(files, extra = {}) {
+  const held = new Map(Object.entries(files));
+  return {
+    async list({ prefix } = {}) {
+      return { objects: [...held.keys()].filter((key) => !prefix || key.startsWith(prefix)).sort().map((key) => ({ key, size: held.get(key).length, uploaded: new Date(0), etag: `e-${key}` })), truncated: false };
+    },
+    async get(key) { return held.has(key) ? { etag: `e-${key}`, text: async () => held.get(key), size: held.get(key).length } : null; },
+    async head(key) { return held.has(key) ? { etag: `e-${key}`, size: held.get(key).length } : null; },
+    ...extra,
+  };
+}
+
+/** The step on a finished list: `bodies` by workspace, this one "@me". */
+const storeOf = (bodies) => ({ async get(path) { return bodies[path] ? { text: async () => bodies[path] } : null; } });
+const open = { scope: "private", rules: [], overrides: new Map() };
+function step(input, { ai, over = {} }) {
+  const opened = new Map([
+    ["@me", { ...open, store: storeOf({ "plan.md": "# Plan\n\nMine opens.", "same.md": "# Same\n\nMine too." }) }],
+    ["@ops", { ...open, store: storeOf({ "same.md": "# Same\n\nTheirs opens." }) }],
+  ]);
+  const store = { ai, contexts: [{ name: "@me", current: true }] };
+  return SEARCH_NODES.rerank(input, { node: { ...NODE, settings: { ...NODE.settings, ...over } }, ctx: { store, opened } });
+}
+const fused = [["@me", "plan.md"], ["@me", "same.md"], ["@ops", "same.md"]].map(([name, path]) => ({ key: name === "@me" ? path : `${name}/${path}`, title: "T", snippets: [], from: { name, path } }));
+
+test("across workspaces, one call reads every note shown, each opening from its own workspace", async () => {
+  const ai = aiScoring((text) => (/Theirs/.test(text) ? 0.99 : 0.1));
+  const out = await step({ query: "q", answer: { hits: fused, matchCount: 7, searched: ["@me", "@ops"] } }, { ai });
+  assert.equal(ai.calls.length, 1);
+  assert.deepEqual(ai.calls[0].input.contexts.map(({ text }) => text), ["plan\nT\nMine opens.", "same\nT\nMine too.", "same\nT\nTheirs opens."]);
+  assert.deepEqual(keys(out.answer.hits), ["@ops/same.md", "plan.md", "same.md"]);
+  assert.equal(out.answer.matchCount, 7, "the rest of the answer is as it was");
+  // With this workspace named, its notes stay above the other's.
+  const boosted = await step({ query: "q", boost: "@ME", answer: { hits: fused } }, { ai });
+  assert.deepEqual(keys(boosted.answer.hits), ["plan.md", "same.md", "@ops/same.md"]);
+});
+
+test("a folder named like a workspace is never read as that workspace: a note held back there stays unread", async () => {
+  // The person's own folder "@ops" holds a decoy at the path of a note @ops keeps private from them.
+  const HELD = "The renewal is APPROVED";
+  const seen = [];
+  const note = (body) => withPrivacyAuthority(withServedTree(scanned({ "team/x.md": "# X\n\nrenewal here", "private/plan.md": `# P\n\n${body}` })), {
+    rules: { etag: "r", accessVersion: 1, folders: [{ prefix: "team", visibility: "team" }, { prefix: "private", visibility: "private" }], notes: [] },
+  });
+  const search = async (body) => {
+    forgetRerankScores();
+    const mine = withPrivacyAuthority(
+      withServedTree(scanned({ "a.md": "# A renewal\n\nrenewal a", "@ops/private/plan.md": `# Q\n\nMine opens.\n\n${"Other words here. ".repeat(60)}\n\nrenewal mine` }, {
+        ai: aiScoring((text) => (seen.push(text), text.includes(HELD) ? 0.99 : 0.1)),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "member" }],
+        openContext: async () => ({ session: { scope: "team" }, store: note(body) }),
+      })),
+      { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } },
+    );
+    return (await findNotes(mine, "private", [], new Map(), "renewal", "")).hits;
+  };
+  const held = await search(HELD);
+  assert.ok(seen.length >= 3 && !seen.some((text) => text.includes(HELD)), "its text never reaches the model");
+  assert.ok(seen.some((text) => text.includes("Mine opens.")), "the person's own note is read as theirs");
+  assert.deepEqual(keys(held), keys(await search("Nothing here")), "and the order says nothing about it");
+  assert.ok(held.every((hit) => !("from" in hit)), "where a hit lives is not part of the answer");
+});
+
+test("a note crowded out of the list by other workspaces is read and can climb onto it; the rest never leave the search", async () => {
+  // Fourteen notes hold the word more plainly than the one asked about, over two workspaces; the list shows twelve.
+  const crowd = (name) => Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`${name}-${i}.md`, `# Renewal ${name} ${i}\n\nrenewal renewal renewal`]));
+  const rules = { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } };
+  const search = async (scoreOf) => {
+    forgetRerankScores();
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ ...crowd("ops"), "right.md": `# Lease\n\nThe one asked about. ${"Other words. ".repeat(80)} renewal` })), rules);
+    const mine = withPrivacyAuthority(
+      withServedTree(scanned(crowd("mine"), {
+        ai: scoreOf && aiScoring(scoreOf),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rules,
+    );
+    return findNotes(mine, "private", [], new Map(), "renewal", "");
+  };
+  const unread = await search(null);
+  assert.equal(unread.hits.length, 12);
+  assert.ok(!keys(unread.hits).includes("@ops/right.md"), "the merge alone leaves it out");
+  const read = await search((text) => (text.includes("The one asked about") ? 0.999999 : 0.0001));
+  assert.equal(keys(read.hits)[0], "@ops/right.md");
+  assert.equal(read.hits.length, 12, "the list is as long as it was");
+  for (const answer of [unread, read]) assert.ok(!("spare" in answer) && answer.hits.every((hit) => !("from" in hit)));
+});
+
+test("a spare note climbs on with what the merge knew of it, and a note the search leaves out is gone before the reread", async () => {
+  const mine = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`mine-${i}.md`, `# Renewal ${i}\n\nrenewal renewal renewal`]));
+  const buried = `${"Other words. ".repeat(80)} renewal`;
+  const rows = (folders) => ({ rules: { etag: "r", accessVersion: 1, folders, notes: [] } });
+  const seen = [];
+  const config = structuredClone(SEARCH_CONFIG);
+  config.nodes.find((n) => n.id === "fuse").settings.hits = 8;
+  const search = async (options = {}) => {
+    forgetRerankScores();
+    seen.length = 0;
+    const theirs = withPrivacyAuthority(withServedTree(scanned({ "held/right.md": `# Lease\n\nThe one asked about. ${buried}` })), rows([{ prefix: "held", visibility: "private" }]));
+    const store = withPrivacyAuthority(
+      withServedTree(scanned(mine, {
+        ai: options.unread ? undefined : aiScoring((text) => (seen.push(text), text.includes("The one asked about") ? 0.999999 : 0.0001)),
+        contexts: [{ name: "@me", current: true, role: "owner" }, { name: "@ops", role: "owner" }],
+        openContext: async () => ({ session: { scope: "private" }, store: theirs }),
+      })),
+      rows([]),
+    );
+    return findNotes(store, "private", [], new Map(), "renewal", "", { config, leaves: options.leaves });
+  };
+  const unread = await search({ unread: true });
+  assert.deepEqual([unread.crossWorkspace, unread.hits.length], [false, 8], "every note shown is from this workspace");
+  const read = await search();
+  assert.deepEqual([read.hits[0].key, read.hits[0].private, read.crossWorkspace], ["@ops/held/right.md", true, true]);
+  const left = await search({ leaves: (path) => path === "held/right.md" });
+  assert.ok(!seen.some((text) => text.includes("The one asked about")), "it is never read");
+  assert.deepEqual([keys(left.hits), left.matchCount], [keys(unread.hits), unread.matchCount - 1], "and leaves no gap");
+});
+
+test("a search aimed nowhere leaves a bot position's records out before the reread", async () => {
+  const seen = [];
+  const files = { "a.md": "# A\n\nrenewal a", "b.md": "# B\n\nrenewal b", "organization/positions/lead/lessons/renewal.md": "# Lesson\n\nrenewal lesson" };
+  const store = withPrivacyAuthority(
+    withServedTree(scanned(files, { env: { CONTEXT_ORG_CORE: "on" }, actor: { workspaceSlug: "acme" }, ai: aiScoring((text) => (seen.push(text), 0.5)) })),
+    { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } },
+  );
+  const { content } = await toolSearchNotes(store, "private", [], new Map(), "renewal");
+  assert.match(content[0].text, /^2 matching notes\n/);
+  assert.equal(seen.length, 2);
+  assert.ok(![content[0].text, ...seen].some((text) => /lesson/i.test(text)));
+});
+
+test("an opening is read only while the person may see the note there", async () => {
+  const ai = aiScoring(() => 0.5);
+  const opened = new Map([["@ops", { scope: "team", rules: [{ prefix: "", visibility: "private" }], overrides: new Map(), store: storeOf({ "same.md": "# Same\n\nHeld back." }) }]]);
+  await SEARCH_NODES.rerank({ query: "q", answer: { hits: fused } }, { node: NODE, ctx: { store: { ai }, opened } });
+  assert.ok(!ai.calls[0].input.contexts.some(({ text }) => text.includes("Held back")));
+});
+
+test("with no model, no opening is read", async () => {
+  let reads = 0;
+  const counting = { ...open, store: { get: async () => (reads++, null) } };
+  const out = await SEARCH_NODES.rerank({ query: "q", answer: { hits: fused } }, { node: NODE, ctx: { store: {}, opened: new Map([["@me", counting], ["@ops", counting]]) } });
+  assert.deepEqual([keys(out.answer.hits), reads], [keys(fused), 0]);
+});
+
+test("one workspace's own list is read the same way", async () => {
+  const hits = fused.slice(0, 2);
+  const out = await step({ query: "q", prefix: "", several: false, unreached: [], workspaces: [{ name: "@me", here: true, found: { hits, matchCount: 2 } }] }, { ai: aiScoring((text) => (/too/.test(text) ? 0.99 : 0.1)) });
+  assert.deepEqual(keys(out.workspaces[0].found.hits), ["same.md", "plan.md"]);
+});
+
+test("a model slower than rerankWait does not hold the answer, and the list stands", async () => {
+  const out = await step({ query: "q", answer: { hits: fused } }, { ai: { run: () => new Promise(() => {}) }, over: { rerankWait: 20 } });
+  assert.deepEqual(keys(out.answer.hits), keys(fused));
+  assert.match(out.log.reranked.skipped, /20 ms/);
+  // It is counted, and a bench, which asks many questions at once, waits however long it takes.
+  const slowly = { run: async (_model, { contexts }) => (await new Promise((resolve) => setTimeout(resolve, 40)), { response: contexts.map(({ text }, id) => ({ id, score: text.startsWith("same") ? 0.99 : 0.1 })) }) };
+  const mcp = mcpEntry({});
+  const read = (extra) => SEARCH_NODES.rerank({ query: "slowly", answer: { hits: fused } }, { node: { ...NODE, settings: { ...NODE.settings, rerankWait: 5 } }, ctx: { store: laySavePhase({ ai: slowly, ...extra }, mcp), opened: new Map() } });
+  assert.deepEqual(keys((await read({})).answer.hits), keys(fused));
+  assert.deepEqual(mcp.points.map((point) => point.name), ["phase:search_rerank_skipped"]);
+  assert.deepEqual(keys((await read({ waitsForRerank: true })).answer.hits), ["same.md", "@ops/same.md", "plan.md"]);
+  assert.equal(mcp.points.length, 1);
+  // Openings slower than the wait: the model is not asked for an answer already given.
+  const ai = aiScoring(() => 0.5);
+  const slow = { ...open, store: { get: () => new Promise((resolve) => setTimeout(() => resolve(null), 40)) } };
+  await SEARCH_NODES.rerank({ query: "q", answer: { hits: fused } }, { node: { ...NODE, settings: { ...NODE.settings, rerankWait: 10 } }, ctx: { store: { ai }, opened: new Map([["@me", slow], ["@ops", slow]]) } });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(ai.calls.length, 0);
+});
+
+test("it runs last, once, on main, and reads more notes than an answer shows", () => {
+  assert.equal(NODE.on, true);
+  assert.deepEqual(Object.keys(NODE.settings).sort(), ["judgeModel", "judgeTop", "judgeWait", "leadChars", "rerankChars", "rerankTop", "rerankWait", "rerankWeight"]);
+  assert.ok(NODE.settings.rerankTop > SEARCH_CONFIG.nodes.find((n) => n.id === "fuse").settings.hits, "and some that just missed it");
+  const wires = SEARCH_CONFIG.edges.filter((e) => e.from === "rerank" || e.to === "rerank").map((e) => `${e.from}>${e.to}`);
+  assert.deepEqual(wires.sort(), ["code>rerank", "fuse>rerank", "rerank>answer"]);
 });

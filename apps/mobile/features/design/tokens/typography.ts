@@ -1,5 +1,7 @@
 import { Platform } from "react-native";
-import { pointerType } from "./typeScale";
+import { leading, pointerType, touchType, type TypeScale } from "./typeScale";
+
+export { leading, touchType, type TypeScale };
 
 /**
  * Font families.
@@ -166,6 +168,24 @@ export const siteType = {
 } as const;
 
 /**
+ * The homepage's scale (`features/landing/ShelfPage.web`): a page read from
+ * further away than the app. Its two headings grow with the screen, in
+ * `shelfCss.ts`.
+ */
+export const homeType = {
+  /** The footer, and the line under the sign-up on a phone. */
+  small: 15,
+  /** The nav, a field, a button. */
+  nav: 16,
+  body: 17,
+  ledePhone: 20,
+  brand: 22,
+  lede: 23,
+  /** "Less chaos." in a wide, short window. */
+  headlineShort: 96,
+} as const;
+
+/**
  * The iPhone keyboard a cast draws while somebody types a comment on a phone
  * (`CastKeyboard`). Apple's sizes, not ours: the keyboard is the phone's, and
  * the cast scales them with the window it is drawn in.
@@ -178,21 +198,6 @@ export const castKeyboardType = {
   /** The letter that pops up over a pressed key. */
   pop: 30,
 } as const;
-
-export type TypeScale = Readonly<Record<keyof typeof pointerType, number>>;
-
-export const touchType: TypeScale = {
-  label: 11,
-  meta: 12,
-  ui: 16,
-  lede: 16,
-  body: 17,
-  h3: 20,
-  h2: 22,
-  title: 28,
-  noteTitle: 28,
-  display: 46,
-};
 
 /**
  * The scale for a density.
@@ -213,9 +218,3 @@ export function tracking(fontSize: number, em: number): number {
   return fontSize * em;
 }
 
-/**
- * CSS `line-height: 1.55` is a multiplier; RN wants points.
- */
-export function leading(fontSize: number, multiple: number): number {
-  return Math.round(fontSize * multiple * 100) / 100;
-}

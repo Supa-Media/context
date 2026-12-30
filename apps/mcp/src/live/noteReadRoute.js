@@ -150,6 +150,7 @@ export function objectReadOutcome({ answer, privacy, path, plain = false }) {
       kind: "file",
       path,
       text: collaboration?.text ?? markdown.text,
+      ...(typeof answer.noteId === "string" ? { noteId: answer.noteId } : {}),
       etag: collaboration?.etag ?? markdown.etag,
       ...(collaboration ? { rawEtag: markdown.etag, documentId: collaboration.documentId } : {}),
       visibility,

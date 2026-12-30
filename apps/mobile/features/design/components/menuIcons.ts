@@ -95,6 +95,8 @@ const ICON_OF: Readonly<Record<string, IconName>> = {
   "ask-answer": "reply",
   "ask-later": "clock",
   "ask-done": "check",
+  "ask-accept": "check",
+  "ask-take-back": "undo",
   reopen: "undo",
   remove: "trash",
   revoke: "close",

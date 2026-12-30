@@ -1,12 +1,15 @@
 /**
  * The guide pages under `/guides/<slug>`: pages that answer what people
- * search for. The words are the ones approved under SUPA-328, so a wording
- * change goes through that project first. The markdown is the only source:
+ * search for, and how to use the app. The three search guides' words were
+ * approved under SUPA-328, so a wording change goes through that project
+ * first (Dev2 approved the ChatGPT, Gemini CLI and VS Code steps with the
+ * design, 2026-12-29); the other four are in `guideWords.ts`. The markdown is the only source:
  * `publicPages.ts` serves it as it is at `/guides/<slug>.md` and rendered at
  * `/guides/<slug>`, and lists both in the sitemap.
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
+import { MAKE_A_WEBSITE, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
 
 export interface GuidePage {
   /** The address, without the origin. The markdown is at the same path plus `.md`. */
@@ -52,12 +55,12 @@ Use the same address each time and sign in to the same Context account.
 1. In Claude Code, ask: "Save a note in Context: we chose Postgres for this project because the team already knows it."
 2. In your other tool, ask: "Check my Context notes. Which database did we choose for this project?"
 
-The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes. A note saved by a tool with private access may be private, and a tool without that access can't find it.
+The second tool should find the note the first one saved. If it doesn't, check that both are signed in to the same Context account and that you let both read private notes.
 
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
-- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
 
 ## Questions
 
@@ -75,7 +78,7 @@ No. It shares the server address in a file called \`.mcp.json\`. Each person sti
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ### Can I disconnect a tool later?
 
@@ -108,6 +111,12 @@ Then open Claude Code, run \`/mcp\`, choose \`context\`, then Authenticate. Your
 
 Open Customize, then Connectors, and add a custom connector with the address above. For the sign-in method, choose **OAuth**, then **Automatic registration (DCR)**. The [Claude guide](https://context.lc/claude) shows each step. A free Claude plan allows one custom connector. On a Team or Enterprise plan, an owner adds it first.
 
+## ChatGPT
+
+Open [ChatGPT's Plugins page](https://chatgpt.com/plugins). Press **Add**, then **Add custom MCP server**. Name it Context, paste the address above, choose **OAuth**, then sign in.
+
+OpenAI lists this for its Business, Enterprise and Edu plans. An admin may need to add it for you.
+
 ## Codex CLI
 
 Run:
@@ -118,6 +127,20 @@ codex mcp login context
 \`\`\`
 
 Sign in to the same Context account.
+
+## Gemini CLI
+
+Run this, then sign in when it asks:
+
+\`\`\`
+gemini mcp add --transport http context ${MCP_ENDPOINT}
+\`\`\`
+
+The Gemini app can't add a custom connection. Gemini CLI can.
+
+## VS Code
+
+Open the Command Palette and choose **MCP: Add Server**, then **HTTP**. Paste the address and sign in.
 
 ## Grok Build (formerly Cursor) and other tools
 
@@ -137,7 +160,7 @@ The second tool should find the note the first one saved. If it doesn't, check t
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it. One connection reaches every workspace your account belongs to.
-- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
 
 ## Questions
 
@@ -151,7 +174,7 @@ Yes. Create a shared workspace and invite people to it. Editors can change the t
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ### Can I disconnect a tool later?
 
@@ -188,7 +211,7 @@ Use the same address in each tool and sign in to the same Context account.
 ## What gets shared, and what doesn't
 
 - **Shared:** the notes saved in Context. Every tool you connect can read them, within the access you gave it.
-- **Your chats:** with the setup above, Context doesn't copy your chats automatically. A connected tool can still save a summary or the conversation itself as a note, sometimes without being asked, because Context tells it to save what matters. If you don't want that, tell the tool. Our separate Context plugin for coding tools works differently: once you sign in to it, it saves your messages and the tool's replies when a session ends, unless you turn that off.
+- **Your chats:** a connected tool can save a summary of what matters as a note, because Context tells it to save what matters. Our separate Context plugin for coding tools works differently, and this applies only to that coding-tool plugin, not to a Claude or ChatGPT connection: once you sign in to it, it saves your messages and the tool's replies when a session ends. Capture is on by default; turn it off with \`npx @supa-media/context config set capture off\`.
 - **Who sees what:** notes can be private, shared with your workspace's team, or shared with named people. A tool gets the access of the person who approved it, never more, and you choose whether it may read notes you marked private.
 
 ## Questions
@@ -209,7 +232,7 @@ Yes. Create a shared workspace and invite people to it. Editors can change the t
 
 ### Can I take my notes with me?
 
-Yes. You can download everything as folders of plain Markdown files.
+Yes. You can download your notes as folders of plain Markdown files, holding the notes you can see. Images and attachments are not included.
 
 ## Start
 
@@ -217,6 +240,31 @@ Sign up at [context.lc](https://context.lc), connect one tool, and save one deci
 `;
 
 export const GUIDE_PAGES: readonly GuidePage[] = [
+  {
+    path: "/guides/start-here",
+    title: "Start here: what Context is and how to use it",
+    description: "Context is a place for less chaos. What it is, what we believe, and four things to do first.",
+    markdown: START_HERE,
+  },
+  {
+    path: "/guides/where-notes-go",
+    title: "Where your notes go in Context",
+    description: "Five folders, and what belongs in each. None of it is required.",
+    markdown: WHERE_NOTES_GO,
+  },
+  {
+    path: "/guides/meeting-notes",
+    title: "How to take meeting notes in Context",
+    description:
+      "Record a meeting on a Mac, an iPhone or in a browser, connect your Google Calendar, find the notes after, and share them.",
+    markdown: TAKE_MEETING_NOTES,
+  },
+  {
+    path: "/guides/websites",
+    title: "How to make a website with Context",
+    description: "Turn a folder of notes into a website, have your AI design it, publish it, and use your own address.",
+    markdown: MAKE_A_WEBSITE,
+  },
   {
     path: "/guides/claude-code",
     title: "How to share notes between Claude Code and other AI tools",

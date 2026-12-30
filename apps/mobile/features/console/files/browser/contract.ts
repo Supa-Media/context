@@ -25,6 +25,7 @@
 
 import type { FolderJobsAnswer } from "../folderJobsView";
 import type { Clipboard } from "../clipboard";
+import type { OlderEditsView } from "../olderEdits/useOlderEditsState";
 import type { EditorState } from "../editor";
 import type {
   FormOutcome,
@@ -42,7 +43,7 @@ import type { SyncFacts } from "../../../offline/copy";
 import type { PendingMarks } from "../pendingMarks";
 import type { ConflictReview } from "../useConflictReview";
 import type { AppliedPluginNoteWrite } from "../../plugins/runtime";
-import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing } from "./supportingTypes";
+import type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename, TrashedEditing, NotePathProbe } from "./supportingTypes";
 import type { TitleEdit } from "../fileBrowser/useLinkedTitle";
 
 export type { BesideEditing, SearchAnswer, MoveDestination, ContextMoveProgress, NoteRename } from "./supportingTypes";
@@ -397,6 +398,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * is: the demo console has no queue.
    */
   answerOp?: (id: string, answer: "override" | "retry" | "discard") => void;
+  /** File waiting edits by account. */
+  olderEdits?: OlderEditsView;
 
   /** The last thing that went wrong, or a confirmation of what just happened. */
   notice: string | null;
@@ -803,6 +806,8 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * the note would be choosing which note vouches for the image.
    */
   loadImage(target: string): Promise<string | null>;
+  /** An online icon read is scoped to the addressed note, even during a side peek. */
+  loadNoteIcon?(note: string, leaf: string): Promise<string | null>;
 
   /** Store a pasted image, and answer with the key to embed or why not. */
   storeImage(image: {
@@ -959,6 +964,14 @@ export interface FileBrowser extends BesideEditing, TrashedEditing {
    * generation counters that keep a superseded read from landing.
    */
   readRaw: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /**
+   * Ask the server what is at `path` before a pressed link makes a note there: the note found (at `path`, or at the
+   * new path a move forwarded it to), `missing` when the server itself says `FILE_NOT_FOUND`, or `failed` when the
+   * read could not be answered (refused, errored, timed out). A failed check is never read as absent, so it cannot
+   * write an empty note at an old link's path. Optional with `readNotePaths` and `createLinkedNote`: a browser
+   * without it creates as before.
+   */
+  probeNotePath?: (path: string) => Promise<NotePathProbe>;
 }
 
 /** Every folder currently loaded, for the move dialog's destination list. */

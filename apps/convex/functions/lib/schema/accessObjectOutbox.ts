@@ -22,6 +22,8 @@ export const accessObjectOutboxTables = {
     /** The object's own workspace: the workspace for members and invites, the person's personal one for the rest. */
     workspaceId: v.id("workspaces"),
     tables: v.array(objectTableValidator),
+    /** Incomplete shared listing: retry once, then wait for the next source change or explicit refresh. */
+    sharedRetry: v.optional(v.union(v.literal("waiting"), v.literal("parked"))),
     at: v.number(),
     /** At `object`: members who joined and invitations that changed, put in the object row by row (`accessHandOff/adds.ts`). */
     adds: v.optional(v.object({ userIds: v.array(v.string()), inviteIds: v.array(v.string()) })),

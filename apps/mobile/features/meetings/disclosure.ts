@@ -36,7 +36,7 @@ export const MIC_ONLY_SENTENCE =
 
 /** The settings pane's one line where a build hears only the microphone. */
 export const MIC_ONLY_LINE =
-  "With your permission, AI transcribes the audio, which is never kept. On headphones, the far side of a call is not recorded.";
+  "With your permission, AI transcribes audio in short pieces. Pending audio stays on this device until transcribed. On headphones, the far side of a call is not recorded.";
 
 /**
  * What a browser records, where the call's audio costs a share prompt. There
@@ -47,4 +47,4 @@ export const MIC_ONLY_LINE =
  * audio"), because that is the screen somebody will be looking at.
  */
 export const CALL_AUDIO_PICKER_SENTENCE =
-  "With your permission, AI transcribes the audio, which is never kept. Both sides of a call are recorded: in a browser, choose Entire screen and Also share system audio when asked.";
+  "With your permission, AI transcribes audio in short pieces. Pending audio stays on this device until transcribed. Both sides of a call are recorded: in a browser, choose Entire screen and Also share system audio when asked.";

@@ -1,10 +1,10 @@
 /**
- * Whether a layout about to be laid down also gets the three starter notes, and in which words (SUPA-205,
+ * Whether a layout about to be laid down also gets the starter note, and which sign-up it is marked with (SUPA-205,
  * `packages/shared/src/starterNotes.cjs`).
  *
  * Only a personal workspace and only its owner's first layout. On for everyone since 2026-12-10 (Sayo, 2026-12-09;
- * staff since context#646): `notes.starter-notes` is deleted. The words are Tex's when the person signed up by text: the layout came from `layOutTextedWorkspace`, or
- * their account's sign-up channel is `tex`. Every other sign-up gets the plain three.
+ * staff since context#646): `notes.starter-notes` is deleted. The mark is Tex's when the person signed up by text: the layout came from `layOutTextedWorkspace`, or
+ * their account's sign-up channel is `tex`. Every other sign-up is marked web.
  *
  * Decided in the mutation that queues the layout, where the channel can be read, and handed to the
  * scaffold through `StructureChoice.starters`; the action that writes never decides it.

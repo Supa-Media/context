@@ -4,11 +4,13 @@
  * an account or a route of the tool's own, a colleague's sign-in, a sign-in in an answer, and an answer that outlives its run.
  */
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
 
 import { allowedAddress } from "../src/botRunner/computerLogins.js";
 import { environmentSignInFacts, saveEnvironmentCodex } from "../src/botRunner/environmentSignIns.js";
 import { busyWhy, forgetAccounts } from "../src/http/codexSignIn.js";
+import { TOKEN } from "./botOnMachineWorld.mjs";
 import { protocol } from "./machineWorld.mjs";
 import { chatgptOf, loginWorld, PRIVATE } from "./loginOutWorld.mjs";
 
@@ -55,11 +57,13 @@ test("a request leaves by the runner's way out with the person's sign-in, and th
   assert.deepEqual([out.status, out.state, out.tries.length], [200, "used", 0], "nothing goes straight from the gateway");
   const [sent] = c.asked();
   assert.deepEqual([sent.url, sent.method, sent.redirect], [RESPONSES, "POST", "manual"]);
-  const { "content-type": _type, ...headers } = sent.headers;
+  const { "content-type": _type, "x-context-line-bot": line, "x-context-line-own": own, ...headers } = sent.headers;
+  assert.deepEqual([/^[0-9a-f]{64}$/.test(line), own], [true, "1"], "whose turn it is, for the account's waiting line");
   assert.deepEqual(headers, { authorization: `Bearer ${ONE.access_token}`, "chatgpt-account-id": ONE.account_id, "x-openai-account-routing-override": "us", originator: "codex_exec", session_id: "s", "session-id": "n", "x-codex-turn-state": "s0", "x-openai-internal-codex-responses-lite": "true", "x-context-chosen": "1", "content-encoding": "zstd" });
   assert.match(sent.body, new RegExp(PRIVATE));
   assert.deepEqual([out.response.headers.get("x-codex-turn-state"), out.response.headers.get("set-cookie")], ["s1", null]);
   assert.deepEqual(out.spent.map(([model, usage]) => [model, usage.input, usage.output]), [["gpt-test", 7, 3]]);
+  assert.deepEqual(out.lines.map((line) => JSON.parse(line)).filter(({ outcome }) => outcome === "counted").map(({ kind, fresh, output }) => [kind, fresh, output]), [["codex", 7, 3]]);
   // ChatGPT is asked about the account once, not before every request.
   await w.out(assign, ask);
   assert.deepEqual([c.seen.filter((each) => each.url === CHECK).length, c.asked().length], [1, 2]);
@@ -116,6 +120,30 @@ test("being asked to slow down is no used-up plan: the request waits and is sent
   assert.ok(waits.every((ms) => ms >= 30_000 && ms <= 40_000), `${waits}`);
   assert.equal(c.asked()[0].headers["x-openai-account-routing-override"], undefined, "the tool never says how an account is routed");
   assert.equal((await environmentSignInFacts(w.vault("nora"), "prod", { now: w.clock.at })).find((each) => each.harness === "codex").resting, false);
+});
+
+test("a new turn that waited in the account's own line is not waited for again, and goes there as this bot's, whoever it says it is", async () => {
+  const c = chatgpt(() => Response.json({ error: { code: "turn_rate_limit_exceeded" } }, { status: 429, headers: { "retry-after": "56", "x-context-line": "waited" } }));
+  const { w, assign } = await started(c);
+  const waits = [];
+  const out = await w.out(assign, { ...ask, headers: { "x-context-line-bot": "another", "x-context-line-own": "no" } }, { deps: { codexWait: async (ms) => waits.push(ms) } });
+  assert.deepEqual([out.status, c.asked().length, waits.length], [429, 1, 0]);
+  assert.match(c.asked()[0].headers["x-context-line-bot"], /^[0-9a-f]{64}$/);
+  assert.notEqual(c.asked()[0].headers["x-context-line-own"], "no");
+});
+
+test("a bot's turn on Tex waits as its own, though its grant is a helper's, and a helper of it doesn't", async () => {
+  const c = chatgpt();
+  const { w, assign } = await started(c);
+  const { logins } = w.machines.run(assign.runId);
+  for (const [name, more] of [["turn", { turn: { id: "t1", tools: [] } }], ["helper", {}]]) {
+    const run = { ...assign, runId: `run_${name}`, grant: { token: `${TOKEN}nora.${name}` } };
+    w.machines.start({ runId: run.runId, machineId: "mch_nora", jobId: name, kind: "helper", bot: "ledger", chat: "bot", fromOwner: true, askerId: "user_nora", part: 1, tool: "codex", deadline: w.clock.at + 600_000, environment: "prod", grantHash: createHash("sha256").update(run.grant.token).digest("hex"), logins: { ...logins, grantHash: createHash("sha256").update(run.grant.token).digest("hex") }, ...more });
+    assert.equal((await w.out(run, ask)).state, "used", name);
+  }
+  // An agent that Codex started inside the turn.
+  await w.out({ ...assign, runId: "run_turn", grant: { token: `${TOKEN}nora.turn` } }, { ...ask, headers: { "x-openai-subagent": "collab_spawn" } });
+  assert.deepEqual(c.asked().map((each) => each.headers["x-context-line-own"]), ["1", undefined, undefined]);
 });
 
 test("a request refused once at a busy minute is answered, whole and once", async () => {

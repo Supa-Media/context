@@ -27,7 +27,7 @@ const file = (id, path) => ({ id, path, kind: "file", at: 3, storageKey: `notes/
 const ROWS = [file("0199a000-0000-7000-8000-000000000001", NOTE), file("0199a000-0000-7000-8000-000000000002", `${TRASHED}/${OWN}/gone.md`), file("0199a000-0000-7000-8000-000000000003", "open/plan.md")];
 const BODIES = [["notes/0199a000-0000-7000-8000-000000000001.md", "secret words\n"], ["notes/0199a000-0000-7000-8000-000000000002.md", "old words\n"], ["notes/0199a000-0000-7000-8000-000000000003.md", "team words\n"]];
 
-const world = (clientId = "context_bot_runner_ledger") => frontDoorWorld({ rules: RULES, rows: ROWS, bodies: BODIES, clientId, flags: ["bots.own-folder"] });
+const world = (clientId = "context_bot_runner_ledger") => frontDoorWorld({ rules: RULES, rows: ROWS, bodies: BODIES, clientId });
 const at = (path, w) => resolvePresentedSession(new Request(`https://gateway.test${path}`, { headers: { authorization: `Bearer ${w.token}` } }), { pathToken: null, path, slug: null, controlPlane: createControlPlane(w.env) });
 /** The session at the agents' door, and the row a run's start leaves for it. */
 const agent = (w) => resolveAgentSession(new Request("https://gateway.test/mcp", { headers: { authorization: `Bearer ${w.token}` } }), { slug: null, controlPlane: createControlPlane(w.env), env: w.env });

@@ -108,7 +108,7 @@ test("a pinned chat is a row under Pinned, named and counted, and never listed t
   await show(2);
   const tiles = find("agent-mail-tex")!.parentElement!.cloneNode(true) as HTMLElement;
   tiles.querySelectorAll('[aria-hidden="true"]').forEach((each) => each.remove());
-  expect(tiles.textContent).toBe("Tex3Needs you");
+  expect(tiles.textContent).toBe("Tex6Needs you");
   expect(find(`agent-mail-chat-${[ME, "marlow", "quill"].join("--")}`)!.getAttribute("aria-label")).toBe("Regatta week. 3 unread. Pinned");
   expect(find(row("marlow"))!.getAttribute("aria-label")).toBe("Marlow. Shipwright lead. Pinned");
   expect(pinned()).toMatch(/^Regatta week.*Marlow/);

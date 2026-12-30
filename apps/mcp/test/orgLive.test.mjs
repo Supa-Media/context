@@ -23,7 +23,7 @@ import { CLOSED_KEPT_MS } from "../src/workspaceStore/orgOwed.js";
 import { obligations } from "../src/workspaceStore/obligations.js";
 import { preparePositions } from "../src/workspaceStore/positionMail.js";
 import { IDLE_AFTER_MS, MAIL_WINDOW_MS, MAX_REPLAY_MS, orgLive, orgReplay, serveOrgLive } from "../src/workspaceStore/orgLive.js";
-import { checksOf, logCheck } from "../src/workspaceStore/botCheckLog.js";
+import { checksOf, forget, logCheck } from "../src/workspaceStore/botCheckLog.js";
 import { botInbox } from "../src/workspaceStore/botInbox.js";
 import { ORG_LIVE_PATH, handleOrgLive } from "../src/http/orgLiveRoute.js";
 import { APP_ROUTES } from "../src/http/appRoutes.js";
@@ -248,8 +248,14 @@ function store(live = LIVE) {
 test("the app reads the live office for its own workspace", async () => {
   const response = await handleOrgLive(post({ workspaceId: "ws-a" }), store(), session());
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { served: true, at: NOW, chartVersion: "v1", positions: [{ id: "pos-1" }], bots: [], mail: [] });
+  assert.deepEqual(await response.json(), { served: true, at: NOW, chartVersion: "v1", spending: null, positions: [{ id: "pos-1" }], bots: [], mail: [] });
   assert.equal(APP_ROUTES.get(ORG_LIVE_PATH), handleOrgLive);
+});
+
+test("the live office carries today's bots spending when the object serves it", async () => {
+  const response = await handleOrgLive(post({ workspaceId: "ws-a" }), store({ ...LIVE, spending: { totalUsd: 30, paidUsd: 10.89 } }), session());
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).spending, { totalUsd: 30, paidUsd: 10.89 });
 });
 
 test("another workspace's id is refused before any object is asked", async () => {
@@ -421,4 +427,18 @@ test("a position or an area the reader may not open is left out everywhere, live
     const said = JSON.stringify(read);
     for (const word of ["Chief", "user-chief", "Hidden builder", "secret", "pos-1", "pos-3"]) assert.equal(said.includes(word), false, word);
   }
+});
+
+test("the check-in log forgets what is past its time, for a bot that is gone too, and reads no more than that", () => {
+  const sql = sqlite();
+  for (const bot of ["builder", "gone", "planner"]) for (const at of [100, 200, 300]) logCheck(sql, bot, at);
+  let read = 0;
+  forget({ exec: (query, ...binds) => {
+    const plan = sql.exec(`EXPLAIN QUERY PLAN ${query}`, ...binds).toArray();
+    assert.ok(plan.every(({ detail }) => !detail.startsWith("SCAN")), JSON.stringify(plan));
+    read += 1;
+    return sql.exec(query, ...binds);
+  } }, 250);
+  assert.equal(read, 7, "one look and one delete a bot, and a last look");
+  for (const bot of ["builder", "gone", "planner"]) assert.deepEqual(checksOf(sql, bot, 0, 1000), [300]);
 });

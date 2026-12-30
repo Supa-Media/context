@@ -1,5 +1,5 @@
 import { CLOUD_TRANSCRIPTION_CONSENT_VERSION } from "@context/shared";
-import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { getFunctionName } from "convex/server";
 import type { TranscriptSegment } from "../features/meetings/protocol";
 import {
@@ -170,6 +170,23 @@ describe("the cloud transcriber", () => {
       stubClient([{ ...SEGMENT, channel: "speaker" as TranscriptSegment["channel"] }]),
     ).transcribe(CHUNK);
     expect(segments[0].channel).toBe("mic");
+  });
+
+  test("a broken socket releases the pending send for replay", async () => {
+    jest.useFakeTimers();
+    try {
+      const request = cloudTranscriber({ action: () => new Promise<never>(() => {}) }).transcribe(CHUNK);
+      const failed = expect(request).rejects.toThrow("timed out");
+      await jest.advanceTimersByTimeAsync(45_000);
+      await failed;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("a missing response is never counted as silence", async () => {
+    const invalid = cloudTranscriber({ action: async () => undefined as never });
+    await expect(invalid.transcribe(CHUNK)).rejects.toThrow("Missing transcription response");
   });
 
   test("an action that answers with nothing is not a crash", async () => {

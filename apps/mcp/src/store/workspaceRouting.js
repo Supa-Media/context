@@ -37,6 +37,7 @@ import { r2Shaped } from "../texStore/wire.js";
 import { lastWriteEach } from "../workspaceStore/lastWrite.js";
 import { MailReadOnly } from "../workspaceStore/memoCheck.js";
 import { HOMES, REVISIONS, documentStateId, isHome, isRevisionKey, isWorkspaceObjectKey } from "../workspaceStore/api.js";
+import { ownSave } from "./ownSave.js";
 import { sweepOneDocument } from "./revisionSweep.js";
 import { isNotePath } from "../../../../packages/shared/src/texShared/fileKinds.cjs";
 
@@ -218,7 +219,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   const writer = () => {
     if (actor === null || typeof actor !== "object") return null;
     const text = (value) => (typeof value === "string" && value !== "" ? value : null);
-    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}) };
+    return { userId: text(actor.userId), grantId: text(actor.grantId), handle: text(actor.name), ...(actor.helper ? { helper: true } : {}), ...(ownSave(actor) ? { own: true } : {}) };
   };
   const withWriter = () => {
     const who = writer();
@@ -373,7 +374,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
   };
 
   if (typeof client.collab?.replace === "function") {
-    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, record = null }) => {
+    wrapped.replaceInObject = async ({ path, key, noteId, legacyEtag = null, rowEtag = null, expectedEtag, text, onlyCurrent = true, unseen = false, record = null }) => {
       if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return null;
       // `sentAt` lets the object say how long the call waited before it ran (`collabReplace.js` `waited`).
       const sentAt = now();
@@ -382,6 +383,7 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
         ...(typeof legacyEtag === "string" && typeof rowEtag === "string" ? { legacyEtag, rowEtag } : {}),
         expectedEtag, text,
         ...(onlyCurrent === false ? { onlyCurrent: false } : {}),
+        ...(unseen === true ? { unseen: true } : {}),
         ...(Number.isFinite(record?.at) ? { record: { at: record.at } } : {}),
         ...withWriter(),
         sentAt,
@@ -394,6 +396,21 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       log("workspace_object_collab_not_served", { workspaceId, reason });
       // Said to the save too, with the object's time on it, so its timings show why (`tools/notes/replaceInObject.js`).
       return { served: false, reason, ...(Number.isFinite(answer?.took) ? { took: answer.took } : {}) };
+    };
+  }
+
+  /**
+   * A moved note's links, followed from the object's move log (`workspaceStore/moveLogCalls.js`), for the control plane's
+   * repair: the client's own calls, but that what a save wrote is copied to the bucket as any other's is.
+   */
+  if (typeof client.links?.waiting === "function" && held.home === HOMES.OBJECT && typeof held.backfilledAt === "number") {
+    wrapped.linksInObject = {
+      ...client.links,
+      save: async (fields) => {
+        const answer = await client.links.save(fields);
+        await copyHandedBack(answer);
+        return answer;
+      },
     };
   }
 
@@ -522,6 +539,26 @@ export function withWorkspaceRouting(store, { workspaceId, client = null, known 
       // Why the note was put from here instead: a short code from the object, never the path.
       log("workspace_object_create_not_served", { workspaceId, reason: typeof answer?.reason === "string" ? answer.reason : null });
       return null;
+    };
+  }
+
+  /**
+   * A link's new note, made by the workspace object alone (`workspaceStore/linkedCreate.js`). Present for every
+   * workspace with a door to its object; where the notes do not live there it answers `retry`, so a caller never
+   * falls back to a create that could make the note twice.
+   */
+  if (typeof client.collab?.createLinked === "function") {
+    wrapped.createLinked = async (fields) => {
+      if (held.home !== HOMES.OBJECT || typeof held.backfilledAt !== "number") return { outcome: "retry", reason: "not_object" };
+      // Who is pressing, from the signed-in request (`actor` above), never from what was sent.
+      const who = writer();
+      if (who?.userId == null) return { outcome: "retry", reason: "no_actor" };
+      const answer = await client.collab.createLinked({ ...fields, actor: who.userId, ...withWriter() });
+      for (const write of Array.isArray(answer?.writes) ? answer.writes : []) {
+        if (typeof write?.key !== "string" || typeof write.body !== "string") continue;
+        await mirror("put", write.key, () => store.put(write.key, write.body, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } }));
+      }
+      return answer;
     };
   }
 

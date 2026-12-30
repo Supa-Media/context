@@ -29,7 +29,7 @@ test("a helper starts, says how it is, and ends with its answer once nothing of 
   assert.deepEqual([ok, /^bx_[0-9a-f]{32}$/.test(runId), deadline], [true, true, NOW + MAX_PART_MS]);
   assert.equal((await w.status(runId)).state, "starting");
   await w.tick();
-  assert.deepEqual(w.box.assigned, [{ group: "1", name: "Fix the page", brief: "Fix the page.", size: "small", session: SESSION }]);
+  assert.deepEqual(w.box.assigned, [{ group: "1", name: "Fix the page", brief: "Fix the page.", size: "small", session: SESSION, deadline: NOW + MAX_PART_MS }]);
   w.box.said[1] = { assigned: true, state: "running", lastProgressAt: NOW, steps: [{ text: "Read it", state: "done" }, { text: "x", state: "odd" }], pr: "acme/app#12", session: SESSION };
   await w.tick();
   const { state, run } = await w.status(runId);
@@ -43,6 +43,23 @@ test("a helper starts, says how it is, and ends with its answer once nothing of 
   const after = await w.status(runId);
   assert.deepEqual([after.state, after.run.result, after.run.pr], ["ended", { outcome: "finished", answer: "Done.", session: SESSION }, "acme/app#12"]);
   assert.equal([...w.tex.data.keys()].some((key) => key.startsWith("brief:") || key.startsWith("helper:")), false, "its words are not kept");
+});
+
+test("a cache-stopped helper ends once on its terminal box result and keeps the cache-stop mapping", async () => {
+  const w = world();
+  const { runId } = await w.ask({ brief: "Fix the page." });
+  await w.tick();
+  // The box relaunches a stopped helper internally: the thread is still running and has no result yet.
+  w.box.said[1] = { assigned: true, state: "running", steps: [], session: SESSION, result: null };
+  await w.tick();
+  assert.equal((await w.status(runId)).state, "running");
+  w.box.said[1] = { assigned: true, state: "done", steps: [], session: SESSION, result: { status: "failed", reason: "cache-stop", report: "Low prompt cache use stopped this helper. Resume saved work in a smaller context. Do not repeat the prompt or mail another bot to recover." } };
+  await w.tick();
+  const ended = await w.status(runId);
+  assert.equal(ended.state, "ended");
+  assert.deepEqual([ended.run.result.outcome, ended.run.result.error, ended.run.result.retry], ["error", "cache-stop", false]);
+  await w.tick();
+  assert.equal((await w.status(runId)).state, "ended");
 });
 
 test("a start sent again is one helper: at once, after it runs, after it ended, and over a restart", async () => {
@@ -237,15 +254,18 @@ test("a helper past its time is stopped, and one a deaf box won't let go ends wi
 });
 
 test("a box that can't open is tried twice more, and then the helper is told", async () => {
-  const w = world({ start: () => ({ skip: "workspace busy" }) });
-  const { runId } = await w.ask();
-  for (const wait of OPEN_RETRY_MS) {
+  // What can pass: a busy workspace, OpenRouter's list unread, or a model with no company for a moment.
+  for (const skip of ["workspace busy", "models unread", "no model"]) {
+    const w = world({ start: () => ({ skip }) });
+    const { runId } = await w.ask();
+    for (const wait of OPEN_RETRY_MS) {
+      await w.tick();
+      assert.equal(w.tex.storage.alarm, NOW + wait, skip);
+      assert.equal((await w.status(runId)).state, "starting", skip);
+    }
     await w.tick();
-    assert.equal(w.tex.storage.alarm, NOW + wait);
-    assert.equal((await w.status(runId)).state, "starting");
+    assert.deepEqual([(await w.status(runId)).run.result.error, w.ends()], [skip.replace(" ", "-"), []]);
   }
-  await w.tick();
-  assert.deepEqual([(await w.status(runId)).run.result.error, w.ends()], ["workspace-busy", []]);
 });
 
 test("a box from before the pool is not used, nor the copy it came from", async () => {
@@ -385,4 +405,35 @@ test("an ask with an extra field, a wrong id or too many words is refused", () =
     ["/tex/deliver", { ...who, runId, messageId: "m", text: "x".repeat(4001) }], ["/tex/cancel", who], ["/tex/cancel", { ...who, runId, jobId: "j", part: 1 }],
   ]) assert.equal(askOf(path, JSON.stringify(body)), null, `${path} ${JSON.stringify(body).slice(0, 120)}`);
   assert.equal(WHO.bot, "ledger");
+});
+
+test("a helper box opens and renews with the runner's GitHub routing props on the GitHub injects", async (t) => {
+  let starts = 0;
+  const w = world({
+    env: { GITHUB_READ_CACHE: "1", GITHUB_CALL_RESERVE: "log" },
+    start: () => {
+      starts += 1;
+      return {
+        secrets: [
+          { host: "mcp.example.invalid", header: "Authorization", value: SECRET },
+          { host: "api.github.com", header: "Authorization", value: `Bearer fake-gh-${starts}` },
+          { host: "github.com", header: "Authorization", value: `Bearer fake-git-${starts}` },
+        ],
+      };
+    },
+  });
+  await w.ask();
+  await w.tick();
+  const boxId = w.tex.data.get("texBox").id;
+  for (const [host, prefix] of [["api.github.com", "Bearer fake-gh-"], ["github.com", "Bearer fake-git-"]]) {
+    const props = w.box.hosts.get(host);
+    assert.deepEqual([props.value, props.runnerKey, props.runKey, props.cacheEnabled, props.reserveMode], [prefix + "1", "tex-runner-1", boxId, true, "log"], host);
+  }
+  t.mock.timers.setTime(NOW + REFRESH_MS + 1);
+  await w.tick();
+  assert.equal(starts, 2);
+  for (const [host, prefix] of [["api.github.com", "Bearer fake-gh-"], ["github.com", "Bearer fake-git-"]]) {
+    const props = w.box.hosts.get(host);
+    assert.deepEqual([props.value, props.runnerKey, props.runKey, props.cacheEnabled, props.reserveMode], [prefix + "2", "tex-runner-1", boxId, true, "log"], host);
+  }
 });

@@ -18,6 +18,7 @@ import { selectedContext, type ConsoleData } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { dataSourceOffered } from "../files/dataSource";
 import type { FileEntry } from "../files/types";
+import { layoutWriting } from "../setup";
 import { PhoneNoteSay } from "./PhoneNoteBar";
 import type { ConsoleRouter } from "./types";
 import type { ConsoleAside } from "./useConsoleAside";
@@ -100,7 +101,7 @@ export function consoleAccountSlot({
   const account = <SwitcherMenu {...switcherProps} trigger="phone" />;
   const named = <SwitcherMenu {...switcherProps} trigger="phone" phoneNamed={data.visitor === undefined} />;
   const mapOpen = map?.open === true;
-  const levels = phone && browsing ? phoneBackLevels(data.files.selectedPath, mapOpen, view, data.visitor !== undefined, previous) : [];
+  const levels = phone && browsing && data.visitor?.oneNote !== true ? phoneBackLevels(data.files.selectedPath, mapOpen, view, data.visitor !== undefined, previous) : [];
   // Inbox and Folders: the mark with its @name and ⌄ (board 1).
   // The phone's Vault page puts "‹ Notes" here instead (`vault/VaultPage.tsx`).
   if (levels.length === 0) return <VaultTopLeft>{phone && browsing && (data.files.selectedPath ?? "") === "" ? named : account}</VaultTopLeft>;
@@ -275,6 +276,7 @@ export function consoleExplorer({
       <Explorer
         files={data.files}
         contextLabel={contextLabel}
+        settingUp={layoutWriting(data.storage, Date.now())}
         pick={treePick}
         onPickChange={setTreePick}
         /*

@@ -18,13 +18,10 @@ import { expect, test, type Page } from "@playwright/test";
  *
  * ## The engine is a fake, and the fake is the point
  *
- * A headless browser has no speech engine and cannot be talked to. Installing a
- * controllable `SpeechRecognition` before the app boots is what lets a test
- * drive the exact sequence a real one produces — nine revisions of a phrase,
- * then the settled form — which is precisely the sequence the product's one
- * promise is about. What this does *not* prove is that
- * `engine.web.ts` reads a real browser's events correctly;
- * `voiceEngine.test.ts` holds that against the API's own shapes.
+ * Drive the microphone, native local preview and Whisper worker independently.
+ * Browser results, even "final" ones, remain provisional. The real SDK has to
+ * seal its MediaRecorder clip and ask the worker before inserting any words.
+ * No microphone, downloaded model or network service is needed.
  *
  * Run by the `chromium` project in this repository's own agent environment and
  * by `webkit` in CI. Say which project a run used; a chromium pass is never
@@ -42,32 +39,63 @@ import { expect, test, type Page } from "@playwright/test";
 */
 test.use({ viewport: { width: 1280, height: 840 }, isMobile: false, hasTouch: false });
 
-/** What a `SpeechRecognition` looks like from outside, driven by the test. */
+/** Simulate platform I/O. The app, recording SDK and editor run unchanged. */
 const FAKE_ENGINE = `
-  window.__speech = { live: null, started: 0, stopped: 0, aborted: 0 };
+  window.__speech = { live: null, started: 0, stopped: 0, aborted: 0, finals: 0, text: "" };
   class FakeRecognition {
-    constructor() {
-      this.continuous = false;
-      this.interimResults = false;
-      this.lang = "";
-      this.maxAlternatives = 1;
-      this.onresult = null;
-      this.onerror = null;
-      this.onend = null;
+    static async available(options) { return options.processLocally ? "available" : "unavailable"; }
+    start() {
+      if (!this.processLocally) throw Error("Network recognition forbidden");
+      window.__speech.live = this;
     }
-    start() { window.__speech.live = this; window.__speech.started += 1; }
-    stop() { window.__speech.stopped += 1; if (this.onend) this.onend(); }
-    abort() { window.__speech.aborted += 1; }
+    abort() { window.__speech.aborted++; window.__speech.live = null; }
   }
+  FakeRecognition.prototype.processLocally = false;
   window.SpeechRecognition = FakeRecognition;
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+    async getUserMedia() {
+      const track = { readyState: "live", stop() {}, clone() { return { stop() {} }; } };
+      return { getTracks: () => [track], getAudioTracks: () => [track] };
+    }
+  }});
+  window.MediaRecorder = class {
+    start() { this.state = "recording"; window.__speech.started++; }
+    stop() {
+      this.state = "inactive";
+      window.__speech.stopped++;
+      this.ondataavailable?.({data: new Blob(["dictation"])});
+      this.onstop?.();
+    }
+  };
+  window.AudioContext = undefined;
+  window.OfflineAudioContext = class {
+    async decodeAudioData(buffer) {
+      if (new TextDecoder().decode(buffer) !== "dictation") throw Error("No sealed clip");
+      return { length: 1, numberOfChannels: 1, getChannelData: () => [0.5] };
+    }
+  };
+  const OriginalWorker = window.Worker;
+  window.Worker = class {
+    constructor(url, options) {
+      if (!String(url).endsWith("/assets/speech-v1/worker.js")) return new OriginalWorker(url, options);
+    }
+    postMessage({samples}) {
+      if (samples?.[0] === 0.5) window.__speech.finals++;
+      queueMicrotask(() => window.__speech.fail ? this.onerror?.() :
+        this.onmessage?.({data: { text: window.__speech.text }}));
+    }
+    terminate() {}
+  };
 `;
 
 /** Say something. \`settled\` is the engine deciding it has stopped revising. */
 async function say(page: Page, transcript: string, settled: boolean): Promise<void> {
+  await page.waitForFunction("window.__speech.live !== null");
   await page.evaluate(
     ([text, isFinal]) => {
       const live = (window as unknown as { __speech: { live: FakeLike | null } }).__speech.live;
       if (live === null || live.onresult === null) throw new Error("no live recognition");
+      (window as unknown as { __speech: { text: string } }).__speech.text = text;
       const results = [{ isFinal, length: 1, 0: { transcript: text } }];
       live.onresult({ resultIndex: 0, results: Object.assign(results, { length: 1 }) });
     },
@@ -148,7 +176,7 @@ test("the sheet says who can hear it and what happens to the audio", async ({ pa
     "Anyone you have shared 1-projects/context-lc.md with can read it.",
   );
   await expect(page.getByTestId("voice-sheet-disclosure")).toContainText(
-    "Context never receives the audio",
+    "Audio goes to Cloudflare for transcription only if you allow cloud dictation.",
   );
   await expect(page.getByTestId("voice-sheet-dictate")).toBeVisible();
   await expect(page.getByTestId("voice-sheet-meeting")).toBeVisible();
@@ -177,7 +205,12 @@ test("a guess is drawn over the note and is not in it", async ({ page }) => {
   expect(await documentText(page)).toBe(before);
   await shot(page, "3-dictating");
 
-  await say(page, "The handover is the one thing I want landed.", true);
+  await say(page, "the handover", true);
+  await expect(ghost).toHaveText("the handover");
+  expect(await documentText(page)).toBe(before);
+  await page.evaluate('window.__speech.text = "The handover is the one thing I want landed."');
+  await page.getByTestId("voice-stop").click();
+  await expect(page.getByTestId("voice-capsule")).toHaveCount(0);
 
   await expect(ghost).toHaveCount(0);
   expect(await documentText(page)).toContain("The handover is the one thing I want landed.");
@@ -195,7 +228,9 @@ test("Stop settles what is pending; the note keeps it and the capsule goes", asy
     await page.evaluate(
       () => (window as unknown as { __speech: { stopped: number; aborted: number } }).__speech,
     ),
-  ).toMatchObject({ stopped: 1, aborted: 0 });
+  ).toMatchObject({ stopped: 1, aborted: 1 });
+  await expect.poll(() => documentText(page)).toContain("no shared mailbox");
+  expect(await page.evaluate("window.__speech.finals")).toBe(1);
   await expect(page.getByTestId("voice-capsule")).toHaveCount(0);
   await expect(page.getByTestId("voice-button")).toBeVisible();
 });
@@ -206,7 +241,8 @@ test("Discard takes the run back out of the note", async ({ page }) => {
   await page.getByTestId("voice-button").click();
   await page.getByTestId("voice-sheet-dictate").click();
   await say(page, "One sentence that landed.", true);
-  expect(await documentText(page)).toContain("One sentence that landed.");
+  await expect(page.locator(".cm-dictation-interim")).toContainText("One sentence that landed.");
+  expect(await documentText(page)).not.toContain("One sentence that landed.");
 
   await page.getByTestId("voice-discard").click();
 
@@ -228,7 +264,7 @@ test("Discard takes the run back out of the note", async ({ page }) => {
     await page.evaluate(
       () => (window as unknown as { __speech: { stopped: number; aborted: number } }).__speech,
     ),
-  ).toMatchObject({ aborted: 1, stopped: 0 });
+  ).toMatchObject({ aborted: 1, stopped: 1, finals: 0 });
 });
 
 test("a browser with no engine offers the meeting and refuses dictation", async ({ browser }) => {
@@ -238,13 +274,13 @@ test("a browser with no engine offers the meeting and refuses dictation", async 
     hasTouch: false,
   });
   const page = await context.newPage();
-  // No `addInitScript`: this is Firefox's situation, and the fixture's.
-  await page.addInitScript(`delete window.SpeechRecognition; delete window.webkitSpeechRecognition;`);
+  // No capture capability, even on a host that normally supplies it.
+  await page.addInitScript(`window.MediaRecorder = undefined;`);
   await page.goto("/e2e-fixture");
   await ready(page);
 
   await page.getByTestId("voice-button").click();
-  await expect(page.getByTestId("voice-sheet-refusal")).toContainText("no dictation engine");
+  await expect(page.getByTestId("voice-sheet-refusal")).toContainText("This browser can’t record audio.");
   await expect(page.getByTestId("voice-sheet-audience")).toHaveCount(0);
   await expect(page.getByTestId("voice-sheet-meeting")).toBeVisible();
   await shot(page, "5-no-engine");
@@ -263,16 +299,13 @@ test("a speech service that fails while online is not called offline, and its ca
 }) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 840 }, isMobile: false, hasTouch: false });
   const page = await context.newPage();
-  await page.addInitScript(FAKE_ENGINE);
-  await page.addInitScript(`
-    window.SpeechRecognition.prototype.start = function () {
-      setTimeout(() => { if (this.onerror) this.onerror({ error: "network" }); }, 50);
-    };
-  `);
+  await page.addInitScript(FAKE_ENGINE + "window.__speech.fail = true;");
   await page.goto("/e2e-fixture?screen=resume");
   await page.locator(".cm-line", { hasText: "launch moves to the 14th" }).first().click({ button: "right" });
   await page.getByText("Dictate here", { exact: true }).click();
 
+  await say(page, "not committed", false);
+  await page.getByTestId("voice-stop").click();
   const card = page.getByTestId("voice-failure");
   await expect(card).toContainText("speech service didn't answer");
   await expect(card).not.toContainText("offline");

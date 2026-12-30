@@ -82,6 +82,9 @@ jobs:
       - name: Build the drawing editor
         run: node scripts/build-drawing-editor.mjs
 
+      - name: Build offline speech assets
+        run: node scripts/build-meeting-speech.mjs
+
       # The live-mock sandbox's address, read from Cloudflare so the account's subdomain is never in the repository
       # (docs/staging.md). Without it the app draws html-preview fences as still previews, as before.
       - name: Name the live-mock sandbox

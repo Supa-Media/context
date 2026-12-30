@@ -14,6 +14,18 @@ export class PacedReads {
   private readonly rests = new Map<string, () => void>();
   /** Goes up as the page closes, so a read resting then does not go on in a later opening. */
   private closes = 0;
+  private escalation: ReturnType<typeof setTimeout> | null = null;
+
+  // Deadlines change even when the socket is quiet. A new unseen turn
+  // can first reach a manager one day after the last read.
+  deadline(ms: number | undefined, refresh: () => Promise<void>): void {
+    if (this.escalation !== null) clearTimeout(this.escalation);
+    const day = 24 * 60 * 60 * 1000;
+    this.escalation = setTimeout(() => {
+      if (this.away()) this.missed();
+      else void refresh();
+    }, Math.max(1000, Math.min(ms ?? day, day)));
+  }
 
   /** `away`: nobody can see the page. `missed` is told of a read left for when it is in front again. */
   constructor(
@@ -52,6 +64,7 @@ export class PacedReads {
   /** The page closed: nothing resting is read again. */
   close(): void {
     this.closes += 1;
+    if (this.escalation !== null) clearTimeout(this.escalation);
     for (const end of [...this.rests.values()]) end();
     this.running.clear();
   }

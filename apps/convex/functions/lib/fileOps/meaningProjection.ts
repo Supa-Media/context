@@ -18,7 +18,8 @@
  * a few dozen requests for ten thousand notes, and its versions are the same
  * listing tokens the docmap held, so a map written from either census reads
  * the same. A listing cut short deletes nothing outside what it reached, and
- * the pass is not ready until one finishes.
+ * the pass is not ready until one finishes. One listing serves every pass
+ * that fits in `MEANING_CENSUS_MS`.
  *
  * Like every scheduled search pass it reads every note, private ones included,
  * and answers nothing about them: counts only.
@@ -29,7 +30,7 @@ import { createSearchBudget } from "../../../../mcp/src/search/maintain.js";
 import { meaningPass } from "../../../../mcp/src/search/meaning/catchup.js";
 import { meaningKeyOf } from "../../../../mcp/src/search/meaning/project.js";
 import { listNoteObjects } from "../../../../mcp/src/search/shards/listing.js";
-import { loadPrivacyState } from "./privacyState";
+import { loadPrivacyState, type PrivacyState } from "./privacyState";
 import type { FileStore } from "./store";
 import type { IndexingPriorities } from "../indexingPriorities";
 
@@ -39,6 +40,14 @@ import type { IndexingPriorities } from "../indexingPriorities";
  * never as complete.
  */
 const MEANING_LISTING_BUDGET = 1_000;
+
+/**
+ * How long one census is worked through before the next is taken. Each pass is `MEANING_PASS_NOTE_CAP` notes, and each
+ * used to list every file again: after a big move on 2026-12-26 a chain of passes listed one workspace hundreds of times
+ * in half an hour. Short, because a note edited or moved meanwhile waits for the next census: until then its passages
+ * can carry the path it left, and a search judges a hit by that path (`canSee`). Rules are read again for each pass.
+ */
+export const MEANING_CENSUS_MS = 60_000;
 
 export interface MeaningPassClient {
   upsert(vectors: unknown[]): Promise<number>;
@@ -58,6 +67,8 @@ export interface MeaningPassResult {
   priorities?: IndexingPriorities;
   ready: boolean;
   moved: boolean;
+  /** The last pass left as much as it found: listing again at once would find the same notes it could not finish. */
+  stuck?: boolean;
   /** One of our closed codes, never a provider's words. */
   failure: string | null;
   /** Which call failed, from our closed set (`http_400`, `timeout`, `internal`…). */
@@ -79,9 +90,11 @@ export async function projectMeaningIndex(
     embed: (texts: string[]) => Promise<number[][]>;
     generation: string;
   },
-  /** `budget` is list pages, for a test to cut a walk short. */
-  options: { budget?: number; noteCap?: number } = {},
+  /** `budget` is list pages, for a test to cut a walk short. `rules` reads the access rules as they are now: a store
+   *  opened by the barrier answers with the ones it was opened with (`privacyAuthority.js`). */
+  options: { budget?: number; noteCap?: number; now?: () => number; rules?: () => Promise<PrivacyState> } = {},
 ): Promise<MeaningPassResult> {
+  const now = options.now ?? Date.now;
   const budget = createSearchBudget(options.budget ?? MEANING_LISTING_BUDGET);
   let listing: {
     entries: Map<string, { version: string; size?: number | null; noteId?: string }>;
@@ -119,8 +132,8 @@ export async function projectMeaningIndex(
     pathOfKey.set(key, path);
     sizes.set(key, entry.size ?? null);
   }
-  const state = await loadPrivacyState(store);
-  const pass = await meaningPass(store as unknown as Parameters<typeof meaningPass>[0], {
+  const rules = options.rules ?? (async () => await loadPrivacyState(store));
+  const once = async (state: PrivacyState) => await meaningPass(store as unknown as Parameters<typeof meaningPass>[0], {
     client: meaning.client,
     embed: meaning.embed,
     census,
@@ -132,5 +145,22 @@ export async function projectMeaningIndex(
     sizeOf: (key: string) => sizes.get(key) ?? null,
     ...(options.noteCap === undefined ? {} : { noteCap: options.noteCap }),
   } as unknown as Parameters<typeof meaningPass>[1]);
-  return pass;
+  const until = now() + MEANING_CENSUS_MS;
+  let pass = await once(await rules());
+  const done = { embedded: pass.embedded, repathed: pass.repathed, deleted: pass.deleted };
+  let stuck = false;
+  // Again from the same census while it gets somewhere: what is left is what the last one's cap held back.
+  while (pass.failure === null && pass.moved && !pass.ready && now() < until) {
+    const left = pass.notesPending;
+    // Rules that cannot be read end the run with what it did; the next link of the chain reads them, or says so.
+    const state = await rules().catch(() => null);
+    if (state === null) break;
+    pass = await once(state);
+    done.embedded += pass.embedded;
+    done.repathed += pass.repathed;
+    done.deleted += pass.deleted;
+    stuck = pass.notesPending >= left;
+    if (stuck) break;
+  }
+  return { ...pass, ...done, stuck, moved: done.embedded + done.repathed + done.deleted > 0 };
 }

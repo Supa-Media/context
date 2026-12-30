@@ -16,6 +16,6 @@ type MapPageComponent = typeof import("./MapPage").MapPage;
  */
 export const MapPage: ComponentType<ComponentProps<MapPageComponent>> =
   process.env.EXPO_PUBLIC_CODE_SPLIT === "1"
-    ? lazyView(() => import("./MapPage").then((m) => m.MapPage))
+    ? lazyView(() => import("./mapViews").then((m) => m.MapPage))
     : // eslint-disable-next-line @typescript-eslint/no-require-imports
       require("./MapPage").MapPage;

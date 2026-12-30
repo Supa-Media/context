@@ -22,11 +22,20 @@ describe("what an address says", () => {
       at({ view: "asks", note: "projects/100% done/naïve #2.md" }),
       at({ view: "tex" }),
       at({ view: "closed", note: NOTE, thread: "t_8f2a" }),
+      at({ view: "asks", note: "rv-0123456789abcdef0123456789abcdef" }),
       at({ to: "@ada" }),
       at({ to: "pos-14", find: "" }),
       at({ find: "a?b&c=d #e %2F" }),
     ])
       expect(readBack(address)).toEqual(address);
+  });
+
+  test("a formal review's rv- id is not a note, and an old rv-….md link still names it", () => {
+    const RV = "rv-0123456789abcdef0123456789abcdef";
+    expect(mailHref("harbor", at({ view: "asks", note: RV }))).toBe(`/mail/harbor/${RV}?view=asks`);
+    expect(mailAddressFrom({ view: "asks", note: [RV] }).note).toBe(RV);
+    expect(mailAddressFrom({ view: "asks", note: [`${RV}.md`] }).note).toBe(RV);
+    expect(mailAddressFrom({ note: ["projects", "slipway", "plan"] }).note).toBe("projects/slipway/plan.md");
   });
 
   test("is its own alone, whatever note the page was first loaded on", () => {

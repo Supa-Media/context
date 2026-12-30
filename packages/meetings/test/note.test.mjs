@@ -140,6 +140,7 @@ export function runNoteChecks(check) {
       "started",
       "ended",
       "duration",
+      "duration-ms",
       "source",
       // Between `source` and the people: where the audio came from, what turned
       // it into text, and what was in the room, read as three adjacent lines.
@@ -292,6 +293,7 @@ export function runNoteChecks(check) {
   check("type says what this file is", parsed.frontmatter.type === "meeting");
   check("the session id is recoverable from the file alone", parsed.frontmatter["meeting-id"] === FIXTURE_ID);
   check("started and ended round-trip", parsed.frontmatter.started === at(0) && parsed.frontmatter.ended === at(30));
+  check("duration-ms supports numeric Data API filters", parsed.frontmatter["duration-ms"] === "1800000");
   check("duration is the audio, in words", parsed.frontmatter.duration === "30m");
   check("source is the detected kind", parsed.frontmatter.source === "unknown");
 

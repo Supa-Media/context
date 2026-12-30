@@ -58,7 +58,7 @@ const PHRASES = [
   [" leave: the one name to leave as.", ""],
   // Nor do `create_note` and `update_note` save part of a note: no section, comment, edits, insert or replace.
   ["save that part back with write_note's section or edits, never as the whole note", "it is no good for saving, so read the whole note before you change it"],
-  ["The whole note, or with section the section's new text. Required unless comment or edits is passed instead.", "The whole note."],
+  ["The whole note, or with section the section's new text. Required unless properties, comment or edits is passed instead.", "The whole note."],
   ["Save that part with section (the heading you read) or edits ([{ old, new }]), or read the whole note (without outline, section or lines) and save from that.", READ_WHOLE],
   ['To add to the note, pass insert: "append" (or "prepend"), with section to add under one heading. To change part of it, save that part with section (the heading you read) or edits ([{ old, new }]). If you really mean to replace the whole note, call it again with replace: "whole".', KEEP_MOST],
   ["pass the matching visibility argument", "change that line to match, or leave it out"],
@@ -110,7 +110,9 @@ const swapName = (text, from, to) => text.replace(new RegExp(`(?<![\\w/.@-])${fr
 const WITHOUT = {
   search_email: [
     ["first find the email being answered with search_email, then pass its whole email:<address>/<id> id as in_reply_to", "pass the whole email:<address>/<id> id of the email being answered as in_reply_to, which this connection cannot look up"],
+    ["the email:<address>/<id> id an email search gave", "the email:<address>/<id> id (this connection cannot look it up)"],
     [" Search for it first; don't ask the person for it.", ""],
+    ["id is email:<address>/<id>, as an email search gave it; search first and pass the id it gives. Search first and pass the id it gives.", "id must be email:<address>/<id>; this connection cannot search for an email ID."],
   ],
   create_link: [["publish it: create_link with mode=collect on this note. Without one", "the person makes a link to it in the Context app. Without one"]],
 };
@@ -322,7 +324,7 @@ export function answerInChatgptNames(op, result, offered, names = offered) {
     ? (text) => {
         if (op.name === "save_notes") return FIXED_ANSWERS.save_notes(text);
         const [own, ...rest] = text.split("\n\n");
-        return [refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
+        return [op.name === "fetch" ? forConnection(refusalInChatgptNames(own, op, offered), names) : refusalInChatgptNames(own, op, offered), ...rest].join("\n\n");
       }
     : FIXED_ANSWERS[op.name] && ((text) => forConnection(FIXED_ANSWERS[op.name](text), names));
   if (!reword || !Array.isArray(result?.content)) return result;

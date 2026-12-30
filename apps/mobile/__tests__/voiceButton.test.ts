@@ -60,7 +60,7 @@ import { ACCESSORY_HEIGHT } from "../features/console/files/accessory";
  *     other control's problem.
  *  4. The `meetingRunning` yield removed.
  *     → `a running meeting takes the corner, and the microphone with it` fails
- *     — two floating controls at one edge, which `RecordingBar` argues at
+ *     — two floating controls at one edge, which `FloatingRecordingPill` argues at
  *     length cannot be arbitrated by `zIndex`.
  *  5. The unmount cleanup dropped from `useDictation`.
  *     → `navigating away closes the microphone` fails. This is the one nobody
@@ -315,6 +315,9 @@ describe("dictating", () => {
     render(button({ engine: fake.engine }));
     press("voice-button");
     press("voice-sheet-dictate");
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    findByTestId("voice-stop")!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
     press("voice-stop");
     expect(fake.calls).toEqual(["open", "finalize"]);
   });
@@ -326,6 +329,9 @@ describe("dictating", () => {
     press("voice-button");
     press("voice-sheet-dictate");
     fake.say("One sentence that landed.", true);
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    findByTestId("voice-discard")!.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
     press("voice-discard");
     expect(fake.calls).toEqual(["open", "abandon"]);
     expect(controls.discarded).toBe(1);
@@ -425,7 +431,7 @@ describe("what else is going on", () => {
       console toolbar, and (before the fix that goes with this) a locked note's
       own Save button, whose presses it swallowed for the whole of
       `encryption.spec.ts`. `floatingStackBottom` is the same function
-      `RecordingBar` stacks with, so two floating controls at one edge cannot
+      `FloatingRecordingPill` stacks with, so two floating controls at one edge cannot
       disagree about where the edge is.
     */
     setBottomChromeHeight(0);

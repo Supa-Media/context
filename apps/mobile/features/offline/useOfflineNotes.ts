@@ -1,3 +1,4 @@
+import { linkedSending } from "./linkedCreate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cachedNoteCopies,
@@ -8,6 +9,7 @@ import {
   sweep,
   type Draft,
 } from "./cache";
+import { moveNewDraft } from "./newNoteDraft";
 import { openStore } from "./store";
 import { currentEpoch, currentTypingEpoch } from "./epoch";
 import { maySend, unfiledCounts } from "./filed";
@@ -27,6 +29,9 @@ import { PERSIST_DEBOUNCE_MS, type OfflineNotes } from "./offlineNotes/contract"
 import { buildOfflineNotesApi } from "./offlineNotes/api";
 import { rememberCreatedCopy, rememberOpDoneCopy, rememberSentCopy } from "./offlineNotes/deviceCopies";
 import { drainLiveQueue } from "./offlineNotes/drain";
+import { applyPass } from "./offlineNotes/applyPass";
+import { onQueueReleased, type QueuePass } from "./queuePasses";
+import { useFlagOnceKnown } from "../flags/useFlag";
 
 /**
  * The offline layer, as one object the file browser can hold.
@@ -124,6 +129,12 @@ export function useOfflineNotes(options: {
    * without it, ops are left in the queue untouched.
    */
   op?: (op: PendingOp) => Promise<OpOutcome>;
+  /** The note at a path now, for a link's press that had already landed (`sync.ts` `DrainDeps.read`). */
+  read?: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /** What is stored at a path, for a new note whose name is taken (`sync.ts`). */
+  stored?: (path: string) => Promise<{ text: string; etag: string } | null>;
+  /** A queued new note took the next free name. */
+  onMoved?: (from: string, to: string) => void;
   /** Called for each op that landed, so the editor can follow a renamed note. */
   onOpDone?: (done: OpSent) => void;
   /**
@@ -136,6 +147,7 @@ export function useOfflineNotes(options: {
   const { tier, workspaceId } = options;
   const reachability = useReachability();
   const browserCopy = useBrowserCopy();
+  const singleSend = useFlagOnceKnown("files.offline-single-send");
 
   /*
     `null` is "we do not know yet", and it is not the same as `team`. Guessing
@@ -198,8 +210,28 @@ export function useOfflineNotes(options: {
   onWrittenRef.current = options.onWritten;
   const opRef = useRef(options.op);
   opRef.current = options.op;
+  const readRef = useRef(options.read);
+  readRef.current = options.read;
   const onOpDoneRef = useRef(options.onOpDone);
   onOpDoneRef.current = options.onOpDone;
+  const storedRef = useRef(options.stored);
+  storedRef.current = options.stored;
+  const onMovedRef = useRef(options.onMoved);
+  onMovedRef.current = options.onMoved;
+
+  /** Typing kept under the old name goes with the note. */
+  const moved = useCallback(
+    (from: string, to: string) => {
+      const pending = draftPending.current;
+      if (pending !== null && pending.path === from && !pending.baseEtag) draftPending.current = { ...pending, path: to };
+      const id = workspaceId;
+      if (id !== null) {
+        void moveNewDraft(store, id, from, to, mine).catch(() => {});
+      }
+      onMovedRef.current?.(from, to);
+    },
+    [mine, store, workspaceId],
+  );
   const folderDefaultRef = useRef(options.folderDefaultFor);
   folderDefaultRef.current = options.folderDefaultFor;
 
@@ -251,6 +283,9 @@ export function useOfflineNotes(options: {
     [flush, store, typing],
   );
 
+  /** Set below, once `drain` and the copies it writes exist. */
+  const releasedRef = useRef<(pass: QueuePass | undefined) => void>(() => {});
+
   /** Read the queue for this context back off the store. */
   useEffect(() => {
     let cancelled = false;
@@ -259,15 +294,28 @@ export function useOfflineNotes(options: {
       setOutbox(emptyOutbox(""));
       return;
     }
+    /*
+      Heard from before the read: a pass that ends between the two would leave
+      this holding what it has already sent. Such a one is applied once loaded.
+    */
+    let hydrated = false;
+    const early: (QueuePass | undefined)[] = [];
+    const stop = onQueueReleased(workspaceId, (pass) => {
+      if (!hydrated) early.push(pass);
+      else releasedRef.current(pass);
+    });
     void Promise.all([getOutbox(store, workspaceId), collaborationOwnedPaths(store, workspaceId)]).then(([loaded, owned]) => {
       if (cancelled) return;
       collaborationOwnedRef.current = owned;
       setOutbox(loaded);
       outboxRef.current = loaded;
       setReady(true);
+      hydrated = true;
+      for (const pass of early) releasedRef.current(pass);
     });
     return () => {
       cancelled = true;
+      stop();
     };
   }, [store, workspaceId]);
 
@@ -395,9 +443,13 @@ export function useOfflineNotes(options: {
   );
 
   /** See `drainLiveQueue`. */
-  const drain = useCallback(
-    () =>
+  const drain = useCallback(() => {
+      // Held until the flag is known, so the first send is made the right way.
+      if (singleSend === undefined) return;
       drainLiveQueue({
+        singleSend,
+        store,
+        typing,
         workspaceId,
         maySend: () => maySend(store),
         mine,
@@ -411,19 +463,44 @@ export function useOfflineNotes(options: {
         writeRef,
         shouldWriteRef,
         opRef,
+        readRef,
+        storedRef,
+        onMoved: moved,
         onWrittenRef,
         onOpDoneRef,
         folderDefaultRef,
         collaborationOwnedRef,
-      }),
-    [commit, mine, rememberCreated, rememberOpDone, rememberSent, store, workspaceId],
+      });
+    },
+    [commit, mine, moved, rememberCreated, rememberOpDone, rememberSent, singleSend, store, typing, workspaceId],
   );
+
+  /* `drainAll` let this queue go: take in what it did, then send what is left. */
+  releasedRef.current = (pass) => {
+    if (!mine()) return;
+    if (pass !== undefined) {
+      applyPass(
+        { commit, outboxRef, onMoved: moved, onWrittenRef, onOpDoneRef, setLastDrain, folderDefaultRef, rememberCreated, rememberSent },
+        pass,
+      );
+      for (const done of pass.report.ops.done) rememberOpDone(done);
+      // It stopped on a failure: retrying at once would only spend an attempt.
+      if (pass.report.stoppedEarly) return;
+    }
+    if (reachability !== "offline") drain();
+  };
 
   /** Empty the queue whenever we believe we can reach the bucket. */
   useEffect(() => {
     if (!ready || reachability === "offline") return;
     drain();
   }, [drain, reachability, ready]);
+
+  // A press still being sent is not shown as waiting; the queue itself holds it (`linkedCreate.ts`).
+  const shown = useMemo(
+    () => (outbox.writes.some((write) => linkedSending.has(write.pressedAt)) ? { ...outbox, writes: outbox.writes.filter((write) => !linkedSending.has(write.pressedAt)) } : outbox),
+    [outbox],
+  );
 
   const api = useMemo<OfflineNotes>(
     () =>
@@ -433,7 +510,7 @@ export function useOfflineNotes(options: {
         store,
         ready,
         reachability,
-        outbox,
+        outbox: shown,
         unfiled,
         lastDrain,
         browserCopy,
@@ -455,7 +532,7 @@ export function useOfflineNotes(options: {
       drain,
       lastDrain,
       mine,
-      outbox,
+      shown,
       reachability,
       ready,
       rememberSent,

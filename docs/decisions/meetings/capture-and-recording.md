@@ -163,7 +163,7 @@ share carries sound is a fact about one browser on one machine):
 - after `STOP_ASKING_AFTER` (2) silent shares in a row, a meeting starts on the
   microphone without the picker and says so in one muted line with Try again;
   Settings › Meetings shows the same, and one share that works resets it;
-- "Nobody on a call? Record the room" on the note skips the picker for that one
+- "Use microphone only" on the note skips the picker for that one
   meeting. It is not the removed switch: nothing is stored, and the next meeting
   asks again.
 

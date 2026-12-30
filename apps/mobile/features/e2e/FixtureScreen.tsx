@@ -1,7 +1,9 @@
+import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import { LinkPagesFixture } from "./LinkPagesFixture";
 import { AgentGuideFixture } from "./AgentGuideFixture";
 import { StaffConsoleFixture } from "./StaffConsoleFixture";
 import { ManagedSetupFixture } from "./ManagedSetupFixture";
+import { LAYOUT_WRITING_WINDOW_MS } from "../console/setup";
 import type { ConsoleData } from "../console/types";
 import { TextTexFixture } from "../onboarding/TextTexFixture";
 import { CollaborationFixture } from "./collaboration/Fixture";
@@ -23,6 +25,7 @@ import { BotsPageFixture } from "./BotsPageFixture";
 import { OfficeFixture } from "./OfficeFixture";
 import { BotPickerFixture } from "./BotPickerFixture";
 import { BotRunBoxFixture } from "./BotRunBoxFixture";
+import { BotOpenRouterModelFixture } from "./BotOpenRouterModelFixture";
 import { BotRunOrderFixture } from "./BotRunOrderFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
@@ -58,6 +61,7 @@ import { ActionsFixture } from "./ActionsFixture";
 import { SwitchesFixture } from "./SwitchesFixture";
 import { BannerFixture } from "./BannerFixture";
 import { SheetFixture } from "./SheetFixture";
+import { OlderEditsFixture } from "./OlderEditsFixture";
 import { MoveNoticeFixture } from "./MoveNoticeFixture";
 import { MembersFixture } from "./MembersFixture";
 import { InvitesFixture } from "./InvitesFixture";
@@ -108,9 +112,11 @@ export interface FixtureParams {
   tex?: string | string[];
   /** `screen=phone-check`: `1` draws the step for an account that may skip it. */
   skip?: string | string[];
+  /** `screen=phone-check`: what the server answers to every press ("wrong", "invalid_phone"). */
+  answer?: string | string[];
   /** `screen=projects`: `member` draws the page for somebody who may only read. */
   role?: string | string[];
-  /** `screen=projects`: `list`, `board` or `lanes` opens the page in that view (with `redesign=1`, Lanes is there). */
+  /** `screen=projects`: `list`, `board`, `lanes` or `areas` opens the page in that view (with `redesign=1`, Lanes is there). */
   /** `screen=projects`: the name of a row or card to open at once, its side panel shown. `screen=agent-mail-page`: `sheet` or `sheet-long` opens a sheet from a comment on it. `screen=rail-frame&at=computers`: the computer whose row starts open, or `add`. */
   open?: string | string[];
   /** `screen=rail-frame&at=computers`: the panel's state, `empty`, `failed`, `states` or `long` (`ComputersPanelFixture.tsx`). */
@@ -126,6 +132,7 @@ export interface FixtureParams {
   warn?: string | string[];
   checkout?: string | string[];
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
+  fixes?: string | string[];
   tabs?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
@@ -157,6 +164,8 @@ export interface FixtureParams {
   slow?: string | string[];
   /** `screen=projects`: `1` draws the Projects page redesign mock (`projectsLook.ts`). */
   redesign?: string | string[];
+  /** `screen=projects` with `redesign=1`: `1` gives it an org chart, so its views are Leads, Areas and Board. */
+  leads?: string | string[];
   /** `screen=projects`: `1` draws the project panel's Comments over the Harbor refit's threads (`projects.comments`). */
   comments?: string | string[];
   failed?: string | string[];
@@ -165,7 +174,7 @@ export interface FixtureParams {
   surface?: string | string[];
   /** `screen=tex-page`: which chat, sub-page or job it opens on. */
   chat?: string | string[];
-  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board` or `lanes`, the view the page opens in. */
+  /** `screen=tex-page`: a view; `screen=projects`: `list`, `board`, `lanes` or `areas`, the view the page opens in. */
   view?: string | string[];
   job?: string | string[];
 }
@@ -185,11 +194,30 @@ function emptyFolder(data: ConsoleData, owner: boolean): ConsoleData {
   return { ...data, files: { ...data.files, listings, selectedPath: path, canSetVisibility: owner } };
 }
 
+/** The visual frame as a member with no AI connected yet, so the welcome card is up. */
+function justJoined(data: ConsoleData, folder: boolean): ConsoleData {
+  const contexts = data.contexts.map((each) => (each.id === data.selectedContextId ? { ...each, role: "member", kind: "shared" as const } : each));
+  return { ...data, demo: false, clients: [], contexts, files: { ...data.files, ...(folder ? { selectedPath: "1-projects" } : {}) } };
+}
+
 /** The visual frame on a note the server never got to; `note-trying` is after Try again was pressed, `note-long-name` one with no space to break at. */
 function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   const path = at === "note-long-name" ? "1-projects/2026_Q4_board_budget_final_version_reviewed.md" : (data.files.selectedPath ?? "");
   const editor = { ...data.files.editor, path: null, draft: "", baseline: "" };
   return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
+}
+
+const OPENED = Date.now();
+/** `at=set-up`: the folders land 4 seconds after the page opens, and the next draw says they are ready. */
+const justSetUp = (data: ConsoleData): ConsoleData => {
+  const now = settingUp(data);
+  const landed = Date.now() - OPENED > 4_000;
+  return { ...now, files: landed ? { ...now.files, listings: data.files.listings } : now.files, storage: { ...now.storage, scaffoldReason: "created", scaffoldQueuedAt: OPENED + 4_000 - LAYOUT_WRITING_WINDOW_MS } as ConsoleData["storage"] };
+};
+/** A new workspace whose folders are being written (`LayingOutPage`): empty, with nothing open. */
+function settingUp(data: ConsoleData): ConsoleData {
+  const empty = { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: false };
+  return { ...data, demo: false, storage: { ...data.storage, scaffoldQueuedAt: Date.now() } as ConsoleData["storage"], files: { ...data.files, listings: { "": empty }, selectedPath: null, opening: null } };
 }
 
 export function FixtureScreen({ params }: { params: FixtureParams }) {
@@ -214,11 +242,12 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         member={first(params.role) === "member"}
         slowBodies={Number.isFinite(slow) ? slow : 0}
         redesign={first(params.redesign) === "1"}
+        leads={first(params.leads) === "1"}
         comments={first(params.comments) === "1"}
         lifecycle={first(params.lifecycle) === "1"}
         noInbox={first(params.noinbox) === "1"}
         parked={first(params.parked) === "1"}
-        {...(view === "list" || view === "board" || view === "lanes" ? { view } : {})}
+        {...(view === "list" || view === "board" || view === "lanes" || view === "areas" ? { view } : {})}
         {...(open === undefined ? {} : { open })}
       />
     );
@@ -247,6 +276,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "bot-run-box") return <BotRunBoxFixture />;
   // The Run order row in each state its mock draws (SUPA-359). See its own header.
   if (first(params.screen) === "bot-run-order") return <BotRunOrderFixture {...(first(params.case) === undefined ? {} : { only: first(params.case)! })} />;
+  // The Model row of a bot on an OpenRouter key, in each state of its approved mocks.
+  if (first(params.screen) === "bot-openrouter-model") return <BotOpenRouterModelFixture {...(first(params.case) === undefined ? {} : { only: first(params.case)! })} />;
   // Bot cards and presence (agent mail v2, change 7): online, offline, paused, and each card's runtime and backup.
   if (first(params.screen) === "bot-presence") return <BotPresenceFixture {...(first(params.at) === undefined ? {} : { at: first(params.at)! })} />;
   // The margin's comment card: a delegate's reply, the @ list with its hints, the refusal. See its own header.
@@ -264,8 +295,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "switches") return <SwitchesFixture />;
   // A sheet with its column menu, filters and choice cells. See its own header.
   if (first(params.screen) === "sheet") return <SheetFixture />;
+  if (first(params.screen) === "older-edits") return <OlderEditsFixture at={first(params.at)} />;
   // The shared Banner and its callers. See its own header.
-  if (first(params.screen) === "trash") return <TrashFixture />;
+  if (first(params.screen) === "trash") return <TrashFixture empty={first(params.at) === "empty"} />;
   if (first(params.screen) === "banner") return <BannerFixture />;
   if (first(params.screen) === "transcription-consent") return <TranscriptionConsentFixture view={first(params.at)} />;
   if (first(params.screen) === "meeting-card") return <MeetingCardFixture warn={first(params.warn)} at={first(params.at)} />;
@@ -288,7 +320,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "tex-chat") return <TexChatFixture params={params as Record<string, string | string[] | undefined>} />;
   // The phone check; `at=code` opens on the code step. Nothing is sent until a button is pressed.
   if (first(params.screen) === "phone-check") {
-    return <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
+    const step = <PhoneCheckScreen initialSentTo={first(params.at) === "code" ? "+15555550100" : undefined} canSkip={first(params.skip) === "1"} />;
+    // `answer=wrong` or `answer=invalid_phone`: the server that says it to every press, for the error states.
+    const answer = first(params.answer);
+    if (answer === undefined) return step;
+    return <ConvexProvider client={{ action: async () => ({ status: answer }), mutation: async () => null } as unknown as ConvexReactClient}>{step}</ConvexProvider>;
   }
   // ⌘K's in: filter and workspace chips, on invented workspaces. See its own header.
   if (first(params.screen) === "palette-filters") return <PaletteFilterFixture />;
@@ -315,7 +351,7 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   // why it is a separate screen rather than a flag on the one above.
   if (first(params.screen) === "app-frame-visual") {
     const tabs = first(params.tabs);
-    return (
+    const visual = (
       <AppFrameVisualFixture
         panel={first(params.panel) === "meetings" || first(params.panel) === "meetings-list"}
         meetingsList={first(params.panel) === "meetings-list"}
@@ -332,6 +368,13 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // A folder nothing in is shared with the reader; `at=empty-folder` is its owner's, with nothing in it.
               : first(params.at) === "note-didnt-open" || first(params.at) === "note-long-name" || first(params.at) === "note-trying"
                 ? { data: (d: ConsoleData) => noteDidntOpen(d, first(params.at) ?? "") }
+              // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
+              : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
+                ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
+              : first(params.at) === "setting-up"
+                ? { data: settingUp }
+              : first(params.at) === "set-up"
+                ? { data: justSetUp }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"
@@ -342,6 +385,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
         }}
       />
     );
+    if (first(params.fixes) !== "on") return visual;
+    const client = { watchQuery: () => ({ localQueryResult: () => ["mobile.small-page-fixes"], onUpdate: () => () => {} }) } as unknown as ConvexReactClient;
+    return <ConvexProvider client={client}>{visual}</ConvexProvider>;
   }
 
   // Every surface that offers a stopped meeting back. See its own header.

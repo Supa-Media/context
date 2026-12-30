@@ -14,6 +14,7 @@ import type { MailApi, MailLive, MailParty, OutboxPort, PeopleMap, SavedPort } f
 import type { AddressPort } from "./data/useMailAddress";
 import type { PromptsPort } from "./data/prompts";
 import type { NoteLinks } from "./data/noteLinks";
+import type { OwedAsk } from "../mailPage/useOwed";
 import type { TexTile } from "./parts/MailList";
 import type { PageLink } from "./parts/MailWords";
 
@@ -57,7 +58,9 @@ export interface BotView {
   /** The sessions it started for deep work, each with a thread of its own. */
   helpers?: readonly Helper[];
   /** What a bot on Tex's system is working on, with its own heading (`areas/TexBotView.tsx`). */
-  work?: ReactNode;
+  work?: (preview: boolean) => ReactNode;
+  /** Only when the current engine reports metered usage. */
+  spend?: ReactNode;
   /** How that bot runs, in place of Settings and Limits. */
   settings?: ReactNode;
   /** The position's files, then the bot's own. */
@@ -109,6 +112,8 @@ export interface MailPorts {
   tex: TexTile;
   /** What an AI may not do until the reader says yes, or null where this page cannot ask. */
   prompts: PromptsPort | null;
+  /** The workspace's `project_authority` door (review read/vote and owed), or absent where it offers none. */
+  authority?: OwedAsk | null;
   /** Whether the device is offline. */
   offline: boolean;
   now?: () => number;

@@ -35,6 +35,7 @@ export async function completeManagedProvisioningHandler(
     accessKeyId: string;
     encryptedSecretAccessKey: string;
     temporary?: SealedTemporaryCredential;
+    newManagedBucket?: boolean;
   },
 ): Promise<null> {
   const existing = await ctx.db
@@ -60,7 +61,7 @@ export async function completeManagedProvisioningHandler(
     const laysOut = workspace?.kind === "personal";
     /*
       This layout is the one a new personal workspace actually gets, web and Tex sign-ups alike, so the starter
-      notes are decided here too, for the person who made it (SUPA-205). `applyStructure` is refused after it.
+      note is decided here too, for the person who made it (SUPA-205). `applyStructure` is refused after it.
     */
     const starters = laysOut && workspace !== null ? await startersFor(ctx, workspace.createdBy, workspace) : null;
     if (laysOut) {
@@ -70,6 +71,7 @@ export async function completeManagedProvisioningHandler(
       workspaceId: args.workspaceId,
       actorUserId: args.actorUserId,
       provider: "r2",
+      newManagedBucket: args.newManagedBucket === true,
       endpoint: args.endpoint,
       region: "auto",
       bucket: args.bucket,

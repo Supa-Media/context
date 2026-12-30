@@ -32,6 +32,7 @@ export const MEETING_WRITE_SENTENCES = {
     "Your context will not take a meeting in that folder at this account's access level. Choose another folder and try again.",
   readOnly: "You can read that context but not write to it, so a meeting cannot land there.",
   notAMember: "You are not a member of the context this meeting is addressed to any more.",
+  unverifiedNote: "The original meeting note could not be verified. Check its location before retrying. A retry can create it again.",
   unwritable: "Your context could not write that note.",
   noReadableDate:
     "This meeting's start time is not a date this app can read, so it has no note to be filed under. Copy the note out from this screen.",
@@ -39,6 +40,7 @@ export const MEETING_WRITE_SENTENCES = {
   contaminatedTranscript:
     "This meeting's transcript could not be verified as its own, so it was not written. Copy your notes out and start again.",
   /** A resumed part's note kept changing under the write. Transient. */
+  editedCopy: "A different copy of this meeting has been saved. Copy your notes from this device to keep any missing words.",
   noteBusy:
     "The note this part is being added to changed while it was being saved, so it is being kept here and will be tried again.",
 } as const;

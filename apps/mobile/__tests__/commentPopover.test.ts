@@ -28,6 +28,18 @@ import { seltool } from "../features/console/files/comments/seltool";
 import { texInNoteHost, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
 import { keepPending, shouldAskTex, startTexRun, texMessageState, texRuns, undoPending } from "../features/console/files/comments/tex/runner";
 
+jest.mock("../features/voice/messageDictation", () => ({
+  createMessageDictation: () => {
+    let finish = () => {};
+    return {
+      available: true,
+      open(handlers: { ended(): void }) { finish = handlers.ended; },
+      finalize() { finish(); },
+      abandon() { finish = () => {}; },
+    };
+  },
+}));
+
 jest.mock("../features/console/files/comments/tex/runner", () => {
   const { StateField } = require("@codemirror/state");
   return {
@@ -139,6 +151,18 @@ describe("starting a comment from the keyboard", () => {
 });
 
 describe("the popover", () => {
+  test("an edit while dictating cannot send text the author removed", () => {
+    const { view, select, chord, type, card } = mount(NOTE);
+    const at = view.state.doc.toString().indexOf("free");
+    select(at, at + 4);
+    chord("m");
+    type("private");
+    card()!.querySelector<HTMLButtonElement>(".cm-mic")!.click();
+    type("publish");
+    card()!.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(parseComments(view.state.doc.toString()).threads[0]?.events[0]).toMatchObject({ text: "publish" });
+  });
+
   test("sending a draft writes a thread at its words and makes it the open one", () => {
     const { view, select, chord, type, press } = mount(NOTE);
     const at = view.state.doc.toString().indexOf("free");
@@ -203,6 +227,16 @@ describe("the popover", () => {
     expect(keepPending).toHaveBeenCalledWith(view, "k7f2");
     buttons[1]!.click();
     expect(undoPending).toHaveBeenCalledWith(view, "k7f2");
+  });
+
+  test("picking a mention while dictating sends the visible recipient", () => {
+    const { view, card, type } = mount(WITH_TEX);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    type("ask @");
+    card()!.querySelector<HTMLButtonElement>(".cm-mic")!.click();
+    card()!.querySelector<HTMLButtonElement>(".cm-mention button")!.click();
+    card()!.querySelector<HTMLButtonElement>(".cm-send")!.click();
+    expect(parseComments(view.state.doc.toString()).threads.find(row => row.id === "k7f2")?.events.at(-1)?.text).toBe("ask @Tex");
   });
 
   test("after an @ the mention menu offers Tex, then the people; Enter takes Tex", () => {
@@ -330,6 +364,50 @@ describe("the card's subtitle", () => {
   test("a message to nobody still invites Tex", () => {
     expect(sub("who picks up the cake?")).toContain("Type @ to bring in Tex");
     expect(sub("email me at a@tex.test")).not.toContain("Tex is in this thread");
+  });
+});
+
+// SUPA-493: a tag asks, a reply answers, and whoever asked accepts it by resolving.
+describe("who the thread waits on", () => {
+  const ASKED = NOTE.replace("free", "<!--c:k7f2-->free<!--/c:k7f2-->") + '\n```comments\nk7f2 "free"\n- 2026-12-27T09:00:00Z @tess: @dev2 is it?\n- 2026-12-27T09:05:00Z @dev2: Yes.\n```\n';
+  const labels = (card: () => HTMLElement | null) => [...card()!.querySelectorAll("button")].map((each) => each.textContent);
+
+  test("whoever answered can't resolve it, and the card says who it waits for", () => {
+    const { view, card } = mount(ASKED);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    expect(card()!.textContent).toContain("Waiting for @tess to accept the answer");
+    expect(labels(card)).not.toContain("Resolve");
+  });
+
+  test("Escape closes the @ list first, and the words stay; the next one closes the card", () => {
+    const { view, card, input, type } = mount(ASKED);
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    const escape = () => input()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    type("thanks @");
+    escape();
+    expect(card()!.querySelector<HTMLElement>(".cm-mention")!.hidden).toBe(true);
+    expect(input()!.value).toBe("thanks @");
+    escape();
+    expect(card()).toBeNull();
+  });
+
+  test("whoever asked can", () => {
+    const { view, card } = mount(ASKED, { author: "@tess" });
+    view.dispatch({ effects: setActiveThread.of("k7f2") });
+    expect(card()!.textContent).toContain("@dev2 answered. Resolve it, or ask again.");
+    expect(labels(card)).toContain("Resolve");
+  });
+
+  test("a new comment that names nobody says nobody will answer, and naming somebody takes it back", () => {
+    const { card, select, chord, type } = mount(NOTE);
+    select(NOTE.indexOf("free"), NOTE.indexOf("free") + 4);
+    chord("m");
+    const line = () => card()!.querySelector<HTMLElement>(".cm-refusal")!;
+    expect(line().hidden).toBe(true);
+    type("is it?");
+    expect(line().textContent).toBe("No one is tagged, so no one will answer.");
+    type("@tess is it?");
+    expect(line().hidden).toBe(true);
   });
 });
 

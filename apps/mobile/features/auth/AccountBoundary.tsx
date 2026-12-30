@@ -32,6 +32,9 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
   const before = used.current;
   const replaced = before !== null && before.account !== account && (!before.out || callsWaiting(client));
 
+  /** Keep the admitted account across connection replacements, even if storage could not be read. */
+  const admitted = useRef<string | null>(null);
+
   const [startedOut, setStartedOut] = useState(false);
   if (!startedOut && !isLoading && token === null && before === null) setStartedOut(true);
 
@@ -43,10 +46,13 @@ export function AccountBoundary({ children, onReplaced }: { children: ReactNode;
     account !== null &&
     account !== letIn &&
     last !== null &&
-    (last.known ? last.account !== null && last.account !== account : startedOut);
+    (last.known ? last.account !== null && last.account !== account : startedOut || (admitted.current !== null && admitted.current !== account));
   const held = account !== null && (replaced || last === null || stranger);
 
-  if (!held && account !== null) used.current = { client, account, out: false };
+  if (!held && account !== null) {
+    used.current = { client, account, out: false };
+    admitted.current = account;
+  }
   setCurrentAccount(held ? null : (account ?? FIXTURE));
 
   const restart = useRef(onReplaced);

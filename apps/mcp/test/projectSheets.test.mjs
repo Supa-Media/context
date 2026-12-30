@@ -329,3 +329,73 @@ test("shadow answers the old way, and hands a few lifecycles over for the gatewa
     assert.ok(!(asTeam.lifecycleCheck ?? []).some(({ path }) => path === "projects/oven.lifecycle.csv"));
   }
 });
+
+// Sabotage, each confirmed to fail this case: `told` not asked, `sees` not asked of a sheet, `listed` not asked, the
+// folder not compared, the switch not read.
+test("a folder page is told which sheets the List already holds: at their newest save, a listed project's own, this reader's", { skip }, async () => {
+  const { ws } = await seeded();
+  await sheetRow(ws, "projects/stray/lifecycle.csv", "x1");
+  await handOver(ws, "projects/stray/lifecycle.csv", "x1", SHEET("active"));
+  const paths = ["projects/lifecycle.csv", "projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv", "projects/oven.lifecycle.csv", "projects/stray/lifecycle.csv", "projects/gone.lifecycle.csv"];
+  const held = async (reader = owner, asked = {}) => (await ws.facts({ ask: "projectSheetsHeld", folder: "projects", paths, label: "SUPA", index: "serve", ...asked, ...reader })).held.map(({ path }) => path);
+  assert.deepEqual(await held(), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv", "projects/oven.lifecycle.csv"]);
+  assert.deepEqual(await held(team), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv"]);
+  // Each one held is one the List tells the same reader of.
+  for (const reader of [owner, team]) {
+    const told = new Set([...byPath(await list(ws, "serve", reader)).values()].map((lifecycle) => lifecycle?.path));
+    for (const path of await held(reader)) assert.ok(told.has(path), path);
+  }
+  for (const asked of [{ folder: "areas" }, { folder: "" }, { index: "shadow" }, { index: "off" }, { paths: "projects" }, { label: "OTHER" }]) assert.deepEqual(await held(owner, asked), [], JSON.stringify(asked));
+  await sheetRow(ws, "projects/kitchen/lifecycle.csv", "k2", 600);
+  assert.deepEqual(await held(team), ["projects/quick.lifecycle.csv"]);
+  await handOver(ws, "projects/kitchen/lifecycle.csv", "k2", SHEET("done"));
+  assert.deepEqual(await held(team), ["projects/kitchen/lifecycle.csv", "projects/quick.lifecycle.csv"]);
+});
+
+// Bug Basher's review of context#2268: a sheet saved between the two answers was named with nothing to say it was newer
+// than the list the reader holds. Sabotage, confirmed: `etag` left out, or the kept one of an older save.
+test("a sheet saved after the List was read is held at its new save, so the reader can tell its list is older", { skip }, async () => {
+  const { ws } = await seeded();
+  const path = "projects/kitchen/lifecycle.csv";
+  const listed = async () => [...byPath(await list(ws, "serve", team)).values()].find((lifecycle) => lifecycle?.path === path);
+  const held = async () => (await ws.facts({ ask: "projectSheetsHeld", folder: "projects", paths: [path], label: "SUPA", index: "serve", ...team })).held;
+  const before = await listed();
+  assert.deepEqual(await held(), [{ path, etag: before.etag }]);
+  await sheetRow(ws, path, "k2", 600);
+  assert.deepEqual(await held(), [], "saved and not handed over: read as stored");
+  await handOver(ws, path, "k2", SHEET("done"));
+  const [now] = await held();
+  assert.notEqual(now.etag, before.etag);
+  const after = await listed();
+  assert.equal(now.etag, after.etag);
+  assert.notEqual(after.text, before.text);
+});
+
+test("projection preserves invalid input as unavailable and retains only failure counts", () => {
+  for (const text of ['id,step,state,link\nb,Build,done,"PR\nq,QA,waiting,', "id,state,state\na,done,waiting", "id,state\na,done,blocked"]) {
+    assert.equal(drawnSheet(text), "");
+  }
+  assert.equal(drawnSheet("id,state,check_run\na,failed,private-marker · fails 3"), "id,state,check_failures\na,failed,3\n");
+});
+
+test("projection distinguishes empty lines from invalid rows with hidden content", () => {
+  assert.equal(drawnSheet("id,step,state,link,prompt\na,Test,done,https://example.org,\n,,,,missing"), "");
+  assert.equal(drawnSheet("id,step,state,check_run\n,,,\na,Test,waiting,"),"id,step,state,check_failures\na,Test,waiting,0\n");
+});
+
+test("nameless rows remain visible to the List without authorizing completion", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,link\r\na,Build,done,https://example.org\r\n\r\n,Review,waiting,\r\n";
+  const projection = drawnSheet(raw);
+  assert.match(projection, /,Review,waiting,/);
+  assert.equal(diagnoseProject({status: "finished"}, projection).state, "unavailable");
+});
+
+test("project index carries workflow facts without instructions or check receipts", async () => {
+  const { diagnoseProject } = await import("../../../packages/sdk/diagnoseProject.js");
+  const raw = "id,step,state,type,assignee,blocked_by,depends_on,estimate_min,evidence,instructions\na,Compose,done,work,builder,,,20,demo.wav,internal\nb,Review,blocked,review,subagent:producer,Studio offline,a,20, [check: fails 2],internal";
+  const projection = drawnSheet(raw);
+  assert.doesNotMatch(projection, /internal|check:/);
+  const d = diagnoseProject({}, projection);
+  assert.deepEqual([d.percent, d.reason, d.owner], [50, "Studio offline", "subagent:producer"]);
+});

@@ -20,6 +20,8 @@ mod ipc;
 mod launch;
 mod leave;
 mod machine;
+#[cfg(target_os = "macos")]
+mod meeting_panel;
 mod meetings;
 mod menu;
 mod moving;

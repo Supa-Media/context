@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { afterEach, describe, expect, test } from "@jest/globals";
+import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
@@ -106,7 +106,7 @@ function mount(doc: string, cursor = doc.length, editable = true): EditorView {
     editorExtensions({
       editable,
       editableCompartment: compartment,
-      handlers: { current: {} } as never,
+      handlers: { current: { onChange: jest.fn() } } as never,
     }),
   ];
   const view = new EditorView({
@@ -160,6 +160,14 @@ describe("the guess is never in the file", () => {
 });
 
 describe("a settled phrase in the document", () => {
+  test("dictation before a word keeps both sides spaced and discards cleanly", () => {
+    const view = mount("A workspace", 2);
+    insertDictated(view, "shared");
+    insertDictated(view, "team");
+    expect(view.state.doc.toString()).toBe("A shared team workspace");
+    expect(takeBackRun(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("A workspace");
+  });
   test("a phrase dictated after a word is spaced off it in the document", () => {
     const view = mount("The probe");
     insertDictated(view, "is still the blocker.");
@@ -257,7 +265,7 @@ describe("a caret nobody placed", () => {
     insertDictated(view, "One.");
     view.dispatch({ selection: { anchor: 0 } });
     insertDictated(view, "Two.");
-    expect(view.state.doc.toString()).toContain("Two.Standing");
+    expect(view.state.doc.toString()).toContain("Two. Standing");
   });
 
   test("the second phrase of a run follows the first rather than relocating again", () => {

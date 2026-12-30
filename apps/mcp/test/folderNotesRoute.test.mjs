@@ -197,6 +197,8 @@ test("a folder's notes come back with their front matter, listed and parsed by t
   assert.equal(body.available, true);
   assert.deepEqual(paths(body), ["areas/health.md", "areas/metrics.csv.md", "areas/money.md", "areas/secret.md"]);
   const health = body.notes.find((note) => note.path === "areas/health.md");
+  assert.ok(health.noteId, "the displayed cell carries its stable identity");
+  assert.ok(health.rawEtag, "the version of the displayed facts travels with the cell");
   const props = JSON.parse(health.props);
   assert.equal(props.properties.status, "active");
   assert.equal(props.heading, "Health");
@@ -521,4 +523,62 @@ test("words never carries an about the reader may not see", { skip }, async () =
   assert.ok(!JSON.stringify(body).includes("Not for members"), JSON.stringify(body));
   assert.ok(!paths(body).includes("areas/secret.md"), "a note held back from a member was listed");
   assert.equal(body.notes.find((note) => note.path === "areas/open/about.md")?.text, notes["areas/open/about.md"]);
+});
+
+// Dev2, 2026-12-26, of the Projects page: "reads from the table?". It opened every project's lifecycle sheet, again on
+// every change, though the project index had already told the page of each. Sabotage, confirmed: `held` not left out of
+// what is read; the answer's paths taken without comparing them with the listing; a failed ask not read as "none".
+test("with `indexed`, a sheet the project index holds is named and its file is not opened; any other is read as before", async () => {
+  const entries = [{ path: "areas/a/about.md" }, { path: "areas/a/lifecycle.csv" }, { path: "areas/b.lifecycle.csv" }, { path: "private/c/lifecycle.csv" }];
+  const { store } = handlerStore(entries);
+  const { client } = store.objectReading;
+  const props = client.facts;
+  let answer = async () => ({ served: true, held: [{ path: "areas/a/lifecycle.csv", etag: "a2" }, { path: "private/c/lifecycle.csv", etag: "c1" }] });
+  const asks = [];
+  client.facts = async (fields) => (fields.ask === "projectSheetsHeld" ? (asks.push(fields), await answer()) : await props(fields));
+  const privacyGet = store.get;
+  let read = [];
+  store.get = async (key) => {
+    if (key === "privacy.md") return await privacyGet(key);
+    read.push(key);
+    return { text: async () => `id,step\n1,${key}\n` };
+  };
+  const listing = async (body) => {
+    read = [];
+    return (await (await handleFolderNotes(request({ folder: "", depth: 3, ...body }), store, TEAM, "serve")).json()).sheets;
+  };
+  const asked = await listing({ indexed: true });
+  assert.deepEqual(asked, [{ path: "areas/b.lifecycle.csv", text: "id,step\n1,areas/b.lifecycle.csv\n" }, { path: "areas/a/lifecycle.csv", indexed: true, etag: "a2" }]);
+  assert.deepEqual(read, ["areas/b.lifecycle.csv"]);
+  assert.deepEqual([asks[0].paths, asks[0].folder, asks[0].index, asks[0].scope], [["areas/a/lifecycle.csv", "areas/b.lifecycle.csv"], "", "serve", "team"]);
+
+  const whole = await listing({});
+  assert.equal(asks.length, 1, "asked for nobody who did not say so");
+  assert.ok(whole.every((sheet) => typeof sheet.text === "string"));
+  for (const says of [async () => ({ served: false }), async () => null, async () => ({ served: true, behind: true, held: [{ path: "areas/a/lifecycle.csv", etag: "a2" }] }), async () => ({ served: true, held: ["areas/a/lifecycle.csv", { path: "areas/a/lifecycle.csv" }] }), () => Promise.reject(new Error("busy"))]) {
+    answer = says;
+    assert.deepEqual(await listing({ indexed: true }), whole);
+  }
+  for (const bad of [{ folder: "areas", indexed: true }, { folder: "areas", depth: 1, indexed: "yes" }]) assert.equal((await handleFolderNotes(request(bad), store, TEAM)).status, 400);
+});
+
+test("a project with more properties than the cache holds does not strand the folder on retry", { skip }, async () => {
+  const w = await world();
+  const store = w.alice.object.store;
+  const listing = { folder: "areas", depth: 1, subfolders: true, words: true, indexed: true };
+  const path = "areas/health.md";
+  const large = "x".repeat(33000);
+  await store.objects.put(`notes/${id(1)}.md`, `---\nid: DEMO-1\nstatus: active\ndetails: ${large}\n---\n# Health\n`);
+  for (let i = 0; i < 2; i++) {
+    const { status, body } = await ask(w, w.alice, listing);
+    assert.equal(status, 200);
+    assert.deepEqual(body.missing, []);
+    const row = body.notes.find(n => n.path === path);
+    assert.equal(row.noteId, id(1));
+    assert.ok(row.rawEtag);
+    assert.equal(JSON.parse(row.props).properties.details.length, large.length);
+  }
+  await store.objects.put(`notes/${id(1)}.md`, "# Updated\n");
+  const { body } = await ask(w, w.alice, listing);
+  assert.equal(JSON.parse(body.notes.find(n => n.path === path).props).heading, "Updated");
 });

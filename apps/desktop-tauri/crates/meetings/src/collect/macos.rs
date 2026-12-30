@@ -31,7 +31,7 @@ impl Collectors for MacCollectors {
     }
 
     fn microphone_in_use(&self) -> Result<bool, Refused> {
-        crate::audio::macos::microphone_in_use().map_err(Refused::Failed)
+        context_recordings::audio::macos::microphone_in_use().map_err(Refused::Failed)
     }
 
     fn calendar(&self, now_ms: i64) -> Result<Vec<CalendarEvent>, Refused> {

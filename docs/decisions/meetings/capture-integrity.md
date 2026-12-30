@@ -76,7 +76,7 @@ No `0-inbox/meetings/*.md` is created. The session record persists (on the
 gateway path) or lives on the device (on the Convex path) with `state: empty`
 and `emptyReason` readable back, so the console shows "Nothing was captured:
 `<reason>`" and offers Record again — `apps/mobile/features/meetings/
-MeetingNoteScreen.tsx`'s `Landing` component, checked before the generic
+page/MeetingOutcome.tsx`, checked before the generic
 `notePath === null` branch so an empty session is never told "Not in your
 bucket yet, sent as soon as your context answers", which would be a promise
 this session can never keep.
@@ -261,3 +261,28 @@ to plain wall clock — 3; leaving `onDied` unwired in `begin()` so a died
 capture is never reported at all — 6; dropping `fail()`'s own transition guard
 so a message arriving after `complete` resurrects the session — 1; flipping
 the tray's `failed` presentation to `indicator: true` — 2.
+
+## Live transcription and recovery
+
+Recorders rotate every ten seconds. Each completed batch can update the same
+Markdown note during a recording. The web and phone writers keep a failed
+checkpoint pending until another sync or finalization. To recover out-of-order
+responses they rebuild the transcript only when its contents match the previous
+machine output. An edited transcript follows the append-only path.
+
+A signed-in browser queues pending chunks in account-scoped IndexedDB. A phone
+uses its file queue. A successful transcription is applied and saved locally
+before the recorder removes the chunk. No audio archive goes to R2. Browser
+storage can be denied or evicted, and a crash during an open chunk can lose
+the unfinished audio. The Home demo is scoped to its tab. A lost connection
+does not turn a temporary service failure into a permanent refusal.
+
+A desktop meeting started from the page checks the native connection before
+opening the recorder. Connecting and starting are separate user actions.
+An explicit typed note bypasses the native outbox for its entire lifetime.
+The native recorder still owns capture and upload for audio sessions.
+
+The test cases in meetingsFlow, meetingsWebSpool, meetingsKeptAudio and
+meetingsController/saveAsYouGo cover connection, retry and recovery. Run a
+physical device interruption test before promotion. Compare the last spoken
+sentence before the interruption and the first after it with the saved note.

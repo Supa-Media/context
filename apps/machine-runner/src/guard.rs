@@ -17,6 +17,7 @@
 //! a computer set up that way later stops taking bots.
 
 use crate::account::{self, Account, ROOT_PATH};
+use crate::boxes::environment;
 use crate::service::{self, Platform};
 use crate::state::State;
 use crate::update;
@@ -260,6 +261,12 @@ fn start(
         .spawn()
         .context("start the keeper")?;
     let mut work = as_account(exe, person, None, work_args(server));
+    environment::forward_leave_full_runs(
+        &mut work,
+        std::env::var(environment::BOT_LEAVE_FULL_RUNS)
+            .ok()
+            .as_deref(),
+    );
     if let Some(why) = account::reaches_root(person) {
         eprintln!(
             "bots are off on this computer: {} can reach the runner's key, because {why}",
@@ -546,6 +553,20 @@ mod tests {
         assert_eq!(pause(1), Duration::from_secs(5));
         assert_eq!(pause(2), Duration::from_secs(10));
         assert_eq!(pause(40), Duration::from_secs(300));
+    }
+
+    #[test]
+    fn the_workers_leave_full_runs_switch_is_forwarded_normalized() {
+        for given in [None, Some("0"), Some("1"), Some("true")] {
+            let mut cmd = Command::new("true");
+            cmd.env_clear();
+            environment::forward_leave_full_runs(&mut cmd, given);
+            let set: Vec<_> = cmd.as_std().get_envs().collect();
+            assert_eq!(set.len(), 1);
+            assert_eq!(set[0].0.to_str(), Some(environment::BOT_LEAVE_FULL_RUNS));
+            let want = if given == Some("0") { "0" } else { "1" };
+            assert_eq!(set[0].1.and_then(|value| value.to_str()), Some(want));
+        }
     }
 
     // Threat: "conversations stay on a computer that was unpaired". Seen on a Mac: the worker saw the keeper's end of

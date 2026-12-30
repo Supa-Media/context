@@ -460,7 +460,7 @@ test("asks: every one of them, a page at a time, late first; counted once, by th
   const w = asksWorld(230);
   // One more: a thread of the made-up mail waits on the reader, with no obligation of its own.
   const counts = { you: 231, directs: 1, team: 1 };
-  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.now }), counts);
+  assert.deepEqual(askCounts(w.store, everything, PERSON, { now: w.now + 48 * HOUR }), counts);
   const got = { you: [], directs: [], team: [] };
   for (let next = undefined; next !== null; ) {
     const answer = ask(w, { ask: "asks", next }, { who: PERSON });
@@ -495,4 +495,34 @@ test("a bot's new mail: after what it read, to it or to everyone, and only from 
   w.store.objects.head = () => ({ etag: "newer" });
   for (const fields of [{ ask: "new", name: "ada" }, { ask: "threads" }, { ask: "thread", thread: "t_000" }]) assert.deepEqual(ask(w, { ...fields, path }), { served: false });
   assert.equal(ask(w, { ask: "thread", thread: `${noteId}:t_000` }).thread.thread, `${noteId}:t_000`, "the page reads what the rows hold");
+});
+
+test("Needs you moves one level each day, preserves earlier recipients and stops at the top", () => {
+  const w = asksWorld(0);
+  const first = w.now - 5000;
+  const page = (who, after, judge = everything) => serveMailRowAsk(w.store, { ...who, ask: "asks" }, judge, { now: first + after, leftFirst: true });
+  const lead = { helper: "planner" };
+  const original = { userId: THEM };
+  const day = HOUR * 24;
+  assert.equal(page(lead, day - 1).directs.length, 0);
+  assert.equal(page(lead, day - 1).escalationIn, 1);
+  const one = page(lead, day).directs[0];
+  assert.deepEqual(one.escalation, ["Designer", "Planner Bot"]);
+  assert.equal(one.escalatedToMe, true);
+  assert.equal(page(PERSON, 2 * day - 1).team.length, 0);
+  const top = page(PERSON, 2 * day);
+  assert.equal(top.team.length, 1);
+  assert.deepEqual(top.team[0].escalation, ["Designer", "Planner Bot", "Chief"]);
+  assert.equal(top.team[0].ask, one.ask);
+  assert.equal(page(lead, 5 * day).directs[0].ask, one.ask);
+  assert.equal(page(original, 5 * day).you.find(x => x.ask === one.ask).escalatedToMe, false);
+  assert.equal(page(PERSON, 5 * day, nothing).team.length, 0);
+  const hidden = page(PERSON, 5 * day, { sees: ({path}) => path !== SEATS[1].path });
+  assert.equal(hidden.team[0].escalation[1], "Private position");
+  const row = w.sql.exec("SELECT id FROM ws_obligations WHERE owed_by = ?", THEM).toArray()[0];
+  obligations(w.sql).settle(row.id, { by: ME, kind: "close", at: first + 5 * day });
+  for (const who of [PERSON, lead, original]) {
+    const answer = page(who, 6 * day);
+    assert.ok(![...answer.you,...answer.directs,...answer.team].some(x => x.ask === one.ask));
+  }
 });

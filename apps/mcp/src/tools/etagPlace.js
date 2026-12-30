@@ -67,8 +67,12 @@ export function placeAnswerEtags(result, workspace) {
     const header = cut === -1 ? part.text : part.text.slice(0, cut);
     const path = /^path: (.+)$/m.exec(header)?.[1]?.trim();
     const noteId = path ? ids.get(path) ?? null : null;
-    // `etag: X` lines, `(etag X)` and `current etag X`: the header only, so a note whose own text talks about etags is untouched.
-    const placed = header.replace(/(^etag: |^new_etag: |\(etag |current etag )([^\s),]+)/gm, (whole, lead, raw) => lead + placeEtag(raw, workspace, noteId));
+    // A note read has one version, on its first line. A literal filename
+    // can contain "(etag …)" or "current etag …" just like a save receipt.
+    const fields = path && header.startsWith("etag: ")
+      ? /^(etag: )([^\s),]+)/
+      : /(^etag: |^new_etag: |\(etag |current etag )([^\s),]+)/gm;
+    const placed = header.replace(fields, (whole, lead, raw) => lead + placeEtag(raw, workspace, noteId));
     return placed === header ? part : { ...part, text: placed + (cut === -1 ? "" : part.text.slice(cut)) };
   });
   return result;
@@ -107,7 +111,8 @@ function etagArguments(args) {
  *
  * `workspace` is `@name` of the context the call was routed to, `store` that
  * context's store (asked for a note's id only when an etag names one).
- * `args` is changed in place: each placed etag becomes its bare version.
+ * `args` is changed in place: each placed etag becomes its bare version except the
+ * property edit's expected_etag, which carries the selected ID to the save.
  */
 export async function checkEtagPlaces(args, { workspace, store }) {
   if (!args || typeof args !== "object") return null;
@@ -127,6 +132,9 @@ export async function checkEtagPlaces(args, { workspace, store }) {
         continue;
       }
     }
+    // Carry the selected ID through to the conditional property save, which
+    // rechecks it on the same row used for the write.
+    if (holder === args && field === "expected_etag" && Array.isArray(holder.properties) && placed.noteId) continue;
     holder[field] = placed.version;
   }
   return null;

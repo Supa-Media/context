@@ -17,11 +17,13 @@
 import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
 import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
 import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
+import { lookedUp } from "./askedOnce.js";
 import { workspaceFacts } from "./facts.js";
-import { once } from "./readOnce.js";
 import { IS_ABOUT } from "./rows.js";
 import { hasTable } from "./hasTable.js";
-import { orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
+import { botCardsSaved } from "./botCards.js";
+import { areasFromTables, orgSeats, orgStale, prepareOrgTables } from "./orgTables.js";
+import { orgRowsCheck } from "./orgRowsCheck.js";
 
 const all = (cursor) => (typeof cursor?.toArray === "function" ? cursor.toArray() : []);
 const POSITIONS_ROOT = "organization/positions/";
@@ -32,12 +34,13 @@ const ASK_PATHS = 1_000;
 const sources = new WeakMap();
 
 /** The object's `workspaceFacts`, registered as its org chart's source (`workspaceStore.js` builds its store with it). */
-export function orgChartFacts(sql, objects, orgCore, actorLinks) {
-  const facts = workspaceFacts(sql, objects);
+export function orgChartFacts(sql, objects, orgCore, actorLinks, moveLog) {
+  const facts = workspaceFacts(sql, objects, { followsMoves: moveLog === "on" });
   prepareActorLinks(sql, actorLinks === "on");
   registerOrgSource(sql, { facts, orgCore, actorLinks });
   prepareOrgTables(sql);
-  return facts;
+  // An ask like the notes' own (`serve.js` `answerFacts`), answered from the chart's tables.
+  return Object.assign(facts, { orgAreas: (_fields, sees) => orgAreasAsk(sql, sees) });
 }
 
 /**
@@ -95,8 +98,9 @@ export function seatsFromNotes(sql) {
   return hasTable(sql, "ws_rows") ? readSeats(sql, source).seats : [];
 }
 
-/** A note was saved, moved or deleted: where the chart is read from it, its rows are written again now, in the same step. */
+/** A note was saved, moved or deleted: where the chart or a bot's card (`botCards.js`) is read from it, its rows are written again now, in the same step. */
 export function orgSaved(sql) {
+  botCardsSaved(sql);
   if (orgStale(sql)) seatsFromNotes(sql);
 }
 
@@ -116,6 +120,18 @@ export function seatsSeen(sql, seats, sees) {
     parent: ids.has(seat.parent) ? seat.parent : null,
     areas: (Array.isArray(seat.areas) ? seat.areas : []).filter((area) => typeof area === "string" && sees(`${root}/${area}/about.md`)),
   }));
+}
+
+/**
+ * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, from the chart's
+ * tables, for the gateway's reading of the chart (`projects/organizationFiles.js`). `unread` is the areas it must open
+ * itself.
+ */
+export function orgAreasAsk(sql, sees) {
+  const source = sources.get(sql);
+  if (!source?.facts || !prepareOrgTables(sql)) return { served: false };
+  seatsFromNotes(sql);
+  return { served: true, areasRoot: areasRootOf(sql), ...areasFromTables(sql, sees) };
 }
 
 /** The seats worked out from the notes, with what the tables keep beside them. */
@@ -138,12 +154,13 @@ function readSeats(sql, source) {
   const areaNotes = areaPaths
     .filter((path) => props.has(path))
     .map((path) => ({ position: props.get(path).position, area: path.slice(areasRoot.length + 1, -"/about.md".length), metrics: props.get(path).metrics }));
+  const unread = areaPaths.filter((path) => !props.has(path));
   const linked = source.actorLinks && positionNotes.some(({ properties }) => isLinkedActor(properties.kind, properties.actor));
   const cards = linked ? propsOf(source.facts, cardRows.map((row) => row.path)) : null;
   const actorOf = cards === null ? undefined : linkedActors(sql, { rows: positionRows, cardRows, propsAt: (path) => cards.get(path) });
   const seats = positionsFromNotes(positionNotes, areaNotes, source.numbered, undefined, actorOf).positions;
   const keys = [...positionRows.filter((row) => isPositionNotePath(row.path)), ...areaRows, ...cardRows].map((row) => row.key).filter((key) => typeof key === "string");
-  return { seats, areasRoot, areaNotes, keys };
+  return { seats, areasRoot, areaNotes, unread, keys };
 }
 
 /** Who the seat at the note `path` is held by now, as the chart reads it (a linked `actor:` as its mail name), or null. */
@@ -197,11 +214,8 @@ export function withTexSeats(seats) {
 
 /** The chart as mail, asks and reviews read it: `orgChartAsWritten`, each position Tex holds worked by its person. */
 export function orgChart(sql, now = Date.now()) {
-  const chart = once(sql, "chart", "", () => {
-    const written = orgChartAsWritten(sql, now);
-    return { ...written, seats: withTexSeats(written.seats) };
-  });
-  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat })) };
+  const chart = orgChartAsWritten(sql, now);
+  return { ...chart, seats: withTexSeats(chart.seats) };
 }
 
 /**
@@ -209,8 +223,27 @@ export function orgChart(sql, now = Date.now()) {
  * `handle` of a person, since), `links` and `version` the decision grants an owner set (`ws_decisions` row `chart`).
  */
 export function orgChartAsWritten(sql, now = Date.now()) {
+  const chart = lookedUp(sql, "chart", () => chartNow(sql, now));
+  // Each caller gets seats of its own, whoever else was handed the same chart.
+  return { ...chart, seats: chart.seats.map((seat) => ({ ...seat, areas: [...seat.areas] })) };
+}
+
+/** The org tables compared with the notes, now and then, counted only (`orgRowsCheck.js`, SUPA-476). Answers nobody. */
+function checkRows(sql, source, now) {
+  if (!source?.facts || !prepareOrgTables(sql)) return;
+  orgRowsCheck(sql, () => readSeats(sql, source), now);
+}
+
+/** The comparison as a chart read makes it, for tests: once per interval, and only over an object that holds the chart. */
+export function checkOrgRows(sql, now) {
+  checkRows(sql, sources.get(sql), now);
+}
+
+function chartNow(sql, now) {
   const { version, record } = grantsRow(sql);
-  const seats = sinceOf(sql, seatsFromNotes(sql), record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
+  const fromNotes = seatsFromNotes(sql);
+  checkRows(sql, sources.get(sql), now);
+  const seats = sinceOf(sql, fromNotes, record.mailSeats, now).map(({ id, kind, actor, path, parent, areas, aliases, title, handle, since }) => ({
     id,
     kind,
     actor,

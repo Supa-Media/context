@@ -170,6 +170,9 @@ built field by field so a caller cannot slip words in.
   as a plain number at the end of its row. Closed threads count for nothing, in the number, the bold name or the "closed"
   line (Dev, the same day, on a chat whose 11 were all closed: "the 11 number is wild"): a closed thread needs nothing
   from the reader. Threads the reader may not see are never counted.
+- **In the chat list bold means unread, and nothing else** (Seyi, 2026-12-25: a read chat turned bold when pressed, which
+  "makes it feel like its unread"). The open chat has the highlighter alone, and a late one its clock alone. Reversing it
+  fails `apps/mobile/__tests__/agentMail/boldMeansUnread.test.ts`.
 
 ## What a person may do from the page
 
@@ -195,6 +198,9 @@ session and never from the body.
 All of it, the subject rule included, waits on `CONTEXT_MAIL_ROWS`.
 
 ## Whoever may edit the note may close its asks (Seyi, 2026-12-22)
+
+Since 2026-12-27 only whoever asked closes an open ask ([four messages](./note-mail-four-messages.md)). What follows is the
+rule before it, which still holds for a thread that asks nobody.
 
 Decided by the owner, 2026-12-22, 10:56 PM ET: "I don't think we should have like access rules, hard rules in the MCP
 stopping asks from being closed. Like, it should be like as easy to edit like a regular note, like everyone can see it,
@@ -385,3 +391,20 @@ like, no, I need this ask"). "Closed for you" on Agent Mail is that list, and Re
 - **Several are reopened together**, up to fifty to a call, and one that would not says why in its own row.
 
 Tests: `test/mailRowsClosed.test.mjs`, `test/reopenAsks.test.mjs`, `apps/mobile/__tests__/agentMail/closedForYou.test.ts`.
+
+**Needs you shows Your turn and Escalations.** Each unresolved turn has one
+identity and one clock. The inbox adds the first occupied manager after 24
+hours, then one further distinct manager every 24 hours. The original holder
+keeps the ask and earlier managers keep their view. Use the current chart
+and existing note visibility on each read. A hidden position has a neutral
+label. The page and badge filter before pagination. The server supplies the
+next deadline so a connected idle app refreshes even without a write. The
+explicit team lookup still includes unraised asks.
+
+Resolution records who acted and why on that same obligation. The inbox
+drops it everywhere. Ordinary mail gets a signed close where that ends no
+other open turn. Reviews, approvals, pinned steps and workspace policy
+retain their own restrictions. Creating separate reminders would leave
+orphan copies after resolution. Covered by the daily boundary test in
+mailRowsReads, the reached lead test in closeAsks and the quiet inbox test
+in the mobile mail store.

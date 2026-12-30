@@ -420,6 +420,7 @@ export function describeDestination(destination: MeetingDestination): string {
 
 /** A context as the writer needs it: what the sheet needs, plus the id. */
 export interface RoutableContext extends DestinationContext {
+  aliases?: readonly string[];
   workspaceId: string;
 }
 
@@ -470,7 +471,11 @@ export function meetingWorkspaceId(
 ): string | null {
   if (contextSlug === null) return ownPersonalContext(contexts)?.workspaceId ?? null;
   const wanted = contextSlug.startsWith("@") ? contextSlug.slice(1) : contextSlug;
-  return contexts.find((context) => context.slug === wanted)?.workspaceId ?? null;
+  const exact = contexts.find((context) => context.slug === wanted);
+  if (exact) return exact.workspaceId;
+  // Former usernames remain reserved to their original personal workspace.
+  const own = ownPersonalContext(contexts);
+  return own?.aliases?.includes(wanted) ? own.workspaceId : null;
 }
 
 /* ----------------------------- on this device ---------------------------- */

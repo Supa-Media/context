@@ -31,14 +31,12 @@ designs shown and approved to build. The rules, part by part, are in the
 - **The line telling a member that a list is filtered** can be answered on a
   phone's note. It stays, with nothing to press, on Folders and each folder's
   page, where the shorter list is.
-- **While somebody types, the rest of the window fades** (`design/typingDim`).
-  One attribute on `<html>`, so nothing renders on a keystroke. It listens to
-  the DOM's `input` event, not the editor's changes: a collaborator's words and
-  Tex's are changes too, and neither is this person typing.
+- **Nothing round the note changes while somebody types** (Dev, 2026-12-27,
+  reversing the fade of 2026-12-22). The tree, tabs, rail and bar used to drop to
+  35% on a keystroke; it read as the window losing focus. Do not bring it back.
 
 What a "simplification" would cost: a bar that always says something is one
-nobody reads when it says "Offline"; a dim that follows editor changes fades
-the window of somebody only watching. `noteSays.test.ts`, `typingDim.test.ts`,
+nobody reads when it says "Offline". `noteSays.test.ts`,
 `notePropertyChips.test.ts`, `noteChrome/phoneNoteBar.test.ts`,
 `livePreview/rhythm.test.ts` and `e2e/webkit/notePage.spec.ts` fail if these are
 undone.

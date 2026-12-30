@@ -1,7 +1,12 @@
 import { useEffect, useRef } from "react";
-import { useLocalSearchParams } from "expo-router";
-import { LiveMeetingScreen } from "../../../features/meetings/LiveMeetingScreen";
-import { MeetingNoteScreen } from "../../../features/meetings/MeetingNoteScreen";
+import { useWindowDimensions } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { densityFor } from "../../../features/app/frame";
+import { CONSOLE_ROOT } from "../../../features/console/nav";
+import { MeetingPage } from "../../../features/meetings/MeetingViewsEntry";
+import { isMeetingId } from "../../../features/meetings/protocol";
+import { meetingInConsoleHref } from "../../../features/meetings/route";
+import { meetingPlace } from "../../../features/meetings/useMeetingPlace";
 import { isLive } from "../../../features/meetings/session";
 import { meetings } from "../../../features/meetings/controller";
 import { activityActionFor } from "../../../features/meetings/activity";
@@ -16,14 +21,10 @@ import { useMeetingsSnapshot } from "../../../features/meetings/useMeetings";
  * the screen they were on and watches it become a note, instead of being thrown
  * back to a list and having to find the thing they were in the middle of.
  *
- * So the choice of screen is derived from the session's state rather than from
- * the URL — `isLive` is the protocol's own two live states — and there is
- * exactly one place in the app that makes it.
- *
- * A meeting id that is not on this device renders through `MeetingNoteScreen`,
- * which says so plainly. That is the honest answer for a link followed on
- * another phone: the meeting is real, this device does not hold it, and the
- * screen does not pretend either way.
+ * One page draws both (`MeetingPage`), and hands over to the note itself once
+ * there is one. A meeting id that is not on this device says so plainly: the
+ * meeting is real, this device does not hold it, and the page does not pretend
+ * either way.
  */
 export default function MeetingRoute() {
   const { id, activityAction, controlToken } = useLocalSearchParams<{
@@ -33,6 +34,7 @@ export default function MeetingRoute() {
   }>();
   const snapshot = useMeetingsSnapshot();
   const meetingId = typeof id === "string" ? id : "";
+  const router = useRouter();
   const consumed = useRef<string | null>(null);
 
   useEffect(() => {
@@ -66,11 +68,27 @@ export default function MeetingRoute() {
     snapshot.status,
   ]);
 
-  const record = snapshot.records.find(
-    (candidate) => candidate.session.id === meetingId,
+  const record = snapshot.records.find((candidate) => candidate.session.id === meetingId) ?? null;
+  const live = record !== null && isLive(record.session.state);
+  const wide = densityFor(useWindowDimensions().width) !== "compact";
+  /*
+    Elsewhere to be: on a computer the page stands in the console, with the
+    files beside it, and a meeting picked back up is worked in on its note. Only
+    once this device has said what it holds, so the control a lock-screen press
+    asked for above has run before its address is left.
+  */
+  const at = snapshot.status !== "ready" ? null : live && record.continues !== undefined ? meetingPlace(record, wide) : wide && isMeetingId(meetingId) ? meetingInConsoleHref(meetingId) : null;
+  useEffect(() => {
+    if (at !== null) router.replace(at);
+  }, [at, router]);
+  if (at !== null) return null;
+  return (
+    <MeetingPage
+      key={meetingId}
+      meetingId={meetingId}
+      wide={wide}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace(CONSOLE_ROOT))}
+      onNote={(href) => router.replace(href)}
+    />
   );
-  if (record !== undefined && isLive(record.session.state)) {
-    return <LiveMeetingScreen meetingId={meetingId} />;
-  }
-  return <MeetingNoteScreen meetingId={meetingId} />;
 }

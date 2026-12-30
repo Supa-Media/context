@@ -10,7 +10,7 @@
  */
 
 import { dropMailRows, ensureMailRows } from "./schema.js";
-import { mailRowsOn, mailTidyOn, setMailRows } from "./switch.js";
+import { fourMessagesOn, mailRowsOn, mailTidyOn, setFourMessages, setMailRows } from "./switch.js";
 import { mailChanges, visibleNotes } from "./seams.js";
 import { mailRowWriter } from "./writer.js";
 import { serveMailLater, serveMailMute, serveMailPins, serveMailRowAsk } from "./reads.js";
@@ -30,6 +30,7 @@ export const isMailRowOp = (op) => OPS.has(op);
 export function workspaceMailRows(sql, env, deps = {}) {
   const enabled = mailRowsOn(env);
   setMailRows(sql, enabled);
+  setFourMessages(sql, fourMessagesOn(env));
   if (!enabled) {
     dropMailRows(sql);
     return null;

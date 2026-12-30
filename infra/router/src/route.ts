@@ -33,7 +33,8 @@
  *     /llms-full.txt, /agents.md -> the agent primer (agentPrimer.ts)
  *     / with Accept: text/markdown -> the agent primer, not the app
  *     /sitemap.xml, /shared-ai-memory, /mcp, /mcp.md -> constants (publicPages.ts)
- *     /guides/<slug>, /guides/<slug>.md -> the search guides (guides.ts)
+ *     /guides, /guides/<slug>, /guides/<slug>.md -> the guides (guides.ts, guideFront.ts)
+ *     /static/public/, the fonts -> the files those pages load, as files for a crawler too
  *     /connect         -> 301 to /mcp (the bare path only; /connect/<...> is the app's)
  *     /signup, /?page=signup -> 301 to /login on the same host
  *     /privacy, /terms -> 301 to /legal/privacy/, /legal/terms/ (static files)
@@ -84,6 +85,9 @@ import { ingestTarget } from "./analyticsIngest";
 import { MCP_PAGE_PATH, publicPageFor, type PublicPageName } from "./publicPages";
 import { homePagePathOf } from "./homeSite";
 import { cleanSiteLookupFrom, cleanUrlRedirect } from "./cleanUrls";
+import { isPageLookFile } from "./pageShell";
+import { WRITING_PATH } from "./writing";
+import { INDEXNOW_KEY_PATH } from "./indexNow";
 
 /** The services this Worker fronts. index.ts maps each to a real origin. */
 export type Upstream = "expo" | "convex";
@@ -157,6 +161,9 @@ export type RouteDecision =
   | { kind: "agent-doc"; doc: AgentDocName }
   // /sitemap.xml, /shared-ai-memory, /mcp, /mcp.md and the guides, from constants (`publicPages.ts`).
   | { kind: "public-page"; page: PublicPageName }
+  | { kind: "writing" }
+  | { kind: "first-touch-script" }
+  | { kind: "indexnow-key" }
   // A crawler asking for an address that is neither a page nor a screen.
   | { kind: "not-found" }
   // A crawler asking for one of the homepage website's own addresses
@@ -334,8 +341,14 @@ export function route(
   // guide.
   const agentDoc = agentDocFor(pathname);
   if (agentDoc !== null) return { kind: "agent-doc", doc: agentDoc };
+  if (pathname.replace(/\/+$/, "") === WRITING_PATH) return { kind: "writing" };
+  if (pathname === "/first-touch.js") return { kind: "first-touch-script" };
+  if (pathname === INDEXNOW_KEY_PATH) return { kind: "indexnow-key" };
   const publicPage = publicPageFor(pathname);
   if (publicPage !== null) return { kind: "public-page", page: publicPage };
+  // There is no Markdown index at /guides.md. Do not send a .md URL to the
+  // app's link-preview fallback, which would return HTML with a root canonical.
+  if (pathname === "/guides.md") return { kind: "not-found" };
 
   // The legal pages have one complete public document each
   // (`apps/mobile/public/legal/`). The short addresses are the app's screens
@@ -415,6 +428,10 @@ export function route(
   if (LEGAL_DOCUMENTS.has(pathname)) {
     return { kind: "proxy", upstream: "expo", path };
   }
+
+  // What the public pages are drawn with. Googlebot draws a page before it
+  // judges it, and a link card in place of the stylesheet leaves it bare.
+  if (isPageLookFile(pathname)) return { kind: "proxy", upstream: "expo", path };
 
   // Everything left is a page. Crawlers do not run JavaScript, so the SPA's
   // single index.html would unfurl every URL identically and wrongly; they get

@@ -14,12 +14,17 @@
 
 import protocol from "../../../../packages/shared/src/machineProtocol.cjs";
 import { botOf, MachineRefused, machinesForBot, WORK_FOLDER } from "./machines.js";
-import { boxesRuns, memoryOf, pairedByService, worksAsOwn } from "./machineRoom.js";
+import { boxesRuns, memoryOf, pairedByService, runsThere, worksAsOwn } from "./machineRoom.js";
 import { machineRunners } from "./machineRunners.js";
+import { priorCacheStopped, withSavedWork } from "./helperCache.js";
 import { serveLogins } from "./loginRuns.js";
+import { userOfHandle } from "./commentReach.js";
 import { serveMacCall } from "./macSockets.js";
 import { claim, isNode, notNew, runnerJobId, status, takesNode, tell } from "./nodeRuns.js";
 import { heldRun, runVersion } from "./runWait.js";
+import { addRun, cacheHours, projectDays, projectsOf, usedFor } from "./projectUse.js";
+import { awaySince } from "./serverWatch.js";
+import { turnStart } from "./texGiven.js";
 
 const { invalid, MAX_SERVER_FRAME_BYTES } = protocol;
 
@@ -47,6 +52,8 @@ export const MACHINE_OPS = Object.freeze({
   RUNNERS: "ws.machine.runners",
   NOTES: "ws.machine.notes",
   LOGINS: "ws.machine.logins",
+  UPTIME: "ws.machine.uptime",
+  PROJECT_DAYS: "ws.machine.projectDays",
 });
 const OPS = new Set(Object.values(MACHINE_OPS));
 
@@ -82,7 +89,8 @@ function loginsOf(fields, bot) {
   const asked = fields.logins;
   if (bot === null || asked === null || typeof asked !== "object") return null;
   const { whose, ...sent } = asked;
-  return { sent, kept: { environment: fields.environment, version: fields.version, ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, hosts: sent.hosts, repos: whose.repos } };
+  const askingRun = typeof fields.askingRun === "string" && /^[0-9a-f]{64}$/.test(fields.askingRun) ? fields.askingRun : null;
+  return { sent, kept: { environment: fields.environment, version: fields.version, ...(fields.wide ? { wide: fields.wide } : {}), ownerId: bot.ownerId, bot: bot.name, owner: whose.owner, grantHash: fields.grantHash ?? whose.grantHash, ...(askingRun === null ? {} : { askingRun }), hosts: sent.hosts, repos: whose.repos, ...(whose.flash ? { flash: whose.flash, flashEntry: whose.flashEntry, cardId: whose.cardId, cardEtag: whose.cardEtag } : {}), ...(whose.payer ? { payer: whose.payer } : {}) } };
 }
 
 /**
@@ -113,22 +121,25 @@ function assign(store, fields) {
   const there = node ? notNew(machines, fields) : null;
   if (there !== null) return there;
   const logins = loginsOf(fields, bot);
+  if (logins?.kept.flash && (!logins.kept.cardId || !logins.kept.cardEtag || !logins.kept.flashEntry || fields.wide)) return refused("bad_assign");
   const asked = bot !== null
     ? { chat: "bot", askerId: bot.ownerId, jobId: String(fields.jobId ?? "") }
     : { chat: String(fields.chat ?? ""), askerId: String(fields.askerId ?? ""), jobId: String(fields.jobId ?? "") };
   // "Ask me first" is the owner's own yes, kept here: never a caller's word that it was given.
   const ask = bot !== null
-    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), logins: logins !== null, starting: true }
+    ? { ...asked, bot, fromOwner: worksAsOwn(machine, bot.ownerId), tool: fields.tool, folder: fields.folder ?? WORK_FOLDER, dedicated: fields.dedicated === true, computerUse: false, environment: fields.environment ?? null, ...(fields.version !== undefined ? { version: fields.version } : {}), ...(fields.wide ? { wide: fields.wide } : {}), logins: logins !== null, ...(logins?.kept.flash ? { flashCard: logins.kept } : {}), starting: true }
     : node
       ? { ...asked, fromOwner: true, tool: fields.tool, folder: fields.kind === "turn" ? WORK_FOLDER : (fields.folder ?? WORK_FOLDER), computerUse: false }
       : { ...asked, fromOwner: fields.fromOwner === true, tool: fields.tool, folder: fields.folder, approved: machines.approved(machineId, asked), computerUse: fields.computerUse === true };
-  // Whatever asks, a turn is light and work that says nothing is heavy (`machineRoom.js`).
-  const size = { kind: fields.kind, weight: fields.weight };
+  // Whatever asks, a person's turn is light and work that says nothing is heavy; a bot's own turn has the turns' room (`machineRoom.js`).
+  const size = { kind: fields.kind, weight: fields.weight, turn: fields.turn };
   const held = machines.admit(machineId, { ...ask, ...size }, machineSockets.online(machineId));
   if (held?.code === "ask_first") {
-    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName, chatKey: fields.chatKey });
-    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id, ...(waiting.fresh === true ? { fresh: true } : {}) });
+    const waiting = machines.ask(machineId, { ...asked, title: fields.title, chatName: fields.chatName });
+    return refused(waiting.state === "no" ? "declined" : "ask_first", { askId: waiting.id });
   }
+  // Counts and ids only: how often work waits, and for what, is read from here (server-boxes.md).
+  if (held?.code === "busy") console.log(JSON.stringify({ event: "computer_full", machineId, jobId: asked.jobId, own: fields.turn !== undefined && fields.turn !== null, ...runsThere(machine, machines.liveRuns(machineId)) }));
   if (held !== null) return refused(held.code, held.until ? { until: held.until } : {});
   if (node && !takesNode(machine, fields.kind)) return refused("runnerTooOld");
   const powers = machines.powers(machineId, ask);
@@ -140,6 +151,10 @@ function assign(store, fields) {
   // The gateway mints the id first when it mints the run's grant for it (`machines/jobRoutes.js`).
   const runId = typeof fields.runId === "string" && RUN_ID.test(fields.runId) ? fields.runId : mintRunId();
   const words = inBox(fields, machine, logins);
+  // A helper part after a cache-stop starts fresh with saved work: no old session, bounded recap in the brief.
+  const prior = node && fields.kind === "helper" ? priorCacheStopped(machines, { jobId: fields.jobId, part: fields.part, askerId: ask.askerId, bot: bot?.name ?? null }) : null;
+  const recap = prior === null ? null : withSavedWork(words.brief, prior);
+  if (recap !== null) words.brief = recap.brief;
   const frame = {
     type: "assign",
     runId,
@@ -153,7 +168,7 @@ function assign(store, fields) {
     brief: words.brief,
     doneWhen: fields.doneWhen ?? "",
     ...(typeof fields.advice === "string" ? { advice: fields.advice } : {}),
-    ...(typeof fields.resumeSession === "string" ? { resumeSession: fields.resumeSession } : {}),
+    ...(typeof fields.resumeSession === "string" && recap === null ? { resumeSession: fields.resumeSession } : {}),
     grant: fields.grant,
     deadline,
     fromOwner: ask.fromOwner,
@@ -178,12 +193,62 @@ function assign(store, fields) {
   const why = invalid("Assign", frame);
   if (why !== null) return refused("bad_assign", { why });
   if (node && new TextEncoder().encode(JSON.stringify(frame)).length > MAX_SERVER_FRAME_BYTES) return refused("too_large");
-  machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}) });
+  const projects = bot === null ? [] : projectsFor(store, fields);
+  if (recap !== null) console.log(JSON.stringify({ event: "helper_cache_resume", runId, jobId: fields.jobId, part: fields.part, priorRunId: prior.runId, calls: prior.cacheStopped.calls, percent: prior.cacheStopped.percent, steps: recap.steps, said: recap.said }));
+  const run = machines.start({ runId, machineId, jobId: fields.jobId, chat: ask.chat, fromOwner: ask.fromOwner, askerId: ask.askerId, title: frame.title ?? null, part: fields.part, tool: ask.tool, deadline, session: frame.resumeSession ?? null, resumed: !!frame.resumeSession, memoryMb: memoryOf(size), ...(bot !== null ? { environment: ask.environment } : {}), ...(logins !== null ? { logins: logins.kept } : {}), ...(node ? { kind: fields.kind, powers, grantHash: fields.grantHash ?? null, ...(bot !== null ? { bot: bot.name, grantOwner: fields.grantOwner ?? null, ...(fields.turn ? { turn: fields.turn } : {}) } : {}) } : {}), ...(projects.length > 0 ? { projects } : {}) });
   if (!machineSockets.send(machineId, frame)) {
     machines.end(runId, { outcome: "lost", error: "offline", wallMs: 0, ...(node ? { unsent: true } : {}) });
     return refused("offline");
   }
+  // A longer piece of work goes on in further parts, which are the same run.
+  if (bot !== null && fields.part === 1) noteRun(store, run, bot.name);
   return Response.json({ ok: true, runId, deadline, powers, ...(node ? { machineId, grant: fields.grantHash ?? null } : {}) });
+}
+
+/** The projects the run is for, by id. The start stands whatever happens to the look. */
+function projectsFor(store, fields) {
+  try {
+    return projectsOf(store.facts, fields.projects);
+  } catch (error) {
+    console.log(JSON.stringify({ event: "run_projects_unread", reason: String(error?.name ?? "Error") }));
+    return [];
+  }
+}
+
+/** Counts the run for its projects, or a bot's own turn for the bot. The start stands whatever happens to the count. */
+function noteRun(store, run, name) {
+  try {
+    if (run.logins?.flash) return addRun(store.sql, run, store.machines.now(), run.logins.cardId);
+    const card = usedFor(run).part === "turn" ? (store.areaRoutines?.bots?.cardOfMail(name) ?? null) : null;
+    addRun(store.sql, run, store.machines.now(), card === null ? null : (store.rows.byPath(card.path)?.noteId ?? null));
+  } catch (error) {
+    console.log(JSON.stringify({ event: "project_run_uncounted", runId: run.runId, reason: String(error?.name ?? "Error") }));
+  }
+}
+
+/** A bot's own turn refused for want of a place never began, so its messages wait instead of being lost (`texGiven.js`). */
+function noteTurn(store, bot, code) {
+  try {
+    if (typeof bot?.name === "string") turnStart(store, bot.name, code);
+  } catch (error) {
+    // The start stands whatever happens to the note of it: a second one would be a second run.
+    console.warn(JSON.stringify({ event: "turn_start_unnoted", message: String(error?.message ?? error).slice(0, 200) }));
+  }
+}
+
+async function turnNoted(store, fields, answer) {
+  if (!fields.turn) return answer;
+  const said = await answer.clone().json();
+  noteTurn(store, fields.bot, said.ok === true ? null : said.code);
+  return answer;
+}
+
+/** The computers that would take a bot now, and since when all of its own have been away (`serverWatch.js`). `starting`: its own turn picks one of them to start on, so none is a refusal of it. */
+function forBot(store, fields) {
+  const machines = machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, wide: fields.wide, logins: fields.logins === true });
+  if (fields.starting === true && machines.length === 0) noteTurn(store, fields.bot, "busy");
+  const since = awaySince(store.machines, (id) => store.machineSockets.online(id), fields.bot, fields, Date.now());
+  return Response.json({ ok: true, machines, ...(since === null ? {} : { awaySince: since }) });
 }
 
 /** A frame for one live run, sent to its machine; refused when the run is not live. */
@@ -283,6 +348,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, given: store.machines.grantGiven(String(fields.grantHash ?? "")) });
       // A bot's own turn, by the grant its run holds, while that run goes (`machines/turnTools.js`).
       case MACHINE_OPS.TURN:
+        if (fields.execution === true) return Response.json({ ok: true, execution: store.machines.turnGiven(String(fields.grantHash ?? ""), true) });
         return Response.json({ ok: true, turn: store.machines.turnGiven(String(fields.grantHash ?? "")) });
       case MACHINE_OPS.LIST:
         store.machineSockets.prune?.();
@@ -311,7 +377,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, ended: ended.map((run) => ({ runId: run.runId, jobId: run.jobId })) });
       }
       case MACHINE_OPS.ASSIGN:
-        return assign(store, isNode(fields.kind) ? { ...fields, runnerJobId: await runnerJobId(fields) } : fields);
+        return await turnNoted(store, fields, assign(store, isNode(fields.kind) ? { ...fields, runnerJobId: await runnerJobId(fields) } : fields));
       case MACHINE_OPS.CLAIM:
         return claim(store, fields);
       case MACHINE_OPS.STATUS:
@@ -323,7 +389,8 @@ export async function serveMachineCall(store, op, fields) {
         return await toRun(store, fields.runId, { type: "interrupt", messageId: fields.messageId, from: fields.from, text: fields.text, ...(fields.path ? { path: fields.path } : {}) });
       case MACHINE_OPS.CANCEL: {
         // Its logins end here, whatever the computer does with the word it is sent (`loginRuns.js`).
-        store.machines.update(fields.runId, { stoppedAt: store.machines.now() });
+        // A caller's or Tex's cancel is terminal, never the gateway cache stop's continuation.
+        store.machines.update(fields.runId, { stoppedAt: store.machines.now(), cacheStopCancel: undefined });
         const answer = toRun(store, fields.runId, { type: "cancel", reason: fields.reason ?? "stopped" });
         const sent = (await answer.clone().json()).ok === true;
         // An offline machine's run ends here; an online one ends with the runner's result.
@@ -340,7 +407,7 @@ export async function serveMachineCall(store, op, fields) {
         return Response.json({ ok: true, machine: shown(store, machine) });
       }
       case MACHINE_OPS.ANSWER: {
-        // The owner's answer from the app or their 👍 in the chat; who is answering was checked by the gateway (`machines/appRoutes.js`, `machines/groupAsk.js`).
+        // The owner's answer from the app; who is answering was checked by the gateway (`machines/appRoutes.js`).
         const answered = store.machines.answer(fields.id, fields.askId, fields.yes === true);
         if (answered === null) return refused("unknown_ask");
         if (answered.state === "yes" && fields.always === true) {
@@ -356,18 +423,26 @@ export async function serveMachineCall(store, op, fields) {
       case MACHINE_OPS.FOR_BOT:
         // The machines a bot's run could start on now: its owner's own, or the one named (`machines.js` `machinesForBot`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, machines: machinesForBot(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, tool: fields.tool, folder: fields.folder, onlyOwn: fields.onlyOwn === true, dedicated: fields.dedicated === true, kind: fields.kind, weight: fields.weight, environment: fields.environment, version: fields.version, logins: fields.logins === true }) });
+        return forBot(store, fields);
       case MACHINE_OPS.RUNNERS:
         // The computers a bot's card lets it use, each with what it can do (`machineRunners.js`).
         store.machineSockets.prune?.();
-        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, environment: fields.environment, version: fields.version, logins: fields.logins === true, loginTools: fields.loginTools }) });
+        return Response.json({ ok: true, runners: machineRunners(store.machines, (id) => store.machineSockets.online(id), fields.bot, { machineId: fields.machineId, environment: fields.environment, version: fields.version, wide: fields.wide, logins: fields.logins === true, loginTools: fields.loginTools, now: store.now?.() ?? Date.now() }) });
       case MACHINE_OPS.NOTES:
         // Where each computer's generated note now is, as the gateway just wrote it (`machines/machineNotes.js`), and
         // the disconnected ones whose note is still to be put away.
         for (const entry of Array.isArray(fields.record) ? fields.record.slice(0, 200) : []) store.machines.noted(entry?.id, entry?.note ?? null);
         return Response.json({ ok: true, gone: store.machines.goneNotes() });
+      case MACHINE_OPS.UPTIME:
+        // How much of each day the bots' server could take work, for the `source: server` sync (`serverWatch.js`).
+        return Response.json({ ok: true, days: store.serverWatch.days() });
+      case MACHINE_OPS.PROJECT_DAYS:
+        // What each project's bot runs used each day, for the same sync (`projectUse.js`).
+        if (fields.hourly === true) return Response.json({ ok: true, hours: cacheHours(store.sql) });
+        return Response.json({ ok: true, days: projectDays(store.sql) });
       case MACHINE_OPS.LOGINS:
-        return Response.json(await serveLogins(store.machines, fields));
+        // A card names a person without the `@`, which a bot's name is read by.
+        return Response.json(await serveLogins(store.machines, fields, { userOf: (name) => userOfHandle(store, store.commentPings, `@${name.replace(/^@/, "")}`) }));
       case MACHINE_OPS.SIGN_IN:
         return signIn(store, fields);
       case MACHINE_OPS.INSTALL:

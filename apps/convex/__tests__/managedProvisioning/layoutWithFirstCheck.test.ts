@@ -81,10 +81,10 @@ describe("a new managed bucket's first check", () => {
 
   /*
     SUPA-205: this layout is the one every new personal workspace gets (the welcome screen's applyStructure is
-    refused after it, STRUCTURE_ALREADY_APPLIED), so the starter notes ride on it. Staging run 48411334222 found a
+    refused after it, STRUCTURE_ALREADY_APPLIED), so the starter note rides on it. Staging run 48411334222 found a
     web and a Tex sign-up with no starters because they did not.
   */
-  test("carries the starter notes in the web words when the owner has them on", async () => {
+  test("carries the starter note marked web when the owner has them on", async () => {
     const t = setupTest();
     stubCloudflare();
     try {
@@ -99,7 +99,7 @@ describe("a new managed bucket's first check", () => {
     }
   });
 
-  test("carries them in Tex's words for a Tex sign-up", async () => {
+  test("carries them marked tex for a Tex sign-up", async () => {
     const t = setupTest();
     stubCloudflare();
     try {

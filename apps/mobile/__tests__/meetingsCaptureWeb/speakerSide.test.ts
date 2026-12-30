@@ -3,7 +3,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "@jest/globals";
-import { SEGMENT_MS } from "../../features/meetings/capture/segments";
+import { SEGMENT_MS } from "@context/recordings/chunks";
 import { talkTimeline } from "../../features/meetings/capture/talkTimeline";
 import type { TranscriptSegment } from "../../features/meetings/protocol";
 import {
@@ -113,15 +113,19 @@ describe("the browser recorder", () => {
     const { recorder, transcriber } = harness({ systemAudio: true });
     const seen: string[] = [];
     recorder.onSegment((segment) => seen.push(`${segment.id}:${segment.channel}`));
-    transcriber.answerWith([line("mine", 1_000, 8_000), line("theirs", 11_000, 18_000)]);
+    const halfway = SEGMENT_MS / 2;
+    transcriber.answerWith([
+      line("mine", 500, halfway - 500),
+      line("theirs", halfway + 500, SEGMENT_MS - 500),
+    ]);
 
     webState.analyserAmplitude = 0.5;
     webState.callAmplitude = 0.001;
     await recorder.start();
-    await advance(10_000);
+    await advance(halfway);
     webState.analyserAmplitude = 0.001;
     webState.callAmplitude = 0.5;
-    await advance(SEGMENT_MS - 10_000);
+    await advance(SEGMENT_MS - halfway);
 
     expect(seen).toEqual(["mine:mic", "theirs:system"]);
     await recorder.stop();

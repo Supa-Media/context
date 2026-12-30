@@ -15,11 +15,13 @@ export interface FlagInfo {
   staff?: boolean;
   /** Only when Seyi explicitly asked to keep the flag past `MAX_FLAG_DAYS`. */
   longLived?: boolean;
-  /** Changes who can reach something, or can't be undone by setting it back: only a person sets it, in the console. */
+  /** MCP labels flags affecting access, money or irreversible behavior as sensitive. */
   guarded?: boolean;
 }
 
 export declare const FLAGS: Readonly<Record<string, FlagInfo>>;
+/** Launched flags an earlier app build still asks about: on for everybody, read by no code here. */
+export declare const LAUNCHED_FLAGS_OLD_APPS_ASK: readonly string[];
 export declare const FLAG_MODES: readonly FlagMode[];
 export declare const MAX_FLAG_DAYS: number;
 export declare const FLAG_DUE_DAYS: number;

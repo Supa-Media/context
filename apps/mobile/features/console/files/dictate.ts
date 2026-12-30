@@ -222,8 +222,10 @@ const interimDecoration = EditorView.decorations.compute(
       openingAt: openingAtOf(state),
       docLength: state.doc.length,
     }).from;
+    const after = state.sliceDoc(at, Math.min(at + 2, state.doc.length));
+    const preview = /^[\p{L}\p{N}]/u.test(after) ? text + "\u00a0" : text;
     return Decoration.set([
-      Decoration.widget({ widget: new InterimWidget(text), side: 1 }).range(at),
+      Decoration.widget({ widget: new InterimWidget(preview), side: 1 }).range(at),
     ]);
   },
 );
@@ -311,8 +313,12 @@ export function insertDictated(view: EditorView, phrase: string): void {
   const before = view.state.sliceDoc(Math.max(0, target.from - 1), target.from);
   const insert = joinDictated(before, phrase);
   if (insert === "") return;
+  // Leave the cursor before our separator. Later phrases extend this run,
+  // and Discard removes the separator together with the dictated words.
+  const after = view.state.sliceDoc(target.to, Math.min(target.to + 2, view.state.doc.length));
+  const suffix = /^[\p{L}\p{N}]/u.test(after) ? " " : "";
   view.dispatch({
-    changes: { from: target.from, to: target.to, insert },
+    changes: { from: target.from, to: target.to, insert: insert + suffix },
     selection: EditorSelection.cursor(target.from + insert.length),
     scrollIntoView: true,
     annotations: [dictation.of("insert"), Transaction.userEvent.of("input.dictate")],

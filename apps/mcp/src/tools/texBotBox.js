@@ -87,7 +87,7 @@ export async function texBotBoxAction(store, session, args, { env = null } = {},
     try {
       const own = await ownBotCard(store, session, bot, { readNote, findCard });
       if (own.card === undefined) return null;
-      const { environment } = await environmentOf(own.card, { store, session, readNote });
+      const { environment } = await environmentOf(own.card, { store, session, readNote, env });
       return await pull(env, { workspaceId: session.workspaceId, pull: answer.run.pr, repos: environment?.repos });
     } catch {
       return null;

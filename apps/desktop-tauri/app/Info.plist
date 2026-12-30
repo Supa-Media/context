@@ -13,10 +13,12 @@
 			</array>
 		</dict>
 	</array>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Context records the meetings you ask it to. Your microphone is opened only after you press Take notes or Record, and the audio is transcribed and thrown away — the note is what is kept, in the storage you own.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+    <string>Context uses speech recognition on this Mac to transcribe meetings and type messages you dictate, even offline.</string>
+    <key>NSMicrophoneUsageDescription</key>
+	<string>Context uses your microphone when you choose Dictate, Take notes or Record. Dictation puts your words in the current draft.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Context captures this Mac's own audio so the other people in a call are in the transcript without a bot joining it. It is opened only for a meeting you started recording, and the audio is never saved.</string>
+	<string>Context captures this Mac's own audio so the other people in a call are in the transcript without a bot joining it. Call audio is stored temporarily on this Mac for transcription and recovery, then removed after the transcript is saved.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Context reads your calendar to notice when a meeting starts and to name it. Event details are used on this Mac and are never sent anywhere.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

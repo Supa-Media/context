@@ -69,7 +69,7 @@ The messaging app's member list says who is in a chat. Tex sends it to Context w
 - The row keeps keyed hashes and times, never a number or an email, and answers are counts.
 - `look: true` answers what a list would change and changes nothing.
 
-The switch is `tex.group-roster`, on by default. Tex's side sends the lists, so turn the switch off if Tex is rolled back to a version that sends none.
+Launched for everyone on 2026-12-26 and its switch, `tex.group-roster`, removed (SUPA-483). Tex's side sends the lists, so if Tex is rolled back to a version that sends none, revert that removal and turn the switch off: a kept list that is never read again would go on deciding.
 
 ## Names
 

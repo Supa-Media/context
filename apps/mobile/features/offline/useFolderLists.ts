@@ -3,7 +3,7 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
+import { queryNotesThroughGateway, aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -85,7 +85,7 @@ export function useFolderLists(
       online: () => !offline.current,
       deviceFirst: deviceFirst(),
       io: {
-        readNote: (path) => readNote({ workspaceId: id, path }),
+        readNote: (path) => withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS),
         // A page's description and its front notes, the gateway first too; the control plane for what it hands back.
         peekNote: async (path) => {
           const url = noteReadUrl(MCP_ENDPOINT, null);
@@ -118,6 +118,8 @@ export function useFolderLists(
                   depth,
                   // A folder page's level listing carries its about words, so the page reads none by name.
                   words: depth !== undefined,
+                  // The Projects page asks for the index's answer beside this (`loadProjects`); any other folder's sheets come whole.
+                  indexed: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");
@@ -136,13 +138,14 @@ export function useFolderLists(
         },
         readNotes: async (paths) =>
           (await withTimeout(readNotes({ workspaceId: id, paths, plain: true }), READ_TIMEOUT_MS)).results,
-        writeNote: async (path, text, expectedEtag) => {
+        writeNote: async (path, text, expectedEtag, onlyCurrent, expectedNoteId) => {
           // No version is a create, which the server refuses over an existing note.
           const written = await writeNote({
             workspaceId: id,
             path,
             text,
             ...(expectedEtag === undefined ? {} : { expectedEtag }),
+            ...(expectedEtag && onlyCurrent ? { onlyCurrent, expectedNoteId } : {}),
           });
           // The file browser's listing is told, as every write outside it does.
           announceBucketWrite({ workspaceId, path: written.path });
@@ -169,9 +172,14 @@ export function useFolderLists(
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
     const loadProjects = () => (offline.current ? Promise.resolve(null) : projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects };
+    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
+      if (offline.current) throw new Error("offline");
+      return queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+    };
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes };
     return {
       ...source,
+      queryNotes,
       loadProjects,
       resolveOwners,
       readPicture,

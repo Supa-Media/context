@@ -43,6 +43,9 @@ pub struct LocalLimits {
     /// When bots and other people's work may start here: `never`, `away` or
     /// `always`. The stricter of this and Context's setting holds.
     pub when: Option<When>,
+    /// Report `status.healthV1` readings (CPU, memory, root disk, bounded process candidates) on a connection the
+    /// gateway also advertises `healthStatusV1` for. Off unless the owner sets it; the gateway flag is separate.
+    pub health_reports: bool,
 }
 
 /// Programs an `edits` run may start without asking, when `local.json` names

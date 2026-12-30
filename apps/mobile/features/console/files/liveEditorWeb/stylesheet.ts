@@ -5,8 +5,8 @@ import { setMockTheme, themeOfGround } from "../mockFrame/host";
 import { popoverStyles } from "../comments/popoverStyles";
 import { texInNoteStyles } from "../comments/tex/pending";
 import { mailStyles } from "../mail/styles";
-import { fonts, layout, touchType } from "../../../design/tokens";
-import { motion } from "../../../design/tokens/motion";
+import { transcriptStyles } from "../transcript/styles";
+import { darkShadows, fonts, layout, lightShadows, touchType } from "../../../design/tokens";
 import type { Colors } from "../../../design/theme";
 import { pointerType as typeScale } from "../../../design/tokens/typeScale";
 
@@ -89,10 +89,6 @@ function adoptStyles(doc: Adopting, css: string): boolean {
 export function liveEditorCss(colors: Colors): string {
   const dark = themeOfGround(colors.ground) === "dark";
   return `
-/* Everything round the page steps back while somebody types in it; see design/typingDim.web.ts. */
-[data-steps-back] { transition: opacity ${motion.layoutMs}ms ${motion.ease}; }
-html[data-typing] [data-steps-back] { opacity: 0.35; }
-@media (prefers-reduced-motion: reduce) { [data-steps-back] { transition: none; } }
 .cm-lp-root {
   --lp-heading: ${colors.text};
   --lp-muted: ${colors.text2};
@@ -137,6 +133,10 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   --lp-line: ${colors.line};
   --lp-line-strong: ${colors.lineStrong};
   --lp-raised: ${colors.surface2};
+  /* The list behind [[ and /, on the paper and shadow every menu has. */
+  --lp-menu: ${colors.menuSurface};
+  --lp-accent: ${colors.accent};
+  --lp-menu-shadow: ${(dark ? darkShadows : lightShadows).popup};
   /* An embedded CSV and the long-table tip (csvEmbed/styles.ts), per the doc-collaboration ui-spec. */
   --lp-soft: ${colors.muted};
   --lp-accent-text: ${colors.accentText};
@@ -195,6 +195,8 @@ html[data-typing] [data-steps-back] { opacity: 0.35; }
   height: 100%;
 }
 .cm-lp-root .cm-editor { height: 100%; background: transparent; }
+/* A short note on a phone is shorter than the list that opens in it, which was cut at the note's foot. */
+.cm-lp-root:has(.cm-tooltip-autocomplete) { overflow: visible !important; }
 .cm-lp-root .cm-editor.cm-focused { outline: none; }
 .cm-lp-root .cm-scroller {
   /* The note's text is read in Libron; the interface around it is not. */
@@ -333,5 +335,6 @@ ${mockPinStyles(colors, fonts.body)}
 ${popoverStyles(colors, fonts.body)}
 ${texInNoteStyles({ text: colors.text, ground: colors.ground, ins: `color-mix(in srgb, ${colors.ok} 18%, ${colors.ground})`, del: `color-mix(in srgb, ${colors.crit} 15%, ${colors.ground})`, crit: colors.crit })}
 ${mailStyles(colors, fonts.body)}
+${transcriptStyles(colors, fonts.body)}
 `;
 }

@@ -63,6 +63,7 @@ jobs:
             packages/communications/**
             packages/drawings/**
             packages/meetings/**
+            packages/recordings/**
             packages/obsidian-runtime/**
 
       - uses: pnpm/action-setup@v4
@@ -142,6 +143,7 @@ jobs:
             packages/communications/**
             packages/drawings/**
             packages/meetings/**
+            packages/recordings/**
             packages/obsidian-runtime/**
 
       - uses: pnpm/action-setup@v4
@@ -220,6 +222,17 @@ jobs:
         if: ${{ !cancelled() && steps.decryptor.outputs.affected == 'true' }}
         working-directory: packages/encryption-decryptor
         run: node test/decrypt.test.mjs
+
+      - uses: ./.github/actions/ci-scope
+        if: ${{ !cancelled() }}
+        id: recordings
+        with:
+          packages: "@context/recordings"
+          paths: ".github/workflows/mcp.yml"
+      - name: Test recording SDK
+        if: ${{ !cancelled() && steps.recordings.outputs.affected == 'true' }}
+        working-directory: packages/recordings
+        run: node --test test/*.test.mjs
 
       # ── Test Meetings Core ──
       - uses: ./.github/actions/ci-scope
@@ -445,7 +458,7 @@ jobs:
       # has no diff: `git show` and GitHub both render `Bin 0 -> N bytes,
       # 0 insertions(+)`. Five test files had one, as a hostile-input fixture —
       # among them the security tests for the newest surfaces. In a repository
-      # whose stated model is that self-review is the only review, the files
+      # whose stated model is that builders review their own code, the files
       # carrying the evidence for those pull requests could not be read by the
       # only review they were going to get.
       #

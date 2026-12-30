@@ -15,7 +15,7 @@ import { sha256Hex } from "../src/controlPlane.js";
 import { texMcpTestChatActionRefusal } from "../src/http/texMcpReadOnly.js";
 import { texBotAction } from "../src/tools/texBot.js";
 import { callToolForSession } from "../src/tools/session.js";
-import { card, FLAGS, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
+import { card, KIM, logged, NORA, runOf, sessionOf, world, WS } from "./texBotWorld.mjs";
 
 const RUN_TOKEN = `cat_${"b".repeat(64)}`;
 const HASH = "c".repeat(64);
@@ -56,6 +56,7 @@ test("a bot's settings are its card's lines, for its person and for its own run"
       environment: "web",
       paused: false,
       model: "claude-sonnet-5-5",
+      helperLimit: 6,
     });
   }
 });
@@ -76,6 +77,13 @@ test("a bot thinks with the model its card names, and never a smaller one where 
   for (const [model, runs] of Object.entries(named)) {
     const w = await world({ notes: { "bots/nora/ledger/about.md": card({ harness: "pi", model }) } });
     assert.equal((await texBotAction(w.as(runOf("ledger")), runOf("ledger"), { op: "settings", bot: "ledger" })).structuredContent.model, runs, model);
+  }
+});
+
+test("a bot runs as many threads at once as its card says, and the usual six when it says nothing it can", async () => {
+  for (const [helper_limit, runs] of [["10", 10], ["20", 20], ["99", 6], ["many", 6]]) {
+    const w = await world({ notes: { "bots/nora/ledger/about.md": card({ helper_limit }) } });
+    assert.equal((await texBotAction(w.as(runOf("ledger")), runOf("ledger"), { op: "settings", bot: "ledger" })).structuredContent.helperLimit, runs, helper_limit);
   }
 });
 
@@ -163,7 +171,7 @@ test("a person's own lines come from their about note; none written chooses noth
   const session = sessionOf();
   const empty = await world();
   const none = (await texBotAction(empty.as(session), session, { op: "settings" })).structuredContent;
-  assert.deepEqual([none.bot, none.botId, none.system, none.choice, none.onlyMine, none.problems], [null, null, null, null, false, []]);
+  assert.deepEqual([none.bot, none.botId, none.system, none.choice, none.onlyMine, none.problems, none.helperLimit], [null, null, null, null, false, [], null]);
   const w = await world({ notes: { "tex/about.md": "---\nharness: claude-code\nruns_on: cloudflare\nenvironment: web\n---\n\nLikes short answers.\n" } });
   const said = (await texBotAction(w.as(session), session, { op: "settings" })).structuredContent;
   assert.deepEqual(said.choice, { engine: "claude-code", place: "box", computer: null, onlyMine: false, source: "person" });
@@ -241,6 +249,11 @@ test("an end names its grants, and ends only the caller's own bot's", async () =
   assert.deepEqual(d.calls, [], "an end that names none never reaches the control plane, where it would end them all");
   assert.deepEqual((await end([HASH])).structuredContent, { ended: "ended" });
   assert.deepEqual(d.calls, [["end", WS, { owner: "@nora", bot: "ledger", grants: [HASH] }]]);
+  // Agent Mail stops saying it works (`texSigns.js`); a workspace that can't be told changes nothing of the end.
+  const told = [];
+  for (const texGiven of [async (fields) => void told.push(fields), async () => { throw new Error("away"); }]) assert.deepEqual((await texBotAction(w.as(session), session, { op: "end", bot: "ledger", grants: [HASH] }, d.door, { ...d.deps, openWorkspace: () => ({ texGiven }) })).structuredContent, { ended: "ended" });
+  assert.deepEqual(told, [{ act: "over", bot: "ledger", runs: [HASH] }]);
+  d.calls.splice(1);
   // Its person may too, after the card is gone and with every flag off; and only ever as themselves.
   await w.base.delete("bots/nora/ledger/about.md");
   const person = sessionOf({ flags: [] });

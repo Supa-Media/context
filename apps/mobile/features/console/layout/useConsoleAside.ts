@@ -1,7 +1,12 @@
+import { useMeetingOverlay } from "../../meetings/useMeetingOverlay";
+import { ownPersonalContext } from "../identity";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WELCOME_ROUTE } from "../../onboarding/route";
 import { approvalsScope } from "../../approvals/scope";
 import { useApprovals } from "../../approvals/useApprovals";
+import { meetings } from "../../meetings/controller";
+import { meetingPlace } from "../../meetings/useMeetingPlace";
+import { NOTHING_OVER, showNote, meetingWorkspaces, useConsoleMeetingRoute, type MeetingRoute } from "../meetingPage/MeetingRouteContext";
 import { useCarriesMeeting } from "../../meetings/carried";
 import { RESUME_RECENT_WINDOW_MS, resumeRowFor } from "../../meetings/resume";
 import { useMeetingFlow } from "../../meetings/useMeetingFlow";
@@ -36,6 +41,8 @@ export function useConsoleAside({
   current,
   selectedEntry,
   meetingsAsked = null,
+  meetingAt = null,
+  whole = false,
   vaultAsked = false,
   texAsked = false,
   approvalsOnPhone = false,
@@ -54,6 +61,10 @@ export function useConsoleAside({
   selectedEntry: ReturnType<typeof entryAt> | null;
   /** `?meetings=` is on the address: `/meetings`, on a layout with a panel. */
   meetingsAsked?: MeetingsPanelAsk;
+  /** `?meeting=`: the meeting, or the table of them, drawn where a note would be. */
+  meetingAt?: string | null;
+  /** A page has the whole window, the title bar with it. */
+  whole?: boolean;
 }) {
   /**
    * When something last asked for the panel's Meetings tab.
@@ -127,12 +138,41 @@ export function useConsoleAside({
   }, [texAsked, phone, router]);
 
   /*
-    This console is showing the running meeting, so the floating `RecordingBar`
-    stands down. It is the *console* that claims it rather than the panel,
-    because a folded panel still carries it — in the title bar. See
+    A meeting's page, and the table of them, where a note would be
+    (`meetingPage/MeetingRouteContext.tsx`). The homepage's visitor has no
+    address to put one in.
+  */
+  const addressed = !data.demo && data.visitor === undefined;
+  const { select, selectedPath } = data.files;
+  const meetingPage = useConsoleMeetingRoute(router, meetingAt, { addressed, phone, selectedPath });
+  /*
+    Where a running meeting is worked in: its own page, or the note it was
+    picked back up in. One answer for the pill in the title bar, a meeting
+    just started and one resumed from anywhere.
+  */
+  const { openMeeting, closeMeeting } = meetingPage;
+  const here = insideContext ? (current?.slug ?? null) : null;
+  const goToMeeting = useCallback(
+    (id?: string) => {
+      const { live, records } = meetings.getSnapshot();
+      const record = id === undefined ? live : (records.find((each) => each.session.id === id) ?? live);
+      const continued = record?.continues?.path;
+      if (record != null && continued !== undefined && (!addressed || record.destination?.contextSlug?.replace(/^@/, "") === here?.replace(/^@/, ""))) {
+        if (addressed) router.setParams(NOTHING_OVER);
+        else closeMeeting();
+        showNote({ selectedPath, select }, continued);
+      } else if (addressed && (here === null || continued !== undefined) && record != null) router.push(meetingPlace(record, true) as never);
+      else if (id !== undefined || record != null) openMeeting(id ?? record!.session.id);
+    },
+    [addressed, here, router, select, selectedPath, openMeeting, closeMeeting],
+  );
+  /*
+    The title bar has the pill, so the one floating over every route stands
+    down, unless a page that takes the whole window (Agent Mail, the
+    Organization app) has taken the title bar with it. See
     `features/meetings/carried.ts`.
   */
-  useCarriesMeeting(hasAside, showMeetings);
+  useCarriesMeeting(hasAside && !whole, hasAside ? goToMeeting : undefined);
 
   const places = useContextPlaces();
   const contextHrefFrom = useContextHref(data.contexts);
@@ -160,7 +200,7 @@ export function useConsoleAside({
     contexts: data.contexts,
     destination: visitorMeetings?.destination,
     onClaimName: data.demo ? undefined : () => router.push(WELCOME_ROUTE),
-    onStarted: hasAside ? showMeetings : visitorMeetings?.showOnPhone,
+    onStarted: hasAside ? goToMeeting : visitorMeetings?.showOnPhone,
     visitor: visitorMeetings !== undefined,
   });
 
@@ -188,6 +228,7 @@ export function useConsoleAside({
   const [openAsideAt, setOpenAsideAt] = useState<number | null>(null);
 
   const meetingsSnapshot = useMeetingsSnapshot();
+  useMeetingOverlay(data.demo || visitorMeetings ? null : ownPersonalContext(data.contexts)?.id ?? null, data.endpoint, startMeetingFlow, joinMeetingFlow, meetingsSnapshot);
 
   /*
     `/meetings` on a layout with a panel lands here with `?meetings=`. Open the
@@ -275,7 +316,7 @@ export function useConsoleAside({
           : { contextSlug: current.slug, path: editorPath, markdown: editorBaseline },
     });
     if (row === null) return null;
-    return { detail: row.detail, onResume: () => void resumeMeeting(row.input) };
+    return { detail: row.detail, path: row.input.continues.path, slug: row.input.destination?.contextSlug ?? null, onResume: () => void resumeMeeting(row.input) };
   }, [
     data.demo,
     data.files.canEdit,
@@ -290,6 +331,11 @@ export function useConsoleAside({
   ]);
 
   /** What the microphone over the note needs, which is only what this layout already knows. */
+  const meetingRoute = useMemo<MeetingRoute>(
+    () => ({ ...meetingPage, from: meetingWorkspaces({ demo: data.demo, contexts: data.contexts, selectedContextId: data.selectedContextId }), onNewMeeting: startMeeting }),
+    [meetingPage, data.demo, data.contexts, data.selectedContextId, startMeeting],
+  );
+
   const voiceHost = useMemo<VoiceHost>(
     () => ({
       page: {
@@ -323,6 +369,8 @@ export function useConsoleAside({
     texAt,
     vaultIn,
     vaultRoute,
+    meetingRoute,
+    goToMeeting,
     places,
     contextHrefFrom,
     startMeetingFlow,

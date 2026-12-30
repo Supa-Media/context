@@ -45,6 +45,7 @@ import {
   type StepOutcome,
 } from "./lib/texOnboarding";
 import { SIGNUP_CHANNELS } from "@context/shared";
+import { aiAppConnected } from "./lib/aiAppConnected";
 import { clearOwner } from "./lib/mailHealth/read";
 
 const DAY_MS = 86_400_000;
@@ -324,18 +325,19 @@ export async function exportOnboarding(ctx: QueryCtx, since: number, rungSince: 
 /**
  * The person's own onboarding state, for their own Tex's Nudge (its tagged offer list,
  * capability-ladder design B2a: "Tex is given each person's state each turn, as information"): their life rung now and
- * the catalog marks they have. Only the owner of their personal workspace, off the token's own grant (`clearOwner`,
+ * the catalog marks they have, and whether an AI app of their own is connected (`aiApp`, null when it couldn't tell).
+ * That one is beside the marks, not one of them: the marks also make the rungs and the funnel. Only the owner of their personal workspace, off the token's own grant (`clearOwner`,
  * the mail-health rule); null for anyone else. Codes and booleans only, never a word or another person.
  */
 export const stateForOwner = internalQuery({
   args: { hashedAccessToken: v.string(), expectedWorkspaceId: v.string() },
-  returns: v.union(v.null(), v.object({ rung: v.union(v.null(), v.string()), has: v.record(v.string(), v.boolean()) })),
+  returns: v.union(v.null(), v.object({ rung: v.union(v.null(), v.string()), has: v.record(v.string(), v.boolean()), aiApp: v.union(v.null(), v.boolean()) })),
   handler: async (ctx, args) => {
     const cleared = await clearOwner(ctx, args.hashedAccessToken, args.expectedWorkspaceId);
     if (cleared === null) return null;
     const facts = await factsOf(ctx, cleared.userId);
     if (facts === null) return null;
     const now = Date.now();
-    return { rung: lifeRung(facts, now), has: capabilitiesAt(facts, now) };
+    return { rung: lifeRung(facts, now), has: capabilitiesAt(facts, now), aiApp: await aiAppConnected(ctx, cleared.userId) };
   },
 });

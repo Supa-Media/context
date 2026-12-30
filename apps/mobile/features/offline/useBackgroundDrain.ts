@@ -9,6 +9,7 @@ import { isFolderOp } from "./outboxPaths";
 import type { PendingOp } from "./outbox";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
+import { useFlagOnceKnown } from "../flags/useFlag";
 
 /**
  * One pass over every context's queue except the open one, on reconnection.
@@ -45,6 +46,10 @@ export function useBackgroundDrain(options: {
   write: DrainAllDeps["write"];
   /** Sends one queued op, in the workspace its queue is filed under. */
   op?: DrainAllDeps["op"];
+  /** Reads a note, for a link's press that had already landed. */
+  read?: DrainAllDeps["read"];
+  /** What is stored at a path, for a new note whose name is taken. */
+  stored?: DrainAllDeps["stored"];
   /** For a caller that wants to say something about what a pass did. */
   onDrained?: (reports: BackgroundDrainReport[]) => void;
 }): void {
@@ -70,6 +75,10 @@ export function useBackgroundDrain(options: {
   writeRef.current = options.write;
   const opRef = useRef(options.op);
   opRef.current = options.op;
+  const readRef = useRef(options.read);
+  readRef.current = options.read;
+  const storedRef = useRef(options.stored);
+  storedRef.current = options.stored;
   /*
     The open context goes through a ref too, and that is a behavioural decision
     rather than a tidy-up.
@@ -96,18 +105,30 @@ export function useBackgroundDrain(options: {
 
   const running = useRef(false);
 
+  // The first pass waits for the answer: it is the one that races the console's.
+  const singleSend = useFlagOnceKnown("files.offline-single-send");
+  const flagKnown = singleSend !== undefined;
+  const singleSendRef = useRef(singleSend);
+  singleSendRef.current = singleSend;
+
   useEffect(() => {
-    if (reachability === "offline") return;
+    if (reachability === "offline" || !flagKnown) return;
     if (running.current) return;
     running.current = true;
 
     void drainOtherContexts(store, openRef.current, {
       write: (workspaceId, write) => writeRef.current(workspaceId, write),
+      ...(storedRef.current === undefined
+        ? {}
+        : { stored: (workspaceId: string, path: string) => storedRef.current!(workspaceId, path) }),
       // No sender means the ops stay exactly where they are: never a drop,
       // and never an attempt charged against them.
       ...(opRef.current === undefined
         ? {}
         : { op: (workspaceId: string, op: PendingOp) => opRef.current!(workspaceId, op) }),
+      ...(readRef.current === undefined
+        ? {}
+        : { read: (workspaceId: string, path: string) => readRef.current!(workspaceId, path) }),
       onOpDone: (workspaceId, done) => {
         // The mirror of a context nobody is looking at: a renamed or removed
         // note, or folder, leaves its old name. The next sync files the rest.
@@ -125,6 +146,7 @@ export function useBackgroundDrain(options: {
         })().catch(() => {});
       },
       now: () => Date.now(),
+      singleSend: singleSendRef.current === true,
       mine: () => typingRef.current === currentTypingEpoch(),
       onSent: (workspaceId, body) => {
         if (!mine()) return;
@@ -149,5 +171,5 @@ export function useBackgroundDrain(options: {
       .finally(() => {
         running.current = false;
       });
-  }, [mine, reachability, store]);
+  }, [flagKnown, mine, reachability, store]);
 }

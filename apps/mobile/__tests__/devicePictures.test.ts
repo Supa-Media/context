@@ -148,6 +148,7 @@ describe("through the console", () => {
         workspaceId: W as never,
         imageCache: { current: new Map() },
         editorRef: { current: { encrypted: false } } as never,
+        loadNoteIcon: async (note, leaf) => server.read(note + "/" + leaf),
         loadImage: async (target) => server.read(target),
         storeImage: async (image) => ({ target: await server.store(image.bytes, image.contentType) }),
         storeNoteImageAction: (async () => ({ leaf: "" })) as never,
@@ -161,6 +162,20 @@ describe("through the console", () => {
     act(() => root.render(createElement(Probe)));
     return { get api() { return api!; }, unmount: () => act(() => root.unmount()) };
   }
+
+  test("a favicon read through its note remains available offline", async () => {
+    const device: Device = { reachability: "online", deviceFirst: true, kept: new Map(), queued: [] };
+    const src = "data:image/webp;base64,AAAA";
+    const view = mount(device, { read: key => key === "weekly.md/upload-0123456789abcdef.webp" ? src : null, store: async () => "x" });
+    expect(await view.api.loadNoteIcon("weekly.md", "upload-0123456789abcdef.webp")).toBe(src);
+    expect(device.kept.get("upload-0123456789abcdef.webp")).toBe(src);
+    expect(await view.api.loadNoteIcon("other.md", "upload-0123456789abcdef.webp")).toBeNull();
+    view.unmount();
+    device.reachability = "offline";
+    const again = mount(device, { read: () => null, store: async () => "x" });
+    expect(await again.api.loadNoteIcon("weekly.md", "upload-0123456789abcdef.webp")).toBe(src);
+    again.unmount();
+  });
 
   test("shown online, kept, and shown again offline", async () => {
     const device: Device = { reachability: "online", deviceFirst: true, kept: new Map(), queued: [] };

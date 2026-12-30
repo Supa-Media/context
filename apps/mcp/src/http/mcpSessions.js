@@ -10,7 +10,7 @@
  *
  * - **Only the session, never the binding.** A binding carries a decrypted credential and is opened per request
  *   (CLAUDE.md non-negotiable 1); `getStorageBinding` and every other method are the control plane's own, asked every
- *   time. What is kept is the door's `keptSession` allowlist: no token, secret or key.
+ *   time. What is kept is the door's `keptSession`: a whole answer it knows every field of, or nothing.
  * - **Keyed by the token's SHA-256**, answers only that token. **Only answers are kept**; a refusal never is.
  * - **A fixed stale window: min(10 s, the token's own expiry).** A grant revoked in the app or removed from a
  *   workspace elsewhere is still taken as a session for at most ten seconds on an isolate that already held it. A

@@ -5,7 +5,6 @@
 // finalizeGrepRound busy semantics (Torvalds's build note).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
 
 import { durableSqlite } from "./durableSqlite.mjs";
 import { WorkspaceStore } from "../src/workspaceStore.js";
@@ -17,8 +16,6 @@ import { handleWorkspaceStoreDoor } from "../src/workspaceStore/door.js";
 import { OWNER_HEADER } from "../src/texStore/move.js";
 import { TEX_TABLES, texObjects } from "../src/texStore/objects.js";
 
-const require = createRequire(import.meta.url);
-const { FLAGS, flagProblems, todayOf } = require("../../../packages/shared/src/flags.cjs");
 
 const ID = (n) => `0199b000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const MEMBER_RULES = {
@@ -91,14 +88,6 @@ function makeStore(t, { disk = durableSqlite(), outboxMode = "on", clock = { at:
   };
   return { disk, held, store, call, addNote, nextAt: () => (version += 1) };
 }
-
-test("unified flags for search split exist, are guarded, default off, and pass validation", () => {
-  assert.equal(FLAGS["search.split-shadow"]?.defaultOn, false);
-  assert.equal(FLAGS["search.split-shadow"]?.guarded, true);
-  assert.equal(FLAGS["search.split-serve"]?.defaultOn, false);
-  assert.equal(FLAGS["search.split-serve"]?.guarded, true);
-  assert.deepEqual(flagProblems(FLAGS, todayOf()), []);
-});
 
 test("CONTEXT_SEARCH_OUTBOX defaults off, creates no objects, and cleanly drops on rollback", (t) => {
   assert.equal(searchOutboxMode(undefined), "off");
@@ -659,4 +648,15 @@ test("door.js blocks all ws.search.* ops as GATEWAY_ONLY", async () => {
     assert.equal(res.status, 403, `expected 403 for ${op}`);
     assert.deepEqual(await res.json(), { error: "forbidden" });
   }
+});
+
+test("a dormant search store has a bounded outbox and a lagging consumer must rebuild", async (t) => {
+  const ws = makeStore(t, { outboxMode: "on" });
+  const sql = ws.disk.sql;
+  sql.exec("INSERT INTO ws_search_outbox (seq, row_id, kind, tex) VALUES (1, 'old', 'changed', 0)");
+  sql.exec("INSERT INTO ws_search_outbox (seq, row_id, kind, tex) VALUES (65792, 'new', 'changed', 0)");
+  const { generation, trimmedTo } = ws.store.searchOutbox.head();
+  assert.equal(trimmedTo, 256);
+  assert.deepEqual(sql.exec("SELECT seq FROM ws_search_outbox").toArray().map(({ seq }) => seq), [65792]);
+  assert.equal((await ws.call("ws.search.outbox.pull", { after: 0, generation })).body.resync, true);
 });

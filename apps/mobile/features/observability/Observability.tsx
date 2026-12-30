@@ -1,5 +1,6 @@
+import { watchPerformance, watchPageRoot } from "./timing/pagePerformance";
 import { useEffect, useState, type ReactNode } from "react";
-import { Platform } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { usePathname } from "expo-router";
 import { whenIdle } from "../app/whenIdle";
 import { startActiveTime } from "./activeTime";
@@ -8,7 +9,7 @@ import { initObservability, trackActive, trackEvent, trackScreen } from "./clien
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { watchHidden } from "./timing/queue";
 import { timeRequests } from "./timing/requests";
-import { pageOpened, watchPresses } from "./timing/screens";
+import { pageOpened, TOUCHES, watchPresses } from "./timing/screens";
 import { onFirstTouch, visitSource } from "./visit";
 import { launchMs, noteLaunch } from "./vitals";
 
@@ -53,6 +54,7 @@ export function Observability({ children }: { children: ReactNode }) {
     const source = visitSource();
     if (source !== null) trackEvent(VISIT_EVENT, { source });
     const stopPresses = watchPresses();
+    const stopPerformance = watchPerformance();
     const stopTouch = onFirstTouch(() => trackEvent(TOUCH_EVENT));
     return () => {
       cancelStart();
@@ -60,13 +62,24 @@ export function Observability({ children }: { children: ReactNode }) {
       stop();
       stopTouch();
       stopPresses();
+      stopPerformance();
     };
   }, []);
 
   useEffect(() => {
     trackScreen(pathname);
     pageOpened(pathname);
+    if (Platform.OS === "web") return watchPageRoot(pathname);
+    return undefined;
   }, [pathname]);
 
-  return children;
+  if (Platform.OS === "web") return children;
+  // There is no page to listen on in the phone apps, so presses are heard here (`timing/screens.ts`).
+  return (
+    <View style={styles.app} collapsable={false} {...TOUCHES}>
+      {children}
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({ app: { flex: 1 } });

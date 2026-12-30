@@ -1,19 +1,33 @@
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import type { News } from "./newThings";
+import type { PhoneWork } from "./usePhoneWork";
 
 /** The tools beside an open note. */
 export type ToolsPane = "tex" | "comments";
 
+/** What a page of the Work tab says of itself. */
+export interface WorkPage {
+  /** Back from something opened over the page (a project, a position, the teams); `null` on the page itself, which has the bar of tabs under it. */
+  back: (() => void) | null;
+  /** What the New key begins there. */
+  news: News;
+}
+
 /** What anything inside the phone shell can ask of it. */
 export interface PhoneShellApi {
+  /** The same recording flow as Home's New menu, including consent. */
+  recordMeeting?: () => void;
   openFiles: () => void;
   openTools: (pane?: ToolsPane) => void;
+  /** Search over the notes, from a page that draws its own top. */
+  search: () => void;
   /** Mail says whether its list is what is on screen, and how to begin a message; `null` when it is not. */
   setMailList: (onNew: ((kind: "message" | "group") => void) | null) => void;
-  /** Tex is one of the bar's own tabs here, so no list has a row for it as well. */
-  texTab: boolean;
-  /** Opens that tab. */
-  openTex: () => void;
-  /** Notes is picking several rows ("Select notes"). */
+  /** Projects and Organization, and which of them is on screen. */
+  work: PhoneWork;
+  workPage: WorkPage | null;
+  setWorkPage: (page: WorkPage | null) => void;
+  /** Home is picking several rows ("Select notes"). */
   selecting: boolean;
   setSelecting: (selecting: boolean) => void;
 }
@@ -39,4 +53,28 @@ export function usePhoneMailList(shown: boolean, onNew: (kind: "message" | "grou
     say((kind) => latest.current(kind));
     return () => say(null);
   }, [say, shown]);
+}
+
+/** `usePhoneWorkPage` for a page that only knows late, past an early return, what it offers. */
+export function PhoneWorkPage(page: WorkPage): null {
+  usePhoneWorkPage(true, page);
+  return null;
+}
+
+/** A page of the Work tab is on screen. What its keys do is read when they are pressed. */
+export function usePhoneWorkPage(shown: boolean, { back, news }: WorkPage): void {
+  const shell = usePhoneShell();
+  const say = shell?.setWorkPage;
+  const latest = useRef({ back, news });
+  latest.current = { back, news };
+  const deep = back !== null;
+  const which = Object.keys(news).filter((id) => news[id as keyof News] !== undefined).join(" ");
+  useLayoutEffect(() => {
+    if (say === undefined || !shown) return;
+    say({
+      back: deep ? () => latest.current.back?.() : null,
+      news: Object.fromEntries((which === "" ? [] : which.split(" ")).map((id) => [id, () => latest.current.news[id as keyof News]?.()])),
+    });
+    return () => say(null);
+  }, [say, shown, deep, which]);
 }

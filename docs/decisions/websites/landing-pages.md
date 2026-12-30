@@ -1,7 +1,8 @@
 # The front door is three landing pages under test
 
-_Page a was replaced by the Tex page on 2026-10-18, then by the notes page on
-2026-10-21; see its entry below._
+_Page a was replaced by the Tex page on 2026-10-18, by the notes page on
+2026-10-21, by the blue scrolling page on 2026-12-27, then by today's homepage
+on 2026-12-30; see its entry below._
 
 _Decided 2026-10-11, by the owner, replacing the five pages of 2026-10-09:
 "a more simple design for the landing page similar to thebrowser.company and
@@ -19,37 +20,67 @@ and a cast preview (`/#cast-preview=…`) and the cast studio's stage are
 recordings of it, so `landingFor` (`features/landing/route.ts`) answers null
 for all of them.
 
-- **a is the notes page** (decided by the owner, 2026-10-21, replacing the
-  Tex page of 2026-10-18 now that tex.lc has its own: "since we have tex.lc
-  and that is more text focused, context.lc's homepage should look more notes
-  focused", then, picking option A of four, "I like A, but also want to show
-  that you can create different workspaces for free"). The headline is the
-  owner's own words from the 2026-10-11 page, "Context gives your brain that
-  feeling you have when your room is clean.", with its second sentence under
-  it (decided by the owner, 2026-10-29: the old "A notes app that every AI you
-  use can read." was "terrible - i wouldnt sign up for that", and the sign-up
-  asks for an email, since tex.lc is the texting one), then the sign-up, the editor as
-  a still picture (folders, one shared note, who and which AI is in it), four
-  lines of what Context is, a workspace for each part of your life with the
-  free line, and "Tex comes built in", which links to tex.lc rather than
-  drawing a conversation (`NotesPage.web.tsx`, `notesParts.web.tsx`,
-  `notesCss.ts`). It is on the brand's Paper, Libron for headlines, Instrument
-  Sans for the rest, light only. It scrolls; what must fit the first screen,
-  laptop or phone, is the sign-up. Drawing a chat here again makes context.lc
-  a second tex.lc, which is what this reversed.
-- **The free line is the server's numbers.** "Free: up to 10 workspaces, 1,000
-  notes in each" is `MAX_WORKSPACES_PER_USER` and `FREE_MANAGED_NOTE_CAP`;
-  `notesLanding.test.ts` fails if either moves without the page. Every person,
-  note and workspace drawn is made up, and each picture says so (never the
-  owner's own name).
-- **a's sign-up button says what it does.** A labelled phone field with +1
-  and a country drop-down, and beside it a solid "Join the waitlist" button
-  ("Sign in" on the code step), full width on a narrow phone. The bare › of
-  2026-10-12 was the thing nobody saw. The rules are still the sign-in page's
-  (`usePhoneSignIn`), and "Use email instead" still swaps in the `JoinCard`.
-  Its styles are its own (`signUpCss.ts`). Rows recorded as `a` before
-  2026-10-18 saw the page of prose and its graph, from 2026-10-18 to
-  2026-10-21 the Tex page.
+- **a is "Less chaos." on shelves** (approved by Dev2, 2026-12-30, replacing
+  the blue page of 2026-12-27, whose scroll-driven animation was "super
+  annoying to scroll" and whose people were made up). The app's own drawings
+  stand on two shelves about a real note; then meetings, sheets, and people and
+  AI in one note, each a place with a drawn floor and a torn edge
+  (`ShelfPage.web.tsx`, `shelfScene.ts`, `shelfInk.ts`). Earlier looks were
+  turned down: an app window with tabs, a mess that tidies into nothing, and
+  painted ink among them, because "our style" is the app's drawings on paper.
+- **No new drawing.** Every object is an icon from `contextIcons/drawings.ts`
+  or Tex from `texFigure.cjs`, coloured in. Only the shelf lines, the tape and
+  the torn edges are the page's own ("never ever ever in your life hand draw
+  something unless it doesn't exist", Dev2, 2026-12-29).
+- **One opening, then an ordinary page.** Once a visit, a tangle settles into
+  Tex on the shelf in under two seconds; any key, tap or scroll ends it at
+  once, and under reduce motion it never runs. Scrolling moves nothing.
+- **Its pictures are the real app, and nobody in them has a name.** They are in
+  `public/static/home/` and do not change when the console does, so a change
+  to how a note, a meeting or a sheet looks takes new ones. The words are ours,
+  from the site's own pages, never invented customers.
+- **The note demo is a recording of the cast below**, played by the console's
+  own editor (`#cast-preview=`), 14 seconds after its pauses are cut. It plays
+  once when it comes into view, with a button to stop it and play it again.
+  Tex is the agent in it because the app calls an unnamed one "An agent".
+- **Nothing about search engines or agents is on the page.** The four questions
+  and the line of agent links were taken off as slop. How to connect an agent
+  is on `/agents`, `/claude`, the guides and `/llms.txt`, and in the block the
+  Worker puts in the HTML (`agentFront.ts`). Ask before adding a line to the
+  page for search.
+- **a's sign-up asks for an email, twice.** `InlineSignUp` opens the page and
+  closes it, with the sign-in page's rules; each later step opens on a sheet
+  of paper over the page. Its field is never drawn under 16px on a phone, where an
+  iPhone would zoom the page. Rows recorded as `a` before 2026-12-30 saw the
+  blue page, before 2026-12-27 the notes page, before 2026-10-21 the Tex page,
+  and before 2026-10-18 the page of prose and its graph.
+
+````markdown
+# free, you cheapo
+
+context is free right now. no plans, no card, nothing to upgrade to.
+
+- no note limit
+- meeting notes and summaries
+- one workspace for however many people join (looking at you notion)
+
+```cast
+pace: lively
+keyboard: off
+Tex comments on "free, you cheapo": hey, this seems a little unprofessional. maybe tone it down?
+wait 1s
+@you replies: eh, I don't really care
+wait 1s
+@you resolves
+@teammate adds a line below: - clearer skin
+wait 1s
+Tex comments on "clearer skin": we cannot promise this.
+wait 1s
+@teammate replies: it's obviously a joke
+wait 4s
+```
+````
+
 - **b is the page `/` showed until 2026-10-11, unchanged** ("b/ should be the
   current default page"): tab.bot's shape in our colours, the live map behind
   "Less chaos", the real editor playing a demo, the prose, and the sign-up
@@ -92,11 +123,12 @@ for all of them.
 
 Test: `apps/mobile/__tests__/landingRoute.test.ts` and `landingPages.test.ts`
 (which address is which page, and how a campaign is read and cleaned),
+`shelfLanding.test.ts` (a's words, pictures and drawings),
 `landingEditorScene.test.ts` (b's editor scene), `landingInlineSignUp.test.ts`
 (a's sign-up), `chaosFigure.test.ts` (Tex), `adCampaign.test.ts`,
 `loginScreen.test.ts` (a phone join fires both pixels),
 `adminWaitlistRender.test.ts`, the waitlist tests in
 `apps/convex/__tests__/waitlist.test.ts` and `phoneSignIn.test.ts`, and
-`e2e/webkit/landingPages.spec.ts` (a opens on Dev's line, the whole conversation shows at once
-with nothing animating, a phone from 375 to 430 wide gets the phone sizes with the button under the field, the sign-up and the conversation fit a laptop's first screen, the button says "Get started",
+`e2e/webkit/landingPages.spec.ts` (a's parts, opening and note demo, its sign-up
+in the first screen of a laptop and a phone,
 b is the old page with its map and editor, c is the shell, retired letters go home).
