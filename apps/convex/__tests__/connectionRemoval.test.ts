@@ -113,7 +113,11 @@ describe("connection management workspace checks", () => {
     expect(rows.find((row) => row.workspaceId === personal)).toMatchObject({
       otherGrantHolders: false, connectionRemovalPending: false,
     });
-    expect(rows.find((row) => row.workspaceId === shared)).toEqual(ordinary.find((row) => row.workspaceId === shared));
+    const member = rows.find((row) => row.workspaceId === shared);
+    expect(member).toBeDefined();
+    expect(member?.otherGrantHolders).toBeUndefined();
+    expect(member?.connectionRemovalPending).toBeUndefined();
+    expect(member?.activityAt).toBeUndefined();
     const owned = async () => (await summaries(t, owner)).find((row) => row.workspaceId === shared);
     expect((await owned())?.otherGrantHolders).toBe(true);
     await press(t, owner, claude.grantId);

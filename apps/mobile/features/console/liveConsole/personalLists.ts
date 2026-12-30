@@ -1,4 +1,4 @@
-import { personalGrants } from "@context/sdk/personalGrants";
+import type { personalGrants } from "@context/sdk/personalGrants";
 import { memberOf, type GrantSummary, type WorkspaceSummary } from "./summaries";
 
 export function personalId(workspaces?: WorkspaceSummary[]) {
@@ -11,13 +11,13 @@ export function personalId(workspaces?: WorkspaceSummary[]) {
 export function personalLists(
   live: WorkspaceSummary[] | undefined,
   checks: WorkspaceSummary[] | undefined,
-  answer: unknown,
+  answer: ReturnType<typeof personalGrants.read>,
 ) {
   const lists = new Map<string, GrantSummary[]>();
   const id = personalId(live);
   if (!id || id !== personalId(checks) ||
       checks?.find(w => w.workspaceId === id)?.connectionRemovalPending !== false) return lists;
-  const grants = personalGrants.read(answer) as GrantSummary[] | undefined;
+  const grants = answer as GrantSummary[] | undefined;
   if (!grants) return lists;
   const checked = new Map(memberOf(checks).map(w => [w.workspaceId, w]));
   for (const w of memberOf(live)) {

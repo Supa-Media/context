@@ -61,7 +61,8 @@ export async function listMyWorkspacesHandler(
   for (const membership of memberships) {
     const workspace = await ctx.db.get(membership.workspaceId);
     if (workspace === null) continue;
-    const stamps = await activityStampsOf(ctx.db, workspace);
+    // Connection checks must not subscribe to ordinary workspace activity.
+    const stamps = connectionChecks ? undefined : await activityStampsOf(ctx.db, workspace);
     summaries.push({
       workspaceId: workspace._id,
       slug: workspace.slug,
@@ -83,7 +84,7 @@ export async function listMyWorkspacesHandler(
         then does with it.
       */
       activityAt:
-        membership.role === "owner" ? stamps.activityAt : stamps.activityTeamAt,
+        membership.role === "owner" ? stamps?.activityAt : stamps?.activityTeamAt,
       activitySeenAt: membership.activitySeenAt,
       setupRetired: membership.setupRetiredAt !== undefined,
       joinedAt: membership.joinedAt,

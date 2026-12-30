@@ -1,7 +1,12 @@
 import { expect, test } from "@jest/globals";
-import { personalLists } from "../features/console/liveConsole/personalLists";
+import { personalGrants } from "@context/sdk/personalGrants";
+import { personalLists as partition } from "../features/console/liveConsole/personalLists";
 import { perWorkspaceQueries } from "../features/console/liveConsole/derive";
 import type { WorkspaceSummary } from "../features/console/liveConsole/summaries";
+
+function personalLists(current: WorkspaceSummary[], checks: WorkspaceSummary[] | undefined, answer: unknown) {
+  return partition(current, checks, personalGrants.read(answer));
+}
 
 const me = { workspaceId: "me", role: "owner", kind: "personal", otherGrantHolders: false, connectionRemovalPending: false } as WorkspaceSummary;
 const member = { ...me, workspaceId: "member", kind: "team", role: "member" } as WorkspaceSummary;

@@ -105,7 +105,7 @@ export function useLiveConsoleData(
   // error arrives as a value and becomes `failure` below: a screen with words
   // on it and a way out.
   //
-  // The spec changes only when connection readers come and go, and the `api`
+  // The spec depends on nothing, so it is stable forever, and the `api`
   // reference is reached for *inside* the memo — `api` is a proxy that mints a
   // new object on every property access, and one in a dependency array is what
   // makes `useSubscription` set state during render. See `./querySpec.ts`.
@@ -125,12 +125,9 @@ export function useLiveConsoleData(
   const workspacesSpec = useMemo<RequestForQueries>(
     () => ({
       workspaces: { query: api.functions.workspaces.listMyWorkspaces, args: {} },
-      ...(includeConnections ? {
-        checks: { query: api.functions.workspaces.listMyWorkspaces, args: { connectionChecks: true } },
-      } : {}),
       invitations: { query: api.functions.invitations.listMyInvitations, args: {} },
     }),
-    [includeConnections],
+    [],
   );
   const specResults = useQueries(workspacesSpec);
   const workspacesResult = specResults.workspaces;
@@ -175,9 +172,15 @@ export function useLiveConsoleData(
 
   const personal = includeConnections ? personalId(liveWorkspaces) : null;
   const topic = useObjectAccess(personalGrants.side, personal, personalGrants.topic);
-  const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(specResults.checks),
-    personal && topic.served ? topic.rows : undefined);
-  const checking = !!personal && (topic.pending || (topic.served && specResults.checks === undefined));
+  const snapshot = useMemo(() => personal && topic.served ? personalGrants.read(topic.rows) : undefined,
+    [personal, topic.served, topic.rows]);
+  const needsChecks = snapshot !== undefined;
+  const checkSpec = useMemo<RequestForQueries>(() => needsChecks ? {
+    checks: { query: api.functions.workspaces.listMyWorkspaces, args: { connectionChecks: true } },
+  } : {}, [needsChecks]);
+  const { checks } = useQueries(checkSpec);
+  const lists = personalLists(liveWorkspaces, usable<WorkspaceSummary[]>(checks), snapshot);
+  const checking = !!personal && (topic.pending || (needsChecks && checks === undefined));
   const skipKey = JSON.stringify([...lists.keys()].sort());
   const legacy = includeConnections && !checking;
   // Keep function proxies out of the dependencies (see querySpec.ts).
