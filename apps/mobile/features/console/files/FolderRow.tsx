@@ -510,11 +510,11 @@ const makeStyles = (colors: Colors) => StyleSheet.create({
     borderRadius: radii.md,
   },
   rowHover: { backgroundColor: colors.surface3 },
-  /** A projects List row on a pointer: the Areas list's 40-high row (`AreasList.areaRow`), 8 between its marks. */
-  rowRoomy: { height: 40, gap: 8 },
+  /** A projects List row on a pointer: 44px measured touch target, 8 between its marks. */
+  rowRoomy: { height: 44, gap: 8 },
   // A ranked project row: a table's row (`Table`), one line, its hairline under it.
   rowDense: { height: 36, paddingRight: 0 },
-  /** A ranked row whose name may take two lines: as tall as it needs, with the room a 40-high row has. */
+  /** A ranked row whose name may take two lines: as tall as it needs, with the room a 44-high row has. */
   rowTwoLines: { height: undefined, paddingVertical: space.x2 },
   /**
    * Under a drag that would land here. `FileTree`'s own wash, to the pixel.

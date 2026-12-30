@@ -147,12 +147,10 @@ export const makeStyles = (colors: Colors, shadows: Shadows) => StyleSheet.creat
     boxShadow: shadows.floating,
   },
   activityScroll: { flexGrow: 0, flexShrink: 1 },
+  // The foot's row reaches 12 past its words, to the sheet's edge, as the list's rows do.
   activityFoot: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.x2,
     paddingHorizontal: space.x3,
-    paddingVertical: space.x2,
+    paddingVertical: space.x1,
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },

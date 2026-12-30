@@ -38,5 +38,5 @@ export function useFootDismiss({
       activity?.markSeen();
     }
     setAgentsOpen(null);
-  });
+  }, "explorer-activity");
 }

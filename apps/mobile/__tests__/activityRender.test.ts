@@ -273,6 +273,17 @@ describe("the list", () => {
     expect(seen.marked).toBe(1);
   });
 
+  test("Escape returns focus to the line that opened it", async () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const container = mount(view([entry()], Date.now() - 600_000, seen));
+    const line = container.querySelector<HTMLElement>('[data-testid="explorer-activity"]')!;
+    press(line);
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(container.querySelector('[data-testid="explorer-activity-list"]')).toBeNull();
+    expect(document.activeElement).toBe(line);
+  });
+
   test("says what happened, in a sentence rather than a log line", () => {
     const seen: Seen = { marked: 0, opened: [] };
     const container = mount(
@@ -328,6 +339,33 @@ describe("the list", () => {
     );
     press(more!);
     expect(seen.opened).toEqual(["activity.md"]);
+  });
+
+  test("opening the whole history returns focus to the line", async () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const files = browser({ select: (path: string) => (seen.opened.push(path), true) });
+    const container = mount(view([entry()], Date.now() - 600_000, seen), files);
+    const line = container.querySelector<HTMLElement>('[data-testid="explorer-activity"]')!;
+    press(line);
+    const more = container.querySelector<HTMLElement>('[aria-label="Open the whole history as a note"]')!;
+    press(more);
+    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    expect(seen.opened).toEqual(["activity.md"]);
+    expect(document.activeElement).toBe(line);
+  });
+
+  test("the way on to the whole history is a row of the same list, its mark first", () => {
+    const seen: Seen = { marked: 0, opened: [] };
+    const container = mount(view([entry()], Date.now() - 600_000, seen));
+    press(container.querySelector('[data-testid="explorer-activity"]')!);
+    const more = container.querySelector('[aria-label="Open the whole history as a note"]')!;
+    expect(more.getAttribute("role")).toBe("button");
+    // A shared row leads with its icon, hidden from a screen reader, then the name; the old foot put words first.
+    const parts = [...more.children];
+    const mark = parts.findIndex((part) => part.getAttribute("aria-hidden") === "true");
+    const words = parts.findIndex((part) => (part.textContent ?? "").includes("Open the whole history"));
+    expect(mark).toBeGreaterThanOrEqual(0);
+    expect(mark).toBeLessThan(words);
   });
 
   test("an empty list says what would fill it", () => {
