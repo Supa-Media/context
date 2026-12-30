@@ -1,6 +1,8 @@
 import { baseToolDefinitions } from "../apps/mcp/src/tools/schemas.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { inspectSdk, inventory, sdkBindings, legacy, directCalls, additions, callsSdk } from "./sdk-guard.mjs";
 
 test("every gateway entry is accounted for; one property operation shares a tool with older operations", () => {
@@ -157,4 +159,32 @@ test("new aggregate selectors and missing registered aggregates break the gate",
   assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /unregistered SDK entry: tool:list_notes.query.aggregate.join/);
   field.properties.op.enum = ["sum", "avg", "min", "max"];
   assert.throws(() => inspectSdk({ entries: inventory(definitions) }), /missing tool:list_notes.query.aggregate.count/);
+});
+
+test("the mobile operations entry shares registered bindings without importing the data client", async () => {
+  const ops = await import("../packages/sdk/operations.js");
+  const data = await import("../packages/sdk/data.js");
+  const root = await import("../packages/sdk/index.js");
+  assert.equal(typeof data.createDataClient, "function");
+  assert.equal(data.createDataClient, root.createDataClient);
+  assert.equal("createDataClient" in ops, false);
+  assert.equal("defineAction" in ops, false);
+  for (const { client: [, symbol, method] } of sdkBindings) {
+    assert.equal(ops[symbol], root[symbol]);
+    const call = 'import { ' + symbol + ' } from "@context/sdk/operations"; ' + symbol + "." + method + "()";
+    assert.ok(callsSdk("app.ts", call, symbol, method));
+  }
+  assert.equal(callsSdk("app.ts", 'import { defineAction } from "@context/sdk/operations"; defineAction.call()', "defineAction", "call"), false);
+  // Metro follows static re-exports too. An unexported client imported by
+  // queryNotes.js still ships on first load, even when nobody constructs it.
+  const files = new Set([new URL("../packages/sdk/operations.js", import.meta.url).href]);
+  for (const file of files) {
+    const source = ts.createSourceFile(file, readFileSync(new URL(file), "utf8"), ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+    for (const statement of source.statements) {
+      const name = statement.moduleSpecifier?.text;
+      if (name?.startsWith("./")) files.add(new URL(name, file).href);
+    }
+  }
+  assert.ok(files.has(new URL("../packages/sdk/queryNotes.js", import.meta.url).href));
+  for (const file of files) assert.doesNotMatch(file, /\/(dataClient|data|index|diagnoseProject)\.js$/);
 });

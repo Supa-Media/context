@@ -6,7 +6,7 @@
  * Injectable: the page takes any `BotRunIO`, so a fixture or a test hands in its own.
  */
 
-import { botKey, botEnvironmentStatus, botEnvironmentDisconnect, botEnvironmentOpenRouterShare, botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart } from "@context/sdk/data";
+import { botKey, botEnvironmentStatus, botEnvironmentDisconnect, botEnvironmentOpenRouterShare, botLoginsStatus, botLoginsApprove, botLoginsWithdraw, botRestart } from "@context/sdk/operations";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useMemo, useRef } from "react";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";

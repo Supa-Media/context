@@ -3,7 +3,7 @@ import { useConvex } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 
-import { readNoteDirectory } from "@context/sdk";
+import { readNoteDirectory } from "@context/sdk/noteDirectory";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
 import { folderNotesUrl, folderPageThroughGateway } from "../offline/gatewayFolderNotes";
