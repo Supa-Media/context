@@ -159,20 +159,20 @@ export function nameFeedback(status: NameStatus): NameFeedback | null {
     case "available":
       return {
         tone: "ok",
-        message: `@${status.normalized} is free. It's yours when you continue.`,
+        message: `@${status.normalized} is available`,
       };
     case "taken":
       return {
         tone: "crit",
-        message: `Somebody already has @${status.normalized}. Names are first come, first served — try another, or add a word that's yours.`,
+        message: `@${status.normalized} is taken. Try another.`,
       };
     case "reserved":
       return {
         tone: "crit",
         message:
           status.reason === "reserved"
-            ? `@${status.normalized} is reserved. Some names have to keep working as part of the system — including the mail sent to them — so they're never handed out.`
-            : `@${status.normalized} can't be used: two hyphens in the third and fourth positions are reserved by the standard that turns names into web addresses.`,
+            ? `@${status.normalized} is reserved. Try another.`
+            : `@${status.normalized} can't be used. Its third and fourth characters can't both be hyphens.`,
       };
     case "malformed":
       return { tone: "crit", message: describeRejection(status.reason) };

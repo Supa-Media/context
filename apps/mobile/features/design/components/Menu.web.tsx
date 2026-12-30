@@ -61,6 +61,8 @@ export interface MenuProps<Id extends string = MenuActionId> {
    * right-click or long-press. See `placeFrom`.
    */
   anchor?: Anchor;
+  /** As wide as the button it opened from: a field's own answers. */
+  matchAnchorWidth?: boolean;
   /** The heading — the file name. Drawn on the compact menu, not the wide one. */
   title?: string;
   /**
@@ -225,6 +227,7 @@ function Panel({
 function Popover<Id extends string = MenuActionId>({
   items,
   anchor,
+  matchAnchorWidth = false,
   title,
   titleDetail,
   header,
@@ -251,7 +254,7 @@ function Popover<Id extends string = MenuActionId>({
 
   const rootPlaced = placeFrom(
     anchor ?? { x: MARGIN, y: MARGIN },
-    { width: widthFor(items), height: heightFor(items) + headingFor(title, titleDetail) },
+    { width: matchAnchorWidth ? (anchor?.width ?? widthFor(items)) : widthFor(items), height: heightFor(items) + headingFor(title, titleDetail) },
     view,
     { minHeight: ROW_HEIGHT },
   );
@@ -505,6 +508,7 @@ function Popover<Id extends string = MenuActionId>({
 function Compact<Id extends string = MenuActionId>({
   items: pointerItems,
   anchor,
+  matchAnchorWidth = false,
   title,
   titleDetail,
   sheet,
@@ -527,7 +531,7 @@ function Compact<Id extends string = MenuActionId>({
   const gutter = hasIcons(page);
 
   // Wide enough for the root and the page it may open, so paging does not resize the box.
-  const width = compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
+  const width = matchAnchorWidth && anchor?.width !== undefined ? anchor.width : compactWidthFor([...items, ...(parent?.items ?? [])], view.width);
   const heading = parent === null ? headingFor(title, titleDetail) : 0;
   const box: Box = placeFrom(
     anchor ?? { x: MARGIN, y: MARGIN },
