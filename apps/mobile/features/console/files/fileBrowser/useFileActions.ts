@@ -188,15 +188,13 @@ export function useFileActions(deps: FileActionsDeps) {
   const moveEntryAction = useAction(api.functions.files.moveEntry);
   const moveEntry = useCallback<typeof moveEntryAction>(
     async (args) => {
-      // A rename that also rewrites the note's first heading edits its text, which only the action does.
       const result =
-        (args.followHeading === true
-          ? null
-          : await objectMoves.move(args.workspaceId, {
-              from: args.from,
-              to: args.to,
-              ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-            })) ?? (await moveEntryAction(args));
+        (await objectMoves.move(args.workspaceId, {
+          from: args.from,
+          to: args.to,
+          ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+          ...(args.followHeading === true ? { followHeading: true } : {}),
+        })) ?? (await moveEntryAction(args));
       moved(args.from, args.to);
       return result;
     },

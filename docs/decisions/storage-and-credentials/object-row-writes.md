@@ -352,8 +352,10 @@ its own transaction and hands both changes to the mirror in order as `changes` (
 `ws.write.move` (`apps/mcp/src/workspaceStore/moveWrites.js`) moves or renames a note or folder in one object
 transaction: `treeOps.move` decides every refusal first without writing (`check`), then the access narrowing the move
 needs (`accessMove.js` `narrowForMoves`) is written, then the rows move, and the mirror gets the narrowing before the
-tree change. The app sends a move there through `POST /files/move` when the object serves the workspace, except a
-rename that also rewrites the note's first heading, which edits text and stays with the control plane.
+tree change. The app's file list, editor title and drags send every move and rename there through `POST /files/move` when the object serves the
+workspace. A rename that also rewrites the note's first heading asks for it with `followHeading`, which the gateway
+does after the object's move ([one-name](../app-and-console/one-name.md), 2026-12-30). The route then keeps the
+records an AI client's move keeps: the open editor told, the change recorded, forwarding and icons (`moveFollow.js`).
 
 The object takes only the plain case and answers `DEFER` for the rest, which the app sends to `files.moveEntry`: a
 folder with a job or holding one, one of the folders a job keeps by name (the Inbox's, Tex's and the data folder's own,

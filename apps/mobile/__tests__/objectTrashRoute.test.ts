@@ -185,3 +185,15 @@ describe("restore", () => {
     expect(moved).toHaveBeenCalledWith(TRASH, NOTE);
   });
 });
+
+describe("rename", () => {
+  test("one that asks the heading to follow goes to the gateway, with the ask", async () => {
+    setObjectServes(WS, true);
+    fetchReplies = [{ status: 200, body: { kind: "moved", from: NOTE, to: "1-projects/b.md", paths: ["1-projects/b.md"] } }];
+    await values!.moveEntry({ workspaceId: WS as never, from: NOTE, to: "1-projects/b.md", followHeading: true } as never);
+
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://mcp.context.lc/files/move");
+    expect(JSON.parse((fetchMock.mock.calls[0]![1] as { body: string }).body)).toEqual({ from: NOTE, to: "1-projects/b.md", followHeading: true });
+    expect(named("moveEntry")).toEqual([]);
+  });
+});
