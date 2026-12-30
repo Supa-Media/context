@@ -46,6 +46,8 @@ export interface UnsentCreate {
   sent?: string;
   /** Times a save of it went unanswered: whether that one landed is not known. */
   unanswered?: number;
+  /** The version `sent` was stored at, once its first save landed. */
+  storedAt?: string;
 }
 
 export type UnsentCreates = Map<string, UnsentCreate>;

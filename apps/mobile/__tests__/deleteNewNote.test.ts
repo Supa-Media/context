@@ -93,6 +93,7 @@ let browser: FileBrowser;
 let seen: (string | null)[];
 /** Every notice drawn: one can be cleared again within a tick here, and stay up on a slow connection. */
 let said: string[] = [];
+let down = false;
 let switchWorkspace: (id: string) => void;
 
 function mount(): () => void {
@@ -147,9 +148,10 @@ describe("deleting a new note its server has never heard of", () => {
     said = [];
     calls = [];
     writes = null;
+    down = false;
     const missing = () => new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." });
     actions[fn("listFiles")] = async (args: never) => listing((args as { path: string }).path);
-    actions[fn("readNote")] = async (args: never) => read((args as { path: string }).path);
+    actions[fn("readNote")] = async (args: never) => down ? Promise.reject(new TypeError("Network request failed")) : read((args as { path: string }).path);
     actions[fn("writeNote")] = async (args: never) => {
       const { path, text, expectedEtag } = args as { path: string; text: string; expectedEtag?: string };
       calls.push(`write ${path}`);
@@ -470,7 +472,7 @@ describe("deleting a new note its server has never heard of", () => {
     expect(calls).toEqual([`trash ${FOLDER}`]);
   });
 
-  test("words typed while its first save is out are kept when the save after it fails", async () => {
+  test.each([["the save after it fails", false], ["the connection drops altogether", true]])("words typed while its first save is out are kept when %s", async (_, dropped) => {
     const path = await newNote();
     const land = late();
     await type("# \n\nBuy milk\n");
@@ -481,9 +483,14 @@ describe("deleting a new note its server has never heard of", () => {
     await act(async () => { browser.destroy(path); });
     await settle();
     writes = async () => { throw new TypeError("Network request failed"); };
+    down = dropped;
     await land(0);
     await wait(3_000);
+    down = false;
     expect(calls.filter((call) => call.startsWith("trash"))).toEqual([]);
+    // Nothing could be read to show it again: it is opened by hand, once there is a connection.
+    if (dropped) await act(async () => { browser.select(path); });
+    await settle();
     expect(browser.editor.path).toBe(path);
     expect(browser.editor.draft).toBe("# \n\nBuy milk and eggs\n");
   });

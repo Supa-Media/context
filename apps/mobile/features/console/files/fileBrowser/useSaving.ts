@@ -376,6 +376,7 @@ export function useSaving(deps: SavingDeps) {
             */
             if (!gaveUp) return;
             if (unsentCreates.current.get(path) === firstSave) unsentCreates.current.delete(path);
+            if (firstSave !== undefined) firstSave.storedAt = result.etag;
             saveLedger.landed(path, { base: expectedEtag, etag: result.etag, text });
             saveLedger.settleAbandoned(path);
             offlineRef.current.rememberBody({ path, text, etag: result.etag });
@@ -405,6 +406,7 @@ export function useSaving(deps: SavingDeps) {
           const created = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
           if (created !== undefined) {
             unsentCreates.current.delete(path);
+            created.storedAt = result.etag;
             created.landed();
           }
           // And anybody sharing this note right now, so their next save is

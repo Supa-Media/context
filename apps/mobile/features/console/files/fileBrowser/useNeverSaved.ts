@@ -68,15 +68,20 @@ export function useNeverSaved(deps: NeverSavedDeps) {
     /** Whether the words stored there are ones this device sent, on the way to `text`: never somebody else's. */
     const ours = (stored: string, text: string) =>
       stored === text || stored === sent || (!isBlankNewNote(at, stored) && text.startsWith(stored.trimEnd()));
+    /**
+     * Written down now, for the note to open with again: the save that landed took the device's copy with it. Held to be
+     * written down later where this device can't yet.
+     */
+    const keep = async (text: string, baseEtag: string | null) => {
+      const draft = { path: at, text, baseEtag, savedAt: Date.now() };
+      device.forgetDraft(at);
+      device.rememberDraft(draft);
+      await device.storeDraft(draft).catch(() => {});
+    };
     /** Put `text` in the note this device saved there, over its version. A save still finishing may move that once. */
     const bring = async (text: string, stored: { text: string; etag: string }, tries = 3): Promise<void> => {
       if (stored.text === text) return;
-      // Kept until they are in the note: the save that landed took the device's copy with it.
-      const draft = { path: at, text, baseEtag: stored.etag, savedAt: Date.now() };
-      device.forgetDraft(at);
-      device.rememberDraft(draft);
-      // Written down now, for the note to open with again; the line above holds them where this can't.
-      await device.storeDraft(draft).catch(() => {});
+      await keep(text, stored.etag);
       if (!ours(stored.text, text)) throw notNow();
       try {
         await writeNote({ workspaceId: workspaceId!, path: at, text, expectedEtag: stored.etag });
@@ -96,7 +101,13 @@ export function useNeverSaved(deps: NeverSavedDeps) {
       if (notes.get(at) !== unsent) {
         // It landed. Words typed while it was out are not in it.
         if (typed !== undefined && typed !== unsent?.sent) {
-          await bring(typed, await readNote({ workspaceId: workspaceId!, path: at }));
+          // What landed is known where our own save made it. Otherwise it is asked, with the words down first.
+          const { sent: text, storedAt: etag } = unsent ?? {};
+          if (text !== undefined && etag !== undefined) await bring(typed, { text, etag });
+          else {
+            await keep(typed, null);
+            await bring(typed, await readNote({ workspaceId: workspaceId!, path: at }));
+          }
           device.forgetDraft(at);
         }
         rows.current.again();
