@@ -48,6 +48,7 @@ import { jobChatOf, reachedWorkspace, TEXTS_CLIENT_ID, TEXTS_GROUP_CLIENT_ID } f
 import { personHubUrl } from "../../../../packages/shared/src/texContract/personHub.cjs";
 import { backgroundedBrief } from "./jobBackground.js";
 import { botOfRun } from "../botRunner/texBotCard.js";
+import { sha256Hex } from "../controlPlane.js";
 import { assignBotHelper } from "./botHelpers.js";
 import { bodyOf, call, callerWorkspace, grantFrame, ID, invalid, isHelpersGrant, mintRunId, ownRun, partDeadline, refused, runGrantEnded, RUN_ID } from "./jobCalls.js";
 import { assignNode, isNode, nodeFacts, statusRoute } from "./nodeRoutes.js";
@@ -82,7 +83,11 @@ const shownRun = (run) => ({
 async function assign(request, env, session, controlPlane, origin, now, store, deps) {
   const body = await bodyOf(request);
   if (body === null) return invalid("body");
-  if (botOfRun(session) !== null) return await assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps });
+  if (botOfRun(session) !== null) {
+    // The asking bot run's grant hash links the machine run back to its ws_tex_given row; never read from the body.
+    const askingRun = typeof session.accessToken === "string" && session.accessToken !== "" ? await sha256Hex(session.accessToken) : null;
+    return await assignBotHelper(body, { env, session, controlPlane, origin, now, store, deps, askingRun });
+  }
   // A chat's turn or a helper: its own rules, behind its own flag.
   if (isNode(body.kind)) return await assignNode(body, { env, session, controlPlane, origin, now, store });
   if (typeof body.machineId !== "string" || !ID.test(body.machineId)) return invalid("machineId");
