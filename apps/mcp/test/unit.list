@@ -958,3 +958,4 @@ test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
 test/usageBatch.test.mjs
+test/mirrorRecovery.test.mjs
