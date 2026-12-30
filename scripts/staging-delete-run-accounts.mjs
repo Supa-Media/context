@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
-import { deleteRunAccounts, mailedCode, namedAccounts, reasonOf, runAccountsLeft } from "./staging-run-accounts.mjs";
+import { deleteRunAccounts, mailedCode, namedAccounts, reasonOf, runAccountName, runAccountsLeft } from "./staging-run-accounts.mjs";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 
@@ -54,9 +54,12 @@ staff.setAuth(staffSigned.tokens.token);
 
 let clean = true;
 try {
-  const onStaging = (await runAccountsLeft(staff, ref)).map((account) => account.name);
+  // Only an account whose one address is exactly the one signed in to below: never one that has another address too,
+  // and never one made from another inbox, which signing in here would make afresh.
+  const onStaging = (await runAccountsLeft(staff, ref)).filter((account) => account.email === addressOf(account.name)).map((account) => account.name);
   const { found, missing } = namedAccounts(process.env.ACCOUNTS ?? "", onStaging);
-  for (const name of missing) console.log(`  ${name} is not on staging; nothing to delete`);
+  for (const name of missing) console.log(`  not deleted: ${name} is not among the test accounts staff can see here`);
+  if (missing.length > 0) clean = false;
   // A run at a time, its first account last: a host owns the workspace its teammate is in.
   for (const run of new Set(found.map((name) => name.split("-")[0]))) {
     const accounts = [];
@@ -70,7 +73,7 @@ try {
       }
     }
     console.log(`run ${run}: deleting ${accounts.length} account(s)`);
-    if (!(await deleteRunAccounts(accounts, { run, staff, ref, listMail, listOthers: false }))) clean = false;
+    if (!(await deleteRunAccounts(accounts, { run, staff, ref, listMail, only: accounts.map((account) => runAccountName(account.email)) }))) clean = false;
   }
   const left = (await runAccountsLeft(staff, ref)).map((account) => account.name);
   const still = found.filter((name) => left.includes(name));

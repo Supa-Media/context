@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deleteRunAccounts, namedAccounts, reasonOf, runAccountName } from "./staging-run-accounts.mjs";
+import { deleteRunAccounts, namedAccounts, reasonOf, runAccountName, runAccountsLeft } from "./staging-run-accounts.mjs";
 
 const RUN = "1a2b3c4d";
 const address = (role, run = RUN) => `inbox+ctx-e2e-${run}-${role}@example.com`;
@@ -128,6 +128,24 @@ test("an address in an error is never printed, whole or cut", () => {
     const told = reasonOf(new Error(`AgentMail GET /inboxes/shared-box${at}example.com/messages: 403 ${"x".repeat(50)} shared-box${at}example.com`));
     assert.doesNotMatch(told, /shared-box|example\.com/);
   }
+});
+
+test("an account with an address of its own beside a run's is not offered as one to delete", async () => {
+  const w = world();
+  w.account("web");
+  const person = { emails: ["somebody@example.com", address("host")], joinedAt: 1 };
+  const staff = { query: async (...args) => [...(await w.staff.query(...args)), person] };
+  const held = await runAccountsLeft(staff, ref);
+  assert.deepEqual(held.map((a) => [a.name, a.email]), [["1a2b3c4d-web", address("web")], ["1a2b3c4d-host", null]]);
+});
+
+test("deleting some of a run's accounts does not wait for the ones not named", async () => {
+  const w = world();
+  w.account("host");
+  const lines = [];
+  const clean = await deleteRunAccounts([w.account("web")], { run: RUN, staff: w.staff, ref, listMail: w.listMail, log: (l) => lines.push(l), pause, only: ["1a2b3c4d-web"] });
+  assert.equal(clean, true);
+  assert.deepEqual(w.deleted, ["web"]);
 });
 
 test("only run accounts staging holds are taken by name; anything else is refused or told", () => {

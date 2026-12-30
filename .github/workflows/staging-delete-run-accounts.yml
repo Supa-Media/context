@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       accounts:
-        description: "The accounts to delete, as <run>-<role>, separated by spaces."
+        description: "The accounts to delete, as <run>-<role>, separated by spaces. Printed in the public log: never type an address."
         required: true
         type: string
 

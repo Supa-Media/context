@@ -63,7 +63,7 @@ export async function proveByMail(convex, email, { ref, listMail, pause = wait, 
 
 /**
  * The names typed for `staging-delete-run-accounts.mjs`, split by what staging holds now. A name that is not a run
- * account's is refused outright. One staging no longer holds is only told: signing in to it would make it again.
+ * account's is refused outright. One staging does not list is never signed in to: that could make it.
  */
 export function namedAccounts(typed, onStaging) {
   const names = [...new Set(String(typed).split(/[\s,]+/).filter((name) => name !== ""))];
@@ -72,12 +72,14 @@ export function namedAccounts(typed, onStaging) {
   return { found: names.filter((name) => onStaging.includes(name)), missing: names.filter((name) => !onStaging.includes(name)) };
 }
 
-/** The accounts of these runs still on staging, newest first, as staff see them: fifty at most (`listPeople`'s page). */
+/**
+ * The accounts of these runs still on staging, newest first, as staff see them: fifty at most (`listPeople`'s page).
+ * `email` is null for an account with any other address too: that one could be a person's. */
 export async function runAccountsLeft(staff, ref, search = "+ctx-e2e-") {
   const people = await staff.query(ref("functions/admin:listPeople"), { search });
   return people.flatMap((person) => {
     const name = person.emails.map(runAccountName).find((found) => found !== null);
-    return name === undefined ? [] : [{ name, joined: new Date(person.joinedAt).toISOString() }];
+    return name === undefined ? [] : [{ name, joined: new Date(person.joinedAt).toISOString(), email: person.emails.length === 1 ? person.emails[0].toLowerCase() : null }];
   });
 }
 
@@ -85,7 +87,7 @@ export async function runAccountsLeft(staff, ref, search = "+ctx-e2e-") {
  * Delete this run's accounts (`{ convex, email }`, last made first) and answer whether all of them are gone. A
  * deletion is queued behind the workspace objects, so it is looked for a little while before it counts as left.
  */
-export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, log = console.log, pause = wait, looks = 30, listOthers = true }) {
+export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, log = console.log, pause = wait, looks = 30, only = null }) {
   let clean = true;
   const refused = new Set();
   for (const { convex, email } of [...accounts].reverse()) {
@@ -99,15 +101,17 @@ export async function deleteRunAccounts(accounts, { run, staff, ref, listMail, l
     }
   }
   if (staff === null) return clean;
+  // `only` narrows the look to accounts named by hand; a live run looks for anything of its own.
+  const mineLeft = async () => (await runAccountsLeft(staff, ref, `+ctx-e2e-${run}-`)).filter((a) => only === null || only.includes(a.name));
   try {
-    let mine = await runAccountsLeft(staff, ref, `+ctx-e2e-${run}-`);
+    let mine = await mineLeft();
     for (let i = 0; mine.some((a) => !refused.has(a.name)) && i < looks; i++) {
       await pause(3000);
-      mine = await runAccountsLeft(staff, ref, `+ctx-e2e-${run}-`);
+      mine = await mineLeft();
     }
     if (mine.length > 0) clean = false;
     log(mine.length === 0 ? `  this run's ${accounts.length} account(s) are gone` : `FAIL  still on staging from this run: ${mine.map((a) => a.name).join(", ")}`);
-    const left = listOthers ? await runAccountsLeft(staff, ref) : [];
+    const left = only === null ? await runAccountsLeft(staff, ref) : [];
     if (left.length > 0) log(`  test accounts on staging, this run's and older ones (${left.length}):`);
     for (const account of left) log(`    ${account.name}  ${account.joined}`);
   } catch (error) {
