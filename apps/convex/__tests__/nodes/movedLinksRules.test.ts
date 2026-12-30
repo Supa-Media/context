@@ -84,12 +84,12 @@ describe("the repair of links that are paths", () => {
   });
 
   test("a private child carried in a moved folder's row stays unreachable after the folder opens", async () => {
-    const held = note("projects/x.md", "[k](/projects/p/secret/k.md)");
-    const moved = row(1, "projects/p", "projects/q", "team", 1, { "secret/k.md": "private" });
+    const held = note("e/x.md", "[k](/a/p/secret/k.md)");
+    const moved = row(1, "a/p", "b/p", "team", 1, { "secret/k.md": "private" });
     const { links, calls } = object([held], { rows: [moved] });
     await repair(links);
     expect(calls.saved).toEqual([]);
-    expect(calls.settled[0]!.record.links).toEqual([["i/projects/p/secret/k.md", { mark: true }]]);
+    expect(calls.settled[0]!.record.links).toEqual([["i/a/p/secret/k.md", { mark: true }]]);
   });
 
   test("a row written before visibility was kept fails closed", async () => {

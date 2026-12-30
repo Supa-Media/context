@@ -248,7 +248,7 @@ export function rootedTarget(link, place, path) {
  * Answers `{text, changed, record, targets}`: the new text or `null`, how many links it changed, the note's record from
  * now on, and the paths it now names. A mark wins over everything else said of the same text.
  */
-export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true, rulesVersion = null }) {
+export function settleNote({ place, note, text, replay, tip, live, reaches = (_path) => true, rewrite = true, rulesVersion = /** @type {number | null} */ (null) }) {
   const outcomes = new Map();
   const say = (key, outcome) => {
     const held = outcomes.get(key);
