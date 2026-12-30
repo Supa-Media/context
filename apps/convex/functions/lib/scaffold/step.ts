@@ -33,7 +33,7 @@ export interface StructureChoice {
   template: "para" | "custom";
   folders: CustomFolder[];
   kind?: "personal" | "shared";
-  /** The starter notes after a fresh layout, and in whose words; absent for none (`lib/workspaces/starters.ts`). */
+  /** The starter note after a fresh layout, and which sign-up it is marked with; absent for none (`lib/workspaces/starters.ts`). */
   starters?: "web" | "tex";
 }
 

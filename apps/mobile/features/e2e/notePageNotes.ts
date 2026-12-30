@@ -1,4 +1,4 @@
-import { renderStarter, STARTERS } from "@context/shared/src/starterNotes.cjs";
+import { starterFiles } from "@context/shared/src/starterNotes.cjs";
 import { file, folder, listing, teamFile, type DemoContextTree } from "../console/placeholderData/treeHelpers";
 
 /** The made-up workspace the note page is looked at in: the approved mock's own notes (Quiet, 2026-12-22). */
@@ -97,15 +97,17 @@ export const FRESH_PATH = `${FOLDER}/untitled-2026-12-22.md`;
 
 const MAIN_FOLDERS = ["inbox", "projects", "areas", "resources", "archive"];
 
-/** What a new person's own workspace opens with: the five folders and the starter notes, in the words that are laid. */
+const STARTER_FILES = starterFiles("web", { standardFolders: true });
+
+/** What a new person's own workspace opens with: the five folders and the one starter note, in the words that are laid. */
 function newWorkspaceTree(): DemoContextTree {
   return {
     listings: {
-      "": listing("", "private", [...MAIN_FOLDERS.map((path) => folder(path, "private")), ...STARTERS.map(({ path }) => file(path))]),
+      "": listing("", "private", [...MAIN_FOLDERS.map((path) => folder(path, "private")), ...STARTER_FILES.map(({ key }) => file(key))]),
       ...Object.fromEntries(MAIN_FOLDERS.map((path) => [path, listing(path, "private", [])])),
     },
-    notes: Object.fromEntries(STARTERS.map(({ id, path }) => [path, renderStarter(id, "web")])),
-    defaultSelection: STARTERS[0]!.path,
+    notes: Object.fromEntries(STARTER_FILES.map(({ key, body }) => [key, body])),
+    defaultSelection: STARTER_FILES[0]!.key,
     defaultExpanded: [],
     readOnlyReason: "You have read-only access to this workspace.",
   };
