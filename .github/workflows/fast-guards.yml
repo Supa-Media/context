@@ -245,6 +245,7 @@ jobs:
           node --test scripts/staging-text-signup-live.test.mjs
           node --test scripts/staging-sign-in-alerts-live.test.mjs
           node --test scripts/staging-about-you-live.test.mjs
+          node --test scripts/staging-run-accounts.test.mjs
           node --test scripts/first-five-live.test.mjs
           node --test scripts/day-two-live.test.mjs
           # Deletes made-up people on one preview: who it refuses, that it only reads Cloudflare, that its log is counts.

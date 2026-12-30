@@ -23,6 +23,7 @@ import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { starterFiles, STARTERS } from "../packages/shared/src/starterNotes.cjs";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
+import { deleteRunAccounts } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 import { needsAdmission } from "./staging-signup-channels.mjs";
 
@@ -92,7 +93,7 @@ async function freshWorkspace(role, touchPath) {
   const signed = await convex.action(ref("auth:signIn"), { provider: "email", params: { email, code } });
   assert.ok(signed.tokens?.token, `the ${role} could not sign in with the mailed code`);
   convex.setAuth(signed.tokens.token);
-  signedIn.push(convex);
+  signedIn.push({ convex, email });
   await convex.mutation(ref("functions/signupChannels:fromApp"), { touch: { path: touchPath } });
   const handle = `e2es${role[0]}${run}`;
   const { workspaceId } = await convex.mutation(ref("functions/workspaces:createWorkspace"), { slug: handle, displayName: `Sam ${role}`, kind: "personal" });
@@ -253,16 +254,20 @@ try {
     console.log("      the staff persona has no personal workspace to read; skipped that half");
   }
 } finally {
-  for (const convex of [...signedIn].reverse()) {
-    await convex.mutation(ref("functions/account:deleteAccount"), {}).catch((error) => console.log(`  could not delete a run account: ${String(error.message).slice(0, 120)}`));
-  }
+  const accountsGone = await deleteRunAccounts(signedIn, {
+    run,
+    staff,
+    ref,
+    listMail: async () => (await agentmail("GET", `/inboxes/${encodeURIComponent(sharedInbox)}/messages?limit=50`)).messages,
+  });
+  // A run that leaves accounts behind is a failed run, or nobody notices.
+  if (!accountsGone) process.exitCode = 1;
   if (staff !== null) {
     const rows = await staff.query(ref("functions/admin:listWaitlist"), { status: "admitted" }).catch(() => ({ rows: [] }));
     const ours = rows.rows.filter((r) => r.email.includes(`+ctx-e2e-${run}-`)).map((r) => r.id);
     if (ours.length > 0) await staff.mutation(ref("functions/admin:removeFromWaitlist"), { ids: ours }).catch(() => {});
     await staff.action(ref("auth:signOut"), {}).catch(() => {});
   }
-  console.log(`  cleaned up run ${run}`);
 }
 
 assert.deepEqual(failures, [], `failed: ${failures.join("; ")}`);
