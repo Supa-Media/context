@@ -77,9 +77,12 @@ const mockAction = async () => {
 jest.mock("convex/react", () => ({
   useQueries: () => ({}),
   // An owner can use the controls once the access check has returned an empty list.
-  useQuery: (ref: never, args: unknown) => args !== "skip" && jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")
-    ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
-    : undefined,
+  useQuery: (ref: never, args: "skip" | { path?: string }) => {
+    if (args === "skip" || !jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")) return undefined;
+    const entries = Object.values(mockData().files?.listings ?? {}).flatMap(list => list?.entries ?? []);
+    const entry = entries.find(item => item.path === args.path);
+    return { version: 1, kind: entry?.kind ?? "file", base: null, tier: entry?.visibility ?? "team", from: null, domains: [], grantees: [] };
+  },
   useMutation: () => async () => ({ ok: true, version: 1 }),
   // An owner picker searches through the client; nothing here opens one.
   useConvex: () => mockConvex,
