@@ -346,7 +346,7 @@ test("Tex's own actions stay the app's: a run's name lends them nothing", async 
 test("a run leaves nothing on the app's own connection: no bot, helper or joined mail", async () => {
   const run = await askInNote("Set up my bot");
   for (const field of ["bind_bot", "setup_bot", "unbind_bot", "start_helper", "end_helper"]) {
-    const result = await call(CONSOLE_TOKEN, "manage", { action: "area", args: { [field]: "Atlas" } }, { turn: run.turn });
+    const result = await call(CONSOLE_TOKEN, "manage", { action: "area", args: { [field]: field === "start_helper" ? { task: "Look", name: "Ann" } : field === "end_helper" ? { summary: "Looked" } : "Atlas" } }, { turn: run.turn });
     assert.equal(result.isError, true, field);
     assert.match(words(result), /can't change which bots their Context app is/, field);
   }
