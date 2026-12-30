@@ -424,6 +424,19 @@ test("an index already named by the nearest folder gets the folders above in pla
   assert.ok(!headings.includes("luke creed"));
 });
 
+test("a pass the nearest-folder names had half done picks up where they stopped", { skip }, async () => {
+  const object = await seeded();
+  const { sql } = object.store;
+  for (let n = 320; n < 330; n += 1) await note(object, n, `plans/a-${n}/creed.md`, "# Overview\n\nzinnia");
+  await note(object, 331, "plans/zebra/creed.md", "# Overview\n\nzinnia");
+  while ((await object.call("ws.search.build")).body.waiting > 0);
+  sql.exec(`UPDATE ${TEAM} SET headings = 'creed' WHERE path = 'plans/zebra/creed.md'`);
+  sql.exec("DELETE FROM ws_search_meta WHERE name = 'names_by_path'");
+  sql.exec("INSERT OR REPLACE INTO ws_search_meta (name, value) VALUES ('names_by_folder', 'plans/a-329/creed.md')");
+  await object.call("ws.search", { asks: [ask(TEAM, "zinnia")] });
+  assert.equal(sql.exec(`SELECT headings FROM ${TEAM} WHERE path = 'plans/zebra/creed.md'`).toArray()[0].headings.split("\n")[0], "zebra creed");
+});
+
 test("notes are named eight a call, until none is left, and a log is left as it is", { skip }, async () => {
   const object = await seeded();
   const { sql } = object.store;

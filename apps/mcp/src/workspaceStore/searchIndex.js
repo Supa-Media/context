@@ -247,13 +247,14 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
    * the one the name search reads, and one chunk a note bounds what a search spends here however long the note is. The
    * rest follow when the note is next edited. A log or an archived note is left for its next edit too: they outnumber
    * the rest and rank after it. Its place is kept in `names_by_path`; "done" once every held path has been looked at.
-   * An index that finished the pass before it (`names_by_folder`, the nearest folder alone) has only its deeper notes to
-   * write: the others already have the name they get here.
+   * Of the notes the pass before it reached (`names_by_folder`, the nearest folder alone), only the deeper ones are
+   * written: the others already have the name they get here.
    */
   const nameByFolder = () => {
     const from = meta("names_by_path") ?? "";
     if (from === "done") return;
-    const had = meta("names_by_folder") === "done" ? noteName : fileNameOf;
+    const before = meta("names_by_folder") ?? "";
+    const had = (path) => (before === "done" || path <= before ? noteName(path) : fileNameOf(path));
     const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
     const unnamed = paths.filter((path) => indexName(path) !== had(path) && !isLog(path));
     for (const path of unnamed.slice(0, NAME_WRITES)) nameFirstChunk(path);

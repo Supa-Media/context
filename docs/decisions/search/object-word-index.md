@@ -159,9 +159,10 @@ name alone never lifts its notes…" (`workspaceSearchIndex.test.mjs`).
 
 The word index and the shared word scale file a note under every folder above it except the top one (`indexName`,
 `search/noteName.js`), not only the nearest. A note in `areas/bible-study/luke/` was missing from "bible study on luke",
-because the note says "study" nowhere and the folder that does is two above it. The top folder is left out because it
-sorts a workspace rather than naming anything: with it, every note under `bots/` answers to "bots". The name search and
-the title evidence still weigh the nearest folder alone, so a far folder finds a note but does not lift it.
+because the note says "study" nowhere and the folder that does is two above it. The top folder counts only for a note directly in
+it, because it sorts a workspace rather than naming anything: with it, every note under `bots/` answers to "bots". The name search and
+the title evidence still weigh the nearest folder alone, so a far folder makes a note a word
+hit and never a named one.
 
 Measured offline over the same copy: 80 queries made of the last two folder names of 80 random deep folders found a note
 of that folder first 50 times, up from 45, and in the first twelve 65 times, up from 59. The 90 questions written for the
@@ -171,4 +172,5 @@ way as before, eight a call, with their place in `names_by_path`.
 **What a simplification would cost:** using `noteName` here again loses those notes; adding the top folder ranks every
 note of a large folder for its name. **Tests:** "a note is found by a folder two above it…" and "an index already named by
 the nearest folder…" (`workspaceSearchIndex.test.mjs`), and "the word index files a note under every folder…"
-(`searchWordsRevamp.test.mjs`).
+(`searchWordsRevamp.test.mjs`), which
+holds the shared word scale to the same name.

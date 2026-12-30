@@ -16,6 +16,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fieldWordCounts } from "../src/search/sharedWords.js";
 import { DatabaseSync } from "node:sqlite";
 import { projectNote, upsertStatements } from "../src/search/d1/project.js";
 import { fileNameOf, indexName, noteName, ownName } from "../src/search/noteName.js";
@@ -139,4 +140,6 @@ test("the word index files a note under every folder above it but the top one", 
   assert.equal(indexName("projects/plan.md"), "projects plan");
   assert.equal(indexName("index.md"), "index");
   assert.equal(indexName("@wedding/areas/venue/quotes/barn.md"), "venue quotes barn", "a workspace is not a folder");
+  // The scale across workspaces counts the same words the index matched.
+  assert.equal(fieldWordCounts({ path: "areas/reading-group/luke/untitled.md" }, ["reading", "luke"]).name.tf.reading, 1);
 });
