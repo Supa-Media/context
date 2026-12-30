@@ -8,9 +8,7 @@ import { noteHref, routeForPath } from "../console/nav";
 import { BrowsePane } from "../console/panes/BrowsePane";
 import { withRowOrder } from "../console/files/levelOrder";
 import { setWorkspaceSort } from "../console/files/listingOrder";
-import type { FolderListing } from "../console/files/types";
-import type { ListingSort } from "@context/shared/src/listingSort.cjs";
-import { file, folder, listing } from "../console/placeholderData/treeHelpers";
+import { folder, listing } from "../console/placeholderData/treeHelpers";
 import { useCleanPathIndex } from "../urls/cleanUrls";
 
 const NO_PARAMS = {
@@ -18,9 +16,6 @@ const NO_PARAMS = {
   checkoutReturn: null,
   connectAgent: null,
 };
-
-/** A folder of numbered notes, for sorting by name and dragging (`e2e/webkit/treeSort.spec.ts`). */
-const CHAPTERS = "2 Kings";
 
 /**
  * Full console shell routed through Clean URLs (`/console/<workspace>/<path>`),
@@ -37,9 +32,8 @@ const CHAPTERS = "2 Kings";
 export function ConsoleSidebarNavFixture() {
   const router = useRouter();
   const baseData = useE2EFixtureConsoleData();
-  /** Each folder's rows as they were last dragged into order (`useFolderJobs.placeFolder`); kept only here. */
-  const [orders, setOrders] = useState<Readonly<Record<string, readonly string[]>>>({});
-  const [sort, setSort] = useState<ListingSort | null>("name-asc");
+  /** The top level as it was last dragged into order (`useFolderJobs.placeFolder`); kept only here. */
+  const [order, setOrder] = useState<readonly string[] | null>(null);
   const [pathname, setPathname] = useState("/console/@ada");
 
   // Augment the fixture root listing with a top-level `bots` folder alongside
@@ -47,41 +41,27 @@ export function ConsoleSidebarNavFixture() {
   const data = useMemo(() => {
     const root = baseData.files.listings[""];
     const placeFolder = (_path: string, parent: string, paths: readonly string[]) => {
-      if (parent === "") setWorkspaceSort("custom");
-      else setSort("custom");
-      setOrders((held) => ({ ...held, [parent]: paths }));
-    };
-    /** The Sort menu's choice, for the numbered folder, the only one that holds one here. */
-    const setFolderSort = (path: string, next: ListingSort | null | undefined) => {
-      if (path === CHAPTERS && next !== undefined) setSort(next);
+      if (parent !== "") return;
+      setWorkspaceSort("custom");
+      setOrder(paths);
     };
     if (!root || root.entries.some((entry) => entry.path === "bots")) {
       return baseData;
     }
-    const top = { ...root, entries: [...root.entries, folder("bots", "private"), { ...folder(CHAPTERS, "private"), ...(sort === null ? {} : { sort }) }] };
-    // By path, as they reach the app: 1, 10, 11, 12, 2. The Sort setting is what puts them in order.
-    const chapters = {
-      ...listing(CHAPTERS, "private", Array.from({ length: 12 }, (_, index) => `${CHAPTERS}/2 Kings ${index + 1}.md`).sort().map((path) => file(path))),
-      sort: sort ?? undefined,
-    };
-    /** Drawn as `withRowOrder` leaves it while the folder is in custom order, and by its setting otherwise. */
-    const ordered = (path: string, held: FolderListing) =>
-      orders[path] === undefined || (path === CHAPTERS && sort !== "custom") ? held : withRowOrder(path, held, orders[path]);
+    const top = { ...root, entries: [...root.entries, folder("bots", "private")] };
     return {
       ...baseData,
       files: {
         ...baseData.files,
         placeFolder,
-        setFolderSort,
         listings: {
           ...baseData.files.listings,
-          "": ordered("", top),
-          [CHAPTERS]: ordered(CHAPTERS, chapters),
+          "": order === null ? top : withRowOrder("", top, order),
           bots: listing("bots", "private", []),
         },
       },
     };
-  }, [baseData, orders, sort]);
+  }, [baseData, order]);
 
   const cleanIndex = useCleanPathIndex(data.files.contextId, data.files.listings, data.files.linkPaths);
   const selectedPath = data.files.selectedPath;

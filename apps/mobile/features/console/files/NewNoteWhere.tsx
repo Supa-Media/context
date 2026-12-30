@@ -57,6 +57,6 @@ export function NewNoteWhere({
 export function firstTopLevel(folders: readonly string[]): string | null {
   const top = folders
     .filter((folder) => folder !== "" && !folder.includes("/") && !folder.startsWith("."))
-    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   return top[0] ?? null;
 }

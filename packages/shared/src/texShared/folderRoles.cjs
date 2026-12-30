@@ -222,13 +222,6 @@ function isExtraRole(role) {
   return EXTRA_ROLES.includes(role);
 }
 
-const NAME_ORDER = new Intl.Collator(undefined, { numeric: true });
-
-/** Names in the order a person reads them: a number in one counts as a number, so "Chapter 10" follows "Chapter 9". */
-function compareNames(a, b) {
-  return NAME_ORDER.compare(a, b) || a.localeCompare(b);
-}
-
 /** Where a top-level folder is drawn among its siblings. */
 function folderRank(name) {
   const job = jobOfName(name);
@@ -242,7 +235,7 @@ function folderRank(name) {
 function compareTopLevelFolders(a, b) {
   const rank = folderRank(a) - folderRank(b);
   if (rank !== 0) return rank;
-  return compareNames(a, b);
+  return a.localeCompare(b);
 }
 
 /**
@@ -258,7 +251,7 @@ function compareListingEntries(parent, a, b) {
     const rank = listingRank(parent, a) - listingRank(parent, b);
     if (rank !== 0 && !Number.isNaN(rank)) return rank;
   }
-  return compareNames(a.name, b.name);
+  return a.name.localeCompare(b.name);
 }
 
 /**
@@ -504,7 +497,6 @@ module.exports = {
   isMainFolder,
   isExtraRole,
   folderRank,
-  compareNames,
   compareTopLevelFolders,
   compareListingEntries,
   rolesIn,
