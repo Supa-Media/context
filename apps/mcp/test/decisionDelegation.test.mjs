@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decisionRoute } from "../src/projects/decisionRoute.js";
-import { effectivePolicy } from "../src/projects/decisionDelegation.js";
-import { prepareDecision } from "../src/projects/prepareDecision.js";
-import { parsePolicy } from "../src/projects/approvalPolicy.js";
+import { decisionRoute } from "../src/approvals/decisionRoute.js";
+import { effectivePolicy } from "../src/approvals/decisionDelegation.js";
+import { prepareDecision } from "../src/approvals/prepareDecision.js";
+import { parsePolicy } from "../src/approvals/approvalPolicy.js";
 
 const scope = {
   workspace: "test",

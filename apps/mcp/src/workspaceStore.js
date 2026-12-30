@@ -24,7 +24,7 @@
 import { bootstrapDocs } from "./workspaceStore/bootstrapDocs.js";
 import { runnerBound } from "./botRunner/runnerClient.js";
 import { unifiedInbox } from "./botRunner/unified.js";
-import { orgCoreOn } from "./projects/orgCore.js";
+import { orgCoreOn } from "./organization/orgCore.js";
 import { orgRouting } from "./workspaceStore/positionMail.js";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { texFirst, viaRunner } from "./botRunner/deliver.js";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { loadDecisionPolicy } from "../src/projects/decisionPolicy.js";
+import { loadDecisionPolicy } from "../src/approvals/decisionPolicy.js";
 
 const newHome = "organization/policies/engineering/ship.md";
 const override = "policies/engineering/ship.md";

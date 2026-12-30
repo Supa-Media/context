@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PRE_PARSED_RULES, PrivacyOverrides, SEALED } from "../src/privacy/engine.js";
-import { organizationPermissions } from "../src/projects/organizationPermission.js";
+import { organizationPermissions } from "../src/organization/organizationPermission.js";
 
 const session = {
   actorClientId: "context_console", actorUserId: "person", workspaceId: "workspace",

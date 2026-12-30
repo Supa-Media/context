@@ -1,8 +1,6 @@
 import { parsePolicy } from "./approvalPolicy.js";
 import { delegatedQuorum, effectivePolicy } from "./decisionDelegation.js";
-import { positionGraph } from "./positionGraph.js";
-import { decisionPatch } from "./decisionPatch.js";
-import { lifecycleSteps } from "../workspaceStore/lifecycleAsks.js";
+import { positionGraph } from "../organization/positionGraph.js";
 
 const scope = ["workspace", "project", "step", "revision", "policyRevision", "chartRevision", "area", "decision"];
 
@@ -55,24 +53,4 @@ export function decisionRoute(input) {
   return nextHuman
     ? { ...result, nextHuman }
     : { ...result, status: "blocked", reason: "missing_authorized_human", trigger: result.reason };
-}
-
-// A policy gate must be explicitly named on the row. No rewriting waiting_on.
-export function rehearseDecision(input) {
-  const route = decisionRoute(input);
-  const { csv, step, revision, currentEtag, evidence, decision } = input;
-  if (route.status !== "approved") return { route, csv };
-  const row = lifecycleSteps(csv).find((r) => r.id === step);
-  if (!row?.assignee && !row?.approvers.includes(decision)) throw new Error("Missing explicit policy gate");
-  const updated = decisionPatch({
-    csv,
-    step,
-    expectedEtag: revision,
-    currentEtag,
-    principal: decision,
-    waitingOn: row.waitingOn,
-    nextWaitingOn: row.waitingOn,
-    evidence,
-  });
-  return { route, csv: updated };
 }

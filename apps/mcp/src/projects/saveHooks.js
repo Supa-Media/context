@@ -1,12 +1,17 @@
-import { positionNumberForWrite } from "./positionNumbering.js";
+import { positionNumberForWrite } from "../organization/positionNumbering.js";
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
 import { noInboxProblem } from "./assigneeInbox.js";
-import { ownRowsProblem } from "./decisionSheet.js";
+import { decisionRowsProblem } from "../asks/decisionSheet.js";
 import { keepLifecycleComments } from "./lifecycleMigration.js";
 import { lifecycleEvidenceProblem, newProjectFields, newProjectLines } from "./lifecycleOnCreate.js";
 import { projectIdForWrite } from "./projectIds.js";
+import { seatStepProblem } from "./seatSteps.js";
+
+/** What an ordinary save may not write in the sheets one action keeps, or null. The action itself says so in `options`. */
+const ownRowsProblem = (path, previous, next, { seatCheck, askLead }) =>
+  (seatCheck === true ? null : seatStepProblem(path, previous, next)) ?? (askLead === true ? null : decisionRowsProblem(path, previous, next));
 
 // Only trusted gateway code sees the writer and authorizes follow-up writes.
 // The app gets capabilities bound to the original note and principal.

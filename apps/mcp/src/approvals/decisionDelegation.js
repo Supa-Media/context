@@ -1,5 +1,5 @@
 import { evaluateQuorum } from "./approvalQuorum.js";
-import { positionGraph } from "./positionGraph.js";
+import { positionGraph } from "../organization/positionGraph.js";
 
 const named = (value) => typeof value === "string" && value.trim() !== "";
 

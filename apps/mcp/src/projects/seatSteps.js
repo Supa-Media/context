@@ -9,6 +9,7 @@
  * This keeps a step from being marked passed by hand or by habit. It is not a security boundary: a subagent writes with
  * its bot's own login, so a bot set on forging a verdict could. Who may see or do what never rests on it.
  */
+import { cellText as raw } from "../sheets/cells.js";
 import { parseSheet } from "../sheets/csv.js";
 import { isLifecyclePath } from "./lifecycleEvidence.js";
 
@@ -18,9 +19,6 @@ export const RUN_COLUMN = "check_run";
 /** After this many fails the seat of the project's lead decides whether to split, change or stop it. */
 export const FAILS_BEFORE_LEAD = 3;
 
-/** The column `name` names in `row` or `columns`, whatever its letter case, or undefined. */
-export const columnNamed = (names, name) => names.find((each) => each.trim().toLowerCase() === name);
-const raw = (row, name) => String(row?.[columnNamed(Object.keys(row ?? {}), name)] ?? "").trim();
 // Only active checks need the verifier digest. Never include it in a public projection.
 import { marker, reviewEvidence } from "../../../../packages/shared/src/lifecycleGraph.cjs";
 export { reviewEvidence };

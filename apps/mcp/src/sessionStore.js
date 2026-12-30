@@ -12,7 +12,7 @@
  */
 
 import { gatewayTexStore } from "./texStore/wire.js";
-import { authorityPreviewEnv } from "./projects/authorityPreviewEnv.js";
+import { authorityPreviewEnv } from "./approvals/authorityPreviewEnv.js";
 import { HOMES, workspaceClient } from "./workspaceStore/api.js";
 import { judgedOf, objectFirstFacts, objectFirstGrep, objectFirstHooks, objectFirstNames, objectFirstSurvey } from "./store/objectLookup.js";
 import { searchStoreClient } from "./searchStoreClient.js";

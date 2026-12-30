@@ -1,8 +1,8 @@
-// Retiring delegate lines at cutover (SUPA-228 Step 0, `src/projects/assistantSeat.js`). Invented people and bots.
+// Retiring delegate lines at cutover (SUPA-228 Step 0, `src/organization/assistantSeat.js`). Invented people and bots.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { cutOverSeat, mailAssistants } from "../src/projects/assistantSeat.js";
+import { cutOverSeat, mailAssistants } from "../src/organization/assistantSeat.js";
 import { cutOverOf } from "../src/workspaceStore/cutOver.js";
 import { registerOrgSource } from "../src/workspaceStore/orgChart.js";
 import { botDirectory } from "../src/workspaceStore/botDirectory.js";

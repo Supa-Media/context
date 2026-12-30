@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { askOf } from "../../../infra/bot-runner/src/asks.js";
 import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
-import { deliverResume } from "../src/projects/deliverResume.js";
+import { deliverResume } from "../src/botRunner/deliverResume.js";
 
 const card = "bots/alex/builder/about.md";
 function fixture(lines = {}) {

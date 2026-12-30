@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canonicalPositionIds, positionByIdOrAlias, positionNumber } from "../src/projects/positionIds.js";
-import { organizationFiles } from "../src/projects/organizationFiles.js";
+import { canonicalPositionIds, positionByIdOrAlias, positionNumber } from "../src/organization/positionIds.js";
+import { organizationFiles } from "../src/organization/organizationFiles.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { authorityNoteFolders } from "./authorityPositionNotes.mjs";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "../src/projects/positionPaths.js";
+import { folderOfSeat, isPositionNotePath, positionNotePath, positionSlugOf, preferFolders } from "../src/organization/positionPaths.js";
 
 test("a position note is <slug>/about.md, or a flat <slug>.md not yet moved", () => {
   assert.equal(positionNotePath("cto"), "organization/positions/cto/about.md");
