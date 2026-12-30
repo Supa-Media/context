@@ -172,7 +172,7 @@ CONTEXT_BATCH_READS = "on"
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
 CONTEXT_MIRROR_WAITUNTIL = "off"
-CONTEXT_SEARCH_SPLIT_SERVE = "off"
+CONTEXT_SEARCH_SPLIT_SERVE = "on"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
 # backfills them from version history, and read_note's header says both. "on" or a list of workspace names; left out,
