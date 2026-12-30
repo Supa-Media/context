@@ -365,3 +365,18 @@ test("an object that refuses the stats ask (older code mid-deploy) still answers
   assert.deepEqual(answer.hits.map((hit) => hit.key), ["plans/a.md"]);
   assert.equal(answer.wordStats, undefined);
 });
+
+test("a folder's own note indexed before folder names counted gets its folder's name in place, unread", { skip }, async () => {
+  const object = await seeded();
+  await note(object, 40, "plans/instant-pages/about.md", "# Reopen saved pages safely\n\nzinnia");
+  const find = async () => paths((await object.call("ws.search", { asks: [{ ...ask(TEAM, "instant"), match: '{title headings} : ("instant")' }] })).body.answers[0]);
+  assert.deepEqual(await find(), ["plans/instant-pages/about.md"]);
+  const { sql } = object.store;
+  sql.exec(`UPDATE ${TEAM} SET headings = 'about' WHERE path = 'plans/instant-pages/about.md'`);
+  assert.deepEqual(await find(), [], "done once, it is not looked at again");
+  sql.exec("DELETE FROM ws_search_meta WHERE name = 'folder_names'");
+  assert.deepEqual(await find(), ["plans/instant-pages/about.md"]);
+  const held = sql.exec(`SELECT headings FROM ${TEAM} WHERE path = 'plans/instant-pages/about.md'`).toArray()[0].headings;
+  assert.equal(held.split("\n")[0], "instant-pages about");
+  assert.ok(!held.split("\n").slice(1).includes("about"));
+});

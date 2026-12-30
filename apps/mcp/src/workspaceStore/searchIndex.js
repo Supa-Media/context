@@ -23,6 +23,7 @@ import { isIndexableNote } from "../search/indexable.js";
 import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
+import { fileNameOf, isFolderNote, noteName } from "../search/noteName.js";
 import { searchesArchive } from "../search/priors.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -64,6 +65,9 @@ const MAX_ASKS = 8;
 const MAX_STAT_TERMS = 24;
 /** Rows one query may ask for (the gateway's `CHUNK_FETCH_CAP` is well under it). */
 const MAX_LIMIT = 500;
+/** Held paths looked at, and folder notes renamed, by one call of `nameFolderNotes`. */
+const NAME_LOOKS = 500;
+const NAME_WRITES = 8;
 /** Longest match expression or prefix taken. */
 const MAX_TEXT = 4096;
 
@@ -237,11 +241,40 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
   };
 
   /**
+   * Give the folder notes indexed before 2026-12-29 their folder's name (`search/noteName.js`), a few on every call and
+   * in place, so no note is read again and no search waits for a rebuild. Its place is kept in `folder_names`; "done"
+   * once every held path has been looked at.
+   */
+  const nameFolderNotes = () => {
+    const from = meta("folder_names") ?? "";
+    if (from === "done") return;
+    const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
+    let named = 0;
+    let last = from;
+    for (const path of paths) {
+      if (isFolderNote(path)) {
+        if (named === NAME_WRITES) break;
+        named += 1;
+        for (const { tbl, id } of heldChunks(path)) {
+          const was = all(sql.exec(`SELECT headings FROM ${tbl} WHERE rowid = ?`, id))[0]?.headings ?? "";
+          const lines = was.split("\n");
+          if (lines[0] === noteName(path)) continue;
+          const rest = lines[0] === fileNameOf(path) ? lines.slice(1) : lines;
+          sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [noteName(path), ...rest].filter(Boolean).join("\n"), id);
+        }
+      }
+      last = path;
+    }
+    setMeta("folder_names", paths.length < NAME_LOOKS && last === (paths.at(-1) ?? from) ? "done" : last);
+  };
+
+  /**
    * Bring the index up to the notes, spending at most `rows` changed rows and `bytes` of note text, and say how many
    * changes are still waiting (`null`: no member rules held, so no note's tier can be told).
    */
   const catchUp = ({ rows: maxRows, bytes, whole = false }) => {
     schema();
+    nameFolderNotes();
     const held = rows.rules("member");
     if (held === null) return null;
     const stamp = JSON.stringify([held.accessVersion ?? null, held.etag ?? null]);

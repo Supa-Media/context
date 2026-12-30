@@ -17,7 +17,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { fileNameWords, projectNote, upsertStatements } from "../src/search/d1/project.js";
+import { projectNote, upsertStatements } from "../src/search/d1/project.js";
+import { fileNameOf, noteName } from "../src/search/noteName.js";
 import { mergeHits, searchParams, searchSql, toMatchExpression, toRelaxedMatchExpression, toTypingMatchExpression } from "../src/search/d1/query.js";
 import { wordForms } from "../src/search/d1/wordForms.js";
 import { LOG_PRIOR, notePrior } from "../src/search/priors.js";
@@ -48,8 +49,8 @@ const NOTES = {
 test("a note is found by its file name, whatever its first heading says", () => {
   const sqlite = db(NOTES);
   assert.deepEqual(found(sqlite, toMatchExpression("llc formation")), ["projects/llc-formation.md"]);
-  assert.equal(fileNameWords("a/b/plan.page.md"), "plan");
-  assert.equal(fileNameWords("a/sketch.excalidraw.md"), "sketch");
+  assert.equal(fileNameOf("a/b/plan.page.md"), "plan");
+  assert.equal(fileNameOf("a/sketch.excalidraw.md"), "sketch");
 });
 
 test("another form of a word finds the note: meetings, planning, stories, rivers", () => {
@@ -114,4 +115,14 @@ test("the any-word retry asks a question's content words, not its filler", () =>
   assert.ok(any.includes("resources/benchmarks.md"));
   // Still a superset of the strict half: a note holding every word holds every content word.
   for (const path of found(sqlite, toTypingMatchExpression("run the benchmarks"))) assert.ok(found(sqlite, toRelaxedMatchExpression("run the benchmarks")).includes(path), path);
+});
+
+test("a folder's own note goes by its folder's name; a workspace's front page does not", () => {
+  assert.equal(noteName("projects/instant-pages/about.md"), "instant-pages about");
+  assert.equal(noteName("areas/bible-study/README.md"), "bible-study README");
+  assert.equal(noteName("projects/instant-pages/brief.md"), "brief");
+  assert.equal(noteName("index.md"), "index");
+  assert.equal(noteName("@wedding/index.md"), "index");
+  const { chunks } = projectNote("projects/instant-pages/about.md", { version: "1", visibility: "team", content: "# Reopen saved pages safely\n\nwords" });
+  assert.ok(chunks.every((chunk) => chunk.headings.startsWith("instant-pages about")));
 });

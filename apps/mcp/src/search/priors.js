@@ -35,6 +35,13 @@ const TEX_LOG_FOLDERS = Object.freeze(["heartbeat", "dreams", "housekeeping", "h
  */
 const LOG_FOLDERS_ANYWHERE = Object.freeze(["tex-reviews", "retired"]);
 
+/**
+ * A bot's folders of what it wrote as it ran: one note per helper run, saved session or review. Its card (`about.md`),
+ * its rules and its mail are not logs. The search audit, 2026-12-29: these outnumber every other note in a workspace
+ * that runs bots, and quote the names of the notes they worked on, so a project's name found the runs, not the project.
+ */
+const BOT_LOG_FOLDERS = Object.freeze(["helpers", "sessions", "reviews"]);
+
 /** The search-probe folder: benchmark tool notes whose fingerprint equals a query. */
 const SEARCH_PROBE_FOLDER = "search-probes";
 
@@ -67,6 +74,8 @@ export function notePrior(path, ranking = DEFAULT_RANKING) {
     return ranking.inboxPrior ?? 1;
   }
   if (top === TEX_FOLDER && TEX_LOG_FOLDERS.includes(second)) return LOG_PRIOR;
+  // `bots/<owner>/<bot>/<folder>/`.
+  if (top === "bots" && segments.length > 4 && BOT_LOG_FOLDERS.includes(segments[3].toLowerCase())) return LOG_PRIOR;
   if (segments.slice(0, -1).some((segment) => LOG_FOLDERS_ANYWHERE.includes(segment.toLowerCase()))) return LOG_PRIOR;
   return 1;
 }
