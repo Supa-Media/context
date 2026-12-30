@@ -67,6 +67,29 @@ test("a preview uses GITHUB_STANDIN and never calls the default fetcher; non-pre
   assert.equal(upstream, 1);
 });
 
+function runnerNamespace(runner) {
+  const names = new Map();
+  const known = (text) => [...names.values()].find((id) => id === text);
+  const invalid = () => new TypeError("Invalid Durable Object ID. The ID does not match this Durable Object class.");
+  return {
+    idFromName(name) {
+      if (typeof name !== "string" || name === "") throw new TypeError("Invalid Durable Object name");
+      if (!names.has(name)) names.set(name, `valid-object-id-${names.size + 1}`);
+      const id = names.get(name);
+      return { toString: () => id };
+    },
+    idFromString(text) {
+      if (!known(text)) throw invalid();
+      return { id: text };
+    },
+    get(id, options) {
+      if (!known(id?.id)) throw invalid();
+      if (options?.locationHint !== "enam") throw new TypeError("Invalid Durable Object stub location");
+      return runner;
+    },
+  };
+}
+
 function driverEnv(standin) {
   const runner = {
     githubCall(request, props) {
@@ -79,10 +102,7 @@ function driverEnv(standin) {
     GITHUB_READ_CACHE: "1",
     GITHUB_CALL_RESERVE: "log",
     GITHUB_STANDIN: standin?.binding ?? null,
-    BOT_RUNNER_DO: {
-      idFromString: (id) => ({ id }),
-      get: () => runner,
-    },
+    BOT_RUNNER_DO: runnerNamespace(runner),
   };
 }
 
@@ -90,6 +110,17 @@ const driverRequest = (secret, body) => new Request("https://runner.invalid/__qa
   method: "POST",
   headers: { "content-type": "application/json", ...(secret === undefined ? {} : { "x-qa-secret": secret }) },
   body: JSON.stringify(body),
+});
+
+test("the QA driver uses a valid Durable Object id for the runner", async () => {
+  const standin = standinBinding();
+  const env = driverEnv(standin);
+  assert.throws(() => env.BOT_RUNNER_DO.idFromString("a".repeat(64)), /Invalid Durable Object ID/);
+  const response = await qaGithubCall(driverRequest(env.QA_DRIVER_SECRET, {
+    url: "https://api.github.com/repos/acme/app", method: "GET", runKey: "qa-id", cacheEnabled: false,
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).standin, true);
 });
 
 test("the QA driver requires the per-run secret and fails closed without the stand-in binding", async () => {
