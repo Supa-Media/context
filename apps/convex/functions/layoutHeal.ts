@@ -116,6 +116,7 @@ export const explainMissing = internalQuery({
       other: v.number(),
       otherTop: v.array(v.string()),
       witness: v.union(v.string(), v.null()),
+      missing: v.array(v.string()),
     }),
   ),
   handler: async (ctx, { since }) => {
@@ -136,7 +137,8 @@ export const explainMissing = internalQuery({
       const isTex = (path: string) => top(path) === "tex";
       const isDot = (path: string) => path.split("/").some((part) => part.startsWith("."));
       const others = live.filter((row) => !isDot(row.path) && !isTex(row.path) && row.path !== "activity.md");
-      if (others.some((row) => ["inbox", "projects", "areas", "resources", "archive"].includes(row.path))) continue;
+      // A layout that landed in part has some of its folders, and says which it is short (`missing`).
+      if (binding.scaffoldReason !== "partial" && others.some((row) => ["inbox", "projects", "areas", "resources", "archive"].includes(row.path))) continue;
       out.push({
         reason: binding.scaffoldReason ?? "none",
         queuedAgoMs: typeof binding.scaffoldQueuedAt === "number" ? now - binding.scaffoldQueuedAt : null,
@@ -147,6 +149,7 @@ export const explainMissing = internalQuery({
         other: others.length,
         otherTop: [...new Set(others.map((row) => top(row.path)))].slice(0, 20),
         witness: binding.scaffoldWitness ?? null,
+        missing: binding.scaffoldMissing ?? [],
       });
     }
     return out;

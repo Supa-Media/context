@@ -167,9 +167,21 @@ describe("laying them down", () => {
     store.put = async () => {
       throw new Error("refused");
     };
-    const laid = await layStarterNotes(store, "web", STANDARD, quiet);
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
     expect(laid.failed).toEqual(["Start here.md"]);
     expect(laid.written).toEqual([]);
+  });
+
+  test("a write refused once is tried again", async () => {
+    const store = memoryStore();
+    const put = store.put;
+    let refusals = 1;
+    store.put = async (...args) => {
+      if (refusals-- > 0) throw new Error("refused");
+      return await put(...args);
+    };
+    const laid = await layStarterNotes(store, "web", STANDARD, quiet, [1]);
+    expect(laid).toEqual({ written: ["Start here.md"], skipped: [], failed: [] });
   });
 });
 

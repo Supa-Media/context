@@ -126,6 +126,14 @@ export async function scaffoldStep(
       ...(completePersonal && { freshLayout: true }),
     });
   }
+  if (result.missing.length > 0) {
+    // Named here because a verified binding keeps no error, so nothing else says why a layout is short.
+    console.error("scaffold.files_missing", {
+      workspaceId: options.workspaceId,
+      missing: result.missing,
+      error: redactSecrets(result.error ?? "unknown error", options.secrets),
+    });
+  }
   // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.
   if (result.reason === "created" && options.structure.starters !== undefined && options.structure.kind === "personal") {
     const layout = { standardFolders: options.structure.template === "para" };
