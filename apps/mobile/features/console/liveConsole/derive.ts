@@ -45,6 +45,7 @@ type QueryResults = Record<string, unknown>;
 export function perWorkspaceQueries(
   workspaces: readonly WorkspaceSummary[] | undefined,
   includeConnections = true,
+  personalLists?: ReadonlySet<string>,
 ): RequestForQueries {
   // An account with no contexts subscribes to nothing, and says so with the
   // shared constant rather than a fresh `{}`.
@@ -52,7 +53,7 @@ export function perWorkspaceQueries(
   if (joined.length === 0) return EMPTY_QUERY_SPEC;
   const spec: RequestForQueries = {};
   for (const workspace of joined) {
-    if (includeConnections) spec[`grants:${workspace.workspaceId}`] = {
+    if (includeConnections && !personalLists?.has(workspace.workspaceId)) spec[`grants:${workspace.workspaceId}`] = {
       query: api.functions.grants.listGrants,
       // Live connections only: every row the console draws is an active one.
       args: { workspaceId: workspace.workspaceId, activeOnly: true },

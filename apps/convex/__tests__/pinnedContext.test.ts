@@ -259,6 +259,11 @@ describe("the console lists the pinned context", () => {
     // The flag is what onboarding subtracts. An ordinary row must not carry it,
     // or the `(app)` gate would stop counting real contexts.
     expect(listed[0]!.pinned).toBeUndefined();
+    const checked = await asUser(t, tess).query(
+      api.functions.workspaces.listMyWorkspaces,
+      { connectionChecks: true },
+    );
+    expect(checked.at(-1)).toEqual(listed.at(-1));
   });
 
   test("the pinned workspace is not sorted in by age", async () => {
