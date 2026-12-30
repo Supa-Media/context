@@ -18,6 +18,7 @@ import { RowButton, RowButtons, RowDetail, RowNote, RowProblem, SettingsRow } fr
 export function PhoneCard() {
   const { isAuthenticated } = useConvexAuth();
   const check = useQuery(api.functions.phoneCheck.myPhoneCheck, isAuthenticated ? {} : "skip");
+  const sessions = useQuery(api.functions.emailProof.mySessions, isAuthenticated ? {} : "skip");
   const sendCode = useAction(api.functions.phoneCheck.sendPhoneCode);
   const confirmCode = useAction(api.functions.phoneCheck.confirmPhoneCode);
 
@@ -77,7 +78,7 @@ export function PhoneCard() {
       setCode("");
     });
 
-  if (check === undefined || check === null) return null;
+  if (check === undefined || check === null || sessions?.length === 0) return null;
 
   return (
     <>
