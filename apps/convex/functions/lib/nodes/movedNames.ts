@@ -9,7 +9,6 @@
  * its new links numbered as the repair read the log.
  */
 
-import { CLOCK_SKEW_TOLERANCE_MS } from "../cloudflare";
 import { isEncryptedNote } from "../noteEncryption";
 import { isPlumbing } from "../privacy";
 import type { LinksInObject, MoveRow } from "./movedLinks";
@@ -36,13 +35,13 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
   const first = (rows: readonly MoveRow[], base: number, started?: number) => {
     const replay = moveReplay(rows as never);
     // Queued before the log started (or the log never emptied yet): its move is not in the log at all, rather
-    // than one the log emptied away. An empty log still says so by itself. Otherwise compare the queue time (the
-    // control plane's clock) with the log's start (the object's clock), allowing how far the object's clock may
-    // be behind ours; a start time that is absent (zero or less, or not a number) is no time to compare against, so
-    // the move is taken as queued before the log began.
-    const began = typeof started === "number" && Number.isFinite(started) && started > 0;
+    // than one the log emptied away. An empty log (base === 0) says so by itself, and an older object that sends no
+    // `started` keeps that rule alone. A positive start time the queue time is not after says the same; a queue time
+    // after it is taken as after the log began, not as clock skew, and a stored 0 is no start time to compare with.
     let early = base === 0;
-    if (!early && queuedAt !== undefined) early = !began || queuedAt <= (started ?? 0) + CLOCK_SKEW_TOLERANCE_MS;
+    if (!early && queuedAt !== undefined && typeof started === "number" && Number.isFinite(started) && started > 0) {
+      early = queuedAt <= started;
+    }
     for (const [from, to] of at) {
       const away = rows.filter((row) => under(from, row.from));
       const own = away.filter((row) => !row.lost && row.to !== null && row.to + from.slice(row.from.length) === to);

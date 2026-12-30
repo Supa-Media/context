@@ -269,21 +269,24 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
-  test("two moves queued before the log starts: a control-plane clock ahead of the log's start still follows the second", async () => {
-    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
-    const y = w.idAt("projects/a/y.md");
-    await w.move("projects/a/w.md", "projects/c/w.md");
-    await w.move("projects/a/y.md", "projects/b/y.md");
-    const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
-    expect(queued).toBeDefined();
-    w.restart("on");
-    // The control plane's clock is 1 s ahead of the object's: the move reads as queued after the log began.
-    w.raw.sql.exec("UPDATE ws_move_state SET value = ? WHERE name = 'startedAt'", queued!.createdAt - 1000);
-    // A logged move lands before either queued entry is repaired; repairing the first empties the log.
-    await w.move("projects/a/z.md", "projects/c/z.md");
-    await settle(w);
-    expect(w.opens("projects/x.md")).toEqual([y, y]);
-  });
+  for (const [label, after] of [["inside the 60 s skew window", 1_000], ["past the skew window", 61_000]] as const) {
+    test(`a move queued after the log started, ${label}, is not taken as pre-log: the path link stays as written`, async () => {
+      const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/a/w.md": "W\n", "projects/a/z.md": "Z\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+      await w.move("projects/a/w.md", "projects/c/w.md");
+      await w.move("projects/a/y.md", "projects/b/y.md");
+      const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
+      expect(queued).toBeDefined();
+      w.restart("on");
+      // The queue time is this long after the log's start.
+      w.raw.sql.exec("UPDATE ws_move_state SET value = ? WHERE name = 'startedAt'", queued!.createdAt - after);
+      // A logged move lands before either queued entry is repaired; repairing the first empties the log.
+      await w.move("projects/a/z.md", "projects/c/z.md");
+      await settle(w);
+      // The path link is left as written, not guessed from the old name.
+      expect(w.textOf("projects/x.md")).toContain("[y](/projects/a/y.md)");
+      expect(w.opens("projects/x.md")[0]).toBeNull();
+    });
+  }
 
   test("a move queued before the log starts, with no start time stored, still follows by its names", async () => {
     const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
@@ -296,17 +299,18 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
-  test("a move queued before the log starts, with the log already emptied and no start time stored, still follows by its names", async () => {
-    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
+  test("a move with the log already emptied and no start time stored is not taken as pre-log: the path link stays as written", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" }, { flag: "off" });
     const y = w.idAt("projects/a/y.md");
     await w.move("projects/a/y.md", "projects/b/y.md");
     w.restart("on");
-    // The log has started and emptied (base > 0) and its startedAt is missing or 0: no time can be compared.
+    // The log has started and emptied (base > 0) and its startedAt is missing or 0: no positive start time to compare.
     w.raw.sql.exec("DELETE FROM ws_move_state WHERE name = 'startedAt'");
     w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('base', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
     w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('seq', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
     await settle(w);
-    expect(w.opens("projects/x.md")).toEqual([y, y]);
+    expect(w.textOf("projects/x.md")).toContain("[y](/projects/a/y.md)");
+    expect(w.opens("projects/x.md")[0]).toBeNull();
   });
 
   test("but not where another note has taken the old name since", async () => {
