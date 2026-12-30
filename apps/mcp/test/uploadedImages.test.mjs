@@ -59,6 +59,14 @@ export async function runUploadedImageChecks() {
   });
   const leaf = leafIn(written);
   check("write_note with a base64 image succeeds and names the stored leaf", !written.isError && Boolean(leaf));
+  const iconPath = "1-projects/portable/weekly.md";
+  const iconNote = await call("priv-token", "write_note", {
+    path: iconPath,
+    content: '---\nimage: cover.jpg\nfavicon: "weekly icon.png"\n---\n# Weekly\n',
+    images: [{ name: "weekly icon.png", data: PNG_B64 }],
+  });
+  check("a note favicon uses the stored leaf without appending a picture or replacing the preview",
+    !iconNote.isError && (await noteText(iconPath)) === `---\nimage: cover.jpg\nfavicon: "${leaf}"\n---\n# Weekly\n`);
   // A client that sends every field it is shown, the unused ones as "" (a Grok bot's logo, 2026-11-25).
   const blanks = await call("priv-token", "write_note", {
     path: "1-projects/portable/blank-fields.md",
@@ -190,6 +198,7 @@ export async function runUploadedImageChecks() {
       `skill: ${PAGE_SKILL_STAMP}`,
       "cover: logo.png",
       "image: logo.png",
+      "favicon: logo.png",
       "drawing: logo.png",
       "drawing-dark: ./logo.png",
       "---",
@@ -209,6 +218,7 @@ export async function runUploadedImageChecks() {
     !pageWrite.isError &&
       pageBody?.includes(`cover: ${leaf}\n`) &&
       pageBody?.includes(`image: ${leaf}\n`) &&
+      pageBody?.includes(`favicon: ${leaf}\n`) &&
       // Tex's drawing of a page (`docs/decisions/app-and-console/page-drawings.md`) is named the same way.
       pageBody?.includes(`drawing: ${leaf}\n`) &&
       pageBody?.includes(`drawing-dark: ${leaf}\n`) &&

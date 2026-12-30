@@ -30,11 +30,9 @@ export function BrowseScreen({ data, slug, note, anchor }: {
   const viewedContext = selectedContext(data);
   // Wait for the file browser and address to agree before showing a private icon.
   const { files } = data;
-  useConsoleIcon(
-    note && note === files.selectedPath && viewedContext?.slug === slug && files.contextId === viewedContext.id
-      ? files.iconOf(note)
-      : null,
-  );
+  const selected = note && note === files.selectedPath && viewedContext?.slug === slug && files.contextId === viewedContext.id
+    ? note : null;
+  useConsoleIcon(selected ? files.iconOf(selected) : null, selected, files);
 
   /*
     Who else has this note open.

@@ -1,4 +1,6 @@
-import { useCallback } from "react";
+import type { FileBrowser } from "./files/browser";
+import { previewImageField } from "@context/shared/src/websitePreviewImage";
+import { useCallback, useMemo } from "react";
 import { useFocusEffect } from "expo-router";
 import { customEmojiShortcode } from "@context/shared";
 import { contextIconOf, contextPartOf } from "@context/shared/src/contextIcons.cjs";
@@ -44,15 +46,25 @@ export function consoleIconPng(icon: string): string | null {
   return canvas.toDataURL("image/png");
 }
 
-export function useConsoleIcon(icon: string | null) {
+export function useConsoleIcon(icon: string | null, path: string | null, files: Pick<FileBrowser, "editor" | "loadImage">) {
   const host = useCustomEmoji();
+  const { editor, loadImage } = files;
+  // The image reader checks the stored note. Wait for the save, and never
+  // borrow the last editor's text while opening a different note or folder.
+  const saved = path && /\.md$/i.test(path) && editor.path === path && !editor.encrypted
+    ? editor.baseline : "";
+  const leaf = useMemo(() => saved?.startsWith("---") ? previewImageField(saved).favicon : undefined, [saved]);
   useFocusEffect(useCallback(() => {
-    if (!icon || typeof document === "undefined") return;
+    if ((!icon && !leaf) || typeof document === "undefined") return;
     let active = true;
     let restore: (() => void) | undefined;
     const apply = async () => {
-      const name = customEmojiShortcode(icon);
-      const href = name === null ? consoleIconPng(icon) : await host?.load(name);
+      let href = leaf ? await loadImage(leaf).catch(() => null) : null;
+      if (!active) return;
+      if (!href?.startsWith("data:image/") && icon) {
+        const name = customEmojiShortcode(icon);
+        href = name === null ? consoleIconPng(icon) : (await host?.load(name)) ?? null;
+      }
       if (!active || !href?.startsWith("data:image/")) return;
       const tab = showFavicon(document, href);
       const touch = headLink(document, "apple-touch-icon", href);
@@ -60,5 +72,5 @@ export function useConsoleIcon(icon: string | null) {
     };
     void apply().catch(() => {}); // A missing emoji leaves the app icon in place.
     return () => { active = false; restore?.(); };
-  }, [icon, host]));
+  }, [icon, host, leaf, loadImage, path]));
 }
