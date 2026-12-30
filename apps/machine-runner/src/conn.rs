@@ -277,6 +277,11 @@ async fn session_inner<L: Link>(
     let mut health = tokio::time::interval(Duration::from_millis(
         crate::health::HEALTH_SAMPLE_INTERVAL_MS,
     ));
+    // Like health, tick the first-use intervals before the loop: an immediate status or ping write on a link the
+    // gateway already closed after its welcome would otherwise fail and end the session before the queued welcome
+    // is applied (the keepRuns [] reconnect in e2e). The initial status was sent just above.
+    ping.tick().await;
+    status.tick().await;
     health.tick().await;
     let mut last_heard = tokio::time::Instant::now();
     loop {

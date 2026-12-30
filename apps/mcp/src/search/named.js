@@ -19,6 +19,8 @@
  */
 
 import { titleCoverage, queryTerms } from "./evidence.js";
+import { ownName } from "./noteName.js";
+import { stem } from "./text.js";
 import { toNameMatchExpression } from "./d1/query.js";
 
 /** The fewest content words a name must hold to be lifted. One shared word is what every hit has already. */
@@ -55,8 +57,22 @@ export function namedShare(query, hit) {
 }
 
 /**
+ * How closely a note's title or its own name (`ownName`), whichever is closer, is what the query says, from 0 to 1:
+ * the share of its words the query holds, short words, fillers and bare numbers aside. "code guide" is `code-guide.md` before
+ * `code-guide-review-2081-round-two.md`, whose name says both words and more the person did not.
+ */
+function closeness(query, hit) {
+  const asked = new Set(queryTerms(query).map(stem));
+  const held = [hit.title, ownName(hit.key ?? hit.path)].map((name) => {
+    const own = queryTerms(name).filter((word) => !/^\d+$/.test(word));
+    return own.length === 0 ? 0 : own.filter((word) => asked.has(stem(word))).length / own.length;
+  });
+  return Math.max(...held);
+}
+
+/**
  * The word hits with the named ones in front: every hit of `hits` (in order) or of `named` (in order, not already
- * in `hits`) whose name answers the query, most of the words first, then the rest of `hits` as they were. A hit is
+ * in `hits`) whose name answers the query, most of the words first and then the closest name (`closeness`), then the rest of `hits` as they were. A hit is
  * one of `hits` or `named` exactly as given, so a note's best passage stays its snippet.
  *
  * @template {{path: string, title?: string}} T
@@ -69,9 +85,9 @@ export function liftNamed(query, hits, named) {
   const seen = new Set(hits.map((hit) => hit.path));
   const candidates = [...hits, ...named.filter((hit) => !seen.has(hit.path))];
   const lifted = candidates
-    .map((hit, order) => ({ hit, order, share: namedShare(query, hit) }))
+    .map((hit, order) => ({ hit, order, share: namedShare(query, hit), close: closeness(query, hit) }))
     .filter((entry) => entry.share > 0)
-    .sort((a, b) => b.share - a.share || a.order - b.order);
+    .sort((a, b) => b.share - a.share || b.close - a.close || a.order - b.order);
   if (lifted.length === 0) return { hits, lifted: 0 };
   const front = new Set(lifted.map((entry) => entry.hit.path));
   return { hits: [...lifted.map((entry) => entry.hit), ...hits.filter((hit) => !front.has(hit.path))], lifted: lifted.length };

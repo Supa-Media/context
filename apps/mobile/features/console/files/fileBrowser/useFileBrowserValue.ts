@@ -41,7 +41,7 @@ import type { VisibilityValues } from "./useVisibility";
 import type { WritesAndImagesValues } from "./useWritesAndImages";
 
 type FileBrowserValueDeps =
-  & { options: FileBrowserOptions }
+  & { options: FileBrowserOptions; loadNoteIcon: FileBrowser["loadNoteIcon"] }
   & Pick<
     BrowserStateValues,
     | "busy"
@@ -153,7 +153,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
     createFolder, createLinkedNote, createNote, createUntitled, deselect, destinationFolders, destroy, destroyMany,
     discard, discardLocalCopies, dismissContextMove, dismissNotice, dismissToast, download,
     duplicate, editor, encryptedElsewhere, ensureListing, expanded, flushAutosave, keepMine,
-    linkPaths, notePathsIndexed, listings, loadImage, loading, mayShare, mirrorStatus, move, moveDestinations,
+    linkPaths, notePathsIndexed, listings, loadImage, loadNoteIcon, loading, mayShare, mirrorStatus, move, moveDestinations,
     moveMany, moveToContext, navigations, notice, unreadable, didntOpen, notFound, offline, onExternalWrite, onSaved, openBeside, openLinkPaths,
     opening, paste, pending, probeNotePath, olderEdits, readFormResponses, readNotePaths, readRaw, rename, renamed, resolveWith,
     restoreMany, resumeContextMove, retractFormResponse, revokeShare, save, say, openSearchResult, search, select,
@@ -180,6 +180,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       setFolderSort,
       submitForm,
       loadImage,
+      ...(offline.reachability !== "offline" && loadNoteIcon ? { loadNoteIcon } : {}),
       storeImage,
       readFormResponses,
       voteForm,
@@ -331,6 +332,7 @@ export function useFileBrowserValue(deps: FileBrowserValueDeps): FileBrowser {
       focusTitle,
       submitForm,
       loadImage,
+      loadNoteIcon,
       storeImage,
       readFormResponses,
       voteForm,

@@ -134,7 +134,8 @@ impl Host {
                 let id = payload["id"].as_str().unwrap_or("");
                 let action = payload["action"].as_str().unwrap_or("");
                 let chunk = payload["chunk"].as_str().unwrap_or("");
-                if (is_recording_id(id) && matches!(action, "next" | "confirm" | "discard")
+                if (is_recording_id(id)
+                    && matches!(action, "next" | "confirm" | "discard" | "preview")
                     || is_meeting_id(id) && action == "confirm")
                     && chunk.len() <= 96
                 {

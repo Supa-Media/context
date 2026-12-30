@@ -98,7 +98,7 @@ export const makeOneSignInStyles = (colors: Colors) =>
     orRow: { flexDirection: "row", alignItems: "center", gap: space.x3, marginVertical: space.x4 },
     orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
     orWord: { color: colors.muted },
-    error: { marginTop: space.x3, textAlign: "center" },
+    error: { marginTop: space.x3, textAlign: "center", ...({ textWrap: "balance" } as object) },
     status: { marginTop: space.x3, textAlign: "center", color: colors.muted, ...({ textWrap: "balance" } as object) },
     links: { marginTop: space.x4, flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.x6 },
     legal: {

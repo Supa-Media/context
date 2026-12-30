@@ -101,11 +101,11 @@ export function whenLabel(when: string, now: number, locale?: string): string {
   return label !== "" && label === timeOfDay(when, locale) ? `Today, ${label}` : label;
 }
 
-/** `2 open`, `None open`, or nothing where nobody has counted. */
+/** `2 to do`, or nothing where none are left or nobody has counted. */
 export function todoLabel(entry: Pick<MeetingEntry, "tasks" | "state">): string {
   if (entry.state === "recording") return "Recording";
   if (entry.state === "writing") return "Writing the summary…";
   if (entry.state === "attention") return "Not saved yet";
   if (entry.tasks === null) return "";
-  return entry.tasks.open === 0 ? "None open" : `${entry.tasks.open} open`;
+  return entry.tasks.open === 0 ? "" : `${entry.tasks.open} to do`;
 }

@@ -18,6 +18,7 @@ import { selectedContext, type ConsoleData } from "../types";
 import { NEW_WORKSPACE_ROUTE } from "../../workspace/create";
 import { dataSourceOffered } from "../files/dataSource";
 import type { FileEntry } from "../files/types";
+import { layoutWriting } from "../setup";
 import { PhoneNoteSay } from "./PhoneNoteBar";
 import type { ConsoleRouter } from "./types";
 import type { ConsoleAside } from "./useConsoleAside";
@@ -275,6 +276,7 @@ export function consoleExplorer({
       <Explorer
         files={data.files}
         contextLabel={contextLabel}
+        settingUp={layoutWriting(data.storage, Date.now())}
         pick={treePick}
         onPickChange={setTreePick}
         /*

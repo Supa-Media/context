@@ -3,15 +3,18 @@
  */
 
 /**
- * The meeting's row at the foot of the note it became
- * (`meetings/page/MeetingNoteFrame.tsx`): "where is the resume state" (Dev,
- * 2026-12-27).
+ * Carrying a meeting on from the note it became: Resume beside the facts under
+ * its title, and the recorder over its foot (`meetings/page/MeetingNoteFrame.tsx`):
+ * "where is the resume state" (Dev, 2026-12-27).
  *
  * SABOTAGE, each applied, run and reverted: remounting the children when the
- * row arrives fails "the editor is never mounted again"; ignoring `canEdit`
+ * recorder arrives fails "the editor is never mounted again"; ignoring `canEdit`
  * fails "somebody who may only read"; matching the live meeting on its path
  * alone fails "the same path in another workspace"; dropping `useHoldsPlace`, or
- * calling it before `useKeysKeepPlace`, fails "the keyboard's place".
+ * calling it before `useKeysKeepPlace`, fails "the keyboard's place"; dropping the
+ * frame's own hand from Resume to Pause fails it too; dropping `carryOn` from the
+ * opened properties, or from a note with no facts, fails "Resume stays"; dropping
+ * the frame's `UNDER_BAR` fails "the editor is told".
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
@@ -34,9 +37,13 @@ jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import { act, createElement, useEffect } from "react";
+import { act, createElement, Fragment, useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { footRoom } from "../features/console/files/footRoom";
+import { FOOT_ROOM } from "../features/meetings/page/MeetingFoot";
+import { EditorView } from "@codemirror/view";
 import { MeetingNoteFrame, type FramedNote } from "../features/meetings/page/MeetingNoteFrame";
+import { PropertyChips } from "../features/console/files/noteEditor/chips/PropertyChips";
 import { useMeetingShown } from "../features/meetings/shownMeeting";
 
 const PATH = "meetings/pricing.md";
@@ -59,6 +66,8 @@ const live = (slug = "nora") => ({
 let editorMounts = 0;
 let shown = false;
 const Editor = () => (useEffect(() => void (editorMounts += 1), []), createElement("textarea"));
+const Page = ({ note }: { note: FramedNote | null }) =>
+  createElement(Fragment, null, createElement(PropertyChips, { path: note?.path ?? "a.md", text: note?.markdown ?? "", now: Date.parse("2026-12-27T18:00:00.000Z"), touch: false, revealed: true, offers: true, rows: [], addAsked: 0, source: undefined, edit: undefined } as never), createElement(Editor));
 const Watch = () => ((shown = useMeetingShown()), null);
 
 const undo: (() => void)[] = [];
@@ -75,7 +84,7 @@ function frame(note: FramedNote | null = NOTE) {
   const root = createRoot(container);
   undo.push(() => (act(() => root.unmount()), container.remove()));
   const render = (next: FramedNote | null = note, summary?: unknown) =>
-    act(() => root.render(createElement("div", null, createElement(Watch), createElement(MeetingNoteFrame, { note: next, wide: true, summary: summary as never, children: createElement(Editor) }))));
+    act(() => root.render(createElement("div", null, createElement(Watch), createElement(MeetingNoteFrame, { note: next, wide: true, summary: summary as never, children: createElement(Page, { note: next }) }))));
   render();
   const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   return { find, render, press: (id: string) => act(async () => find(id)!.click()) };
@@ -84,7 +93,7 @@ function frame(note: FramedNote | null = NOTE) {
 describe("under an ended meeting's note", () => {
   test("how long it ran, and Resume, which records into the same note", async () => {
     const at = frame();
-    expect(at.find("meeting-ended-clock")!.textContent).toContain("32:00");
+    expect(at.find("note-meeting-facts")!.textContent).toContain("32 min");
     await at.press("meeting-resume");
     expect(mockCalls).toHaveLength(1);
     expect(mockCalls[0]).toMatchObject({ name: "continueMeeting", args: [{ title: "Pricing sync", continues: { path: PATH, meetingId: session.id, offsetMs: 1_920_000, part: 2 } }] });
@@ -97,22 +106,57 @@ describe("under an ended meeting's note", () => {
     expect(at.find("meeting-resume-failed")!.textContent).toContain("Couldn't start recording");
   });
 
-  test("while its summary is written, the row says that", () => {
+  test("while its summary is written, that is said in its place", () => {
     const at = frame();
     at.render(NOTE, { isMeeting: true, pending: true, redo: () => {} });
-    expect(at.find("meeting-ended-foot")!.textContent).toContain("Writing the summary");
+    expect(at.find("meeting-writing")!.textContent).toBe("Writing the summary…");
+    expect(at.find("meeting-resume")).toBeNull();
   });
 });
 
+test("a part just ended is said to be on its way in, and cannot be resumed yet", () => {
+  const at = frame();
+  const { session: running, ...rest } = live();
+  mockSnapshot = { ...mockSnapshot, records: [{ ...rest, session: { ...running, state: "finalizing" } }] };
+  at.render();
+  expect([at.find("meeting-writing") !== null, at.find("meeting-resume"), at.find("meeting-foot")]).toEqual([true, null, null]);
+});
+
+describe("Resume stays", () => {
+  test("while the note's properties are opened as rows", async () => {
+    const at = frame();
+    await at.press("note-properties");
+    expect(at.find("note-properties")).toBeNull();
+    expect(at.find("meeting-resume")).not.toBeNull();
+  });
+
+  test("on a note that never said when it started", () => {
+    const at = frame({ ...NOTE, markdown: NOTE.markdown.replace(/^started:.*\n/m, "") });
+    expect(at.find("note-meeting-facts")).toBeNull();
+    expect(at.find("meeting-resume")).not.toBeNull();
+  });
+});
+
+test("the editor is told how tall the bar over its foot is, and only while there is one", () => {
+  const at = frame();
+  const view = new EditorView({ parent: document.querySelector("textarea")!.parentElement!, extensions: footRoom() });
+  undo.push(() => view.destroy());
+  const margins = () => view.state.facet(EditorView.scrollMargins).map((said) => said(view)).find((said) => said !== null) ?? null;
+  expect(margins()).toBeNull();
+  mockSnapshot = { ...mockSnapshot, live: live() };
+  at.render();
+  expect(margins()).toEqual({ bottom: FOOT_ROOM });
+});
+
 describe("picked back up", () => {
-  test("the row is the recording's, the pill stands down, and the editor is never mounted again", () => {
+  test("the recorder is there, Resume goes, the pill stands down, and the editor is never mounted again", () => {
     const at = frame();
     expect(shown).toBe(false);
     mockSnapshot = { ...mockSnapshot, live: live() };
     at.render();
     expect(at.find("meeting-foot")).not.toBeNull();
     expect(at.find("meeting-clock")!.textContent).toContain("32:00");
-    expect(at.find("meeting-ended-foot")).toBeNull();
+    expect(at.find("meeting-resume")).toBeNull();
     expect(shown).toBe(true);
     mockSnapshot = { ...mockSnapshot, live: null };
     at.render();
@@ -123,22 +167,22 @@ describe("picked back up", () => {
   test("the same path in another workspace is another note", () => {
     mockSnapshot = { ...mockSnapshot, live: live("acme") };
     const at = frame();
-    expect([at.find("meeting-foot"), at.find("meeting-ended-foot"), shown]).toEqual([null, null, false]);
+    expect([at.find("meeting-foot"), at.find("meeting-resume"), shown]).toEqual([null, null, false]);
   });
 });
 
 test("nothing under any other note, or for somebody who may only read", () => {
   const at = frame({ ...NOTE, markdown: "# Groceries\n" });
-  expect(at.find("meeting-ended-foot")).toBeNull();
+  expect(at.find("meeting-resume")).toBeNull();
   at.render({ ...NOTE, canEdit: false });
-  expect(at.find("meeting-ended-foot")).toBeNull();
+  expect(at.find("meeting-resume")).toBeNull();
   at.render(null);
-  expect(at.find("meeting-ended-foot")).toBeNull();
+  expect(at.find("meeting-resume")).toBeNull();
   at.render(NOTE);
-  expect([at.find("meeting-ended-foot") !== null, editorMounts]).toEqual([true, 1]);
+  expect([at.find("meeting-resume") !== null, editorMounts]).toEqual([true, 1]);
 });
 
-test("the keyboard's place when it starts recording: on Pause from its own Resume, on the note from anybody else's", () => {
+test("the keyboard's place when it starts recording: on Pause from its own Resume, on the note from anybody else's", async () => {
   const at = frame();
   const start = () => {
     const { session: running, ...rest } = live();
@@ -152,6 +196,12 @@ test("the keyboard's place when it starts recording: on Pause from its own Resum
   mockSnapshot = { ...mockSnapshot, live: null, records: [] };
   at.render();
   at.find("meeting-resume")!.focus();
+  await at.press("meeting-resume");
   start();
   expect(document.activeElement).toBe(at.find("meeting-pause"));
+  // And End, whose own key goes with the recorder, leaves it on the note.
+  at.find("meeting-end")!.focus();
+  mockSnapshot = { ...mockSnapshot, live: null, records: [] };
+  at.render();
+  expect(document.activeElement).not.toBe(document.body);
 });

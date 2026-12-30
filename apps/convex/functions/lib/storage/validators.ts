@@ -68,7 +68,7 @@ export const applyBindingArgs = {
       template: v.literal("para"),
       folders: v.array(v.object({ folder: v.string(), description: v.string() })),
       kind: v.literal("personal"),
-      /** The three starter notes beside it, and in whose words (SUPA-205, `lib/workspaces/starters.ts`). */
+      /** The starter note beside it, and which sign-up it is marked with (SUPA-205, `lib/workspaces/starters.ts`). */
       starters: v.optional(v.union(v.literal("web"), v.literal("tex"))),
     }),
   ),

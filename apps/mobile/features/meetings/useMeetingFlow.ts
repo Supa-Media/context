@@ -129,7 +129,7 @@ export interface MeetingFlow {
    * Mac app, a phone). A browser opens its prompt first and offers the call on
    * the live card after (docs/decisions/meetings/joining-from-the-calendar.md).
    */
-  joinMeetingFlow: (meeting: CalendarEvent) => void;
+  joinMeetingFlow: (meeting: CalendarEvent, alreadyOpened?: boolean) => void;
   /** Mount this once, wherever the key is. `null` unless a press was refused. */
   sheet: ReactElement | null;
 }
@@ -242,7 +242,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
     [controller, show, title, input.visitor, snapshot.workspaceId],
   );
 
-  const flow = useCallback((meeting?: CalendarEvent) => {
+  const flow = useCallback((meeting?: CalendarEvent, alreadyOpened = false) => {
     setRefusal(null);
     setClaim(false);
     setPrimer(null);
@@ -282,7 +282,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
       spends the press a browser's share prompt also needs, so there the live
       card offers the call once the prompt is answered.
     */
-    if (meeting?.conferenceUrl !== undefined && !snapshot.capture.systemAudioNeedsPicker) {
+    if (!alreadyOpened && meeting?.conferenceUrl !== undefined && !snapshot.capture.systemAudioNeedsPicker) {
       void Linking.openURL(meeting.conferenceUrl).catch(() => {});
     }
 
@@ -304,7 +304,7 @@ export function useMeetingFlow(input: MeetingFlowInput): MeetingFlow {
   }, [begin, consentGate, contexts, destination, live, show, snapshot.capture, snapshot.status]);
 
   const startMeetingFlow = useCallback(() => flow(), [flow]);
-  const joinMeetingFlow = useCallback((meeting: CalendarEvent) => flow(meeting), [flow]);
+  const joinMeetingFlow = useCallback((meeting: CalendarEvent, alreadyOpened = false) => flow(meeting, alreadyOpened), [flow]);
 
   const dismiss = useCallback(() => {
     setMachine(null);

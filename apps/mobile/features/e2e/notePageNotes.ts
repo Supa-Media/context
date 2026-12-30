@@ -1,8 +1,9 @@
+import { starterFiles } from "@context/shared/src/starterNotes.cjs";
 import { file, folder, listing, teamFile, type DemoContextTree } from "../console/placeholderData/treeHelpers";
 
 /** The made-up workspace the note page is looked at in: the approved mock's own notes (Quiet, 2026-12-22). */
 
-export type NotePageState = "note" | "fresh" | "long" | "view" | "offline" | "tex" | "untitled";
+export type NotePageState = "note" | "fresh" | "long" | "view" | "offline" | "tex" | "untitled" | "starter";
 
 const BRIEF = `---
 owner: Alpha Morgan
@@ -94,7 +95,26 @@ const FOLDER = "projects/pulse-launch";
 export const BRIEF_PATH = `${FOLDER}/brief.md`;
 export const FRESH_PATH = `${FOLDER}/untitled-2026-12-22.md`;
 
+const MAIN_FOLDERS = ["inbox", "projects", "areas", "resources", "archive"];
+
+const STARTER_FILES = starterFiles("web", { standardFolders: true });
+
+/** What a new person's own workspace opens with: the five folders and the one starter note, in the words that are laid. */
+function newWorkspaceTree(): DemoContextTree {
+  return {
+    listings: {
+      "": listing("", "private", [...MAIN_FOLDERS.map((path) => folder(path, "private")), ...STARTER_FILES.map(({ key }) => file(key))]),
+      ...Object.fromEntries(MAIN_FOLDERS.map((path) => [path, listing(path, "private", [])])),
+    },
+    notes: Object.fromEntries(STARTER_FILES.map(({ key, body }) => [key, body])),
+    defaultSelection: STARTER_FILES[0]!.key,
+    defaultExpanded: [],
+    readOnlyReason: "You have read-only access to this workspace.",
+  };
+}
+
 export function notePageTree(state: NotePageState): DemoContextTree {
+  if (state === "starter") return newWorkspaceTree();
   const open = state === "fresh" ? FRESH_PATH : BRIEF_PATH;
   return {
     listings: {

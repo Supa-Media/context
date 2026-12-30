@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { stagingSignInCode } from "./staging-sign-in-code.mjs";
+import { deleteRunAccounts } from "./staging-run-accounts.mjs";
 import { STAGING_STAFF as STAFF } from "./staging-staff.mjs";
 import { needsAdmission, readDoors, referralSent } from "./staging-signup-channels.mjs";
 import { channelFor, convex as convexCli } from "./staging-text-signup-live.mjs";
@@ -104,7 +105,7 @@ async function signInWithMailedCode(inbox) {
   const signed = await convex.action(ref("auth:signIn"), { provider: "email", params: { email: inbox.email, code } });
   assert.ok(signed.tokens?.token, `sign-in with the mailed code failed for the ${inbox.role}`);
   convex.setAuth(signed.tokens.token);
-  signedIn.push(convex);
+  signedIn.push({ convex, email: inbox.email });
   return { convex, userId: userIdOf(signed.tokens.token) };
 }
 
@@ -147,7 +148,7 @@ try {
   const byLink = await teammate.action(ref("auth:signIn"), { provider: "magic-link", params: { code: linkCode } });
   assert.ok(byLink.tokens?.token, "the invitation link did not sign the teammate in");
   teammate.setAuth(byLink.tokens.token);
-  signedIn.push(teammate);
+  signedIn.push({ convex: teammate, email: teammateInbox.email });
   await teammate.mutation(ref("functions/invitations:acceptInvitation"), { token: decodeURIComponent(invitation.pathname.slice("/invite/".length)) });
   pass("the teammate signed in from the invitation link and joined");
 
@@ -184,15 +185,19 @@ try {
   assert.deepEqual(wrong, [], `wrong sign-up channel for: ${wrong.join(", ")}`);
   pass(`sign-up channels: ${doors.map((door) => door.expected).join(", ")} for ${doors.map((door) => door.role).join(", ")}, in the table and the export`);
 } finally {
-  for (const convex of [...signedIn].reverse()) {
-    await convex.mutation(ref("functions/account:deleteAccount"), {}).catch((error) => console.log(`  could not delete a run account: ${error.message}`));
-  }
+  const accountsGone = await deleteRunAccounts(signedIn, {
+    run,
+    staff,
+    ref,
+    listMail: async () => (await agentmail("GET", `/inboxes/${encodeURIComponent(sharedInbox)}/messages?limit=50`)).messages,
+  });
+  // A run that leaves accounts behind is a failed run, or nobody notices.
+  if (!accountsGone) process.exitCode = 1;
   if (staff !== null) {
     const rows = await staff.query(ref("functions/admin:listWaitlist"), { status: "admitted" }).catch(() => ({ rows: [] }));
     const ours = rows.rows.filter((r) => r.email.includes(`+ctx-e2e-${run}-`)).map((r) => r.id);
     if (ours.length > 0) await staff.mutation(ref("functions/admin:removeFromWaitlist"), { ids: ours }).catch(() => {});
     await staff.action(ref("auth:signOut"), {}).catch(() => {});
   }
-  for (const convex of signedIn) await convex.action(ref("auth:signOut"), {}).catch(() => {});
-  console.log(`  cleaned up run ${run}`);
+  for (const { convex } of signedIn) await convex.action(ref("auth:signOut"), {}).catch(() => {});
 }

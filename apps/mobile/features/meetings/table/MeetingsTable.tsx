@@ -1,17 +1,18 @@
 import { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
 import { Button } from "../../design/components/Button";
 import { CloseButton } from "../../design/components/CloseButton";
 import { InkIcon } from "../../console/phoneShell/makeMenu";
 import { Icon } from "../../design/components/Icon";
+import { ListGroup, ListRow } from "../../design/components/ListRow";
 import { TextField } from "../../design/components/Input";
 import { Loading } from "../../design/components/Loading";
 import { PageTitle } from "../../design/components/PageTitle";
 import { TableHead, TableRow, type Column } from "../../design/components/Table";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
-import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
+import { fonts, layout, pointerType, space } from "../../design/tokens";
 import { CutText } from "../../design/components/CutText";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { pageColumnWidth } from "../../app/columns";
@@ -100,33 +101,38 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
         : `${snapshot.unreadable} meetings on this device could not be read.`}
     </Text>
   ) : null;
+  const people = names.length === 0 ? null : (
+    <ViewSwitch
+      options={[{ value: EVERYONE, label: "Everyone" }, ...names.map((name) => ({ value: name, label: name }))]}
+      value={person}
+      onChange={setPerson}
+      label="Show meetings with"
+      role="radiogroup"
+      wrap
+      {...(wide ? {} : { minOptionHeight: layout.minTouchTarget })}
+      testID="meetings-person"
+      optionTestID={(value) => `meetings-person-${value === EVERYONE ? "everyone" : value}`}
+    />
+  );
+  const search = (
+    <TextField
+      label="Search meetings"
+      labelHidden
+      placeholder="Search meetings"
+      size={wide ? "md" : "lg"}
+      leading={wide ? <Icon name="search" size={16} /> : <InkIcon name="search" size={16} quiet />}
+      value={query}
+      onChangeText={setQuery}
+      autoCorrect={false}
+      containerStyle={wide ? styles.searchWide : undefined}
+      testID="meetings-search"
+    />
+  );
+  // Across from the names on a computer; over them on a phone, where the names may take two lines.
   const filters = all.length === 0 ? null : (
     <View style={wide ? styles.filtersWide : styles.filters}>
-      {names.length === 0 ? null : (
-        <ViewSwitch
-          options={[{ value: EVERYONE, label: "Everyone" }, ...names.map((name) => ({ value: name, label: name }))]}
-          value={person}
-          onChange={setPerson}
-          label="Show meetings with"
-          role="radiogroup"
-          wrap
-          {...(wide ? {} : { minOptionHeight: layout.minTouchTarget })}
-          testID="meetings-person"
-          optionTestID={(value) => `meetings-person-${value === EVERYONE ? "everyone" : value}`}
-        />
-      )}
-      <TextField
-        label="Search meetings"
-        labelHidden
-        placeholder="Search meetings"
-        size={wide ? "md" : "lg"}
-        leading={wide ? <Icon name="search" size={16} /> : <InkIcon name="search" size={16} quiet />}
-        value={query}
-        onChangeText={setQuery}
-        autoCorrect={false}
-        containerStyle={wide ? styles.searchWide : undefined}
-        testID="meetings-search"
-      />
+      {wide ? people : search}
+      {wide ? search : people}
     </View>
   );
 
@@ -161,7 +167,7 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
               <CutText key="people" style={styles.when}>
                 {row.people.join(", ")}
               </CutText>,
-              todoLabel(row),
+              row.state === null && row.tasks !== null && row.tasks.open > 0 ? String(row.tasks.open) : todoLabel(row),
             ]}
             last={i === rows.length - 1}
             onPress={() => open(row)}
@@ -172,19 +178,21 @@ function Drawn({ wide = false, onOpenMeeting, onOpenNote, onNewMeeting = null, o
         ))}
       </View>
     ) : (
-      <View testID="meetings-table">
+      <ListGroup testID="meetings-table">
         {rows.map((row) => (
-          <Pressable key={row.key} onPress={() => open(row)} role="link" accessibilityLabel={spoken(row, now)} style={({ pressed }) => [styles.stacked, pressed && styles.pressed]} testID="meetings-row">
-            <CutText style={styles.name}>
-              {row.title}
-            </CutText>
-            <Text numberOfLines={1} style={styles.line}>
-              {[whenLabel(row.when, now), row.length, row.people.join(", ")].filter(Boolean).join(" · ")}
-            </Text>
-            {todoLabel(row) === "" ? null : <Text style={styles.line}>{row.state === null ? `To do: ${todoLabel(row)}` : todoLabel(row)}</Text>}
-          </Pressable>
+          <ListRow
+            key={row.key}
+            role="link"
+            oneLine
+            onPress={() => open(row)}
+            label={spoken(row, now)}
+            title={row.title}
+            sub={[whenLabel(row.when, now), row.length, row.people.join(", ")].filter(Boolean).join(" · ")}
+            side={todoLabel(row) || undefined}
+            testID="meetings-row"
+          />
         ))}
-      </View>
+      </ListGroup>
     );
 
   const more = kept.length <= most ? null : (
@@ -233,9 +241,6 @@ const makeStyles = (colors: Colors) =>
     filtersWide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.x4 },
     searchWide: { width: 240 },
     stack: { gap: space.x3 },
-    stacked: { paddingVertical: space.x3, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-    pressed: { opacity: 0.6 },
-    name: { fontFamily: fonts.reading, fontSize: touchType.body, lineHeight: 24, fontWeight: "600", color: colors.text },
     line: { fontSize: layout.phoneRowSub, lineHeight: 20, color: colors.muted },
     when: { fontSize: pointerType.ui, lineHeight: 18, color: colors.muted, fontVariant: ["tabular-nums"] },
     title: { fontFamily: fonts.reading, fontSize: pointerType.body, lineHeight: 20, fontWeight: "600", color: colors.text },

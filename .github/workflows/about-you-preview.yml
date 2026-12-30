@@ -38,10 +38,11 @@ concurrency:
   group: about-you-preview-${{ inputs.pr }}
   cancel-in-progress: false
 
+# Retired. These previews require Convex even before sign-in. Keep teardown available separately.
 jobs:
   setup:
     name: New numbers go through the about-you and Gmail on a preview
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: ${{ false && (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     environment: preview
     timeout-minutes: 60

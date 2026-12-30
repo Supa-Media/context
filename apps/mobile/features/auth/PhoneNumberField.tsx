@@ -37,12 +37,18 @@ export function PhoneNumberField({
   onChangeText,
   editable = true,
   onSubmitEditing,
+  labelHidden = false,
+  invalid = false,
   testID,
 }: {
   value: string;
   onChangeText: (phone: string) => void;
   editable?: boolean;
   onSubmitEditing?: () => void;
+  /** The page's title is already the question: the label is read out and not drawn. */
+  labelHidden?: boolean;
+  /** The number was refused: a red edge. */
+  invalid?: boolean;
   testID: string;
 }) {
   const styles = useThemedStyles(makeStyles);
@@ -74,9 +80,11 @@ export function PhoneNumberField({
 
   return (
     <View>
-      <Text variant="eyebrow" nativeID={`${testID}-label`} style={styles.label}>
-        Phone number
-      </Text>
+      {labelHidden ? null : (
+        <Text variant="eyebrow" nativeID={`${testID}-label`} style={styles.label}>
+          Phone number
+        </Text>
+      )}
       <FieldBox
         label="Phone number"
         size="lg"
@@ -103,7 +111,8 @@ export function PhoneNumberField({
         textContentType="telephoneNumber"
         editable={editable}
         onSubmitEditing={onSubmitEditing}
-        aria-labelledby={`${testID}-label`}
+        invalid={invalid}
+        {...(labelHidden ? {} : { "aria-labelledby": `${testID}-label` })}
         testID={testID}
       />
       <Modal aria-label="Choose a country"

@@ -43,7 +43,7 @@
  */
 
 import { MAX_RESULTS } from "../query.js";
-import { searchesArchive } from "../priors.js";
+import { logsLast, searchesArchive } from "../priors.js";
 import { SEARCH_RESULT_LIMIT } from "../visible.js";
 import { liftNamed, nameMatchExpression } from "../named.js";
 import {
@@ -386,7 +386,10 @@ export async function answerFromProjection(
   // any-word retry's order stands, and a name holding the workspace's own words ("book club") is no evidence.
   const named = byName && !loose ? byName.notes.filter((note) => isVisible(note.path)) : [];
   const lift = loose ? { hits: visible, lifted: 0 } : liftNamed(query, visible, named);
-  visible = lift.hits;
+  // Then the logs and the archive after every other note, each part in its order: a search's list is cut to a depth
+  // and ranked by place, so a hundred run notes quoting a project's name pushed the project off it (`priors.js`).
+  // Not where every hit is loose: there a hit's place is all that says how many of the words it holds.
+  visible = loose ? lift.hits : logsLast(lift.hits);
 
   if (visible.length === 0) {
     // A ready projection's miss is the answer: the bucket index it used to

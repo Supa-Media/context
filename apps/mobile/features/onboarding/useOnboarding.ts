@@ -342,7 +342,7 @@ export function useOnboarding(
       where those seconds are spent: the mutation above has stamped the
       binding (`scaffoldQueuedAt`) before it resolves, so the console opens
       already knowing a layout is on its way and draws the folders being
-      written (`LayingOutFolders`) rather than a privacy warning about a
+      written (`LayingOutPage`) rather than a privacy warning about a
       `privacy.md` that does not exist yet. The owner asked for it there
       rather than on a screen of its own here (2026-09-25).
     */

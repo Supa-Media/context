@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { densityFor } from "../../app/frame";
 import { fonts, leading, space, typeFor } from "../tokens";
+import { useReducedMotion } from "../useReducedMotion";
 import { useColors, useThemedStyles, type Colors } from "../theme";
 import { Button } from "./Button";
 import { HashLoader } from "./HashLoader";
@@ -31,6 +32,7 @@ export interface EmptyStateAction {
  */
 export function EmptyState({
   icon,
+  busy = false,
   headline,
   level = 2,
   detail,
@@ -41,6 +43,8 @@ export function EmptyState({
 }: {
   /** What the page is about. Left out, the #. */
   icon?: IconName;
+  /** Something is being made here and is not ready: the # writes itself. Only with no `icon`. */
+  busy?: boolean;
   /** A few words. */
   headline: string;
   /** The heading level a screen reader announces: 1 where this is the whole page. */
@@ -56,11 +60,12 @@ export function EmptyState({
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
+  const reduced = useReducedMotion();
   const density = densityFor(useWindowDimensions().width);
   const type = typeFor(density);
   return (
     <View style={styles.column} testID={testID}>
-      <View aria-hidden>{icon === undefined ? <HashLoader size={MARK} still /> : <Icon name={icon} size={MARK} color={colors.accent} />}</View>
+      <View aria-hidden>{icon === undefined ? <HashLoader size={MARK} still={!busy || reduced} /> : <Icon name={icon} size={MARK} color={colors.accent} />}</View>
       <Text role="heading" aria-level={level} style={[styles.headline, { fontSize: type.h3, lineHeight: leading(type.h3, 1.3) }]}>
         {headline}
       </Text>

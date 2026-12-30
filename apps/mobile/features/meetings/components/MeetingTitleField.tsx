@@ -1,4 +1,4 @@
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Platform, StyleSheet, TextInput } from "react-native";
 import { fonts, pointerType as t, touchType, tracking } from "../../design/tokens";
 import { useColors, useThemedStyles, type Colors } from "../../design/theme";
@@ -70,6 +70,22 @@ function MeetingTitleFieldImpl({
     node.style.height = "auto";
     node.style.height = `${node.scrollHeight}px`;
   };
+
+  // Its lines change with its width and when the reading face arrives, with nothing typed.
+  useEffect(() => {
+    const node = Platform.OS === "web" ? (box.current as unknown as HTMLElement | null) : null;
+    if (node === null || typeof ResizeObserver === "undefined") return undefined;
+    let width = -1;
+    const seen = new ResizeObserver(() => {
+      if (node.clientWidth === width) return;
+      width = node.clientWidth;
+      fit();
+    });
+    seen.observe(node);
+    let here = true;
+    void document.fonts?.ready.then(() => { if (here) fit(); });
+    return () => { here = false; seen.disconnect(); };
+  }, []);
 
   return (
     <TextInput

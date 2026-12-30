@@ -28,9 +28,9 @@ Breakpoints,"phone under 880, wide from 1180","Under 880 is the phone layout (se
 
 ## A meeting's note (Dev, 2026-12-27)
 
-- A meeting is the note page with four additions and no others: one quiet line under the title (when · how long · who) in place of its property chips; the transcript folded to a row at the end, a chevron, "Transcript" and its length; a row at the foot; and the recording pill on every other page.
-- **The foot row** is the last thing on the page, a hairline over it, as wide as the text. Recording: the sound, the clock, Pause, and End as the main action. Paused: "Paused" and an outlined Resume. Ended: the length, "Ended" and an outlined Resume. On a phone it stays above the keyboard.
-- **The recording pill** is at the top of every page while a meeting records and is not the page itself: a dot, the time and "Recording", amber and "Paused" when held, and the time alone where the bar is short. It is the one dot that marks a state, because a recording is a thing somebody must never miss. A press goes back to the meeting.
+- A meeting is the note page with four additions and no others: one quiet line under the title (when · how long · who) in place of its property chips; the transcript folded to a row at the end, a chevron, "Transcript" and its length; the recorder, floating over the foot; and the recording pill on every other page.
+- **The recorder** (Dev2, Dec 29: "a floating bar") is a small bar over the foot of the page while it records, the menu's surface with a hairline and the `floating` shadow: the sound, the clock, an outlined Pause and a solid End, each a mark or word on a shared button. Paused, the sound is still and Resume stands where Pause was. 360 wide in the middle on a computer; the page's width less its gutters on a phone, above the keyboard. The page scrolls clear of it. Ended, it goes, and **Resume** is a blue word after the facts under the title.
+- **The recording pill** is at the top of every page while a meeting records and is not the page itself: the moving sound, the time and "Recording"; still and "Paused" when held; and the time alone where the bar is short. A press goes back to the meeting.
 
 ## Side panels
 

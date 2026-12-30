@@ -408,3 +408,20 @@ describe("answering", () => {
     expect(threads().closed.rows!.map((each) => each.thread)).not.toContain(FIRST);
   });
 });
+
+test("a quiet live inbox refreshes at the next escalation and stops on unmount", async () => {
+  jest.useFakeTimers();
+  const mail = fakeMail();
+  const read = mail.api.asks;
+  const calls = jest.fn(async () => ({ ...await read(), escalationIn: 2000 }));
+  mail.api.asks = calls;
+  await opened(mail);
+  const before = calls.mock.calls.length;
+  await jest.advanceTimersByTimeAsync(1999);
+  expect(calls).toHaveBeenCalledTimes(before);
+  await jest.advanceTimersByTimeAsync(1);
+  expect(calls).toHaveBeenCalledTimes(before + 1);
+  stops.pop()!();
+  await jest.advanceTimersByTimeAsync(2000);
+  expect(calls).toHaveBeenCalledTimes(before + 1);
+});

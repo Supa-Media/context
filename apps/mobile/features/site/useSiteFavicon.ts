@@ -11,10 +11,11 @@ import { showFavicon, siteFaviconHref } from "./siteFavicon";
  * Called from `HandleSite` and `SiteRoot`, which already hold a Convex client;
  * `WebsitePage` stays a drawing and never fetches. A no-op off the web.
  */
-export function useSiteFavicon(handle: string | null): void {
+export function useSiteFavicon(handle: string | null, override: string | null = null): void {
   const read = useAction(api.functions.websites.siteIcon);
   useEffect(() => {
     if (handle === null || typeof document === "undefined") return;
+    if (override) return showFavicon(document, override);
     let cancelled = false;
     let restore: (() => void) | null = null;
     void siteFaviconHref(handle, read).then((href) => {
@@ -25,5 +26,5 @@ export function useSiteFavicon(handle: string | null): void {
       cancelled = true;
       restore?.();
     };
-  }, [handle, read]);
+  }, [handle, override, read]);
 }

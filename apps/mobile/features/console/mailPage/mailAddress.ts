@@ -4,9 +4,10 @@
  * one word changed. The path is the note a chat's mail is kept in, or a page open beside the asks. Pure.
  */
 
-import { isNotePath } from "@context/shared/src/fileKinds.cjs";
+import { isNotePath, withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
 import { normalizeWorkspaceSlug } from "../../urls/cleanUrls";
 import { noteFromPathSegments, safeNotePath, slugFromSegment } from "../nav";
+import { REVIEW_PATH } from "./reviewPane";
 
 export const MAIL_ROOT = "/mail";
 
@@ -87,12 +88,20 @@ export function paramsUnder(root: string, merged: MailParams, focused?: HeldRout
     : merged;
 }
 
+/** A formal review's `rv-` id is no note: it is kept whole, never given `.md` (SUPA-521). An old `rv-….md` link still names it. */
+const reviewIdOf = (named: string): string | null => {
+  if (REVIEW_PATH.test(named)) return named;
+  const bare = withoutTextExtension(named);
+  return isNotePath(named) && REVIEW_PATH.test(bare) ? bare : null;
+};
+
 /** What an address asks for. Anything in it that isn't one of these is dropped, never guessed at. */
 export function mailAddressFrom(params: MailParams): MailAddress {
   const view = VIEWS.find((each) => each === one(params.view)) ?? "inbox";
   // The console's clean address leaves the ending off, and a chat is always a note.
   const named = noteFromPathSegments(params.note);
-  const note = named === null || isNotePath(named) ? named : `${named}.md`;
+  const review = named === null ? null : reviewIdOf(named);
+  const note = review ?? (named === null || isNotePath(named) ? named : `${named}.md`);
   const [thread, to, find] = [one(params.thread), one(params.to), one(params.q)];
   return {
     view,

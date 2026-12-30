@@ -233,4 +233,6 @@ export interface NoteEditorProps {
    * in place of the toolbar (`trashed.tsx`). Absent for every other note.
    */
   trashed?: TrashedView;
+  /** Move this note to the trash, as its ••• does: the starter line's link. Absent for somebody who may not. */
+  onTrash?: () => void;
 }
