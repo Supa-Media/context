@@ -408,3 +408,18 @@ retain their own restrictions. Creating separate reminders would leave
 orphan copies after resolution. Covered by the daily boundary test in
 mailRowsReads, the reached lead test in closeAsks and the quiet inbox test
 in the mobile mail store.
+
+### Withdraw obsolete approval mail
+
+A bot check-in can withdraw a waiting approval in its own mail when the subject
+identifies finished or parked work, or a PR confirmed closed after the request
+in a repository the bot can read. Recheck the waiting turn before closing.
+Leave reopened conversations, human replies and ambiguous links for a person.
+The thread records a reason without a vote. Formal review decisions and pinned
+lifecycle steps stay in their own systems.
+
+A person can use manage asks with `op: withdrawals`, `on: true` and `from` set
+to their current mail assistant's name. Revoke with `on: false`. Consent lives
+in the workspace object for that account and pair of positions. Check current
+holders and live mail powers on use. This delegates only the party's ability
+to close approval mail without answering.

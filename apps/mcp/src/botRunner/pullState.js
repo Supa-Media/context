@@ -34,13 +34,13 @@ function checksOf(runs, status) {
  * `{url, state: "open" | "merged" | "closed", checks, head}` for `pull` ("owner/repo#12"), or null when it is none of
  * `repos` or couldn't be read. `checks` and `head` are null once it is no longer open.
  */
-export async function pullState(env, { workspaceId, pull, repos, fetcher = fetch, now = Date.now() }) {
+export async function pullState(env, { workspaceId, pull, repos, closureOnly = false, fetcher = fetch, now = Date.now() }) {
   const named = PULL.exec(pull ?? "");
   const mine = (Array.isArray(repos) ? repos : []).some((repo) => typeof repo === "string" && repo.toLowerCase() === named?.[1].toLowerCase());
   if (named === null || !mine || !(await botGithubFor(env, workspaceId))) return null;
   const key = `${workspaceId}|${pull}`;
   const kept = held.get(key);
-  if (kept !== undefined && kept.until > now) return kept.state;
+  if (!closureOnly && kept !== undefined && kept.until > now) return kept.state;
   const [, repo, number] = named;
   const token = (await githubSecrets(env, { workspaceId, repos: [repo], exact: true, permissions: READ_ONLY, fetcher })).find((each) => each.host === "api.github.com");
   if (token === undefined) return null;
@@ -52,6 +52,7 @@ export async function pullState(env, { workspaceId, pull, repos, fetcher = fetch
   try {
     const said = await get(`/pulls/${number}`);
     if (!["open", "closed"].includes(said?.state)) return null;
+    if (closureOnly) return said.state === "closed" ? { closedAt: Date.parse(said.closed_at) } : null;
     const url = `https://github.com/${repo}/pull/${number}`;
     const head = SHA.test(said?.head?.sha ?? "") ? said.head.sha : null;
     let state = { url, state: said?.merged === true ? "merged" : "closed", checks: null, head: null };

@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { approvalTarget } from "../src/workspaceStore/asks/finishedWork.js";
+import { actWorld, mailNote } from "./mailActWorld.mjs";
+import { closedPulls } from "../src/asks/withdrawPull.js";
+import { askPolicyOf, askRefusal } from "../src/asks/askPolicy.js";
+
+test("only one unambiguous allowed repo and a later GitHub closure qualify", async () => {
+  const read = async name => name === "a/app#42" ? { closedAt: 12 } : null;
+  const candidate = { at: 11, pulls: ["app#42"] };
+  assert.equal(await closedPulls(candidate, ["a/app"], read), "app#42");
+  assert.equal(await closedPulls(candidate, ["a/app", "b/app"], read), null);
+  assert.equal(await closedPulls(candidate, [], read), null);
+  assert.equal(await closedPulls({ ...candidate, at: 12 }, ["a/app"], read), null);
+  assert.equal(await closedPulls({ ...candidate, pulls: ["app#42", "app#43"] }, ["a/app"], read), null);
+});
+
+test("withdrawal is limited to mail and never gives an answer, vote or another person's authority", () => {
+  const policy = askPolicyOf({ policy: "asks", approvals_closed_by: ["asker", "person_asked"] });
+  const chart = { seats: [{ kind: "human", id: "pos-1", actor: "n", handle: "@n" }], delegates: [{ seat: "pos-1", bot: "atlas" }] };
+  const judge = (ask, actor) => askRefusal(policy, chart, { source: "mail", approval: true, owedBy: "@n", ...ask }, { op: "close", bot: "atlas", withdrawal: true, ...actor });
+  assert.equal(judge(), null);
+  assert.equal(judge({ from: "role:pos-1", owedBy: "x" }), null);
+  assert.ok(judge({ owedBy: "@other" }));
+  assert.ok(judge({ source: "review" }));
+  assert.ok(judge({}, { op: "answer" }));
+  assert.ok(judge({}, { withdrawal: false }));
+  assert.ok(judge({}, { bot: "birch" }));
+});
+
+test("only the person can opt their current EA in and revoke it", async () => {
+  const links = [{ from: "pos-2", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail"], grantedBy: "pos-1" }];
+  const w = await actWorld({ links, settings: { CONTEXT_FOUR_MESSAGES: "on" } });
+  const change = (who, on, from) => w.tool(who, "asks", { context: "@team", op: "withdrawals", on, from });
+  await w.bind("kim", "atlas");
+  assert.ok((await change("kimAi", true, "atlas")).isError);
+  assert.ok((await change("noraAi", true, "birch")).isError);
+  const yes = await change("noraAi", true, "atlas");
+  assert.equal(yes.isError, false, yes.text);
+  assert.equal(JSON.parse(yes.text).on, true);
+  await w.put("organization/policies/company/asks.md", "---\npolicy: asks\nenforced: true\napprovals_closed_by: [person_asked, asker]\n---\n");
+  const path = "inbox/mail/direct/pos-1--pos-3.md";
+  await w.put(path, mailNote("Review", [{ at: new Date(Date.now() - 60000).toISOString(), from: "birch", to: "role:pos-1", text: "[topic: Review] Ready?", mailKind: "ask", approval: true }]));
+  const tool = (who, args) => w.tool(who, "asks", { context: "@team", ...args });
+  const listed = await tool("noraAi", { op: "list" });
+  const request = JSON.parse(listed.text).you.find(item => item.approval);
+  assert.ok(request);
+  const closed = await tool("kimAi", { op: "close", asks: [request.ask], reason: "Superseded" });
+  assert.equal(JSON.parse(closed.text.split("\n")[0]).results[0].outcome, "closed", closed.text);
+  assert.match(w.textAt(path), /Closed without an answer/);
+  const off = await change("noraAi", false);
+  assert.equal(off.isError, false, off.text);
+  assert.equal(JSON.parse(off.text).on, false);
+});
+
+test("only unambiguous subjects are eligible", () => {
+  for (const topic of ["Follow-up after app#42", "Approve app#42 and #43", "OTHER-1 and OTHER-2", "New ask about OTHER-1", "Review #42"]) assert.equal(approvalTarget(topic), null);
+  assert.deepEqual(approvalTarget("OTHER-1: approve the brief"), { project: "OTHER-1" });
+  assert.deepEqual(approvalTarget("Review app#42: example"), { pull: "app#42" });
+  assert.deepEqual(approvalTarget("Approval for https://github.com/company/app/pull/42"), { pull: "company/app#42" });
+});

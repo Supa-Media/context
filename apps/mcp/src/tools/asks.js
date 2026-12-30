@@ -12,6 +12,9 @@
  */
 
 import { HEARTBEAT_CLIENT_ID, NOTE_RUN_CLIENT_ID, ROUTINES_CLIENT_ID, TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { botOfClient, helperOfClient } from "../botRunner/runClient.js";
+import { isPersonConnection } from "./notes/mailPerson.js";
+import { hasScope, SCOPE_WRITE } from "../session.js";
 import { readAskPolicy } from "../asks/askPolicy.js";
 import { closeAsks } from "../asks/closeAsks.js";
 import { reopenAsks } from "../asks/reopenAsks.js";
@@ -58,7 +61,7 @@ async function putOff(store, reader, { asks, until }) {
 }
 
 /** The ask's fields each op takes; any other is refused, so nobody thinks a filter was applied. */
-const TAKES = { list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], reopen: ["asks", "reason", "from"], later: ["asks", "until"], ...RULE_TAKES };
+const TAKES = { withdrawals: ["on", "from"], list: ["for", "next"], leave: ["asks", "seen", "why", "from"], close: ["asks", "reason", "from"], reopen: ["asks", "reason", "from"], later: ["asks", "until"], ...RULE_TAKES };
 
 /**
  * `close` and `reopen`: through the one act every close goes through (`asks/closeAsks.js`) and the one that undoes it
@@ -82,13 +85,23 @@ async function settleFor(store, session, { op, asks, reason, from }) {
 const sharedElsewhere = (store) => (store.contexts ?? []).filter((each) => each.kind === "shared" && each.current !== true).map((each) => each.name);
 
 export async function toolAsks(store, scope, rules, overrides, args, session = null) {
-  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "list", "leave", "close", "reopen", "later", "rules" or "teach".');
+  if (!Object.hasOwn(TAKES, args.op)) return toolError('op is "withdrawals", "list", "leave", "close", "reopen", "later", "rules" or "teach".');
   const extra = Object.keys(args).find((key) => key !== "op" && !TAKES[args.op].includes(key));
   if (extra !== undefined) return toolError(`${args.op} takes ${TAKES[args.op].join(", ")}, not ${extra}.`);
   if (!mailRowsOn(store?.env)) return toolError("Agent Mail's asks are off in this workspace.");
   if (store?.actor?.groupChat === true) return toolError("A group chat has no asks of its own to list.");
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
+  if (args.op === "withdrawals") {
+    const { grantId, userId } = store.actor ?? {};
+    if (!grantId || !userId || !session || !hasScope(session, SCOPE_WRITE) || session.helper || store.actor.helper ||
+        session.labSandbox || session.texChatId || TEX_FOR_ONE.has(session.actorClientId) || botOfClient(session.actorClientId) || helperOfClient(session.actorClientId)) return toolError("Use your own write connection.");
+    if (typeof args.on !== "boolean" || (args.on && !args.from)) return toolError("Use on true with your EA's mail name in from, or on false to revoke.");
+    const binding = await reader.client.mail.bound({ ...reader.judged, grantId }).catch(() => null);
+    if (!binding?.served || !Array.isArray(binding.bots) || binding.bots.length || !isPersonConnection(store, { bots: await boundBotsOf(store), helper: store.actor.helper })) return toolError("Use your own connection, separate from any bot.");
+    const result = await store.objectBots.position("withdrawals", { by: userId, human: true, as: args.on ? "on" : "off", to: args.on ? args.from : null });
+    return result?.ok ? toolText(JSON.stringify(result)) : toolError("Could not change your preference. Check your current EA's mail name.");
+  }
   if (args.op === "close" || args.op === "reopen") return await settleFor(store, session, args);
   if (args.op === "later") return await putOff(store, reader, args);
   const who = { ...readerOf(store.actor, reader.workspaceId), ...reader.judged };

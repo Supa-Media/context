@@ -25,6 +25,7 @@ import { objectReader } from "../store/objectLookup.js";
 import { CONSOLE_CLIENT_ID } from "../tools/notes/mailPerson.js";
 import { stopRule } from "../tools/askRules.js";
 import { mailRowsOn } from "../workspaceStore/mailRows/switch.js";
+import { pullReader } from "./withdrawPull.js";
 import { readAges } from "./ageJudge.js";
 import { closeAsks } from "./closeAsks.js";
 import { FOUGHT } from "./ruleMatch.js";
@@ -128,7 +129,18 @@ function closeFinishedBehind(store, session, finished, bot) {
   behind(store, `finished:${bot}`, "asks_finished", async () => {
     const done = { closed: 0, refused: 0 };
     const reasons = new Map();
-    for (const { ask, projects } of finished) {
+    const closed = pullReader(store, session, bot);
+    for (const { ask, projects, withdrawal } of finished) {
+      if (withdrawal) {
+        const subject = withdrawal.projects.length ? withdrawal.projects.join(", ") : await closed(withdrawal);
+        if (!subject) continue;
+        const why = withdrawal.projects.length ? "finished or parked" : "merged or closed";
+        const reason = `Withdrawn because ${subject} is ${why}. No approval granted.`;
+        const result = await closeAsks(store, session, { asks: [ask], reason, acting: { bot }, quiet: true, withdrawal });
+        if (result.results?.[0]?.outcome === "closed") done.closed++;
+        else done.refused++;
+        continue;
+      }
       const reason = `${projects.slice(0, 3).join(" and ")} ${projects.length === 1 ? "is" : "are"} finished. Reopen this if it's still needed.`;
       reasons.set(reason, [...(reasons.get(reason) ?? []), ask]);
     }

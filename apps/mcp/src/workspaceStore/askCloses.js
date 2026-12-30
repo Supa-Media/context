@@ -13,6 +13,7 @@
  * owes the ask or holds which power (Seyi, 2026-12-22, `docs/decisions/note-mail-rows.md`).
  */
 
+import { finishedWork } from "./asks/finishedWork.js";
 import { escalation, reached } from "./mailRows/escalations.js";
 import { hasLeft } from "./asks/list.js";
 import { FINISHED } from "./projectFinished.js";
@@ -54,7 +55,7 @@ export function debtorOf(sql, reader, waitingOn) {
   return { by, position: seatHeldBy(reader.seats, by)?.id ?? null, person: true };
 }
 
-const threadRow = (sql, id) => all(sql.exec(`SELECT id, note_id, chat, topic, opened_by, state, waiting_on, COALESCE(since, last_at) AS since, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
+const threadRow = (sql, id) => all(sql.exec(`SELECT id, note_id, chat, topic, opened_by, state, waiting_on, last_at, COALESCE(since, last_at) AS since, archived FROM ${T.threads} WHERE id = ?`, id))[0] ?? null;
 export const obligationAt = (sql, ref) => all(sql.exec("SELECT rowid AS ref, * FROM ws_obligations WHERE rowid = ?", ref))[0] ?? null;
 
 /** The reader and the few things a look and a settle share. */
@@ -169,10 +170,15 @@ export function lookAtAsks(store, fields, judge) {
   if (asks === null) return { served: true, error: "invalid_request" };
   obligations(store.sql);
   const ctx = openCtx(store, fields, judge);
+  const verify = fields.verify === true ? finishedWork(store, ctx.sees, { withdraw: true }) : null;
   return {
     served: true,
     asks: asks.map((ask) => {
       const said = describe(ctx, ask);
+      if (verify && said.live && said.approval && said.source === "mail") {
+        const row = threadRow(store.sql, said.noteId + ":" + said.thread);
+        if (row?.state === "waiting") said.withdrawal = verify(row.id, row);
+      }
       return said.found && said.asker !== null ? { ...said, askerIsBot: ctx.reader.botNamed(said.asker) !== null, askerGone: ctx.reader.describe(said.asker).kind === "app" || (said.source === "mail" && hasLeft(store, said.noteId, said.asker)) } : said;
     }),
   };
