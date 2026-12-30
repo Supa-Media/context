@@ -5,9 +5,8 @@ import { useCallback, useMemo } from "react";
 import { useFocusEffect } from "expo-router";
 import { customEmojiShortcode } from "@context/shared";
 import { contextIconOf, contextPartOf } from "@context/shared/src/contextIcons.cjs";
-import { headLink } from "../app/homeScreen";
+import { noteIconPng, showNoteIcon } from "./noteIcon.web";
 import { lightColors } from "../design/tokens";
-import { showFavicon } from "../site/siteFavicon";
 import { useCustomEmoji } from "./emoji/context";
 import { ICONS, PARTS } from "./files/contextIcons/drawings";
 import { drawnStrokes, inkFor, jobStrokes } from "./files/jobIcons/geometry";
@@ -54,22 +53,20 @@ export function useConsoleIcon(icon: string | null, path: string | null, files: 
   // borrow the last editor's text while opening a different note or folder.
   const saved = path && isNotePath(path) && editor.path === path && !editor.encrypted
     ? editor.baseline : "";
-  const leaf = useMemo(() => saved?.startsWith("---") ? previewImageField(saved).favicon : undefined, [saved]);
+  const leaf = useMemo(() => saved?.startsWith("---") ? previewImageField(saved.replace(/^favicon[ \t]*:/im, "favicon:")).favicon : undefined, [saved]);
   useFocusEffect(useCallback(() => {
     if ((!icon && !leaf) || typeof document === "undefined") return;
     let active = true;
     let restore: (() => void) | undefined;
     const apply = async () => {
-      let href = leaf ? await loadImage(leaf).catch(() => null) : null;
-      if (!active) return;
-      if (!href?.startsWith("data:image/") && icon) {
+      const render = async (src?: string | null) =>
+        active && src?.startsWith("data:image/") ? noteIconPng(src).catch(() => null) : null;
+      let icons = leaf ? await render(await loadImage(leaf).catch(() => null)) : null;
+      if (active && !icons && icon) {
         const name = customEmojiShortcode(icon);
-        href = name === null ? consoleIconPng(icon) : (await host?.load(name)) ?? null;
+        icons = await render(name === null ? consoleIconPng(icon) : await host?.load(name));
       }
-      if (!active || !href?.startsWith("data:image/")) return;
-      const tab = showFavicon(document, href);
-      const touch = headLink(document, "apple-touch-icon", href);
-      restore = () => { touch(); tab(); };
+      if (active && icons) restore = showNoteIcon(document, icons);
     };
     void apply().catch(() => {}); // A missing emoji leaves the app icon in place.
     return () => { active = false; restore?.(); };

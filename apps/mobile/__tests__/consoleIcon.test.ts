@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { afterEach, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useEffect, type EffectCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { emptyEditor } from "../features/console/files/editor";
@@ -19,6 +19,18 @@ function Probe({ icon, baseline = "", path = "weekly.md" }: { icon: string | nul
 }
 const tab = () => document.querySelector('link[rel="icon"]')?.getAttribute("href");
 const touch = () => document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href");
+const pen = { fillRect: jest.fn(), fillText: jest.fn(), drawImage: jest.fn() };
+beforeEach(() => {
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(pen as unknown as CanvasRenderingContext2D);
+  jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(function (this: HTMLCanvasElement) {
+    return "data:image/png;base64," + this.width;
+  });
+  Object.defineProperties(HTMLImageElement.prototype, {
+    decode: { configurable: true, value: async () => {} },
+    naturalWidth: { configurable: true, value: 800 },
+    naturalHeight: { configurable: true, value: 600 },
+  });
+});
 afterEach(() => {
   jest.restoreAllMocks();
   document.head.innerHTML = "";
@@ -28,18 +40,15 @@ test("a note or folder gets its own local tab and touch icon, then releases both
   document.head.innerHTML = '<link rel="icon" href="/favicon.ico">';
   const root = createRoot(document.createElement("div"));
   const visit = async (icon: string | null) => act(async () => root.render(createElement(Probe, { icon })));
-  const pen = { fillRect: jest.fn(), fillText: jest.fn() };
-  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(pen as unknown as CanvasRenderingContext2D);
-  jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA");
   await visit("📚");
   expect(pen.fillText).toHaveBeenCalledWith("📚", 90, 96, 160);
-  expect(tab()).toBe("data:image/png;base64,AAAA");
-  expect(touch()).toBe(tab());
+  expect(tab()).toBe("data:image/png;base64,32");
+  expect(touch()).toBe("data:image/png;base64,180");
   mockLoad.mockResolvedValueOnce("data:image/png;base64,BBBB");
   await visit(":sunday:");
   expect(mockLoad).toHaveBeenCalledWith("sunday");
-  expect(tab()).toBe("data:image/png;base64,BBBB");
-  expect(touch()).toBe(tab());
+  expect(tab()).toBe("data:image/png;base64,32");
+  expect(touch()).toBe("data:image/png;base64,180");
   await visit(null);
   expect(tab()).toBe("/favicon.ico");
   expect(touch()).toBeUndefined();
@@ -62,8 +71,9 @@ test("saved frontmatter overrides Set icon only on its own note", async () => {
   loadImage.mockResolvedValueOnce(photo);
   await visit(note, "weekly.md", ":book:");
   expect(loadImage).toHaveBeenCalledWith("icon.png");
-  expect(tab()).toBe(photo);
-  expect(touch()).toBe(photo);
+  expect(pen.drawImage).toHaveBeenCalledWith(expect.objectContaining({ src: photo }), 100, 0, 600, 600, 0, 0, 180, 180);
+  expect(tab()).toBe("data:image/png;base64,32");
+  expect(touch()).toBe("data:image/png;base64,180");
   await visit(note, "other.md");
   expect(tab()).toBeUndefined();
   expect(touch()).toBeUndefined();
@@ -74,8 +84,7 @@ test("saved frontmatter overrides Set icon only on its own note", async () => {
   loadImage.mockResolvedValueOnce(null);
   mockLoad.mockResolvedValueOnce(fallback);
   await visit(note, "weekly.md", ":book:");
-  expect(tab()).toBe(fallback);
-  expect(touch()).toBe(fallback);
+  expect(pen.drawImage).toHaveBeenCalledWith(expect.objectContaining({ src: fallback }), 100, 0, 600, 600, 0, 0, 32, 32);
   let resolve!: (src: string) => void;
   loadImage.mockReturnValueOnce(new Promise<string>(done => { resolve = done; }));
   await visit(note.replace("icon.png", "later.png"));
@@ -84,4 +93,24 @@ test("saved frontmatter overrides Set icon only on its own note", async () => {
   expect(tab()).toBeUndefined();
   expect(touch()).toBeUndefined();
   act(() => root.unmount());
+});
+
+test("a capitalized property replaces the shell touch icon and releases its local manifest", async () => {
+  const root = createRoot(document.createElement("div"));
+  document.head.innerHTML = '<link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+  const revoke = jest.fn();
+  const create = jest.fn(() => "blob:local");
+  Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+  loadImage.mockResolvedValueOnce("data:image/png;base64,AAAA");
+  const baseline = "---\nFavicon: upload-59389b7b12bc87bc.png\n---";
+  await act(async () => root.render(createElement(Probe, { icon: null, baseline })));
+  expect(loadImage).toHaveBeenCalledWith("upload-59389b7b12bc87bc.png");
+  expect(touch()).toBe("data:image/png;base64,180");
+  expect(document.querySelector('link[rel="manifest"]')?.getAttribute("href")).toBe("blob:local");
+  act(() => root.unmount());
+  expect(touch()).toBe("/apple-touch-icon.png");
+  expect(document.querySelector('link[rel="manifest"]')).toBeNull();
+  expect(revoke).toHaveBeenCalledWith("blob:local");
+  Reflect.deleteProperty(URL, "createObjectURL");
+  Reflect.deleteProperty(URL, "revokeObjectURL");
 });
