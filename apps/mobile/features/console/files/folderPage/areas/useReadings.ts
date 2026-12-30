@@ -19,7 +19,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { ListNote } from "../../listBlock/model";
-import type { FolderReadOptions } from "../../folderReadQueue";
+import { isReadCancelled, type FolderReadOptions } from "../../folderReadQueue";
 import { pageCacheGeneration, tabKeyOfBody } from "../pageCache";
 import { keepSection, keptSection } from "../pageCacheTab";
 import { METRICS_SHEET, readingsOf, type Reading, type Readings } from "./readings";
@@ -34,7 +34,7 @@ interface Kept {
   readonly generation: number;
   /** Readings by area folder, with when they were read. */
   readonly read: Map<string, { readings: Readings; at: number }>;
-  readonly reading: Map<string, Promise<Readings>>;
+  readonly reading: Map<string, Promise<Readings | null>>;
 }
 
 let kept = new WeakMap<ReadBody, Kept>();
@@ -96,14 +96,20 @@ function fresh(readBody: ReadBody, folders: readonly string[], since: number): b
 /** Read every one of `folders`' sheets; the shared folder-read queue bounds how many reach the server at once. */
 export function readReadings(readBody: ReadBody, folders: readonly string[], options?: FolderReadOptions): Promise<void> {
   const cache = keptFor(readBody);
+  // A read with its caller's signal is that caller's alone: another caller's read is never cancelled with it, and a
+  // cancellation keeps nothing, so the next open reads the sheet again instead of drawing an empty answer as fresh.
+  const shared = options?.signal === undefined;
   return Promise.all(
     folders.map((folder) => {
-      const going = cache.reading.get(folder);
+      const going = shared ? cache.reading.get(folder) : undefined;
       if (going !== undefined) return going;
       const started = readBody(`${folder}/${METRICS_SHEET}`, options)
-        .catch(() => null)
-        .then((body): Readings => (body === null || body.encrypted ? new Map() : readingsOf(body.text)))
+        .then(
+          (body): Readings => (body === null || body.encrypted ? new Map() : readingsOf(body.text)),
+          (error: unknown): Readings | null => (isReadCancelled(error) ? null : new Map()),
+        )
         .then((readings) => {
+          if (readings === null) return null;
           if (keptFor(readBody) === cache) {
             cache.read.set(folder, { readings, at: Date.now() });
             keepForTab(readBody, cache);
@@ -111,9 +117,9 @@ export function readReadings(readBody: ReadBody, folders: readonly string[], opt
           return readings;
         })
         .finally(() => {
-          if (cache.reading.get(folder) === started) cache.reading.delete(folder);
+          if (shared && cache.reading.get(folder) === started) cache.reading.delete(folder);
         });
-      cache.reading.set(folder, started);
+      if (shared) cache.reading.set(folder, started);
       return started;
     }),
   ).then(() => undefined);
