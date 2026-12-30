@@ -64,6 +64,8 @@ import { isHistoryView } from "../../files/ledgerDownload";
 import { HistoryFileView } from "../../../tex/history/HistoryFileView";
 import { useSeatIO } from "../../files/folderPage/areas/useSeatIO";
 import { useFlagOnceKnown } from "../../../flags/useFlag";
+import { pageReturnFor } from "../../pageReturnMemory";
+import { visibilityTierForRole } from "../../visibility";
 import { useBotRunIO } from "../../files/folderPage/areas/useBotRunIO";
 
 /**
@@ -169,6 +171,15 @@ export function BrowseDocument({
   const botRun = useBotRunIO(data.visitor !== undefined ? undefined : current?.id);
   // One kind of bot on the bots page (SUPA-367): Tex first, for a reader with a Tex of their own.
   const botsByOwner = useFlagOnceKnown("app.bots-by-owner") ?? ("pending" as const);
+  // Where Notes remembers its scroll across a switch to Mail while the flag is on (SUPA-527); off is today's fresh note.
+  const pageReturnOn = useFlagOnceKnown("app.page-return-memory") === true;
+  const pageReturn = useMemo(() => {
+    const tier = visibilityTierForRole(current?.role);
+    const me = data.viewer?.name;
+    return pageReturnOn && current != null && tier !== "unknown" && me !== undefined && me !== ""
+      ? pageReturnFor(current.id, tier, me)
+      : null;
+  }, [pageReturnOn, current, data.viewer?.name]);
   const hasTex = texChatTarget(data) !== null;
   const botsOnTex = useMemo(() => (data.visitor === undefined ? { tex: hasTex } : undefined), [hasTex, data.visitor]);
   const folderPage = useMemo(
@@ -535,6 +546,7 @@ export function BrowseDocument({
       routineNote(
       <NoteEditor
         state={files.editor}
+        pageReturn={pageReturn}
         canEdit={files.canEdit}
         reading={reading}
         presence={presence}

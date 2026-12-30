@@ -368,7 +368,7 @@ describe("what an allowed connection can do", () => {
       "mcp.mail-footer-markdown", "mcp.review-sheet-once", "mcp.review-candidates-only",
       "mcp.authority-markdown-reads", "mcp.fetch-one-hop", "mcp.check-sweep-behind", "mcp.orient-batched-reads",
       "mcp.orient-narrow-listing", "mcp.waiting-prefetch",
-      "app.instant-pages", "app.quiet-note-bar",
+      "app.instant-pages", "app.quiet-note-bar", "app.page-return-memory",
       "mobile.small-page-fixes",
       "files.offline-single-send",
       "notes.linked-create",

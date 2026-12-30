@@ -9,7 +9,7 @@ import { noteScrolled } from "../../phoneShell/noteLine";
  * `NoteEditor`'s render, at compact only; see the comment at the call site.
  */
 export function noteScroller(view: NoteView, flow: ReactNode) {
-  const { padding, scroller, styles, moving, settledAt, offset, pageView } = view;
+  const { padding, scroller, styles, moving, settledAt, offset, pageView, noteScroll, onNoteHeight } = view;
   /*
     The status bar's band is held back *outside* the scroller and our own
     chrome is paid inside it, which is the whole of `SurfacePadding` and
@@ -89,6 +89,7 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
           moving.current = false;
           settledAt.current = Date.now();
         }}
+        onContentSizeChange={(_width, height) => onNoteHeight?.(height)}
         onScroll={(event) => {
           settledAt.current = Date.now();
           // Where `onScrollBy` adds its delta. Read defensively because the
@@ -100,6 +101,7 @@ export function noteScroller(view: NoteView, flow: ReactNode) {
             offset.current = y;
             view.onReadScroll?.(y);
             noteScrolled(y);
+            noteScroll?.keep(y);
           }
         }}
         scrollEventThrottle={16}

@@ -27,6 +27,8 @@ import { forgetNoteLedes } from "../console/home/noteLedes";
 import { forgetOrgDrafts } from "../console/orgApp/draft";
 import { forgetReadings } from "../console/files/folderPage/areas/keptReadings";
 import { forgetTexPages } from "../tex/page/texPageMemory";
+import { forgetPageReturn, forgetPageReturnExcept, forgetPageReturnOf } from "../console/pageReturnMemory";
+import { forgetPageScrolls } from "../console/panes/browsePane/pageScroll";
 import { forgetMirrorSearch } from "./mirrorSearch";
 import { accountLeaving, currentAccount } from "./account";
 import { clearSavedRecords, deviceOf, everyCopy, parseFiled } from "./filed";
@@ -274,6 +276,9 @@ function forgetInMemory(): void {
   forgetTexPages();
   forgetOrgDrafts();
   forgetReadings();
+  // What Notes and Mail remember of where somebody was: drafts, last Mail place, scroll offsets (SUPA-527).
+  forgetPageReturn();
+  forgetPageScrolls();
 }
 
 async function clearSavedCopies(): Promise<ForgetResult> {
@@ -443,6 +448,9 @@ async function clearContext(workspaceId: string): Promise<ForgetResult> {
     forgetReadings(workspaceId);
     forgetServerTree(workspaceId);
     forgetSavedMailOf(workspaceId);
+    // And what Notes and Mail remembered of this workspace before it was left (SUPA-527).
+    forgetPageReturnOf(workspaceId);
+    forgetPageScrolls();
     const mirror = await openMirrorStore();
     const mirrorRoots =
       mirror === null
@@ -523,6 +531,9 @@ export async function forgetDepartedContexts(
 ): Promise<ForgetResult> {
   if (known.length === 0) return { verdict: "unmeasured" };
   forgetSavedMailExcept(known);
+  // A workspace this person is no longer in keeps no page memory either (SUPA-527).
+  forgetPageReturnExcept(known);
+  forgetPageScrolls();
   return withDeadline(clearDeparted(known), "departed contexts", () => ({
     verdict: "unmeasured",
   }));

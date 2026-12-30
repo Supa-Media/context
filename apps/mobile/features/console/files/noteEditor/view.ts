@@ -70,6 +70,10 @@ export type NoteView = Omit<NoteEditorProps, "activityShared" | "activityEditabl
   barUp: boolean;
   /** Puts the phone's bottom toolbar away while reading on down (`scrollAway.ts`); null off a phone. */
   onReadScroll: ((y: number) => void) | null;
+  /** Where this note's scroller was left last time in this session (`pageReturnMemory.ts`); null when nothing is kept. */
+  noteScroll: { read(): number; keep(y: number): void } | null;
+  /** The phone's note content grew or laid out: put a remembered offset back once the document is tall enough for it. */
+  onNoteHeight: ((height: number) => void) | null;
   voice: VoiceHost | null;
   moving: { current: boolean };
   settledAt: { current: number };

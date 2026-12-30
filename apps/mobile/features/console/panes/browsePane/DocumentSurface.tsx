@@ -75,6 +75,7 @@ export function DocumentSurface({
   grows?: boolean;
 }) {
   const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
+  const keepPageReturn = useFlagWhereConnected("app.page-return-memory");
   const styles = useThemedStyles(makeStyles);
   // There a swipe right is the files, from anywhere on the page.
   const shell = usePhoneShell();
@@ -129,7 +130,11 @@ export function DocumentSurface({
   const documentOwnsScroller = selected !== null && (commsRoute === null ? selected.kind === "file" : commsRoute.kind === "channel-day");
 
   const pageKey = selected?.path ?? noteComing ?? topPage;
-  const restoredOffset = usePageScroll(pageKey);
+  // A page back from a full-page slot (Mail, the map): where it was left is put back, while the flag is on (SUPA-527).
+  const previousFill = useRef(fill);
+  const returnToPage = previousFill.current && !fill;
+  previousFill.current = fill;
+  const restoredOffset = usePageScroll(pageKey, returnToPage && keepPageReturn);
   // One object per offset: a fresh one each render could set the offset again under a scrolling thumb.
   const startAt = useMemo(() => ({ x: 0, y: restoredOffset }), [restoredOffset]);
   // A swipe has already carried Home into place, so it does not slide in as well.

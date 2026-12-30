@@ -69,6 +69,7 @@ export function MailList({
   onHold,
   onFind,
   onNew,
+  scroll = null,
 }: {
   /** Faces alone, for a column dragged narrow. */
   faces?: boolean;
@@ -106,11 +107,15 @@ export function MailList({
   onHold: (held: boolean) => void;
   onFind: () => void;
   onNew: () => void;
+  /** Where the list was scrolled to across a switch to Notes while the flag is on (SUPA-527); null off it. */
+  scroll?: { start: number; keep(y: number): void } | null;
 }) {
   const styles = useThemedStyles(makeStyles);
   const colors = useColors();
   const look = useMailLook();
   const resting = useRef(0);
+  const startAt = useRef<{ x: number; y: number } | null>(null);
+  if (startAt.current === null) startAt.current = { x: 0, y: scroll?.start ?? 0 };
   const rows = unpinned(list.rows ?? [], pins);
   const shared = sharedNames(rows);
   const press = useSteady(onChat);
@@ -181,12 +186,14 @@ export function MailList({
         </>
       )}
       <ScrollView
+        contentOffset={startAt.current}
         style={styles.grow}
         contentContainerStyle={faces ? styles.stripRows : styles.rows}
         showsVerticalScrollIndicator={!faces}
         scrollEventThrottle={64}
         onScroll={(event) => {
           resting.current = Math.max(0, event.nativeEvent.contentOffset.y);
+          scroll?.keep(resting.current);
           if (resting.current > 0) onHold(true);
           else if (look.compact) onHold(false);
           if (nearEnd(event.nativeEvent)) onMore();
