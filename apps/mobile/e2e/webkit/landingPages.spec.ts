@@ -117,6 +117,20 @@ test("words whose faces come late during the opening still get shelves measured 
   await expect.poll(() => floor(page), { timeout: 5_000 }).toBe(await floor(settled));
 });
 
+test("a sign-up mistake is said on a card over the drawings, and moves nothing", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator("#tp-email")).toBeVisible({ timeout: 15_000 });
+  const place = () => page.locator(".sp-one .sp-ui").evaluate((el) => (el as HTMLElement).offsetTop);
+  const before = await place();
+  await page.locator("#tp-email").fill("nope");
+  await page.locator("#tp-email").press("Enter");
+  const said = page.locator(".sp-one").getByRole("alert");
+  await expect(said).toContainText("you@example.com");
+  expect(await said.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  expect(await place()).toBe(before);
+});
+
 test("the sign-up is in the first screen, on a laptop and on a phone, and nothing is wider than the screen", async ({ page }) => {
   for (const [width, height] of [
     [1280, 720],

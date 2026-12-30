@@ -18,25 +18,34 @@ const SAYS =
 const WIDE = { name: "together", width: 1686, height: 834 };
 const NARROW = { name: "together-m", width: 780, height: 1232 };
 
+const NARROW_WINDOW = `(max-width:${TABLET_MAX}px)`;
 const matches = (query: string) => typeof window.matchMedia === "function" && window.matchMedia(query).matches;
 
-export function HomeClip() {
-  const [narrow, setNarrow] = useState(() => matches(`(max-width:${TABLET_MAX}px)`));
-  useEffect(() => {
-    const query = window.matchMedia(`(max-width:${TABLET_MAX}px)`);
-    const changed = () => setNarrow(query.matches);
-    query.addEventListener("change", changed);
-    return () => query.removeEventListener("change", changed);
-  }, []);
-  // Another recording is another player: it starts over rather than carrying the last one's place.
-  return <Clip key={narrow ? "narrow" : "wide"} {...(narrow ? NARROW : WIDE)} />;
-}
+/** Enough of it on screen to follow: half the picture, or most of a window too short for that. */
+const FEW = Array.from({ length: 21 }, (_, i) => i / 20);
+const inView = ({ intersectionRatio, intersectionRect, rootBounds }: IntersectionObserverEntry) =>
+  intersectionRatio >= 0.55 || (rootBounds !== null && intersectionRect.height >= rootBounds.height * 0.7);
 
-function Clip({ name, width, height }: { name: string; width: number; height: number }) {
+export function HomeClip() {
   const video = useRef<HTMLVideoElement>(null);
   const [still] = useState(() => matches("(prefers-reduced-motion:reduce)"));
-  const [poster, setPoster] = useState(still ? "last" : "first");
+  const rest = still ? "last" : "first";
+  const [narrow, setNarrow] = useState(() => matches(NARROW_WINDOW));
+  const [poster, setPoster] = useState(rest);
   const [state, setState] = useState<"ready" | "playing" | "ended">("ready");
+  const { name, width, height } = narrow ? NARROW : WIDE;
+
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_WINDOW);
+    // Another recording is another player: it starts over rather than carrying the last one's place.
+    const changed = () => {
+      setNarrow(query.matches);
+      setPoster(rest);
+      setState("ready");
+    };
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, [rest]);
 
   /** Where it cannot be had, or may not start on its own, show how it ends and leave the button to try again. */
   const gaveUp = () => {
@@ -50,7 +59,8 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
     try {
       await el?.play();
     } catch {
-      gaveUp();
+      // The window may have changed to the other recording meanwhile.
+      if (el === video.current) gaveUp();
     }
   };
 
@@ -62,23 +72,24 @@ function Clip({ name, width, height }: { name: string; width: number; height: nu
         ? null
         : new IntersectionObserver(
             (entries) => {
-              if (!entries.some((entry) => entry.isIntersecting)) return;
+              if (!entries.some(inView)) return;
               seen?.disconnect();
               void play();
             },
-            { threshold: 0.55 },
+            { threshold: FEW },
           );
     seen?.observe(el);
     return () => seen?.disconnect();
     // Once for each player: `play` only reads refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [name, still]);
 
   const label = state === "playing" ? "Pause" : state === "ended" ? "Play again" : "Play";
   return (
     <>
       <div className="sp-ui">
         <video
+          key={name}
           ref={video}
           src={`/static/home/${name}.mp4`}
           poster={`/static/home/${name}-${poster}.webp`}

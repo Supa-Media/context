@@ -55,7 +55,7 @@ jest.mock("../features/auth/landing", () => ({ landAfterSignIn: jest.fn() }));
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { InlineSignUp } from "../features/landing/InlineSignUp.web";
+import { InlineSignUp, NOT_EMAIL } from "../features/landing/InlineSignUp.web";
 import { landAfterSignIn } from "../features/auth/landing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -122,6 +122,21 @@ describe("the inline sign-up on page a", () => {
     expect(join.textContent).toBe("Sign up");
     expect(view.text()).not.toMatch(/invite only|waitlist/i);
     expect(view.text()).not.toContain("Tex");
+    view.unmount();
+  });
+
+  test("what is not an address is said on the line, sent nowhere, and cleared by typing", async () => {
+    const view = mount();
+    for (const typed of ["", "nope"]) {
+      if (typed !== "") await view.type(view.q<HTMLInputElement>("#tp-email")!, typed);
+      await view.submit();
+      expect(view.q("[role=alert]")!.textContent).toBe(NOT_EMAIL);
+      expect(view.q("#tp-email")!.getAttribute("aria-invalid")).toBe("true");
+      expect(view.q<HTMLFormElement>("form")!.noValidate).toBe(true);
+    }
+    expect(mockEntered).toEqual([]);
+    await view.type(view.q<HTMLInputElement>("#tp-email")!, "nope@");
+    expect(view.q("[role=alert]")).toBeNull();
     view.unmount();
   });
 

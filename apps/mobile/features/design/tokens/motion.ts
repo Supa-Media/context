@@ -54,5 +54,7 @@ export const homeOpening = {
   flyMs: 1150,
   shelfMs: 700,
   shelfWaitMs: 600,
+  wordsMs: 800,
+  wordsWaitMs: 700,
   fly: "cubic-bezier(.6,0,.12,1)",
 } as const;

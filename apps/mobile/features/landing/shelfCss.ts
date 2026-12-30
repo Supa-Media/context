@@ -1,3 +1,4 @@
+import { homeOpening as opening } from "../design/tokens/motion";
 import { homeType as t } from "../design/tokens/typography";
 import { radii } from "../design/tokens/radii";
 import { PHONE_MAX, TABLET_MAX } from "./shelfScene";
@@ -22,7 +23,7 @@ export const SHELF_CSS = `
 .sp-nav a{display:flex;align-items:center;min-height:44px}
 .sp-nav .sp-brand{display:block;line-height:44px;margin-right:auto;font-weight:600;font-size:${t.brand}px;letter-spacing:-.015em}
 .sp-brand i{display:inline-block;width:7px;height:7px;border-radius:${radii.brandDot}px;background:currentColor;margin-left:2px}
-.sp-nav a:not(.sp-mac,.sp-brand):hover,.sp-foot a:hover,.sp-go:hover,.sp-replay:hover{text-decoration:underline;text-underline-offset:.2em}
+@media (hover:hover){.sp-nav a:not(.sp-mac,.sp-brand):hover,.sp-foot a:hover,.sp-go:hover,.sp-replay:hover{text-decoration:underline;text-underline-offset:.2em}}
 /*
   The Mac app's download, in the bar since 2026-12-30 (Dev2). Shown only where
   there is a mouse, so never on a phone, which cannot install it.
@@ -49,8 +50,8 @@ export const SHELF_CSS = `
 .sp-one .sp-ui{position:absolute;left:50%;bottom:var(--floor,64px);width:var(--note,min(640px,40vw));height:var(--note-high,auto);margin-left:calc(var(--note,min(640px,40vw)) / -2);overflow:hidden;border-radius:${radii.card}px ${radii.card}px 0 0}
 .sp-back{z-index:2}
 .sp-front{z-index:5}
-.sp[data-opening=wait] .sp-come{opacity:0}
-.sp[data-opening=play] .sp-come{animation:sp-come .8s ease-out .7s both}
+.sp[data-opening=wait] :is(.sp-come,.sp-one [data-step=email] .tp-small){opacity:0}
+.sp[data-opening=play] :is(.sp-come,.sp-one [data-step=email] .tp-small){animation:sp-come ${opening.wordsMs}ms ease-out ${opening.wordsWaitMs}ms both}
 @keyframes sp-come{from{opacity:0}}
 
 .sp-torn{position:relative;z-index:3;margin-top:-26px}
@@ -74,18 +75,22 @@ export const SHELF_CSS = `
 .sp-land{position:relative;height:clamp(240px,30vw,420px);margin:0 -24px;overflow:hidden}
 
 .sp-foot{position:relative;z-index:5;padding:18px 40px;display:flex;flex-wrap:wrap;gap:4px 26px;font-size:${t.small}px;color:var(--white);background:var(--blue)}
-.sp-foot a{display:inline-flex;align-items:center;min-height:44px}
+.sp-foot a{display:inline-flex;align-items:center;min-height:44px;margin:0 -10px;padding:0 10px}
 .sp-foot .sp-end{margin-left:auto}
 
 .sp-sign{position:relative;z-index:6;display:flex;justify-content:center;margin-top:24px;text-align:left}
 .sp-sign .tp-in{width:460px;padding:20px;border-radius:${radii.popup}px;background:var(--card);color:var(--ink);box-shadow:var(--lift)}
-.sp-sign .tp-in[data-step=email]{flex-flow:row wrap;justify-content:center;align-items:center;gap:8px 18px;width:auto;max-width:none;padding:0;background:none;box-shadow:none}
+.sp-sign .tp-in[data-step=email]{position:relative;flex-flow:row wrap;justify-content:center;align-items:center;gap:8px 18px;width:auto;max-width:none;padding:0;background:none;box-shadow:none}
 .sp-sign [data-step=email] .tp-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sp-sign [data-step=email] .tp-row{width:380px;height:56px;padding:5px;gap:0;border:1px solid var(--hair);border-radius:${radii.popup}px;background:var(--card)}
 .sp-sign [data-step=email] .tp-row:has(input:focus){outline:2px solid var(--blue);outline-offset:1px}
 .sp-sign [data-step=email] .tp-field{height:100%;padding:0 12px;border:0;background:none}
 .sp-sign [data-step=email] .tp-go{height:100%}
-.sp-sign [data-step=email] .tp-err{order:1;flex-basis:100%;text-align:center;font-size:${t.nav}px}
+.sp-sign [data-step=email] .tp-row:has([data-bad]){border-color:var(--bad)}
+.sp-sign [data-step=email] .tp-err{flex-basis:100%;max-width:380px;padding:10px 16px;border-radius:${radii.popup}px;background:var(--card);box-shadow:var(--lift);font-size:${t.small}px}
+.sp-four .sp-sign [data-step=email]:has(.tp-err){max-width:420px}
+/* Over the drawings, not into them: the shelves are measured from the bottom of the form. */
+.sp-one .sp-sign [data-step=email] .tp-err{position:absolute;z-index:1;left:0;top:64px;width:380px}
 .sp-sign [data-step=email] .tp-small{font-size:${t.nav}px;color:inherit}
 .sp-sign .tp-field input{font-size:${t.nav}px}
 .sp-sign .tp-field input::placeholder{color:var(--ink2)}
@@ -113,6 +118,7 @@ export const SHELF_CSS = `
   .sp-sign{margin-top:18px}
   .sp-sign .tp-in,.sp-sign .tp-in[data-step=email]{width:min(420px,100%)}
   .sp-sign [data-step=email] .tp-row{flex-direction:row;width:100%}
+  .sp-one .sp-sign [data-step=email] .tp-err{width:100%;max-width:none}
   .sp-sign [data-step=email] .tp-field{flex:1}
   .sp-sign [data-step=email] .tp-go{width:auto}
   .sp-sign [data-step=email] .tp-small{font-size:${t.small}px}
@@ -131,7 +137,7 @@ export const SHELF_CSS = `
   .sp-four .sp-ui{max-width:360px;margin-top:52px}
   .sp-land{margin:0 -20px}
   .sp-foot{padding:12px 20px 20px;gap:0 24px}
-  .sp-foot .sp-end{margin-left:0}
+  .sp-foot .sp-end{margin-left:-10px}
 }
 @media (max-width:420px){.sp-nav .sp-mac{display:none}}
 @media (min-width:${PHONE_MAX + 1}px) and (max-height:760px){
