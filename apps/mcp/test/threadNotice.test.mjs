@@ -16,7 +16,7 @@ async function setup({ staff = true, card = {}, tex, userId = "u_nora", noteId, 
 }
 
 test("private notice hands only validated references to Tex without a generic retry", async () => {
-  const { send, notice, seen } = await setup();
+  const { send, notice, seen } = await setup({ staff: false });
   assert.equal(await send(), true);
   const [call] = seen.told;
   assert.deepEqual(call.message, { type: "thread_notice" });
@@ -28,7 +28,7 @@ test("private notice hands only validated references to Tex without a generic re
 });
 
 test("private notices reject revoked, paused, reassigned and non-worker targets without fallback", async () => {
-  for (const settings of [{ staff: false }, { userId: "someone_else" }, { noteId: crypto.randomUUID() },
+  for (const settings of [{ userId: "someone_else" }, { noteId: crypto.randomUUID() },
     { card: { owner: "@other" } }, { lines: { paused: "true" } }, { lines: { belongs_to: '"@other"' } },
     { lines: { harness: "codex", runs_on: "computer" } }, { lines: { system: "runner" } }]) {
     const { send, seen, live } = await setup(settings);
