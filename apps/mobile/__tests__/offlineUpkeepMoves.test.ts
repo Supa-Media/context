@@ -116,6 +116,7 @@ test("a pending link and a taken name read the object for the queued workspace w
   expect(await mockDrain!.stored("w-right", NOTE)).toEqual({ text: "kept", etag: "c2.v2" });
   expect(mockGrant.mock.calls.map(([args]) => args)).toEqual([{ workspaceId: "w-left" }, { workspaceId: "w-right" }]);
   expect(sent.map(({ url }) => new URL(url).pathname)).toEqual(["/files/read", "/files/read"]);
+  expect(sent.map(({ body }) => body)).toEqual(Array(2).fill({ path: NOTE, background: true }));
   expect(convexCalls).toEqual([]);
 });
 

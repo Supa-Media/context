@@ -57,7 +57,7 @@ export function useFolderLists(
   role: string | undefined,
 ): (FolderListSource & ListWriteBack) | undefined {
   const tier = visibilityTierForRole(role);
-  const readNote = useReadNote();
+  const readNote = useReadNote({ background: true });
   const readNotes = useReadNotes();
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
   // Read at load time, not render time, so going offline does not rebuild the source.

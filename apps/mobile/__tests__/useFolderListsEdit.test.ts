@@ -117,7 +117,7 @@ test("a list edit preserves the workspace object's version without reading a Con
   try {
     mockCalls.length = 0;
     expect(await sourceFor("editor")!.setProperty!("p/web.md", "status", "active")).toBeNull();
-    expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/read$/), expect.objectContaining({ headers: expect.objectContaining({ authorization: "Bearer ws_one" }) }));
+    expect(send).toHaveBeenCalledWith(expect.stringMatching(/\/files\/read$/), expect.objectContaining({ body: JSON.stringify({ path: body.path, background: true }), headers: expect.objectContaining({ authorization: "Bearer ws_one" }) }));
     expect(mockCalls).toEqual([["writeNote", expect.objectContaining({ expectedEtag: "object-version" })]]);
   } finally {
     globalThis.fetch = saved;

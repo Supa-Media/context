@@ -75,7 +75,7 @@ export function useOfflineUpkeep({
       }),
     [archiveEntryAction, createDirectoryAction, moveEntryAction, objectMoves, trashEntryAction],
   );
-  const readNoteAction = useReadNote();
+  const readNoteAction = useReadNote({ background: true });
   const readLinkedIn = useMemo(() => linkedReader(readNoteAction), [readNoteAction]);
   const storedIn = useMemo(() => storedNoteReader(readNoteAction), [readNoteAction]);
   useBackgroundDrain({ openWorkspaceId: selectedContextId, write: sendQueuedTo, op: sendQueuedOpTo, read: readLinkedIn, stored: storedIn });
