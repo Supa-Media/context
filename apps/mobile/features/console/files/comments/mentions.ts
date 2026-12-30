@@ -53,28 +53,38 @@ export function filterRows(rows: readonly MentionRow[], query: string): MentionR
   return rows.filter((row) => row.pick.toLowerCase().startsWith(q) || row.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)));
 }
 
-/** The `@word` being typed at the end of `before` (the box's words up to the cursor), without its @; null for none. A name may hold dashes, and dots between letters. */
+/** The `@word` being typed at the end of `before` (the box's words up to the cursor), without its @; null for none. It starts where a tag may (`commentTags.cjs`); a name may hold dashes, and dots between letters. */
 export function mentionQuery(before: string): string | null {
-  return /(^|\s)@([\w-]*(?:\.[\w-]+)*)$/.exec(before)?.[2] ?? null;
+  return /(^|[^\w@/.])@((?:\w[\w-]*(?:\.[\w-]+)*)?)$/.exec(before)?.[2] ?? null;
 }
 
 /** What the list says for a name nobody here has. */
 export const noMatch = (query: string): string => `No one called “${query}” in this workspace`;
 
-/** The names tagged in `text` that aren't in the list, for the comments door to judge; never the one still being typed at `caret`. */
+/** The names tagged in `text`, as a tag is read (`mailJoinName`), that aren't in the list, for the comments door to judge; never the one still being typed at `caret`. */
 export function unlistedMentions(text: string, people: readonly Mentionable[], caret: number): string[] {
   const listed = new Set(people.map((each) => mailJoinName(each.handle)));
   const query = mentionQuery(text.slice(0, caret));
   const done = query === null ? text : `${text.slice(0, caret - query.length - 1)}${text.slice(caret)}`;
-  return commentTags(done).filter((tag) => tag !== "tex" && !listed.has(tag));
+  // `@role:` on its way to `@role:cto` asks a position, never a person called "role".
+  return commentTags(done).filter((tag) => tag !== "tex" && tag !== "role" && !listed.has(tag));
+}
+
+/** `name` as it was typed in `text`: a tag is read as `j-lin` where the words say `@j.lin`. */
+export function asTyped(text: string, name: string): string {
+  for (const [, word] of text.matchAll(/@([\w.-]+)/g)) {
+    const bare = word!.replace(/[._-]+$/, "");
+    if (bare !== "" && mailJoinName(bare) === name) return bare;
+  }
+  return name;
 }
 
 /** The line under the box for tags that reach nobody, by the names as typed. */
 export function unreachedCopy(names: readonly string[]): string | null {
   if (names.length === 0) return null;
   const tags = names.map((name) => `@${name}`);
-  if (tags.length === 1) return `${tags[0]} doesn't match anyone here, so no one will be told.`;
-  return `${tags.slice(0, -1).join(", ")} and ${tags[tags.length - 1]} don't match anyone here, so they won't be told.`;
+  if (tags.length === 1) return `${tags[0]} doesn't match anyone here, so it won't reach anyone.`;
+  return `${tags.slice(0, -1).join(", ")} and ${tags[tags.length - 1]} don't match anyone here, so they won't reach anyone.`;
 }
 
 /** The first row an Enter or arrow key may land on from `from`, stepping by `step`, skipping disabled rows. */

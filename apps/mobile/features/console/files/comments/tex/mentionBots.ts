@@ -98,13 +98,18 @@ export function useMentionCast(source: FolderListSource | undefined): Cast {
     }
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    setCast(castOf(root, cachedNotes(source, root), false));
+    // Held before the read: one that fails is kept in the cache as an empty folder.
+    const held = foldersOf(root).map((folder) => cachedFolder(source, folder)?.notes ?? []);
+    setCast(castOf(root, held.flat(), false));
     const read = async (attempt: number) => {
       const reads = await Promise.all(foldersOf(root).map((folder) => readFolder(source, folder).catch(() => null)));
       if (!live) return;
       const known = reads.every((each) => each?.complete === true);
-      // A folder that could not be read keeps what the cache holds of it.
-      const notes = reads.flatMap((each, at) => each?.notes ?? cachedFolder(source, foldersOf(root)[at]!)?.notes ?? []);
+      // An unfinished read adds to what was held; only a whole one replaces it.
+      const notes = reads.flatMap((each, at) => {
+        if (each?.complete === true) return each.notes;
+        return [...new Map([...held[at]!, ...(each?.notes ?? [])].map((note) => [note.path, note])).values()];
+      });
       setCast(castOf(root, notes, known));
       const wait = RETRY_MS[attempt];
       if (!known && wait !== undefined) timer = setTimeout(() => void read(attempt + 1), wait);

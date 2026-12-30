@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../../../agent/useConsoleGrant";
 import type { GrantRefresh } from "../../../../agent/consoleGrantCache";
-import type { Mentionable, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
+import type { Mentionable, PeopleListener, NoteRunRequest, NoteRunRow, TexInNoteHost } from "./contract";
 import type { FolderListSource } from "../../listBlock/model";
 import { useMentionCast, withDelegates } from "./mentionBots";
 import { cantMention } from "../commentsRoute";
@@ -67,6 +67,28 @@ export function mentionablesOf(members: readonly { handle?: string; name?: strin
   return (members ?? []).flatMap((member) => (member.handle ? [{ handle: `@${member.handle}`, name: member.name ?? member.handle }] : []));
 }
 
+/**
+ * Who of some names the comments door says a tag reaches nobody by (they can't open the note, or it doesn't know them),
+ * each name asked once: the card is built again at every step Tex takes, and must not ask each time. An ask that got no
+ * answer is asked again.
+ */
+export function askedOnce(ask: (names: readonly string[]) => Promise<ReadonlySet<string> | null>): (names: readonly string[]) => Promise<ReadonlySet<string> | null> {
+  const answers = new Map<string, Promise<ReadonlySet<string> | null>>();
+  return async (names) => {
+    const fresh = names.filter((name) => !answers.has(name));
+    if (fresh.length > 0) {
+      const answer = ask(fresh).then((found) => {
+        if (found === null) for (const name of fresh) answers.delete(name);
+        return found;
+      });
+      for (const name of fresh) answers.set(name, answer);
+    }
+    const found = await Promise.all(names.map(async (name) => ({ name, in: (await answers.get(name)) ?? null })));
+    if (found.every((each) => each.in === null)) return null;
+    return new Set(found.filter((each) => each.in?.has(each.name)).map((each) => each.name));
+  };
+}
+
 /** Who a comment's @ list offers, whether that is everyone here, and who of some names a tag in the open note reaches nobody by. */
 export interface MentionList {
   people: Mentionable[];
@@ -89,14 +111,15 @@ export function useMentionables(
   const ask = useCommentsAsk(access?.workspaceId, access?.slug);
   const people = useMentionAccess(cast, ask, access?.path ?? null);
   const path = access?.path ?? null;
+  const unreached = useMemo(() => (ask === null || path === null ? null : askedOnce((names) => cantMention(ask, path, names))), [ask, path]);
   return useMemo(
     () => ({
       people,
-      known: known && members !== undefined,
-      // The door names who can't open the note and who it doesn't know: a comment's tag reaches neither.
-      unreached: ask === null || path === null ? null : (names: readonly string[]) => cantMention(ask, path, names),
+      // No members is a list still loading, or one that failed: every workspace has somebody.
+      known: known && (members?.length ?? 0) > 0,
+      unreached,
     }),
-    [people, known, members, ask, path],
+    [people, known, members, unreached],
   );
 }
 
@@ -131,9 +154,12 @@ export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | n
   const latest = useRef({ note, mentions });
   latest.current = { note, mentions };
   // An open @ list hears of people who land after it was drawn, until it is gone.
-  const listeners = useRef(new Set<() => boolean>());
+  const listeners = useRef(new Set<PeopleListener>());
   useEffect(() => {
-    for (const listener of [...listeners.current]) if (!listener()) listeners.current.delete(listener);
+    for (const listener of [...listeners.current]) {
+      if (listener.live()) listener.changed();
+      else listeners.current.delete(listener);
+    }
   }, [mentions]);
 
   const [rows, setRows] = useState<NoteRunRow[]>([]);
@@ -194,7 +220,10 @@ export function useTexInNote(options: { tex: TexTarget | null; note: NoteRef | n
       note: () => latest.current.note,
       people: () => latest.current.mentions.people,
       peopleKnown: () => latest.current.mentions.known,
-      onPeople: (listener) => void listeners.current.add(listener),
+      onPeople: (listener) => {
+        for (const other of [...listeners.current]) if (!other.live()) listeners.current.delete(other);
+        listeners.current.add(listener);
+      },
       unreached: (names) => latest.current.mentions.unreached?.(names) ?? Promise.resolve(null),
       onRunDone: () => reload.current(),
       onRunning: (value: boolean) => {

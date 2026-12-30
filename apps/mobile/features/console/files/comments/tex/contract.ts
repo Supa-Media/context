@@ -76,6 +76,12 @@ export interface NoteRunRow {
   private: boolean;
 }
 
+/** An open @ list, waiting on people who land after it was drawn. */
+export interface PeopleListener {
+  live(): boolean;
+  changed(): void;
+}
+
 /** Somebody who can be @-mentioned in a thread, besides Tex. */
 export interface Mentionable {
   /** `@handle`. */
@@ -106,8 +112,8 @@ export interface TexInNoteHost {
   people(): Mentionable[];
   /** Whether `people` is the whole list: false while it is being read, or where a read failed, so no name is said to be missing. */
   peopleKnown?(): boolean;
-  /** Told when `people` changes, until the listener answers false. */
-  onPeople?(listener: () => boolean): void;
+  /** Told when `people` changes, for as long as the listener is `live`. */
+  onPeople?(listener: PeopleListener): void;
   /** Who of `names` (bare handles) a mention in this note reaches nobody by; null where that can't be told. */
   unreached?(names: readonly string[]): Promise<ReadonlySet<string> | null>;
   /** Told when a run in this editor finishes, so the log can refresh. */

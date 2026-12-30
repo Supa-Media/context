@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from "@jest/globals";
-import { delegateLabel, filterRows, mentionQuery, mentionRows, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy } from "../features/console/files/comments/mentions";
+import { asTyped, delegateLabel, filterRows, mentionQuery, mentionRows, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy } from "../features/console/files/comments/mentions";
 import { mentionDelegatesOf, withDelegates } from "../features/console/files/comments/tex/mentionBots";
 import type { Mentionable } from "../features/console/files/comments/tex/contract";
 
@@ -60,6 +60,8 @@ describe("a name nobody here has", () => {
     expect(mentionQuery("ask @grok-")).toBe("grok-");
     expect(mentionQuery("ask @grok-bot")).toBe("grok-bot");
     expect(mentionQuery("ask @j.lin")).toBe("j.lin");
+    expect(mentionQuery("(@nor")).toBe("nor");
+    expect(mentionQuery("ask @-")).toBeNull();
     expect(mentionQuery("ask @nora.")).toBeNull();
     expect(mentionQuery("ask @nora ")).toBeNull();
     expect(mentionQuery("mail ada@example")).toBeNull();
@@ -71,12 +73,17 @@ describe("a name nobody here has", () => {
     expect(at("@steve hi")).toEqual(["steve"]);
     expect(at("@nora and @Tex and @muse-wren, hi")).toEqual([]);
     expect(at("@muse same with @ste")).toEqual(["muse"]);
+    // Typed after a bracket, or on the way to a position, it is not finished either.
+    expect(at("(@ste")).toEqual([]);
+    expect(at("@role:")).toEqual([]);
+    expect(at("@role:cto hi")).toEqual([]);
   });
 
   test("the line names each as typed", () => {
+    expect(asTyped("hi @j.lin, look", "j-lin")).toBe("j.lin");
     expect(unreachedCopy([])).toBeNull();
-    expect(unreachedCopy(["steve"])).toBe("@steve doesn't match anyone here, so no one will be told.");
-    expect(unreachedCopy(["steve", "muse"])).toBe("@steve and @muse don't match anyone here, so they won't be told.");
+    expect(unreachedCopy(["steve"])).toBe("@steve doesn't match anyone here, so it won't reach anyone.");
+    expect(unreachedCopy(["steve", "muse"])).toBe("@steve and @muse don't match anyone here, so they won't reach anyone.");
   });
 });
 

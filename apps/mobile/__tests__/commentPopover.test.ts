@@ -25,7 +25,7 @@ import { parseComments } from "@context/shared/src/comments.cjs";
 import { comments, commentSent, commentUi, setActiveThread } from "../features/console/files/comments/extension";
 import { popover } from "../features/console/files/comments/popover";
 import { seltool } from "../features/console/files/comments/seltool";
-import { texInNoteHost, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
+import { texInNoteHost, type PeopleListener, type TexInNoteHost } from "../features/console/files/comments/tex/contract";
 import { keepPending, shouldAskTex, startTexRun, texMessageState, texRuns, undoPending } from "../features/console/files/comments/tex/runner";
 
 jest.mock("../features/voice/messageDictation", () => ({
@@ -296,7 +296,7 @@ describe("the popover", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(menu.hidden).toBe(true);
-    expect(line.textContent).toBe("@steve doesn't match anyone here, so no one will be told.");
+    expect(line.textContent).toBe("@steve doesn't match anyone here, so it won't reach anyone.");
     // Said, not refused: the comment still sends, and the name is asked about once.
     expect(card()!.querySelector<HTMLButtonElement>(".cm-send")!.disabled).toBe(false);
     type("@steve can you look?");
@@ -307,17 +307,26 @@ describe("the popover", () => {
 
   test("people who land while a name is being typed are offered at once", () => {
     let people = host.people().slice(0, 1);
-    const heard: (() => boolean)[] = [];
-    const { view, card, type } = mount(WITH_TEX, { host: { ...host, people: () => people, onPeople: (listener) => void heard.push(listener) } });
+    const heard: PeopleListener[] = [];
+    const { view, card, input, press, type } = mount(WITH_TEX, { host: { ...host, people: () => people, onPeople: (listener) => void heard.push(listener) } });
     view.dispatch({ effects: setActiveThread.of("k7f2") });
     const menu = card()!.querySelector<HTMLElement>(".cm-mention")!;
     type("@steve");
     expect(menu.hidden).toBe(true);
     people = [...people, { handle: "@steve-jobs", name: "Steve Jobs", kind: "bot" }];
-    expect(heard.map((listener) => listener())).toContain(true);
+    for (const each of heard) if (each.live()) each.changed();
     expect(menu.textContent).toBe("Steve Jobs");
+    // Somebody else landing leaves the arrow keys where they were.
+    type("@");
+    press("ArrowDown");
+    press("ArrowDown");
+    people = [{ handle: "@aaron", name: "Aaron" }, ...people];
+    for (const each of heard) if (each.live()) each.changed();
+    expect(menu.textContent).toContain("Aaron");
+    press("Enter");
+    expect(input()!.value).toBe("@steve-jobs ");
     view.dispatch({ effects: setActiveThread.of(null) });
-    expect(heard.every((listener) => !listener())).toBe(true);
+    expect(heard.every((each) => !each.live())).toBe(true);
   });
 
   test("a delegate's reply reads as the bot, for the person", () => {

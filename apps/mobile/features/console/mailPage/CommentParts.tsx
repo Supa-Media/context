@@ -128,7 +128,6 @@ export function CommentBox({
 
 export function MentionPicks({
   rows,
-  none = null,
   active,
   onPick,
   faceOf,
@@ -137,8 +136,6 @@ export function MentionPicks({
   rowTestID,
 }: {
   rows: readonly MentionRow[];
-  /** Said in place of the rows where nobody has the name typed; null to draw nothing. */
-  none?: string | null;
   /** The row the arrow keys are on, or -1. */
   active: number;
   onPick: (row: MentionRow) => void;
@@ -149,17 +146,7 @@ export function MentionPicks({
   rowTestID: (row: MentionRow) => string;
 }): ReactNode {
   const styles = useThemedStyles(makeStyles);
-  if (rows.length === 0) {
-    return none === null ? null : (
-      <View style={styles.picks} testID={testID}>
-        <View style={[styles.pickRow, touch && styles.pickTouch]}>
-          <Text variant="treeMeta" style={styles.muted} role="status">
-            {none}
-          </Text>
-        </View>
-      </View>
-    );
-  }
+  if (rows.length === 0) return null;
   return (
     <View style={styles.picks} testID={testID}>
       {rows.map((row, at) => (

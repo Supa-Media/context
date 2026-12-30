@@ -13,8 +13,8 @@
 
 import { NO_ONE_TAGGED, untagged } from "./askState";
 import { avatar, el } from "./dom";
-import { filterRows, mentionQuery, mentionRows, noMatch, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy, type MentionRow } from "./mentions";
-import type { Mentionable, TexInNoteHost } from "./tex/contract";
+import { asTyped, filterRows, mentionQuery, mentionRows, noMatch, refusalCopy, refusedMentions, stepActive, unlistedMentions, unreachedCopy, type MentionRow } from "./mentions";
+import type { Mentionable, PeopleListener, TexInNoteHost } from "./tex/contract";
 import { texMarkNode } from "../../../chaos/texMarkDom";
 import { isComposing } from "../../../engine/composing";
 
@@ -47,7 +47,7 @@ export interface MentionCast {
   people(): readonly Mentionable[];
   /** Whether that is everyone, so a name missing from it can be said to be missing. */
   known(): boolean;
-  onPeople(listener: () => boolean): void;
+  onPeople(listener: PeopleListener): void;
   unreached(names: readonly string[]): Promise<ReadonlySet<string> | null>;
 }
 
@@ -66,6 +66,7 @@ export function mentionCast(host: TexInNoteHost | null, people: readonly Mention
  */
 function unreachedIn(cast: MentionCast, changed: () => void): (value: string, caret: number) => string[] {
   const asked = new Set<string>();
+  let tries = 3;
   const none = new Set<string>();
   return (value, caret) => {
     const names = unlistedMentions(value, cast.people(), caret);
@@ -73,12 +74,14 @@ function unreachedIn(cast: MentionCast, changed: () => void): (value: string, ca
     if (fresh.length > 0) {
       for (const name of fresh) asked.add(name);
       void cast.unreached(fresh).then((found) => {
+        // No answer: asked again at a later key, a few times, never at every key of a door that can't say.
+        if (found === null && (tries -= 1) > 0) for (const name of fresh) asked.delete(name);
         if (found === null || found.size === 0) return;
         for (const name of found) none.add(name);
         changed();
       });
     }
-    return names.filter((name) => none.has(name));
+    return names.filter((name) => none.has(name)).map((name) => asTyped(value, name));
   };
 }
 
@@ -113,12 +116,12 @@ export function mentionMenu(cast: MentionCast, tex: boolean, onPick: (name: stri
     });
   };
   const build = () => {
+    // A line that says nobody matches is a message, not a choice in a list.
+    menu.setAttribute("role", rows.length === 0 ? "status" : "listbox");
     menu.replaceChildren();
     nodes.length = 0;
     if (rows.length === 0) {
-      const none = el("div", "cm-mopt cm-mopt-no cm-mopt-none", noMatch(typed ?? ""));
-      none.setAttribute("role", "status");
-      menu.append(none);
+      menu.append(el("div", "cm-mopt cm-mopt-no cm-mopt-none", noMatch(typed ?? "")));
     }
     for (const row of rows) {
       const node = el("button", row.disabled ? "cm-mopt cm-mopt-no" : "cm-mopt");
@@ -150,16 +153,27 @@ export function mentionMenu(cast: MentionCast, tex: boolean, onPick: (name: stri
     }
     rows = filterRows(mentionRows(cast.people(), tex), query);
     // Nobody by that name is said only once everyone here is known: an absence is a claim.
-    menu.hidden = rows.length === 0 && (query === "" || !cast.known());
+    menu.hidden = rows.length === 0 && (query === "" || query === "role" || !cast.known());
     build();
     at = stepActive(rows, -1, 1);
     draw();
   };
   // People who land while a name is being typed are offered then, not at the next key.
-  cast.onPeople(() => {
-    if (!menu.isConnected) return false;
-    if (typed !== null) show(typed);
-    return true;
+  cast.onPeople({
+    live: () => menu.isConnected,
+    changed() {
+      if (typed === null) return;
+      const query = typed;
+      const next = filterRows(mentionRows(cast.people(), tex), query);
+      // Nothing new to draw: a list redrawn under a finger or the arrow keys loses the press or the place.
+      if (next.length > 0 && !menu.hidden && JSON.stringify(next) === JSON.stringify(rows)) return;
+      const on = at === -1 ? null : (rows[at]?.pick ?? null);
+      show(query);
+      const again = rows.findIndex((row) => row.pick === on && !row.disabled);
+      if (again === -1) return;
+      at = again;
+      draw();
+    },
   });
 
   return {
@@ -218,7 +232,7 @@ function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, unrea
   line.replaceChildren();
   line.hidden = copy === null && nobody === null && !asksNobody;
   if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
-  else if (nobody !== null) line.append(document.createTextNode(nobody));
+  else if (nobody !== null) line.append(el("span", "cm-refusal-hint", nobody));
   else if (asksNobody) line.append(el("span", "cm-refusal-hint", NO_ONE_TAGGED));
 }
 
