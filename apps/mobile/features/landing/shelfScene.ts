@@ -84,13 +84,16 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   const one = find(".sp-one");
   const back = find(".sp-one .sp-back");
   const front = find(".sp-one .sp-front");
+  // On a phone these are as tall as their words, and their shelves stand on their feet.
+  const scenes = [find(".sp-two"), find(".sp-three")];
+  const heights = () => scenes.map((section) => section.offsetHeight).join();
   let roll = dice(5);
   let flying: SVGElement[] = [];
   let tex: SVGElement | null = null;
   let texAt: Spot = { x: 0, y: 0, size: 0 };
   let playing = false;
   let facesLate = false;
-  let laid = { width: 0, height: 0 };
+  let laid = { width: 0, height: 0, sections: "" };
   let frame = 0;
 
   const svg = (host: HTMLElement, name: string, style: string, markup: string): SVGElement => {
@@ -268,7 +271,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     roll = dice(5);
     flying = [];
     const width = page.clientWidth;
-    laid = { width, height: page.clientHeight };
+    laid = { width, height: page.clientHeight, sections: heights() };
     const phone = isPhone();
     const spread = Math.min(width, SPREAD_MAX);
     const x = (part: number) => (width - spread) / 2 + spread * part;
@@ -387,6 +390,14 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
     if (!playing) settle();
   };
   faces?.addEventListener?.("loadingdone", facesCame);
+  // Safari can wrap a line again after it says the faces are in, so a section that changes height is measured again.
+  const regrown =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(() => {
+          if (begun && heights() !== laid.sections) facesCame();
+        });
+  for (const section of scenes) regrown?.observe(section);
   // Measuring the words is what makes the browser ask for their faces: before it, `ready` has nothing to wait for.
   void page.offsetHeight;
   void faces?.ready.then(begin);
@@ -394,6 +405,7 @@ export function playShelves(page: HTMLElement, { open }: { open: boolean }): () 
   return () => {
     gone = true;
     clearTimeout(patience);
+    regrown?.disconnect();
     cancelAnimationFrame(frame);
     for (const kind of SKIPS) window.removeEventListener(kind, skip);
     window.removeEventListener("resize", resized);
