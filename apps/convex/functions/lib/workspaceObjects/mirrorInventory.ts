@@ -55,7 +55,7 @@ function count(value: unknown): number {
 export async function inventoryPage(
   ctx: ActionCtx,
   options: { cursor?: string; only?: string; switchClean?: boolean; inspect?: boolean },
-) {
+): Promise<{ workspaces: number; inventory: Record<string, number>; done: boolean; cursor: string }> {
   if (options.only !== undefined || options.switchClean || options.inspect) {
     throw new Error("INCOMPATIBLE_INVENTORY_OPTIONS");
   }
