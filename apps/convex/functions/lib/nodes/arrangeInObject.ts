@@ -28,17 +28,17 @@ const NOT_KEPT = "That could not be saved just now. Try again.";
  * would be lost.
  */
 export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement, inRows: () => Promise<void>): Promise<boolean> {
-  const [home, copy] = await Promise.all([
-    ctx.runQuery(internal.functions.workspaceObjectsRows.homeOf, { workspaceId }),
-    // Answers `stopped` for a workspace whose copy has stopped, whatever paths it is handed.
-    ctx.runQuery(internal.functions.jobPaths.carry, { workspaceId, paths: [] }),
-  ]);
-  if (home !== "object") {
+  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+  if (record?.home !== "object") {
     await inRows();
     return true;
   }
-  await arrangeInObject(ctx, workspaceId, reader, arrangement);
-  if (!Array.isArray(copy)) return false;
+  // An arrangement emits no mirror entry. Mark the first skipped copy before sending the write,
+  // even if its response is lost. A latched workspace never needs another flag read or mark.
+  const marked = record.treeCopyStoppedAt !== undefined;
+  const stopped = marked || !Array.isArray(await ctx.runQuery(internal.functions.jobPaths.carry, { workspaceId, paths: [] }));
+  await arrangeInObject(ctx, workspaceId, reader, arrangement, stopped && !marked);
+  if (stopped) return false;
   try {
     await inRows();
     return true;
@@ -49,13 +49,20 @@ export async function arrange(ctx: ActionCtx, workspaceId: Id<"workspaces">, rea
   }
 }
 
-async function arrangeInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement): Promise<void> {
+async function arrangeInObject(ctx: ActionCtx, workspaceId: Id<"workspaces">, reader: Reader, arrangement: Arrangement, mark: boolean): Promise<void> {
   // The top level's own setting is the workspace's: with nothing inside to clear, no row changes.
   if (arrangement.order === undefined && arrangement.sort === undefined && arrangement.inside !== true) return;
   let answer: Answer | null = null;
   try {
     const object = consoleWorkspaceClient(ctx, workspaceId, { caller: "arrangeInObject" });
-    if (object !== null) answer = (await object.write.arrange({ ...arrangement, ...reader })) as Answer | null;
+    if (object !== null) {
+      if (mark) {
+        await ctx.runMutation(internal.functions.workspaceObjectsRows.recordHome, {
+          workspaceId, home: "object", now: Date.now(), markPriorStop: true,
+        });
+      }
+      answer = (await object.write.arrange({ ...arrangement, ...reader })) as Answer | null;
+    }
   } catch (error) {
     console.error("arrange_in_object_failed", { workspaceId, message: error instanceof Error ? error.name : "unknown" });
   }

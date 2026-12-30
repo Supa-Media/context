@@ -9,7 +9,7 @@
 
 import { workspaceFacts } from "../../../mcp/src/workspaceStore/facts.js";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../../_generated/api";
+import { api, internal } from "../../_generated/api";
 import { withSession } from "../session.helpers";
 import { putOnObject, stopTreeCopy } from "../treeCopyStop.helpers";
 import { setHome, world } from "../workspaceObjectWorld.helpers";
@@ -68,6 +68,28 @@ describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
     expect(store.rows.get(["in"])[0]?.role).toBe("projects");
   });
 
+  test("a lost order response leaves the copy marked before the object receives the order", async () => {
+    const w = await stoppedWorld();
+    const workspaceId = w.workspaceId;
+    const home = () => w.t.query(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+    await w.me.action(api.functions.folderSort.set, { workspaceId, folder: "", sort: "custom" });
+    expect((await home())?.treeCopyStoppedAt).toBeUndefined();
+    let markedBeforeSend = false;
+    w.onCall(async op => {
+      if (op === "ws.write.arrange") markedBeforeSend = (await home())?.treeCopyStoppedAt !== undefined;
+    });
+    const send = globalThis.fetch;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      const response = await send(...args);
+      if (w.ops().includes("ws.write.arrange")) throw new Error("lost response");
+      return response;
+    });
+    await expect(w.me.action(api.functions.folderOrder.set, { workspaceId, parent: "Kings", folders: ["Kings/2.md"] })).rejects.toThrow(/Try again/);
+    expect(markedBeforeSend).toBe(true);
+    expect(w.held("b").order).toBe(0);
+    expect((await home())?.treeCopyStoppedAt).toEqual(expect.any(Number));
+  });
+
   test("a drag orders notes Convex never had a row for, and Sort is kept on the folder", async () => {
     const w = await stoppedWorld();
     await w.me.action(api.functions.folderOrder.set, { workspaceId: w.workspaceId, parent: "Kings", folders: ["Kings/2.md", "Kings/inner", "Kings/1.md"] });
@@ -113,12 +135,13 @@ describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
 });
 
 describe("the tree's copy is kept", { timeout: 60_000 }, () => {
-  test("a folder arranged while the copy was stopped still takes a new order once the copy is kept again", async () => {
+  test("an object-only sort keeps the old copy untrusted after the flag is removed", async () => {
     const w = await stoppedWorld();
     await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "Kings", sort: "custom" });
     await w.t.run(async (ctx) => {
       for (const flag of await ctx.db.query("featureFlags").collect()) await ctx.db.delete(flag._id);
     });
+    expect(await w.t.query(internal.functions.jobPaths.carry, { workspaceId: w.workspaceId, paths: [] })).toEqual({ stopped: true });
     // Convex has no row for this folder, so only the object can hold the choice; that is not the person's error.
     await w.me.action(api.functions.folderSort.set, { workspaceId: w.workspaceId, folder: "Kings", sort: "name-asc" });
     expect(w.held("d").sort).toBe("name-asc");

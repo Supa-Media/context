@@ -219,13 +219,13 @@ export const atHome = internalQuery({
   },
 });
 
-/** Sets the record's home. Only `workspaceObjects.setHome` calls it, after the object took the same home. */
+/** Record a home switch after the object accepts it, or mark a stopped copy without a switch. */
 export const recordHome = internalMutation({
   args: { workspaceId: v.id("workspaces"), home: homeValidator, now: v.number(), markPriorStop: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, { workspaceId, home, now, markPriorStop }) => {
     const record = await recordOf(ctx.db, workspaceId);
-    // Mark an independently inventoried historical stop. This operation never changes homes or clears a mark.
+    // Record a prior stop or one confirmed before an object-only arrangement. Never change homes or clear a mark.
     if (markPriorStop) {
       if (home !== "object" || record?.home !== "object" || await ctx.db.get(workspaceId) === null) throw new Error("NOT_OBJECT_HOME");
       await markTreeCopyStale(ctx, workspaceId);
