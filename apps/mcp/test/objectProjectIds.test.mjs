@@ -229,6 +229,11 @@ test("a number a note already holds is passed over, and the counter never goes b
   await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: SUPA-12\n---\n# Loose, numbered by hand\n");
   await ws.facts({ ask: "projectIds", ...owner });
   assert.equal(await next(), 13);
+  // However it was typed.
+  await ws.bodies.put(`notes/${ID(8)}.md`, "---\nid: supa-14\n---\n# Loose\n");
+  await ws.bodies.put(`notes/${ID(3)}.md`, "---\nid: Supa-15\n---\n# Task\n");
+  await ws.facts({ ask: "projectIds", ...owner });
+  assert.equal(await next(), 16);
 });
 
 test("many numbers typed in a row are passed over a bounded share at a time", { skip }, async () => {

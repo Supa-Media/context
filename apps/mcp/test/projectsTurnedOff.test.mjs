@@ -146,6 +146,13 @@ test("off and on again: notes, IDs, permissions, other switches and the count al
     await w.write({ path: "projects/typed/about.md", content: project("Typed", "id: ALICE-3\nstatus: to do") });
     await w.write({ path: "projects/bare/about.md", content: project("Bare") });
 
+    // Many other notes change after it, and nothing lists projects meanwhile.
+    for (let n = 0; n < 260; n += 1) {
+      const storageKey = `notes/0199b000-0000-7000-8000-${String(n).padStart(12, "0")}.md`;
+      const { etag } = await w.store.objects.put(storageKey, `# Import ${n}\n`);
+      w.store.rows.put([{ id: `i${n}`, path: `areas/import-${n}.md`, noteId: storageKey.slice(6, -3), storageKey, etag, uploaded: 1, size: 12, kind: "file", at: 3 }]);
+    }
+
     await w.turn(true);
     const now = (await readEnablement(w.settings)).decisions;
     assert.deepEqual([now.disabled, now.apps.projects], [record.disabled, now.apps.projects]);

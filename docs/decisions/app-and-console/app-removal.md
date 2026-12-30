@@ -38,7 +38,9 @@ date the gateway, the console and the SDK itself all failed to build without
   project's ID until someone changes it; `project_ids` counts those. The next
   new number passes over up to 32 in a row that notes already hold, found in the
   ID index. Past that it gives none that time and carries on from there.
-  The counter never goes down.
+  The counter never goes down. The index can miss a number while it is first
+  being built, or while more changed notes wait for it than one list read takes
+  (at most 2,000, 500 of them read from their text); `project_ids` counts what slips by.
 - **Stall alerts still run while Projects is off.** They run inside the
   workspace object, which cannot read the switch: that file is in the bucket.
   This is the next change, and the app's own text says so until then.
