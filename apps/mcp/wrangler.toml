@@ -804,6 +804,13 @@ binding = "TEXTING"
 service = "context-agent-staging"
 entrypoint = "TexRoutines"
 
+# A comment run calls back with the person's grant, which production's gateway (the Worker above) refuses: these go
+# to the Tex bound to this gateway (`texWorker`, src/http/noteRunDoor.js; docs/staging.md).
+[[env.staging.services]]
+binding = "NOTE_RUNS"
+service = "context-agent-fresh"
+entrypoint = "TexRoutines"
+
 [[env.staging.services]]
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval-staging"

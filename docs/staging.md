@@ -293,6 +293,16 @@ has no Tex chat on staging. **Actions → Form wake one text (staging)** (`scrip
 revoked, whatever happened. The deploy key sits on the run step alone and the
 Cloudflare token on the log step alone.
 
+## Tex in a note's comments, live
+
+Staging Tex (`context-agent-staging`) calls production's gateway, which refuses
+a staging grant. A comment run calls back with the person's own grant, so
+staging's gateway asks `context-agent-fresh` for it (`NOTE_RUNS`,
+`apps/mcp/wrangler.toml`): the same code, deployed with staging Tex and bound to
+staging's gateway. **Tex in notes Live (staging)** in Supa-Media/tex, from
+`main` only, asks for a separate note, some research and an email that must
+wait, with the real model.
+
 ## A new number texting Tex, live
 
 **Not on staging since 2026-12-07.** Staging Tex runs on production Context, so
