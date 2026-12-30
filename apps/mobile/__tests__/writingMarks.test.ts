@@ -469,6 +469,12 @@ describe("escaped marks, pasted lines and selections into code", () => {
     ["**a|(b)** c", "X\nY", "**a**X\nY|(**b)** c"],
     ["**a|b** c", "X\n**Y**", "**a**X\n**Y|b** c"],
     ["**a|b** c", "**X**\nY", "**aX**\nY|**b** c"],
+    ["**Do|ne.** |c", "[l](https://q.r)", "**Do**[l](https://q.r)|c"],
+    ["[|a|](https://x.y) b", "[l](https://q.r)", "[l](https://q.r)| b"],
+    ["[|a|](https://x.y) b", "z", "[z|](https://x.y) b"],
+    ["see [[|n|]] c", "[[m]]", "see [[m]]| c"],
+    ["a |*b*", "*i*", "a *i|b*"],
+    ["a **b|c** d", "snake_case 5*6", "a **bsnake_case 5*6|c** d"],
     ["**ab**| c", "**X**", "**abX**| c"],
     ["**ab**| c", "x ==y==", "**ab**x ==y==| c"],
   ])("%s with %j pasted", (before, text, after) => {

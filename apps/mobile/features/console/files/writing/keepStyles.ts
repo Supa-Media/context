@@ -268,6 +268,8 @@ function mended(state: EditorState, from: number, to: number, insert: string, pa
   const after = doc.sliceString(start, set.mapPos(block.end, 1));
   if (readsAs(after, letters)) return simple ? null : { changes: set, selection: { anchor: caret } };
   const written = writtenNear(state, block, before, units, letters, edit, from, to) ?? writeLetters(letters) ?? writeLetters(bareEdges(letters));
+  // Where the letters cannot be written in one phrase, what is pasted stands on its own.
+  if (written === null && pasting) return pastedApart(state, from, to, insert);
   if (written === null) return simple ? null : { changes: set, selection: { anchor: caret } };
 
   const last = letters[typed - 1];
@@ -324,7 +326,7 @@ function halfLiteral(state: EditorState, from: number, to: number): TransactionS
 }
 
 /** Marks in a pasted line, which cannot sit as they are among words already in bold. */
-const MARKED = /\*\*|==|~~/;
+const MARKED = /[*_~=]/;
 
 /**
  * Two pieces of Markdown one after the other, each still read as it is on its
@@ -378,6 +380,21 @@ function pastedApart(state: EditorState, from: number, to: number, insert: strin
   return { changes: gone.changes.compose(split.changes).compose(put.changes), selection: { anchor: start + caret } };
 }
 
+/** The whole link, when all of its words are pasted over with another link: one cannot sit in the other. */
+function wholeLink(state: EditorState, from: number, to: number, insert: string): { from: number; to: number } {
+  if (from === to || !/\]\(|\[\[/.test(insert)) return { from, to };
+  const covered = (start: number, end: number): boolean => {
+    const hidden = hiddenMarksIn(state, start, end);
+    for (let at = start; at < end; at += 1) if (!hidden.some((mark) => mark.from <= at && mark.to > at)) return false;
+    return true;
+  };
+  const line = state.doc.lineAt(from);
+  const link = constructsIn(state, line.from, line.to).find(
+    (each) => each.from <= from && each.to >= to && /^\[/.test(state.sliceDoc(each.from, each.from + 1)) && covered(each.from, from) && covered(to, each.to),
+  );
+  return link === undefined ? { from, to } : { from: link.from, to: link.to };
+}
+
 /** The single selection deleted as `byLetters` would, for Enter to go on from; `null` with nothing selected. */
 export function withoutSelection(state: EditorState): TransactionSpec | null {
   const { main, ranges } = state.selection;
@@ -417,7 +434,8 @@ const byLetters = EditorState.transactionFilter.of((transaction: Transaction) =>
     return settled({ changes: cut.changes.compose(cut.state.changes({ from: at, insert })), selection: { anchor: at + insert.length } });
   }
   if (fromLiteral) return transaction;
-  const { from, to } = letterRange(state, part.from, part.to, typing);
+  const over = pasting ? wholeLink(state, part.from, part.to, insert) : part;
+  const { from, to } = letterRange(state, over.from, over.to, typing);
   const as = from === part.from && to === part.to ? null : { changes: { from, to, insert }, selection: { anchor: from + insert.length } };
   const spec = mended(state, from, to, insert, pasting) ?? as;
   if (spec === null) return transaction;
@@ -432,6 +450,8 @@ const goOn = EditorView.inputHandler.of((view, from, to, text) => {
   const kept = state.field(carry, false) ?? null;
   // A keyboard that is still composing a word owns the text round it.
   if (kept === null || view.composing || from !== to || from !== kept.caret || state.readOnly || text.includes("\n")) return false;
+  // Against the marks of the next phrase its own would be read with them.
+  if (/[*_~=]/.test(state.sliceDoc(from, from + 1))) return false;
   const spaces = state.sliceDoc(kept.from + kept.marks.length, from);
   const caret = kept.from + spaces.length + text.length;
   if (text.trim() === "") {
