@@ -166,14 +166,14 @@ describe("through the console", () => {
   test("a favicon read through its note remains available offline", async () => {
     const device: Device = { reachability: "online", deviceFirst: true, kept: new Map(), queued: [] };
     const src = "data:image/webp;base64,AAAA";
-    const view = mount(device, { read: key => key === "weekly.md/icon.webp" ? src : null, store: async () => "x" });
-    expect(await view.api.loadNoteIcon("weekly.md", "icon.webp")).toBe(src);
-    expect(device.kept.get("icon.webp")).toBe(src);
-    expect(await view.api.loadNoteIcon("other.md", "icon.webp")).toBeNull();
+    const view = mount(device, { read: key => key === "weekly.md/upload-0123456789abcdef.webp" ? src : null, store: async () => "x" });
+    expect(await view.api.loadNoteIcon("weekly.md", "upload-0123456789abcdef.webp")).toBe(src);
+    expect(device.kept.get("upload-0123456789abcdef.webp")).toBe(src);
+    expect(await view.api.loadNoteIcon("other.md", "upload-0123456789abcdef.webp")).toBeNull();
     view.unmount();
     device.reachability = "offline";
     const again = mount(device, { read: () => null, store: async () => "x" });
-    expect(await again.api.loadNoteIcon("weekly.md", "icon.webp")).toBe(src);
+    expect(await again.api.loadNoteIcon("weekly.md", "upload-0123456789abcdef.webp")).toBe(src);
     again.unmount();
   });
 
