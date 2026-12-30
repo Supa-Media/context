@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { floatingStackBottom, useBottomChromeHeight } from "../app/bottomChrome";
 import { CORNER_GAP, CORNER_KEY, registerCornerControl } from "../app/cornerControl";
+import { FocusRing } from "../design/components/FocusRing";
 import { Icon, type IconName } from "../design/components/Icon";
 import { Menu } from "../design/components/Menu";
 import { useMenuAnchor } from "../design/components/menuAnchor";
@@ -33,6 +34,7 @@ export function CreateButton({ makes }: { makes: Makes }) {
   const colors = useColors();
   const { ref, measure } = useMenuAnchor();
   const [at, setAt] = useState<Anchor | null>(null);
+  const [focused, setFocused] = useState(false);
   const bottom = floatingStackBottom(0, useBottomChromeHeight());
   // The recorder floats at the foot of this page, and beside a side panel the two would meet.
   const recorderHere = useMeetingShown();
@@ -63,13 +65,16 @@ export function CreateButton({ makes }: { makes: Makes }) {
         ref={ref}
         onPressIn={makes.note?.onIntent}
         onPress={() => measure(setAt)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         role="button"
         accessibilityLabel="New"
         aria-haspopup="menu"
         aria-expanded={at !== null}
         testID="console-create"
-        style={(state) => [styles.key, ((state as { hovered?: boolean }).hovered === true || at !== null) && styles.lit, state.pressed && styles.pressed]}
+        style={(state) => [styles.key, styles.bare, ((state as { hovered?: boolean }).hovered === true || at !== null) && styles.lit, state.pressed && styles.pressed]}
       >
+        <FocusRing visible={focused} radius={CORNER_KEY / 2} />
         <Icon name="plus" size={24} color={colors.accent} />
       </Pressable>
       {at === null ? null : <Menu<CreateId> title="New" anchor={at} items={items} onSelect={choose} onDismiss={() => setAt(null)} />}
@@ -91,6 +96,8 @@ const itemsFor = (makes: Makes): MenuItem<CreateId>[] =>
 
 const makeStyles = (colors: Colors, shadows: Shadows) =>
   StyleSheet.create({
+    // The ring is `FocusRing`'s; the browser's own would be a second one.
+    bare: { outlineStyle: "none" } as object,
     dock: { position: "absolute", right: CORNER_GAP, zIndex: 5 },
     key: {
       width: CORNER_KEY,

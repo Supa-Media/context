@@ -311,11 +311,11 @@ test("a speech service that fails while online is not called offline, and its ca
   await expect(card).not.toContainText("offline");
 
   const cardBox = (await card.boundingBox())!;
-  // The corner's + is gone (owner, Dec 9 2026): the card stands in the bottom-right corner on its own, inside the window.
+  // This fixture mounts no console, so no +: the card stands inside the window, and leaves the +'s height under it.
   const view = page.viewportSize()!;
   expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(view.width);
   expect(view.width - (cardBox.x + cardBox.width)).toBeLessThanOrEqual(48);
-  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(view.height);
+  expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(view.height - 56);
   await shot(page, "6-service-failed");
   await context.close();
 });

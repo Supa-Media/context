@@ -365,7 +365,7 @@ export function SheetGrid({
   };
 
   return (
-    <ScrollView horizontal style={styles.scroll} contentContainerStyle={touch ? undefined : styles.cornerClear} onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}>
+    <ScrollView horizontal style={styles.scroll} contentContainerStyle={!touch && frameWidth > 0 && bodyWidth > frameWidth ? styles.cornerClear : undefined} onLayout={(event) => setFrameWidth(event.nativeEvent.layout.width)}>
       <View style={[styles.table, { width: bodyWidth }]} testID="sheet-grid">
         <View style={styles.header}>
           <View style={[styles.gutterHead, gutterSize, styles.gutterHeadMark]}>
@@ -571,7 +571,7 @@ const makeStyles = (colors: Colors) =>
       borderColor: colors.line,
       overflow: "visible",
     },
-    // The last column scrolls clear of the console's corner `+`.
+    // Wider than the page, the last column scrolls clear of the console's corner `+`.
     cornerClear: { paddingRight: CORNER_CLEAR },
     cellNumber: { alignItems: "flex-end" },
     // An open cell comment: an 8px triangle in the cell's top-right corner, in the comments' amber, as Google Sheets marks one.
