@@ -370,7 +370,16 @@ export const parity = internalAction({
             counts.tablesDiffer[table.table as AccessTable] += 1;
             if (table.table === "connections") {
               if (!last.connectionSkipped) {
-                const delta = await explainConnections(door.table("connections"), last.tables.connections ?? [], table.object);
+                const delta = await explainConnections(door.table("connections"), last.tables.connections ?? [], table.object, Date.now(), {
+                  decider: async () => await door.personDecider?.(found.personId ?? "") ?? null,
+                  check: async (ids) => {
+                    const facts = await ctx.runQuery(internal.functions.accessObjectsRows.workspaceFacts, {
+                      workspaceId, checkGrants: ids as Id<"oauthGrants">[],
+                    });
+                    if (!facts || facts.personId !== found.personId || !("renewalCheck" in facts) || facts.renewalCheck.home !== home) return undefined;
+                    return facts.renewalCheck;
+                  },
+                });
                 for (const name of Object.keys(delta) as (keyof typeof delta)[]) counts.differences[name] += delta[name];
               }
               const key = table.object > table.convex ? "moreInObject" : table.object < table.convex ? "fewerInObject" : "sameSize";

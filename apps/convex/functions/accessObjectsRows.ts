@@ -17,8 +17,10 @@
 import { internal } from "../_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalQuery, type DatabaseReader } from "../_generated/server";
+import { internalQuery, type DatabaseReader, type QueryCtx } from "../_generated/server";
 import { internalMutation } from "./lib/rowWatch/mutations";
+import { personHome } from "./lib/accessHandOff/heldGrants";
+import { CONVEX_ONLY_CLIENTS } from "./lib/accessHandOff/record";
 import { accessHomeOf } from "./lib/accessObjects/home";
 
 export const accessValidator = v.union(v.literal("convex"), v.literal("dual"), v.literal("object"));
@@ -75,26 +77,74 @@ export const workspacesPage = internalQuery({
   },
 });
 
+/** Re-read the disputed copies under the same ownership rule as objectHolding.
+ * Only bot helpers can outlive these grants. Machine, earlier and seat tokens
+ * require a texting parent, excluded here. Never return a partial count. */
+async function renewalFor(
+  ctx: QueryCtx,
+  workspaceId: Id<"workspaces">,
+  userId: Id<"users">,
+  ids: Id<"oauthGrants">[],
+): Promise<{ home: AccessHome; helpers: number } | undefined> {
+  if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length) return;
+  const holder = await personHome(ctx, userId);
+  if (holder?.personalWorkspaceId !== workspaceId) return;
+  const now = Date.now();
+  let remaining = 500;
+  let helpers = 0;
+  for (const id of ids) {
+    const grant = await ctx.db.get(id);
+    if (!grant || grant.userId !== userId || grant.status !== "active" || grant.texGroup !== undefined ||
+        !grant.clientId || CONVEX_ONLY_CLIENTS.has(grant.clientId) || grant.clientId === "context_console" ||
+        grant.clientId.startsWith("context_bot_runner_") || !grant.scopes.length) return;
+    const expiry = grant.accessTokenExpiresAt;
+    if (expiry === undefined || !Number.isSafeInteger(expiry) || expiry <= 0 || expiry > now) return;
+    const children = await ctx.db.query("botHelpers").withIndex("by_parent", q => q.eq("parentGrantId", id)).take(remaining + 1);
+    if (children.length > remaining) return;
+    remaining -= children.length;
+    for (const child of children) {
+      if (!Number.isFinite(child.expiresAt) || !Number.isFinite(child.ticketExpiresAt)) return;
+      if (child.expiresAt <= now) continue;
+      if (child.hashedAccessToken !== undefined || (child.hashedTicket !== undefined && child.ticketExpiresAt > now)) helpers++;
+    }
+  }
+  return { home: holder.access, helpers };
+}
+
 /**
  * Whether `workspaceId` is a personal workspace, and its person (its one owner
  * member), whose reach, connections and "shared with me" its object holds.
  * `null` for a workspace that is gone.
  */
 export const workspaceFacts = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.union(v.null(), v.object({ personal: v.boolean(), personId: v.union(v.id("users"), v.null()) })),
-  handler: async (ctx, { workspaceId }) => {
+  args: { workspaceId: v.id("workspaces"), checkGrants: v.optional(v.array(v.id("oauthGrants"))) },
+  returns: v.union(v.null(), v.object({
+    personal: v.boolean(),
+    personId: v.union(v.id("users"), v.null()),
+    renewalCheck: v.optional(v.object({ home: accessValidator, helpers: v.number() })),
+  })),
+  handler: async (ctx, { workspaceId, checkGrants }) => {
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return null;
     if (workspace.kind !== "personal") return { personal: false, personId: null };
-    const owners = (
+    const members = (
       await ctx.db
         .query("workspaceMembers")
         .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
-        .take(10)
-    ).filter((member) => member.role === "owner");
+        .take(checkGrants ? 11 : 10)
+    );
+    const owners = members.slice(0, 10).filter((member) => member.role === "owner");
     // A personal workspace has exactly one owner; anything else is not copied as a person.
-    return { personal: true, personId: owners.length === 1 ? owners[0]!.userId : null };
+    const personId = owners.length === 1 ? owners[0]!.userId : null;
+    const facts = { personal: true, personId };
+    if (!checkGrants || !personId || members.length > 10) return facts;
+    try {
+      const renewalCheck = await renewalFor(ctx, workspaceId, personId, checkGrants);
+      return renewalCheck ? { ...facts, renewalCheck } : facts;
+    } catch {
+      // An ambiguous owner record or a failed read cannot establish renewal authority.
+      return facts;
+    }
   },
 });
 
