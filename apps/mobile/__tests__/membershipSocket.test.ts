@@ -34,8 +34,10 @@ jest.mock("../features/access/objectAccess", () => ({
 
 let root: ReturnType<typeof createRoot>;
 const renders: string[][] = [];
-function Probe({ id }: { id: string }) {
-  const view = useMembers({ workspaceId: id as never, role: "owner" });
+let ownerState: [boolean, boolean] | undefined;
+function Probe({ id, kind }: { id: string; kind?: string }) {
+  const view = useMembers({ workspaceId: id as never, role: "owner", kind });
+  ownerState = view.actions ? [!!view.actions.iAmOwner, !!view.actions.coOwnersAllowed] : undefined;
   renders.push([...view.members.map(m => m.userId), ...view.invitations.map(i => i.invitationId)]);
   return null;
 }
@@ -52,6 +54,24 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   jest.useRealTimers();
+});
+
+test.each(["personal", "shared"])("a confirmed single owner needs no ownership query for a %s workspace", (kind) => {
+  act(() => root.render(createElement(Probe, { id: "alpha", kind })));
+  const me = { userId: "owner", role: "owner", isMe: true };
+  deliver("members", [{ ...me, soleOwner: true }]);
+  deliver("invites", []);
+  expect(mockQueries.every(keys => keys.length === 0)).toBe(true);
+  expect(ownerState).toEqual([true, kind === "shared"]);
+  // A new co-owner needs the handover-aware answer. A previous sole owner cannot linger.
+  deliver("members", [me, { userId: "new", role: "owner", isMe: false }]);
+  expect(mockQueries.at(-1)).toEqual(["ownership"]);
+  expect(ownerState).toEqual([false, false]);
+  deliver("members", [{ userId: "new", role: "owner", soleOwner: true, isMe: false }]);
+  expect(mockQueries.at(-1)).toEqual([]);
+  expect(ownerState).toEqual([false, kind === "shared"]);
+  deliver("members", undefined);
+  expect(mockQueries.at(-1)).toEqual(["ownership", "members"]);
 });
 
 test("one workspace socket handles both reads without either Convex list subscription, even during startup", () => {

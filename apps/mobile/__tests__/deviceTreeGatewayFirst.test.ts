@@ -13,6 +13,19 @@ import type { ManifestPage } from "../features/offline/mirrorSync";
 const page = (cursor: string | null): ManifestPage => ({ entries: [], folders: [], cursor, truncated: false, manifestUsable: true }) as unknown as ManifestPage;
 
 describe("manifestGatewayFirst", () => {
+  test("a dropped continuation retries once at the same gateway cursor", async () => {
+    const via = new Map<string, "gateway" | "convex">([["w1", "gateway"]]);
+    const asked: (string | undefined)[] = [];
+    const gateway = async ({ cursor }: { cursor?: string }) => {
+      asked.push(cursor);
+      if (asked.length === 1) throw new Error("offline");
+      return page(null);
+    };
+    const control = async () => { throw new Error("wrong reader"); };
+    expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: "g1", via, gateway, control })).toEqual({ ...page(null), unsure: true });
+    expect(asked).toEqual(["g1", "g1"]);
+  });
+
   test("a walk the gateway answers never asks the control plane", async () => {
     const via = new Map<string, "gateway" | "convex">();
     const asked: (string | undefined)[] = [];
@@ -23,6 +36,7 @@ describe("manifestGatewayFirst", () => {
     };
     expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: undefined, via, gateway, control })).toEqual(page("c1"));
     expect(await manifestGatewayFirst({ workspaceId: "w1", cursor: "c1", via, gateway, control })).toEqual(page(null));
+    await expect(manifestGatewayFirst({ workspaceId: "w1", cursor: "g1", via, gateway: undefined, control })).rejects.toThrow();
     expect(asked).toEqual([]);
   });
 

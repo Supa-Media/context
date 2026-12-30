@@ -166,7 +166,7 @@ describe("a browser tab asks only what changed", () => {
     expect(asked).toEqual(["walk"]);
   });
 
-  test("never asks from a walk that stopped, one the server doubted, or one the control plane finished", async () => {
+  test("never asks from a walk that stopped, one the server doubted, or one completed after a retry", async () => {
     const first = () => whole({ entries: [file("a/one.md")], cursor: "a/one.md" });
     const rest = (extra: Partial<ManifestPage> = {}) => whole({ entries: [file("b/two.md")], since: undefined, privacy: undefined, ...extra });
     const cases: [string, ((cursor?: string) => ManifestPage | null)[]][] = [
@@ -179,7 +179,7 @@ describe("a browser tab asks only what changed", () => {
       walks = pages;
       await open(workspaceId);
       await refresh(workspaceId);
-      // One the control plane finished is held to its longer floor.
+      // Wait through both floors to catch a delayed incremental ask.
       await advance(SERVER_TREE_FLOOR_MS - NODES_TREE_FLOOR_MS);
       expect(asked.filter((ask) => ask.startsWith("changes"))).toEqual([]);
       expect(asked.filter((ask) => ask === "walk")).toHaveLength(2);
