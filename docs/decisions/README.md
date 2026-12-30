@@ -476,6 +476,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - [Search and answer engines are recognised by name, and only real pages are offered to them](./app-and-console/crawler-surface.md#search-and-answer-engines-are-recognised-by-name-and-only-real-pages-are-offered-to-them-2026-11-26) (2026-11-26)
 - [The MCP endpoint is on a page of its own](./app-and-console/crawler-surface.md#the-mcp-endpoint-is-on-a-page-of-its-own-2026-11-27) (2026-11-27)
 - [Search data is read from the page, never written beside it](./app-and-console/crawler-surface.md#search-data-is-read-from-the-page-never-written-beside-it-dev2-2026-12-30) (Dev2, 2026-12-30)
+- [Each production deploy tells IndexNow which pages changed](./app-and-console/crawler-surface.md#each-production-deploy-tells-indexnow-which-pages-changed-dev2-2026-12-30) (Dev2, 2026-12-30)
 - [The plain public pages share one design](./app-and-console/crawler-surface.md#the-plain-public-pages-share-one-design-dev2-2026-12-29) (2026-12-29)
 - [Staff see each account's last 30 days by name, as counts](./app-and-console/people-activity.md#staff-see-each-accounts-last-30-days-by-name-as-counts-2026-11-28) (2026-11-28)
 - [Each app's gateway code has its own folder](./app-and-console/gateway-app-folders.md) (2026-12-30)
