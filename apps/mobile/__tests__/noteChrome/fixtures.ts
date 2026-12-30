@@ -76,8 +76,10 @@ const mockAction = async () => {
 };
 jest.mock("convex/react", () => ({
   useQueries: () => ({}),
-  // The share dialog's list (`useShareGrants`): none here, so it draws as it did before lists existed.
-  useQuery: () => undefined,
+  // An owner can use the controls once the access check has returned an empty list.
+  useQuery: (ref: never, args: unknown) => args !== "skip" && jest.requireActual<typeof import("convex/server")>("convex/server").getFunctionName(ref).endsWith(":shareList")
+    ? { version: 1, kind: "file", base: null, tier: "team", from: null, domains: [], grantees: [] }
+    : undefined,
   useMutation: () => async () => ({ ok: true, version: 1 }),
   // An owner picker searches through the client; nothing here opens one.
   useConvex: () => mockConvex,
