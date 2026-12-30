@@ -10,6 +10,7 @@ export function isLocalTextDifference(home: AccessHome, copiedMatches: boolean, 
  * this projection or use it to decide access or a switch. Return counts only. */
 export function emptyDifferences() {
   return {
+    // Authority and helper counts are upper bounds. Neither asserts target membership or credential possession.
     confirmedObjectRevocation: 0, convexAuthorityCouldRefresh: 0, authorityUnknown: 0, activeHelpers: 0,
     objectLiveWindow: 0, objectExpiredFinal: 0, objectExpiredRenewable: 0, objectUnknown: 0,
     copyLiveWindow: 0, copyExpiredFinal: 0, copyExpiredRenewable: 0, copyUnknown: 0,
@@ -41,14 +42,14 @@ function windowOf(row: Listing, now: number) {
 
 type Renewal = {
   decider: () => Promise<"object" | "convex" | null>;
-  check: (ids: string[]) => Promise<{ home: AccessHome; helpers: number } | undefined>;
+  check: (rows: Listing[]) => Promise<{ home: AccessHome; helpers: number } | undefined>;
 };
 
 export async function explainConnections(table: AccessTableDoor, expected: unknown[], count: number, now = Date.now(), renewal?: Renewal) {
   const delta = emptyDifferences();
   try {
     if (!table.list) throw new Error("No listing");
-    const disputed: string[] = [];
+    const disputed: Listing[] = [];
     const before = renewal ? await table.digest().catch(() => null) : null;
     const rows: unknown[] = [];
     let after: string | null = null;
@@ -74,7 +75,7 @@ export async function explainConnections(table: AccessTableDoor, expected: unkno
       if (status) {
         if (found.status === "revoked") {
           delta.revokedInObject++;
-          if (!target && !scopes && !machine && windowOf(row, now) === "ExpiredRenewable") disputed.push(key);
+          if (!target && !scopes && !machine && windowOf(row, now) === "ExpiredRenewable") disputed.push(row);
           delta[`copy${windowOf(row, now)}`]++;
         } else {
           delta.revokedInCopy++;

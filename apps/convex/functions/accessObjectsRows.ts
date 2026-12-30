@@ -85,6 +85,7 @@ async function renewalFor(
   workspaceId: Id<"workspaces">,
   userId: Id<"users">,
   ids: Id<"oauthGrants">[],
+  observed?: { clientId: string; workspaceId: string; scopes: string[]; expiresAt: number }[],
 ): Promise<{ home: AccessHome; helpers: number } | undefined> {
   if (!ids.length || ids.length > 100 || new Set(ids).size !== ids.length) return;
   const holder = await personHome(ctx, userId);
@@ -92,13 +93,17 @@ async function renewalFor(
   const now = Date.now();
   let remaining = 500;
   let helpers = 0;
-  for (const id of ids) {
+  if (observed && observed.length !== ids.length) return;
+  for (const [index, id] of ids.entries()) {
     const grant = await ctx.db.get(id);
     if (!grant || grant.userId !== userId || grant.status !== "active" || grant.texGroup !== undefined ||
         !grant.clientId || CONVEX_ONLY_CLIENTS.has(grant.clientId) || grant.clientId === "context_console" ||
         grant.clientId.startsWith("context_bot_runner_") || !grant.scopes.length) return;
     const expiry = grant.accessTokenExpiresAt;
     if (expiry === undefined || !Number.isSafeInteger(expiry) || expiry <= 0 || expiry > now) return;
+    const row = observed?.[index];
+    if (row && (grant.workspaceId !== row.workspaceId || grant.clientId !== row.clientId ||
+        expiry !== row.expiresAt || JSON.stringify(grant.scopes) !== JSON.stringify(row.scopes))) return;
     const children = await ctx.db.query("botHelpers").withIndex("by_parent", q => q.eq("parentGrantId", id)).take(remaining + 1);
     if (children.length > remaining) return;
     remaining -= children.length;
@@ -117,13 +122,15 @@ async function renewalFor(
  * `null` for a workspace that is gone.
  */
 export const workspaceFacts = internalQuery({
-  args: { workspaceId: v.id("workspaces"), checkGrants: v.optional(v.array(v.id("oauthGrants"))) },
+  args: { workspaceId: v.id("workspaces"), checkGrants: v.optional(v.array(v.id("oauthGrants"))),
+    observed: v.optional(v.array(v.object({ clientId: v.string(), workspaceId: v.string(), scopes: v.array(v.string()), expiresAt: v.number() }))),
+  },
   returns: v.union(v.null(), v.object({
     personal: v.boolean(),
     personId: v.union(v.id("users"), v.null()),
     renewalCheck: v.optional(v.object({ home: accessValidator, helpers: v.number() })),
   })),
-  handler: async (ctx, { workspaceId, checkGrants }) => {
+  handler: async (ctx, { workspaceId, checkGrants, observed }) => {
     const workspace = await ctx.db.get(workspaceId);
     if (workspace === null) return null;
     if (workspace.kind !== "personal") return { personal: false, personId: null };
@@ -139,7 +146,7 @@ export const workspaceFacts = internalQuery({
     const facts = { personal: true, personId };
     if (!checkGrants || !personId || members.length > 10) return facts;
     try {
-      const renewalCheck = await renewalFor(ctx, workspaceId, personId, checkGrants);
+      const renewalCheck = await renewalFor(ctx, workspaceId, personId, checkGrants, observed);
       return renewalCheck ? { ...facts, renewalCheck } : facts;
     } catch {
       // An ambiguous owner record or a failed read cannot establish renewal authority.

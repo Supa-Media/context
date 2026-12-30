@@ -372,9 +372,10 @@ export const parity = internalAction({
               if (!last.connectionSkipped) {
                 const delta = await explainConnections(door.table("connections"), last.tables.connections ?? [], table.object, Date.now(), {
                   decider: async () => await door.personDecider?.(found.personId ?? "") ?? null,
-                  check: async (ids) => {
+                  check: async (rows) => {
                     const facts = await ctx.runQuery(internal.functions.accessObjectsRows.workspaceFacts, {
-                      workspaceId, checkGrants: ids as Id<"oauthGrants">[],
+                      workspaceId, checkGrants: rows.map(row => row.grantId as Id<"oauthGrants">),
+                      observed: rows.map(({ clientId, workspaceId, scopes, expiresAt }) => ({ clientId, workspaceId, scopes, expiresAt })),
                     });
                     if (!facts || facts.personId !== found.personId || !("renewalCheck" in facts) || facts.renewalCheck.home !== home) return undefined;
                     return facts.renewalCheck;
