@@ -59,7 +59,7 @@ test.describe("on a computer", () => {
     await expect(cell).toBeFocused();
     await page.keyboard.type(" now");
     await expect(cell).toHaveText(`${before} now`);
-    await expect(cell.locator(".cm-cmt-hl")).toHaveCount(1);
+    await expect(cell.locator(".cm-cmt-hl")).toHaveText(words);
     await shot(page, "3-typing");
     await cellOf(page, 0, 0).click();
     await expect(cell).toHaveText(`${before} now`);

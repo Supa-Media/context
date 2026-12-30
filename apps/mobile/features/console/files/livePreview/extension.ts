@@ -13,6 +13,7 @@
 import { RangeSet, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import { commentUi } from "../comments/state";
+import { movedGrids } from "./gridDom";
 import { syntaxTree } from "@codemirror/language";
 import { imageSelection } from "../imageBlock";
 import { decorationsFor, isHiddenMark } from "./decorations";
@@ -221,6 +222,7 @@ export function livePreview() {
     */
     symbolAtoms((state) => state.field(decorations), isHiddenMark),
     hiddenMarksFrom((state) => state.field(decorations), isHiddenMark),
+    movedGrids,
     symbolDeletes((state) => hiddenRangesOf(state.field(decorations), state.doc.length, isHiddenMark)),
   ];
 }

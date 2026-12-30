@@ -208,7 +208,8 @@ one: markers around the words in the cell, and a line in the block.
 
 - **The markers never show in a cell,** drawn or typed in, and typing writes only the characters that changed
   (`livePreview/cellComments.ts`), so a comment stays on its words. Words deleted whole take their markers with them.
-- **The bar goes above the words, and below them in the first row,** where above would cover the column's name.
+- **The bar goes above the words, and below them in the first row,** where above would cover the column's name. It shows its shortcuts, as over any
+  words; the short bar is only for a whole cell of a csv block or a sheet.
 - **A comment never makes the table fall back to its pipes:** the note's caret is not moved into it, and a comment's
   own changes are not read as somebody typing the table (`writingTable.ts`).
 - **A range is never guessed.** When the cell on the screen and the note do not say the same thing, no comment starts.

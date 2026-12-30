@@ -82,7 +82,7 @@ export function contextMenuListener({
     if (event.defaultPrevented) return;
     if (event.shiftKey) return;
 
-    // Words chosen in a table's cell stay chosen, and are what Comment is then about.
+    // Words chosen in a table's cell are what Comment is about; the rest of the menu acts at the click, as ever.
     const cell = created.state.field(cellRange, false) ?? null;
     const at = { x: event.clientX, y: event.clientY, cell };
     /*
@@ -101,7 +101,7 @@ export function contextMenuListener({
     const selection = created.state.selection.main;
     const inSelection =
       !selection.empty && position !== null && position >= selection.from && position <= selection.to;
-    if (cell === null && !inSelection && position !== null && !created.state.readOnly) {
+    if (!inSelection && position !== null && !created.state.readOnly) {
       created.dispatch({ selection: { anchor: position } });
     }
 

@@ -9,7 +9,7 @@
  */
 
 import type { TransactionSpec } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import type { CellSpan, TableRegion } from "../tableEdit";
 import type { GridDialect } from "./gridDialect";
 import type { CellAlign, CellRun, TableGrid } from "./tableModel";
@@ -43,6 +43,27 @@ export interface DrawnGrid {
   focused: { row: number; column: number } | null;
 }
 export const drawnGrids = new WeakMap<HTMLElement, DrawnGrid>();
+
+/**
+ * After an edit above a drawn table: where it now is. Its own text did not change, so the element is kept as it was and
+ * nothing redraws it, and the offsets its listeners read would be the ones it was drawn with. What was then typed in a
+ * cell was looked for in the wrong place, and lost (2026-12-30).
+ */
+export const movedGrids = EditorView.updateListener.of(({ docChanged, view }) => {
+  if (!docChanged) return;
+  for (const wrap of view.contentDOM.querySelectorAll<HTMLElement>(".cm-lp-grid")) {
+    const drawn = drawnGrids.get(wrap);
+    if (drawn === undefined) continue;
+    const { grid } = drawn;
+    const by = view.posAtDOM(wrap) - grid.from;
+    if (by === 0) continue;
+    const moved = (spans: ReadonlyArray<CellSpan | null>) => spans.map((span) => span && { from: span.from + by, to: span.to + by });
+    drawnGrids.set(wrap, {
+      ...drawn,
+      grid: { ...grid, from: grid.from + by, to: grid.to + by, headerSpans: moved(grid.headerSpans), rowSpans: grid.rowSpans.map(moved) },
+    });
+  }
+});
 
 /** The header row's own row index. Not `0`: that is the first body row. */
 export const HEADER_ROW = -1;
@@ -215,13 +236,25 @@ export function selectInCell(cell: HTMLElement, from: number, to: number): void 
   const view = cell.ownerDocument.defaultView;
   if (view === null || typeof view.getSelection !== "function") return;
   const selection = view.getSelection();
-  const node = cell.firstChild;
-  if (selection === null || node === null || node.nodeType !== 3) return;
+  // The text is more than one node when some of it is commented on.
+  const place = (offset: number): [Node, number] | null => {
+    const walker = cell.ownerDocument.createTreeWalker(cell, 4 /* text */);
+    let last: Node | null = null;
+    for (let left = offset; walker.nextNode() !== null; ) {
+      last = walker.currentNode;
+      const length = last.textContent?.length ?? 0;
+      if (left <= length) return [last, left];
+      left -= length;
+    }
+    return last === null ? null : [last, last.textContent?.length ?? 0];
+  };
+  const start = place(from);
+  const end = place(to);
+  if (selection === null || start === null || end === null) return;
   try {
-    const length = node.textContent?.length ?? 0;
     const range = cell.ownerDocument.createRange();
-    range.setStart(node, Math.min(from, length));
-    range.setEnd(node, Math.min(to, length));
+    range.setStart(...start);
+    range.setEnd(...end);
     selection.removeAllRanges();
     selection.addRange(range);
   } catch {

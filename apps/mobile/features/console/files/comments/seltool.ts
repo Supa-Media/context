@@ -20,8 +20,10 @@ import { texInNoteHost } from "./tex/contract";
 
 /** How far above the selection's start the bar sits. */
 const LIFT = 46;
-/** The air between the words and the bar when it goes below them. */
-const DROP = 8;
+/** The air between a table cell's edge, or a line inside it, and the bar. */
+const CELL_GAP = 4;
+/** A line this near its cell's edge is against it: the bar then clears the cell's outline too. */
+const CELL_PAD = 14;
 
 class SelTool implements PluginValue {
   private readonly node = el("div", "cm-seltool");
@@ -102,8 +104,16 @@ class SelTool implements PluginValue {
     const width = this.node.offsetWidth;
     const left = Math.max(0, Math.min(start.left - box.left, scroller.clientWidth - width));
     // Under a table's header the bar would cover the column's name, so there it goes below the words.
-    const below = inCell !== null && cellAt(this.view, from)?.row === 0;
-    const top = below ? inCell[inCell.length - 1]!.bottom - box.top + DROP : Math.max(0, start.top - box.top - LIFT);
+    let edge = start.top - LIFT;
+    const at = inCell === null ? null : cellAt(this.view, from);
+    if (inCell !== null && at !== null) {
+      const cell = at.cell.getBoundingClientRect();
+      const bottom = inCell[inCell.length - 1]!.bottom;
+      edge = at.row === 0
+        ? (cell.bottom - bottom < CELL_PAD ? cell.bottom : bottom) + CELL_GAP
+        : (start.top - cell.top < CELL_PAD ? cell.top : start.top) - CELL_GAP - this.node.offsetHeight;
+    }
+    const top = Math.max(0, edge - box.top);
     return { top: top + scroller.scrollTop, left: left + scroller.scrollLeft };
   }
 

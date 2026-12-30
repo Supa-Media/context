@@ -206,6 +206,8 @@ export function cellRuns(state: EditorState, cell: SyntaxNode, comments: TableCo
         return false;
       }
       if (node.name === "Escape") {
+        // A backslash at the end of commented words escapes nothing: what follows it is a hidden marker.
+        if (comments?.markers.some((marker) => marker.from === node.from + 1)) return false;
         stands.set(node.from, { to: node.to, text: source.slice(1), className: outer });
         return false;
       }

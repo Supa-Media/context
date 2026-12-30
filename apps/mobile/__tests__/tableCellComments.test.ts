@@ -190,7 +190,62 @@ describe("a comment on words in a table's cell", () => {
   });
 });
 
+describe("with more than one table", () => {
+  const TWO = "top\n\n| a | b |\n| --- | --- |\n| A1 | A2 |\n\nmid\n\n| c | d |\n| --- | --- |\n| B1 | B2 |\n\nend\n";
+  const first = TWO.slice(5, TWO.indexOf("mid"));
+
+  test("a table taken away or added while a cell is typed in never puts that cell's words in another table", () => {
+    for (const change of [{ from: 5, to: 5 + first.length, insert: "" }, { from: 5, to: 5, insert: "| n | m |\n| --- | --- |\n| N1 | N2 |\n\n" }]) {
+      const view = mount(TWO);
+      const cell = cellOf(view, 0, 0);
+      cell.focus();
+      view.dispatch({ changes: change });
+      if (cell.isConnected) type(cell, "A1x");
+      const text = view.state.doc.toString();
+      expect(text).toContain("| B1 | B2 |");
+      if (change.insert !== "") expect(text).toContain("| N1 | N2 |");
+    }
+  });
+
+  test("the second table is still typed in where it is after the first goes", () => {
+    const view = mount(TWO);
+    const cell = view.dom.querySelectorAll<HTMLElement>('[data-lp-row="0"][data-lp-column="0"]')[1]!;
+    cell.focus();
+    view.dispatch({ changes: { from: 5, to: 5 + first.length, insert: "" } });
+    expect(cell.isConnected).toBe(true);
+    type(cell, "B1x");
+    expect(view.state.doc.toString()).toContain("| B1x | B2 |");
+  });
+});
+
 describe("the characters", () => {
+  test("a backslash typed last in a commented cell never reaches the next one", () => {
+    const view = mount("|a|b|\n|---|---|\n|path C:|KEEP|\n");
+    select(cellOf(view, 0, 0), "path");
+    startComment(view);
+    sendComment(view, null, "Which?");
+    const cell = cellOf(view, 0, 0);
+    cell.focus();
+    type(cell, "path C:\\");
+    type(cell, "path C:\\U");
+    expect(body(view)).toMatch(/C:\\U \|KEEP\|/);
+  });
+
+  test("a new word after commented ones is not drawn as part of them, and the caret stays after it", () => {
+    const { view, id } = commented("chat");
+    const cell = cellOf(view, 0, 1);
+    cell.focus();
+    const mark = cell.querySelector(`[data-comment="${id}"]`)!;
+    mark.textContent = "chat room";
+    selectInCell(cell, 19, 19);
+    cell.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(cell.querySelector(`[data-comment="${id}"]`)!.textContent).toBe("chat");
+    expect(cell.textContent).toBe("One's in a chat room with **Claude**.");
+    expect(window.getSelection()!.toString()).toBe("");
+    expect(window.getSelection()!.anchorNode!.textContent).toContain(" room");
+  });
+
+
   const stateOf = (doc: string) => mount(doc).state;
   const cell = "a \\| b";
   const span = (doc: string) => ({ from: doc.indexOf(cell) - 1, to: doc.indexOf(cell) + cell.length + 1 });

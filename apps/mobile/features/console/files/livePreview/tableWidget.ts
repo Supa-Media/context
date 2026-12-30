@@ -125,17 +125,11 @@ export class TableGridWidget extends WidgetType {
     report itself new, `updateDOM` below keeps the element anyway, because the
     keystroke that changed the text is usually somebody typing *in* the grid.
 
-    Where the table starts counts too. An edit above it moves every offset the
-    element's listeners read (`drawnGrids`), and a grid that called itself the
-    same kept the old ones: what was then typed in a cell was looked for in the
-    wrong place and lost. `updateDOM` answers a move without repainting.
+    Where the table is does not count: a grid that called itself new for
+    having moved could be handed another table's element, with somebody's
+    cursor in it. `movedGrids` keeps the element's offsets true instead.
   */
   eq(other: TableGridWidget): boolean {
-    return other.grid.from === this.grid.from && this.drawsLike({ grid: other.grid, canEdit: other.canEdit, live: other.live, dialect: other.dialect });
-  }
-
-  /** The same table on the screen, wherever in the note it now is. */
-  private drawsLike(other: { grid: TableGrid; canEdit: boolean; live: boolean; dialect: GridDialect }): boolean {
     return other.grid.source === this.grid.source && other.grid.comments === this.grid.comments && other.canEdit === this.canEdit && other.live === this.live && other.dialect === this.dialect;
   }
 
@@ -185,10 +179,6 @@ export class TableGridWidget extends WidgetType {
     const drawn = drawnGrids.get(dom);
     const table = dom.querySelector("table");
     if (drawn === undefined || table === null) return false;
-    if (this.drawsLike(drawn)) {
-      drawnGrids.set(dom, { ...drawn, grid: this.grid });
-      return true;
-    }
 
     /*
       A repaint writes text into cells that are already wired up; it does not

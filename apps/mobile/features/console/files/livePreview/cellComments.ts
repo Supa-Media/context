@@ -151,6 +151,8 @@ export function planCommentedCellEdit(state: EditorState, span: CellSpan, typed:
   // An emptied cell with nothing left in it is written as every other empty cell is.
   if (next === "" && left === 0) return planCellEdit(state, span, "");
   if (insert !== "") changes.push({ from: into, to: into, insert });
+  // The space every written cell ends with. Without it a `\` typed last escapes the `|` that closes the cell.
+  if (!/\s$/.test(state.doc.sliceString(span.from, span.to))) changes.push({ from: span.to, to: span.to, insert: " " });
   return { changes };
 }
 
