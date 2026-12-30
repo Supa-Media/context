@@ -155,6 +155,7 @@ convex:
   - 'apps/mcp/src/live/**'
   - 'apps/mcp/src/mail/**'
   - 'apps/mcp/src/mcp/**'
+  - 'apps/mcp/src/models/**'
   - 'apps/mcp/src/moves/**'
   - 'apps/mcp/src/notes/**'
   - 'apps/mcp/src/objectPlace.js'
