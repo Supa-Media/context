@@ -14,7 +14,7 @@
 
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { EditorView } from "@codemirror/view";
 import { commitUpdate, readDocument, replaceText } from "@context/collaboration";
 import type { FileBrowser } from "../features/console/files/browser";
@@ -49,7 +49,6 @@ import { legacyDraftFor } from "../features/console/collaboration/legacyDraft";
 import { LiveEditor } from "../features/console/files/LiveEditor.web";
 
 const FOLDER = "1-projects";
-const FIRST = `${FOLDER}/untitled-2026-11-04.md`;
 const fn = (name: string) => `functions/files:${name}`;
 
 /** The live room with one person in it. */
@@ -112,7 +111,6 @@ let view: EditorView;
 let unmount: () => void;
 let saveMs: () => number;
 let syncMs: () => number;
-let joinMs: () => number;
 let joins: { durable: boolean; path: string }[];
 /** Every value `editable` took on a render, and the editor's DOM while rendered. */
 let editableLog: boolean[];
@@ -204,7 +202,6 @@ beforeEach(async () => {
   bucket = new Bucket();
   saveMs = () => 300;
   syncMs = () => 300;
-  joinMs = () => 200;
   joins = [];
   stampNextRead = false;
   editableLog = [];
