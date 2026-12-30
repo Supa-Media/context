@@ -10,7 +10,8 @@ published User-Agents carry a full desktop Chrome string and the generic
 sitemap (`publicPages.ts`) lists only addresses that answer Googlebot with a
 200, self-canonical page that is not `noindex`, and a test fetches every entry
 to hold it to that. `robots.txt` is the apex's own file (`robotsTxt.ts`,
-Cloudflare's managed AI-crawler list with GPTBot and ClaudeBot allowed)
+Cloudflare's managed AI-crawler list with GPTBot and ClaudeBot allowed, and
+Semrush's free tools (SemrushBot-FT) allowed by name since 2026-12-30)
 followed by the sitemap's address, served from the Worker rather than relying
 on Cloudflare's managed robots.txt toggle.
 
