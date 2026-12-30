@@ -114,7 +114,7 @@ export function moveReplay(rows) {
      * when it moved stays unreachable from a wider note after its owner opens it later (rule 8), while a move made
      * after the owner opened it is judged by that move.
      */
-    forwardVisited(path, since, untilSeq = Infinity) {
+    forwardVisited(path, since, untilSeq = Infinity, accumulate = false) {
       let at = path;
       let vis = null;
       let rv = null;
@@ -135,7 +135,10 @@ export function moveReplay(rows) {
           const map = next.visMap && typeof next.visMap === "object" ? next.visMap : null;
           const suffix = at.slice(next.from.length).replace(/^\/+/, "");
           const rowVis = map !== null && Object.prototype.hasOwnProperty.call(map, suffix) ? map[suffix] : next.vis;
-          vis = typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown";
+          const hereVis = typeof rowVis === "string" && rowVis !== "" ? rowVis : "@#unknown";
+          if (accumulate && vis !== null) {
+            vis = vis === "@#unknown" || hereVis === "@#unknown" ? "@#unknown" : narrowerVisibility(vis, hereVis);
+          } else vis = hereVis;
           rv = next.rv ?? null;
         }
         at = next.to + at.slice(next.from.length);
@@ -203,7 +206,7 @@ function meaningWithVis(replay, place, key, state, untilSeq = Infinity) {
   if (state.mark) return { means: UNSURE, vis: null, rv: null };
   if (typeof state.pin === "string") {
     if (typeof replay.forwardVisited === "function") {
-      const moved = replay.forwardVisited(state.pin, state.since, untilSeq);
+      const moved = replay.forwardVisited(state.pin, state.since, untilSeq, true);
       return { means: moved.at, vis: moved.vis ?? null, rv: moved.rv ?? null };
     }
     return { means: replay.forward(state.pin, state.since), vis: null, rv: null };

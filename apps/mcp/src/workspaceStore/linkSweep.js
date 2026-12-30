@@ -150,6 +150,9 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
+    sql.exec("DELETE FROM ws_move_dirty");
+    // full-scan-ok: once each time the log empties; keeps only the latest event per rule key.
+    sql.exec("DELETE FROM ws_rule_vis WHERE rv < (SELECT MAX(rv) FROM ws_rule_vis r2 WHERE r2.kind = ws_rule_vis.kind AND r2.path = ws_rule_vis.path)");
     // Bound the emptied history: older than the log's own week, or past twice its row cap. Once a row is let go,
     // a move missing from the history is unknown, and the repair falls back to the queue time against the start.
     const hi = Number(all(sql.exec("SELECT MAX(seq) AS hi FROM ws_move_old"))[0]?.hi ?? 0);
@@ -277,7 +280,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         const next = isEncryptedNote(raw)
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since), reach)
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forwardVisited(pin, since, Infinity, true), reach)
           : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false, reaches: reach, rulesVersion: heldRules?.accessVersion ?? null, ruleAt: (target, rv) => ruleVisAt(sql, target, rv) }).record;
         writeRecord(sql, key, next);
       }

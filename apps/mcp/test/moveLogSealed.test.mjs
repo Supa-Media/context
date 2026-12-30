@@ -408,4 +408,5 @@ test("a target private only by default rules stays left alone when its owner ope
   await w.setRules({ projects: "team", inbox: "team", archive: "team", secret: "team" }, 6);
   await w.repair();
   assert.equal(w.textOf(w.idAt("projects/b/x.md")), "[k](/secret/k.md)\n");
+  assert.ok(w.marks("projects/b/x.md").includes("/secret/k.md"));
 });

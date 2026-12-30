@@ -220,10 +220,25 @@ export function ruleVisAt(sql, path, rv) {
   if (typeof path !== "string" || path === "" || typeof sql?.exec !== "function") return { vis: "private", rv: 0 };
   try {
     if (!hasTable(sql, "ws_rule_vis")) return { vis: "private", rv: 0 };
-    const note = all(sql.exec("SELECT vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND path = ? AND rv <= ? ORDER BY rv DESC LIMIT 1", path, rv))[0];
-    if (note !== undefined && Number(note.active) === 1) return { vis: note.vis, rv: Number(note.rv) };
-    if (note !== undefined && Number(note.active) === 0) return folderRuleVisAt(sql, path, rv);
-    return folderRuleVisAt(sql, path, rv);
+    let tombstone = 0;
+    // A private note override folds to case variants (privacy engine `PrivacyOverrides`): a case-variant private
+    // override applies to this path, and removing it is a tombstone at the removal's rules version.
+    const notes = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'note' AND lower(path) = lower(?) AND rv <= ? ORDER BY rv DESC, (path = ?) DESC", path, rv, path));
+    let exact = null;
+    for (const row of notes) {
+      if (row.path === path) { exact = row; break; }
+    }
+    if (exact !== undefined && exact !== null) {
+      if (Number(exact.active) === 1) return { vis: exact.vis, rv: Number(exact.rv) };
+      tombstone = Math.max(tombstone, Number(exact.rv));
+    }
+    for (const row of notes) {
+      if (row.path === path) continue;
+      if (Number(row.active) === 1 && row.vis === "private") return { vis: "private", rv: Number(row.rv) };
+      if (Number(row.active) === 0) tombstone = Math.max(tombstone, Number(row.rv));
+    }
+    const folder = folderRuleVisAt(sql, path, rv);
+    return { vis: folder.vis, rv: Math.max(tombstone, folder.rv) };
   } catch {
     return { vis: "private", rv: 0 };
   }
@@ -234,12 +249,14 @@ function folderRuleVisAt(sql, path, rv) {
   for (let at = path; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) prefixes.push(at);
   const rows = all(sql.exec("SELECT path, vis, rv, active FROM ws_rule_vis WHERE kind = 'folder' AND path IN (SELECT value FROM json_each(?)) AND rv <= ? ORDER BY length(path) DESC, rv DESC", JSON.stringify(prefixes), rv));
   const seen = new Set();
+  let tombstone = 0;
   for (const row of rows) {
     if (seen.has(row.path)) continue;
     seen.add(row.path);
-    if (Number(row.active) === 1) return { vis: row.vis, rv: Number(row.rv) };
+    if (Number(row.active) === 1) return { vis: row.vis, rv: Math.max(tombstone, Number(row.rv)) };
+    tombstone = Math.max(tombstone, Number(row.rv));
   }
-  return { vis: "private", rv: 0 };
+  return { vis: "private", rv: tombstone };
 }
 
 /**

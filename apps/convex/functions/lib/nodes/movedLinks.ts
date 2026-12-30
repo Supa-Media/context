@@ -110,19 +110,35 @@ export async function repairMovedLinks(
     const ruleVis = hasRuleVis ? page.ruleVis! : [];
     const ruleAt = (path: string, rv: number): { vis: string; rv: number } | null => {
       if (!hasRuleVis) return null;
-      let noteActive = false;
-      let note: { vis: string; rv: number } | null = null;
-      let folder: { vis: string; rv: number; length: number } | null = null;
+      const folded = path.toLowerCase();
+      let tombstone = 0;
+      let exact: { vis: string; rv: number; active: boolean } | null = null;
+      let foldedPrivate: { vis: string; rv: number } | null = null;
       for (const row of ruleVis) {
-        if (row.rv > rv) continue;
-        if (row.kind === "note" && row.path === path && (note === null || row.rv > note.rv)) {
-          note = { vis: row.vis, rv: row.rv };
-          noteActive = row.active !== 0;
+        if (row.rv > rv || row.kind !== "note" || row.path.toLowerCase() !== folded) continue;
+        const active = row.active !== 0;
+        if (row.path === path && (exact === null || row.rv > exact.rv)) exact = { vis: row.vis, rv: row.rv, active };
+        if (row.path !== path) {
+          if (active && row.vis === "private" && (foldedPrivate === null || row.rv > foldedPrivate.rv)) foldedPrivate = { vis: "private", rv: row.rv };
+          if (!active) tombstone = Math.max(tombstone, row.rv);
         }
-        if (row.kind === "folder" && (path === row.path || path.startsWith(`${row.path}/`)) && (folder === null || row.path.length > folder.length || (row.path.length === folder.length && row.rv > folder.rv))) folder = { vis: row.vis, rv: row.rv, length: row.path.length };
       }
-      if (note !== null && noteActive) return note;
-      return folder === null ? { vis: "private", rv: 0 } : { vis: folder.vis, rv: folder.rv };
+      if (exact !== null) {
+        if (exact.active) return { vis: exact.vis, rv: exact.rv };
+        tombstone = Math.max(tombstone, exact.rv);
+      }
+      if (foldedPrivate !== null) return foldedPrivate;
+      let folder: { vis: string; rv: number; length: number; active: boolean } | null = null;
+      for (const row of ruleVis) {
+        if (row.rv > rv || row.kind !== "folder") continue;
+        if (path !== row.path && !path.startsWith(`${row.path}/`)) continue;
+        if (folder === null || row.path.length > folder.length || (row.path.length === folder.length && row.rv > folder.rv)) folder = { vis: row.vis, rv: row.rv, length: row.path.length, active: row.active !== 0 };
+      }
+      if (folder !== null) {
+        if (folder.active) return { vis: folder.vis, rv: Math.max(tombstone, folder.rv) };
+        tombstone = Math.max(tombstone, folder.rv);
+      }
+      return { vis: "private", rv: tombstone };
     };
     const plan = (note: WaitingNote, live: (path: string) => boolean, blocked: ReadonlySet<string>) => {
       const wire = recordFromWire(note.record as never);
@@ -136,7 +152,7 @@ export async function repairMovedLinks(
           changed: 0,
           record: movedOwn(note.path, wire.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since), (path, seen) => canReach(note.path, path, seen)),
+            : sealedWaiting(wire, tip, (pin, since) => replay.forwardVisited(pin, since, Infinity, true), (path, seen) => canReach(note.path, path, seen)),
           targets: [],
         };
       }
