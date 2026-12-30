@@ -31,7 +31,7 @@ test("withdrawal is limited to mail and never gives an answer, vote or another p
 test("only the person can opt their current EA in and revoke it", async () => {
   const links = [{ from: "pos-2", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: null, powers: ["mail"], grantedBy: "pos-1" }];
   const w = await actWorld({ links, settings: { CONTEXT_FOUR_MESSAGES: "on" } });
-  const change = (who, on, from) => w.tool(who, "asks", { context: "@team", op: "withdrawals", on, from });
+  const change = (who, on, from) => w.tool(who, "asks", { context: "@team", op: "teach", on, withdrawals: from ?? "atlas" });
   await w.bind("kim", "atlas");
   assert.ok((await change("kimAi", true, "atlas")).isError);
   assert.ok((await change("noraAi", true, "birch")).isError);
@@ -51,6 +51,7 @@ test("only the person can opt their current EA in and revoke it", async () => {
   const off = await change("noraAi", false);
   assert.equal(off.isError, false, off.text);
   assert.equal(JSON.parse(off.text).on, false);
+  assert.deepEqual(w.team.sql.exec("SELECT person FROM ws_ask_delegates").toArray(), []);
 });
 
 test("only unambiguous subjects are eligible", () => {

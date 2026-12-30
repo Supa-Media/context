@@ -2,7 +2,7 @@
 export const asksSchema = {
   type: "object",
   properties: {
-    op: { type: "string", enum: ["list", "leave", "close", "reopen", "later", "rules", "teach", "withdrawals"], description: "list: the asks waiting on them. leave: looked at these, the person has to decide. close: these are settled. reopen: closed, but still needed. later: put off for them until a time. rules: their standing rules for asks. teach: save or change a rule. withdrawals: on true with from naming your current EA lets them close your mail approvals without a vote. Set on false to revoke." },
+    op: { type: "string", enum: ["list", "leave", "close", "reopen", "later", "rules", "teach"], description: "list: the asks waiting on them. leave: looked at these, the person has to decide. close: these are settled. reopen: closed, but still needed. later: put off for them until a time. rules: their standing rules for asks. teach: save or change a rule." },
     for: { type: "string", minLength: 1, maxLength: 256, description: 'Whose asks: "@handle", a position ("pos-1") or a bot\'s mail name. Yours when left out.' },
     next: { type: "string", minLength: 1, maxLength: 512, description: "The next value the last list answered, for the following page." },
     asks: { type: "array", minItems: 1, maxItems: 50, items: { type: "string", minLength: 1, maxLength: 256 }, description: "With leave, close, reopen and later: the ask ids from the list. A close answers each ref, which reopens it." },
@@ -21,6 +21,7 @@ export const asksSchema = {
     then: { type: "string", enum: ["close", "ask me"], description: "With teach: close it, or always leave it to the person." },
     say: { type: "string", maxLength: 200, description: "With teach: what whoever asked is told." },
     said: { type: "string", maxLength: 2000, description: "With teach: the person's own words, kept in the note." },
+    withdrawals: { type: "string", minLength: 1, maxLength: 40, description: "With teach only, name your own current EA and set on true to allow closing your approval mail without voting. Set on false to revoke." },
     on: { type: "boolean", description: "With teach: false turns the rule off." },
   },
   required: ["op"],
