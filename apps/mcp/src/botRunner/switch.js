@@ -179,7 +179,8 @@ export async function switchAct(ask, store, session, env, card, person) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
       }
-      const environment = await environmentOfCard({ props: p, path: card.path, store, env }).catch(() => null);
+      let environment;
+      try { environment = await environmentOfCard({ props: p, path: card.path, store, env }); } catch { return refuse("Couldn’t check logins. Try again."); }
       if (environment === null) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("The login you tested was removed or reconnected. Test again.");

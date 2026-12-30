@@ -58,7 +58,8 @@ export async function environmentOfCard({ props, path, store, env, callWorkspace
   if (typeof raw !== "string" || raw === "" || !environmentSignInsOn(env)) return null;
   const name = raw.includes("/") ? raw.slice(raw.lastIndexOf("/") + 1) : raw;
   if (!validName(name)) return null;
-  const resolved = await withPayer({ name, label: raw }, path, raw, { env, store, ...(callWorkspace ? { callWorkspace } : {}) }).catch(() => null);
+  // Throws when the environment's owner cannot be read; the caller refuses rather than guessing there is none.
+  const resolved = await withPayer({ name, label: raw }, path, raw, { env, store, ...(callWorkspace ? { callWorkspace } : {}) });
   if (resolved === null) return null;
   return { name, label: raw, payer: resolved.payer ?? null, environmentStore: vaultFor(store, resolved.payer) };
 }

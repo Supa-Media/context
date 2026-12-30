@@ -368,7 +368,8 @@ export async function googleAct(ask, store, session, env, card, person) {
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
       }
       const facts = await sharedFacts();
-      if (facts === null || facts.environment === null) {
+      if (facts === null) return refuse("Couldn’t check logins. Try again.");
+      if (facts.environment === null) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("The login you tested was removed or reconnected. Test again.");
       }
