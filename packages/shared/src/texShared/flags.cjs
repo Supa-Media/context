@@ -107,8 +107,8 @@ const FLAGS = Object.freeze({
   "files.copy-into-shared": {
     guarded: true,
     label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
-    added: "2026-12-24",
-    expires: "2026-12-31",
+    added: "2026-12-30",
+    expires: "2027-01-06",
     defaultOn: true,
   },
   "files.tree-copy-stopped": {
@@ -291,8 +291,8 @@ const FLAGS = Object.freeze({
   "app.quiet-note-bar": {
     label: "The phone's bars redraw only on a change",
     description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
-    added: "2026-12-25",
-    expires: "2027-01-01",
+    added: "2026-12-30",
+    expires: "2027-01-06",
   },
   "app.browser-copy": {
     guarded: true,
