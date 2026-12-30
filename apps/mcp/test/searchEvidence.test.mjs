@@ -104,8 +104,3 @@ test("the title weight is a fifth of a rank-0 hit and the phrase bonus half of o
   assert.equal(TITLE_WEIGHT, 1 / 305);
   assert.equal(PHRASE_BONUS, 1 / 122);
 });
-
-test("a project's about note is named by its folder", () => {
-  assert.equal(titleCoverage("instant pages project", { key: "projects/instant-pages/about.md", title: "Reopen saved project pages safely" }), 1);
-  assert.equal(titleCoverage("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), 0);
-});

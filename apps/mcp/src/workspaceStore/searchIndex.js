@@ -23,7 +23,6 @@ import { isIndexableNote } from "../search/indexable.js";
 import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
-import { fileNameOf, isFolderNote, noteName } from "../search/noteName.js";
 import { searchesArchive } from "../search/priors.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -65,9 +64,6 @@ const MAX_ASKS = 8;
 const MAX_STAT_TERMS = 24;
 /** Rows one query may ask for (the gateway's `CHUNK_FETCH_CAP` is well under it). */
 const MAX_LIMIT = 500;
-/** Held paths looked at, and folder notes renamed, by one call of `nameFolderNotes`. */
-const NAME_LOOKS = 500;
-const NAME_WRITES = 8;
 /** Longest match expression or prefix taken. */
 const MAX_TEXT = 4096;
 
@@ -216,7 +212,7 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
       }
       read = found.body.byteLength ?? 0;
       const content = indexableText(new TextDecoder().decode(found.body));
-      keep(want.path, projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content }, { folderNames: true }));
+      keep(want.path, projectNote(want.path, { version: want.etag, uploaded: null, visibility: want.visibility, content }));
     }
     sql.exec("INSERT INTO ws_search_held (path, row_id) VALUES (?, ?) ON CONFLICT(path) DO UPDATE SET row_id = excluded.row_id WHERE row_id IS NOT excluded.row_id", want.path, id);
     return read;
@@ -241,40 +237,11 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
   };
 
   /**
-   * Give the folder notes indexed before 2026-12-29 their folder's name (`search/noteName.js`), a few on every call and
-   * in place, so no note is read again and no search waits for a rebuild. Only a note's first chunk is written: it is
-   * the one the name search reads, and one chunk a note bounds what a search spends here however long the note is. The
-   * rest follow when the note is next edited. Its place is kept in `folder_names`; "done" once every held path has
-   * been looked at.
-   */
-  const nameFolderNotes = () => {
-    const from = meta("folder_names") ?? "";
-    if (from === "done") return;
-    const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
-    const folderNotes = paths.filter(isFolderNote);
-    for (const path of folderNotes.slice(0, NAME_WRITES)) nameFirstChunk(path);
-    if (folderNotes.length > NAME_WRITES) setMeta("folder_names", folderNotes[NAME_WRITES - 1]);
-    else setMeta("folder_names", paths.length < NAME_LOOKS ? "done" : paths.at(-1));
-  };
-  const nameFirstChunk = (path) => {
-    for (const { tbl, id } of heldChunks(path)) {
-      const chunk = all(sql.exec(`SELECT ord, headings FROM ${tbl} WHERE rowid = ?`, id))[0];
-      if (chunk === undefined || Number(chunk.ord) !== 0) continue;
-      const lines = (chunk.headings ?? "").split("\n");
-      if (lines[0] === noteName(path)) return;
-      const rest = lines[0] === fileNameOf(path) ? lines.slice(1) : lines;
-      sql.exec(`UPDATE ${tbl} SET headings = ? WHERE rowid = ?`, [noteName(path), ...rest].filter(Boolean).join("\n"), id);
-      return;
-    }
-  };
-
-  /**
    * Bring the index up to the notes, spending at most `rows` changed rows and `bytes` of note text, and say how many
    * changes are still waiting (`null`: no member rules held, so no note's tier can be told).
    */
   const catchUp = ({ rows: maxRows, bytes, whole = false }) => {
     schema();
-    nameFolderNotes();
     const held = rows.rules("member");
     if (held === null) return null;
     const stamp = JSON.stringify([held.accessVersion ?? null, held.etag ?? null]);
