@@ -218,14 +218,15 @@ export function movedSince(sql, key, since) {
   if (place === null) return true;
   const folders = [];
   for (let at = place; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) folders.push(at);
-  const marks = folders.map(() => "?").join(",");
+  // One JSON parameter, not one per folder: a deep path can have more folders than a statement's bound-parameter cap.
+  const marks = JSON.stringify(folders);
   const rows = all(
     sql.exec(
-      `SELECT 1 AS hit FROM ws_move_log WHERE seq > ? AND (src IN (${marks}) OR (dst IS NOT NULL AND dst IN (${marks})))
+      `SELECT 1 AS hit FROM ws_move_log WHERE seq > ? AND (src IN (SELECT value FROM json_each(?)) OR (dst IS NOT NULL AND dst IN (SELECT value FROM json_each(?))))
        UNION ALL
-       SELECT 1 AS hit FROM ws_move_lost WHERE seq > ? AND (src IN (${marks}) OR (dst IS NOT NULL AND dst IN (${marks})))
+       SELECT 1 AS hit FROM ws_move_lost WHERE seq > ? AND (src IN (SELECT value FROM json_each(?)) OR (dst IS NOT NULL AND dst IN (SELECT value FROM json_each(?))))
        LIMIT 1`,
-      since, ...folders, ...folders, since, ...folders, ...folders,
+      since, marks, marks, since, marks, marks,
     ),
   );
   return rows.length > 0;
