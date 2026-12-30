@@ -14,6 +14,10 @@ import { PARA_FOLDERS, renderFolderReadme } from "../functions/lib/scaffold";
 import type { TestConvex } from "./fixtures.helpers";
 import type { MemoryS3 } from "./storeStub.helpers";
 import { nodeAt as treeNodeAt } from "../functions/lib/nodes/paths";
+import { SCAFFOLD_RETRY_MS } from "../functions/lib/scaffold/run";
+
+// A bucket that refuses for good is refused at once in tests, not after the seconds a real one is given.
+(SCAFFOLD_RETRY_MS as number[]).splice(0, SCAFFOLD_RETRY_MS.length, 1);
 
 /** The live note paths the tree names, sorted. Folders are not notes, so they are left out. */
 export async function notePaths(t: TestConvex, workspaceId: Id<"workspaces">): Promise<string[]> {

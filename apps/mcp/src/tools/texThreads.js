@@ -1,10 +1,9 @@
 /**
  * Private action of the Tex service binding. Tex opts in through coordinatorContinuity.
- * Recheck staff, grant, store, and audience here. No model-facing tool or helper route.
+ * Recheck the grant, store and audience for every account. No model-facing tool or helper route.
  */
 import { validCommand, validRef } from "../../../../packages/shared/src/texContract/threadV1.cjs";
 import { TEXTS_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
-import { editsPinnedContext } from "../context/identity.js";
 import { SCOPE_READ, SCOPE_WRITE, hasScope } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { runningBot } from "./botLedger.js";
@@ -18,7 +17,7 @@ const reply = structuredContent => ({ content: [{ type: "text", text: JSON.strin
 async function query(store, session, args) {
   const bot = runningBot(session);
   const personal = session?.actorClientId === TEXTS_CLIENT_ID && ownWorkspaceSession(session);
-  if (session?.onboarding || (!bot && !personal) || !session.actorUserId || !editsPinnedContext(session) || !hasScope(session, SCOPE_READ)) return denied;
+  if (session?.onboarding || session?.helper || session?.texChatId || (!bot && !personal) || !session.actorUserId || !hasScope(session, SCOPE_READ)) return denied;
   if (args?.v !== 1) return { ok: false, code: "unsupported_version" };
   const { op, command, thread, after = 0, cursor = "0", project, q = "" } = args;
   if (!["command", "snapshot", "history", "ack"].includes(op) || (op === "history" && !thread) ||

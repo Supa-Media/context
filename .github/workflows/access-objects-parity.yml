@@ -74,6 +74,8 @@ jobs:
               differing: ($a.differing + $b.differing),
               notReady: ($a.notReady + $b.notReady),
               unreachable: ($a.unreachable + $b.unreachable),
+              differences: (reduce (($b.differences // {}) | to_entries[]) as $item
+                ($a.differences // {}; .[$item.key] = ((.[$item.key] // 0) + $item.value))),
               connectionCounts: {
                 textOnly: ($a.connectionCounts.textOnly + ($b.connectionCounts.textOnly // 0)),
                 moreInObject: ($a.connectionCounts.moreInObject + ($b.connectionCounts.moreInObject // 0)),

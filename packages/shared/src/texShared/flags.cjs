@@ -104,6 +104,13 @@ const FLAGS = Object.freeze({
     defaultOn: true,
     staff: true,
   },
+  "files.copy-into-shared": {
+    guarded: true,
+    label: "Copy into shared folders", description: "People on a folder's list can copy and duplicate notes there. Off: only the workspace owner can.",
+    added: "2026-12-24",
+    expires: "2026-12-31",
+    defaultOn: true,
+  },
   "files.tree-copy-stopped": {
     guarded: true,
     label: "Tree copy stopped",
@@ -280,6 +287,12 @@ const FLAGS = Object.freeze({
     // Kept until staff can read its console setting (2026-12-24, SUPA-369); then launched or removed.
     longLived: true,
     defaultOn: true,
+  },
+  "app.quiet-note-bar": {
+    label: "The phone's bars redraw only on a change",
+    description: "Over an open note on a phone, the top and bottom bars are redrawn when somebody arrives, leaves or the note's shared state changes, and no longer each time the page behind them redraws. The rest of the screen stops redrawing when the room changes. Off: they redraw every time (SUPA-430).",
+    added: "2026-12-25",
+    expires: "2027-01-01",
   },
   "app.browser-copy": {
     guarded: true,

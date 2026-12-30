@@ -52,6 +52,7 @@ import type { OpenNoteValues } from "./useOpenNote";
 import type { QueuedOpsValues } from "./useQueuedOps";
 import type { RunOperationValues } from "./useRunOperation";
 import { lineName, type LeavingValues } from "./useLeaving";
+import type { OpeningNoticeValues } from "./useOpeningNotice";
 
 type CreateAndMoveDeps =
   & { options: FileBrowserOptions }
@@ -71,14 +72,15 @@ type CreateAndMoveDeps =
   & Pick<OpenNoteValues, "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "deviceEtag" | "isFolderPath" | "queuedToast" | "viaQueue">
-  & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "returned">;
+  & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "returned">
+  & Pick<OpeningNoticeValues, "whenAllowed">;
 
 export function useCreateAndMove(deps: CreateAndMoveDeps) {
   const {
     options, autosave, bringBack, createDirectory, deviceEtag, dispatch, drawLocally, isFolderPath, listings,
     leave, listingsRef, moveEntry, noteRenamed, offlineRef, onOpLanded, queuedToast, quietLine, returned,
     run, select, selectedPathRef, setExpanded, setNotice, setSelectedPath, undoNewFolder, viaQueue,
-    workspaceId,
+    whenAllowed, workspaceId,
   } = deps;
 
   /* ------------------------------------------------------------------ */
@@ -394,57 +396,62 @@ export function useCreateAndMove(deps: CreateAndMoveDeps) {
       const from = parentPath(path);
       // Says the name only when the move had to change it.
       const movedTo = (at: string) => `Moved to ${folderLabel(destinationFolder)}${asAnotherName(path, at)}.`;
-      if (viaQueue(path)) {
-        queueMoveOf(path, to, movedTo(to));
-        return Promise.resolve(false);
-      }
-      const result = moveResult(path, to);
-      /*
-        The folder whose page is open follows it rather than closing: a
-        phone's folder page offers Move to… for itself (board 08 of the Home
-        artboards), and landing on Home after moving the folder you were
-        looking at reads as the folder vanishing. A note open *inside* it
-        still closes, for `drawMove`'s reason. `select` waits for the server.
-      */
-      const pageFollows = (from: string) => selectedPathRef.current === from && listings[from] !== undefined;
-      const follows = pageFollows(path);
-      const undoDraw = follows ? drawListingMove(path, to) : drawMove(path, to);
-      let landed = to;
-      return run(async () => {
-        landed = await moveToFreeName(to, (at) => moveEntry({ workspaceId: workspaceId!, from: path, to: at }));
-        // Drawn on the live map: a move made here reaches no tool call's record.
-        announceDid(workspaceId ?? null, { kind: "move", from: path, to: landed });
-        return {
-          ...result,
-          touched: [path, landed],
-          ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
-          message: movedTo(landed),
-          // `moveEntry` is its own inverse — the same action with the ends
-          // swapped — so this is the real operation and not a re-derivation of
-          // it. It goes through `run` for the same reason the move did: a
-          // failure has to reach the notice line, and the tree has to reload.
-          undo: () => {
-            // Verdict first — see `moveResult`.
-            const back = moveResult(landed, path);
-            const followsBack = selectedPathRef.current === landed;
-            const undoUndo = followsBack ? drawListingMove(landed, path) : drawMove(landed, path);
-            void run(
-              async () => {
-                await moveEntry({ workspaceId: workspaceId!, from: landed, to: path });
-                return { ...back, message: `Moved back to ${folderLabel(from)}.` };
-              },
-              undoUndo,
-            ).then((ok) => {
-              if (ok && followsBack && selectedPathRef.current === landed) select(path);
-            });
-          },
-        };
-      }, undoDraw, undefined, { leaving: path }).then((ok) => {
-        if (ok && follows && selectedPathRef.current === path) select(landed);
-        return ok;
+      return whenAllowed("move", [{ from: path, to }], () => {
+        if (viaQueue(path)) {
+          queueMoveOf(path, to, movedTo(to));
+          return false;
+        }
+        const result = moveResult(path, to);
+        /*
+          The folder whose page is open follows it rather than closing: a
+          phone's folder page offers Move to… for itself (board 08 of the Home
+          artboards), and landing on Home after moving the folder you were
+          looking at reads as the folder vanishing. A note open *inside* it
+          still closes, for `drawMove`'s reason. `select` waits for the server.
+        */
+        const pageFollows = (from: string) => selectedPathRef.current === from && listings[from] !== undefined;
+        const follows = pageFollows(path);
+        const undoDraw = follows ? drawListingMove(path, to) : drawMove(path, to);
+        let landed = to;
+        return run(async () => {
+          landed = await moveToFreeName(to, (at) => moveEntry({ workspaceId: workspaceId!, from: path, to: at }));
+          // Drawn on the live map: a move made here reaches no tool call's record.
+          announceDid(workspaceId ?? null, { kind: "move", from: path, to: landed });
+          return {
+            ...result,
+            touched: [path, landed],
+            ...(result.cascadeFrom === undefined ? { drawn: true } : { cascadeFrom: landed }),
+            message: movedTo(landed),
+            // `moveEntry` is its own inverse — the same action with the ends
+            // swapped — so this is the real operation and not a re-derivation of
+            // it. It goes through `run` for the same reason the move did: a
+            // failure has to reach the notice line, and the tree has to reload.
+            undo: () => {
+              void whenAllowed("move", [{ from: landed, to: path }], () => {
+                // Verdict first — see `moveResult`.
+                const back = moveResult(landed, path);
+                const followsBack = selectedPathRef.current === landed;
+                const undoUndo = followsBack ? drawListingMove(landed, path) : drawMove(landed, path);
+                return run(
+                  async () => {
+                    await moveEntry({ workspaceId: workspaceId!, from: landed, to: path });
+                    return { ...back, message: `Moved back to ${folderLabel(from)}.` };
+                  },
+                  undoUndo,
+                ).then((ok) => {
+                  if (ok && followsBack && selectedPathRef.current === landed) select(path);
+                  return ok;
+                });
+              }, { undo: true });
+            },
+          };
+        }, undoDraw, undefined, { leaving: path }).then((ok) => {
+          if (ok && follows && selectedPathRef.current === path) select(landed);
+          return ok;
+        });
       });
     },
-    [drawListingMove, drawMove, listings, moveEntry, moveResult, queueMoveOf, run, select, viaQueue, workspaceId],
+    [drawListingMove, drawMove, listings, moveEntry, moveResult, queueMoveOf, run, select, viaQueue, whenAllowed, workspaceId],
   );
 
   return {

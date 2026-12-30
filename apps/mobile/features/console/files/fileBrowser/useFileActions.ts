@@ -28,6 +28,7 @@ import { gatewayNoteIcon } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
+import { liveFiles } from "../../agentMail/live/liveFiles";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
 
@@ -144,10 +145,19 @@ export function useFileActions(deps: FileActionsDeps) {
   const listChatLedgersAction = useAction(api.functions.texLedgerExport.listChatLedgersForExport);
   // The bots' own chats, for the whole workspace's download, from the gateway (`botStoresDownload.ts`).
   const readBotStores = useCallback(
-    (id: Id<"workspaces">) =>
-      collectBotStores({ origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
+    (id: Id<"workspaces">, signal?: AbortSignal) =>
+      collectBotStores({ signal, origin: gatewayOriginFrom(MCP_ENDPOINT), slug: id === workspaceId ? slug : null, mint: async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken }),
     [mintGrant, slug, workspaceId],
   );
+  // Keep the reader and its picture cache scoped to this download and workspace.
+  const exportImageReader = useCallback((id: Id<"workspaces">) => {
+    const origin = gatewayOriginFrom(MCP_ENDPOINT);
+    const reader = origin && liveFiles({
+      url: origin + "/files/attachment",
+      token: async refresh => (await mintGrant({ workspaceId: id }, refresh)).accessToken,
+    });
+    return reader ? reader.read : async () => null;
+  }, [mintGrant]);
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
   const storeNoteImageAction = useAction(api.functions.files.storeNoteImage);
@@ -178,7 +188,7 @@ export function useFileActions(deps: FileActionsDeps) {
     screen in step without a second read. A failed call moves nothing and
     rethrows, as the bare action does.
   */
-  // Trash, restore and moves go to the workspace's object when it serves the tree (`useObjectMoves`).
+  // Moves, archives, trash and restore go to the workspace's object, and to Convex where it leaves them (`useObjectMoves`).
   // Each file operation is addressed to its workspace by name, where that is the workspace on screen.
   const slugOf = useCallback((id: string) => (id === workspaceId ? slug : null), [workspaceId, slug]);
   // What the gateway added for the person to the last change's answer: `useRunOperation` shows it and takes it away.
@@ -188,15 +198,13 @@ export function useFileActions(deps: FileActionsDeps) {
   const moveEntryAction = useAction(api.functions.files.moveEntry);
   const moveEntry = useCallback<typeof moveEntryAction>(
     async (args) => {
-      // A rename that also rewrites the note's first heading edits its text, which only the action does.
       const result =
-        (args.followHeading === true
-          ? null
-          : await objectMoves.move(args.workspaceId, {
-              from: args.from,
-              to: args.to,
-              ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-            })) ?? (await moveEntryAction(args));
+        await objectMoves.move(args.workspaceId, {
+          from: args.from,
+          to: args.to,
+          ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+          ...(args.followHeading === true ? { followHeading: true } : {}),
+        }, () => moveEntryAction(args));
       moved(args.from, args.to);
       return result;
     },
@@ -228,26 +236,29 @@ export function useFileActions(deps: FileActionsDeps) {
   const archiveEntryAction = useAction(api.functions.files.archiveEntry);
   const archiveEntry = useCallback<typeof archiveEntryAction>(
     async (args) => {
-      const result = await archiveEntryAction(args);
+      const result = await objectMoves.archive(args.workspaceId, {
+        path: args.path,
+        ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
+      }, () => archiveEntryAction(args));
       moved(args.path, result.to);
       return result;
     },
-    [archiveEntryAction, moved],
+    [archiveEntryAction, moved, objectMoves],
   );
   /*
-    Trash and restore go to the workspace's object through the gateway when it
-    serves the tree (`objectServes`), and to the Convex action otherwise, or when
-    the gateway cannot answer. A refusal from the gateway is thrown as the
+    Trash and restore go to the workspace's object through the gateway, and to
+    the Convex action when it does not serve the workspace, or when the gateway
+    cannot answer. A refusal from the gateway is thrown as the
     action's own refusal, so it is not retried against Convex.
   */
   const trashEntryAction = useAction(api.functions.files.trashEntry);
   const trashEntry = useCallback<typeof trashEntryAction>(
     async (args) => {
       const result =
-        (await objectMoves.trash(args.workspaceId, {
+        await objectMoves.trash(args.workspaceId, {
           path: args.path,
           ...(args.expectedEtag === undefined ? {} : { expectedEtag: args.expectedEtag }),
-        })) ?? (await trashEntryAction(args));
+        }, () => trashEntryAction(args));
       moved(args.path, result.to);
       return result;
     },
@@ -257,8 +268,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const restoreTrashEntry = useCallback<typeof restoreTrashEntryAction>(
     async (args) => {
       const result =
-        (await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to })) ??
-        (await restoreTrashEntryAction(args));
+        await objectMoves.restore(args.workspaceId, { from: args.from, to: args.to }, () => restoreTrashEntryAction(args));
       moved(args.from, args.to);
       return result;
     },
@@ -285,7 +295,7 @@ export function useFileActions(deps: FileActionsDeps) {
   return {
     workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
     writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
-    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores,
+    listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,
     copyEntry, duplicateEntry, archiveEntry, trashEntry, restoreTrashEntry, setNoteVisibility,

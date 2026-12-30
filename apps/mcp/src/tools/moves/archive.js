@@ -44,7 +44,7 @@ import { toolError, toolText, writePermissionError } from "../results.js";
 import { botsTotalRefusal } from "../botsTotalGuard.js";
 import { rowVersionOf, startKeyedNoteMove } from "./queuedFolder.js";
 import { phase } from "../../mcp/phase.js";
-import { objectServesMoves, startObjectMove } from "./objectMove.js";
+import { ARCHIVE_REFUSALS, objectServesMoves, startObjectMove } from "./objectMove.js";
 
 const ARCHIVE_TAKEN = "conflict: archive destination already exists";
 const NO_ARCHIVE =
@@ -185,7 +185,7 @@ export async function toolArchiveNote(store, scope, rules, overrides, pathArg, e
   if (dest === null) return toolError(ARCHIVE_TAKEN);
 
   // A keyed workspace archives the note as a row change, never as a copy (`queuedFolder.js`).
-  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides }, { objectAsked });
+  const keyedArchive = await startKeyedNoteMove(store, scope, path, dest, expectedEtag, { rules, overrides }, { objectAsked, refusals: ARCHIVE_REFUSALS });
   if (keyedArchive !== null) return keyedArchive;
 
   if (collaborationBase) {

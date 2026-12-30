@@ -3,9 +3,7 @@
  * and as HTML, plus /llms.txt. No auth, and the words match the gateway.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { MCP_ENDPOINT } from "./agentFront";
+import { MCP_ENDPOINT, injectAgentFront } from "./agentFront";
 import {
   CLAUDE_MARKDOWN,
   GROK_MARKDOWN,
@@ -16,11 +14,6 @@ import {
   agentDocResponse,
 } from "./agentDocs";
 import { markdownToHtml } from "./markdown";
-
-const notesPage = readFileSync(
-  fileURLToPath(new URL("../../../apps/mobile/features/landing/StoryPage.web.tsx", import.meta.url)),
-  "utf8",
-);
 
 describe("agent docs", () => {
   it("marks each HTML guide with its visible heading and canonical URL", async () => {
@@ -164,10 +157,8 @@ describe("agent docs", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
-  it("the notes page links the same guides the index does", () => {
-    expect(notesPage).toContain('href="/agents"');
-    expect(notesPage).toContain('href="/claude"');
-    expect(notesPage).toContain('href="/llms.txt"');
-    expect(notesPage).toContain(MCP_ENDPOINT);
+  it("the homepage's HTML names the endpoint and links the same guides the index does", () => {
+    const html = injectAgentFront("<html><head></head><body></body></html>");
+    for (const said of ['href="/agents"', 'href="/claude"', 'href="/llms.txt"', MCP_ENDPOINT]) expect(html).toContain(said);
   });
 });

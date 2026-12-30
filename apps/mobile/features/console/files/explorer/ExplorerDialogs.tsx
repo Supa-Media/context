@@ -2,11 +2,11 @@ import { loadedFolders, type FileBrowser } from "../browser";
 import { FolderJobDialog } from "../FolderJobDialog";
 import type { Dialog } from "../actions";
 import {
-  Confirm,
   CreatePrompt,
   MovePicker,
   NamePrompt,
 } from "../Dialogs";
+import { ArchiveConfirm } from "./ArchiveConfirm";
 import { AddFolderSheet } from "../AddFolderSheet";
 import { FolderIconDialog } from "../FolderIconDialog";
 import { NewFolderForm } from "../NewFolderForm";
@@ -433,48 +433,9 @@ export function ExplorerDialogs({
         />
       );
     case "archiveMany":
-      return (
-        <Confirm
-          title={`Archive ${dialog.paths.length} items`}
-          body={[
-            `These move into the archive with their original paths kept inside, so you can move them straight back. Nothing is deleted.`,
-            sharesBreakingWarningMany(files.shares, dialog.paths, "Archiving"),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          confirmLabel="Archive them"
-          onCancel={onClose}
-          onConfirm={() => {
-            onClose();
-            files.archiveMany(dialog.paths);
-          }}
-        />
-      );
+      return <ArchiveConfirm files={files} paths={dialog.paths} onClose={onClose} />;
     case "archive":
-      return (
-        /*
-          "Nothing is deleted" is true of the bytes and was false of the
-          access: a share is stored against the path, so archiving takes every
-          outstanding link with it. The sentence is appended rather than
-          replacing the reassurance, because both are true and the reassurance
-          is the one people came for.
-        */
-        <Confirm
-          title="Archive"
-          body={[
-            `${dialog.path} moves into the archive with its original path kept inside, so you can move it straight back. Nothing is deleted.`,
-            sharesBreakingWarning(files.shares, dialog.path, "Archiving"),
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          confirmLabel="Archive it"
-          onCancel={onClose}
-          onConfirm={() => {
-            onClose();
-            files.archive(dialog.path);
-          }}
-        />
-      );
+      return <ArchiveConfirm files={files} paths={[dialog.path]} onClose={onClose} />;
   }
 }
 

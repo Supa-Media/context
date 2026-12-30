@@ -271,19 +271,19 @@ h1 {
   padding-top: 20px;
 }
 .foot {
-  max-width: 1244px;
-  margin: 96px auto 0;
-  padding: 0 32px 44px;
+  margin-top: 96px;
+  padding: 18px 40px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 26px;
+  gap: 4px 26px;
   font-size: 15px;
+  background: var(--blue);
 }
 .foot a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--ink2);
+  color: var(--white);
 }
 /* a guide */
 .ahead {
@@ -583,7 +583,7 @@ code {
   color: var(--blue);
 }
 
-/* Start here: the homepage's blue, and a tumble of notes that ends as one tidy row */
+/* Start here: the homepage's blue, and a row of notes that straightens as it opens */
 .blue .nav {
   background: var(--blue);
 }
@@ -628,7 +628,7 @@ code {
   justify-content: center;
   gap: 24px;
   max-width: 1140px;
-  margin: 92px auto 24px;
+  margin: 56px auto 0;
 }
 .pile img {
   display: block;
@@ -657,10 +657,6 @@ code {
   .topics .swipe {
     animation: none;
   }
-}
-
-.pile {
-  cursor: pointer;
 }
 
 .text table {
@@ -692,7 +688,8 @@ code {
   display: none;
 }
 
-/* The bar and the top of Start here are the focus ring's own blue. */
+/* The footer, and the bar and the top of Start here, are the focus ring's own blue. */
+.foot a:focus-visible,
 .blue .nav a:focus-visible,
 .hero a:focus-visible {
   outline-color: var(--white);

@@ -2,7 +2,7 @@ import { useQuery } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 import type { ConsoleData } from "../types";
 import { DeleteAccountCard, type ErasedWorkspace } from "./DeleteAccountCard";
-import { downloadEverything } from "./downloadEverything";
+import { DownloadRow } from "./DownloadRow";
 
 /**
  * `DeleteAccountCard`, told which workspaces deleting erases.
@@ -31,7 +31,7 @@ export function LiveDeleteAccountCard({
     <DeleteAccountCard
       deleteAccount={deleteAccount}
       erased={erased}
-      onDownload={() => downloadEverything(data)}
+      downloadRow={<DownloadRow data={data} testID="delete-account-download" />}
       onOpen={data.selectContext}
     />
   );

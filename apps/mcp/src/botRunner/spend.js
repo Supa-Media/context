@@ -42,8 +42,8 @@ export function botSpendOf(store, session) {
       const { over, until } = await ask("check", { run: await sha256Hex(String(session?.accessToken ?? "")) });
       return { over: over === true, until };
     },
-    async add(model, usage) {
-      await ask("add", { microUsd: spendMicroUsd(model, usage) });
+    async add(model, usage, botReport) {
+      await ask("add", { microUsd: spendMicroUsd(model, usage), ...(botReport ? { key: `tex:${botReport}` } : {}) });
     },
   };
 }

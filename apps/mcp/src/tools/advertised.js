@@ -1,3 +1,4 @@
+import { withoutDisabledFields } from "../apps/tools.js";
 /**
  * What a connection is offered and what it may call: the advertised tool
  * list, the alias and unlisted tables, and argument validation against the
@@ -185,7 +186,7 @@ export async function toolsForSession(session, store, { shape = "v2", disabled =
   */
   // `disabled`, when passed, is this call's plugin switches already read (`grantedToolsFor` builds two shapes from one read).
   const off = disabled instanceof Set ? disabled : await disabledToolNames(store);
-  const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name))).filter(
+  const enabled = (off.size === 0 ? scoped : scoped.filter((tool) => !off.has(tool.name)).map(tool => withoutDisabledFields(tool, off))).filter(
     (tool) => tool.name !== "project_authority" || store?.env?.CONTEXT_AUTHORITY_PREVIEW === "on",
   ).filter(
     (tool) => !STAFF_ONLY_TOOLS.has(tool.name) || editsPinnedContext(session),

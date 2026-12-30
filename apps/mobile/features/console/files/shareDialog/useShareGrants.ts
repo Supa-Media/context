@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useFlag } from "../../../flags/useFlag";
 import { grantProblem, type GrantList, type GrantWrite } from "./grants";
+
+/** The existing share-list transport serves the share dialog and the folder action notice. */
+export function useShareListNow() {
+  return useAction(api.functions.nodesAccessObjects.shareListNow);
+}
 
 /** The flag that moves the list to the workspace's object (`packages/shared/src/texShared/flags.cjs`). */
 export const SHARE_CARDS_FROM_OBJECTS_FLAG = "files.share-cards-in-objects";
@@ -23,55 +28,56 @@ export interface ShareGrants {
   saving: boolean;
 }
 
-/** The object's answer for one path, kept with the path it is for. */
-type Served = { key: string; list: ShareList | null };
+/** A slow object may still answer after the bounded fallback opens. */
+const OBJECT_WAIT_MS = 4_000;
+type Read = { workspaceId: Id<"workspaces">; path: string; saves: number };
+type Result = { read: Read; list: ShareList | null | undefined };
 
 /**
- * The owner's list for one path, and the one way to change it. `undefined` while it loads, for anybody who is not an
- * owner, outside rows mode, and with no workspace: the dialog then draws what it drew before lists existed.
+ * The owner's list for one path, and the one way to change it. `undefined` while loading, `null` when the
+ * list is unavailable. Neither state should offer an owner a different kind of recipient write.
  *
  * The list comes from the live `nodesAccess.shareList` query, or, behind `files.share-cards-in-objects`, from a one-shot
  * ask of the workspace's object (`nodesAccessObjects.shareListNow`) asked once per path and again after each saved
- * write. The live query stays on until the object first answers for the path, and comes back for that path whenever
- * the flag is off, the object does not serve, or the ask fails.
+ * write. The live query only starts on fallback or with the flag off. A served null is final, including a
+ * late answer that denies access after a timeout. Never carry a result into another path or refresh.
  */
-export function useShareGrants(workspaceId: string | null, path: string): ShareGrants | undefined {
+export function useShareGrants(workspaceId: string | null, path: string): ShareGrants | null | undefined {
   const on = useFlag(SHARE_CARDS_FROM_OBJECTS_FLAG);
-  const pathKey = workspaceId === null ? null : `${workspaceId}\u0000${path}`;
-  // Bumped after each saved write, so the object's list is asked again for the new version.
   const [saves, setSaves] = useState(0);
-  const [served, setServed] = useState<Served | null>(null);
-  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
-  const askNow = useAction(api.functions.nodesAccessObjects.shareListNow);
-  // Held in a ref so the ask follows the path and the saves, not the identity of the function handed back.
+  const read = useMemo<Read | null>(
+    () => on && workspaceId !== null ? { workspaceId: workspaceId as Id<"workspaces">, path, saves } : null,
+    [on, workspaceId, path, saves],
+  );
+  const [result, setResult] = useState<Result | null>(null);
+  const askNow = useShareListNow();
   const ask = useRef(askNow);
   ask.current = askNow;
 
-  const asking = on && pathKey !== null && !failed.has(pathKey);
   useEffect(() => {
-    if (!asking || pathKey === null || workspaceId === null) return;
+    if (!read) return;
     let current = true;
-    const fail = () => {
-      if (current) setFailed((held) => new Set(held).add(pathKey));
+    const finish = (list: ShareList | null | undefined) => {
+      clearTimeout(timer);
+      if (current) setResult({ read, list });
     };
-    ask.current({ workspaceId: workspaceId as Id<"workspaces">, path })
-      .then((answer) => {
-        if (!current) return;
-        if (answer.served) setServed({ key: pathKey, list: answer.list });
-        else fail();
-      })
-      .catch(fail);
+    const timer = setTimeout(() => finish(undefined), OBJECT_WAIT_MS);
+    ask.current({ workspaceId: read.workspaceId, path: read.path })
+      .then(answer => finish(answer.served ? answer.list : undefined))
+      .catch(() => finish(undefined));
     return () => {
       current = false;
+      clearTimeout(timer);
     };
-  }, [asking, pathKey, workspaceId, path, saves]);
+  }, [read]);
 
-  const skipLive = asking && served !== null && served.key === pathKey;
+  const answer = result?.read === read ? result : null;
+  const fallback = !read || (answer !== null && answer.list === undefined);
   const live = useQuery(
     api.functions.nodesAccess.shareList,
-    workspaceId === null || skipLive ? "skip" : { workspaceId: workspaceId as Id<"workspaces">, path },
+    workspaceId === null || !fallback ? "skip" : { workspaceId: workspaceId as Id<"workspaces">, path },
   );
-  const list = skipLive ? served?.list : live;
+  const list = fallback ? live : answer?.list;
 
   const setGrantees = useAction(api.functions.nodesAccessFirst.setGrantees);
   const [saving, setSaving] = useState(false);
@@ -99,6 +105,6 @@ export function useShareGrants(workspaceId: string | null, path: string): ShareG
     },
     [path, setGrantees, workspaceId],
   );
-  if (list === undefined || list === null) return undefined;
+  if (list === undefined || list === null) return list;
   return { list, save, saving };
 }

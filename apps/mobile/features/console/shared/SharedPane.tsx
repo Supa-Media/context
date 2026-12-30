@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import { ScreenScroll } from "../../app/Screen";
 import { EmptyState } from "../../design/components/EmptyState";
@@ -11,7 +11,7 @@ import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
-import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
+import { SharedEntryContext } from "./SharedInboxHost";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
 import { groupByDay, itemTitle, placeLabel, rowWhen, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
@@ -48,9 +48,8 @@ export function SharedPane({
   /** Go to another address: a link inside an open note follows the share's own page. */
   onGo: (href: string) => void;
 }) {
-  const { items, failed, retry } = useSharedWithMe();
-  const seenAt = useSharedSeenAt();
-  const markSeen = useMutation(api.functions.sharedInbox.markSharedSeen);
+  const markLegacy = useMutation(api.functions.sharedInbox.markSharedSeen);
+  const { items, seenAt, markSeen, onRetry } = useContext(SharedEntryContext);
   const count = items?.length;
 
   /*
@@ -63,11 +62,11 @@ export function SharedPane({
     if (arrivedSeenAt === undefined && seenAt !== undefined) setArrivedSeenAt(seenAt);
   }, [arrivedSeenAt, seenAt]);
   useEffect(() => {
-    if (count === undefined) return;
-    void markSeen({}).catch(() => {
+    if (count === undefined || !markSeen) return;
+    void markSeen(() => markLegacy({})).catch(() => {
       // A missed mark leaves the dot on until next time; nothing to tell anyone.
     });
-  }, [count, markSeen]);
+  }, [count, markSeen, markLegacy]);
 
   if (grant !== null) {
     const key = openKeyOf(grant);
@@ -90,7 +89,7 @@ export function SharedPane({
         if (item !== undefined) onOpen(sharedItemHref(item));
       }}
       onBack={onBack}
-      onRetry={failed ? retry : undefined}
+      onRetry={onRetry}
     />
   );
 }

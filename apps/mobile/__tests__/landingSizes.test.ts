@@ -1,9 +1,9 @@
 import { describe, expect, test } from "@jest/globals";
-import { STORY_CSS } from "../features/landing/storyCss";
+import { SHELF_CSS } from "../features/landing/shelfCss";
 import { SIGN_UP_CSS } from "../features/landing/signUpCss";
 
 /** The home page keeps to the UI guide's corners and to whole text sizes (SUPA-452). */
-const SHEETS = { "the page": STORY_CSS, "its sign-up": SIGN_UP_CSS };
+const SHEETS = { "the page": SHELF_CSS, "its sign-up": SIGN_UP_CSS };
 const all = (css: string, rule: RegExp) => [...css.matchAll(rule)].map((found) => found[1]!);
 /** A corner may leave one side square, as a cursor's name does. */
 const corners = (css: string) => all(css, /border-radius:([^;}]+)/g).flatMap((corner) => corner.split(" ")).filter((corner) => corner !== "0");

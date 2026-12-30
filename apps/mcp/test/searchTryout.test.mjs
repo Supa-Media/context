@@ -9,6 +9,7 @@
 // (2026-12-06) searchConfigFromDraft not filling main's settings  "draftSearchOf: no search steps is null; …" fails
 
 import test from "node:test";
+import { forgetRerankScores } from "../src/search/rerank.js";
 import assert from "node:assert/strict";
 import { handleBench } from "../src/searchBench/route.js";
 import { changedSettings, draftSearchOf, searchAnswer, searchInput } from "../src/searchBench/tryout.js";
@@ -242,6 +243,24 @@ test("a try-out answers main and the draft, ranked, with each step's time, and n
   assert.deepEqual(answer.draft.hits.map((h) => h.key), answer.main.hits.slice(0, 2).map((h) => h.key));
   assert.deepEqual(answer.changed, ["fuse.hits"]);
   assert.equal(store.rows.length, 0, "a try-out writes no counted row, nor a timing row");
+});
+
+test("a try-out says what the pick read, or why it read nothing, and main picks nothing", async () => {
+  const run = async (ai) => {
+    forgetRerankScores();
+    const store = homeStore();
+    store.ai = ai;
+    return searchAnswer({ store, scope: "private", rules: [], overrides: new Map(), query: "renewal", config: configWith("rerank", { judgeModel: 1 }) });
+  };
+  const rerank = (input) => ({ response: input.contexts.map((_, id) => ({ id, score: 0.5 })) });
+  const says = (best) => ({ run: async (model, input) => (/reranker/.test(model) ? rerank(input) : { choices: [{ message: { content: JSON.stringify({ best }) } }], usage: { prompt_tokens: 50, completion_tokens: 7 } }) });
+  const picked = await run(says(2));
+  assert.equal(picked.draft.hits[0].key, picked.main.hits[1].key);
+  assert.deepEqual([picked.draft.picked.from, picked.draft.picked.input], [1, 50]);
+  assert.ok(!("picked" in picked.main));
+  assert.equal((await run(says(99))).draft.picked.skipped, "the model named no note on the list");
+  const down = await run({ run: async () => { throw new Error("down"); } });
+  assert.equal(down.draft.picked.skipped, "the list was not reread: the reranker failed");
 });
 
 test("a real search's steps still count their notes when the log cuts their long output", async () => {

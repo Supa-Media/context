@@ -33,7 +33,7 @@ import { toolError } from "./results.js";
 import { heldFacts, okFromOf } from "./heldFacts.js";
 import { EMAIL_TOOL, REFUSED, emailCopy, emailSummary, namedEmail, readEmail, refusalText, sendRefusedText } from "./email.js";
 import { readPinnedSetupNote } from "../orient/globalNote.js";
-import { HEARTBEAT_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
+import { HEARTBEAT_CLIENT_ID, NOTE_RUN_CLIENT_ID } from "../../../../packages/shared/src/texContract/texClients.cjs";
 import { helperCallersOf, helperNotePath } from "../../../../packages/shared/src/texContract/helperCallers.cjs";
 import { standingForward } from "./forwardRule.js";
 import { attachedFiles } from "./emailAttach.js";
@@ -108,10 +108,11 @@ const stagesPart = (stages) => ({ stages: { ...stages } });
  * The `callers:` key a connection asks as, or null for one that never may.
  * Tex's check-in is Tex, so it asks as Tex (Seyi, 2026-12-22): its email is
  * only ever held, and the yes that sends it comes from the person's own text
- * or the app, never from the check-in's grant (`texAsks.js` `settlesByText`).
+ * or the app, never from the check-in's grant (`texAsks.js` `settlesByText`). Tex in a note's comments is Tex too
+ * (Dev2, 2026-12-30), and is only ever held: its yes is given in the app.
  */
 export function emailCaller(clientId) {
-  if (clientId === HEARTBEAT_CLIENT_ID) return "texting-assistant";
+  if (clientId === HEARTBEAT_CLIENT_ID || clientId === NOTE_RUN_CLIENT_ID) return "texting-assistant";
   if (clientId === TEXTS_CLIENT_ID || clientId === TEXTS_GROUP_CLIENT_ID) return "texting-assistant";
   if (typeof clientId !== "string" || clientId === "" || NEVER_SENDS.has(clientId)) return null;
   return "connected-ais";

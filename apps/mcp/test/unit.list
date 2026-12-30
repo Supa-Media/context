@@ -270,6 +270,7 @@ test/saveContextTier.test.mjs
 test/workspaceStore.test.mjs
 test/mirrorOutbox.test.mjs
 test/mirrorFlush.test.mjs
+test/mirrorSchedule.test.mjs
 test/writeOps.test.mjs
 test/serveWrites.test.mjs
 test/treeOpsMove.test.mjs
@@ -277,11 +278,15 @@ test/treeOpsTrash.test.mjs
 test/treeWrites.test.mjs
 test/arrangeWrites.test.mjs
 test/writesTellTree.test.mjs
+test/moveIntoLists.test.mjs
+test/moveAsksFirst.test.mjs
 test/moveWrites.test.mjs
 test/objectMove.test.mjs
 test/objectMoveBatch.test.mjs
 test/moveManyWrites.test.mjs
 test/fileOpsRoute.test.mjs
+test/fileOpsArchive.test.mjs
+test/fileOpsRename.test.mjs
 test/noteVisibilityRoute.test.mjs
 test/fileOpsFrontDoor.test.mjs
 test/routeWords.test.mjs
@@ -446,6 +451,7 @@ test/projectRows.test.mjs
 test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
+test/projectsApp.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -464,6 +470,7 @@ test/metricsRoute.test.mjs
 test/mailReads.test.mjs
 test/mailOwner.test.mjs
 test/noteQuery.test.mjs
+test/sdkBudget.test.mjs
 test/noteReadRoute.test.mjs
 test/noteWriteRoute.test.mjs
 test/chatWriteLock.test.mjs
@@ -479,6 +486,7 @@ test/searchSpeedEquality.test.mjs
 test/searchWordsFirst.test.mjs
 test/appChatDoor.test.mjs
 test/noteRunRoute.test.mjs
+test/noteRunWrites.test.mjs
 test/emailChooseSender.test.mjs
 test/calendarEnds.test.mjs
 test/emailIdForms.test.mjs
@@ -490,6 +498,7 @@ test/heldEdit.test.mjs
 test/searchConfig.test.mjs
 test/searchOpens.test.mjs
 test/searchRerank.test.mjs
+test/topPick.test.mjs
 ../../packages/bench/test/beir.test.mjs
 test/usernameAliases.test.mjs
 test/emulators.test.mjs
@@ -535,6 +544,7 @@ test/dataSyncGithubReconnect.test.mjs
 test/dataSyncGithubBackfill.test.mjs
 test/dataSyncGithubDeploys.test.mjs
 test/dataSyncBackground.test.mjs
+test/dataSyncDailyWrites.test.mjs
 test/dataSyncPerformance.test.mjs
 test/dataSyncUsage.test.mjs
 test/dataSyncUsageAlert.test.mjs
@@ -917,6 +927,7 @@ test/mailSearchNames.test.mjs
 test/texSeatAnswerDelivery.test.mjs
 test/codeResultUntrusted.test.mjs
 test/botSpend.test.mjs
+test/botSpendMessages.test.mjs
 test/helperCache.test.mjs
 test/helperCacheResume.test.mjs
 test/botsTotalGuard.test.mjs
@@ -951,3 +962,5 @@ test/oldPageLinks.test.mjs
 test/searchSplitFindings.test.mjs
 
 test/holdAtCap.test.mjs
+test/usageBatch.test.mjs
+test/mirrorRecovery.test.mjs

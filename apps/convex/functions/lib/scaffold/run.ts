@@ -67,6 +67,12 @@ export const ESSENTIAL_KEYS: readonly string[] = [];
 /** How many starting files are checked and written at once. Kept small for a bring-your-own bucket's sake. */
 const SCAFFOLD_CONCURRENCY = 6;
 
+/**
+ * How long to wait before each new try at the files a round could not write. A brand-new bucket now and then refuses
+ * one write; with no second try that account had no `archive` folder and no starter note for good (Dev2, 2026-12-30).
+ */
+export const SCAFFOLD_RETRY_MS: readonly number[] = [300, 1_000, 3_000];
+
 export type ScaffoldReason =
   /** Every file landed. `written` says which. */
   | "created"
@@ -153,6 +159,8 @@ export async function scaffoldContext(
     ownKeys?: ReadonlySet<string>;
     /** Told what made the bucket count as somebody's context. See `hasExistingContext`. */
     witness?: (what: string) => void;
+    /** `SCAFFOLD_RETRY_MS`, unless a test cannot wait that long. */
+    retryMs?: readonly number[];
   },
 ): Promise<ScaffoldResult> {
   const files = scaffoldFiles(
@@ -187,10 +195,10 @@ export async function scaffoldContext(
   const essential = new Set(ESSENTIAL_KEYS);
   const outcomes: ({ kind: "written" | "skipped" } | { kind: "failed"; error: string } | null)[] = files.map(() => null);
   let stopped = false;
-  let next = 0;
+  let queue = files.map((_, index) => index);
   const worker = async (): Promise<void> => {
-    while (!stopped && next < files.length) {
-      const index = next++;
+    while (!stopped && queue.length > 0) {
+      const index = queue.shift()!;
       const file = files[index]!;
       try {
         // The second guard. The detector above looked at the shape of the
@@ -215,7 +223,19 @@ export async function scaffoldContext(
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(SCAFFOLD_CONCURRENCY, files.length) }, worker));
+  const round = async (indexes: number[]): Promise<void> => {
+    queue = indexes;
+    await Promise.all(Array.from({ length: Math.min(SCAFFOLD_CONCURRENCY, indexes.length) }, worker));
+  };
+  await round(queue);
+  // What a round could not write is tried again. The per-key `get` runs again too, so a write that landed although its
+  // answer was lost is skipped, and a note already there by then is left alone.
+  for (const wait of options.retryMs ?? SCAFFOLD_RETRY_MS) {
+    const failed = outcomes.flatMap((outcome, index) => (outcome?.kind === "failed" ? [index] : []));
+    if (stopped || failed.length === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    await round(failed);
+  }
 
   const written: string[] = [];
   const skipped: string[] = [];

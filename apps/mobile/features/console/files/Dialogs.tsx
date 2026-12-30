@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { DialogActions } from "../../design/components/Dialog";
-import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { densityFor } from "../../app/frame";
 import { Button, PressRow } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
@@ -466,32 +466,82 @@ export function MovePicker({
   );
 }
 
-/** A plain confirmation. Used for archiving, which is recoverable. */
+/** How long a yes is quiet before its button says it is still checking. */
+const STILL_CHECKING_MS = 1_000;
+
+/**
+ * A plain confirmation. Used for archiving, which is recoverable.
+ *
+ * The words scroll where the window is too short for them, and the buttons stay in view.
+ */
 export function Confirm({
   title,
   body,
+  line,
+  holdLine = false,
   confirmLabel,
+  busy,
   onCancel,
   onConfirm,
 }: {
   title: string;
-  body: string;
+  body?: string;
+  /** A sentence that can change while the dialog is open: read out when it does. */
+  line?: string;
+  /** Keep room for `line` from the start, so the buttons don't move when it arrives. */
+  holdLine?: boolean;
   confirmLabel: string;
+  /** The yes has been given and is being checked: said here when it takes a while. Cancel still works. */
+  busy?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const styles = useThemedStyles(makeStyles);
+  const words = useId();
+  const working = busy !== undefined && busy !== null;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!working) return;
+    // The button that was pressed can't hold focus any more: the dialog does, not the page behind it.
+    if (Platform.OS === "web") document.getElementById(words)?.closest<HTMLElement>("[aria-modal]")?.focus();
+    const timer = setTimeout(() => setLate(true), STILL_CHECKING_MS);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [working, words]);
   return (
-    <Shell title={title} onClose={onCancel}>
-      <Text variant="paneSub">{body}</Text>
+    <Shell title={title} onClose={onCancel} describedBy={words}>
+      <ScrollView style={styles.words}>
+        <View id={words} style={styles.wordsContent}>
+          {body === undefined ? null : <Text variant="paneSub">{body}</Text>}
+          {line === undefined && !holdLine ? null : (
+            <View role="status" style={holdLine && styles.heldLine}>
+              <Text variant="paneSub">{line ?? ""}</Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+      {busy === undefined ? null : (
+        <Text role="status" style={styles.unseen}>
+          {late ? busy : ""}
+        </Text>
+      )}
       <DialogActions>
         <Button label="Cancel" variant="dialog" onPress={onCancel} />
-        <Button label={confirmLabel} variant="dialogPrimary" onPress={onConfirm} />
+        <Button label={late ? "Checking…" : confirmLabel} variant="dialogPrimary" disabled={working} onPress={onConfirm} />
       </DialogActions>
     </Shell>
   );
 }
 
 const makeStyles = (colors: Colors) => StyleSheet.create({
+  words: { flexGrow: 0, flexShrink: 1 },
+  wordsContent: { gap: space.x2 },
+  /** Two lines of `paneSub`, which most sentences about who can open something take. */
+  heldLine: { minHeight: 40 },
+  /** For a screen reader alone. */
+  unseen: { position: "absolute", width: 1, height: 1, overflow: "hidden", opacity: 0 },
   input: {
     fontFamily: fonts.mono,
     // Its own petrol border when focused, not the browser's orange outline (board 05).

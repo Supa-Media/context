@@ -62,6 +62,9 @@ async function giveOneId(store, scope, rules, overrides, raw) {
 
 export async function toolProjectIds(store, scope, args = {}, rules, overrides) {
   if (scope !== "private") return toolError(NOT_YOURS);
+  if (args?.path !== undefined && (args.dry_run === true || args.lifecycles === true)) {
+    return toolError("Not run: path numbers one note. Leave out path for a dry run or a lifecycle pass.");
+  }
   if (args?.lifecycles === true) return fillLifecycles(store, rules, overrides, args.dry_run === true);
   if (args?.path !== undefined) return giveOneId(store, scope, rules, overrides, args.path);
   const dryRun = args?.dry_run === true;

@@ -34,10 +34,12 @@ async function markChanged(ctx: ActionCtx, workspaceId: Id<"workspaces">, audien
  */
 export async function keepTreeAndAnnounce(
   ctx: ActionCtx,
-  args: { workspaceId: Id<"workspaces"> },
+  args: { workspaceId: Id<"workspaces">; factsInObject?: boolean },
   change: { paths: string[]; files: string[]; audiences: string[] },
 ): Promise<void> {
-  if (change.paths.length + change.files.length > 0) await scheduleFactFill(ctx, args.workspaceId).catch(() => {});
+  // The workspace object reads facts beside its text. A Convex fill there only checks
+  // for an old copy to drop, which the quarter-hour recovery sweep already does.
+  if (!args.factsInObject && change.paths.length + change.files.length > 0) await scheduleFactFill(ctx, args.workspaceId).catch(() => {});
   await markChanged(ctx, args.workspaceId, change.audiences);
 }
 
@@ -59,7 +61,7 @@ export async function keepTreeAndAnnounce(
 export async function announceTreeChange(
   ctx: ActionCtx,
   store: FileStore,
-  args: { workspaceId: Id<"workspaces">; scope: "private" | "team" },
+  args: { workspaceId: Id<"workspaces">; scope: "private" | "team"; factsInObject?: boolean },
   change: TreeChange | null,
   result: OperationResult,
   before: PrivacyState | null,

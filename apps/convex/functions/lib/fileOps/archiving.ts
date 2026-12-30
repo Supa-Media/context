@@ -31,10 +31,12 @@ import { type FileStore } from "./store";
 import { assertNotProtectedFolder } from "./nameTwins";
 import { fileInTree, treeJobs } from "./treeChecks";
 import { FileOpError } from "./errors";
+import { mayLandIn } from "./moveRules";
 import { requirePath } from "./paths";
 import { loadPrivacyState } from "./privacyState";
 import { isFolder, namesListing } from "./walk";
 import { type MoveResult, movePath } from "./moving";
+import { ARCHIVE_REFUSALS, isMoveRefusal } from "./refusals";
 
 /** Pages of a folder's direct children read for a merge: far past any real folder, a bound on a loop. */
 const CHILD_PAGES = 50;
@@ -110,7 +112,7 @@ export async function archivePath(
   // about a note the caller is looking at explains nothing and points at the
   // wrong thing. Naming the folder discloses nothing they do not already hold:
   // whether it is shared is visible in their own root listing.
-  if (options.clearance.scope !== "private" && visibilityOf(destination, state.rules) !== "team") {
+  if (!mayLandIn(visibilityOf(destination, state.rules), options.clearance)) {
     throw new FileOpError(
       "ARCHIVE_UNAVAILABLE",
       `Archiving needs access to ${archive}, which has not been shared with you. Ask the owner to share it, or move this somewhere you can both see.`,
@@ -130,6 +132,8 @@ export async function archivePath(
           now: options.now,
           // The version names the note asked about, which moves whole or not at all.
           ...(options.expectedEtag === undefined || from !== path ? {} : { expectedEtag: options.expectedEtag }),
+        }).catch((error: unknown) => {
+          throw error instanceof FileOpError && isMoveRefusal(error.code) ? new FileOpError(error.code, ARCHIVE_REFUSALS[error.code]) : error;
         }),
       );
     },

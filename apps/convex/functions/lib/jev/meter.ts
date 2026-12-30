@@ -36,6 +36,8 @@ export interface ModelUsdPerMtok {
  * the provider bills it, not at the input rate.
  */
 export const MODEL_USD_PER_MTOK: ReadonlyMap<string, ModelUsdPerMtok> = new Map([
+  // Tex staff Flash list price. Actual provider charges are in Tex's per-request spend log.
+  ["deepseek/deepseek-v4.1-flash-1214", { input: 0.0549, output: 0.2196, cacheRead: 0.001098, cacheWrite: 0.0549 }],
   ["@cf/zai-org/glm-4.7-flash", { input: 0.06, output: 0.4, cacheRead: 0.06, cacheWrite: 0.06 }],
   ["anthropic/claude-haiku-5-5", { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 }],
   // Tex's thinking tier and the setups that name Sonnet: Anthropic's list price, 2026-10-24.

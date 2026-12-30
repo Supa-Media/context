@@ -3,7 +3,8 @@ import { useAction, useConvex } from "convex/react";
 import { useWriteNote } from "../console/files/useWriteNote";
 import { useConsoleGrant } from "../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../console/placeholderData";
-import { queryNotesThroughGateway, aboutNotesThroughGateway, folderPageThroughGateway, folderNotesUrl, frontNotesThroughGateway, peekNoteThroughGateway, projectNotesThroughGateway } from "./gatewayFolderNotes";
+import { folderGateway } from "./folderGateway";
+import { folderNotesUrl } from "./folderTransport";
 import { noteReadUrl } from "../console/files/gatewayNoteRead";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -24,6 +25,7 @@ import type { FolderListSource } from "../console/files/listBlock/model";
 import { visibilityTierForRole } from "../console/visibility";
 import { workspaceBots } from "../console/files/folderPage/agents";
 import { matchingAgents } from "../console/files/folderPage/useAgents";
+import { useReadNote } from "../console/files/useReadNote";
 import { useReadNotes } from "../console/files/useReadNotes";
 
 /**
@@ -38,11 +40,11 @@ import { useReadNotes } from "../console/files/useReadNotes";
  * whenever the mirror commits a new listing or new bodies.
  *
  * An owner or editor can also change a listed note's status or owner from the
- * list: `setProperty` reads the note from the bucket, changes that one line and
+ * list: `setProperty` reads the current note through the gateway, changes that one line and
  * writes it back against the version read, then puts the note it wrote back
  * into this device's copy so the list — and the next reload — reads what was
  * saved. `folderListSource` carries the whole road; this hook only hands it
- * the Convex actions. A folder page may ask for the note to be created
+ * the readers and writer. A folder page may ask for the note to be created
  * (`create`), for a folder whose first property has nowhere to go yet.
  *
  * An owner is picked, never typed: `searchOwners` asks the control plane for
@@ -57,7 +59,7 @@ export function useFolderLists(
   role: string | undefined,
 ): (FolderListSource & ListWriteBack) | undefined {
   const tier = visibilityTierForRole(role);
-  const readNote = useAction(api.functions.files.readNote);
+  const readNote = useReadNote({ background: true });
   const readNotes = useReadNotes();
   const folderNotes = useAction(api.functions.folderNotes.folderNotes);
   // Read at load time, not render time, so going offline does not rebuild the source.
@@ -90,15 +92,15 @@ export function useFolderLists(
         // A page's description and its front notes, the gateway first too; the control plane for what it hands back.
         peekNote: async (path) => {
           const url = noteReadUrl(MCP_ENDPOINT, null);
-          return url === null ? null : await peekNoteThroughGateway({ url, token: gatewayToken, path });
+          return url === null ? null : (await folderGateway()).peekNoteThroughGateway({ url, token: gatewayToken, path });
         },
         frontNotes: async (folders) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
-          return url === null ? null : await frontNotesThroughGateway({ url, token: gatewayToken, folders });
+          return url === null ? null : (await folderGateway()).frontNotesThroughGateway({ url, token: gatewayToken, folders });
         },
         aboutNotes: async (folder) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
-          return url === null ? null : await aboutNotesThroughGateway({ url, token: gatewayToken, folder });
+          return url === null ? null : (await folderGateway()).aboutNotesThroughGateway({ url, token: gatewayToken, folder });
         },
         // The gateway, read in the workspace's object (`gatewayFolderNotes.ts`). The control plane only for what the
         // gateway hands back, a workspace whose notes are not in its object yet, or where there is no grant to ask the
@@ -107,10 +109,11 @@ export function useFolderLists(
         // timed out at 8 seconds asked it twice, through Convex the second time).
         folderNotes: async (folder, subfolders, cursor, depth) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
+          const gateway = url === null ? null : await folderGateway();
           const answer =
-            url === null
+            url === null || gateway === null
               ? ({ handedBack: true } as const)
-              : await folderPageThroughGateway({
+              : await gateway.folderPageThroughGateway({
                   url,
                   token: gatewayToken,
                   folder,
@@ -173,15 +176,17 @@ export function useFolderLists(
     };
     const keptPicture = (leaf: string) => keptLogo(tier, workspaceId, leaf);
     // Every project the reader may see, wherever it sits: the Projects List's rows from outside its folder.
-    const loadProjects = () => (offline.current ? Promise.resolve(null) : projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
+    const loadProjects = async () => (offline.current ? null : (await folderGateway()).projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }));
+    const isOffline = () => offline.current;
     const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
-      if (offline.current) throw new Error("offline");
-      return queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+      if (isOffline()) throw new Error("offline");
+      return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
     };
-    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes };
+    if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, isOffline };
     return {
       ...source,
       queryNotes,
+      isOffline,
       loadProjects,
       resolveOwners,
       readPicture,

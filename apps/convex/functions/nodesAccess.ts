@@ -23,7 +23,8 @@ import { refreshSnapshot, resolveHandle } from "./lib/nodes/accessBackfill";
 import { ACTIVITY_PATH } from "@context/shared/src/activity.cjs";
 import { scanAccessRows } from "./lib/nodes/accessRows";
 import { livePending } from "./lib/nodes/pendingAccess";
-import { narrowRowForMove, narrowRowsForMoves, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
+import type { MoveRefusal } from "./lib/fileOps/refusals";
+import { narrowRowsForMoves, pendPrivateArrivals, setAccessRow, type SetAccessAnswer, type GranteeInput } from "./lib/nodes/setAccess";
 import { listForTier, type BuiltIn } from "./lib/nodes/membersPosition";
 import { pinnedContextWorkspace } from "./lib/pinnedContext";
 import { pinReadersAreGuests } from "./lib/pinnedReaders";
@@ -329,28 +330,25 @@ async function positionOf(
   return args.members === true ? { tier: "private", builtIn: "members" } : { tier, builtIn: null };
 }
 
+const moveRefusalValidator = v.union(v.literal("MOVE_NOT_ALLOWED"), v.literal("MOVE_VIEW_ONLY"), v.null());
+
 /**
  * Before a move in rows mode: a folder that would widen into its new parent
- * keeps its narrowing on its own row (`narrowRowForMove`). The file rules'
+ * keeps its narrowing on its own row (`narrowRowsForMoves`). The file rules'
  * carry is not written in rows mode, so this is the only narrowing a move makes.
+ * The code when the caller may not make the move (`moveOutcome`): refused, with nothing written.
  */
 export const narrowMove = internalMutation({
-  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, from, to }): Promise<null> => {
-    await narrowRowForMove(ctx, workspaceId, from, to);
-    return null;
-  },
+  args: { workspaceId: v.id("workspaces"), from: v.string(), to: v.string(), owner: v.boolean(), names: v.array(v.string()) },
+  returns: moveRefusalValidator,
+  handler: async (ctx, { workspaceId, from, to, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, [{ from, to }], { owner, names: new Set(names) }),
 });
 
 /** `narrowMove` for every move of a batch in one transaction (`lib/nodes/rowMoveBatch.ts`). */
 export const narrowMoves = internalMutation({
-  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string() })) },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId, moves }): Promise<null> => {
-    await narrowRowsForMoves(ctx, workspaceId, moves);
-    return null;
-  },
+  args: { workspaceId: v.id("workspaces"), moves: v.array(v.object({ from: v.string(), to: v.string() })), owner: v.boolean(), names: v.array(v.string()) },
+  returns: moveRefusalValidator,
+  handler: async (ctx, { workspaceId, moves, owner, names }): Promise<MoveRefusal | null> => await narrowRowsForMoves(ctx, workspaceId, moves, { owner, names: new Set(names) }),
 });
 
 /**

@@ -27,9 +27,19 @@ import { addMember, asUser, createUser, createWorkspace } from "../fixtures.help
 import { registerClient, seedConnectedClient, token } from "./fixtures.helpers";
 import { GUIDE, MEL_TOKEN, TESS_TOKEN, migrate, pinnedWorld, type PinnedWorld } from "../pinnedReaders.helpers";
 
+const roomRead = vi.hoisted(() => vi.fn());
 vi.mock("../../functions/lib/grantedNames", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/grantedNames")>();
-  return { ...real, grantedNamesFor: vi.fn(real.grantedNamesFor) };
+  return {
+    ...real, grantedNamesFor: vi.fn(real.grantedNamesFor),
+    roomGrants: (...args: Parameters<typeof real.roomGrants>) => {
+      const room = real.roomGrants(...args);
+      return { ...room, namesFor: (...params: Parameters<typeof room.namesFor>) => {
+        roomRead();
+        return room.namesFor(...params);
+      } };
+    },
+  };
 });
 vi.mock("../../functions/lib/pinnedReaders", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../functions/lib/pinnedReaders")>();
@@ -68,6 +78,7 @@ async function texter(t: T, name: string, phone: string) {
 }
 
 const counted = () =>
+  roomRead.mock.calls.length +
   vi.mocked(grantedNames.grantedNamesFor).mock.calls.length +
   vi.mocked(pinnedReaders.pinReaderNames).mock.calls.length +
   vi.mocked(pinnedReaders.guestNamesIn).mock.calls.length;
@@ -168,6 +179,7 @@ test("reads no names with the option, and the same names as before without it", 
   const w = await world();
   for (const [who, liveOf] of await grants(w)) {
     const live = await w.t.run(async (ctx) => await liveOf(ctx));
+    roomRead.mockClear();
     vi.mocked(grantedNames.grantedNamesFor).mockClear();
     vi.mocked(pinnedReaders.pinReaderNames).mockClear();
     vi.mocked(pinnedReaders.guestNamesIn).mockClear();

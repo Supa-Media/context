@@ -35,6 +35,8 @@ import { readOnlyAt, readOnlyRow } from "./readOnlyRows.js";
  *   one row's base, from the access version held; `saw` is the tier this request read the path at
  * @property {(change: {path: string, entries: Array<{handle?: string, email?: string, role: string}>}) => Promise<{ok: true, version: number}|{ok: false, code?: string}>} [addGrantees]
  *   people added to one row's list, owner only
+ * @property {(asked: {action: string, items: object[]}) => Promise<{ok: true, opening: object|null}|{ok: false}>} [opening]
+ *   who a move would newly open something to
  */
 
 /** What a workspace's `privacy.md` says when there is no rules block to splice into: the block, empty. */
@@ -169,6 +171,15 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
     return answer;
   };
 
+  /**
+   * The rules after a change the object made by itself (a move): its own (`ws.rules.get`), read again, since only it
+   * knows what it pinned and dropped. Everything is private when it did not say.
+   */
+  const replaced = (rules) => {
+    const known = Array.isArray(rules?.folders) && Array.isArray(rules?.notes) ? rules : { ...held, folders: [], notes: [] };
+    held = { ...known, ...(held.readOnly === undefined ? {} : { readOnly: held.readOnly }) };
+  };
+
   const preParsed = () => parsedRules(held, names);
   const text = () => {
     const overrides = preParsed().overrides;
@@ -188,7 +199,13 @@ export function withPrivacyAuthority(store, authority, { names } = {}) {
   // Rows mode only: a row's tier goes through `setAccess`.
   Object.defineProperty(wrapped, "rowAccess", {
     enumerable: false,
-    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier) },
+    value: { setTier: setRowTier, addPeople: addRowPeople, inherits: (path, tier) => inheritsTier(held, path, tier), replaced },
+  });
+  // Who a move would newly open something to (`privacy/openingAsk.js`), or null. A control plane that doesn't know the
+  // question yet, or a caller it won't answer, says nothing; one that can't be reached throws.
+  Object.defineProperty(wrapped, "whoOpens", {
+    enumerable: false,
+    value: typeof authority.opening === "function" ? async (asked) => (await authority.opening(asked))?.opening ?? null : null,
   });
   // A row held only to view (a guest chat's, `readOnlyRows.js`) is read and never changed, whichever tool asks.
   Object.defineProperty(wrapped, "readOnlyAt", { enumerable: false, value: (path) => readOnlyAt(held, path) });

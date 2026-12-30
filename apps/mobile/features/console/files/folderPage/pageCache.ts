@@ -31,7 +31,7 @@
  */
 
 import { isServerRefusal } from "../browser/errors";
-import { queryProjects } from "@context/sdk/data";
+import { queryProjects } from "@context/projects/projectDirectory";
 import { projectsFolderNow } from "../jobIcons/jobFoldersNow";
 import { isEncryptedNote } from "../../encryption/envelope";
 import { withoutTextExtension } from "@context/shared/src/fileKinds.cjs";
@@ -278,6 +278,8 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
     if (marker) {
       directoryLoads.set(source, marker);
       try {
+        // The first Projects read can require a web chunk the device has never cached.
+        if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
         const [rows, fronts] = await Promise.all([

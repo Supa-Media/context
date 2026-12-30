@@ -20,7 +20,8 @@
  */
 
 import { describe, expect, test } from "vitest";
-import { isInboxPath } from "../../functions/lib/noteIds/ingestHttp";
+import type { ActionCtx } from "../../_generated/server";
+import { ingestNoteIdsLookupHandler, isInboxPath } from "../../functions/lib/noteIds/ingestHttp";
 import type { Id } from "../../_generated/dataModel";
 import {
   type TestConvex,
@@ -99,6 +100,21 @@ describe("the id-layer routes for a capture", () => {
     const ticket = await boundTicket(t, "nora");
     const body = await (await lookup(t, ticket, [PATH])).json();
     expect(body).toEqual({ copies: {}, keyed: true, notes: {} });
+  });
+
+  test("a capture checks its ticket, then reads copies and notes in a single query", async () => {
+    const { t, workspaceId } = await ready();
+    const ticket = await boundTicket(t, "nora");
+    const calls: unknown[] = [];
+    const ctx = {
+      runQuery: (fn: unknown, args: unknown) => {
+        calls.push(args);
+        return (t.query as (f: unknown, a: unknown) => Promise<unknown>)(fn, args);
+      },
+    } as unknown as ActionCtx;
+    const response = await ingestNoteIdsLookupHandler(ctx, { ticket, paths: [PATH, PATH] });
+    expect(await response.json()).toEqual({ copies: {}, keyed: true, notes: {} });
+    expect(calls).toEqual([{ hashedTicket: expect.any(String) }, { workspaceId, seen: [PATH], paths: [PATH] }]);
   });
 
   test("wrote records the key's new version on the row", async () => {

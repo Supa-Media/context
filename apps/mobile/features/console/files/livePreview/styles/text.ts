@@ -1,3 +1,4 @@
+import { LIST_SPACE } from "../listMetrics";
 import { radii } from "../../../../design/tokens/radii";
 import { pointerType as typeScale } from "../../../../design/tokens/typeScale";
 /**
@@ -414,6 +415,9 @@ export const textStyles = `
   text-indent: 0;
   color: var(--lp-soft);
 }
+/* Leave room for the editable space within the hanging indent. */
+.cm-lp-bullet.cm-lp-bullet-spaced { width: calc(24px - ${LIST_SPACE}); }
+.cm-lp-task.cm-lp-task-spaced { width: calc(28px - ${LIST_SPACE}); }
 /* A number: the author's own characters, in the room orderedStep gives them (set on the mark). */
 .cm-lp-number {
   display: inline-block;

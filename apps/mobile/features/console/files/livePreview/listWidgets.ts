@@ -20,7 +20,7 @@ import { playTick } from "./tickMotion";
  * metrics, so the hanging indent stays true on a wrapped line.
  */
 export class BulletWidget extends WidgetType {
-  /** `trailingSpace`: the glyph also covers the space after the `-`. */
+  /** `trailingSpace`: the glyph leaves room for the editable space after the `-`. */
   constructor(
     private readonly trailingSpace: boolean,
     /** Inside another item: a hollow bullet, so a glance says which level a line is on. */
@@ -76,7 +76,7 @@ export class BulletWidget extends WidgetType {
  * the document would take Tab away from the text.
  */
 export class TaskWidget extends WidgetType {
-  /** `trailingSpace`: the glyph also covers the space after `[ ]`. */
+  /** `trailingSpace`: the glyph leaves room for the editable space after `[ ]`. */
   constructor(
     private readonly checked: boolean,
     private readonly trailingSpace: boolean,

@@ -2,6 +2,31 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
+## Declare an app
+
+`defineApp` validates and freezes a copy of a plain data manifest. For example, a read-only directory can describe the fields it needs and give its view a stable ID.
+
+```ts
+import { defineApp, noteViewQuery } from "@context/sdk/app.js"
+import { queryNotes } from "@context/sdk/operations.js"
+
+const directory = defineApp({
+  id: "team_directory", name: "Team directory", version: "1.0.0", schemaVersion: 1,
+  permissions: ["notes.read"],
+  indexes: [{ id: "list", version: 1, fields: ["title", "owner"] }],
+  actions: [],
+  views: [{ id: "list", index: "list" }],
+})
+
+const request = queryNotes.request({ folder: "team", ...noteViewQuery(directory, "list") })
+```
+
+A view can reference a declared index when the app declares `notes.read`. The SDK resolves the app ID and selected fields locally. An unknown view or one without an index fails before the host sends a request. Views without an index remain valid for UI that needs no note query.
+
+Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens or underscores for the app ID. Pass it as `app` to `createDataClient` for cost reporting. The gateway groups unrecognized IDs under `unknown`. Changing the ID cannot grant access or reset a workspace budget.
+
+[Projects](../projects/manifest.js) declares two views and maps each action to an MCP tool and a declared permission. The [gateway catalog](../../apps/mcp/src/apps/catalog.js) selects the bundled apps. A manifest alone grants no permissions, registers no handlers and runs no migrations. Its index declarations describe projections over existing data.
+
 ## Record audio
 
 Use one import on iPhone, Android, Context desktop and the web. The SDK
@@ -79,20 +104,105 @@ The folder path selects one level. `products/chair.md` and `products/desk/about.
 
 A page defaults to 25 rows, at most 100, and can end early near 48 KiB. Pass the same query with `cursor` set to `nextCursor` until it is null. If the visible matches, paths, versions or query change, restart on `stale_cursor`. The cursor never grants access.
 
-Each page compares one folder's visible properties again. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
+Each page checks access again. The workspace can reuse one bounded order or cold-repair checkpoint for the same query and visible identities. A database write, another query or object restart can evict it. SQLite uses its existing folder and note keys. A warm query reads cached fields without opening note bodies. Missing or old facts are repaired within a budget. Repeat the same request on `retry_query` after a cold read or a concurrent folder change. A cold request repairs up to 100 notes and about 4 MiB, allowing the first larger note. Narrow the folder on `folder_too_large` (over 2,000 visible candidate notes or a truncated manifest), and request fewer fields on `select_fewer_properties`. `incomplete_properties` means the existing fact cache could not represent a note. `note_query_unavailable` indicates unavailable storage or permissions. A request is limited to 4 KiB including space reserved for the cursor. On `sort_too_large`, narrow the filter or choose another sort key. Text sort keys together can use up to 2 MiB of UTF-16 storage. No incomplete page is reported as complete.
+
+### Saved views, totals and links
+
+```ts
+const data = createDataClient(send, { app: "projects" })
+const projects = data.table("projects")
+const where = { status: "active" }
+const open = projects.view({ where, select: ["title"], limit: 20 })
+const saved = JSON.stringify(open)
+const first = await data.view(JSON.parse(saved)).query()
+const count = await projects.count({ where })
+const total = await projects.aggregate({ op: "sum", field: "estimate" }, { where })
+const sources = await data.references({
+  path: "people/ada.md", folders: ["projects", "areas"], limit: 20,
+})
+```
+
+A view serializes a validated query definition. The host chooses where to save it.
+It carries no cursor, identity, grant or result. Treat filter values as workspace data.
+An aggregate uses one authorized folder pass and returns no result rows.
+MCP accepts `query.aggregate`, for example `{"op":"count"}`. Numeric operations
+`sum`, `min`, `max` and `avg` skip missing, list and nonnumeric values.
+An empty sum is zero. Other empty numeric results are null. Arithmetic uses finite
+JavaScript numbers and refuses overflow with `aggregate_overflow`.
+
+`linksTo` matches explicit path links in visible source notes, including resolved
+relative paths. A bare title such as `[[Ada]]` is ambiguous and excluded.
+The filter tests the text of the source. It neither opens the destination nor
+confirms that it exists. Narrow the source folder or add a filter if the 8,192
+link probe limit returns `too_many_links`. A moved note whose links are awaiting
+repair can return `incomplete_properties`.
+
+`references` returns one identity-only page per named folder. Continue each with
+`data.table(folder).query({ linksTo: path, select: [], limit, cursor })`.
+`queryMany(inputs)` takes 1–8 folder queries and returns their pages in order.
+Both methods send one request per distinct page, with no automatic pagination.
+Identical in-flight reads share a request within this client. A ninth distinct
+concurrent read fails with `query_busy`. Completed pages are never shared.
+
+### Conditional saves and subscriptions
+
+```ts
+// save sends the supplied MCP tool call and returns its tool result.
+const client = createDataClient(send, { save })
+const stop = client.subscribe(change => refreshAffectedViews(change))
+const changes = [["status", "done"]] as const
+const preview = propertyEdit.apply(markdown, changes)
+if ("error" in preview) throw new Error(preview.error)
+await client.patch({ path, etag, changes })
+stop()
+```
+
+Use one client per grant and workspace. Supply the full placed etag from the
+note read. Keep optimistic text local until the save succeeds. On a refusal
+or lost receipt, discard the preview and reread before deciding whether to edit.
+A refused tool result is available as the cause of `property_save_failed`.
+Unchanged properties return `structuredContent.unchanged` without a write
+or refresh. A shared pending patch sends once. A different patch on the same
+note or a third simultaneous write returns `patch_busy`.
+
+`patchMany(edits)` validates 1–8 distinct notes before sending. Each note's
+1–32 changes commit together. The batch uses up to two MCP calls at a time
+and returns a settled result per note. Handle partial successes individually.
+No mutation is retried automatically. The host must supply a signed-in MCP
+save transport to use these helpers. Existing mobile cells use their own
+conditional whole-note route.
+
+Connect the host's authorized tree events to `client.changed(paths)`. Subscribers
+receive one coalesced change per turn. A reset or more than 100 paths yields
+`paths: null`. Refresh just the affected views. The SDK opens no socket and
+does no polling. Successful local writes emit `patch` or `batch`.
+Call `client.invalidate()` on a grant change, unsubscribe and replace the client.
+Pending reads reject with `query_invalidated`. Unsent batch edits stop.
+A request already sent can still commit.
+
+### Database work budgets
+
+The folder manifest stops at 10,000 raw rows and front-note probes plus an
+overflow check. A repair pass reserves at most 4,000 old and new link rows.
+Each resident workspace object also accounts for calls, statement runs and
+SQLite reads and writes. HTTP 429 or MCP `query_budget_exceeded` /
+`write_budget_exceeded` means stop the loop. Wait a minute, narrow a large
+folder and refresh. Never fall back to listing everything or resending a save.
+See [cost reporting and limits](../../docs/decisions/observability/call-counts.md#sdk-database-budgets).
 
 ### Read a Projects folder
 
 ```ts
-import { queryNotes, queryProjects } from "@context/sdk"
+import { queryProjects } from "@context/projects"
+import { queryNotes } from "@context/sdk/operations.js"
 
 const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
 const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
 ```
 
-Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
+Projects owns directory reads, lifecycle diagnosis and workflow rules. The older SDK imports remain available for compatibility. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
 
-The helper uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
+The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 
 The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
 

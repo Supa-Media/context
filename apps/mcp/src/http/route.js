@@ -491,7 +491,11 @@ export async function route(request, env, ctx) {
         store.actor = actorFor(session);
         return handleCollaboration(request, store, session, origin);
       }
-      if (fileOpRoute) return handleFileOp(request, path, store, session);
+      if (fileOpRoute) {
+        // A move is recorded, and told to open editors, as this person's (`live/moveFollow.js`).
+        store.actor = actorFor(session);
+        return handleFileOp(request, path, store, session);
+      }
       if (noteVisibilityRoute) return handleNoteVisibility(request, store, session);
       if (noteReadRoute) return handleNoteRead(request, store, session);
       if (noteReadManyRoute) return handleNoteReadMany(request, store, session);

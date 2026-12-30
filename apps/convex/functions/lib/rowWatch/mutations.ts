@@ -75,7 +75,14 @@ export async function flushRowChanges(
       ...(change.binding ? { binding: true } : {}),
       at: Date.now(),
     });
-    await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.drain, { workspaceId });
+    // The active push checks for new entries in the same transaction that releases its lease.
+    const lease = await ctx.db
+      .query("workspaceObjectPushLeases")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+    if (lease === null || lease.until <= Date.now()) {
+      await ctx.scheduler.runAfter(0, internal.functions.workspaceObjectPush.drain, { workspaceId });
+    }
   }
 }
 

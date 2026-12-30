@@ -70,9 +70,10 @@ export function mirrorOutbox(sql) {
     /**
      * What the control plane said of `items` (`pending`'s): the seqs it `applied`, and those it `skipped`
      * (`[{seq, reason}]`), which are dropped. A move it did not take is remembered as it goes (`apartRows.js`), so this
-     * runs in one transaction.
+     * runs in one transaction. Only locally held moves also need the short-lived path history. Access changes
+     * stay in the stopped-access log until the control plane catches up.
      */
-    answered(items, applied, skipped, now = Date.now()) {
+    answered(items, applied, skipped, now = Date.now(), heldMoves = []) {
       const took = new Set(applied);
       const reasons = new Map(skipped.map((entry) => [entry.seq, entry.reason ?? null]));
       apart.answered(
@@ -81,9 +82,22 @@ export function mirrorOutbox(sql) {
       );
       // Before the changes taken: one of those may be the later word on the same row.
       outbox.stopped([...reasons].filter(([, reason]) => reason === COPY_STOPPED).map(([seq]) => seq), now);
-      outbox.taken(applied, now);
+      outbox.taken([...applied, ...heldMoves], now);
       outbox.drop([...reasons.keys()]);
       outbox.noteSkipped(skipped.length);
+    },
+
+    /** Whether the control plane said, recently enough to be believed, that it keeps no copy of `workspaceId`. */
+    copyStopped(workspaceId, now) {
+      return counter(`stopped:${workspaceId}`) > now;
+    },
+
+    noteCopyStopped(workspaceId, until) {
+      sql.exec("INSERT OR REPLACE INTO ws_mirror_meta (name, value) VALUES (?, ?)", `stopped:${workspaceId}`, until);
+    },
+
+    noteCopyKept(workspaceId) {
+      sql.exec("DELETE FROM ws_mirror_meta WHERE name = ?", `stopped:${workspaceId}`);
     },
 
     /** The mirror applied these: forgotten, but for the access changes and moves a push may still arrive without. */

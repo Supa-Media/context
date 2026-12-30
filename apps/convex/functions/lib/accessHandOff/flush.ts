@@ -136,7 +136,14 @@ export async function flushAccessWrites(
     const added = adds !== undefined && adds !== null && (adds.userIds.length > 0 || adds.inviteIds.length > 0) ? adds : undefined;
     if (sending.length === 0 && added === undefined) continue;
     await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: sending.sort(), at: Date.now(), ...(added === undefined ? {} : { adds: added }) });
-    await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+    // The active push checks for new entries in the same transaction that releases its lease.
+    const lease = await ctx.db
+      .query("accessObjectPushLeases")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId))
+      .unique();
+    if (lease === null || lease.until <= Date.now()) {
+      await ctx.scheduler.runAfter(0, internal.functions.accessObjectPush.drain, { workspaceId });
+    }
   }
 }
 

@@ -24,9 +24,10 @@
  *  - `{ask: "projectIdNext", floor?, label?}` → `{n}`: the next number, never one handed out before, and above `floor`
  *    (the highest the caller saw in use, so ids written by hand or before the counter are never handed out again);
  *    `label` is kept as one of the workspace's own.
- *  - `{ask: "projectIds", roots, label?}` → `{projects: [{path, created, id}], last, top}`: every project the reader may
+ *  - `{ask: "projectIds", roots, label?, purpose?}` → `{projects: [{path, created, id}], last?, top?}`: every project the reader may
  *    see, oldest first, with the id its note holds (null when none), for the backfill (`projects/projectIds.js`); `top`
  *    is the highest number any own id names, anywhere and whoever may see it, so the backfill hands none out twice.
+ *    A list or read-only preview needs no counter data. A backfill needs it only when it can number a project.
  *  - `{ask: "projectIdFind", n, label?}` → `{paths}`: the notes whose own id names `n`, wherever they sit.
  *  - `{ask: "projectList", label?, index?}` → `{projects: [{path, id, updatedAt}], index}`: every note the reader may see
  *    whose front matter holds an own id, wherever it sits: the Projects List's rows from outside its folder
@@ -79,16 +80,19 @@ function rootsOf(value) {
 }
 
 /**
- * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function}} facts
+ * @param {{sql: object, notes: Function, parsed: Function, stale: Function, read: Function, preview: Function}} facts
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
   sql.exec(SCHEMA);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
-  function propertiesOf(note) {
-    if (stale(note)) read(note);
+  function propertiesOf(note, dryRun = false) {
+    if (stale(note)) {
+      if (dryRun) return preview(note)?.properties ?? null;
+      read(note);
+    }
     if (!parsed(note)) return null;
     const row = all(sql.exec("SELECT props FROM ws_facts WHERE key = ?", note.key))[0];
     if (typeof row?.props !== "string") return null;
@@ -100,7 +104,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
   }
 
   /** Every project's id-holding note: `[{path, note, properties}]`, unfiltered. */
-  function projects(roots) {
+  function projects(roots, dryRun) {
     const byPath = notes();
     const folders = new Map();
     for (const path of byPath.keys()) {
@@ -114,7 +118,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       const path = place.kind === "note" ? paths[0] : frontNoteOf(paths);
       if (path === null) continue;
       const note = byPath.get(path);
-      const properties = propertiesOf(note);
+      const properties = propertiesOf(note, dryRun);
       if (properties === null || !placeIsProject(place, properties)) continue;
       found.push({ path, properties });
     }
@@ -303,11 +307,12 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
       return { served: true, n: last() };
     },
 
-    projectIds({ roots, label }, sees) {
+    projectIds({ roots, label, purpose }, sees) {
       const listed = [];
-      const found = projects(rootsOf(roots));
+      const dryRun = purpose === "preview";
+      const found = projects(rootsOf(roots), dryRun);
       // Judged over every project, whoever asks: the time alone is kept, and `projectList` says it.
-      if (found.every(({ properties }) => projectIdNumber(properties[PROJECT_ID_KEY]) !== null)) {
+      if (!dryRun && found.every(({ properties }) => projectIdNumber(properties[PROJECT_ID_KEY]) !== null)) {
         sql.exec("INSERT INTO ws_project_ids (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", NUMBERED_KEY, now());
       }
       for (const { path, properties } of found) {
@@ -316,9 +321,12 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, index = null, s
         listed.push({ path, created: created(path), id: projectIdNumber(value) === null ? null : String(value).trim() });
       }
       listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+      const result = { served: true, projects: listed };
+      if (dryRun || purpose === "list" || (purpose === "backfill" && !listed.some(row => row.id === null))) return result;
+      // Count hidden IDs and IDs outside the project folders too. Never send their paths.
       const own = isOwn(ownLabels(label));
-      const top = idHolders().reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
-      return { served: true, projects: listed, last: last(), top };
+      const top = (index?.holders() ?? idHolders()).reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
+      return { ...result, last: last(), top };
     },
 
     projectIdFind({ n, label }, sees) {

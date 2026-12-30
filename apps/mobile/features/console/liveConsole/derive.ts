@@ -44,6 +44,7 @@ type QueryResults = Record<string, unknown>;
 /** One subscription per workspace, keyed by id. Called inside the hook's memo. */
 export function perWorkspaceQueries(
   workspaces: readonly WorkspaceSummary[] | undefined,
+  includeConnections = true,
 ): RequestForQueries {
   // An account with no contexts subscribes to nothing, and says so with the
   // shared constant rather than a fresh `{}`.
@@ -51,7 +52,7 @@ export function perWorkspaceQueries(
   if (joined.length === 0) return EMPTY_QUERY_SPEC;
   const spec: RequestForQueries = {};
   for (const workspace of joined) {
-    spec[`grants:${workspace.workspaceId}`] = {
+    if (includeConnections) spec[`grants:${workspace.workspaceId}`] = {
       query: api.functions.grants.listGrants,
       // Live connections only: every row the console draws is an active one.
       args: { workspaceId: workspace.workspaceId, activeOnly: true },
@@ -60,6 +61,9 @@ export function perWorkspaceQueries(
       query: api.functions.storage.getStorageBinding,
       args: { workspaceId: workspace.workspaceId },
     };
+    // listGoogleConnectionsHandler always returns [] outside an owned
+    // personal workspace. Keep the other per-workspace subscriptions.
+    if (workspace.kind !== "personal" || workspace.role !== "owner") continue;
     spec[`google:${workspace.workspaceId}`] = {
       query: api.functions.googleConnect.listGoogleConnections,
       args: { workspaceId: workspace.workspaceId },

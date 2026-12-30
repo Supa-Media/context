@@ -108,7 +108,7 @@ export const ack = internalMutation({
       // Keep only the incomplete table outstanding and release the lease.
       // Let the scheduled retry pick it up instead of spinning in this drain.
       await ctx.db.insert("accessObjectOutbox", { workspaceId, tables: ["sharedToMe"], at: now, sharedRetry: retried ? "parked" : "waiting" });
-      if (!retried || next !== null) await ctx.scheduler.runAfter(RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
+      if (!retried || next !== null) await ctx.scheduler.runAfter(next && !next.sharedRetry ? 0 : RETRY_MS, internal.functions.accessObjectPush.drain, { workspaceId });
     }
     if (next === null || retryShared) {
       if (held !== null) await ctx.db.delete(held._id);
@@ -262,10 +262,7 @@ export async function drainOnce(
   try {
     for (let round = 0; round < ROUNDS_PER_DRAIN; round += 1) {
       const { entries, homes } = await ctx.runQuery(internal.functions.accessObjectPush.pending, { workspaceId });
-      if (entries.length === 0) {
-        await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
-        return "done";
-      }
+      // Even an empty batch must reach ack: a write may have joined this push since pending.
       // A table whose switch went back to `convex` holds no copy to keep current; the copy rewrites it whole if armed again.
       // At `object` the object is the authority for its own tables: only copies are ever sent there.
       const sendable = (table: AccessTable) => {
@@ -318,6 +315,7 @@ export async function drainOnce(
       });
       if (!more) return "done";
     }
+    await ctx.runMutation(internal.functions.accessObjectPush.release, { workspaceId });
     return "more";
   } catch (error) {
     console.warn(JSON.stringify({ event: "access_push_failed", ...failureOf(error) }));

@@ -80,10 +80,12 @@ import { sendBackoff } from "./workspaceStore/sendBackoff.js";
 import { createControlPlane } from "./controlPlane/index.js";
 import { isTexCall, texHost } from "./workspaceStore/texHost.js";
 import { countNoteWrite, countObjectCall, countHeavyStatements, countLookups, countObjectCost, namesLookups, objectCaller } from "./observability/callCounts.js";
+import { workspaceBudget } from "./workspaceStore/sdkBudget.js";
 import { meteredSql } from "./observability/sqlMeter.js";
 import { mirrorOutbox } from "./workspaceStore/mirrorOutbox.js";
 import { dropSearchOutbox, searchOutbox, searchOutboxMode } from "./workspaceStore/searchOutbox.js";
 import { flushMirror } from "./workspaceStore/mirrorFlush.js";
+import { mirrorSchedule, armMirrorAlarm } from "./workspaceStore/mirrorSchedule.js";
 import { dropGrepIndex, grepBuildSql, grepIndexBuilder, grepIndexMode, indexBuilder } from "./workspaceStore/indexBuild.js";
 import { workspaceGrepIndex } from "./workspaceStore/grepIndex.js";
 import { dueTimes } from "./workspaceStore/dueTimes.js";
@@ -292,6 +294,7 @@ export class WorkspaceStore {
     const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
     let decisions;
     const store = {
+      sdkBudget: workspaceBudget(this.meter, this.env, this.state),
       grepConcurrencyEnabled: this.env?.CONTEXT_GREP_CONCURRENCY !== "off",
       grepBounded: this.env?.CONTEXT_GREP_BOUNDED !== "off",
       objects,
@@ -360,22 +363,12 @@ export class WorkspaceStore {
       settle: () => this.state.storage.sync(),
       // One storage transaction for `ws.apply`: all of a change lands, or none of it.
       transact: (work) => rows.treeLog.during((inside) => this.state.storage.transactionSync(inside), work),
-      // The changes taken for Convex's mirror, written in the transaction that takes them (`workspaceStore/mirrorOutbox.js`).
       mirror: mirrorOutbox(sql),
+      skipStoppedMirror: this.env?.CONTEXT_SKIP_STOPPED_MIRROR === "on",
       // Sends them on, oldest first, one flush at a time (`workspaceStore/mirrorFlush.js`, `controlPlane/rowsMirror.js`).
       flushMirror: () => flushMirror(store, (workspaceId, changes) => createControlPlane(this.env).rowsMirror(workspaceId, changes), log),
-      // A flush soon: the alarm runs at once, unless one is already set earlier. The promise says when the alarm is set;
-      // a write waits for it before its durable-write wait, so one flush carries both (`serveWrites.js`), never fails.
-      mirrorSoon: () =>
-        this.state.storage
-          .getAlarm()
-          .then(async (set) => {
-            const at = Date.now();
-            if (set === null || set > at) await this.state.storage.setAlarm(at);
-          })
-          .catch(() => {
-            // The change is queued; the next write or alarm arms the flush again.
-          }),
+      // Register durable recovery before the writer waits for storage (serveWrites.js).
+      mirrorSoon: () => mirrorSender ? mirrorSender.soon() : armMirrorAlarm(this.state.storage),
     };
     // The search indexes caught up on the alarm while changes wait, not only behind a search.
     store.indexBuild = indexBuilder(store);
@@ -410,12 +403,18 @@ export class WorkspaceStore {
     }
     const retry = sendBackoff();
     store.retry = retry;
+    // The background send is built only when switched on (SUPA-93, off by default).
+    const mirrorSender =
+      this.env?.CONTEXT_MIRROR_WAITUNTIL === "on"
+        ? mirrorSchedule(store, this.state.storage, (promise) => this.state.waitUntil(promise))
+        : null;
+    store.mirrorSending = () => (mirrorSender?.wake() ?? null) !== null;
     // Every job's next time, in one list the alarm is armed from (`workspaceStore/dueTimes.js`). A job's own wake is
     // asked again only when it says its work changed (`armFor`), after it ran, or every few minutes as a safety net.
     store.due = dueTimes(sql, {
       kinds: {
         // Owed copies to Convex's mirror and members' person objects: due now, or at the backed-off retry.
-        mirror: { always: true, wake: () => (store.members.pending().length > 0 || store.mirror.count() > 0 ? (retry.at() ?? Date.now()) : null) },
+        mirror: { always: true, wake: () => (store.members.pending().length > 0 ? (retry.at() ?? Date.now()) : store.mirror.count() > 0 ? (mirrorSender?.wake() ?? retry.at() ?? Date.now()) : null) },
         index: { always: true, wake: () => store.indexBuild.wake() },
         grepindex: { always: true, wake: () => store.grepBuild?.wake() ?? null },
         routines: { gap: STALE_GAP_MS, wake: () => store.areaRoutines?.wake() ?? null },
@@ -892,8 +891,9 @@ export class WorkspaceStore {
     // Changes owed to Convex's mirror and to members' person objects go first, whenever any are owed. A send that could
     // not finish is tried again later, backing off (`retryLater`); a clean one starts the back-off again.
     if (store.mirror.count() > 0 || store.members.pending().length > 0) {
-      const flushed = (await store.flushMirror()).done;
-      if (!flushed) await store.retryLater();
+      const sending = store.mirrorSending();
+      const flushed = sending ? false : (await store.flushMirror()).done;
+      if (!sending && !flushed) await store.retryLater();
       step("mirror");
       const left = await flushReach(store);
       if (flushed && left === 0) store.retry.cleared();

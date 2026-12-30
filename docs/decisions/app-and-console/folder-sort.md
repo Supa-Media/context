@@ -57,6 +57,9 @@ was a Z to A flip that reset on every reload.
   it on a row it makes, and a push without one keeps the one held. It is not in
   the rows' digest. A row copied before it existed has none, and sorts by its
   last edit until it is pushed again.
+- **A number in a name counts as a number** (Dev2, 2026-12-29): "Chapter 10"
+  comes after "Chapter 9" wherever a list is in name order
+  (`compareNames` in `folderRoles.cjs`).
 - **Orders and settings are written in the workspace's object** where its
   notes live there, and in Convex's rows only while that copy is kept
   (`ws.write.arrange`,
@@ -83,6 +86,6 @@ plain field would mismatch every object until it was copied again.
 `apps/mcp/test/arrangeWrites.test.mjs`,
 `apps/mcp/test/workspaceTreeSort.test.mjs`, the digest parity case in
 `apps/convex/__tests__/workspaceObjects.test.ts`; in the app
-`__tests__/levelOrder.test.ts`, `__tests__/fileMenu/sortMenu.test.ts`,
+`__tests__/numberNames.test.ts`, `__tests__/levelOrder.test.ts`, `__tests__/fileMenu/sortMenu.test.ts`,
 `__tests__/treeDrop.test.ts`, `__tests__/treeDragHook.test.ts` and
 `__tests__/phoneFolderOrder.test.ts`.

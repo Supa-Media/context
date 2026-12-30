@@ -12,7 +12,7 @@ asap", and, on where the rows go, "Only @supa, named in gateway config".*
   `apps/mcp/wrangler.toml`; unset means none). Arming it (Sync now on its
   page) is refused in any other workspace, and by anyone but an owner there.
   It is a source folder like any other (`data/usage/`, `source: usage`).
-- **Owners only, checked every run.** Every sheet it writes in its folder (fourteen now) must
+- **Owners only, checked every run.** Every sheet it writes in its folder must
   be `private`, by both the member and the guest rendering, and under no
   sealed folder. A sheet or folder loosened later stops the source before
   anything is read, so a wider setting never publishes a row.
@@ -387,3 +387,26 @@ the point, so the reader always finds a recent one; the number moves once an hou
 Convex outside sign-in; serving the sheet itself would publish rows that must stay owners only. Tests:
 `apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number of people who texted Tex", "tex.lc's number is the
 people who texted Tex").
+
+## Daily Durable Objects operations
+
+*2026-12-30, SUPA-399.* An owner opts in with a private `daily-writes.csv` in the usage folder
+(`day:date,writes:number`). The hourly usage export reuses the deployment's read-only analytics connection.
+It asks Cloudflare for rows written and read across all namespaces, including previews and staging, grouped
+by completed UTC day. The sheet adds reads and the cumulative cycle amounts (cyclewrites, cyclereads, overage). The daily metric is
+`max(usage/daily-writes.writes)` on `day`. Each day has one total. Under 1,000,000 is a strict target.
+This measures analytics. Check billed usage separately because the invoice can differ.
+
+The last seven complete days are refreshed by date because analytics can change. Older history stays in the
+sheet for 400 days. A missing day stays missing or keeps the previously observed value. Never substitute zero.
+A failed query or missing latest day makes the run partial. A missing opt-in sheet requests nothing. Both the
+member and guest checks still apply, including to a missing path, and the destination is rechecked before
+writing. A failure of either optional report leaves the core sheets running. Removing the private sheet stops
+the additional request. See `dataSyncDailyWrites.test.mjs` and `dailyWrites.test.ts` for regression checks.
+
+The private operations sheet uses the Supa billing cycle starting on the 20th UTC. Its overage column
+estimates operation costs above the included allowances each day from that date under Workers Paid
+[pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). Writes above 50 million
+cost $1 per million. Reads above 25 billion cost $0.001 per million. Missing dates or legacy rows without
+read totals leave the estimate blank until a complete cycle prefix is available. Use the last completed
+day of each cycle, never sum cumulative estimates. Do not use for invoicing or another billing schedule.

@@ -17,7 +17,7 @@
  * had to carry, the same condition its own rewrite had.
  */
 
-import { retitled } from "@context/shared/src/linkedHeading";
+import { retitled } from "@context/shared/src/linkedHeading.cjs";
 import type { Clearance } from "../clearance";
 import { isEncryptedNote } from "../noteEncryption";
 import { FileOpError } from "./errors";

@@ -26,7 +26,6 @@ import threads from "../../../../packages/shared/src/texContract/threadV1.cjs";
 import { texBotCard } from "./texBotCard.js";
 import botRun from "../../../../packages/shared/src/texContract/botRun.cjs";
 import { inOwnFolder } from "../privacy/engine.js";
-import { editsPinnedContext } from "../context/identity.js";
 import { createControlPlane, sha256Hex } from "../controlPlane.js";
 import { sessionFacts } from "../http/noteRunDoor.js";
 import { attachLinkCalls } from "../http/routing.js";
@@ -239,7 +238,7 @@ export async function giveToTex(call, env, deps = {}) {
           env.TEXTING.botRun({
             grantToken: opened.grant.accessToken,
             grants: opened.mine.grants,
-            ...(editsPinnedContext(opened.session) ? {
+            ...(opened.session.actorUserId && !opened.session.onboarding ? {
               ...(given.privateOwnerMail ? { privateOwnerMail: true } : {}),
               originId: call.again ?? opened.mine.grants[0],
               ...(typeof call.mailOriginId === "string" && /^[A-Za-z0-9-]{1,128}:\d+(~\d+)?$/.test(call.mailOriginId)
@@ -342,7 +341,7 @@ async function keepGiven(tools, env, { workspaceId, bot, message, mailOriginId, 
   const { text: _words, mailProof: _discard, ...facts } = message;
   // texGiven replays these facts after a lost turn on a different grant.
   const { session } = opened;
-  if (mailOriginId && editsPinnedContext(session)) {
+  if (mailOriginId && session.actorUserId && !session.onboarding) {
     facts.mailOriginId = mailOriginId;
     if (session.workspaceKind === "personal" && session.role === "owner" && session.actorUserId &&
         mailProof?.account === session.actorUserId && typeof message.note === "string" &&
@@ -377,7 +376,7 @@ async function deliverNotice(call, env, deps) {
   let answer = readBotRunAnswer(null);
   let limits;
   try {
-    if (!editsPinnedContext(session) || session.onboarding || session.workspaceId !== workspaceId ||
+    if (!session.actorUserId || session.onboarding || session.workspaceId !== workspaceId ||
         botOfClient(session.actorClientId) !== bot || session.helper || session.texChatId || !hasScope(session, SCOPE_WRITE)) return false;
     const { card } = await texBotCard(store, session, bot, { readNote: deps.readNote, findCard: tools.findCard });
     if (card?.botId !== botId || card.owner !== mine.owner || !cardOnOurModels(card)) return false;

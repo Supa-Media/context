@@ -163,6 +163,14 @@ subfolder of a team one, is judged as before, and so is anything beside it in
 the same call (naming people, a link, a picture's address), a folder's own
 visibility, and every move (`apps/mcp/test/judgeFolderDefault.test.mjs`).
 
+**A move or an archive inside one workspace is judged where it lets somebody new open something**
+(`apps/mcp/src/privacy/openingAsk.js`; Product, 2026-12-24). The control plane says who
+([the object's row writes](../storage-and-credentials/object-row-writes.md)). The asking model gets the app's own
+sentence to say to the person, and the call runs once their words cover it. The judge reads how many, never a name. In
+a group chat the sentence names no folder and nobody, and only the yes of the person who asked counts. A routine's own
+words asking for the move cover it. A move that will be refused is refused before anybody is asked, and one that can't
+be checked doesn't run (`apps/mcp/test/moveAsksFirst.test.mjs`).
+
 Without `SHARING_JUDGE`, nothing is judged and such calls run at once as
 before. With it on and no AI gateway to ask, sharing fails closed: every such
 call is refused and logged as `sharing_judge_unconfigured` (Sayo, 2026-11-29;

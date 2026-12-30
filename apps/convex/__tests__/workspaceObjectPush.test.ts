@@ -22,6 +22,22 @@ afterEach(() => {
 });
 
 describe("row changes reach the workspace's object", () => {
+  test("a write during a push survives an empty batch without starting a second job", async () => {
+    const { t, workspaceId, owner } = await world();
+    await seedTreeRows(t, workspaceId, ["plans/a.md"]);
+    await setHome(t, workspaceId, "object");
+    const push = internal.functions.workspaceObjectPush;
+    expect(await t.mutation(push.claim, { workspaceId, now: Date.now() })).toBe(true);
+    await setFolder(t, workspaceId, owner, "plans", "team");
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(jobs.some((job) => job.name.includes("workspaceObjectPush") && job.name.includes("drain"))).toBe(false);
+    expect(await t.mutation(push.ack, { workspaceId, entryIds: [], now: Date.now() })).toBe(true);
+    const entryIds = await t.run(async (ctx) => (await ctx.db.query("workspaceObjectOutbox").collect()).filter((row) => row.workspaceId === workspaceId).map((row) => row._id));
+    expect(entryIds.length).toBeGreaterThan(0);
+    expect(await t.mutation(push.ack, { workspaceId, entryIds, now: Date.now() })).toBe(false);
+    expect(await t.mutation(push.claim, { workspaceId, now: Date.now() })).toBe(true);
+  });
+
   test("a workspace still on the bucket writes no outbox and never calls its object", async () => {
     const { t, owner, workspaceId, calls } = await world();
     await seedTreeRows(t, workspaceId, ["plans/a.md"]);

@@ -93,6 +93,7 @@ test("refusals keep their meaning, and a hidden path reads as a missing one", as
     [{ ok: false, code: "CHANGED", currentEtag: "e2" }, 409, { error: "changed", currentEtag: "e2" }],
     [{ ok: false, code: "TAKEN" }, 409, { error: "taken" }],
     [{ ok: false, code: "ARCHIVE_STAYS" }, 409, { error: "protected" }],
+    [{ ok: false, code: "MOVE_NOT_ALLOWED" }, 403, { error: "move_not_allowed" }],
     [{ ok: false, code: "INVALID" }, 400, { error: "invalid_path" }],
     [{ error: "refused", message: "a trash names its path" }, 503, { error: "unavailable" }],
     [{ ok: false, code: "MIRROR_PENDING" }, 503, { error: "mirror_pending" }],

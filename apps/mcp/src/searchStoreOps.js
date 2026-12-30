@@ -11,6 +11,7 @@ import { MAX_READ_BACK_PIECE_BYTES, MAX_RESYNC_ROWS } from "./workspaceStore/sea
 import { bytesOf, popcount, quantized, signBits, unit, WORDS } from "./workspaceStore/meaningNumbers.js";
 import { projectNote } from "./search/d1/project.js";
 import {
+  WORD_NAMES,
   WORD_TABLE,
   WORD_TABLES_FOR_TIER,
   base64ToBytes,
@@ -29,6 +30,12 @@ const RESYNC_META = ["resync_active", "resync_after", "resync_listed", "resync_r
 
 /** Meaning passages embedded in one model call. */
 export const EMBED_GROUP = 32;
+/**
+ * Passages one background pass embeds, its groups side by side. A search waits for the pass in hand (`exclusive`), so a
+ * pass is about one model call long: at 256 passages one group after another, every search of a filling workspace
+ * waited 11 to 15 seconds (production, 2026-12-30).
+ */
+export const EMBED_PASS = 4 * EMBED_GROUP;
 /** Passages scored by their bytes after the sign-bits scan (matching the old object meaning index). */
 export const MEANING_CANDIDATES = 400;
 /** Notes one word re-tier step re-indexes before leaving the rest for the next call/alarm. */
@@ -151,7 +158,9 @@ export function indexWordChunks(sql, rowId, path, text, tierKey) {
   dropWordIndex(sql, rowId);
   if (tierKey !== "team" && tierKey !== "private") return;
   const table = WORD_TABLE[tierKey];
-  const projected = projectNote(path, { version: "", visibility: tierKey, content: text });
+  // The folders' names too, as `WorkspaceStore`'s index has them: a moved note is indexed again here (`storeItem`), so
+  // an old folder's name never stays.
+  const projected = projectNote(path, { version: "", visibility: tierKey, content: text }, { folderNames: true });
   for (const chunk of projected.chunks) {
     sql.exec(
       `INSERT INTO ${table} (path, ord, title, headings, tags, body) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -211,6 +220,42 @@ export function retierWordPassages(store, limit = WORD_RETIER_ROWS) {
   return { done: true, pending: false, changed };
 }
 
+/** Most note text one naming slice indexes (always at least one note), so a run of long transcripts never holds the object. */
+export const WORD_NAME_BYTES = 512 * 1024;
+
+/**
+ * Give a copy made before its word index held the folders' names (`WORD_NAMES`) those names, a bounded slice per call
+ * from the alarm, out of the text already here, one note read at a time. Searches are served meanwhile: only a word that
+ * is in no more than a folder's name is missing until then.
+ */
+export function nameWordPassages(store, { limit = WORD_RETIER_ROWS, bytes = WORD_NAME_BYTES } = {}) {
+  if (store.meta("word_names") === WORD_NAMES) return { done: true };
+  let used = 0;
+  for (let read = 0; read < limit && used < bytes; read += 1) {
+    const after = store.meta("word_names_after") ?? "";
+    const row = all(store.sql.exec("SELECT row_id, path, chunked, text, word_tier FROM ss_notes WHERE row_id > ? ORDER BY row_id LIMIT 1", after))[0];
+    if (row === undefined) {
+      store.setMeta("word_names", WORD_NAMES);
+      store.sql.exec("DELETE FROM ss_meta WHERE name = 'word_names_after'");
+      return { done: true };
+    }
+    const rowId = String(row.row_id);
+    // Passed before it is indexed: a note that cannot be indexed keeps its old words until its next edit and never holds up the rest.
+    store.setMeta("word_names_after", rowId);
+    const text = row.word_tier === null ? null : store.noteText(rowId, row.text, row.chunked);
+    if (text === null) continue;
+    used += text.length;
+    const index = () => indexWordChunks(store.sql, rowId, String(row.path), text, String(row.word_tier));
+    try {
+      // All or nothing: a note whose index fails keeps the words it had.
+      store.state.storage.transactionSync(index);
+    } catch {
+      continue;
+    }
+  }
+  return { done: false };
+}
+
 export function pendingEmbeddingCount(sql) {
   return Number(all(sql.exec("SELECT COUNT(*) AS n FROM ss_meaning_passages WHERE q IS NULL AND refused = 0"))[0]?.n ?? 0);
 }
@@ -220,7 +265,7 @@ export function pendingEmbeddingCount(sql) {
  * blocks the rest of the workspace forever; a model outage stops this pass without marking anything and leaves the
  * alarm to back off. Returns `{ embedded, refused, pending, progressed, failure }`.
  */
-export async function embedPendingPassages(store, limit = 256) {
+export async function embedPendingPassages(store, limit = EMBED_PASS) {
   const embed = bindingEmbedder(store.env?.AI);
   if (!embed) return { embedded: 0, refused: 0, pending: pendingEmbeddingCount(store.sql), progressed: false, failure: "no_model" };
   const rows = all(store.sql.exec("SELECT row_id, ord, text FROM ss_meaning_passages WHERE q IS NULL AND refused = 0 ORDER BY row_id, ord LIMIT ?", limit));
@@ -241,42 +286,39 @@ export async function embedPendingPassages(store, limit = 256) {
     );
     return true;
   };
-  for (let at = 0; at < rows.length; at += EMBED_GROUP) {
-    const group = rows.slice(at, at + EMBED_GROUP);
-    let vectors;
-    try {
-      vectors = await embed(group.map((row) => String(row.text)));
-    } catch (error) {
-      if (!isRefusedInput(error)) {
-        failure = "model";
-        break;
-      }
-      for (const row of group) {
-        try {
-          const [vector] = await embed([String(row.text)]);
-          if (keep(row, vector)) {
-            embedded += 1;
-            progressed = true;
-          }
-        } catch (oneError) {
-          if (!isRefusedInput(oneError)) {
-            failure = "model";
-            break;
-          }
-          store.sql.exec("UPDATE ss_meaning_passages SET refused = 1 WHERE row_id = ? AND ord = ?", row.row_id, row.ord);
-          refused += 1;
+  for (let at = 0; at < rows.length && failure === null; at += EMBED_PASS) {
+    const groups = [];
+    for (let from = at; from < Math.min(rows.length, at + EMBED_PASS); from += EMBED_GROUP) groups.push(rows.slice(from, Math.min(at + EMBED_PASS, from + EMBED_GROUP)));
+    const answers = await Promise.allSettled(groups.map(async (group) => await embed(group.map((row) => String(row.text)))));
+    // What the model answered is kept even where the group beside it failed.
+    for (const [index, answer] of answers.entries()) {
+      if (answer.status !== "fulfilled") continue;
+      groups[index].forEach((row, place) => {
+        if (keep(row, answer.value?.[place])) {
+          embedded += 1;
           progressed = true;
         }
-      }
-      if (failure !== null) break;
-      continue;
+      });
     }
-    group.forEach((row, index) => {
-      if (keep(row, vectors?.[index])) {
-        embedded += 1;
+    if (answers.some((answer) => answer.status === "rejected" && !isRefusedInput(answer.reason))) failure = "model";
+    // A refused group is read one by one whatever the group beside it did, or it would be refused again every pass.
+    for (const row of groups.filter((_, index) => answers[index].status === "rejected" && isRefusedInput(answers[index].reason)).flat()) {
+      try {
+        const [vector] = await embed([String(row.text)]);
+        if (keep(row, vector)) {
+          embedded += 1;
+          progressed = true;
+        }
+      } catch (oneError) {
+        if (!isRefusedInput(oneError)) {
+          failure = "model";
+          break;
+        }
+        store.sql.exec("UPDATE ss_meaning_passages SET refused = 1 WHERE row_id = ? AND ord = ?", row.row_id, row.ord);
+        refused += 1;
         progressed = true;
       }
-    });
+    }
   }
   return { embedded, refused, pending: pendingEmbeddingCount(store.sql), progressed, failure };
 }

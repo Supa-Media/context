@@ -90,6 +90,8 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A note that turns shared under the person typing keeps taking typing
 - A new note joins live sync at its first save (2026-12-24)
 - Words waiting to sync are shown, and never typed over (2026-12-24)
+- Once a note has a sync record, its older draft counts only for words found nowhere else (2026-12-25)
+- Text put over the editor keeps what was typed since (2026-12-25)
 - A closed shared note's unsent typing is sent without opening it
 - A save keeps one current copy of its history, and a version when the person goes idle
 - The app opens a note through the gateway, read by the object's one engine
@@ -464,6 +466,7 @@ Code comments and tests across the repo cite these by title — `see CLAUDE.md, 
 - A workspace object keeps its own word index
 - A workspace object keeps its own meaning index
 - The finished list is read once more, by path, title and opening
+- A language model can pick the leader, off on main
 - Tex searches every workspace; a named one is a boost, never a fence
 - Search is measured on three sets, and a search change merges only if the right note stays first
 - Across workspaces, word hits are scored on one scale (and a workspace can be weighed by its evidence)

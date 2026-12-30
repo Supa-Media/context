@@ -13,12 +13,12 @@
    it. What it reports here is refs, state setters and `dispatch` that now
    arrive through `deps` instead of from a `useRef`, `useState` or `useReducer`
    in the same function, so the rule can no longer see they are stable. */
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toFileError } from "../browser";
-import { type ReadResult, archiveEntries, collectNotes, collectOldCopies, downloadNotice, pathsUnder } from "../download";
-import { collectMessages, messagesFolderFor } from "../messagesDownload";
-import { collectChatLedgers, isHistoryView } from "../ledgerDownload";
-import { buildZip, downloadName, fileDownload } from "../zip";
+import { downloadNotice } from "../download";
+import { prepareArchive, prepareImageArchive } from "../prepareArchive";
+import { ExportProblem, exportName, WorkspaceExport } from "../workspaceExport";
+import { downloadName, fileDownload } from "../zip";
 import { saveFile } from "../saveFile";
 import { afterPaste, planPaste, put } from "../clipboard";
 import {
@@ -31,6 +31,7 @@ import {
 } from "../paths";
 import { namesIn } from "../tree";
 import { applyNoteCreate } from "../optimistic";
+import { retitled } from "../linkedTitle";
 import { asAnotherName, collision, folderLabel } from "./copy";
 import { moveToFreeName } from "./moveToFreeName";
 import { crossOut } from "../crossedOut";
@@ -44,6 +45,8 @@ import type { RunOperationValues } from "./useRunOperation";
 import type { FileBrowserOptions } from "./types";
 import { useDestroy } from "./useDestroy";
 import type { LeavingValues } from "./useLeaving";
+import { COPY_KEPT, type Opening } from "./openingNotice";
+import type { ArchiveHow, OpeningNoticeValues } from "./useOpeningNotice";
 
 type RowCommandsDeps =
   & { options: FileBrowserOptions }
@@ -63,6 +66,7 @@ type RowCommandsDeps =
     | "readChatLedgerAction"
     | "listChatLedgersAction"
     | "readBotStores"
+    | "exportImageReader"
     | "restoreTrashEntry"
     | "trashEntry"
     | "workspaceId"
@@ -96,6 +100,7 @@ type RowCommandsDeps =
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">
   & Pick<LeavingValues, "bringBack" | "leave" | "quietLine" | "reopen">
+  & Pick<OpeningNoticeValues, "archiveItems" | "isOffline" | "whenAllowed">
   & Pick<
     CreateAndMoveValues,
     | "drawListingMove"
@@ -105,13 +110,16 @@ type RowCommandsDeps =
     | "queueRemovalOf"
   >;
 
+/** What a finished copy says beyond the usual: only that it is private, which its owner should know. */
+const copied = (opening?: Opening) => (opening?.kept === true ? { message: COPY_KEPT } : {});
+
 export function useRowCommands(deps: RowCommandsDeps) {
   const {
     archiveEntry, autosave, clipboard, copyEntry, dispatch, editorRef, drawListingMove, drawMove,
-    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
+    duplicateEntry, exportAccessAction, followRename, listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader, listings, moveEntry, moveResult, notePathsAction, noteRenamed, queueMoveOf,
     queueRemovalOf, readNote, readNotesAction, renamingRef, run, select, selectedPath, selectedPathRef,
     setClipboard, setNotice, setSelectedPath, viaQueue, workspaceId,
-    writeNote, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
+    writeNote, archiveItems, isOffline, whenAllowed, isLeaving, beginOnlineMove, beginOnlineCreate, drawLocally, drawRemoval, pendingMoveTo, pendingCreateTo, workspaceGenerationRef,
   } = deps;
 
   /**
@@ -193,6 +201,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           path: from,
           held: editorRef.current.draft !== editorRef.current.baseline ? editorRef.current.draft : null,
         } : null;
+        const needsHeading = hold !== null && hold.held === null && retitled(from, destination, editorRef.current.draft) !== null;
         if (hold !== null) renamingRef.current = hold;
         const settleDraft = (committed: boolean) => {
           if (!currentContext()) return;
@@ -210,9 +219,10 @@ export function useRowCommands(deps: RowCommandsDeps) {
         void run(async () => {
           // The heading follows the new name inside the move, on the server,
           // unless typing the move has to carry would be written under it
-          // (`lib/fileOps/followHeading.ts`; a second write from here raced the
-          // editor for the same line, 2026-10-14).
-          await moveEntry({ workspaceId: workspaceId!, from, to: destination, followHeading: hold?.held == null });
+          // (`live/moveFollow.js` in the gateway; a second write from here
+          // raced the editor for the same line, 2026-10-14). A rename that came
+          // from the title has its heading already, and asks for nothing.
+          await moveEntry({ workspaceId: workspaceId!, from, to: destination, followHeading: hold === null || needsHeading });
           return {
             ...result, message,
             ...(undoMessage === undefined ? {} : {
@@ -260,21 +270,31 @@ export function useRowCommands(deps: RowCommandsDeps) {
   // An untitled note taking the title typed into it, and every linked note
   // after it, is `useLinkedTitle.ts`.
 
+  /** A copy needs a connection, and `run` says so without one: nothing to ask first. */
+  const whenCopyAllowed = useCallback(
+    (from: string, to: string, go: (opening?: Opening) => unknown, command: "copy" | "duplicate" = "copy"): Promise<unknown> =>
+      isOffline() ? Promise.resolve(go()) : whenAllowed(command, [{ from, to }], go),
+    [isOffline, whenAllowed],
+  );
+
   const duplicate = useCallback(
     (path: string) => {
       let destination: string | undefined;
-      void run(async () => {
+      const make = (opening?: Opening) => run(async () => {
         const result = await duplicateEntry({ workspaceId: workspaceId!, path });
         destination = result.to;
-        return { touched: [path, result.to], message: `Duplicated as ${displayName(baseName(result.to))}.` };
+        return { touched: [path, result.to], message: `Duplicated as ${displayName(baseName(result.to))}.`, ...copied(opening) };
       }, undefined, () => {
         if (destination === undefined || !isMarkdown(destination)) return;
         const to = destination;
         drawLocally((current) => applyNoteCreate(current, to));
         beginOnlineCreate(to).commit();
       });
+      // The server picks the name; any free one beside the original asks the same question.
+      const beside = planPaste(put("copy", path), parentPath(path), namesIn(listings, parentPath(path)));
+      void (beside.ok ? whenCopyAllowed(path, beside.to, make, "duplicate") : make());
     },
-    [duplicateEntry, run, workspaceId, drawLocally, beginOnlineCreate],
+    [duplicateEntry, listings, run, whenCopyAllowed, workspaceId, drawLocally, beginOnlineCreate],
   );
 
   /**
@@ -309,9 +329,35 @@ export function useRowCommands(deps: RowCommandsDeps) {
    * on this path — nobody finds out until the bucket is gone — so the count is
    * said out loud.
    */
+  const [jobs] = useState(() => new Map<string, { notes: WorkspaceExport; images: WorkspaceExport }>());
+  useEffect(() => () => jobs.forEach(pair => {
+    pair.notes.cancel();
+    pair.images.cancel();
+  }), [jobs]);
+  const pair = workspaceId === null ? undefined : jobs.get(workspaceId) ?? {
+    notes: new WorkspaceExport(), images: new WorkspaceExport(),
+  };
+  if (workspaceId && pair) jobs.set(workspaceId, pair);
+  const workspaceExport = pair?.notes;
+  const imageExport = pair?.images;
+  const slug = deps.options.slug ?? "context";
   const download = useCallback(
-    (path: string, kind: "file" | "folder") => {
+    (path: string, kind: "file" | "folder", contents?: "images") => {
       if (workspaceId === null) return;
+      const reads = {
+        exportAccessAction, notePathsAction, readNotesAction, listOldCopiesAction, readOldCopiesAction,
+        readMessagesLogAction, listChatLedgersAction, readChatLedgerAction, readBotStores, exportImageReader,
+      };
+      if (kind === "folder" && (path === "" || path === "/")) {
+        if (contents === "images") {
+          imageExport?.start(exportName(slug + "-images"), (signal, report) =>
+            prepareImageArchive(reads, workspaceId, signal, report), saveFile);
+          return;
+        }
+        workspaceExport?.start(exportName(slug), (signal, report) =>
+          prepareArchive(reads, workspaceId, "", signal, report), saveFile);
+        return;
+      }
       void (async () => {
         try {
           if (kind === "file") {
@@ -326,88 +372,16 @@ export function useRowCommands(deps: RowCommandsDeps) {
             return;
           }
 
-          // In rows mode the server says which notes the person may have and
-          // writes the access list beside them (`exportAccess`); in file mode it
-          // answers `file` and the archive is made from the notes list, as before.
-          const plan = await exportAccessAction({ workspaceId, folder: path });
-          let listedPaths: string[] | null;
-          let access: string | null = null;
-          if (plan.mode === "rows") {
-            listedPaths = plan.chunks === null ? null : plan.chunks.flat();
-            access = plan.access;
-          } else {
-            // With sheets: a folder's `.csv` files are part of its archive, and
-            // no other reader of this list asks for them (`notePathIndex`).
-            const answer = await notePathsAction({ workspaceId, withSheets: true });
-            listedPaths = answer.pathChunks?.flat() ?? answer.paths;
-          }
-          if (listedPaths === null) {
-            // The walk did not reach the end, so an archive built from it
-            // would be short with nothing saying so. Refused rather than
-            // written — see the header.
-            setNotice("That folder could not be listed to the end, so nothing was downloaded.");
-            return;
-          }
-          // The whole workspace writes the chat ledger whole below, so the Tex folder's history file (a view of it) is left out: the chat leaves once.
-          const wanted = pathsUnder(listedPaths, path).filter((p) => path !== "" || !isHistoryView(p));
-          // Said before the reads start, because a folder of two hundred notes
-          // is several round trips and a control that does nothing visible for
-          // four seconds reads as one that did nothing.
-          setNotice(
-            wanted.length === 1
-              ? "Downloading 1 note…"
-              : `Downloading ${wanted.length} notes…`,
-          );
-          const readBatch = async (batch: string[]) => {
-            const answer = await readNotesAction({ workspaceId, paths: batch });
-            return answer.results as readonly ReadResult[];
-          };
-          const notes = await collectNotes(wanted, readBatch);
-          // The whole workspace carries the old copies of mail and the rest too, for its owner.
-          const old = path === ""
-            ? await collectOldCopies(
-                () => listOldCopiesAction({ workspaceId }),
-                async (batch) => (await readOldCopiesAction({ workspaceId, paths: batch })).results as readonly ReadResult[],
-              )
-            : { entries: [], missed: [], short: false };
-          // And the texts the Mac app backed up, for its owner (`messagesDownload.ts`).
-          const texts = path === ""
-            ? await collectMessages(
-                (after) => readMessagesLogAction({ workspaceId, ...(after === undefined ? {} : { after }) }),
-                messagesFolderFor(notes.entries.map((entry) => entry.path)),
-              )
-            : { entries: [], short: false };
-          // And their chats with Tex, one record each, their group chats beside their own (`ledgerDownload.ts`).
-          const chat = path === ""
-            ? await collectChatLedgers(
-                () => listChatLedgersAction({ workspaceId }),
-                (group, after) => readChatLedgerAction({ workspaceId, ...(group === undefined ? {} : { chat: group }), ...(after === undefined ? {} : { after }) }),
-              )
-            : { entries: [], short: false };
-          // And the chats their bots keep, one file each (`botStoresDownload.ts`).
-          const bots = path === "" ? await readBotStores(workspaceId) : { entries: [], short: false };
-          const entries = [...archiveEntries(notes.entries, access), ...old.entries, ...texts.entries, ...chat.entries, ...bots.entries];
-          const missed = [...notes.missed, ...old.missed];
-          const saved = saveFile(downloadName(path, ".zip"), buildZip(entries), "application/zip");
-          const shortLines = [
-            old.short ? "Your old copies of mail and calendar could not all be listed, so they are not in it." : "",
-            texts.short ? "Your Messages backup could not be read to the end, so it is not in it." : "",
-            chat.short ? "Your chats with Tex could not all be read to the end, so what could not is not in it." : "",
-            bots.short ? "Your bots' chats could not all be read to the end, so what could not is not in it." : "",
-          ].filter(Boolean).join(" ");
-          setNotice(
-            !saved
-              ? "This device cannot save a file. Open the console in a browser to download."
-              : shortLines !== ""
-                ? `${downloadNotice("folder", notes.entries.length + (old.short ? 0 : old.entries.length), missed.length)} ${shortLines}`
-                : downloadNotice("folder", notes.entries.length + old.entries.length, missed.length),
-          );
+          const result = await prepareArchive(reads, workspaceId, path, new AbortController().signal, setNotice);
+          setNotice(saveFile(downloadName(path, ".zip"), result.bytes, "application/zip")
+            ? "Sent to browser. " + result.summary + " Web images and other attachments are not included."
+            : "Open Context in a browser to download.");
         } catch (error) {
-          setNotice(toFileError(error).message);
+          setNotice(error instanceof ExportProblem ? error.message : toFileError(error).message);
         }
       })();
     },
-    [exportAccessAction, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
+    [workspaceExport, imageExport, slug, exportAccessAction, exportImageReader, listChatLedgersAction, listOldCopiesAction, notePathsAction, readBotStores, readChatLedgerAction, readMessagesLogAction, readNote, readNotesAction, readOldCopiesAction, workspaceId],
   );
 
   /** Close the open note when it is `path`, or inside it. */
@@ -418,7 +392,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
     dispatch({ type: "closed" });
   }, []);
 
-  const archive = useCallback(
+  const archiveNow = useCallback(
     (path: string) => {
       crossOut(path);
       if (viaQueue(path)) return queueRemovalOf(path, "archive");
@@ -439,20 +413,28 @@ export function useRowCommands(deps: RowCommandsDeps) {
           // that original path back out and the row menu's Restore uses the
           // same function, so the two ways back cannot disagree.
           undo: () => {
-            void run(async () => {
+            void whenAllowed("move", [{ from: result.to, to: path }], () => run(async () => {
               const back = await moveToFreeName(path, (to) => moveEntry({ workspaceId: workspaceId!, from: result.to, to }));
               return {
                 touched: [result.to, back],
                 message: `Restored to ${folderLabel(parentPath(path))}${asAnotherName(path, back)}.`,
               };
-            });
+            }), { undo: true });
           },
           drawn: true,
         };
       }, row.refused, row.landed, { leaving: path });
       closeWithin(path);
     },
-    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, workspaceId],
+    [archiveEntry, closeWithin, drawRemoval, moveEntry, queueRemovalOf, run, viaQueue, whenAllowed, workspaceId],
+  );
+
+  /** `told`: what the archive dialog has already said about who will newly be able to open it. */
+  const archive = useCallback(
+    (path: string, how: ArchiveHow = {}) => {
+      void whenAllowed("archive", archiveItems([path]), () => archiveNow(path), how);
+    },
+    [archiveItems, archiveNow, whenAllowed],
   );
 
   const destroy = useDestroy({ ...deps, writeHeld });
@@ -463,20 +445,25 @@ export function useRowCommands(deps: RowCommandsDeps) {
       if (!plan.ok) return setNotice(plan.reason);
       const held = clipboard!;
       const moving = plan.action === "move";
-      const undoDraw = moving ? drawMove(plan.from, plan.to) : undefined;
-      void run(async () => {
-        if (moving) {
-          const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
-          const renamed = asAnotherName(plan.from, to);
-          return { touched: [plan.from, to], ...(renamed === "" ? {} : { message: `Moved to ${folderLabel(destinationFolder)}${renamed}.` }) };
-        }
-        await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
-        return { touched: [plan.from, plan.to] };
-      }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
-        if (ok) setClipboard(afterPaste(held));
-      });
+      const go = (opening?: Opening) => {
+        const undoDraw = moving ? drawMove(plan.from, plan.to) : undefined;
+        return run(async () => {
+          if (moving) {
+            const to = await moveToFreeName(plan.to, (at) => moveEntry({ workspaceId: workspaceId!, from: plan.from, to: at }));
+            const renamed = asAnotherName(plan.from, to);
+            return { touched: [plan.from, to], ...(renamed === "" ? {} : { message: `Moved to ${folderLabel(destinationFolder)}${renamed}.` }) };
+          }
+          await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
+          return { touched: [plan.from, plan.to], ...copied(opening) };
+        }, undoDraw, undefined, moving ? { leaving: plan.from } : {}).then((ok) => {
+          if (ok) setClipboard(afterPaste(held));
+        });
+      };
+      if (!moving) return void whenCopyAllowed(plan.from, plan.to, go);
+      // Pasting a cut doesn't wait for a connection either; `run` says so.
+      void (isOffline() ? go() : whenAllowed("move", [{ from: plan.from, to: plan.to }], go));
     },
-    [clipboard, copyEntry, drawMove, listings, moveEntry, run, workspaceId],
+    [clipboard, copyEntry, drawMove, isOffline, listings, moveEntry, run, whenAllowed, whenCopyAllowed, workspaceId],
   );
 
   /**
@@ -510,15 +497,15 @@ export function useRowCommands(deps: RowCommandsDeps) {
         namesIn(listings, destinationFolder),
       );
       if (!plan.ok) return setNotice(plan.reason);
-      void run(async () => {
+      void whenCopyAllowed(plan.from, plan.to, (opening) => run(async () => {
         await copyEntry({ workspaceId: workspaceId!, from: plan.from, to: plan.to });
-        return { touched: [plan.from, plan.to] };
-      });
+        return { touched: [plan.from, plan.to], ...copied(opening) };
+      }));
     },
-    [copyEntry, listings, run, workspaceId],
+    [copyEntry, listings, run, whenCopyAllowed, workspaceId],
   );
 
-  return { rename, duplicate, download, archive, destroy, paste, copyTo };
+  return { rename, duplicate, download, workspaceExport, imageExport, archive, destroy, paste, copyTo };
 }
 
 export type RowCommandsValues = ReturnType<typeof useRowCommands>;

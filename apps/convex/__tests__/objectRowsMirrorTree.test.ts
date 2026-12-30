@@ -369,6 +369,24 @@ describe("objectRowsMirror.tree, a move made for a person", () => {
       expect.objectContaining({ actorUserId: actor?._id, action: "file.move", paths: ["1-projects/plan.md", "1-projects/renamed.md"], details: { files: 1 } }),
     ]);
   });
+
+  test("one that archived is a file.archive line naming what was archived, not the moves it took", async () => {
+    const t = tester();
+    const ws = await boundWorkspace(t, "tree-audit-archive");
+    await objectHome(t, ws);
+    const { plan } = await seedTree(t, ws);
+    const actor = await t.run((ctx) => ctx.db.query("users").first());
+    await t.mutation(internal.functions.objectRowsMirror.tree, {
+      workspaceId: ws,
+      objectAt: 100,
+      record: {
+        ...change({ moves: [{ id: plan, kind: "file", from: "1-projects/plan.md", to: "4-archive/1-projects/plan (2).md", at: 100 }] }),
+        audit: { actorUserId: String(actor?._id), action: "move", files: 3, archived: { from: "1-projects", to: "4-archive/1-projects" } },
+      },
+    });
+    const lines = await t.run(async (ctx) => (await ctx.db.query("auditEvents").collect()).filter((event) => event.workspaceId === ws));
+    expect(lines.at(-1)).toMatchObject({ action: "file.archive", paths: ["1-projects", "4-archive/1-projects"], details: { files: 3, recoverable: true } });
+  });
 });
 
 describe("objectRowsMirror.tree, a move into Archive", () => {

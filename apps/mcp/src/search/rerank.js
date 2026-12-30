@@ -1,16 +1,16 @@
 /**
  * "Rerank" (`rerank` in search's config, `config/searchConfig.json`; the last Rank step, on the finished list): a
- * second, slower look at the first notes an answer shows. Every step before it ranks by words shared and by closeness,
+ * second, slower look at the best notes a search found. Every step before it ranks by words shared and by closeness,
  * so a note that says the question's words often can sit above the note the question is about. A cross-encoder reads
  * the query beside each note's path, title, opening and matched snippet and says how likely it is to answer; the note then
  * climbs `rerankWeight` places for each unit its log-odds are higher (`byAnswer`).
  *
  * It reads the finished list, once, rather than each workspace's rows: one model call however many workspaces answered,
- * for the notes that can be shown and no others. It reads the path and the opening because the title and snippet alone
- * made the order worse (docs/decisions/search/reread.md).
+ * for the notes shown and those that just missed the list (`SPARE_NOTES`, `config/nodes.js`). It reads the path and
+ * the opening because the title and snippet alone made the order worse (docs/decisions/search/reread.md).
  *
- * It never adds or drops a note: it reads only notes the search already found and the person may see, so privacy is
- * the search's. When the model fails, is slow or answers out of shape, the list stands as it was.
+ * It reads only notes the search already found and the person may see, so privacy is the search's. When the
+ * model fails, is slow or answers out of shape, the list stands as it was.
  */
 
 import { unmarked } from "./evidence.js";
@@ -74,7 +74,7 @@ export async function rerankScores(ai, query, texts) {
 
 /** Scores already read in this isolate, by query and text: the reranker answers the same for the same pair. */
 const KNOWN = new Map();
-// A hundred searches' worth: each entry keeps the up to 900 characters it scored, in memory every request shares.
+// About forty searches' worth: each entry keeps the up to 900 characters it scored, in memory every request shares.
 const KNOWN_MOST = 1200;
 const pairKey = (query, text) => `${query}\u0000${text}`;
 function remember(key, score) {

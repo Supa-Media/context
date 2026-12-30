@@ -697,4 +697,4 @@ test("MCP refuses a cell that would also reformat the page body", { skip }, with
   assert.match(await rpc(propertyEdit.mcp(path, etag, [["status", "closed"]])), /outside the patch/);
   assert.equal(await stored(w, TODO_KEY), initial);
 }));
-test("front matter query pages agree through SDK and MCP, including prices, ties, child pages and visibility", { skip }, withBucket(() => checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY })));
+test("front matter query pages agree through SDK and MCP, including prices, ties, child pages and visibility", { skip }, withBucket(() => checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY, open, stored, save, TODO_KEY })));

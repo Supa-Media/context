@@ -48,7 +48,33 @@ export function meteredSql(sql) {
     const heavy = most.filter(({ rows }) => rows >= HEAVY_ROWS).slice(0, HEAVY_KEPT).map(({ shape, rows }) => ({ shape, rows }));
     return { read, written, heavy, ...(all ? { lookups: most.filter(({ rows }) => rows >= LOOKUP_ROWS).slice(0, LOOKUPS_KEPT) } : {}) };
   };
-  return { sql: metered, take };
+  // A synchronous section cannot interleave with another request in this
+  // object. Leave the cursors in place for the existing whole-object totals.
+  function measure(cost, work) {
+    const start = cursors.length;
+    try {
+      return work();
+    } finally {
+      const runs = new Map();
+      for (let i = start; i < cursors.length; i++) {
+        const { cursor, query } = cursors[i];
+        cost.statements++;
+        // Track possible N+1 calls without serializing SQL or its bindings.
+        const count = (runs.get(query) ?? 0) + 1;
+        runs.set(query, count);
+        cost.peakRuns = Math.max(cost.peakRuns, count);
+        try {
+          const read = cursor?.rowsRead;
+          const written = cursor?.rowsWritten;
+          if (Number.isFinite(read)) cost.read += read;
+          if (Number.isFinite(written)) cost.written += written;
+        } catch {
+          // Unavailable counters cannot change a committed receipt.
+        }
+      }
+    }
+  }
+  return { sql: metered, take, measure };
 }
 
 /** A statement shape reading at least this many rows in one take, over all its runs, is named in `take().heavy`, so a scan is found by its SQL, whatever call ran it. */

@@ -9,13 +9,14 @@ import {
 } from "react";
 import { useWindowDimensions } from "react-native";
 import { FrameToastHost } from "../app/FrameToastHost";
+import { OpeningNoticeDialog } from "./files/OpeningNoticeDialog";
 import { AppFrame } from "../app/AppFrame";
 import { densityFor } from "../app/frame";
 import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { QuietBoundary } from "../app/QuietBoundary";
-import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
+import { SharedEntryContext, SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
 import { onShared, sharedFrameSlots } from "./shared/sharedSlots";
 import { TimeZoneSync } from "./routines/TimeZoneSync";
@@ -653,7 +654,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {children}
+            <SharedEntryContext.Provider value={sharedEntry}>{children}</SharedEntryContext.Provider>
           </EditorRegion>
         </NavBandProvider>
 
@@ -713,6 +714,8 @@ export function ConsoleFrame({
           Clear of the phone's floating toolbar: see `FrameToastHost`.
         */}
         <FrameToastHost toasts={data.files.toasts} onDismiss={data.files.dismissToast} />
+        {/* Here for the toast's reason: every way of moving something can raise it. */}
+        <OpeningNoticeDialog notice={data.files.openingNotice} />
 
         {/*
           The panel, opened by anything above the frame that cannot reach

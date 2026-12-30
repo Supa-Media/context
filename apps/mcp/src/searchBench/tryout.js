@@ -99,14 +99,16 @@ export async function searchAnswer({ store, scope, rules, overrides, query, only
   const mainSteps = [];
   const draftSteps = [];
   const logTo = (rows) => (row) => rows.push(row);
+  // What a model that picked the leader read, or why none did: without it, a pick that never ran scores as one that changed nothing.
+  let picked = null;
   const [main, draft] = await Promise.all([
     findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, log: logTo(mainSteps) }),
-    config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, config, log: logTo(draftSteps) }),
+    config === null ? null : findNotes(store, scope, rules, overrides, query, "", { only, boost, record: false, config, log: logTo(draftSteps), onPick: (judged) => (picked = judged) }),
   ]);
   return {
     query,
     main: answerOf(main, stepsOf(mainSteps)),
-    draft: draft === null ? null : answerOf(draft, stepsOf(draftSteps)),
+    draft: draft === null ? null : { ...answerOf(draft, stepsOf(draftSteps)), ...(picked ? { picked } : {}) },
     changed: config === null ? [] : changedSettings(config),
   };
 }

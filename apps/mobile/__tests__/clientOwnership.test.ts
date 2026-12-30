@@ -172,3 +172,32 @@ describe("the live console carries the server's answer", () => {
     ]);
   });
 });
+
+test("browsing releases all grant subscriptions except while a welcome or settings needs them", () => {
+  let latest!: ReturnType<typeof useLiveConsoleData>;
+  function Harness({ browse }: { browse: boolean }) {
+    latest = useLiveConsoleData({ deferConnections: browse });
+    return null;
+  }
+  const client = fakeConvexClient();
+  const root = createRoot(document.createElement("div"));
+  const show = (browse: boolean) => act(() => {
+    root.render(createElement(ConvexProvider, { client }, createElement(Harness, { browse })));
+  });
+  show(true);
+  expect(latest.clients).toEqual([]);
+  let release!: () => void;
+  let second!: () => void;
+  act(() => { release = latest.watchWelcomeConnections!(); });
+  expect(latest.clients.map(c => c.mine)).toEqual([true, false]);
+  act(() => { second = latest.watchWelcomeConnections!(); });
+  act(release);
+  expect(latest.clients).toHaveLength(2);
+  act(second);
+  expect(latest.clients).toEqual([]);
+  show(false);
+  expect(latest.clients.map(c => c.mine)).toEqual([true, false]);
+  show(true);
+  expect(latest.clients).toEqual([]);
+  act(() => root.unmount());
+});

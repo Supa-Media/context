@@ -14,15 +14,9 @@
  * bottom of the stack with advice that could not be followed: the control that
  * sets a folder's default takes the two tiers and has no way to say a name.
  *
- * ## Why this is a routing test and not a rendering one
- *
- * The defect was one argument, in one callback, on a path three different
- * surfaces drive — the Browse pane's sheet, the Explorer's sheet, and the
- * group-maker's "create it and point this at it" sequence. A test that drove
- * the dialog would prove one of those and leave the other two, which is the
- * shape of the original bug: `entryKind` reached the component and stopped
- * there. So this pins the **contract** — the kind travels to the caller — and
- * asserts every call site passes it, by reading them.
+ * The legacy hook still needs the correct action for each kind. The console
+ * no longer offers a picker for new workspace groups, so both entry points
+ * are checked for accidental reintroduction of the old callback.
  */
 
 import { describe, expect, test } from "@jest/globals";
@@ -73,31 +67,10 @@ describe("the share dialog's group callback carries what it is sharing", () => {
     expect(body).toContain("setNoteGroupAction");
   });
 
-  /**
-   * Every surface that drives it. The original defect was that one of these
-   * knew the kind and the callback did not; listing them by name is what stops
-   * a fourth surface being added with the argument dropped.
-   */
-  test("every call site passes a kind", () => {
-    /*
-      `_layout.tsx` is on this list because the compiler put it there. The fix
-      started at the two call sites in the Browse pane, and making `kind`
-      REQUIRED rather than defaulted is what surfaced two more in the console
-      frame that would otherwise have gone on calling the note action. A
-      default would have compiled and shipped the same bug on two surfaces.
-    */
-    const sites: readonly (readonly [string, readonly string[]])[] = [
-      // Moved out of `BrowsePane.tsx` with the rest of its share-dialog wiring.
-      ["browsePane/BrowseShareDialog.tsx", ["panes", "browsePane", "BrowseShareDialog.tsx"]],
-      ["console/layout/barDialogs.tsx", ["layout", "barDialogs.tsx"]],
-    ];
-    for (const [file, parts] of sites) {
+  test("neither console share entry point offers new group grants", () => {
+    for (const parts of [["panes", "browsePane", "BrowseShareDialog.tsx"], ["layout", "barDialogs.tsx"]]) {
       const source = stripComments(read(...parts));
-      const calls = source.match(/files\.shareWithGroup\([^)]*\)/g) ?? [];
-      expect(calls.length).toBeGreaterThan(0);
-      for (const call of calls) {
-        expect(`${file}: ${call}`).toMatch(/\.kind|\bkind\b|"file"|"folder"/);
-      }
+      expect(source).not.toMatch(/\b(?:shareWithGroup|onShareWithGroup|onCreateGroup)\b/);
     }
   });
 });

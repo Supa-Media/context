@@ -162,6 +162,16 @@ export function useTaskActions({
   const say = host?.say;
   const refresh = host?.refresh;
   const hostIO = host?.io;
+  const mayMove = host?.mayMove;
+  /** Whether the moves in these plans may be made, or taken back: nothing is asked of a plan that moves nothing. */
+  const mayGo = useCallback(
+    async (planned: readonly Planned[], undo = false): Promise<boolean> => {
+      const steps = planned.flatMap((each) => (each.ok ? each.plan.steps : []));
+      const moves = steps.flatMap((step) => (step.kind !== "move" ? [] : [undo ? { from: step.to, to: step.from } : { from: step.from, to: step.to }]));
+      return moves.length === 0 || mayMove === undefined || (await mayMove(moves, { undo }));
+    },
+    [mayMove],
+  );
 
   /** The console's writes, each drawn at once and noted for the device's copy. */
   const ioFor = useCallback(
@@ -216,7 +226,7 @@ export function useTaskActions({
   );
 
   const offerUndo = useCallback(
-    (message: string, touched: readonly string[], undo: (() => Promise<string | null>) | null, log: { written: string[]; gone: string[] }) => {
+    (message: string, touched: readonly string[], undo: (() => Promise<string | null>) | null, log: { written: string[]; gone: string[] }, planned: readonly Planned[]) => {
       if (say === undefined) return;
       if (undo === null) return say(message);
       let used = false;
@@ -224,14 +234,16 @@ export function useTaskActions({
         // Once: a second press would try to take back what is already back.
         if (used) return;
         used = true;
-        void undo().then((failed) => {
+        void mayGo(planned, true).then(async (yes) => {
+          if (!yes) return;
+          const failed = await undo();
           settle(touched, log);
           if (failed !== null) setProblem(failed);
           else say("Undone.");
         });
       });
     },
-    [say, settle],
+    [mayGo, say, settle],
   );
 
   const perform = useCallback(
@@ -244,6 +256,8 @@ export function useTaskActions({
       const io = ioFor(log);
       if (io === null) return "This can’t be changed from here.";
       setProblem(null);
+      // A composer keeps what was typed when told why; a drop that was cancelled has nothing to say.
+      if (!(await mayGo([planned]))) return options.quiet === true ? "Nothing was changed." : null;
       const run = await runTaskPlan(io, planned.plan);
       settle(planned.plan.touched, log);
       if (!run.ok) {
@@ -251,10 +265,10 @@ export function useTaskActions({
         return run.problem;
       }
       options.after?.(run.path);
-      offerUndo(run.message, run.touched, run.undo, log);
+      offerUndo(run.message, run.touched, run.undo, log, [planned]);
       return null;
     },
-    [ioFor, settle, offerUndo],
+    [ioFor, mayGo, settle, offerUndo],
   );
 
   const performMany = useCallback(
@@ -263,6 +277,7 @@ export function useTaskActions({
       const io = ioFor(log);
       if (io === null) return "This can’t be changed from here.";
       setProblem(null);
+      if (!(await mayGo(planned))) return null;
       const run = await runManyPlanned(io, planned);
       if (!run.ok) {
         // A first write that failed was taken back; the folder is read again all the same.
@@ -273,10 +288,10 @@ export function useTaskActions({
       settle(run.touched, log);
       setSelected(new Set());
       if (run.problem !== null) setProblem(run.problem);
-      offerUndo(message(run.done), run.touched, run.undo, log);
+      offerUndo(message(run.done), run.touched, run.undo, log, planned);
       return run.problem;
     },
-    [ioFor, settle, offerUndo, folder],
+    [ioFor, mayGo, settle, offerUndo, folder],
   );
 
   const firstToDo = makeItTaskStatus(list);

@@ -61,15 +61,15 @@ const SAVE_TRIES = 4;
 
 const ok = (data) => ({ content: [{ type: "text", text: JSON.stringify(data) }], structuredContent: data });
 const field = (value) => (typeof value === "string" ? value.slice(0, MAX_FIELD) : undefined);
-const keyOf = (turn) => `${TURN_PREFIX}${turn}.json`;
+export const keyOf = (turn) => `${TURN_PREFIX}${turn}.json`;
 
 /** Who a turn belongs to: the grant, its person and its workspace. Null when the session cannot say, so nothing is kept. */
-function ownerOf(session) {
+export function ownerOf(session) {
   const owner = { user: session?.actorUserId, grant: session?.grantId, workspace: session?.workspaceId };
   return Object.values(owner).every((value) => typeof value === "string" && value !== "") ? owner : null;
 }
 
-const sameOwner = (a, b) => a?.user === b.user && a?.grant === b.grant && a?.workspace === b.workspace;
+export const sameOwner = (a, b) => a?.user === b.user && a?.grant === b.grant && a?.workspace === b.workspace;
 
 /** What `_meta` may say about the turn: its name, and `ownRun` true. Nothing else is read. */
 export function turnMetaOf(meta) {
@@ -79,7 +79,7 @@ export function turnMetaOf(meta) {
 }
 
 /** The marks of a ledger, as kept: booleans, and each ask's id, tool and key, nothing of its copy. */
-function marksOf(ledger) {
+export function marksOf(ledger) {
   const asked = (Array.isArray(ledger?.asked) ? ledger.asked : [])
     .filter((ask) => ask !== null && typeof ask === "object" && typeof ask.id === "string")
     .slice(0, MAX_ASKED)
@@ -104,7 +104,7 @@ function merged(a, b) {
 }
 
 /** The record at `key` and its etag, `{ record: null }` when there is none; throws when the store cannot answer. */
-async function readRecord(store, key) {
+export async function readRecord(store, key) {
   const object = await store.get(key);
   if (object === null || object === undefined) return { record: null, etag: null };
   let record = null;
@@ -225,8 +225,10 @@ async function saveTurn(store, key, owner, egress, { opened = null, group = null
     const same = live && JSON.stringify(both) === JSON.stringify({ complete: found.record.complete === true, ledger: marksOf(found.record.ledger) }) && (chat === null || found.record.group !== undefined) && spentNow.liked === (found.record.spent?.liked === true) && spentNow.reshown === (found.record.spent?.reshown === true);
     if (same && Number(found.record.expires) - now > TURN_TTL_MS / 2) return;
     const history = live ? keptHistory(found.record) : [];
+    // A note run's window (`noteRunTurn.js`): only ever the one Context opened it with, never made longer.
+    const noteRun = live && Number.isFinite(found.record.noteRun) ? found.record.noteRun : null;
     const words = said === null ? {} : { words: { text: said, ...(tapped === null ? {} : { tapped }), ...(history.length > 0 ? { history } : {}) } };
-    const record = { v: 1, owner, expires: now + TURN_TTL_MS, ...both, ...words, ...(routine === null ? {} : { routine }), ...(note === null ? {} : { note }), ...(chat === null ? {} : { group: chat }), ...(spentNow.liked || spentNow.reshown ? { spent: spentNow } : {}) };
+    const record = { v: 1, owner, expires: now + TURN_TTL_MS, ...both, ...words, ...(routine === null ? {} : { routine }), ...(note === null ? {} : { note }), ...(chat === null ? {} : { group: chat }), ...(noteRun === null ? {} : { noteRun }), ...(spentNow.liked || spentNow.reshown ? { spent: spentNow } : {}) };
     const onlyIf = found.etag === null ? { absent: true } : { etagMatches: found.etag };
     const written = await store.put(key, JSON.stringify(record), { onlyIf });
     if (written !== null) return;

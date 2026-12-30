@@ -14,7 +14,7 @@ import { isNotePath } from "../../../packages/shared/src/fileKinds.cjs";
 import { isCodeResult } from "./privacy/strangerNotes.js";
 import { compareKeys } from "./tree/served.js";
 import { compileGlob, compileGrep, matchingLines, PATTERN_CAP } from "./search/grep.js";
-import { isArchived, searchesArchive } from "./search/priors.js";
+import { isArchived, logsLast, searchesArchive } from "./search/priors.js";
 import { CHUNK_FETCH_CAP, SKIPPED, pageDepth, searchProjectionEach } from "./search/d1/serve.js";
 import {
   mergeHits,
@@ -35,6 +35,7 @@ import { EMBED_GROUP, retierWordPassages, scanMeaningPassages } from "./searchSt
 import {
   MAX_SHADOW_CANDIDATES,
   DEFAULT_PAGE,
+  WORD_NAMES,
   WORD_TABLE,
   WORD_TABLES_FOR_TIER,
   busyAnswer,
@@ -331,6 +332,7 @@ export async function serveWord(store, workspaceId, fields) {
       return busyAnswer(mode, "index_rebuilding");
     }
   }
+  if (store.meta("word_names") !== WORD_NAMES) store.armBackground?.();
   const prefix = typeof fields?.prefix === "string" ? fields.prefix : "";
   const client = wordClient(store, sees);
   const strict = toTypingMatchExpression(query);
@@ -360,7 +362,8 @@ export async function serveWord(store, workspaceId, fields) {
     candidates = second.notes.filter(allow);
   }
   const named = byName && byName !== SKIPPED && !loose ? byName.notes.filter(allow) : [];
-  candidates = loose ? candidates : liftNamed(query, candidates, named).hits;
+  // Logs and the archive after the rest, before the list is cut, as `answerFromProjection` has it (`search/priors.js`).
+  candidates = loose ? candidates : logsLast(liftNamed(query, candidates, named).hits);
   const truncated = chosen.truncated === true;
   if (candidates.length === 0) {
     if (truncated) return busyAnswer(mode, "candidate_cap");

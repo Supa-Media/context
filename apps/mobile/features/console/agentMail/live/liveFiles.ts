@@ -60,11 +60,13 @@ export function liveFiles({ url, token, fetchImpl = (...asked) => globalThis.fet
       if (answered?.status === 200 && typeof said?.leaf === "string") return { ok: true, leaf: said.leaf };
       return { ok: false, problem: typeof said?.problem === "string" ? said.problem : NO_ANSWER };
     },
-    read: (note, leaf) => {
+    read: (note, leaf, signal) => {
       const key = `${note}\n${leaf}`;
-      const had = opened.get(key);
+      const had = signal ? undefined : opened.get(key);
       if (had !== undefined) return had;
-      const asked = send("application/json", JSON.stringify({ note, leaf })).then(async (answer) => (answer?.status === 200 ? await answer.blob() : null)).catch(() => null);
+      const asked = send("application/json", JSON.stringify({ note, leaf }), signal).then(async (answer) => (answer?.status === 200 ? await answer.blob() : null)).catch(() => null);
+      // Export reads are independently cancelable and already deduplicated by the archive.
+      if (signal) return asked;
       opened.set(key, asked);
       void asked.then((blob) => {
         if (blob === null) opened.delete(key);

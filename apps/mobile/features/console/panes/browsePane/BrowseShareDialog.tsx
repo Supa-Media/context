@@ -149,41 +149,12 @@ export function BrowseShareDialog({
         provider it does not have — 96 of them. One subscription, read in
         two places.
       */
-      /*
-        Only what this caller may actually do. `data.groups.actions` is
-        absent for anybody who is not an owner — `listGroups` and
-        `setNoteGroup` are both owner-only — so the field offers no group
-        rows rather than offering a pick that would be refused. Optional
-        all the way down: a data shape without groups at all offers none,
-        which is the same answer and the right one.
-      */
-      groups={
-        data.groups?.actions === undefined
-          ? undefined
-          : data.groups.groups.map((group) => ({
-              name: group.name,
-              label: group.label,
-              liveCount: group.members.filter((member) => member.live).length,
-            }))
-      }
-      onShareWithGroup={
-        data.groups?.actions === undefined
-          ? undefined
-          : (group) => files.shareWithGroup(sharing, selected.kind, group)
-      }
-      /*
-        Make one here, and point this note at it in the same press. The
-        group is created, populated, and then named as this note's rule —
-        which is the whole sequence somebody previously did by hand across
-        two screens.
-      */
       entryKind={selected.kind}
       onSetScope={
         files.canSetVisibility
           ? (from, to) => files.setScope(sharing, selected.kind, from, to, current?.offersAllContextUsers === true)
           : undefined
       }
-      groupSlug={current?.slug}
       /*
         Every audience is named rather than described — "Everyone in @supa"
         instead of "Workspace", which is a set the reader can check against
@@ -196,14 +167,6 @@ export function BrowseShareDialog({
         // The pinned workspace, whose dialog offers All Context users beside Members.
         current?.offersAllContextUsers === true,
       )}
-      onCreateGroup={
-        data.groups?.actions === undefined
-          ? undefined
-          : (label, userIds) =>
-              data
-                .groups!.actions!.createWith(label, userIds)
-                .then((name) => files.shareWithGroup(sharing, selected.kind, name))
-      }
       access={{
         visibility: selected.visibility,
         exception: selected.exception,
@@ -222,7 +185,7 @@ export function BrowseShareDialog({
         setPrivate: (path, kind) => files.setVisibility(path, kind, "private"),
         removeMember: data.members?.actions?.remove,
         openGroups:
-          data.groups?.actions === undefined || onOpenSettings === undefined
+          current?.role !== "owner" || data.demo || onOpenSettings === undefined
             ? undefined
             : () => onOpenSettings("sharing"),
       })}
