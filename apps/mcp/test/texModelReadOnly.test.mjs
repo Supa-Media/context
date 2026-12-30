@@ -95,3 +95,16 @@ test("the console's, an AI client's or a routine's read-only grant is still refu
   }
   assert.deepEqual([starts.length, usage.length], [0, 0]);
 });
+
+test("Tex can report OpenRouter Flash usage only as a text meter", async () => {
+  const { usage, door, sent } = doorOf();
+  const session = sessionOf("context_texts", [...READ, "context:write"]);
+  const report = { op: "meter", purpose: "texted-turn", model: "deepseek/deepseek-v4.1-flash-1214", usage: { input: 11, cacheRead: 89, output: 10 } };
+  assert.equal((await texModelAction(report, session, door)).isError, undefined);
+  assert.equal((await texModelAction({ ...report, purpose: "job-check" }, session, door)).isError, true);
+  assert.equal((await texModelAction({ ...report, model: "deepseek/other" }, session, door)).isError, true);
+  assert.equal(sent.length, 0);
+  assert.equal(usage.length, 1);
+  assert.equal(usage[0].cacheRead, 89);
+  assert.equal(usage[0].model, report.model);
+});

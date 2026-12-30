@@ -334,7 +334,9 @@ async function modelOp(a, session, { env, purpose, meterAs, gate, ask, send, now
   if (a.op === "round") return roundAction(a.body, session, { env, purpose, meterAs, gate, send, now });
   // A texted turn, a try or a night may also have run on the Workers AI binding (`builtin.js` `canRunBuiltin`): metered by its name, as in-process.
   const builtinAlso = countsDecision(purpose) || PURPOSES[purpose].night === true;
-  const metered = isGatewayModel(a.model) || (builtinAlso && a.op === "meter" && typeof a.model === "string" && WORKERS_AI_MODEL.test(a.model));
+  // Allow this exact external model only for accounting on Tex's own text route.
+  const staffFlash = purpose === "texted-turn" && a.op === "meter" && a.model === "deepseek/deepseek-v4.1-flash-1214";
+  const metered = staffFlash || isGatewayModel(a.model) || (builtinAlso && a.op === "meter" && typeof a.model === "string" && WORKERS_AI_MODEL.test(a.model));
   if (!metered) return toolError("Pass a model this deployment runs.");
   const meter = meterAs(a.model);
   if (a.op === "meter") {
