@@ -191,7 +191,7 @@ describe("folderReadQueue", () => {
     expect(started).toEqual(["running"]);
   });
 
-  test("a running job whose last waiter aborts releases its slot and tells its task to stop", async () => {
+  test("a running job whose last waiter aborts tells its task to stop and keeps its slot until it settles", async () => {
     const queue = createFolderReadQueue({ enabled: true, limit: 1 });
     const hold = deferred<void>();
     const started: string[] = [];
@@ -211,21 +211,31 @@ describe("folderReadQueue", () => {
       control.abort();
       await firstRejected;
       expect(taskAborted).toBe(true);
-      expect(queue.stats().active).toBe(0);
+      // The task ignores its abort and is still in flight, so its slot stays counted: no second request yet.
+      expect(queue.stats().active).toBe(1);
       second = queue.run("second", { priority: "page" }, async () => {
         started.push("second");
         return "second";
       });
+      expect(started).toEqual(["first"]);
+      expect(queue.stats().started).toBe(1);
+      let peak = queue.stats().active;
+      hold.resolve();
+      await sleep(0);
+      peak = Math.max(peak, queue.stats().peak);
       expect(queue.stats().started).toBe(2);
       expect(await second).toBe("second");
       expect(started).toEqual(["first", "second"]);
+      expect(queue.stats().active).toBe(0);
+      expect(peak).toBe(1);
+      expect(queue.stats().peak).toBe(1);
     } finally {
       hold.resolve();
       await Promise.allSettled([first, second]);
     }
   });
 
-  test("a cancelled running front-notes job aborts its fetch signal and frees the queue slot", async () => {
+  test("a cancelled running front-notes job aborts its fetch signal and frees the queue slot once the task settles", async () => {
     const queue = createFolderReadQueue({ enabled: true, limit: 1 });
     const control = new AbortController();
     let fetchSignal: AbortSignal | undefined;
@@ -241,6 +251,7 @@ describe("folderReadQueue", () => {
     control.abort();
     await cancelled;
     expect(fetchSignal?.aborted).toBe(true);
+    for (let at = 0; at < 20 && queue.stats().active > 0; at += 1) await sleep(0);
     expect(queue.stats().active).toBe(0);
     expect(await queue.run("after", { priority: "page" }, async (signal) => (signal.aborted ? "aborted" : "fresh"))).toBe("fresh");
   });
@@ -325,6 +336,7 @@ describe("folder open fixtures (SUPA-528)", () => {
     const busyB = readFolder(source, "organization/areas", false, { priority: "readAhead" });
     const controller = new AbortController();
     const cancelled = readFolder(source, fixture.target, false, { priority: "page", signal: controller.signal });
+    const cancelledRejected = expect(cancelled).rejects.toBeInstanceOf(ReadCancelled);
     controller.abort();
     const next = await readFolder(source, "projects/project-2", false, { priority: "page" });
     expect(next.complete).toBe(true);
@@ -332,7 +344,8 @@ describe("folder open fixtures (SUPA-528)", () => {
     expect(cachedFolder(source, fixture.target)).toBeUndefined();
     blockerA.resolve();
     blockerB.resolve();
-    await Promise.all([busyA, busyB, cancelled]);
+    await Promise.all([busyA, busyB]);
+    await cancelledRejected;
     expect(recorder.requests.some((request) => request.key === `folder:${fixture.target}:2`)).toBe(false);
   });
 
@@ -648,7 +661,8 @@ describe("folder open fixtures (SUPA-528)", () => {
     const queued = readFolder(blocked, "projects/project-2", false, { priority: "page" });
     forgetPageCache();
     hold.resolve();
-    await Promise.all([busy.catch(() => undefined), queued]);
+    const dropped = await Promise.allSettled([busy, queued]);
+    expect(dropped.every((result) => result.status === "rejected" && result.reason instanceof ReadCancelled)).toBe(true);
     expect(cachedFolder(blocked, "projects/project-2")).toBeUndefined();
   });
 });

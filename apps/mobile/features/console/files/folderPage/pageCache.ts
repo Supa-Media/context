@@ -409,9 +409,10 @@ const directoryLoads = new WeakMap<FolderListSource, object>();
  * above it, since a status list is inherited (`statuses.ts`). Where the source
  * reads front notes by name the folders above cost one call; elsewhere each is
  * loaded without its subfolders.
+ * Rejects with `ReadCancelled` when cancelled or superseded, never as an empty folder.
  */
 export function readFolder(source: FolderListSource, folder: string, fresh = false, options?: FolderReadOptions): Promise<FolderRead> {
-  const result = once(source, `folder\u0000${folder}`, async (current, signal) => {
+  return once(source, `folder\u0000${folder}`, async (current, signal) => {
     const pass = (priority: FolderReadOptions["priority"] = options?.priority ?? "page"): FolderReadOptions => ({
       priority,
       signal,
@@ -427,13 +428,13 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
         if (source.isOffline?.()) throw new Error("offline");
         // Never publish individual pages or count a partial result. A directory
         // has one level only and cannot stand in for its children's listings.
-        const query = () => queryProjects(input => source.queryNotes!(input), folder, "list");
+        const query = (querySignal: AbortSignal) => queryProjects(input => source.queryNotes!(input, querySignal), folder, "list");
         const rowsPromise = source.readQueue === undefined
-          ? query()
+          ? query(signal)
           : source.readQueue.run(
               `query:${folder}`,
               { priority: options?.priority ?? "page", epoch: source.changeEpoch?.() ?? 0, signal },
-              query,
+              (jobSignal) => query(jobSignal),
             );
         const [rows, fronts] = await Promise.all([
           rowsPromise,
@@ -485,10 +486,6 @@ export function readFolder(source: FolderListSource, folder: string, fresh = fal
     }
     return read;
   }, fresh, options);
-  return result.catch((error: unknown) => {
-    if (isReadCancelled(error)) return { notes: [], complete: false };
-    throw error;
-  });
 }
 
 /**
@@ -603,13 +600,8 @@ export function readFronts(source: FolderListSource, folders: readonly string[],
       }),
     );
   }, fresh, options);
-  return result.then(
-    () => undefined,
-    (error: unknown) => {
-      if (isReadCancelled(error)) return;
-      throw error;
-    },
-  );
+  // Cancellation is not "no front notes": callers can tell a stopped read from an answer.
+  return result.then(() => undefined);
 }
 
 /** The about note a page draws its words from (`aboutNoteName`), or null where the folder has none. */
@@ -619,13 +611,16 @@ export function aboutOf(folder: string, front: readonly ListNote[]): string | nu
   return front.some((note) => note.path === path) ? path : null;
 }
 
-/** A front note's words, read once and kept; read again with `fresh`. */
+/**
+ * A front note's words, read once and kept; read again with `fresh`.
+ * Rejects with `ReadCancelled` when cancelled or superseded, never as a loading or missing body.
+ */
 export function readAbout(source: FolderListSource, path: string, fresh = false, options?: FolderReadOptions): Promise<PanelBody> {
   const readBody = source.readBody;
   if (readBody === undefined) return Promise.resolve({ kind: "none" });
   const kept = cachedBody(source, path);
   if (kept !== undefined && !fresh) return Promise.resolve(kept);
-  const result = once(source, `body\u0000${path}`, async (current, signal) => {
+  return once(source, `body\u0000${path}`, async (current, signal) => {
     const pass: FolderReadOptions = {
       priority: options?.priority ?? "page",
       signal,
@@ -645,10 +640,6 @@ export function readAbout(source: FolderListSource, path: string, fresh = false,
     if (current()) rememberBody(source, path, body);
     return body;
   }, fresh, options);
-  return result.catch((error: unknown): PanelBody => {
-    if (isReadCancelled(error)) return { kind: "loading" };
-    return { kind: "missing" };
-  });
 }
 
 /** Read the front notes of folders a listing shows, so opening one draws its title and words at once. */

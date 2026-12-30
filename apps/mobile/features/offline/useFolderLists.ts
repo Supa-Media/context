@@ -12,7 +12,7 @@ import { announceBucketWrite } from "../console/files/bucketWrites";
 import { capabilitiesForRole } from "../console/capabilities";
 import { withinDepth } from "./serverLists";
 import { folderListSource, type ListWriteBack } from "./folderListSource";
-import { createFolderReadQueue } from "../console/files/folderReadQueue";
+import { createFolderReadQueue, ReadCancelled } from "../console/files/folderReadQueue";
 import { neededEtags } from "./mirrorHolds";
 import { openSavedCopies } from "./savedCopies";
 import { openStore } from "./store";
@@ -125,11 +125,20 @@ export function useFolderLists(
       deviceFirst: deviceFirst(),
       queue,
       io: {
-        readNote: (path) => withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS),
+        readNote: (path, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
+          return withTimeout(readNote({ workspaceId: id, path }), READ_TIMEOUT_MS);
+        },
         // A page's description and its front notes, the gateway first too; the control plane for what it hands back.
-        peekNote: async (path) => {
+        peekNote: async (path, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
           const url = noteReadUrl(MCP_ENDPOINT, null);
-          return url === null ? null : (await folderGateway()).peekNoteThroughGateway({ url, token: gatewayToken, path });
+          return url === null ? null : (await folderGateway()).peekNoteThroughGateway({
+            url,
+            token: gatewayToken,
+            path,
+            ...(signal === undefined ? {} : { signal }),
+          });
         },
         frontNotes: async (folders, options) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
@@ -145,9 +154,15 @@ export function useFolderLists(
             ...(options?.signal === undefined ? {} : { signal: options.signal }),
           });
         },
-        aboutNotes: async (folder) => {
+        aboutNotes: async (folder, signal) => {
+          if (signal?.aborted === true) throw new ReadCancelled();
           const url = folderNotesUrl(MCP_ENDPOINT);
-          return url === null ? null : (await folderGateway()).aboutNotesThroughGateway({ url, token: gatewayToken, folder });
+          return url === null ? null : (await folderGateway()).aboutNotesThroughGateway({
+            url,
+            token: gatewayToken,
+            folder,
+            ...(signal === undefined ? {} : { signal }),
+          });
         },
         // The gateway, read in the workspace's object (`gatewayFolderNotes.ts`). The control plane only for what the
         // gateway hands back, a workspace whose notes are not in its object yet, or where there is no grant to ask the
@@ -174,6 +189,7 @@ export function useFolderLists(
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
                   ...(signal === undefined ? {} : { signal }),
                 });
+          if (signal?.aborted === true) throw new ReadCancelled();
           if (answer === null) throw new Error("folder_notes_unavailable");
           if ("page" in answer) return answer.page;
           const whole = await withTimeout(
@@ -224,12 +240,21 @@ export function useFolderLists(
         : queue.run(
             `projects:${workspaceId}`,
             { priority: "page", epoch: source.changeEpoch?.() ?? 0 },
-            () => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken })),
+            (signal) => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({
+              mcpEndpoint: MCP_ENDPOINT,
+              token: gatewayToken,
+              signal,
+            })),
           );
     const isOffline = () => offline.current;
-    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
+    const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input, signal) => {
       if (isOffline()) throw new Error("offline");
-      return (await folderGateway()).queryNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken }, input);
+      if (signal?.aborted === true) throw new ReadCancelled();
+      return (await folderGateway()).queryNotesThroughGateway({
+        mcpEndpoint: MCP_ENDPOINT,
+        token: gatewayToken,
+        ...(signal === undefined ? {} : { signal }),
+      }, input);
     };
     if (!canEdit) return { ...source, resolveOwners, readPicture, keptPicture, loadProjects, queryNotes, isOffline };
     return {

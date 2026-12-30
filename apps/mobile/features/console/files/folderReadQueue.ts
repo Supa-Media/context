@@ -18,10 +18,12 @@
  *   job that has waited `agingMs` is treated as a page job, so a stream of
  *   page opens cannot starve preloads.
  * - **Cancellation.** A waiter that aborts leaves its job. A queued job whose
- *   last waiter left is dropped and never started. A running job's waiter gets
- *   `ReadCancelled`; other waiters keep the shared answer. `cancelAll` drops
- *   queued jobs and releases waiters when a session is forgotten
- *   (`forgetPageCache`).
+ *   last waiter left is dropped and never started. A running job whose last
+ *   waiter left has its signal aborted, and its slot stays counted until the
+ *   task settles, so an abandoned request still in flight can never let the
+ *   queue exceed its limit. Its waiter gets `ReadCancelled`; other waiters
+ *   keep the shared answer. `cancelAll` drops queued jobs and releases waiters
+ *   when a session is forgotten (`forgetPageCache`).
  *
  * Off by default behind the `app.folder-read-queue` flag: when disabled `run`
  * calls the task at once, exactly as before. `app.folder-read-queue` in
@@ -97,7 +99,7 @@ interface Job {
   readonly task: (signal: AbortSignal) => Promise<unknown>;
   readonly controller: AbortController;
   readonly waiters: Set<Waiter>;
-  state: "queued" | "running" | "settled";
+  state: "queued" | "running" | "abandoned" | "settled";
 }
 
 /** Queues that are enabled now, so forgetting a session can drop their queued reads. */
@@ -125,7 +127,7 @@ export class FolderReadQueue {
 
   /** Run `task` under `key`: joined, bounded, priority-ordered and cancellable when enabled; direct when off. */
   run<T>(key: string, options: FolderReadOptions | undefined, task: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    if (!this.enabled) return task(new AbortController().signal);
+    if (!this.enabled) return task(options?.signal ?? new AbortController().signal);
     if (options?.signal?.aborted === true) return Promise.reject(new ReadCancelled());
     activeQueues.add(this);
     const priority = options?.priority === "readAhead" ? READ_AHEAD : PAGE;
@@ -223,15 +225,16 @@ export class FolderReadQueue {
     }
   }
 
-  /** Release a running job's slot and tell its task to stop when its last waiter left. */
+  /**
+   * Tell a running job's task to stop when its last waiter left. The task may
+   * still be waiting on a request that cannot be aborted yet, so it keeps its
+   * slot until it actually settles (`settle` releases it then).
+   */
   private abandon(job: Job): void {
     if (job.state !== "running") return;
-    job.state = "settled";
+    job.state = "abandoned";
     job.controller.abort();
-    this.active = Math.max(0, this.active - 1);
-    this.running.delete(job);
     if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
-    this.pump();
   }
 
   private pump(): void {
@@ -278,18 +281,21 @@ export class FolderReadQueue {
   }
 
   private settle(job: Job, ok: boolean, value: unknown): void {
-    if (job.state !== "running") return;
-    this.active -= 1;
+    if (job.state !== "running" && job.state !== "abandoned") return;
+    const abandoned = job.state === "abandoned";
+    this.active = Math.max(0, this.active - 1);
     this.running.delete(job);
     job.state = "settled";
     if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
-    if (ok) this.counters.completed += 1;
-    else this.counters.failed += 1;
-    for (const waiter of [...job.waiters]) {
-      job.waiters.delete(waiter);
-      if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
-      if (ok) waiter.resolve(value);
-      else waiter.reject(value);
+    if (!abandoned) {
+      if (ok) this.counters.completed += 1;
+      else this.counters.failed += 1;
+      for (const waiter of [...job.waiters]) {
+        job.waiters.delete(waiter);
+        if (waiter.signal !== undefined && waiter.onAbort !== undefined) waiter.signal.removeEventListener("abort", waiter.onAbort);
+        if (ok) waiter.resolve(value);
+        else waiter.reject(value);
+      }
     }
     this.pump();
   }

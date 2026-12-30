@@ -18,6 +18,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import { bodyClock, bodyKeptAt, cachedBody, folderReadsSettled, readAbout, subscribePageCache } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import type { PanelBody } from "../panel/usePanelBody";
 import { indexedAt, indexedSettled } from "./indexedLifecycles";
 
@@ -138,12 +139,18 @@ export function useNearestLifecycle(source: FolderListSource | undefined, paths:
       for (const path of list) {
         if (!current) return;
         const refreshed = changes > 0 && bodyKeptAt(source, path) > since ? cachedBody(source, path) : undefined;
-        const body =
-          refreshed !== undefined && refreshed.kind !== "loading"
-            ? refreshed
-            : changes > 0
-              ? await readFresh(source, path, seen)
-              : await readAbout(source, path, false);
+        let body: PanelBody;
+        try {
+          body =
+            refreshed !== undefined && refreshed.kind !== "loading"
+              ? refreshed
+              : changes > 0
+                ? await readFresh(source, path, seen)
+                : await readAbout(source, path, false);
+        } catch (error) {
+          if (isReadCancelled(error)) return;
+          body = { kind: "missing" };
+        }
         if (!current) return;
         if (found(body)) {
           setRead({ key, nearest: { path, body } });

@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import { cachedBody, readAbout } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 
 export type PanelBody =
   | { readonly kind: "loading" }
@@ -38,9 +39,15 @@ export function usePanelBody(source: FolderListSource | undefined, path: string 
     // Read again on every open and every change, behind whatever `pageCache` already holds;
     // a first read that is already on its way (the row's preload) is shared.
     const fresh = changes > 0 || cachedBody(source, path) !== undefined;
-    void readAbout(source, path, fresh, { priority: "page", signal: controller.signal }).then((body) => {
-      if (current) setRead({ path, body });
-    });
+    void readAbout(source, path, fresh, { priority: "page", signal: controller.signal }).then(
+      (body) => {
+        if (current) setRead({ path, body });
+      },
+      (error: unknown) => {
+        if (!current || isReadCancelled(error)) return;
+        setRead({ path, body: { kind: "missing" } });
+      },
+    );
     return () => {
       current = false;
       controller.abort();

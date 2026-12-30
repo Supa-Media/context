@@ -1,6 +1,7 @@
 import { inlineTags, noteHeading, noteProperties } from "../../../mcp/src/lists.js";
 import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { noteLede } from "../console/files/folderPage/lede";
+import { ReadCancelled } from "../console/files/folderReadQueue";
 import type { BatchRead } from "./mirrorSync";
 import type { IndexedLifecycle, ListNote, ListSource, PropertyValue } from "../console/files/listBlock/model";
 
@@ -110,12 +111,16 @@ export function parseListNote(path: string, body: string, updatedAt?: number): L
  * and reading every note directly in `1-projects`. A path that is missing, or
  * hidden from this reader, answers as missing and is simply not a row.
  */
-export async function serverFrontNotes(io: Pick<ServerListIO, "readNotes">, folders: readonly string[]): Promise<ListNote[]> {
+export async function serverFrontNotes(io: Pick<ServerListIO, "readNotes">, folders: readonly string[], signal?: AbortSignal): Promise<ListNote[]> {
+  const stopped = () => signal?.aborted === true;
   const paths = folders.flatMap((folder) => FRONT_NOTES.map((name) => (folder === "" ? name : `${folder}/${name}`)));
   const notes: ListNote[] = [];
   for (let at = 0; at < paths.length; at += READ_BATCH) {
+    if (stopped()) throw new ReadCancelled();
     const batch = paths.slice(at, at + READ_BATCH);
-    for (const result of await io.readNotes(batch)) {
+    const results = await io.readNotes(batch);
+    if (stopped()) throw new ReadCancelled();
+    for (const result of results) {
       if (result.outcome !== "read" || !batch.includes(result.path) || result.note.encrypted === true) continue;
       // The text comes along: the page draws the front note's words, and need not read it again.
       notes.push({ ...parseListNote(result.path, result.note.text), text: result.note.text });

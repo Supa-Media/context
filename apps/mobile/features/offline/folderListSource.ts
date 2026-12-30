@@ -13,7 +13,7 @@ import { FRONT_NOTES } from "../../../mcp/src/lists/grammar.js";
 import { serverFrontNotes, tableListNotes, type ServerListIO } from "./serverLists";
 import { keepsCompleteTree } from "./keepCompleteTree";
 import { isServerRefusal } from "../console/files/browser/errors";
-import { isReadCancelled, passiveFolderReadQueue, type FolderReadOptions, type FolderReadQueue } from "../console/files/folderReadQueue";
+import { isReadCancelled, passiveFolderReadQueue, ReadCancelled, type FolderReadOptions, type FolderReadQueue } from "../console/files/folderReadQueue";
 
 /**
  * Where the console's folder lists read their notes, and the one road a list
@@ -46,16 +46,16 @@ import { isReadCancelled, passiveFolderReadQueue, type FolderReadOptions, type F
  */
 
 export interface FolderListIO extends ServerListIO {
-  readNote(path: string): Promise<OpenNote & { updatedAt?: number }>;
+  readNote(path: string, signal?: AbortSignal): Promise<OpenNote & { updatedAt?: number }>;
   /**
    * A note's words for a page to draw (a description), read the quick way where there is one; `null` where it could
    * not answer, and `readNote` is asked. Never used for a read a write follows: its version is not the editor's.
    */
-  peekNote?(path: string): Promise<{ text: string; encrypted: boolean } | null>;
+  peekNote?(path: string, signal?: AbortSignal): Promise<{ text: string; encrypted: boolean } | null>;
   /** The front notes of `folders` (no text), read the quick way; `null` where it could not answer, and `readNotes` is asked. */
   frontNotes?(folders: readonly string[], options?: FrontNotesOptions): Promise<ListNote[] | null>;
   /** Every `about.md` beneath `folder`, read the quick way; `null` where it could not answer, and the folder is listed. */
-  aboutNotes?(folder: string): Promise<ListSource | null>;
+  aboutNotes?(folder: string, signal?: AbortSignal): Promise<ListSource | null>;
   /** `expectedEtag` undefined is a create, refused if the note exists. */
   writeNote(path: string, text: string, expectedEtag: string | undefined, onlyCurrent?: true, expectedNoteId?: string): Promise<{ path: string }>;
 }
@@ -275,7 +275,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       if (!online()) return device();
       try {
         const answer = await runRead(`abouts:${folder}`, options, async (signal) => {
-          const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder);
+          if (signal.aborted) throw new ReadCancelled();
+          const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder, signal);
+          if (signal.aborted) throw new ReadCancelled();
           return quick ?? aboutsOf(await tableListNotes(io, folder, true, undefined, signal));
         });
         return keepComplete(key, answer);
@@ -308,7 +310,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // source's change epoch so a read after a write never joins a pre-change parent job.
           const frontOptions: FrontNotesOptions = { ...(options ?? {}), queue, epoch: options?.epoch ?? changeCount };
           const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, frontOptions);
-          const front = quick ?? (await runRead(`fronts-server:${JSON.stringify([...folders].sort())}`, frontOptions, () => serverFrontNotes(io, folders)));
+          const front = quick ?? (await runRead(`fronts-server:${JSON.stringify([...folders].sort())}`, frontOptions, (signal) => serverFrontNotes(io, folders, signal)));
           lastFront.set(key, front);
           return front;
         } catch (error) {
@@ -330,10 +332,16 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         a team reader is never handed a body filed under private.
       */
       const fromServer = () =>
-        runRead(`body:${path}`, options, async () => {
-          const quick = io.peekNote === undefined ? null : await io.peekNote(path).catch(() => null);
+        runRead(`body:${path}`, options, async (signal) => {
+          if (signal.aborted) throw new ReadCancelled();
+          const quick = io.peekNote === undefined ? null : await io.peekNote(path, signal).catch((error: unknown) => {
+            if (isReadCancelled(error)) throw error;
+            return null;
+          });
+          if (signal.aborted) throw new ReadCancelled();
           if (quick !== null) return { text: quick.encrypted ? "" : quick.text, encrypted: quick.encrypted };
-          const note = await io.readNote(path);
+          const note = await io.readNote(path, signal);
+          if (signal.aborted) throw new ReadCancelled();
           return { text: note.encrypted === true ? "" : note.text, encrypted: note.encrypted === true };
         });
       if (online()) {

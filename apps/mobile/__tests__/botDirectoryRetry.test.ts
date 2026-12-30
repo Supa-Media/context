@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 jest.mock("convex/react", () => ({ useAction: () => async () => null }));
 
 import { readBotFolders } from "../features/console/faces/useBotDirectory";
+import { createFolderReadQueue } from "../features/console/files/folderReadQueue";
+import { cachedFolder, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
+import { folderListSource } from "../features/offline/folderListSource";
+import { announceBucketWrite } from "../features/console/files/bucketWrites";
 import type { ListNote } from "../features/console/files/listBlock/model";
 
 const note = (path: string) => ({ path }) as ListNote;
@@ -47,4 +51,53 @@ test("leaving the workspace stops the asking", async () => {
   await jest.advanceTimersByTimeAsync(60_000);
   await done;
   expect(asked).toBe(1);
+});
+
+test("a cancelled folder read never publishes an empty bot directory over what was cached", async () => {
+  forgetPageCache();
+  const queue = createFolderReadQueue({ enabled: true, limit: 1 });
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const block = queue.run("block", { priority: "page" }, () => hold);
+  const kept = [note("bots/kept.md")];
+  const source = folderListSource({
+    workspaceId: "ws-test",
+    scope: "team",
+    canEdit: false,
+    queue,
+    online: () => true,
+    openMirror: async () => null,
+    needed: async () => () => new Set<string>(),
+    io: {
+      folderNotes: async () => ({ kind: "folderNotes", available: true, notes: [], cursor: null, missing: [] }),
+      readNotes: async () => [],
+      readNote: async (path) => ({ path, text: "#\n", etag: "e", visibility: "team", inherited: "team", exception: false, readOnly: false }),
+      writeNote: async (path) => ({ path }),
+    },
+  });
+  const stop = source.subscribe?.(() => {});
+  let live = true;
+  const drawn: string[][] = [];
+  const done = readBotFolders(
+    ["bots"],
+    (folder) => readFolder(source, folder, false, { priority: "readAhead" }).then((read) => read.notes),
+    () => kept,
+    () => live,
+    (notes) => void drawn.push(paths(notes)),
+  );
+  // Let the old read queue behind the held job, then supersede it with a newer epoch.
+  for (let at = 0; at < 10 && queue.stats().queued === 0; at += 1) await jest.advanceTimersByTimeAsync(0);
+  expect(queue.stats().queued).toBeGreaterThan(0);
+  announceBucketWrite({ workspaceId: "ws-test", path: "bots/new.md" });
+  const fresh = readFolder(source, "bots", true, { priority: "page" });
+  await jest.advanceTimersByTimeAsync(0);
+  expect(drawn).toEqual([]);
+  live = false;
+  release();
+  await jest.advanceTimersByTimeAsync(60_000);
+  await Promise.allSettled([block, fresh, done]);
+  stop?.();
+  forgetPageCache();
 });

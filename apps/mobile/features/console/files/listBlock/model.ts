@@ -155,7 +155,7 @@ export interface FolderListSource {
   /** Check reachability before loading a remote query module. */
   isOffline?(): boolean;
   /** One permission-filtered SDK page. Never substitute a recursive listing for a failed query. */
-  queryNotes?(input: NoteQueryInput): Promise<NotePage>;
+  queryNotes?(input: NoteQueryInput, signal?: AbortSignal): Promise<NotePage>;
   /**
    * Names this source's workspace and clearance (`<scope>:<workspaceId>`), so a
    * folder page's reads can be kept for the tab across a reload

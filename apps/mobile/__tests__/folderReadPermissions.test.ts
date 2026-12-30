@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
-import { createFolderReadQueue } from "../features/console/files/folderReadQueue";
+import { createFolderReadQueue, ReadCancelled } from "../features/console/files/folderReadQueue";
 import { cachedFolder, forgetPageCache, readFolder } from "../features/console/files/folderPage/pageCache";
 import { folderListSource } from "../features/offline/folderListSource";
 import type { FolderNotesPage } from "../features/offline/serverLists";
@@ -257,7 +257,7 @@ describe("folder permissions under the queue (SUPA-528)", () => {
     await sleep(0);
     expect(targetCalls).toBe(1);
     forgetPageCache();
-    expect(await open).toEqual({ notes: [], complete: false });
+    await expect(open).rejects.toBeInstanceOf(ReadCancelled);
     gate.resolve();
     await sleep(0);
     expect(cachedFolder(source, fixture.target)).toBeUndefined();

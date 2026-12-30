@@ -4,6 +4,7 @@ import type { FileEntry } from "../../types";
 import type { FolderPageHost } from "../useFolderPage";
 import type { ListNote } from "../../listBlock/model";
 import { readFolder } from "../pageCache";
+import { isReadCancelled } from "../../folderReadQueue";
 import { areaTitle, BOTS_FOLDER } from "./seat";
 import { cardsHere, directoryRows, ownerFolder } from "./botDirectory";
 import { useLinkedEnvironment } from "./linkedEnvironment";
@@ -97,8 +98,9 @@ export function useBotDirectory(
         }
         latest.current = info;
         setResult({ scope, info });
-      }).catch(() => {
+      }).catch((error: unknown) => {
         if (!current()) return;
+        if (isReadCancelled(error)) return;
         request.current++;
         active.current = null;
         busy.current = false;
@@ -130,8 +132,8 @@ export function useBotDirectory(
     try {
       const finish = await task();
       if (id === request.current) finish();
-    } catch {
-      if (id === request.current) setProblem("Couldn’t open that. Try again.");
+    } catch (error) {
+      if (id === request.current && !isReadCancelled(error)) setProblem("Couldn’t open that. Try again.");
     } finally {
       if (id === request.current) { busy.current = false; setWaiting(false); }
     }
