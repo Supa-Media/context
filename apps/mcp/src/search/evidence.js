@@ -18,7 +18,7 @@
  */
 
 import { SNIPPET_CLOSE, SNIPPET_OPEN } from "./d1/query.js";
-import { noteName } from "./noteName.js";
+import { fileNameOf, folderOf, noteName, ownName } from "./noteName.js";
 import { FILLER_WORDS, stem } from "./text.js";
 import { DEFAULT_RANKING } from "./ranking.js";
 
@@ -81,7 +81,20 @@ export function queryTerms(query) {
 export const fileStem = (key) => noteName(String(key ?? ""));
 
 /**
- * The share of the query's terms that the hit's title or file name holds, from
+ * The name a hit is weighed by for `query`: its folder's name and its file's, or its file's alone where only the folder
+ * says any of it. Every note in `book-club/` holds "book club", so the folder counts for the note that stands for it
+ * (`about.md`), or beside a word that is the note's own ("company creed" is `company/creed.md`), and never by itself.
+ */
+function nameFor(query, hit) {
+  const path = String(hit.key ?? "");
+  if (ownName(path) !== fileNameOf(path)) return noteName(path);
+  const own = new Set(words(`${hit.title ?? ""} ${fileNameOf(path)}`).map(stem));
+  const folder = new Set(words(folderOf(path)).map(stem));
+  return queryTerms(query).some((term) => own.has(stem(term)) && !folder.has(stem(term))) ? noteName(path) : fileNameOf(path);
+}
+
+/**
+ * The share of the query's terms that the hit's title or name (`nameFor`) holds, from
  * 0 to 1, a word and its other forms counting as one (`stem`: "position" is held
  * by "Positioning", "started" by `why-context-started`). A query with no term
  * (only short or filler words) has no coverage.
@@ -93,7 +106,7 @@ export const fileStem = (key) => noteName(String(key ?? ""));
 export function titleCoverage(query, hit) {
   const terms = queryTerms(query);
   if (terms.length === 0) return 0;
-  const held = new Set(words(`${hit.title ?? ""} ${fileStem(hit.key)}`).map(stem));
+  const held = new Set(words(`${hit.title ?? ""} ${nameFor(query, hit)}`).map(stem));
   return terms.filter((term) => held.has(stem(term))).length / terms.length;
 }
 
@@ -119,7 +132,7 @@ export function phraseIn(query, hit) {
   const phrase = words(query).join(" ");
   if (!phrase) return null;
   const holds = (text) => ` ${words(text).join(" ")} `.includes(` ${phrase} `);
-  if ([hit.title, fileStem(hit.key)].some(holds)) return "name";
+  if ([hit.title, nameFor(query, hit)].some(holds)) return "name";
   if ((hit.snippets ?? []).map(unmarked).some(holds)) return "snippet";
   return null;
 }

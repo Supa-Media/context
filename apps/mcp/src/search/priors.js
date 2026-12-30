@@ -48,8 +48,8 @@ const BOT_LOG_FOLDERS = Object.freeze(["helpers", "sessions", "reviews"]);
  * so a card, rules or mail directly in that folder is never a log.
  */
 function isBotLog(segments) {
-  const isLog = (at) => segments.length > at + 1 && BOT_LOG_FOLDERS.includes(segments[at].toLowerCase());
-  return isLog(3) || (isLog(2) && !["about.md", "rules.md", "mail"].includes(segments[3].toLowerCase()));
+  const inLogs = (at) => segments.length > at + 1 && BOT_LOG_FOLDERS.includes(segments[at].toLowerCase());
+  return inLogs(3) || (inLogs(2) && !["about.md", "rules.md", "mail"].includes(segments[3].toLowerCase()));
 }
 
 /** The search-probe folder: benchmark tool notes whose fingerprint equals a query. */
@@ -68,25 +68,41 @@ function withoutWorkspace(path) {
  * @returns {number}
  */
 export function notePrior(path, ranking = DEFAULT_RANKING) {
-  const LOG_PRIOR = ranking.logPrior;
   if (typeof path !== "string") return 1;
+  if (isLog(path)) return ranking.logPrior;
+  // Anything else in the Inbox is captured and not yet filed: a filed note with the same evidence is the one the
+  // person keeps (`inboxPrior`). Meeting notes stay where they land, so they keep 1.
+  const segments = withoutWorkspace(path).split("/");
+  if (topLevelRole(segments[0]) === "inbox" && segments.length > 1 && segments[1].toLowerCase() !== INBOX_MEETINGS_FOLDER) {
+    return ranking.inboxPrior ?? 1;
+  }
+  return 1;
+}
+
+/** Whether the note at `path` is a log or archived: a record kept as things ran. A note captured in the Inbox is not one. */
+export function isLog(path) {
+  if (typeof path !== "string") return false;
   const segments = withoutWorkspace(path).split("/");
   const [top, second] = segments;
   // The workspace's own activity log names every note it touched, so it holds
   // the words of half the queries anyone types: production, 2026-11-04, "YC
   // application" put it above the application itself.
-  if (segments.length === 1 && top === ACTIVITY_PATH) return LOG_PRIOR;
-  if (topLevelRole(top) === "archive") return LOG_PRIOR;
-  if (topLevelRole(top) === "inbox" && INBOX_LOG_FOLDERS.includes(second?.toLowerCase())) return LOG_PRIOR;
-  // Anything else in the Inbox is captured and not yet filed: a filed note with the same evidence is the one the
-  // person keeps (`inboxPrior`). Meeting notes stay where they land, so they keep 1.
-  if (topLevelRole(top) === "inbox" && segments.length > 1 && second?.toLowerCase() !== INBOX_MEETINGS_FOLDER) {
-    return ranking.inboxPrior ?? 1;
-  }
-  if (top === TEX_FOLDER && TEX_LOG_FOLDERS.includes(second)) return LOG_PRIOR;
-  if (top === "bots" && isBotLog(segments)) return LOG_PRIOR;
-  if (segments.slice(0, -1).some((segment) => LOG_FOLDERS_ANYWHERE.includes(segment.toLowerCase()))) return LOG_PRIOR;
-  return 1;
+  if (segments.length === 1 && top === ACTIVITY_PATH) return true;
+  if (topLevelRole(top) === "archive") return true;
+  if (topLevelRole(top) === "inbox" && INBOX_LOG_FOLDERS.includes(second?.toLowerCase())) return true;
+  if (top === TEX_FOLDER && TEX_LOG_FOLDERS.includes(second)) return true;
+  if (top === "bots" && isBotLog(segments)) return true;
+  return segments.slice(0, -1).some((segment) => LOG_FOLDERS_ANYWHERE.includes(segment.toLowerCase()));
+}
+
+/**
+ * `hits` with what bots and Tex wrote as they ran, the activity log and archived notes after the rest, each part in its
+ * order. A person's own email, messages and calendar (`INBOX_LOG_FOLDERS`) keep their places: the list is cut to a depth
+ * after this, and an email with exactly the asked title must still be on it.
+ */
+export function logsLast(hits) {
+  const low = (hit) => isLog(hit.key ?? hit.path) && topLevelRole(withoutWorkspace(hit.key ?? hit.path).split("/")[0]) !== "inbox";
+  return hits.some(low) ? [...hits.filter((hit) => !low(hit)), ...hits.filter(low)] : hits;
 }
 
 /**
