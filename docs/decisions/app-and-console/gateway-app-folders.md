@@ -46,7 +46,7 @@ say who owns the files that name an app, so the database work sorts them once.
 
 | Owner | Files |
 |---|---|
-| Projects | `project*`, `ownedProjects`, `assigneeRoutes`, `lifecycle*`, `ownSteps` |
+| Projects | `project*`, `ownedProjects`, `assigneeRoutes`, `lifecycle*`, `ownSteps`, `shareWork` |
 | Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
 | Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
 | Areas | `areaRoutines` |
@@ -58,3 +58,22 @@ one: due times (`dueWords`), short lines (`shortWords`), names in a line
 (`lineNames`), an ask's read allowance (`readLimit`), and whether a status word
 says finished (`lists/finishedStatus`). `appFolders.test.mjs` lists the files outside
 Projects' that still read one of its files here. That list only shrinks.
+
+## How an app does work inside the workspace object
+
+The object names no app. It runs what `apps/bindings/object.js` lists: an app
+there gives its timed jobs and a `start` that returns what it does when a note
+is stored, once its text has changed, and when the tree changes
+(`apps/objectApps.js` has the contract). Projects registers
+`workspaceStore/projectObject.js`; its stall alerts are the one part still
+wired by name.
+
+- An app's hook that throws is logged as `object_app_failed` with the app and
+  the hook. It never fails the save or stops another app's.
+- A job's kind and its log event keep their names, so what is already waiting
+  in `ws_due` still runs.
+- `objectApps.test.mjs` runs Areas' real routines through the same contract,
+  so it isn't shaped to one app, and runs the object with no app registered:
+  notes save and move, the alarm runs and a bot's check-in answers.
+
+Reversing this means taking an app out needs edits in the object itself.
