@@ -52,6 +52,11 @@ jobs:
               "tombstones", "refused", "moves", "leftOut", "policyChanged",
           )
 
+          # These are a subset of unverified, never eligible for recovery.
+          fields += ("structureCompared", "structureChanged") + tuple(
+              "structure_" + name for name in fields[fields.index("rows_missing"):]
+          )
+
           def count(value):
               if type(value) is not int or not 0 <= value <= 2**53 - 1:
                   raise ValueError

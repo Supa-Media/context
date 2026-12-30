@@ -9,7 +9,7 @@ const gatewayCategories = ["otherHome", "behind", "outbox", "sizeLimit", "noAcce
   "bothEmpty", "bothWithGrants", "grantorsEmpty", "grantorsWithGrants", "datesEmpty", "datesWithGrants"] as const;
 const categories = [...gatewayCategories, "copyRead", "doorFailure", "unknownReport"] as const;
 
-type Answer = { workspaces: number; inventory?: Record<string, number>; reason?: typeof categories[number]; refused?: string };
+type Answer = { structure?: Record<string, number>; workspaces: number; inventory?: Record<string, number>; reason?: typeof categories[number]; refused?: string };
 
 /**
  * Optional diagnostic mode of workspaceObjects.parity. A single workspace, no
@@ -31,7 +31,7 @@ export async function inventoryOnly(
   }
 }
 
-async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promise<Answer> {
+async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">, structure = false): Promise<Answer> {
   let reason: typeof categories[number] = "copyRead";
   try {
     const page = await ctx.runQuery(internal.functions.workspaceObjectsRows.rowsPage, { workspaceId, inventory: true });
@@ -39,24 +39,40 @@ async function inspectCopy(ctx: ActionCtx, workspaceId: Id<"workspaces">): Promi
     reason = "doorFailure";
     const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "mirrorInventory" });
     if (!client) return { workspaces: 1, refused: "UNVERIFIED", reason };
-    const report = await client.rows.mirrorInventory({ explain: true, rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
+    const report = await client.rows.mirrorInventory({ explain: true, ...(structure ? { structure: true } : {}), rows: page.rows.map(row => objectRowOf(row, 0)), access: page.access });
     reason = "unknownReport";
     if (report?.served === false) {
       const known = gatewayCategories.find(key => key === report.reason);
-      return { workspaces: 1, refused: "UNVERIFIED", reason: known ?? reason };
+      const refusal: Answer = { workspaces: 1, refused: "UNVERIFIED", reason: known ?? reason };
+      if (structure && report.structure !== undefined && report.verified === undefined &&
+          (known === "bothEmpty" || known === "grantorsEmpty" || known === "datesEmpty")) {
+        const counts = differences(report.structure);
+        if (!counts.grants_missing && !counts.grants_extra && !counts.grants_changed) refusal.structure = counts;
+      }
+      return refusal;
     }
-    if (report?.served !== true || report.verified !== true || typeof report.policyChanged !== "boolean") return { workspaces: 1, refused: "UNVERIFIED" };
-    const inventory: Record<string, number> = { policyChanged: Number(report.policyChanged) };
-    for (const field of ["seq", "version", "copyVersion", "tombstones", "refused", "moves", "leftOut"]) {
-      inventory[field] = count(report[field]);
-    }
-    for (const table of ["rows", "settings", "grants", "pending"]) {
-      for (const field of ["missing", "extra", "changed"]) inventory[`${table}_${field}`] = count(report[table]?.[field]);
-    }
+    if (report?.served !== true || report.verified !== true || report.structure !== undefined) return { workspaces: 1, refused: "UNVERIFIED" };
+    const inventory = differences(report);
+    for (const field of ["seq", "version", "copyVersion"]) inventory[field] = count(report[field]);
     return { workspaces: 1, inventory };
   } catch {
     return { workspaces: 0, refused: "UNVERIFIED", reason };
   }
+}
+
+const totals = ["tombstones", "refused", "moves", "leftOut"];
+const tables = ["rows", "settings", "grants", "pending"];
+const deltas = ["missing", "extra", "changed"];
+
+function differences(report: Record<string, unknown>): Record<string, number> {
+  if (typeof report.policyChanged !== "boolean") throw new Error("Unverified policy");
+  const result: Record<string, number> = { policyChanged: Number(report.policyChanged) };
+  for (const field of totals) result[field] = count(report[field]);
+  for (const table of tables) {
+    const values = report[table] as Record<string, unknown> | undefined;
+    for (const field of deltas) result[table + "_" + field] = count(values?.[field]);
+  }
+  return result;
 }
 
 function count(value: unknown): number {
@@ -80,22 +96,31 @@ export async function inventoryPage(
     workspaces: page.ids.length, checked: 0, incompleteCopy: 0, unverified: 0, changed: 0,
     tombstones: 0, refused: 0, moves: 0, leftOut: 0, policyChanged: 0,
   };
-  const fields = ["rows", "settings", "grants", "pending"].flatMap(table =>
-    ["missing", "extra", "changed"].map(field => table + "_" + field));
+  const fields = tables.flatMap(table => deltas.map(field => table + "_" + field));
+  const metrics = [...fields, ...totals, "policyChanged"];
+  inventory.structureCompared = inventory.structureChanged = 0;
+  for (const field of metrics) inventory["structure_" + field] = 0;
   for (const field of [...fields, ...categories]) inventory[field] = 0;
   for (const id of page.ids) {
-    const answer = await inspectCopy(ctx, id);
+    const answer = await inspectCopy(ctx, id, true);
     const result = answer.inventory;
     if (!result) {
       if (answer.refused === "INCOMPLETE_COPY") inventory.incompleteCopy++;
       else {
         inventory.unverified++;
         inventory[answer.reason ?? "unknownReport"]++;
+        // These snapshots still failed strict validation. Keep their counts separate.
+        const partial = answer.structure;
+        if (partial) {
+          inventory.structureCompared++;
+          for (const field of metrics) inventory["structure_" + field] += partial[field];
+          if (partial.policyChanged || fields.some(field => partial[field])) inventory.structureChanged++;
+        }
       }
       continue;
     }
     inventory.checked++;
-    for (const field of [...fields, "tombstones", "refused", "moves", "leftOut", "policyChanged"]) inventory[field] += result[field];
+    for (const field of metrics) inventory[field] += result[field];
     if (result.policyChanged || fields.some(field => result[field])) inventory.changed++;
   }
   return { workspaces: page.ids.length, inventory, done: page.done, cursor: page.done ? "" : page.cursor };
