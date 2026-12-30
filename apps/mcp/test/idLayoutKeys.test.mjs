@@ -364,7 +364,7 @@ test("a create whose row was refused outright removes its bytes and fails", asyn
   assert.deepEqual([...store.objects.keys()], []);
 });
 
-test("a create whose adoption throws removes its bytes and rejects", async () => {
+test("a create whose adoption throws keeps its bytes for the orphan pass and rejects", async () => {
   const store = bucket();
   const cp = controlPlaneOver({});
   const layered = withIdLayout(store, {
@@ -374,7 +374,9 @@ test("a create whose adoption throws removes its bytes and rejects", async () =>
     },
   });
   await assert.rejects(layered.put("1-projects/new.md", "MINE"), /refused/);
-  assert.deepEqual([...store.objects.keys()], []);
+  // SUPA-484: the row may have been adopted before the call failed; never delete bytes on an unknown outcome.
+  assert.equal(store.objects.size, 1, "the bytes stay for the report-only orphan pass");
+  assert.equal([...store.objects.values()][0].body, "MINE");
 });
 
 test("a write onto a folder's name in a keyed workspace is refused", async () => {

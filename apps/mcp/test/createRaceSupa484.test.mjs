@@ -156,3 +156,45 @@ test("two unconditional writes to one new name, the second deferred by the works
   assert.equal(cp.rows.has(PATH), false, "the control plane did not adopt a second row for the name");
   assert.equal(store.objects.size, 1, "the refused create's bytes are removed; one note");
 });
+
+test("a create the workspace object fails after writing keeps its bytes: an unknown outcome discards nothing", async () => {
+  const store = bucket();
+  const cp = controlPlane();
+  const deleted = [];
+  const realDelete = store.delete.bind(store);
+  store.delete = async (key) => {
+    deleted.push(key);
+    return await realDelete(key);
+  };
+  store.createInObject = async ({ key, text }) => {
+    // The object committed the bytes (and may have adopted a row naming them), then its response was lost.
+    await store.put(key, text, { onlyIf: { absent: true } });
+    throw new Error("the response was lost after the commit");
+  };
+  const layered = withIdLayout(store, cp.hooks);
+  await assert.rejects(layered.put(PATH, WINDOW_A, { tier: "team" }));
+  assert.deepEqual(deleted, [], "no key is deleted on an ambiguous failure");
+  assert.equal(store.objects.size, 1, "the bytes stay for the report-only orphan pass");
+  assert.equal([...store.objects.values()][0].body, WINDOW_A);
+});
+
+test("a checked create the workspace object fails after writing keeps its bytes and declines", async () => {
+  const store = bucket();
+  const cp = controlPlane();
+  const deleted = [];
+  const realDelete = store.delete.bind(store);
+  store.delete = async (key) => {
+    deleted.push(key);
+    return await realDelete(key);
+  };
+  let writtenKey = null;
+  store.createInObject = async ({ key, text }) => {
+    writtenKey = key;
+    await store.put(key, text, { onlyIf: { absent: true } });
+    throw new Error("the response was lost after the commit");
+  };
+  const layered = withIdLayout(store, cp.hooks);
+  await assert.rejects(layered.put(PATH, WINDOW_A, { tier: "private", checked: true }), (error) => error?.name === "CheckedCreateDeclined");
+  assert.deepEqual(deleted, [], "no key is deleted on an ambiguous failure");
+  assert.ok(writtenKey !== null && store.objects.has(writtenKey), "the bytes stay for the report-only orphan pass");
+});

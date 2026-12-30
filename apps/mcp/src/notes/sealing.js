@@ -18,6 +18,7 @@ import {
   NoteCryptoError,
 } from "../encryption.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
+import { canCreateAbsentOnly, noConditionalCreate } from "../communications/absentOnly.js";
 import { currentInObject, replaceNoteText } from "../tools/notes/replaceInObject.js";
 import { toolError } from "../tools/results.js";
 
@@ -178,8 +179,10 @@ export async function rewriteGeneratedNote(store, path, build) {
     const body = await build(collaborationBase?.text ?? stored);
     if (body === null) return null;
     // SUPA-484: a note made here from new words is created absent-only. Something that landed since the read is read
-    // again, never written over.
+    // again, never written over. Where the store cannot guarantee an absent-only create there is no unconditional
+    // fallback: refuse visibly and write nothing (`communications/absentOnly.js`).
     if (stored === null && collaborationBase === null) {
+      if (!canCreateAbsentOnly(store)) throw noConditionalCreate("generated note");
       const created = await store.put(path, body, { onlyIf: { absent: true } });
       if (created !== null) return created;
       if (attempt >= REWRITE_ATTEMPTS) {

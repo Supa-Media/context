@@ -434,7 +434,9 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
 
   /**
    * `{result, adopted}` from the workspace object's one-call create (`createInObject`), or `null` where it did not
-   * serve it (no door, a body that is not text, a failure) and nothing was written there.
+   * serve it (no door, a body that is not text, or a failure). Bytes a failed call may have written are left for
+   * the report-only orphan pass (`store/orphanKeys.js`), never deleted: the object may have adopted a row naming
+   * them before its response was lost.
    */
   const createdInObject = async (path, noteId, key, body, options, tier) => {
     if (typeof store.createInObject !== "function" || typeof body !== "string") return null;
@@ -444,7 +446,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), ...(typeof contentType === "string" ? { contentType } : {}) });
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") throw error; // A memo this writer may not make (`workspaceStore/memoCheck.js`).
-      await discard(key); // The object may have written its bytes before it failed; no row names this fresh key.
+      // SUPA-484: the object may have written the bytes and adopted the row before the call failed; deleting the fresh
+      // key here would remove a live note's bytes. Leave whatever was written for the report-only orphan pass.
       return null;
     }
     if (answer === null || answer === undefined || typeof answer.etag !== "string" || answer.etag === "") return null;
@@ -488,7 +491,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
     try {
       answer = await adopt({ path, noteId, key, etag: result.etag, ...(size === undefined ? {} : { size }), at: now(), ...tier });
     } catch (error) {
-      await discard(key);
+      // SUPA-484: the row may have been adopted before the call failed; leave the bytes for the report-only orphan
+      // pass rather than deleting a live note's bytes.
       throw error;
     }
     if (answer?.adopted === true) return Object.assign(result, { noteId });
@@ -515,7 +519,8 @@ export function withIdLayout(store, { lookup, lookupRead, wrote, adopt, removed,
       answer = await store.createInObject({ path, noteId, key, text: body, tier, at: now(), checks: true });
     } catch (error) {
       if (error?.code === "MAIL_READ_ONLY") throw error;
-      await discard(key);
+      // SUPA-484: the object may have written the bytes and adopted the row before the call failed; leave them for
+      // the report-only orphan pass rather than deleting a live note's bytes.
       throw new CheckedCreateDeclined();
     }
     if (answer?.served === true && answer.adopted === true && typeof answer.etag === "string" && answer.etag !== "") {
