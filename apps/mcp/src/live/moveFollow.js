@@ -50,7 +50,7 @@ export async function headingFor(store, from, to) {
 }
 
 /** After the object moved `from` to `to`: the move's records, then the heading. Answers the note's version, if it changed. */
-export async function followMove(store, session, { from, to, files, heading }) {
+export async function followMove(store, session, { client, from, to, files, heading }) {
   const kind = files.length === 1 && files[0].from === from ? "note" : "folder";
   const failed = (step) => (error) => {
     // The error's class only: a message can quote a path, and logs never carry note names.
@@ -59,8 +59,10 @@ export async function followMove(store, session, { from, to, files, heading }) {
   };
   const teamSees = ({ rules, overrides }, paths) => paths.every((path) => effectiveVisibility(path, rules, overrides) === "team");
   const before = await loadPrivacyState(store).catch(() => null);
-  // Everything below judges the note at its new name, so the rules held go with it first.
-  store.rowAccess?.moved({ from, to, folder: kind === "folder" });
+  // Everything below judges the note at its new name, by the rules the object left: those held since the request opened
+  // know only the old one, and would read a private note as its new folder's.
+  const left = await Promise.resolve().then(() => client.rules.get("member")).catch(() => null);
+  store.rowAccess?.replaced(left?.rules);
   const state = await loadPrivacyState(store).catch(() => null);
   const privacy = !before || before.error || !state || state.error ? null : { rules: state.rules, overrides: state.overrides };
   await afterObjectMoves(store, session.scope, {

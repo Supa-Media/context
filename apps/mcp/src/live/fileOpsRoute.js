@@ -127,7 +127,7 @@ export async function handleFileOp(request, path, store, session) {
     let etag;
     if (path === "/files/move") {
       const files = Array.isArray(answer.files) ? answer.files : [{ from, to }];
-      etag = (await followMove(store, session, { from, to, files, heading })) ?? answer.etag;
+      etag = (await followMove(store, session, { client: reading.client, from, to, files, heading })) ?? answer.etag;
     }
     return json({ kind: "moved", from, to, paths: [to], ...(typeof etag === "string" ? { etag } : {}), ...said });
   }

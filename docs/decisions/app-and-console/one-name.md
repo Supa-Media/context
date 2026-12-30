@@ -58,7 +58,7 @@ the control plane for its heading. Once its copy of the tree stopped
 a new note was refused as "That file does not exist." and it stayed
 `untitled-<date>`. A rename that came from the title has its heading already,
 and does not ask. What is recorded after the move is judged by the rules the
-move left (`rowAccess.moved`), so a private note's new name is never the team's
+object left (`rowAccess.replaced`), so a private note's new name is never the team's
 to read. Sending renames back to the control plane brings that bug
 back; `untitledTitleAdoption.test.ts` ("the object renames it") and
 `apps/mcp/test/fileOpsRename.test.mjs` fail.

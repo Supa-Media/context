@@ -6,7 +6,7 @@
  * asked for its heading went to the control plane, whose stopped copy of the tree had never heard of the note.
  *
  * Sabotage, each run and seen to fail a case here: refuse the `followHeading` key; drop the `onlyCurrent` of
- * `rewriteHeading`; drop `rowAccess.moved`; drop the route's `store.actor`; read
+ * `rewriteHeading`; drop `rowAccess.replaced`; drop the route's `store.actor`; read
  * the note with `currentAfterConflict` alone. (`headingFor`'s
  * `eligible` check is not one: the engine refuses an encrypted note too.)
  */
@@ -19,7 +19,7 @@ const ID = "0199a000-0000-7000-8000-000000000001";
 const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "open", visibility: "team" }], notes: [] };
 const FROM = "open/untitled-2026-12-30.md";
 
-async function world(t, body, path = FROM, scopes, { own } = {}) {
+async function world(t, body, path = FROM, scopes, { own, left = [] } = {}) {
   const puts = [];
   t.mock.method(globalThis, "fetch", async (input, init) => {
     if ((init?.method ?? input?.method) !== "PUT") return new Response(null, { status: 404 });
@@ -27,7 +27,7 @@ async function world(t, body, path = FROM, scopes, { own } = {}) {
     return new Response(null, { status: 200, headers: { etag: '"b1"' } });
   });
   const rows = [{ id: "d-kept", path: "kept", kind: "folder", at: 1 }, { id: "d-open", path: "open", kind: "folder", at: 1 }, { id: ID, path, kind: "file", at: 3, storageKey: `notes/${ID}.md`, noteId: ID, etag: "e-1" }];
-  const w = await frontDoorWorld({ rules: own === undefined ? RULES : { ...RULES, notes: [{ path, visibility: own }] }, rows, bodies: [[`notes/${ID}.md`, body]], scopes, clientId: "context_console", backfilled: true });
+  const w = await frontDoorWorld({ rules: { ...RULES, notes: [...(own === undefined ? [] : [{ path, visibility: own }]), ...left] }, rows, bodies: [[`notes/${ID}.md`, body]], scopes, clientId: "context_console", backfilled: true });
   // The object decides moves once it holds the access set its rules were rendered from.
   w.object.store.access.put({ version: 1, rows: [{ token: "d-open", kind: "folder", path: "open", base: "team", grantees: [] }, { token: "d-kept", kind: "folder", path: "kept", base: "private", grantees: [] }, ...(own === undefined ? [] : [{ token: ID, kind: "file", path, base: own, grantees: [] }])], pending: [], accounts: true, sealsChats: false, moving: 0 });
   w.object.store.access.mint(1);
@@ -138,6 +138,9 @@ test("a team note's rename is recorded for the team, as the person's, and its op
 for (const [what, from, to, options] of [
   ["a note private by its own setting, renamed in a team folder", "open/old name.md", "open/Layoffs.md", { own: "private" }],
   ["a note of a private folder, moved into a team folder", "kept/old name.md", "open/Layoffs.md", {}],
+  // A trash leaves its note's rule behind until the rules are next rendered.
+  ["a private note given the name of a trashed team note", "kept/old name.md", "kept/Layoffs.md", { left: [{ path: "kept/Layoffs.md", visibility: "team" }] }],
+  ["a team note moved into a private folder, onto a trashed team note's name", "open/old name.md", "kept/Layoffs.md", { left: [{ path: "kept/Layoffs.md", visibility: "team" }] }],
 ]) {
   test(`${what} is never recorded as the team's, and no room hears its name`, { skip }, async (t) => {
     const { of, audit, told } = await recorded(t, from, to, options);
