@@ -17,6 +17,7 @@ import { doorStub, objectDoor } from "./objectDoor";
 type Home = "bucket" | "dual" | "object";
 
 export type ConsoleWorkspaceRouting = {
+  home: Home;
   /**
    * The binding with its workspace and home on it, as the factory reads them (`workspaceId`, `notesHome`,
    * `notesBackfilledAt`). The console's credential names no workspace of its own, and the factory routes nothing for
@@ -38,7 +39,7 @@ export async function consoleWorkspaceRouting(
     home: Home;
     backfilledAt: number | null;
   };
-  if (home === "bucket") return { credential: (credential) => credential, options: {} };
+  if (home === "bucket") return { home, credential: (credential) => credential, options: {} };
   const stub = doorStub(ctx, workspaceId, options);
   // A workspace whose notes live in its object, built where the gateway cannot be reached, must not write the
   // bucket alone: refused rather than built.
@@ -58,6 +59,7 @@ export async function consoleWorkspaceRouting(
     ? { links: Object.fromEntries(["waiting", "live", "settle", "save", "expire"].map((name) => [name, async (fields?: Record<string, unknown>) => await call(`ws.links.${name}`, fields)])) }
     : {};
   return {
+    home,
     credential: (credential) => ({
       ...credential,
       workspaceId,

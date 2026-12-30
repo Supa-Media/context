@@ -1,5 +1,6 @@
 import { DownloadRow } from "../../settings/DownloadRow";
 import { useEffect } from "react";
+import { useSetupConnections } from "../../../agentSetup/useSetupConnections";
 import { View } from "react-native";
 import { useFlagWhereConnected } from "../../../flags/useFlag";
 import { Button } from "../../../design/components/Button";
@@ -22,6 +23,16 @@ import { sharedWelcome } from "../../sharedWelcome";
 import { SharedWelcomeCard } from "./SharedWelcomeCard";
 import { MainFoldersNotice } from "./MainFoldersNotice";
 import { NO_BUCKET_NOTICE, isNoBucketNotice } from "./noBucketNotice";
+
+function PersonalWelcome({ data, children }: {
+  data: ConsoleData;
+  children: (own: ReturnType<typeof useSetupConnections>) => React.ReactNode;
+}) {
+  const own = useSetupConnections(data.contexts);
+  const watch = data.watchWelcomeConnections;
+  useEffect(() => own.fallback ? watch?.() : undefined, [own.fallback, watch]);
+  return children(own);
+}
 
 /**
  * The band itself, drawn from `useBrowseNotices`. Where it sits — above the
@@ -71,21 +82,59 @@ export function BrowseNotices({
   const fixesOn = useFlagWhereConnected("mobile.small-page-fixes");
   const styles = useThemedStyles(makeStyles);
   // The intro, drawn as B2-02's welcome where it can be — see `sharedWelcome`.
-  // Eligibility must not depend on the result of the subscription itself.
-  const needsConnections = introVisible && intro != null && intro.kind !== "pinned" &&
-    !compact && !data.demo && current != null && current.role !== "owner";
-  const watch = data.watchWelcomeConnections;
-  useEffect(() => needsConnections ? watch?.() : undefined, [needsConnections, watch]);
-  const welcome = introVisible
-    ? sharedWelcome({
-        intro,
-        current,
-        contexts: data.contexts,
-        demo: data.demo === true,
-        compact,
-        clients: data.clients,
-      })
-    : null;
+  const personal = introVisible && intro != null && intro.kind !== "pinned" && !compact &&
+    !data.demo && current != null && current.role !== "owner" && data.watchWelcomeConnections;
+  const band = (own?: ReturnType<typeof useSetupConnections>) => {
+    const welcome = introVisible
+      ? sharedWelcome({
+          intro,
+          current,
+          contexts: data.contexts,
+          demo: data.demo === true,
+          compact,
+          clients: own?.grants ?? data.clients,
+        })
+      : null;
+    return welcome !== null ? (
+        <SharedWelcomeCard
+          welcome={welcome}
+          text={intro!.text}
+          onDismiss={introAnswer.dismiss}
+          onNavigate={onNavigate}
+          onConnectAgent={onConnectAgent}
+          workspaceId={current?.id}
+          grants={own && !own.fallback ? (own.grants ?? []).filter(row => row.workspaceId === current?.id) : undefined}
+        />
+      ) : introVisible ? (
+        <View style={styles.notice} testID="browse-context-intro">
+          {/*
+            The sentence without the chip. The chip is in the top bar, on
+            every route of this context — repeating it two inches below
+            reads as two different claims rather than one. What earns its
+            height here is the sentence: a private folder in this tree is
+            not dimmed, it is *absent*, so somebody reading a short list
+            otherwise cannot tell a small context from a filtered one.
+          */}
+          <Text variant="hint">{intro!.text}</Text>
+          {data.demo === true || (compact && !onNote) ? null : (
+            <Button
+              /*
+                "Got it", not "Dismiss". Every other control in this band puts
+                aside a thing that needs somebody — a failed move, a warning, an
+                offer to run something. This one is read, and the word should
+                say that the reader is finished with it rather than that a
+                problem has been deferred. The fact itself does not go anywhere:
+                it is on the chip above, on every route of this context.
+              */
+              label="Got it"
+              onPress={introAnswer.dismiss}
+              style={styles.dismiss}
+              testID="browse-context-intro-dismiss"
+            />
+          )}
+        </View>
+      ) : null;
+  };
   return (
     <View style={[styles.notices, compact && styles.noticesCompact, onNote && !compact && styles.noticesNote, fixesOn && onFolder && !compact && styles.noticesFolder]}>
       {/*
@@ -118,44 +167,7 @@ export function BrowseNotices({
         />
       ) : null}
 
-      {welcome !== null ? (
-        <SharedWelcomeCard
-          welcome={welcome}
-          text={intro!.text}
-          onDismiss={introAnswer.dismiss}
-          onNavigate={onNavigate}
-          onConnectAgent={onConnectAgent}
-          workspaceId={current?.id}
-        />
-      ) : introVisible ? (
-        <View style={styles.notice} testID="browse-context-intro">
-          {/*
-            The sentence without the chip. The chip is in the top bar, on
-            every route of this context — repeating it two inches below
-            reads as two different claims rather than one. What earns its
-            height here is the sentence: a private folder in this tree is
-            not dimmed, it is *absent*, so somebody reading a short list
-            otherwise cannot tell a small context from a filtered one.
-          */}
-          <Text variant="hint">{intro!.text}</Text>
-          {data.demo === true || (compact && !onNote) ? null : (
-            <Button
-              /*
-                "Got it", not "Dismiss". Every other control in this band puts
-                aside a thing that needs somebody — a failed move, a warning, an
-                offer to run something. This one is read, and the word should
-                say that the reader is finished with it rather than that a
-                problem has been deferred. The fact itself does not go anywhere:
-                it is on the chip above, on every route of this context.
-              */
-              label="Got it"
-              onPress={introAnswer.dismiss}
-              style={styles.dismiss}
-              testID="browse-context-intro-dismiss"
-            />
-          )}
-        </View>
-      ) : null}
+      {personal ? <PersonalWelcome data={data}>{band}</PersonalWelcome> : band()}
 
       {noBucket || isNoBucketNotice(files.notice) ? (
         /*

@@ -312,6 +312,42 @@ const manyRequest = (body) => new Request("https://gateway.test/files/read-many"
 const PLAN = "1-projects/plan.md";
 const TEAM = { scope: "team", scopes: ["context:read"], grantedGroups: new Set() };
 
+test("a background edit reads live history without recording a person opening a note or its mail", async () => {
+  const store = handlerStore(null);
+  const session = { ...TEAM, actorUserId: "u1", workspaces: [{ slug: "nora", kind: "personal", role: "owner" }] };
+  const started = [], counted = [], deferred = [];
+  store.defer = (work) => deferred.push(work);
+  store.objectReading = { ...store.objectReading, scope: "team", names: [], workspaceId: "w1", userId: "u1",
+    client: { opens: { record: async () => counted.push("open") }, mail: { read: async () => counted.push("receipt") } } };
+  const view = store.oneRead(store);
+  store.oneRead = () => ({ ...view, readInObject: async (_path, { start }) => {
+    started.push(start);
+    return { markdown: { etag: "raw", text: "```mail\n- hello\n```\n" }, collaboration: { etag: "c2.version", text: "live" } };
+  } });
+  const read = async (options) => {
+    const response = await handleNoteRead(request({ path: PLAN, ...options }), store, session);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).etag, "c2.version");
+    await Promise.all(deferred);
+  };
+  await read({ background: true });
+  assert.deepEqual(started, [true]);
+  assert.deepEqual(counted, []);
+  await read({ peek: true });
+  assert.deepEqual(started, [true, false]);
+  assert.deepEqual(counted, []);
+  await read({});
+  assert.deepEqual(started, [true, false, true]);
+  assert.deepEqual(counted, ["open", "receipt"]);
+});
+
+test("invalid or mixed background modes are refused", async () => {
+  for (const options of [{ background: false }, { background: "yes" }, { background: null }, { background: true, peek: true }]) {
+    const response = await handleNoteRead(request({ path: PLAN, ...options }), handlerStore(null), TEAM);
+    assert.equal(response.status, 400);
+  }
+});
+
 test("a read the engine cannot finish is unavailable, never the note's Markdown and never a refusal", async () => {
   const store = handlerStore({ served: true, markdown: { etag: "raw", size: 3, text: "old" }, error: { code: "DEPENDENCY_PENDING", message: "waiting" } });
   const response = await handleNoteRead(request({ path: PLAN }), store, TEAM);
