@@ -234,3 +234,32 @@ Voice model command selects multilingual Parakeet v3, English v2 or Apple
 Speech. The model downloads on first authorized use or explicit selection.
 An unavailable model leaves Apple Speech in place. Apple-only meeting capture
 delivers final segments without native partials. Audio stays local for both.
+
+A local-only microphone session can use the two streams together. Here
+`scope` belongs to the signed-in owner and workspace. Wire the returned
+cleanup function to Stop and screen teardown.
+
+```ts
+import { createRecordings, type RecordingScope } from "@context/sdk/recordings";
+
+async function listen(scope: RecordingScope, meter: (value: number | null) => void,
+                      draft: (words: string) => void) {
+  const sdk = await createRecordings({
+    ...scope,
+    onIntensity: ({ mic }) => meter(mic),
+  });
+  const take = await sdk.start({
+    sources: ["microphone"],
+    locale: "en",
+    transcription: { mode: "local-only" },
+  });
+  const unsubscribe = take.subscribe(event => {
+    if (event.type === "partial") draft(event.text);
+  });
+  return async () => {
+    try { await take.stop(); }
+    finally { unsubscribe(); meter(null); draft(""); }
+    return sdk.transcript(take.id);
+  };
+}
+```
