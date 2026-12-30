@@ -40,73 +40,88 @@ jest.mock("expo-router", () => ({
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
 const { BotsPageFixture } = require("../features/e2e/BotsPageFixture") as typeof import("../features/e2e/BotsPageFixture");
 
+let closeCurrent: (() => void) | null = null;
 const mounted: Array<() => void> = [];
-afterEach(() => {
-  while (mounted.length > 0) mounted.pop()!();
+afterEach(async () => {
+  while (mounted.length > 0) {
+    const close = mounted.pop()!;
+    await act(async () => {
+      close();
+    });
+  }
+  closeCurrent = null;
 });
 
 async function open(url: string, width = 390) {
-  window.history.replaceState({}, "", url);
   Object.defineProperty(document.documentElement, "clientWidth", { value: width, configurable: true });
   Object.defineProperty(document.documentElement, "clientHeight", { value: 844, configurable: true });
-  window.dispatchEvent(new Event("resize"));
+  await act(async () => {
+    window.dispatchEvent(new Event("resize"));
+  });
+  window.history.replaceState({}, "", url);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container, { onUncaughtError: () => {}, onCaughtError: () => {} });
   await act(async () => {
     root.render(createElement(ThemeProvider, { scheme: "light", children: createElement(BotsPageFixture) }));
   });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-  mounted.push(() => {
-    act(() => root.unmount());
+  const close = () => {
+    root.unmount();
     container.remove();
-  });
+  };
+  mounted.push(close);
+  closeCurrent = close;
   return container;
 }
 
-describe("the Harness fixture route", () => {
-  const settings = async (container: HTMLElement) => {
-    const tab = container.querySelector<HTMLElement>('[data-testid="bot-tab-settings"]');
-    expect(tab).not.toBeNull();
+async function waitFor(container: HTMLElement, ready: (box: HTMLElement) => boolean, label: string) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    if (ready(container)) return;
     await act(async () => {
-      tab!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-      tab!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
-      tab!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
-  };
+  }
+  throw new Error(`Timed out waiting for ${label}: ${(container.textContent ?? "").slice(0, 240)}`);
+}
 
+async function settings(container: HTMLElement) {
+  await waitFor(container, (box) => box.querySelector('[data-testid="bot-tab-settings"]') !== null, "Settings tab");
+  const tab = container.querySelector<HTMLElement>('[data-testid="bot-tab-settings"]')!;
+  await act(async () => {
+    tab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    tab.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    tab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await waitFor(container, (box) => box.querySelector('[data-testid="managed-harness"]') !== null, "Harness screen");
+}
+
+describe("the Harness fixture route", () => {
   test("phone width opens Bots -> bot -> Setup -> Harness with shared-login state", async () => {
     const container = await open("/e2e-fixture?screen=bot-harness&bot=architect&harness=shared&connect=codex");
     await settings(container);
+    await waitFor(container, (box) => (box.textContent ?? "").includes("Uses the shared ChatGPT logins in web-app (2)."), "shared-login copy");
     expect(container.textContent).toContain("Harness");
-    expect(container.textContent).toContain("Uses the shared ChatGPT logins in web-app (2).");
     expect(container.textContent).not.toContain("Mail with Architect");
-  });
-
-  test("each fixture state renders its shared-login or legacy state", async () => {
-    const cases: Array<[string, string, string | null]> = [
-      ["fallbacks", "Uses the shared ChatGPT logins in web-app (2).", null],
-      ["legacy", "Current · Codex · GPT-5.4", null],
-      ["own", "ChatGPT connected", null],
-      ["api-key", "Sign in with ChatGPT", "Uses the shared ChatGPT logins"],
-      ["limit", "The shared ChatGPT logins have hit their limits.", null],
-      ["checking", "Checking account…", null],
-    ];
-    for (const [state, shown, hidden] of cases) {
-      const container = await open(`/e2e-fixture?screen=bot-harness&bot=architect&harness=${state}&connect=codex`);
-      await settings(container);
-      expect(container.textContent).toContain(shown);
-      if (hidden !== null) expect(container.textContent).not.toContain(hidden);
-    }
-  });
+  }, 15000);
 
   test("no shared login state opens from the same route", async () => {
     const container = await open("/e2e-fixture?screen=bot-harness&bot=architect&harness=no-login&connect=codex");
     await settings(container);
-    expect(container.textContent).toContain("No shared ChatGPT login in web-app yet.");
+    await waitFor(container, (box) => (box.textContent ?? "").includes("No shared ChatGPT login in web-app yet."), "no shared login copy");
     expect(container.textContent).toContain("Add one in Environment");
-  });
+  }, 15000);
+
+  test.each([
+    ["fallbacks", "Uses the shared ChatGPT logins in web-app (2).", null],
+    ["legacy", "Current · Codex · GPT-5.4", null],
+    ["own", "ChatGPT connected", null],
+    ["api-key", "Sign in with ChatGPT", "Uses the shared ChatGPT logins"],
+    ["limit", "The shared ChatGPT logins have hit their limits.", null],
+    ["checking", "Checking account…", null],
+  ])("fixture state %s renders its shared-login or legacy state", async (state, shown, hidden) => {
+    const container = await open(`/e2e-fixture?screen=bot-harness&bot=architect&harness=${state}&connect=codex`);
+    await settings(container);
+    await waitFor(container, (box) => (box.textContent ?? "").includes(shown), shown);
+    if (hidden !== null) expect(container.textContent).not.toContain(hidden);
+  }, 15000);
 });
