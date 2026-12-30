@@ -134,7 +134,7 @@ impl Chunker {
         let ms = PER_MS as usize;
         self.local
             && self.open.len() >= 2000 * ms
-            && self.open.len() % (100 * ms) == 0
+            && self.open.len().is_multiple_of(100 * ms)
             && self
                 .open
                 .iter()

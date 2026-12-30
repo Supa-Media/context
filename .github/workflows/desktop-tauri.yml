@@ -51,7 +51,11 @@ jobs:
 
       - name: Compile the local Parakeet engine
         if: runner.os == 'macOS'
-        run: bash ../../packages/recordings/mac/build.sh
+        run: |
+          library="$(bash ../../packages/recordings/mac/build.sh)"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            python3 ../../packages/recordings/mac/check-model.py "$library"
+          fi
 
       - name: Install the system webview
         if: runner.os == 'Linux'
