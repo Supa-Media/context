@@ -54,6 +54,7 @@ import { addRevisionCounts, emptyRevisionCounts, revisionsPage, type RevisionCou
 import { consoleWorkspaceClient, type WorkspaceObjectClient } from "./lib/workspaceObjects/door";
 import { convexVisible, noteRows, objectRowOf, rowsDigest, type ObjectRow, type ReaderRules } from "./lib/workspaceObjects/rows";
 import { probesFor } from "./lib/workspaceObjects/probes";
+import { cutoverDecision } from "./lib/workspaceObjects/cutover";
 import type { NotesHome } from "./workspaceObjectsRows";
 
 const homeValidator = v.union(v.literal("bucket"), v.literal("dual"), v.literal("object"));
@@ -69,8 +70,6 @@ const KEYS_PER_PAGE = 400;
  * a time; reads that come back busy are asked again (`withRetries`).
  */
 const KEYS_AT_ONCE = 32;
-/** How recent a clean parity check must be for a workspace to be read from its object. */
-const PARITY_FRESH_MS = 60 * 60 * 1000;
 /** A difference is asked again after this long: a save in flight is mirrored by then. */
 const RECHECK_MS = 5_000;
 /**
@@ -134,10 +133,14 @@ async function pushRows(
   const at = Date.now();
   const rows = await convexRows(ctx, workspaceId, at);
   const rules = await convexRules(ctx, workspaceId);
+  // Never replace authoritative rows or delete an object-only note from a stopped copy.
+  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+  const expectedHome = mode === "replace" ? "dual" : "object";
+  if (!record || record.home !== expectedHome || record.treeCopyStoppedAt !== undefined) throw new Error("TREE_COPY_STALE");
   const epoch = `${at}`;
-  if (rows.length === 0) await client.rows.snapshot({ epoch, rows: [], last: true, mode });
+  if (rows.length === 0) await client.rows.snapshot({ epoch, expectedHome, rows: [], last: true, mode });
   for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
-    await client.rows.snapshot({ epoch, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode });
+    await client.rows.snapshot({ epoch, expectedHome, rows: rows.slice(start, start + SNAPSHOT_CHUNK), last: start + SNAPSHOT_CHUNK >= rows.length, mode });
   }
   // A merge only adds and updates: a row Convex no longer has (trashed, deleted) is removed at the same clock, so a
   // narrowing taken just before the flip lands too, while a row the object wrote itself since (a newer clock) stays.
@@ -172,18 +175,10 @@ async function pushRows(
 async function setHomeFor(ctx: ActionCtx, workspaceId: Id<"workspaces">, home: NotesHome, force: boolean): Promise<{ ok: boolean; reason?: string }> {
   const client = consoleWorkspaceClient(ctx, workspaceId, { caller: "workspaceObjects" });
   if (client === null) return { ok: false, reason: "OBJECT_UNREACHABLE" };
-  if (home === "object" && !force) {
-    const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
-    const parity = record?.parity;
-    if (record?.backfilledAt === undefined) return { ok: false, reason: "NOT_BACKFILLED" };
-    if (parity === undefined || Date.now() - parity.at > PARITY_FRESH_MS) return { ok: false, reason: "PARITY_STALE" };
-    const clean =
-      parity.bodies.missingInObject + parity.bodies.extraInObject + parity.bodies.differ + parity.visibility.differ === 0 &&
-      parity.rows.match &&
-      parity.rules.match;
-    if (!clean) return { ok: false, reason: "PARITY_DIFFERS" };
-  }
-  await client.setHome(home);
+  const record = await ctx.runQuery(internal.functions.workspaceObjectsRows.recordFor, { workspaceId });
+  const decision = cutoverDecision(record, home, force);
+  if (decision) return decision;
+  await client.setHome(home, record?.home ?? "bucket");
   await ctx.runMutation(internal.functions.workspaceObjectsRows.recordHome, { workspaceId, home, now: Date.now() });
   // Flipping to the object: one last merge of Convex's rows, so a change Convex took just before the flip lands,
   // while anything the object wrote since keeps its newer clock.

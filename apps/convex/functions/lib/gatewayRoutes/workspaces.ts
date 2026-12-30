@@ -220,7 +220,7 @@ async function giveJobHandler(ctx: ActionCtx, body: Record<string, unknown>): Pr
   }
   try {
     const clearance = clearanceOf(cleared.readsPrivate ? "private" : "team", entry.grantedNames ?? []);
-    await giveJob(ctx, entry.workspaceId as Id<"workspaces">, clearance, job, jobFolderPath(path));
+    await giveJob(ctx, entry.workspaceId as Id<"workspaces">, clearance, job, jobFolderPath(path), cleared.actorUserId);
     return json({ layout: { ok: true, job, folders: path === null ? [] : [path] } });
   } catch (error) {
     return json({ layout: refusal(toConvexError(error)) });

@@ -124,7 +124,7 @@ const COLUMN = {
 };
 
 /** The mark each arranged field leaves in a row's `arranged`. */
-const ARRANGED = { order: 1, sort: 2 };
+const ARRANGED = { order: 1, sort: 2, role: 4 };
 
 const UPSERT = `INSERT INTO ws_rows (id, note_id, path, kind, storage_key, etag, size, collaborates, uploaded, role, ord, archive_of, sort, created, at, own_at, own_fields, gone)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
@@ -264,7 +264,7 @@ function addOwnershipColumns(sql) {
   // A folder's Sort setting and when a row was made (owner, 2026-11-04: `listingSort.cjs`).
   if (!have.has("sort")) sql.exec("ALTER TABLE ws_rows ADD COLUMN sort TEXT");
   if (!have.has("created")) sql.exec("ALTER TABLE ws_rows ADD COLUMN created INTEGER");
-  // Which of the two the object itself set (`arrange`): the sum of `ARRANGED`.
+  // Which of the fields the object itself set (`arrange`): the sum of `ARRANGED`.
   if (!have.has("arranged")) sql.exec("ALTER TABLE ws_rows ADD COLUMN arranged INTEGER NOT NULL DEFAULT 0");
 }
 
@@ -368,23 +368,18 @@ export function workspaceRows(sql) {
       this.treeLog?.row(placeOf(held), placeOf(after));
       return rowOut(after);
     },
-    /**
-     * How a live row is drawn: its `order` among its siblings, or a folder's `sort`. Answers whether anything changed.
-     *
-     * Not an `originate`: Convex is never told of these two, so claiming them there would hold the row's other fields
-     * (a folder's job, say) against every later push. Each is marked instead, and no push or copy changes a marked one
-     * until the workspace leaves its object (`setHome`). The clock stays, so a push already on its way still lands.
-     */
+    /** Mark only the order, sort or job the object sets. A stale push cannot change that field.
+     * Leave the clock and other fields alone so concurrent moves still land. */
     arrange(id, fields) {
       const given = checkChange(fields);
-      if (given.some(([field]) => field !== "order" && field !== "sort")) throw new WorkspaceRowRefused("an arrangement is an order or a sort");
+      if (given.some(([field]) => !Object.hasOwn(ARRANGED, field))) throw new WorkspaceRowRefused("an arrangement is an order, a sort, or a job");
       const held = heldRow(id);
       if (held === null || Number(held.gone) !== 0) return false;
-      const values = { ord: held.ord, sort: held.sort, ...Object.fromEntries(given.map(([field, value]) => [COLUMN[field], stored(field, value)])) };
+      const values = { ord: held.ord, sort: held.sort, role: held.role, ...Object.fromEntries(given.map(([field, value]) => [COLUMN[field], stored(field, value)])) };
       const marks = given.reduce((sum, [field]) => sum | ARRANGED[field], Number(held.arranged));
-      const same = values.ord === held.ord && values.sort === held.sort;
+      const same = values.ord === held.ord && values.sort === held.sort && values.role === held.role;
       if (same && marks === Number(held.arranged)) return false;
-      sql.exec("UPDATE ws_rows SET ord = ?, sort = ?, arranged = ? WHERE id = ? AND gone = 0", values.ord, values.sort, marks, id);
+      sql.exec("UPDATE ws_rows SET ord = ?, sort = ?, role = ?, arranged = ? WHERE id = ? AND gone = 0", values.ord, values.sort, values.role, marks, id);
       if (!same) this.treeLog?.row(placeOf(held), placeOf(held));
       return !same;
     },
@@ -458,7 +453,9 @@ export function workspaceRows(sql) {
      * `epoch`, and the last page swaps the staged set in as the rows, dropping
      * any row the copy does not name. `merge`: each page is an ordinary `put`.
      */
-    snapshot({ epoch, last = false, rows: page, mode = "replace" } = {}) {
+    snapshot({ epoch, last = false, rows: page, mode = "replace", expectedHome } = {}) {
+      // Every page, including the final swap, must still be on the same side of the cutover.
+      if (expectedHome !== undefined && expectedHome !== this.home()) throw new WorkspaceRowRefused("snapshot home changed");
       if (mode === "merge") return { ...this.put(page), swapped: false };
       if (mode !== "replace" || !text(epoch, 64)) throw new WorkspaceRowRefused("a snapshot needs its epoch and a mode");
       if (!Array.isArray(page) || page.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
@@ -471,7 +468,7 @@ export function workspaceRows(sql) {
       // (`writeRow`, as `put` does), with no skip and no folder rewrite: the copy is the whole truth, not a push.
       const held = new Map(all(sql.exec("SELECT * FROM ws_rows WHERE own_at > 0")).map((row) => [row.id, row]));
       // full-scan-ok: a whole copy replaces every row, and this reads the marked ones it is about to drop
-      const arranged = all(sql.exec("SELECT id, ord, sort, arranged FROM ws_rows WHERE arranged > 0"));
+      const arranged = all(sql.exec("SELECT id, ord, sort, role, arranged FROM ws_rows WHERE arranged > 0"));
       sql.exec("DELETE FROM ws_rows");
       // A row the object holds as its own, written back exactly as it was held.
       const keep = (row) =>
@@ -494,8 +491,8 @@ export function workspaceRows(sql) {
       // copy read before the mirror took it: it stays. Once a push confirms it, its ownership clears and a later copy
       // that leaves it out drops it as usual.
       for (const [id, before] of held) if (!copied.has(id)) keep(before);
-      for (const { id, ord, sort, arranged: marks } of arranged) {
-        sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks, id);
+      for (const { id, ord, sort, role, arranged: marks } of arranged) {
+        sql.exec("UPDATE ws_rows SET ord = iif(?, ?, ord), sort = iif(?, ?, sort), role = iif(?, ?, role), arranged = ? WHERE id = ?", marks & ARRANGED.order, ord, marks & ARRANGED.sort, sort, marks & ARRANGED.role, role, marks, id);
       }
       sql.exec("DELETE FROM ws_stage");
       // The swap moved rows without moving them: which card last left a path (`actorLinks.js`) is no longer known.

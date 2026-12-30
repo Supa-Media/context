@@ -202,7 +202,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
         await ask("ws.rows.tree", { ...(cursor ? { cursor } : {}), ...(since && !setupRead ? { since } : {}), ...(mark === true && !setupRead ? { mark: true } : {}), scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
       children: async ({ folders, scope, groups = [], audience = "member", userId = null, seatRun = false, chatNames = null }) =>
         await ask("ws.rows.children", { folders, scope, groups, audience, ...(userId ? { userId } : {}), ...(seatRun === true ? { seatRun: true } : {}), ...(Array.isArray(chatNames) ? { chatNames } : {}) }),
-      snapshot: async ({ epoch, rows, last = false, mode = "replace" }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode }),
+      snapshot: async ({ epoch, rows, last = false, mode = "replace", expectedHome = /** @type {string | undefined} */ (undefined) }) => await ask("ws.rows.snapshot", { epoch, rows, last, mode, expectedHome }),
       digest: async () => await ask("ws.rows.digest"),
       names: async ({ paths, canWrite }) => await ask("ws.rows.names", { paths, canWrite: canWrite === true }),
     },
@@ -299,6 +299,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
       moveMany: async (body) => await written("ws.write.moveMany", body),
       // A folder's dragged order and its Sort setting (`workspaceStore/arrangeWrites.js`).
       arrange: async (body) => await ask("ws.write.arrange", body),
+      folderJob: async (body) => await ask("ws.write.folderJob", body),
     },
     // A whole-note save's editing history, run in the object (`workspaceStore/collabReplace.js`).
     collab: {
@@ -412,7 +413,7 @@ export function workspaceClient(env, workspaceId, slug = null) {
     },
     ...membershipClient(ask),
     state: async () => await ask("ws.state"),
-    setHome: async (home) => await ask("ws.home", { home }),
+    setHome: async (home, expectedHome = /** @type {string | undefined} */ (undefined)) => await ask("ws.home", { home, expectedHome }),
     setEncryption: async (state) => await ask("ws.encryption", { state }),
     markBackfilled: async (at) => await ask("ws.backfilled", { at }),
     // `readPath`: a member's fetch read beside the open (`readBeside.js` `readAhead`, `store/readAhead.js`).

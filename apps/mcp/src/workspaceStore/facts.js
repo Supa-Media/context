@@ -32,7 +32,7 @@ import { indexableText } from "../encryption/format.js";
 import { isIndexableNote } from "../search/indexable.js";
 import { isWorkspaceObjectKey } from "./api.js";
 import { chaosExtraOf } from "../tree/chaosExtra.js";
-import { folderJobsAnswer } from "./jobsAnswer.js";
+import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { projectIdAsks } from "./projectIdFacts.js";
@@ -224,11 +224,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     return catchUp(byPath) ? byPath : null;
   };
 
-  function jobsFor(folderSees) {
-    // Asked by nearly every other read here, so only the folders that can matter are read, off `ws_rows_jobs`, never every folder.
-    const rows = all(sql.exec(`SELECT path, kind, role FROM ws_rows WHERE gone = 0 AND ((kind = 'folder' AND instr(path, '/') = 0) OR role IS NOT NULL) AND +kind = 'folder'`));
-    return folderJobsAnswer(rows.map((row) => ({ path: row.path, kind: row.kind, role: typeof row.role === "string" ? row.role : null })), folderSees);
-  }
+  const jobsFor = (folderSees) => heldFolderJobs(sql, folderSees);
 
   // Each lifecycle sheet's steps at the version handed over, for the Projects List (`projectSheets.js`).
   const sheets = projectSheets({ sql });
@@ -443,6 +439,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
      * (`jobsAnswer.js`, Convex's `gatewayFacts` `jobs` branch). `folderSees` is the reader's `folderVisibleAtScope`.
      */
     jobs: (_fields, _sees, folderSees) => jobsFor(folderSees),
+    folderSurvey: (_fields, _sees, folderSees) => folderSurvey(sql, folderSees),
   };
 }
 
@@ -450,7 +447,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control
