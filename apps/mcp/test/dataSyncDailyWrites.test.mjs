@@ -8,7 +8,7 @@ import { EXPORT, USAGE_RULES, usageWorld } from "./dataSyncUsageWorld.mjs";
 const about = "data/usage/about.md";
 const path = "data/usage/daily-writes.csv";
 const day = new Date(NOW - 86400000).toISOString().slice(0, 10);
-const dailyWrites = { rows: [{ day, writes: 1000000 }] };
+const dailyWrites = { rows: [{ day, reads: 400, writes: 1000000 }] };
 
 test("only the optional flag asks for the daily account totals", async () => {
   const plane = createUsageExportMethods({ post: (_, body) => body });
@@ -24,7 +24,8 @@ test("daily writes replay by UTC day, revise a count and never turn a missing or
   assert.deepEqual(w.writeReads, [true]);
   assert.deepEqual(w.performanceReads, [undefined]);
   assert.equal((await w.usage.sheet("dailyWrites")).rows[0].writes, "1000000");
-  for (const next of [{ rows: [{ day, writes: 999999 }] }, { rows: [] }, { rows: [{ day, writes: -1 }] }, undefined]) {
+  assert.equal((await w.usage.sheet("dailyWrites")).rows[0].reads, "400");
+  for (const next of [{ rows: [{ day, reads: 480, writes: 999999 }] }, { rows: [] }, { rows: [{ day, writes: -1 }] }, undefined]) {
     exported.dailyWrites = next;
     w.clock.now += 3600000;
     await dataObject(w, "pAlice").instance.alarm();
@@ -54,4 +55,16 @@ test("member-open daily writes path never asks for counts, even if missing", { s
     assert.deepEqual(w.writeReads, [undefined]);
     assert.ok((await w.usage.sheet("activity")).rows.length);
   }
+});
+
+test("the cycle resets on the 20th, estimates excess operations, revises dependent dates and leaves gaps unknown", async () => {
+  const { operationTotals } = await import("../src/data/sync/usageAppSheets.js");
+  const at = (day, writes, reads) => ({ day, writes: String(writes), reads: String(reads) });
+  const rows = [at("2026-11-19", 20, 100), at("2026-11-20", 50000000, 25000000000), at("2026-11-21", 1000000, 2000000), at("2026-11-23", 1, 3)];
+  assert.deepEqual(operationTotals([], rows).map(r => r.overage), ["", "0", "1.002", ""]);
+  const revised = operationTotals(rows, [at("2026-11-20", 0, 0), at("2026-11-22", 5, 7)]);
+  assert.equal(revised.find(r => r.day === "2026-11-21").overage, "0");
+  assert.equal(revised.find(r => r.day === "2026-11-23").cyclewrites, "1000006");
+  assert.equal(revised.find(r => r.day === "2026-11-23").cyclereads, "2000010");
+  assert.equal(operationTotals([{ day: "2026-11-20", writes: "1" }], [rows[2]])[0].overage, "");
 });

@@ -44,7 +44,7 @@ test("the deployment names its usage workspace by slug, with or without @", () =
 });
 
 test("an owner of the named workspace arms it, and all its sheets fill, by person id only", { skip }, async () => {
-  const w = await usageWorld({ exported: { ...EXPORT, performance: { rows: [] }, dailyWrites: { rows: [{ day: new Date(NOW - DAY).toISOString().slice(0, 10), writes: 23 }] } } });
+  const w = await usageWorld({ exported: { ...EXPORT, performance: { rows: [] }, dailyWrites: { rows: [{ day: new Date(NOW - DAY).toISOString().slice(0, 10), writes: 23, reads: 19 }] } } });
   const armed = await arm(w, w.alice, "data/usage/about.md");
   assert.equal(armed.status, 200, JSON.stringify(armed.body));
   assert.equal(armed.body.armed, true);

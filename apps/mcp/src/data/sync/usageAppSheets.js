@@ -9,7 +9,8 @@ export const usageAppSheets = {
     key: "day",
     date: "day",
     keepDays: 400,
-    columns: [{ name: "day", type: "date" }, { name: "writes", type: "number" }],
+    columns: [{ name: "day", type: "date" }, { name: "writes", type: "number" }, { name: "reads", type: "number" }],
+    derived: ["cyclewrites", "cyclereads", "overage"],
   },
   performance: {
     file: "performance.csv",
@@ -58,6 +59,41 @@ export async function requestedReports({ client, ownersOnly, reports, pathOf, ro
   return { requested, issues };
 }
 
+/**
+ * The private operations sheet uses the account's cycle beginning on the 20th UTC.
+ * Recompute from its retained dates so a late correction applies to each later
+ * observation. A gap leaves the estimate unknown until the next cycle.
+ */
+export function operationTotals(history, fresh) {
+  const days = new Map(history.map(row => [row.day, row]));
+  if (days.size !== history.length) throw new Error("Duplicate observation date");
+  for (const row of fresh) days.set(row.day, row);
+  const observations = [];
+  let reads = 0;
+  let writes = 0;
+  let previous;
+  let complete = false;
+  for (const day of [...days.keys()].sort()) {
+    const row = days.get(day);
+    const time = Date.parse(day);
+    if (day.endsWith("-20")) {
+      reads = writes = 0;
+      complete = true;
+    } else if (time - previous !== 86400000) complete = false;
+    previous = time;
+    if (!/^\d+$/.test(row.reads) || !/^\d+$/.test(row.writes)) {
+      complete = false;
+      continue;
+    }
+    reads += Number(row.reads);
+    writes += Number(row.writes);
+    if (!Number.isSafeInteger(reads) || !Number.isSafeInteger(writes)) complete = false;
+    const overage = (Math.max(0, writes - 50000000) * 1000 + Math.max(0, reads - 25000000000)) / 1e9;
+    observations.push({ ...row, cyclewrites: complete ? String(writes) : "", cyclereads: complete ? String(reads) : "", overage: complete ? String(overage) : "" });
+  }
+  return observations;
+}
+
 // Last, after the core sheets and routing. A bad optional report cannot stop those.
 export async function writeOptionalReport({ store, client, reader, workspaceId, armedBy, now, ownersOnly, path, key, name, data }) {
   const daily = name === "dailyWrites";
@@ -66,8 +102,8 @@ export async function writeOptionalReport({ store, client, reader, workspaceId, 
     const spec = usageAppSheets[name];
     if (!key || !Array.isArray(data) || !data.every((row) => row && spec.columns.every(({ name }) => ["string", "number"].includes(typeof row[name])))) return unavailable;
     const yesterday = new Date(now - 86400000).toISOString().slice(0, 10);
-    if (daily && (!data.length || data.some(({ day, writes }) => typeof day !== "string" ||
-      new Date(day).toISOString().slice(0, 10) !== day || day > yesterday || !Number.isSafeInteger(writes) || writes < 0))) return unavailable;
+    if (daily && (!data.length || new Set(data.map(row => row.day)).size !== data.length || data.some(({ day, writes, reads }) => typeof day !== "string" ||
+      new Date(day).toISOString().slice(0, 10) !== day || day > yesterday || !Number.isSafeInteger(writes) || writes < 0 || !Number.isSafeInteger(reads) || reads < 0))) return unavailable;
     const { sheet, current, text, result } = await readSheet(store, key, path);
     if (result) return unavailable;
     const incoming = data.map((row) => Object.fromEntries(spec.columns.map(({ name }) => [name, String(row[name])])));
@@ -75,7 +111,13 @@ export async function writeOptionalReport({ store, client, reader, workspaceId, 
     // when we have fresh measurements for that hour. No data or a failed read preserves history.
     const refreshed = new Set(incoming.map((row) => row.hour));
     const rows = daily ? sheet.rows : sheet.rows.filter((row) => row.action !== "release" || !refreshed.has(row.hour));
-    const merged = mergeSynced({ path, sheet: sheet.columns.length ? { ...sheet, rows } : null, columns: spec.columns, incoming, key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays });
+    const merged = mergeSynced({
+      path, sheet: sheet.columns.length ? { ...sheet, rows } : null,
+      columns: daily ? [...spec.columns, ...spec.derived.map(name => ({ name, type: "number" }))] : spec.columns,
+      addedColumns: daily ? ["reads", ...spec.derived] : [],
+      incoming: daily ? operationTotals(rows, incoming) : incoming,
+      key: spec.key, dateColumn: spec.date, now, keepDays: spec.keepDays,
+    });
     if (!merged.ok) return unavailable;
     if (merged.text !== text) {
       const latest = await sheetRowAt(client, reader, path, "Report sheet missing.");

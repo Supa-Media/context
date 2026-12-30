@@ -388,12 +388,12 @@ Convex outside sign-in; serving the sheet itself would publish rows that must st
 `apps/mcp/test/dataSyncUsage.test.mjs` ("each run writes the number of people who texted Tex", "tex.lc's number is the
 people who texted Tex").
 
-## Daily Durable Objects writes
+## Daily Durable Objects operations
 
 *2026-12-30, SUPA-399.* An owner opts in with a private `daily-writes.csv` in the usage folder
 (`day:date,writes:number`). The hourly usage export reuses the deployment's read-only analytics connection.
-It asks Cloudflare for the sum of rows written across all namespaces, including previews and staging, grouped
-by completed UTC day. The sheet gets just the day and the count. The daily metric is
+It asks Cloudflare for rows written and read across all namespaces, including previews and staging, grouped
+by completed UTC day. The sheet adds reads and the cumulative cycle amounts (cyclewrites, cyclereads, overage). The daily metric is
 `max(usage/daily-writes.writes)` on `day`. Each day has one total. Under 1,000,000 is a strict target.
 This measures analytics. Check billed usage separately because the invoice can differ.
 
@@ -403,3 +403,10 @@ A failed query or missing latest day makes the run partial. A missing opt-in she
 member and guest checks still apply, including to a missing path, and the destination is rechecked before
 writing. A failure of either optional report leaves the core sheets running. Removing the private sheet stops
 the additional request. See `dataSyncDailyWrites.test.mjs` and `dailyWrites.test.ts` for regression checks.
+
+The private operations sheet uses the Supa billing cycle starting on the 20th UTC. Its overage column
+estimates operation costs above the included allowances each day from that date under Workers Paid
+[pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/). Writes above 50 million
+cost $1 per million. Reads above 25 billion cost $0.001 per million. Missing dates or legacy rows without
+read totals leave the estimate blank until a complete cycle prefix is available. Use the last completed
+day of each cycle, never sum cumulative estimates. Do not use for invoicing or another billing schedule.
