@@ -1,3 +1,4 @@
+import { meetingMonths } from "./meetingMonths.js";
 /**
  * The workspace object's write ops (`docs/decisions/storage-and-credentials/object-row-writes.md`). Each is
  * `(ctx, body) => {answer, change?, narrows}`, run inside the object's storage transaction by `serveWrites.js`:
@@ -163,6 +164,7 @@ function reroutedByJob(ctx, path) {
 
 /** The write ops by name. Every name starts with `ws.write.`. */
 export const WRITE_OPS = Object.freeze({
+  "ws.write.meetingMonths": meetingMonths,
   "ws.write.wrote": wrote,
   "ws.write.access": writeAccess,
   "ws.write.dropGrantee": dropGrantee,

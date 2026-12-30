@@ -402,27 +402,17 @@ export function meetingNotePath(session, options = {}) {
   const folder = normalizeMeetingFolder(options.folder);
   if (folder === null) throw new TypeError("options.folder is not a folder a meeting can be filed into");
 
-  return `${normalizeRoot(options.root)}${folder}/${file}`;
+  const group = folder === "meetings" ? year + "-" + month + "/" : "";
+  return `${normalizeRoot(options.root)}${folder}/${group}${file}`;
 }
 
 /**
  * The tail of a meeting key, relative to the folder it was filed into.
  *
- * `YYYY-MM-DD-<slug>-<shortId>.md` is what `meetingNotePath` writes today; the
- * optional `YYYY/MM/` in front of it is what it wrote until the date folders
- * were dropped, and is read for the reason `isMeetingNotePath` gives.
- *
- * **`[^/]+` and never `.+`, because `.` matches a separator.** This was `.+`,
- * and the slug therefore ate any number of path segments: with the flat shape
- * accepted, `0-inbox/meetings/2026-03-04-offsite/agenda.md` answered true —
- * somebody's ordinary note, inside a folder they happened to name after a date,
- * listed and read as a meeting. The dated branch had the same hole before the
- * flat one existed (`…/2026/03/2026-03-04-offsite/agenda.md`), so this closes a
- * latent case as well as the one it opened. A meeting is one file directly in
- * the folder it was filed into; the whole point of `meetingNotePath` no longer
- * nesting is that there is nothing under it.
+ * Top-level Meetings uses YYYY-MM. Keep reading flat and YYYY/MM keys.
+ * A slug never eats a path separator or an unrelated nested note.
  */
-const MEETING_FILE = /^(?:\d{4}\/\d{2}\/)?\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
+const MEETING_FILE = /^(?:\d{4}[-/]\d{2}\/)?\d{4}-\d{2}-\d{2}-[^/]+\.md$/;
 
 /**
  * Is this key the shape this module writes into that folder?
@@ -472,6 +462,7 @@ export function isMeetingNotePath(path, options = {}) {
   // 2026-10-21 rename skipped, `0-inbox`: a meeting under either is in the folder asked about.
   const prefix = `${inboxSpelledPlain(folder)}/`;
   const key = inboxSpelledPlain(path.slice(root.length));
+  if (options.folder === undefined && key.startsWith("meetings/")) return MEETING_FILE.test(key.slice("meetings/".length));
   if (!key.startsWith(prefix)) return false;
   return MEETING_FILE.test(key.slice(prefix.length));
 }

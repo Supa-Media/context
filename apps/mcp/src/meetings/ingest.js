@@ -41,6 +41,7 @@
  */
 
 import { ERRORS, ROUTES, isMeetingId } from "../../../../packages/meetings/src/protocol.js";
+import { factJobs } from "../tree/facts.js";
 import { renderMeetingNote } from "../../../../packages/meetings/src/note.js";
 import {
   isMeetingNotePath,
@@ -671,12 +672,21 @@ async function finalizeSession(request, store, session, id, publishNote) {
       return assertSessionWithinLimits(fold(next, { type: "empty", at, reason: emptyReasonFrom(body, next) }));
     }
     if (!next.notePath) {
+      // Native Mac finalizes without a folder. Resolve only a new claim,
+      // in the owner's personal workspace, through the live tree.
+      let destination = folder;
+      if ((!namedFolder || folderRejected) && session.workspaceKind === "personal" &&
+          session.scope === "private" && session.role === "owner" && typeof store.treeFacts === "function") {
+        const facts = await factJobs(store);
+        if (!facts) throw new MeetingRefusal(503, "unavailable", "meeting destination unavailable");
+        if (facts.jobs.meetings === "meetings") destination = "meetings";
+      }
       let candidate;
       try {
         // A refused folder is already `null` here, and `undefined` is what
         // `meetingNotePath` reads as "the default" — so the fallback is the
         // absence of an argument rather than a second spelling of the constant.
-        candidate = meetingNotePath(next, { folder: folderRejected ? undefined : folder });
+        candidate = meetingNotePath(next, { folder: destination ?? undefined });
       } catch {
         // The path is derived from `startedAt`, and a record whose timestamp
         // somebody edited by hand cannot produce one. That is a refusal the
