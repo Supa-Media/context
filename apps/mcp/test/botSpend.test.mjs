@@ -15,6 +15,7 @@ import { test } from "node:test";
 import { savepoints } from "./durableSqlite.mjs";
 import { openFlashCharge, openFlashReceipt } from "../src/workspaceStore/flashCharge.js";
 import { botSpendOf, botsTotalHere, botSpentHere, countBotSpend, countBoxUse, spendMicroUsd } from "../src/botRunner/spend.js";
+import { countedBody } from "../../../packages/shared/src/answerUsage.cjs";
 import botRunner from "../../../packages/shared/src/botRunner.cjs";
 import { ModelError } from "../src/models/client.js";
 import { texObjects } from "../src/texStore/objects.js";
