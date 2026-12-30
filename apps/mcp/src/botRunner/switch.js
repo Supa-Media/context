@@ -13,7 +13,6 @@ import { environmentLoginState, ownSignInPresent } from "./environmentSignIns.js
 import {
   PROVIDER_BY_HARNESS,
   chooseFor,
-  claudeModelFor,
   clearSharedProbe,
   environmentOfCard,
   loginsOf,
@@ -115,7 +114,7 @@ export async function switchAct(ask, store, session, env, card, person) {
   const prior = current.harness==="antigravity" && !entry ?
     (await accounts(store,bot)).find(e=>e.meta.antigravity.ref===p.antigravity_account) : null;
   const connected = !!entry && !entry.meta.codex.off;
-  const previous = flagOn ? claudeModelFor(p) : current.harness !== "claude-code" ? p.claude_model : current.model;
+  const previous = current.harness !== "claude-code" ? p.claude_model : current.model;
   const billing = current.harness !== "claude-code" ? p.claude_billing : current.billing;
   if (op === "status") {
     const status = await callRunner(env, "/status", where);
@@ -124,7 +123,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     let extra = {};
     if (flagOn) {
       try {
-        const environment = await environmentOfCard({ props: p, path: card.path, store, env });
+        const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
         const logins = await loginsOf({ store, bot, environment });
         extra = sharedStatusOf({ props: p, environment, logins });
       } catch {
@@ -173,14 +172,14 @@ export async function switchAct(ask, store, session, env, card, person) {
   if (op === "switch") {
     const sharedProbe = flagOn ? await readSharedProbe(store, bot).catch(() => null) : null;
     if (flagOn && sharedProbe !== null && sharedProbe.testId === ask.testId) {
-      const changed = () => refuse("This bot's setup changed. Check the current provider, then test again.");
+      const changed = () => refuse("This bot’s setup changed. Check the current provider, then test again.");
       if (sharedProbe.revision !== revision || ask.revision !== revision || sharedProbe.path !== card.path) return changed();
       if (!Number.isFinite(sharedProbe.until) || sharedProbe.until <= Date.now()) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
       }
       let environment;
-      try { environment = await environmentOfCard({ props: p, path: card.path, store, env }); } catch { return refuse("Couldn’t check logins. Try again."); }
+      try { environment = await environmentOfCard({ props: p, path: card.path, store, session, env }); } catch { return refuse("Couldn’t check logins. Try again."); }
       if (environment === null) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
         return refuse("The login you tested was removed or reconnected. Test again.");
@@ -217,7 +216,7 @@ export async function switchAct(ask, store, session, env, card, person) {
       if (!probe || probe.testId !== ask.testId)
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
       if (probe.revision !== revision || ask.revision !== revision || probe.path !== card.path)
-        return refuse("This bot's setup changed. Check the current provider, then test again.");
+        return refuse("This bot’s setup changed. Check the current provider, then test again.");
       if (!Number.isFinite(probe.until) || probe.until <= Date.now())
         return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
       if (probe.harness === "claude-code") {
@@ -244,7 +243,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     if (flagOn) {
       let logins = null;
       try {
-        const environment = await environmentOfCard({ props: p, path: card.path, store, env });
+        const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
         logins = await loginsOf({ store, bot, environment });
       } catch { return refuse("Couldn’t check logins. Try again."); }
       const sharedOnly = !Object.values(logins.own).some(Boolean);
@@ -253,11 +252,11 @@ export async function switchAct(ask, store, session, env, card, person) {
         target: { harness: probe.harness, model: probe.model, billing: probe.billing, shared: false },
         moves: movesOldMainToBackup(p, sharedOnly),
       });
-      if (!content) return refuse("This bot's setup changed. Check the current provider, then test again.");
+      if (!content) return refuse("This bot’s setup changed. Check the current provider, then test again.");
     } else content = switchedCard(note.body, probe);
     if (!content) return stale();
     const written = await toolWriteNote(...args, { path: card.path, content, expected_etag: revision });
-    if (written.isError) return flagOn ? refuse("This bot's setup changed. Check the current provider, then test again.") : stale();
+    if (written.isError) return flagOn ? refuse("This bot’s setup changed. Check the current provider, then test again.") : stale();
     const handoff = await callRunner(env,"/next-run",where);
     return ok({ ok: true, current: shared.runSettings(noteProperties(content)),
       ...(handoff?.ok ? {} : {warning:"Saved. The runner couldn’t confirm the handoff. Check its activity."}) });
@@ -268,7 +267,7 @@ export async function switchAct(ask, store, session, env, card, person) {
       let environment = null;
       let logins = null;
       try {
-        environment = await environmentOfCard({ props: p, path: card.path, store, env });
+        environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
         logins = await loginsOf({ store, bot, environment });
       } catch {
         return refuse("Couldn’t check logins. Try again.");
@@ -354,7 +353,7 @@ export async function switchAct(ask, store, session, env, card, person) {
     let environment = null;
     let logins = null;
     try {
-      environment = await environmentOfCard({ props: p, path: card.path, store, env });
+      environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
       logins = await loginsOf({ store, bot, environment });
     } catch {
       // The test passed and is saved; leave the preview out rather than guess the backups.

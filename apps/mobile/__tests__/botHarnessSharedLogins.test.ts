@@ -9,6 +9,8 @@
  */
 
 import { describe, expect, jest, test } from "@jest/globals";
+import { act } from "react";
+import type { SetupAnswer } from "../features/console/files/folderPage/areas/useBotRunIO";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,6 +31,8 @@ jest.mock("../features/agent/useConsoleGrant", () => ({
 import { runSettings } from "@context/shared/src/botRunner.cjs";
 import { CARD, fakeIO, panel, status } from "./botRunner/fixtures";
 import { all, one, press, strip } from "./projectPage/fixtures";
+
+const choose = (container: HTMLElement, id: string) => press(one(`managed-choice-${id}`, container).querySelector<HTMLElement>('[role="radio"], [role="button"], button, [tabindex]')!);
 
 describe("Harness on shared logins", () => {
   test("with its own sign-in and no fallbacks line, the test lists no backup and no shared line is shown", async () => {
@@ -100,7 +104,7 @@ describe("Harness on shared logins", () => {
       }
       if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
       if (data.op === "test") return { testId: "demo", revision: "r1", harness: "codex", model: data.model, tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }], cardHadFallbacks: true, sharedOnly: true, oldMain: "claude", newMain: "codex" };
-      if (data.op === "switch") return { error: "This bot's setup changed. Check the current provider, then test again." };
+      if (data.op === "switch") return { error: "This bot’s setup changed. Check the current provider, then test again." };
       return { error: "unexpected" };
     } } });
     await press(one("bot-run-row-harness", container));
@@ -108,8 +112,155 @@ describe("Harness on shared logins", () => {
     await press(one("managed-apply", container));
     await press(one("managed-apply", container));
     expect(strip(container.textContent)).toContain("Current · Codex · GPT-5.4 mini");
-    expect(one("managed-error", container).textContent).toBe("This bot's setup changed. Check the current provider, then test again.");
+    expect(one("managed-error", container).textContent).toBe("This bot’s setup changed. Check the current provider, then test again.");
     expect(one("managed-model-gpt-5.4-mini", container).getAttribute("aria-checked")).toBe("true");
     expect(one("managed-apply", container).textContent).toBe("Test connection");
+  });
+
+  test("a passed test draws a numbered list in the app's text with Cancel beside Use, no raw ol or li", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings(CARD);
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: false, codex: false, google: false };
+    const { container } = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current, previous: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return { testId: "demo", revision: "r1", harness: "codex", model: data.model, tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }, { id: "claude", name: "Claude Code", harness: "claude-code" }, { id: "google", name: "Google", harness: "antigravity" }], cardHadFallbacks: false, sharedOnly: true, oldMain: "claude", newMain: "codex" };
+      return { ok: true, current: runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", billing: "subscription" }) };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    await press(one("managed-apply", container));
+    expect(container.querySelector("ol")).toBeNull();
+    expect(one("managed-tries").getAttribute("role")).toBe("list");
+    expect(one("managed-tries").textContent).toContain("1.");
+    expect(one("managed-try-claude").textContent).toBe("Claude Code");
+    expect(one("managed-backup-note").textContent).toBe("Claude Code becomes the backup: if Codex can’t run, this bot tries it next.");
+    expect(one("managed-apply").textContent).toBe("Use GPT-5.4");
+    expect(one("managed-close").textContent).toBe("Cancel");
+  });
+
+  test("a shared Google target shows its model picker and tests the chosen model", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings(CARD);
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 1, healthy: 1, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium", "gemini-3-pro"] } };
+    const own = { claude: false, codex: false, google: false };
+    const tested: string[] = [];
+    const { container } = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current, previous: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "test") {
+        tested.push(String(data.model));
+        return { testId: "agy-demo", revision: "r1", harness: "antigravity", model: data.model, tries: [{ id: "google", name: "Google", harness: "antigravity", model: data.model }, { id: "claude", name: "Claude Code", harness: "claude-code" }], cardHadFallbacks: true, sharedOnly: true, oldMain: "claude", newMain: "antigravity" };
+      }
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    await choose(container, "antigravity");
+    expect(strip(container.textContent)).toContain("Uses the shared Google logins in bot-dev (1). AI credit overages are off.");
+    expect(one("managed-model-gemini-4-neon-medium").parentElement!.getAttribute("aria-label")).toBe("Model");
+    expect(one("managed-model-gemini-4-neon-medium").getAttribute("aria-checked")).toBe("true");
+    await press(one("managed-model-gemini-3-pro", container));
+    expect(one("managed-model-gemini-3-pro").getAttribute("aria-checked")).toBe("true");
+    expect(one("managed-apply").textContent).toBe("Test model");
+    await press(one("managed-apply", container));
+    expect(tested).toEqual(["gemini-3-pro"]);
+  });
+
+  test("a same-provider test or a legacy backup never shows a false backup sentence", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings(CARD);
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: false, codex: false, google: false };
+    // Same provider: Codex -> Codex on a shared-only card with no fallbacks line.
+    const same = await panel({ props: { ...CARD, harness: "codex", model: "gpt-5.4", environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current: runSettings({ ...CARD, harness: "codex", model: "gpt-5.4" }), previous: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return { testId: "demo", revision: "r1", harness: "codex", model: data.model, tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }], cardHadFallbacks: false, sharedOnly: true, oldMain: "codex", newMain: "codex" };
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", same.container));
+    await press(one("managed-apply", same.container));
+    expect(all("managed-backup-note", same.container)).toHaveLength(0);
+    expect(strip(same.container.textContent)).not.toContain("becomes the backup");
+
+    // Own sign-in with a legacy fallback keeps a real second row, so no "No backups" sentence.
+    const legacyOwn = { claude: true, codex: true, google: false };
+    const legacy = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: true, current, previous: "claude-sonnet-5-5", shared, own: legacyOwn, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return { testId: "demo", revision: "r1", harness: "codex", model: data.model, tries: [{ id: "codex", name: "Codex", harness: "codex", model: data.model }, { id: "claude", name: "Claude Code", harness: "claude-code" }], cardHadFallbacks: false, sharedOnly: false, oldMain: "claude", newMain: "codex" };
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", legacy.container));
+    await press(one("managed-apply", legacy.container));
+    expect(one("managed-try-claude", legacy.container).textContent).toBe("Claude Code");
+    expect(all("managed-backup-note", legacy.container)).toHaveLength(0);
+  });
+
+  test("an API-key bot stays on the legacy Harness screen", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", billing: "anthropic-key" });
+    const { container } = await panel({ props: { ...CARD, billing: "anthropic-key", environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: true, current, previous: "claude-sonnet-5-5" };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    expect(strip(container.textContent)).toContain("ChatGPT connected");
+    expect(strip(container.textContent)).not.toContain("Uses the shared ChatGPT logins");
+    expect(one("managed-close").textContent).toBe("Cancel");
+    expect(one("managed-apply").textContent).toBe("Test connection");
+  });
+
+  test("changing target while a test is in flight drops the old answer and keeps Testing/Saving minimal", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings(CARD);
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: false, codex: false, google: false };
+    const queuedTests: Array<(value: SetupAnswer) => void> = [];
+    const queuedSwitches: Array<(value: SetupAnswer) => void> = [];
+    const { container } = await panel({ props: { ...CARD, environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: false, current, previous: "claude-sonnet-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") return await new Promise<SetupAnswer>((resolve) => { queuedTests.push(resolve); });
+      if (data.op === "switch") return await new Promise<SetupAnswer>((resolve) => { queuedSwitches.push(resolve); });
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    await press(one("managed-apply", container));
+    // Testing shows the choices and Cancel, with no editable model list or primary action.
+    expect(one("managed-busy").textContent).toBe("Testing in a fresh box…");
+    expect(all("managed-model-gpt-5.4", container)).toHaveLength(0);
+    expect(all("managed-apply", container)).toHaveLength(0);
+    expect(one("managed-close").textContent).toBe("Cancel");
+    // Switching target cancels the pending test.
+    await choose(container, "antigravity");
+    expect(all("managed-busy", container)).toHaveLength(0);
+    await act(async () => {
+      queuedTests[0]!({ testId: "old", revision: "r1", tries: [{ id: "codex", name: "Codex", harness: "codex", model: "gpt-5.4" }], cardHadFallbacks: true, sharedOnly: true, oldMain: "claude", newMain: "codex" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(all("managed-try-codex", container)).toHaveLength(0);
+    expect(strip(container.textContent)).toContain("Uses the shared Google logins in bot-dev (1).");
+    expect(one("managed-apply").textContent).toBe("Test model");
+
+    // A passing test then Saving hides Ways and the passed list until Save answers.
+    await choose(container, "codex");
+    await press(one("managed-apply", container));
+    await act(async () => {
+      queuedTests[1]!({ testId: "demo", revision: "r1", tries: [{ id: "codex", name: "Codex", harness: "codex", model: "gpt-5.4" }, { id: "claude", name: "Claude Code", harness: "claude-code" }], cardHadFallbacks: true, sharedOnly: true, oldMain: "claude", newMain: "codex" });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(one("managed-apply").textContent).toBe("Use GPT-5.4");
+    await press(one("managed-apply", container));
+    expect(one("managed-busy").textContent).toBe("Saving…");
+    expect(all("managed-choice-codex", container)).toHaveLength(0);
+    expect(all("managed-try-codex", container)).toHaveLength(0);
+    expect(all("managed-apply", container)).toHaveLength(0);
+    await act(async () => {
+      queuedSwitches[0]!({ ok: true, current: runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", billing: "subscription" }) });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(one("managed-done").textContent).toBe("Codex · GPT-5.4 on the next run.");
+    expect(one("managed-close").textContent).toBe("Done");
   });
 });

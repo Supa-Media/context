@@ -265,6 +265,9 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "org-app") return <OrgAppFixture at={first(params.at)} address={{ view: first(params.view), team: first(params.team), seat: first(params.seat), area: first(params.area) }} />;
   if (first(params.screen) === "area-mail") return <AreaMailFixture write={first(params.at) === "write"} />;
   if(first(params.screen)==="managed-setup")return <ManagedSetupFixture/>;
+  // SUPA-361 synthetic fixture route: Bots -> bot -> Setup -> Harness (opened by `bot=<slug>&connect=codex`), at 390px
+  // and 1440px, never the phone's bot chat. Fixture-only; see BotsPageFixture's `?harness=` states.
+  if (first(params.screen) === "bot-harness") return <ManagedSetupFixture />;
   if (first(params.screen) === "bots-page") return <BotsPageFixture />;
   // The live office on an invented organization. See its own header.
   if (first(params.screen) === "office") return <OfficeFixture pane={first(params.view) === "pane"} />;

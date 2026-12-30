@@ -1,7 +1,7 @@
 import { GoogleSetup } from "./GoogleSetup";
-import { createElement, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Linking, Platform, View, useWindowDimensions } from "react-native";
-import { HARNESS_LABEL, modelOf, type RunSettings } from "@context/shared/src/botRunner.cjs";
+import { HARNESS_LABEL, type RunSettings } from "@context/shared/src/botRunner.cjs";
 import { Button } from "../../../../design/components/Button";
 import { SolidButton } from "../../../../design/components/SolidButton";
 import { Text } from "../../../../design/components/Text";
@@ -10,26 +10,7 @@ import { space } from "../../../../design/tokens";
 import { densityFor } from "../../../../app/frame";
 import { Note, OptionRows, Ways } from "./RunParts";
 import type { ManagedSetup, SetupAnswer, TestedProvider } from "./useBotRunIO";
-
-const choices = [
-  { id: "claude-code", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "antigravity", label: "Antigravity" },
-] as const;
-type Target = (typeof choices)[number]["id"];
-type ProviderId = "claude" | "codex" | "google";
-const PROVIDER_OF: Record<Target, ProviderId> = { "claude-code": "claude", codex: "codex", antigravity: "google" };
-const labelOf = (model: string) => modelOf(model)?.label ?? model;
-
-/** One name per provider for the shared-login list and sentences (the picker keeps its own "Antigravity" button). */
-function displayName(value: string | undefined): string {
-  if (value === "claude" || value === "claude-code") return "Claude Code";
-  if (value === "codex") return "Codex";
-  if (value === "google" || value === "antigravity") return "Google";
-  return (value !== undefined && HARNESS_LABEL[value as keyof typeof HARNESS_LABEL]) || value || "";
-}
-const planOf = (provider: ProviderId) => (provider === "codex" ? "ChatGPT" : provider === "claude" ? "Claude" : "Google");
-const sharedNameOf = (provider: ProviderId) => (provider === "codex" ? "ChatGPT" : provider === "claude" ? "Claude" : "Google");
+import { PROVIDER_OF, choices, displayName, labelOf, planOf, sharedNameOf, type Target } from "./harnessWords";
 
 export function ManagedHarness({
   bot,
@@ -62,6 +43,8 @@ export function ManagedHarness({
   const [done, setDone] = useState("");
   const generation = useRef(0);
   const root = useRef<View>(null);
+  const targetRef = useRef<Target>(target);
+  targetRef.current = target;
   const sharedMode = info.shared !== undefined;
   const providerId = PROVIDER_OF[target];
   const ownHere = sharedMode ? info.own?.[providerId] === true : false;
@@ -69,6 +52,8 @@ export function ManagedHarness({
   const current = info.current ?? run;
   const chosen = codex ? model : target === "claude-code" ? info.previous : sharedMode && !ownHere ? model : undefined;
   const size = compact ? "lg" : "sm";
+  // The approved mock draws every control at 44px or more, on desktop and phone alike.
+  const controlSize = sharedMode ? "lg" : size;
   const errorWords =
     error !== "" && retryAt !== undefined
       ? `${error} Try again after ${new Date(retryAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
@@ -80,7 +65,11 @@ export function ManagedHarness({
     setError("");
     setRetryAt(undefined);
     const answer = await request({ bot, op, ...data }).catch((): SetupAnswer => ({ error: "Couldn’t reach Setup. Try again." }));
-    if (id !== generation.current) return;
+    if (id !== generation.current) {
+      // A target change or a newer action replaced this request; clear only our own waiting words.
+      setBusy((was) => (was === title ? "" : was));
+      return;
+    }
     setBusy("");
     if (answer.error) {
       setError(answer.error);
@@ -109,7 +98,8 @@ export function ManagedHarness({
 
   async function fetchCodexModels(status: SetupAnswer) {
     const list = await ask("models", { harness: "codex" }, "Checking available models…");
-    const rows = list?.models ?? [];
+    if (!list || targetRef.current !== "codex") return;
+    const rows = list.models ?? [];
     setCodexList(rows);
     select(modelFor("codex", status, rows));
   }
@@ -121,7 +111,7 @@ export function ManagedHarness({
     const saved = status.current ?? run;
     if (saved.harness !== run.harness || saved.model !== run.model) onSaved(saved);
     if (status.shared === undefined) {
-      if (!status.connected || (!force && target === "antigravity")) return;
+      if (!status.connected || (!force && targetRef.current === "antigravity")) return;
       const list = await ask("models", { harness: "codex" }, "Checking available models…");
       if (list?.models) {
         setModels(list.models);
@@ -130,15 +120,16 @@ export function ManagedHarness({
       return;
     }
     // Shared-login status answer (SUPA-361): prepare the picked provider's models and choice.
-    if (target === "codex") {
+    const which = targetRef.current;
+    if (which === "codex") {
       if (needsCodex(status)) await fetchCodexModels(status);
       else {
         setCodexList([]);
         select("");
       }
-    } else if (target === "claude-code") {
+    } else if (which === "claude-code") {
       select(modelFor("claude-code", status, null));
-    } else if (target === "antigravity" && !(status.own?.google === true)) {
+    } else if (which === "antigravity" && !(status.own?.google === true)) {
       select(modelFor("antigravity", status, null));
     }
   }
@@ -182,12 +173,17 @@ export function ManagedHarness({
   }
   async function probe() {
     if (!chosen) return;
+    const which = target;
+    const whichModel = chosen;
     setTest(undefined);
     setRetryAt(undefined);
-    setTest(await ask("test", { harness: target, model: chosen }, "Testing in a fresh box…"));
+    const answer = await ask("test", { harness: which, model: whichModel }, "Testing in a fresh box…");
+    if (!answer || targetRef.current !== which) return;
+    setTest(answer);
   }
   async function apply() {
     if (!test?.testId || !test.revision) return;
+    const which = target;
     const id = ++generation.current;
     setBusy("Saving…");
     setError("");
@@ -195,11 +191,14 @@ export function ManagedHarness({
     const answer = await request({
       bot,
       op: "switch",
-      ...(target === "antigravity" ? { harness: "antigravity" } : {}),
+      ...(which === "antigravity" ? { harness: "antigravity" } : {}),
       testId: test.testId,
       revision: test.revision,
     }).catch((): SetupAnswer => ({ error: "Couldn’t reach Setup. Try again." }));
-    if (id !== generation.current) return;
+    if (id !== generation.current) {
+      setBusy((was) => (was === "Saving…" ? "" : was));
+      return;
+    }
     setBusy("");
     if (answer.error) {
       setError(answer.error);
@@ -211,7 +210,7 @@ export function ManagedHarness({
     setTest(undefined);
     if (answer.current) {
       onSaved(answer.current);
-      setInfo({ ...info, current: answer.current });
+      setInfo((prev) => ({ ...prev, current: answer.current }));
       setDone(
         sharedMode
           ? displayName(answer.current.harness) + " · " + labelOf(answer.current.model) + " on the next run."
@@ -231,6 +230,10 @@ export function ManagedHarness({
     }
   }
   function chooseTarget(id: Target) {
+    // A target change cancels any test or model request still in flight.
+    generation.current++;
+    targetRef.current = id;
+    setBusy((was) => (was.startsWith("Testing") || was.startsWith("Checking available models") ? "" : was));
     if (!sharedMode) {
       if (id === "codex" && target === "antigravity" && info.connected) void read(true);
       pick(id);
@@ -267,6 +270,24 @@ export function ManagedHarness({
       onPress={onPress}
     />
   );
+  const primaryButton = (label: string, onPress: () => void, danger = false, testID = "managed-apply") => (
+    <SolidButton
+      testID={testID}
+      size={controlSize}
+      {...(danger ? { tone: "danger" as const } : {})}
+      label={label}
+      onPress={onPress}
+    />
+  );
+  const cancelButton = (onPress: () => void = () => (confirm ? setConfirm(false) : close())) => (
+    <Button testID="managed-close" kind="quiet" size={controlSize} label="Cancel" onPress={onPress} />
+  );
+  const bar = (primary: ReactNode, extra?: ReactNode) => (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.x2 }}>
+      {primary}
+      {extra}
+    </View>
+  );
 
   const header = (showCurrent: boolean) =>
     showCurrent ? (
@@ -277,43 +298,38 @@ export function ManagedHarness({
       </Note>
     ) : null;
 
+  const targetCount = info.shared?.[providerId]?.count ?? 0;
+  const pickerRows =
+    providerId === "codex"
+      ? codexList ?? []
+      : providerId === "google"
+        ? info.shared?.google?.models ?? []
+        : [];
+  const pickerLabel = providerId === "google" ? "Model" : "OpenAI model";
+  const pickerOptions = pickerRows.map((id) => ({ id, label: providerId === "google" ? id : labelOf(id) }));
+
   const sharedTargetBlock = () => {
     const env = info.environment ?? "its environment";
-    const count = info.shared?.[providerId]?.count ?? 0;
-    if (count === 0) {
-      return (
-        <>
-          <Note>{`No shared ${sharedNameOf(providerId)} login in ${env} yet.`}</Note>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.x4 }}>
-            <SolidButton testID="managed-add-environment" size={size} label="Add one in Environment" onPress={() => onOpenEnvironmentRow?.()} />
-          </View>
-          {providerId === "codex" ? <TextLink label="Sign in for this bot only" onPress={start} testID="managed-own-signin" /> : null}
-        </>
-      );
+    if (targetCount === 0) {
+      return <Note>{`No shared ${sharedNameOf(providerId)} login in ${env} yet.`}</Note>;
     }
-    const rows =
-      providerId === "codex"
-        ? codexList ?? []
-        : providerId === "google"
-          ? info.shared?.google?.models ?? []
-          : [];
     return (
       <>
         <Note>
           {providerId === "codex"
-            ? `Uses the shared ChatGPT logins in ${env} (${count}).`
+            ? `Uses the shared ChatGPT logins in ${env} (${targetCount}).`
             : providerId === "claude"
-              ? `Uses the shared Claude logins in ${env} (${count}), with ${labelOf(info.previous ?? chosen ?? "")}.`
-              : `Uses the shared Google logins in ${env} (${count}). AI credit overages are off.`}
+              ? `Uses the shared Claude logins in ${env} (${targetCount}), with ${labelOf(info.previous ?? chosen ?? "")}.`
+              : `Uses the shared Google logins in ${env} (${targetCount}). AI credit overages are off.`}
         </Note>
-        {providerId === "google" ? null : rows.length === 0 && providerId === "codex" && codexList === null ? (
+        {providerId === "codex" && codexList === null ? (
           <Note>Checking available models…</Note>
-        ) : rows.length === 0 && providerId === "codex" ? (
+        ) : providerId === "codex" && pickerRows.length === 0 ? (
           <TextLink label="Retry models" onPress={() => void fetchCodexModels(info)} testID="managed-retry-models" />
-        ) : (
+        ) : providerId === "claude" ? null : pickerRows.length > 0 ? (
           <OptionRows
-            options={rows.map((id) => ({ id, label: labelOf(id) }))}
-            label="OpenAI model"
+            options={pickerOptions}
+            label={pickerLabel}
             testID="managed-model"
             value={model}
             onPick={(id) => {
@@ -323,7 +339,9 @@ export function ManagedHarness({
               setRetryAt(undefined);
             }}
           />
-        )}
+        ) : providerId === "google" ? (
+          <Note>No Google model to pick yet.</Note>
+        ) : null}
         {providerId === "google" ? null : (
           <Note>
             {providerId === "codex"
@@ -335,7 +353,7 @@ export function ManagedHarness({
     );
   };
 
-  const ownTargetBlock = () =>
+  const ownTargetBlock = (shared: boolean) =>
     target === "antigravity" ? (
       <GoogleSetup
         bot={bot}
@@ -349,7 +367,7 @@ export function ManagedHarness({
       !info.connected ? (
         <>
           <Note>Use your ChatGPT plan. Enable device login in ChatGPT security settings first.</Note>
-          {action("Sign in with ChatGPT", start)}
+          {shared ? null : action("Sign in with ChatGPT", start)}
         </>
       ) : (
         <>
@@ -384,69 +402,57 @@ export function ManagedHarness({
     );
 
   const testBlock = () => {
-    if (!sharedMode) {
-      return chosen && (codex ? models.includes(chosen) : current.harness !== "claude-code") ? (
-        test?.testId ? (
-          <>
-            <Note>Test passed. The next run uses your choice. Files, memory and mail stay with this bot.</Note>
-            {action("Use " + labelOf(chosen), apply)}
-          </>
-        ) : (
-          <>
-            <Note>
-              {codex ? "Testing uses a small amount of your ChatGPT allowance." : "Testing uses your previous plan or key."}
-            </Note>
-            {action("Test connection", probe)}
-          </>
-        )
-      ) : null;
-    }
-    if (retryAt !== undefined) {
-      return action("Try again", () => {
-        if (chosen) void probe();
-        else void read(true);
-      });
-    }
-    if (target === "antigravity" && ownHere) return null;
-    if (!ownHere && (info.shared?.[providerId]?.count ?? 0) === 0) return null;
-    if (!chosen) return null;
-    if (target === "claude-code" && current.harness === "claude-code") return null;
-    return (
-      <>
-        {action(
-          retryAt !== undefined ? "Try again" : target === "antigravity" ? "Test model" : "Test connection",
-          probe,
-        )}
-      </>
-    );
+    return chosen && (codex ? models.includes(chosen) : current.harness !== "claude-code") ? (
+      test?.testId ? (
+        <>
+          <Note>Test passed. The next run uses your choice. Files, memory and mail stay with this bot.</Note>
+          {action("Use " + labelOf(chosen), apply)}
+        </>
+      ) : (
+        <>
+          <Note>
+            {codex ? "Testing uses a small amount of your ChatGPT allowance." : "Testing uses your previous plan or key."}
+          </Note>
+          {action("Test connection", probe)}
+        </>
+      )
+    ) : null;
   };
 
   const sharedPassed = () => {
-    const rows: readonly TestedProvider[] =
-      test?.tries ?? [{ id: providerId, name: displayName(target), harness: target, model: chosen ?? model }];
+    const rows: readonly TestedProvider[] | null = test?.tries ?? null;
+    const differentMain =
+      typeof test?.oldMain === "string" && typeof test?.newMain === "string" && test.oldMain !== test.newMain;
     const usesSharedPlan = !ownHere;
     return (
       <>
-        <Text variant="treeMeta" role="status" testID="managed-passed">
-          Test passed. From the next run, this bot tries:
-        </Text>
-        {createElement(
-          "ol",
-          { role: "list", "data-testid": "managed-tries", style: { listStyle: "none", margin: 0, padding: 0 } },
-          rows.map((row, index) =>
-            createElement(
-              "li",
-              { key: row.id, "data-testid": `managed-try-${row.id}` },
-              index === 0 && row.model ? `${row.name} · ${labelOf(row.model)}` : row.name,
-            ),
-          ),
+        {rows === null ? (
+          <Text variant="treeMeta" role="status" testID="managed-passed">
+            Test passed.
+          </Text>
+        ) : (
+          <>
+            <Text variant="treeMeta" role="status" testID="managed-passed">
+              Test passed. From the next run, this bot tries:
+            </Text>
+            <View role="list" testID="managed-tries" style={{ gap: space.x1 }}>
+              {rows.map((row, index) => (
+                <View key={row.id} role="listitem" style={{ flexDirection: "row", alignItems: "baseline", gap: space.x2 }}>
+                  <Text variant="treeMeta">{`${index + 1}.`}</Text>
+                  <Text variant="treeMeta" testID={`managed-try-${row.id}`}>
+                    {index === 0 && row.model ? `${row.name} · ${labelOf(row.model)}` : row.name}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
         )}
-        {test?.cardHadFallbacks === false && test?.sharedOnly === true ? (
+        {rows !== null && differentMain && test?.cardHadFallbacks === false && test?.sharedOnly === true ? (
           <Text variant="treeMeta" testID="managed-backup-note">
             {`${displayName(test.oldMain)} becomes the backup: if ${displayName(test.newMain)} can’t run, this bot tries it next.`}
           </Text>
         ) : null}
-        {test?.cardHadFallbacks === false && test?.sharedOnly === false ? (
+        {rows !== null && rows.length === 1 && differentMain && test?.cardHadFallbacks === false && test?.sharedOnly === false ? (
           <Text variant="treeMeta" testID="managed-backup-note">
             {`No backups. ${displayName(test.oldMain)} will no longer be one, so if ${displayName(test.newMain)} can’t run, this bot has nothing else to try.`}
           </Text>
@@ -456,67 +462,133 @@ export function ManagedHarness({
             {`Its work will count against the shared ${planOf(providerId)} plans first.`}
           </Text>
         ) : null}
-        {action("Use " + labelOf(chosen ?? model), apply)}
       </>
     );
   };
 
-  const sharedBody = () => (
-    <>
-      {done ? (
-        <Text variant="treeMeta" role="status" testID="managed-done">{done}</Text>
-      ) : (
+  const sharedPrimary = (): { label: string; onPress: () => void; danger?: boolean; testID?: string } | null => {
+    if (busy !== "") return null;
+    if (!info.revision) return { label: "Try again", onPress: () => void read() };
+    if (retryAt !== undefined)
+      return {
+        label: "Try again",
+        onPress: () => {
+          if (chosen) void probe();
+          else void read(true);
+        },
+      };
+    if (test?.testId) return { label: "Use " + labelOf(chosen ?? model), onPress: apply };
+    if (ownHere && target === "antigravity") return null;
+    if (ownHere && codex && !info.connected) return { label: "Sign in with ChatGPT", onPress: start };
+    if (!ownHere && targetCount === 0)
+      return { label: "Add one in Environment", onPress: () => onOpenEnvironmentRow?.(), testID: "managed-add-environment" };
+    if (target === "claude-code" && current.harness === "claude-code") return null;
+    if (!chosen) return null;
+    return { label: target === "antigravity" ? "Test model" : "Test connection", onPress: probe };
+  };
+
+  const sharedBody = () => {
+    if (done) {
+      return (
+        <>
+          <Text variant="treeMeta" role="status" testID="managed-done">
+            {done}
+          </Text>
+          {bar(<SolidButton testID="managed-close" size={controlSize} label="Done" onPress={close} />)}
+        </>
+      );
+    }
+    // Saving shows only the current setup and what is happening (approved mock).
+    if (busy.startsWith("Saving")) {
+      return (
         <>
           {header(true)}
-          {errorWords ? (
-            <Text variant="tree" role="alert" testID="managed-error">
-              {errorWords}
-            </Text>
-          ) : null}
-          {busy ? (
-            <Text variant="treeMeta" role="status" testID="managed-busy">{busy}</Text>
-          ) : null}
-          {confirm ? (
-            <>
-              <Note>Disconnect ChatGPT for this bot? Any current run can finish. Future Codex runs will wait.</Note>
-              {action("Disconnect ChatGPT", disconnect, true)}
-            </>
-          ) : login ? (
-            <>
-              <Note>Enter this code on OpenAI’s device page. Keep it private.</Note>
-              <Text variant="body" selectable>
-                {login.code}
-              </Text>
-              <TextLink
-                label="Open OpenAI"
-                onPress={() =>
-                  void Linking.openURL("https://auth.openai.com/codex/device").catch(() =>
-                    setError("Open auth.openai.com/codex/device in your browser."),
-                  )
-                }
-              />
-              {action("Check sign-in", check)}
-              <TextLink label="Start over" onPress={start} />
-            </>
-          ) : !info.revision ? (
-            action("Try again", read)
-          ) : (
-            <>
-              <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
-              {test?.testId ? (
-                sharedPassed()
-              ) : (
-                <>
-                  {retryAt !== undefined ? null : ownHere ? ownTargetBlock() : sharedTargetBlock()}
-                  {testBlock()}
-                </>
-              )}
-            </>
-          )}
+          <Text variant="treeMeta" role="status" testID="managed-busy">
+            {busy}
+          </Text>
         </>
-      )}
-    </>
-  );
+      );
+    }
+    // Testing keeps the choices above a fresh box, with Cancel, and nothing editable below.
+    if (busy.startsWith("Testing")) {
+      return (
+        <>
+          {header(true)}
+          <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
+          <Text variant="treeMeta" role="status" testID="managed-busy">
+            {busy}
+          </Text>
+          {bar(null, cancelButton())}
+        </>
+      );
+    }
+    if (confirm) {
+      return (
+        <>
+          {header(true)}
+          <Note>Disconnect ChatGPT for this bot? Any current run can finish. Future Codex runs will wait.</Note>
+          {bar(primaryButton("Disconnect ChatGPT", disconnect, true), cancelButton())}
+        </>
+      );
+    }
+    if (login) {
+      return (
+        <>
+          {header(true)}
+          <Note>Enter this code on OpenAI’s device page. Keep it private.</Note>
+          <Text variant="body" selectable>
+            {login.code}
+          </Text>
+          <TextLink
+            label="Open OpenAI"
+            onPress={() =>
+              void Linking.openURL("https://auth.openai.com/codex/device").catch(() =>
+                setError("Open auth.openai.com/codex/device in your browser."),
+              )
+            }
+          />
+          {bar(primaryButton("Check sign-in", check), cancelButton())}
+          <TextLink label="Start over" onPress={start} />
+        </>
+      );
+    }
+    const primary = sharedPrimary();
+    return (
+      <>
+        {header(true)}
+        <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
+        {errorWords ? (
+          <Text variant="tree" role="alert" testID="managed-error">
+            {errorWords}
+          </Text>
+        ) : null}
+        {busy ? (
+          <Text variant="treeMeta" role="status" testID="managed-busy">
+            {busy}
+          </Text>
+        ) : null}
+        {!info.revision ? (
+          bar(primary ? primaryButton(primary.label, primary.onPress, primary.danger === true, primary.testID) : null, cancelButton())
+        ) : test?.testId ? (
+          <>
+            {sharedPassed()}
+            {bar(
+              primary ? primaryButton(primary.label, primary.onPress, primary.danger === true, primary.testID) : null,
+              cancelButton(),
+            )}
+          </>
+        ) : (
+          <>
+            {retryAt !== undefined ? null : ownHere ? ownTargetBlock(true) : sharedTargetBlock()}
+            {bar(primary ? primaryButton(primary.label, primary.onPress, primary.danger === true, primary.testID) : null, cancelButton())}
+            {retryAt === undefined && !ownHere && targetCount === 0 && providerId === "codex" ? (
+              <TextLink label="Sign in for this bot only" onPress={start} testID="managed-own-signin" />
+            ) : null}
+          </>
+        )}
+      </>
+    );
+  };
 
   const legacyBody = () => (
     <>
@@ -565,7 +637,7 @@ export function ManagedHarness({
           ) : (
             <>
               <Ways label="Use on next run" options={choices} value={target} onPick={chooseTarget} testID="managed-choice" />
-              {ownTargetBlock()}
+              {ownTargetBlock(false)}
               {testBlock()}
             </>
           )}
@@ -577,16 +649,22 @@ export function ManagedHarness({
   const canClose = !busy || (sharedMode && busy.startsWith("Testing"));
   return (
     <View ref={root} style={{ gap: space.x3 }} testID="managed-harness">
-      {sharedMode ? sharedBody() : legacyBody()}
-      {canClose ? (
-        <Button
-          testID="managed-close"
-          kind="quiet"
-          size={size}
-          label={done ? "Done" : "Cancel"}
-          onPress={() => (confirm ? setConfirm(false) : close())}
-        />
-      ) : null}
+      {sharedMode ? (
+        sharedBody()
+      ) : (
+        <>
+          {legacyBody()}
+          {canClose ? (
+            <Button
+              testID="managed-close"
+              kind="quiet"
+              size={size}
+              label={done ? "Done" : "Cancel"}
+              onPress={() => (confirm ? setConfirm(false) : close())}
+            />
+          ) : null}
+        </>
+      )}
     </View>
   );
 }

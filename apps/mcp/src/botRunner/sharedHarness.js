@@ -16,9 +16,11 @@ import { flagOn } from "../flags.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { readMeta, writeEntry } from "../vault/entries.js";
+import { readNoteForGateway } from "../tools/dispatch.js";
 import { openAntigravity } from "./agyVault.js";
 import { openCodex } from "./codexVault.js";
 import { openCredential } from "./credential.js";
+import { readNoteBody } from "./environment.js";
 import {
   environmentLoginState,
   environmentSignInsOn,
@@ -32,7 +34,7 @@ import { harnessOf } from "./harnesses.js";
 import { vaultFor, withPayer } from "./workspaceEnvironments.js";
 import { providerSteps, savedLogins } from "../botOrder/chain.js";
 
-const { cardEnvironment, validName } = botEnvironment;
+const { cardEnvironment, environmentPathOf, parseEnvironment } = botEnvironment;
 const { CLAUDE_SIGN_IN, ANTIGRAVITY_SIGN_IN, runsOnCloudflare, runSettings, fallbacksOf, modelOf, DEFAULT_CLAUDE_FALLBACK_MODEL, DEFAULT_MODEL } = botRunner;
 const BOT = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SHARED_FLAG = "bots.shared-harness";
@@ -52,16 +54,28 @@ function harnessOfProvider(provider) {
   return HARNESS_BY_PROVIDER[provider] ?? (Object.hasOwn(PROVIDER_BY_HARNESS, provider) ? provider : null);
 }
 
-/** The card's environment, resolved to its name, display label and payer's vault store; null when it names none. */
-export async function environmentOfCard({ props, path, store, env, callWorkspace }) {
+/**
+ * The card's environment, resolved through the same readable-note gate as `environmentOf` (environment.js): the note
+ * must exist, be readable as the session and parse, or there is no environment. Null when the card names none or the
+ * environment is absent, unreadable or invalid. Throws when the environment's owner cannot be read.
+ */
+export async function environmentOfCard({ props, path, store, session, env, readNote = readNoteForGateway, callWorkspace }) {
   const raw = cardEnvironment(props);
   if (typeof raw !== "string" || raw === "" || !environmentSignInsOn(env)) return null;
-  const name = raw.includes("/") ? raw.slice(raw.lastIndexOf("/") + 1) : raw;
-  if (!validName(name)) return null;
-  // Throws when the environment's owner cannot be read; the caller refuses rather than guessing there is none.
-  const resolved = await withPayer({ name, label: raw }, path, raw, { env, store, ...(callWorkspace ? { callWorkspace } : {}) });
+  const notePath = environmentPathOf(path, raw);
+  if (notePath === null) return null;
+  const body = await readNoteBody(readNote, store, session, notePath).catch(() => null);
+  if (body === null) return null;
+  const parsed = parseEnvironment(body, raw);
+  if (parsed.error) return null;
+  const resolved = await withPayer(parsed.environment, path, raw, { env, store, ...(callWorkspace ? { callWorkspace } : {}) });
   if (resolved === null) return null;
-  return { name, label: raw, payer: resolved.payer ?? null, environmentStore: vaultFor(store, resolved.payer) };
+  return {
+    name: parsed.environment.name,
+    label: raw,
+    payer: resolved.payer ?? null,
+    environmentStore: vaultFor(store, resolved.payer),
+  };
 }
 
 /** The bot's own and environment's saved logins, as facts only (never a token). */
@@ -93,6 +107,8 @@ export function canChangeOf(props, logins) {
  * main provider can be changed. Never a token, an account slot or a provider account id.
  */
 export function sharedStatusOf({ props, environment, logins }) {
+  // Only a subscription-billed bot uses the shared-login Harness path; an API-key bot keeps its own path and UI.
+  if (runSettings(props).billing !== CLAUDE_SIGN_IN) return {};
   const shared = {};
   for (const [provider, harness] of Object.entries(HARNESS_BY_PROVIDER)) {
     const accounts = Array.isArray(logins.shared?.[harness]) ? logins.shared[harness] : [];
@@ -210,21 +226,6 @@ export function hasFallbackLine(props) {
   return raw !== undefined && raw !== null && !(typeof raw === "string" && raw.trim() === "");
 }
 
-function fallbackWords(props) {
-  const raw = props?.fallbacks;
-  if (Array.isArray(raw)) return raw.filter((word) => typeof word === "string");
-  if (typeof raw !== "string") return [];
-  return raw.replace(/^\s*\[|\]\s*$/g, "").split(",").map((word) => word.trim()).filter(Boolean);
-}
-
-function harnessOfFallbackWord(word) {
-  const said = String(word ?? "").trim().toLowerCase();
-  if (said === "codex") return "codex";
-  if (said === "google" || said === "antigravity") return "antigravity";
-  if (said === "claude" || said === "claude-code" || said === "claude-haiku") return "claude-code";
-  return null;
-}
-
 /**
  * Whether the card's `fallbacks:` line changes on a switch: cards that have the line, and bots on shared logins only
  * (no sign-in of their own for any provider). Other bots' cards keep their backup lines.
@@ -233,16 +234,21 @@ export function movesOldMainToBackup(props, sharedOnly) {
   return hasFallbackLine(props) || sharedOnly;
 }
 
-/** The card's new `fallbacks:` list after moving the main provider to `targetHarness`, or null when it stays as is. */
+/**
+ * The card's new `fallbacks:` list after moving the main provider to `targetHarness`, or null when it stays as is.
+ * Reads the current backups through `fallbacksOf`, so a legacy `fallback:` line and Antigravity's implicit Codex
+ * backup keep their place behind the old main.
+ */
 export function fallbackListAfter(props, targetHarness) {
   const current = runSettings(props);
   if (current.harness === targetHarness) return null;
-  const oldWord = PROVIDER_BY_HARNESS[current.harness];
-  const kept = [oldWord];
+  const kept = [PROVIDER_BY_HARNESS[current.harness]];
   const seen = new Set([current.harness, targetHarness]);
-  for (const word of fallbackWords(props)) {
-    const harness = harnessOfFallbackWord(word);
-    if (harness === null || seen.has(harness)) continue;
+  for (const step of fallbacksOf(props)) {
+    const harness = step?.harness;
+    if (typeof harness !== "string" || seen.has(harness)) continue;
+    const word = PROVIDER_BY_HARNESS[harness];
+    if (word === undefined) continue;
     seen.add(harness);
     kept.push(word);
   }
@@ -385,7 +391,7 @@ export async function probeLoginState(store, environment, probe) {
   const state = await environmentLoginState(environment.environmentStore, environment.name, probe.harness, probe.account).catch(() => null);
   if (state === null) return null;
   if (typeof probe.version === "string" && state.version !== probe.version) return null;
-  if (Number.isFinite(probe.connectedAt) && state.connectedAt !== probe.connectedAt) return null;
+  if (Number.isFinite(probe.connectedAt) && Number.isFinite(state.connectedAt) && state.connectedAt !== probe.connectedAt) return null;
   return state;
 }
 

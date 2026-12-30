@@ -489,7 +489,8 @@ export async function environmentLoginState(store, environment, harness, account
   const info = entry.meta.runnerEnvironment ?? {};
   return {
     account,
-    connectedAt: connectedAtOf(entry),
+    // Only an explicit connect time names the login; a legacy entry's updatedAt moves when the account rests.
+    connectedAt: Number.isFinite(info.connectedAt) ? info.connectedAt : null,
     version: typeof info.version === "string" ? info.version : null,
     resting: restingAt(entry),
     restingUntil: restingAt(entry) && Number.isFinite(info.restingUntil) ? info.restingUntil : null,

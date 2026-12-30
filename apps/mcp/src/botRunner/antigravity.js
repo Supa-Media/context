@@ -187,7 +187,7 @@ export async function googleAct(ask, store, session, env, card, person) {
   const managed = shared.runsOnCloudflare(p);
   async function sharedFacts() {
     try {
-      const environment = await environmentOfCard({ props: p, path: card.path, store, env });
+      const environment = await environmentOfCard({ props: p, path: card.path, store, session, env });
       const logins = await loginsOf({ store, bot, environment });
       return { environment, logins };
     } catch {
@@ -247,7 +247,7 @@ export async function googleAct(ask, store, session, env, card, person) {
       accountRef: account?.ref,
       models: account?.models,
       quota: account?.quota,
-      previous: flagOn ? (p.claude_model ?? (current.harness === "claude-code" ? current.model : undefined)) : p.claude_model,
+      previous: p.claude_model,
       ...extra,
     });
   }
@@ -356,12 +356,12 @@ export async function googleAct(ask, store, session, env, card, person) {
       return refuse("Check and remove the old webhook before resuming.");
     return write({ paused: String(op === "pause") });
   }
-  if (flagOn && managed && entries.length === 0 && op === "switch" && typeof ask.testId === "string" && ask.testId.startsWith("agy-")) {
+  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && op === "switch" && typeof ask.testId === "string" && ask.testId.startsWith("agy-")) {
     const sharedProbe = await readSharedProbe(store, bot).catch(() => null);
     if (sharedProbe === null || sharedProbe.testId !== ask.testId)
       return refuse("This test is no longer valid. Test again. Your bot is unchanged.");
     {
-      const changed = () => refuse("This bot's setup changed. Check the current provider, then test again.");
+      const changed = () => refuse("This bot’s setup changed. Check the current provider, then test again.");
       if (sharedProbe.revision !== revision || ask.revision !== revision || sharedProbe.path !== card.path) return changed();
       if (!Number.isFinite(sharedProbe.until) || sharedProbe.until <= Date.now()) {
         await clearSharedProbe(store, bot, sharedProbe.testId);
@@ -397,7 +397,7 @@ export async function googleAct(ask, store, session, env, card, person) {
         ...(handoff?.ok ? {} : { warning: "Saved. The runner couldn’t confirm the handoff. Check its activity." }) });
     }
   }
-  if (flagOn && managed && entries.length === 0 && ["models", "test"].includes(op)) {
+  if (flagOn && managed && entries.length === 0 && current.billing === shared.CLAUDE_SIGN_IN && ["models", "test"].includes(op)) {
     const facts = await sharedFacts();
     if (facts === null) return refuse("Couldn’t check logins. Try again.");
     if ((facts.logins.shared?.antigravity ?? []).length > 0) {

@@ -64,7 +64,11 @@ export async function toolBotRun(store, raw, session) {
   const ask = askOfBody(raw);
   if (ask === null) return toolError(`invalid: ${SHAPE}`);
   const [body, status] = await runAct(ask, store, session, store?.env ?? {});
-  if (status !== 200) return toolError(`${body.error === "forbidden" ? "refused: this connection can't change how the bot runs" : `refused: ${body.message ?? "not done"}`}`);
+  if (status !== 200) {
+    if (body.error === "forbidden") return toolError("refused: this connection can't change how the bot runs");
+    const retry = Number.isFinite(body.retryAt) ? ` Try again after ${new Date(body.retryAt).toISOString()}.` : "";
+    return toolError(`refused: ${body.message ?? "not done"}${retry}`);
+  }
   if (ask.op.startsWith("environment-")) return toolText(JSON.stringify(environmentAnswerOf(ask, body)));
   return toolText(JSON.stringify(["codex", "antigravity", "claude-code"].includes(ask.harness) || ["pause","resume","restore-account","switch"].includes(ask.op) ? body : answerOf(ask.op, body)));
 }
