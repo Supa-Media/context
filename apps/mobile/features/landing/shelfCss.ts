@@ -22,7 +22,7 @@ export const SHELF_CSS = `
 .sp-nav a{display:flex;align-items:center;min-height:44px}
 .sp-nav .sp-brand{display:block;line-height:44px;margin-right:auto;font-weight:600;font-size:${t.brand}px;letter-spacing:-.015em}
 .sp-brand i{display:inline-block;width:7px;height:7px;border-radius:${radii.brandDot}px;background:currentColor;margin-left:2px}
-.sp-nav a:not(.sp-mac,.sp-brand):hover,.sp-foot a:hover,.sp-go:hover{text-decoration:underline;text-underline-offset:.2em}
+.sp-nav a:not(.sp-mac,.sp-brand):hover,.sp-foot a:hover,.sp-go:hover,.sp-replay:hover{text-decoration:underline;text-underline-offset:.2em}
 /*
   The Mac app's download, in the bar since 2026-12-30 (Dev2). Shown only where
   there is a mouse, so never on a phone, which cannot install it.
@@ -68,7 +68,7 @@ export const SHELF_CSS = `
 .sp-four h2 span{display:block}
 .sp-four .sp-lead{margin:20px auto 0;max-width:26em}
 .sp-four .sp-ui{width:min(1000px,100%);margin:64px auto 0;transform:rotate(-.5deg)}
-.sp-replay{appearance:none;position:relative;border:0;background:none;font:inherit;font-size:${t.small}px;color:var(--ink2);min-height:44px;padding:0 14px;margin-top:2px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.sp-replay{appearance:none;position:relative;border:0;background:none;font:inherit;font-size:${t.small}px;color:var(--blue);min-height:44px;padding:0 14px;margin-top:2px;cursor:pointer}
 .sp-four .sp-sign{margin-top:36px}
 .sp-go{position:relative;display:flex;align-items:center;width:max-content;min-height:44px;margin:10px auto 0;font-weight:600;color:var(--blue)}
 .sp-land{position:relative;height:clamp(240px,30vw,420px);margin:0 -24px;overflow:hidden}
