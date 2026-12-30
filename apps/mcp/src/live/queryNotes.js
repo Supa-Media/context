@@ -6,7 +6,7 @@ import { loadPrivacyState } from "../privacy/state.js";
 import { objectReader } from "../store/objectLookup.js";
 import { isEncryptedNote } from "../encryption.js";
 import { drawnSheet, lifecycleCandidatesOf } from "../workspaceStore/projectSheets.js";
-import { QUERY_NOTES, emptyQueryPage } from "../workspaceStore/noteQuery.js";
+import { QUERY_NOTES } from "../workspaceStore/noteQuery.js";
 
 const unavailable = { error: "note_query_unavailable" };
 const invalid = { error: "invalid_query" };
@@ -38,9 +38,7 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
   try {
     const access = privacy ?? await loadPrivacyState(store);
     if (access.error) return unavailable;
-    const surface = privacy == null ? "app" : "mcp";
-    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged, surface, app: query.app });
-    if (manifest?.error === "query_budget_exceeded") return { error: manifest.error };
+    const manifest = await client.rows.manifest({ folder, depth: 1, queryStamp: true, ...judged });
     if (!manifest?.served || settledBehind(manifest) || !Array.isArray(manifest.entries)) return unavailable;
     if (manifest.cursor != null) return { error: "folder_too_large" };
     const candidates = [];
@@ -55,9 +53,9 @@ export async function runNoteQuery(store, scope, rawFolder, input, privacy, name
       candidates.push({ path, noteId, ...(sheetVisible ? { sheetVisible: true } : {}) });
     }
     if (candidates.length > QUERY_NOTES) return { error: "folder_too_large" };
-    if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : emptyQueryPage(query.aggregate);
+    if (!candidates.length) return query.cursor ? { error: "stale_cursor" } : { kind: "noteQuery", rows: [], nextCursor: null };
     if (typeof manifest.stamp !== "string") return unavailable;
-    const request = { ask: "queryNotes", stamp: manifest.stamp, folder, candidates, query, ...judged, surface };
+    const request = { ask: "queryNotes", stamp: manifest.stamp, folder, candidates, query, ...judged };
     const approved = new Map(candidates.map(row => [row.path, row]));
     let result = await client.facts(request);
     for (let pass = 0; ; pass++) {

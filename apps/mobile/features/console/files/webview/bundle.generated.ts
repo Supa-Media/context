@@ -294,7 +294,7 @@ export const BUNDLE_SOURCES: Readonly<Record<string, string>> = {
   "packages/recordings/wav.ts": "02682b89b564fffa4054d5a6bdbbe54f82e00259a116cb874838601858d45eaa",
   "packages/sdk/dictation.ts": "af26281cdcc239015db6b842035062d8fd5027d4a9437f716fb335be361110f6",
   "packages/sdk/properties.js": "66269e56dc339e9ccffc05843ac41fc64fb727bb988e9b7de17fb77b17c2730e",
-  "packages/sdk/setProperty.js": "3715dc33bf7038bd5c7229e866f28028a111d24e721184bc3e4cd1475f28723a",
+  "packages/sdk/setProperty.js": "eba0109ca4fbd3ff8c2a60b61f6643d805a40bd26c2b639f4e83ee7e60d6b216",
   "packages/sdk/writable.js": "2490bec0fd39ebc6bcc787b7ac4497ea98f5d1592a8e99013a29bcaeebab7c77",
   "packages/shared/src/archiveMirror.cjs": "31c8860106d51eb4144662d1d55903bff43678b6962d0712da77793968b283c7",
   "packages/shared/src/castNames.ts": "df3355be303e8cad8fb7423fcadbf5ed6f63b5ce410ea1e18d6ef11484a84ec9",

@@ -35,7 +35,7 @@ export async function queryProjects(queryPage, folder, view = "controller") {
   for (;;) {
     let page;
     try {
-      page = await queryPage({ folder: root, app: "projects", limit: 100, ...fields, ...(cursor ? { cursor } : {}) });
+      page = await queryPage({ folder: root, limit: 100, ...fields, ...(cursor ? { cursor } : {}) });
     } catch (error) {
       if (error?.message === "retry_query" && retries++ < 2) continue;
       if (error?.message !== "stale_cursor" || !cursor || restarted) throw error;

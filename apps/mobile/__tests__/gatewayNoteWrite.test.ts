@@ -2,7 +2,6 @@ import { describe, expect, test } from "@jest/globals";
 import { ConvexError } from "convex/values";
 import { noteWriteUrl, readWritten, writeNoteThroughGateway } from "../features/console/files/gatewayNoteWrite";
 import { gatewayFirstWriter, SAVE_ROUTE_TTL_MS, saveRouteReader } from "../features/console/files/useWriteNote";
-import { writeNoteProperty } from "../features/console/files/listBlock/writeProperty";
 import { queuedWriteSender } from "../features/console/files/queuedWrite";
 import type { PendingWrite } from "../features/offline/outbox";
 
@@ -89,21 +88,6 @@ describe("one save", () => {
     await expect(save(fakeFetch([]))).rejects.toBeInstanceOf(TypeError);
     await expect(save(fakeFetch([{ status: 503, body: { error: "unavailable" } }]))).rejects.toBeInstanceOf(TypeError);
     await expect(save(fakeFetch([{ status: 200, body: { kind: "written" } }]))).rejects.toBeInstanceOf(TypeError);
-  });
-
-  test("a busy workspace gives the cell a retry instruction without resending the save", async () => {
-    const sent: { url: string; init: RequestInit }[] = [];
-    const fetchImpl = fakeFetch([{ status: 429, body: { code: "WRITE_BUDGET_EXCEEDED", error: "write_budget_exceeded" } }], sent);
-    const note = { text: "# Plan", etag: "c2.doc.rev1", noteId: "row-a" };
-    const error = await writeNoteProperty({
-      read: async () => note,
-      write: (path, text, expectedEtag, onlyCurrent, expectedNoteId) => writeNoteThroughGateway({
-        url: URL_, token, workspaceId: "ws1", path, text, expectedEtag, onlyCurrent, expectedNoteId, fetchImpl,
-      }),
-    }, "areas/plan.md", "status", "done", { noteId: note.noteId, displayedEtag: note.etag }, {});
-    expect(error).toMatch(/try again in a minute/i);
-    expect(sent).toHaveLength(1);
-    await expect(save(fakeFetch([{ status: 429, body: {} }]))).rejects.toBeInstanceOf(TypeError);
   });
 
   test("an unsafe save keeps the control plane's code", async () => {

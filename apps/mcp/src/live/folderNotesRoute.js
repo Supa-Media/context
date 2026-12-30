@@ -172,7 +172,7 @@ export async function handleFolderNotes(request, store, session, indexSwitch = u
   if (body && Object.hasOwn(body, "query")) {
     if (Object.keys(body).some(key => key !== "folder" && key !== "query")) return json({ error: "invalid_query" }, 400);
     const page = await runNoteQuery(store, session.scope, body.folder, body.query, null, session.grantedGroups);
-    const status = { query_budget_exceeded: 429, aggregate_overflow: 422, too_many_links: 422, invalid_query: 400, folder_too_large: 422, sort_too_large: 422, select_fewer_properties: 422, stale_cursor: 409, incomplete_properties: 422 };
+    const status = { invalid_query: 400, folder_too_large: 422, sort_too_large: 422, select_fewer_properties: 422, stale_cursor: 409, incomplete_properties: 422 };
     return json(page, page.error ? status[page.error] ?? 503 : 200);
   }
   if (body === null || Object.keys(body).some((key) => !FIELDS.has(key))) return json({ error: "invalid_request" }, 400);
