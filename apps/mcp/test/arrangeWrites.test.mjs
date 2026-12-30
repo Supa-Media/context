@@ -3,7 +3,7 @@
 // and a hidden row keeps its place without being named.
 //
 // Sabotage: drop the `judge.sees` check and "a hidden row keeps its place" fails; drop `touched` in `serveWrites.js`
-// and "the open trees are told" fails; drop `arranged` in `rows.js` `writeRow` and "no push undoes an order" fails.
+// and "the open trees are told" fails; drop the `ARRANGED` loop in `rows.js` `writeRow` and "no push undoes an order" fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -120,15 +120,21 @@ test("no push undoes an order or a setting, however new, and the rest of the pus
 
 test("away from its object, a workspace's rows are the control plane's to order", async () => {
   const w = world();
+  await w.arrange({ folder: "projects/launch", sort: "edited-desc" });
   w.rows.setHome("dual");
   w.rows.put([{ ...ROWS[1], sort: "custom", order: 30, at: 5 }]);
   assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
 });
 
-test("an order dragged just before a workspace moves onto its object lands with the move's last copy", () => {
+test("a workspace moving onto its object: the last copy lands, but not over what was arranged there meanwhile", async () => {
   const w = world();
-  w.rows.snapshot({ epoch: "e", last: true, mode: "merge", rows: [{ ...ROWS[1], sort: "custom", order: 30, at: 5 }] });
-  assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
+  // `b` was dragged in Convex just before the move, and `a` in the object just after it.
+  await w.arrange({ folder: "projects", order: ["projects/launch", "projects/a.md"] });
+  const at = Date.now() + 60_000;
+  w.rows.snapshot({ epoch: "e", last: true, mode: "merge", rows: [{ ...ROWS[3], order: 70, at }, { ...ROWS[4], order: 30, at }, { ...ROWS[1], sort: "custom", order: 80, at }] });
+  assert.deepEqual([w.held("a").order, w.held("b").order], [10, 30]);
+  // Only the order was set here, so the setting is still the copy's.
+  assert.deepEqual([w.held("in").order, w.held("in").sort], [0, "custom"]);
 });
 
 test("a level sent again writes only the rows whose place changed", async () => {

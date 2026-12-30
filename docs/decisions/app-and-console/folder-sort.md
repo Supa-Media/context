@@ -64,8 +64,8 @@ was a Z to A flip that reset on every reload.
   `lib/nodes/arrangeInObject.ts`; 2026-12-29). The copy stopped for everyone on
   2026-12-26 and these two writers were missed: they went on writing Convex's
   rows, so a drag was drawn and then lost for any note or folder made since.
-  The object judges the caller by its own rules, and where it is the home no
-  push from Convex changes a held row's order or setting (`rows.js` `arrange`). A write it does not take is an
+  The object judges the caller by its own rules, and no
+  push from Convex changes an order or setting it wrote (`rows.js` `arrange`). A write it does not take is an
   error the person sees, never a quiet write to rows nothing reads. The top
   level's setting is still the workspace's, in the control plane.
 - **The digest covers the setting only once it is set**, so every row made

@@ -4,9 +4,9 @@
  * Written to Convex's rows alone once their copy has stopped (`copyStale`), an order never reached a note made since:
  * it had no row here. The object judges the caller by its own rules, so nothing here is filtered by Convex's.
  *
- * Where the copy is still kept, Convex's rows are written too, after the object. The object is asked even then: where
- * it is the home, no push changes a held row's order or setting (`rows.js` `arrange`), so Convex's rows alone would
- * change nothing anybody sees.
+ * Where the copy is still kept, Convex's rows are written too, after the object. The object is asked even then: no
+ * push changes an order or setting it wrote (`rows.js` `arrange`), so Convex's rows alone would change nothing
+ * anybody sees.
  */
 
 import { internal } from "../../../_generated/api";
