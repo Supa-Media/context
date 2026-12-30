@@ -335,9 +335,9 @@ test("a save that fails while its note is renamed on screen says nothing of a no
   await act(async () => refuse());
   await settle();
   for (const ms of RETRY_WAITS_MS) await wait(ms);
-  expect(browser.editor).toMatchObject({ path: RENAMED, draft: MINE });
+  // Still on screen, so the page itself says the words aren't saved.
+  expect(browser.editor).toMatchObject({ path: RENAMED, draft: MINE, status: "error" });
   expect(lines().filter((line) => /words/.test(line))).toEqual([]);
-  expect(files.get(RENAMED)!.text).toBe(MINE);
   expect(files.has(NOTE)).toBe(false);
 });
 

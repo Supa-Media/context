@@ -30,6 +30,7 @@ import { BotRunOrderFixture } from "./BotRunOrderFixture";
 import { SeatSettingsFixture } from "./SeatSettingsFixture";
 import { BotPresenceFixture } from "./BotPresenceFixture";
 import { AppFrameVisualFixture, fixtureTabs } from "./AppFrameVisualFixture";
+import { isQuietLineState, quietLineState } from "./quietLineStates";
 import { ResumeFixture, isResumeSurface } from "./ResumeFixture";
 import { E2EFixtureScreen } from "../console/E2EFixtureScreen";
 import { fakeNoteRunFetch, setTexInNoteFixture, texInNoteFixture } from "../console/files/comments/tex/fixtureTransport";
@@ -133,6 +134,8 @@ export interface FixtureParams {
   /** `screen=app-frame-visual`: how many tabs are open, for a full strip. */
   fixes?: string | string[];
   tabs?: string | string[];
+  /** `screen=app-frame-visual` with an `at` from `quietLineStates.ts`: `1` has no note open. */
+  empty?: string | string[];
   /** `screen=app-frame-visual`: `soon` puts a meeting a minute away on the calendar, for the next-up card. */
   meeting?: string | string[];
   screen?: string | string[];
@@ -369,6 +372,11 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
               : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
                 ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
+              : isQuietLineState(first(params.at))
+                ? {
+                    data: (d: ConsoleData) => quietLineState(d, first(params.at)!, first(params.empty) === "1"),
+                    ...(first(params.at) === "no-storage" ? { tabs: { tabs: [], activePath: null, closed: [] } } : {}),
+                  }
               : first(params.at) === "setting-up"
                 ? { data: settingUp }
               : first(params.at) === "set-up"

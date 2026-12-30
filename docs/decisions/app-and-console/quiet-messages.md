@@ -1,0 +1,27 @@
+# The app fixes it first, and says little
+
+Decided by Dev2, 2026-12-30, about "Some of what you typed in … could not be saved.", a brown line with a Dismiss above
+the note: "i hate the look of these popups why are they here", and of the same warning redrawn, "this looks ugly too".
+
+- **Nothing is drawn above a note to say something went wrong.** A message about a file is one quiet line at the foot of
+  the page (`console/files/quietLines.ts`, drawn by `design/components/Toast.tsx`), for eight seconds that count only
+  while the window can be seen. One line at a time: the newest.
+- **A save that failed after its note was left is the app's to fix.** The words are kept on the device, marked `unsent`,
+  and saved again on their own (`fileBrowser/useUnsavedWords.ts`), across a reload and a rename. Each try is checked
+  against the version the words were typed on, so it never writes over somebody else's newer words.
+- **So is a move into another workspace that stopped partway** (`fileBrowser/useUnfinishedMoves.ts`). Taking it up again
+  carries on where it stopped.
+- **The person is asked only when that isn't working**, after three quiet tries, or at once when trying again can't help
+  because somebody else changed the note. That line stays until it is dealt with, and pressing it is not enough:
+  "Unsaved words in …" with **Open note**, or "Couldn't finish moving …" with **Try again**.
+- **A folder list that did not refresh is not news.** The change worked, and the list is read again anyway. Opening a
+  folder that can't be read still says so.
+- **No storage is the page itself**, "No storage connected" with **Connect storage**, not a line over an empty one.
+- **A note does not go to the trash while its last words can't be saved into it**, because Restore would bring back a
+  note without them.
+
+What a "simplification" costs: a failed save that only tells the person hands them a fault they can't fix, and one that
+says nothing at all loses their words without a trace.
+
+Tests: `unsavedWords.test.ts`, `unfinishedMoves.test.ts`, `contextMoveNotice.test.ts`, `browseNoticeActions.test.ts`,
+`undoLineToast.test.ts`.
