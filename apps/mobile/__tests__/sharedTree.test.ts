@@ -65,6 +65,12 @@ describe("sharedTree", () => {
     expect(Object.keys(tree.notes)).toEqual(["1-projects/grant/budget.md"]);
   });
 
+  test("a folder link lists numbered notes as a person counts", () => {
+    const entries = ["Day 10.md", "Day 9.md", "Day 1.md"].map((name) => ({ path: `Book/${name}`, name, kind: "file" as const }));
+    const tree = sharedTree(note({ kind: "folder", path: "Book", entryPath: "Book", text: null, links: [], entries }), "r");
+    expect(tree.listings["Book"]!.entries.map((entry) => entry.name)).toEqual(["Day 1.md", "Day 9.md", "Day 10.md"]);
+  });
+
   test("a folder link lists exactly what the server listed inside it", () => {
     const tree = sharedTree(
       note({
