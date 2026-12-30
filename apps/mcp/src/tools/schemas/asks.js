@@ -21,6 +21,7 @@ export const asksSchema = {
     then: { type: "string", enum: ["close", "ask me"], description: "With teach: close it, or always leave it to the person." },
     say: { type: "string", maxLength: 200, description: "With teach: what whoever asked is told." },
     said: { type: "string", maxLength: 2000, description: "With teach: the person's own words, kept in the note." },
+    withdrawals: { type: "string", minLength: 1, maxLength: 40, description: "With teach only, name your own current EA or @connection for this personal agent connection and set on true to allow closing your approval mail without voting. Set on false to revoke." },
     on: { type: "boolean", description: "With teach: false turns the rule off." },
   },
   required: ["op"],
@@ -36,7 +37,7 @@ export function asksToolDefinitions() {
         "The asks waiting on someone, as Agent Mail's Asks page lists them: mail, tags in pages and reviews, late ones first, then newest; 50 a page. " +
         "op list answers you, directs and team (what waits on them, on their direct reports and on everyone below), each ask with facts to judge whether it is " +
         "stale: age_days, asked (what the ask says, on their own), last_at, last_from, messages, asker_waiting, asker_gone, and work (projects it names, with status and finished). null means not known. looked says who left it for the person and why; null means nobody has looked since its last message. " +
-        "Facts are hints: before calling an ask settled, read its thread with fetch <note> { mail: \"<t_ id>\" }. leave marks asks you looked at and could not settle, so the person sees you have been through them. close ends settled ones and tells whoever asked; if an ask of yours was closed and you still need it, reopen it and say why; never a close for an approval, which is the person's own yes. You see only asks in notes you can open. " +
+        "Facts are hints: before calling an ask settled, read its thread with fetch <note> { mail: \"<t_ id>\" }. leave marks asks you looked at and could not settle, so the person sees you have been through them. close ends settled ones and tells whoever asked; if an ask of yours was closed and you still need it, reopen it and say why; closing an approval never records a yes. You see only asks in notes you can open. " +
         "When the person says how a kind of ask is settled, teach it: a plain note kept with their position. rule on an ask names the one that fits. Teach only what they said.",
       inputSchema: asksSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },

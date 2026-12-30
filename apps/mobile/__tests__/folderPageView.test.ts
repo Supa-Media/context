@@ -126,7 +126,7 @@ async function mount(folder: FileEntry, list: FolderListing, page: FolderPageHos
     container.remove();
   });
   const selected: string[] = [];
-  await act(async () => {
+  const render = async (page: FolderPageHost) => act(async () => {
     root.render(
       createElement(SafeAreaProvider, {
         initialMetrics: { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } },
@@ -141,9 +141,10 @@ async function mount(folder: FileEntry, list: FolderListing, page: FolderPageHos
       }),
     );
   });
+  await render(page);
   // The device's notes arrive a tick later.
   await act(async () => {});
-  return { container, selected };
+  return { container, selected, render };
 }
 
 const all = (testID: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`[data-testid="${testID}"]`)];
@@ -248,6 +249,16 @@ describe("the switch", () => {
     await press(one("folder-view-list"));
     expect(all("folder-row").length).toBeGreaterThan(0);
     expect(dots()).toHaveLength(2);
+  });
+
+  test("a reconciled page remembers the view for each workspace even when the path is unchanged", async () => {
+    const page = host([]);
+    const { render } = await mount(entry("folder", "projects"), PROJECTS, page);
+    await press(one("folder-view-board"));
+    await render({ ...page, workspaceId: "other" });
+    expect(one("folder-view-list").getAttribute("aria-selected")).toBe("true");
+    await render(page);
+    expect(one("folder-view-board").getAttribute("aria-selected")).toBe("true");
   });
 
   test("a folder somebody last saw as Notes opens in List, which is what Notes became", async () => {

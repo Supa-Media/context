@@ -24,11 +24,11 @@ import { useConsoleGrant } from "../../../agent/useConsoleGrant";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import { movePage } from "../../home/phoneHistory";
 import { appSearchUrl, searchThroughGateway } from "../../search/gatewaySearch";
-import { gatewayNoteIcon } from "../gatewayNoteIcon";
+import { gatewayNoteIcon, noteFiles } from "../gatewayNoteIcon";
 import { noteReadUrl, readNoteThroughGateway } from "../gatewayNoteRead";
+import { useReadNoteImage } from "../useReadNoteImage";
 import { useReadNotes } from "../useReadNotes";
 import { setMockReader } from "../mockFrame/host";
-import { liveFiles } from "../../agentMail/live/liveFiles";
 import { collectBotStores } from "../botStoresDownload";
 import { gatewayOriginFrom } from "../../../meetings/gateway";
 
@@ -151,12 +151,7 @@ export function useFileActions(deps: FileActionsDeps) {
   );
   // Keep the reader and its picture cache scoped to this download and workspace.
   const exportImageReader = useCallback((id: Id<"workspaces">) => {
-    const origin = gatewayOriginFrom(MCP_ENDPOINT);
-    const reader = origin && liveFiles({
-      url: origin + "/files/attachment",
-      token: async refresh => (await mintGrant({ workspaceId: id }, refresh)).accessToken,
-    });
-    return reader ? reader.read : async () => null;
+    return noteFiles(MCP_ENDPOINT, async (refresh) => (await mintGrant({ workspaceId: id }, refresh)).accessToken)?.read ?? (async () => null);
   }, [mintGrant]);
   const writeNote = useWriteNote();
   const submitFormAction = useAction(api.functions.forms.submitForm);
@@ -164,7 +159,7 @@ export function useFileActions(deps: FileActionsDeps) {
   const loadNoteIcon = useMemo(() => workspaceId === null ? undefined : gatewayNoteIcon(
     MCP_ENDPOINT, async (refresh) => (await mintGrant({ workspaceId }, refresh)).accessToken,
   ), [workspaceId, mintGrant]);
-  const readNoteImageAction = useAction(api.functions.files.readNoteImage);
+  const readNoteImage = useReadNoteImage(useAction(api.functions.files.readNoteImage));
   const readRemoteImageAction = useAction(api.functions.files.readRemoteImage);
   const readEmojiAction = useAction(api.functions.emoji.read);
   /**
@@ -214,22 +209,15 @@ export function useFileActions(deps: FileActionsDeps) {
   const resumeContextMoveAction = useAction(api.functions.contextMoves.resumeContextMove);
   const dismissContextMoveMutation = useMutation(api.functions.contextMoves.dismissContextMove);
   // Copy and Duplicate of a note go to the gateway too, which makes the copy and the object adopts it; a folder, or
-  // anything else the gateway leaves to Convex, answers null and takes the action. A workspace the object does not
-  // serve calls the action at once, exactly as before.
+  // anything else the gateway leaves to Convex, takes the action.
   const copyEntryAction = useAction(api.functions.files.copyEntry);
   const copyEntry = useCallback<typeof copyEntryAction>(
-    (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }).then((moved) => moved ?? copyEntryAction(args))
-        : copyEntryAction(args),
+    (args) => objectMoves.copy(args.workspaceId, { from: args.from, to: args.to }, () => copyEntryAction(args)),
     [copyEntryAction, objectMoves],
   );
   const duplicateEntryAction = useAction(api.functions.files.duplicateEntry);
   const duplicateEntry = useCallback<typeof duplicateEntryAction>(
-    (args) =>
-      objectServes(args.workspaceId)
-        ? objectMoves.duplicate(args.workspaceId, { path: args.path }).then((moved) => moved ?? duplicateEntryAction(args))
-        : duplicateEntryAction(args),
+    (args) => objectMoves.duplicate(args.workspaceId, { path: args.path }, () => duplicateEntryAction(args)),
     [duplicateEntryAction, objectMoves],
   );
   // Archive, trash and restore are moves too: the answer says where the folder went.
@@ -294,7 +282,7 @@ export function useFileActions(deps: FileActionsDeps) {
 
   return {
     workspaceId, workspaceGenerationRef, saidRef, slug, listFiles, readNote, readNotesAction, searchContext, reportSearchScreen, reportSearchOpen, reportSearchAgain, notePathsAction,
-    writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImageAction, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
+    writeNote, submitFormAction, storeNoteImageAction, loadNoteIcon, readNoteImage, readRemoteImageAction, readEmojiAction, imageCache, exportAccessAction,
     listOldCopiesAction, readOldCopiesAction, readMessagesLogAction, readChatLedgerAction, listChatLedgersAction, readBotStores, exportImageReader,
     voteFormAction, updateSubmissionAction, retractSubmissionAction, createDirectory, undoNewFolder, moveEntry,
     startContextMoveAction, resumeContextMoveAction, dismissContextMoveMutation,

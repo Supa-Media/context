@@ -97,6 +97,7 @@
  * through, which is a change to what the sync returns and not to this file.
  */
 
+import { projectionReader } from "./projectionReader.js";
 import { deleteStatements, projectNote, upsertStatements } from "./project.js";
 import { indexableText } from "../../encryption.js";
 import { D1Error, failureDetailOf } from "./client.js";
@@ -473,7 +474,7 @@ export async function projectPass(
       budget.take(floor);
       let object;
       try {
-        object = await store.get(path);
+        object = await readBody(path);
       } catch {
         // One unreadable note must not cost the rest of the pass. It stays as
         // it was and the next pass tries again.
@@ -511,6 +512,8 @@ export async function projectPass(
       }
       return "done";
     };
+
+    const readBody = await projectionReader(store, window, paths, stored, afford(1) ? cap : 0);
 
     // The recent edits first: this is what makes the projection current rather
     // than merely complete.

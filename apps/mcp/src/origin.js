@@ -121,6 +121,7 @@ export function isTransportPath(path) {
     path === "/files/folder-notes" ||
     // The Projects List's projects from anywhere (`live/projectListRoute.js`): it names notes and answers their front matter.
     path === "/files/projects" ||
+    path === "/files/index" ||
     // The Trash page's list (`live/trashListRoute.js`): it names trashed notes, so a page on another origin must not read it.
     path === "/files/trash-list" ||
     // The bots' own chats for Download as folders (`live/botStoresRoute.js`): their words, so never another origin's.

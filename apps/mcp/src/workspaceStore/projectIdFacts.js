@@ -4,7 +4,7 @@
  *
  * The counter lives here, in the object's SQLite, because the object is the one place every save to the workspace
  * meets: two agents creating projects at once both ask it, and it answers them one after the other. `projectIdNext`
- * raises and reads the counter in two statements with no await between them, so no other request runs in between
+ * reads and raises the counter in two statements with no await between them, so no other request runs in between
  * (a Durable Object runs one request's synchronous code to its end). A counter kept anywhere a read and its write
  * are two trips apart (a bucket, KV, the gateway) would hand two creates the same number.
  *
@@ -47,6 +47,9 @@
  *  - `{ask: "projectIndexParity", same, paths}` → `{}`: that comparison's result, counted in the index's health.
  */
 
+import { ProjectLimit } from "./projectWork.js";
+import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { projectIndexMode } from "./projectIndex.js";
 import { areaKey } from "../projects/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
@@ -54,10 +57,7 @@ import { positionNumber } from "../projects/positionIds.js";
 import { positionSlugOf } from "../projects/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
-/** Notes one id scan reads again before it answers from the facts it has (`workspaceStore/facts.js` `READ_BUDGET`). */
-const SCAN_READS = 2_000;
-
-const SCHEMA = "CREATE TABLE IF NOT EXISTS ws_project_ids (k TEXT PRIMARY KEY, v INTEGER NOT NULL)";
+import { atomicCounters } from "./atomicCounters.js";
 const MAX_ROOTS = 8;
 /** Labels kept as the workspace's own, at most; a label is the workspace's name, so there are only a few. */
 const MAX_LABELS = 32;
@@ -84,8 +84,8 @@ function rootsOf(value) {
  *   `facts.js`'s own helpers over the same object; `index` its project index (`projectIndex.js`), `sheets` the
  *   index's lifecycle part (`projectSheets.js`), `table` its rows with their columns (`projectRows.js`); `root` the projects folder.
  */
-export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
-  sql.exec(SCHEMA);
+export function projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index = null, sheets = null, table = null, root = () => "projects", now = Date.now }) {
+  const counters = atomicCounters(sql);
 
   /** The props of one live note, read again first if its text changed; null when unreadable or sealed. */
   function propertiesOf(note, dryRun = false) {
@@ -103,14 +103,21 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
     }
   }
 
-  /** Every project's id-holding note: `[{path, note, properties}]`, unfiltered. */
-  function projects(roots, dryRun) {
-    const byPath = notes();
+  // Discovery and its fallback run synchronously. Reuse the same live
+  // notes, including the facts that read(note) repaired in this request.
+  function liveNotes() {
+    work.scan();
+    return notes();
+  }
+
+  /** Every project's id-holding note: `[{path, id}]`, unfiltered. */
+  function projects(byPath, roots, dryRun) {
     const folders = new Map();
     for (const path of byPath.keys()) {
       const place = projectPlace(path, roots);
       if (place === null) continue;
       if (!folders.has(place.folder)) folders.set(place.folder, { place, paths: [] });
+      if (folders.size > PROJECT_PAGE) throw new ProjectLimit();
       folders.get(place.folder).paths.push(path);
     }
     const found = [];
@@ -120,38 +127,44 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
       const note = byPath.get(path);
       const properties = propertiesOf(note, dryRun);
       if (properties === null || !placeIsProject(place, properties)) continue;
-      found.push({ path, properties });
+      const value = properties[PROJECT_ID_KEY];
+      found.push({ path, id: projectIdNumber(value) === null ? null : String(value).trim() });
     }
     return found;
   }
 
   /**
    * Every live note whose front matter holds an id: `[{path, id, updatedAt}]`, unfiltered, wherever it sits. Notes whose text
-   * changed are read again first, up to `SCAN_READS`; past it the rest answer from the facts last read.
+   * changed are repaired first. On exhaustion keep progress and refuse the whole answer, including the ID floor.
    */
-  function idHolders() {
-    const byPath = notes();
-    let left = SCAN_READS;
+  function idHolders(byPath = liveNotes(), withKeys = false) {
     for (const note of byPath.values()) {
-      if (left === 0) break;
       if (!stale(note)) continue;
       read(note);
-      left -= 1;
     }
     const byKey = new Map();
     for (const note of byPath.values()) if (typeof note.key === "string" && parsed(note)) byKey.set(note.key, note);
     const found = [];
-    // Only rows whose facts name an id key at all are parsed (`"id":` in the props JSON).
-    for (const row of all(sql.exec(`SELECT key, props FROM ws_facts WHERE props LIKE '%"${PROJECT_ID_KEY}":%'`))) {
-      const note = byKey.get(row.key);
-      if (note === undefined || typeof row.props !== "string") continue;
-      let value;
-      try {
-        value = JSON.parse(row.props)?.properties?.[PROJECT_ID_KEY];
-      } catch {
-        continue;
+    // Only live keys. A workspace can have many more obsolete facts than
+    // current notes. Bound each allocation even for maximum-sized props.
+    const keys = [...byKey.keys()];
+    for (let at = 0; at < keys.length; at += 64) {
+      const rows = sql.exec(`SELECT f.key, f.props FROM json_each(?) k CROSS JOIN ws_facts f
+        ON f.key = k.value WHERE f.props LIKE '%"${PROJECT_ID_KEY}":%'`, JSON.stringify(keys.slice(at, at + 64)));
+      for (const row of all(rows)) {
+        const note = byKey.get(row.key);
+        if (note === undefined || typeof row.props !== "string") continue;
+        let value;
+        try {
+          value = JSON.parse(row.props)?.properties?.[PROJECT_ID_KEY];
+        } catch {
+          continue;
+        }
+        if (!isProjectId(value)) continue;
+        if (found.length >= PROJECT_PAGE) throw new ProjectLimit();
+        found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at),
+          ...(withKeys ? { key: note.key, noteId: note.noteId } : {}) });
       }
-      if (isProjectId(value)) found.push({ path: note.path, id: String(value).trim(), updatedAt: finite(note.at) });
     }
     return found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   }
@@ -177,7 +190,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
 
   const numbered = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = ?", NUMBERED_KEY))[0]?.v);
 
-  const last = () => finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'last'"))[0]?.v) ?? 0;
+  const last = () => counters.current("last");
 
   /** Every position note, live or archived (a retired position keeps its number), with the `pos-N` it holds. */
   function* positionNumbers() {
@@ -204,13 +217,17 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
     if (sheets === null) return { projects, lifecycles: { told: 0, untold: projects.length } };
     let told = 0;
     let untold = 0;
+    let bytes = PROJECT_BYTES;
+    let lookups = 10_000;
     const out = projects.map((project) => {
       if (/^archive\//i.test(project.path)) return project;
+      if ((lookups -= project.path.split("/").length + 1) < 0) throw new ProjectLimit();
       const lifecycle = sheets.lifecycleOf(project.path, sees);
       if (lifecycle === null) {
         untold += 1;
         return project;
       }
+      if ((bytes -= projectSize(lifecycle)) < 0) throw new ProjectLimit();
       told += 1;
       return { ...project, lifecycle };
     });
@@ -234,6 +251,50 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
       out.push({ path, etag, text, ...(sealed === true ? { sealed: true } : {}) });
     }
     return out;
+  }
+
+  function numberedRows({ label, index: switched, sheets: wanted = true, ids = null }, sees, withKeys = false) {
+    const own = isOwn(ownLabels(label));
+    const only = wanted === false && Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, IDS_ASKED) : null;
+    const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
+    const mode = index === null ? "off" : projectIndexMode(switched);
+    if (mode === "off") return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)) };
+    if (mode === "serve") {
+      const indexed = index.holders(only, withKeys);
+      if (indexed !== null && wanted === false) return { served: true, numbered: numbered(), projects: listed(indexed), index: { answered: "index" } };
+      if (indexed !== null) {
+        const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
+        return { served: true, numbered: numbered(), projects, index: { ...index.health(), lifecycles, answered: "index" } };
+      }
+      return { served: true, numbered: numbered(), projects: listed(idHolders(undefined, withKeys)), index: { ...index.health(), answered: "fallback" } };
+    }
+    const projects = listed(idHolders(undefined, withKeys));
+    const indexed = index.holders();
+    if (indexed !== null) {
+      const shadow = listed(indexed);
+      const key = ({ path, id, updatedAt }) => `${path}\u0000${id}\u0000${updatedAt}`;
+      const old = new Set(projects.map(key));
+      const fresh = new Set(shadow.map(key));
+      const missing = projects.filter((row) => !fresh.has(key(row))).map(({ path }) => path).slice(0, 20);
+      const extra = shadow.filter((row) => !old.has(key(row))).map(({ path }) => path).slice(0, 20);
+      index.parity(missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
+    }
+    // The lifecycles the index would serve: counted, and a few handed to the gateway to check against the sheets as
+    // stored (`lifecycleCheck`), never returned as the answer's own.
+    let lifecycles;
+    let lifecycleCheck = [];
+    if (wanted && indexed !== null) {
+      const told = withLifecycles(listed(indexed), sees);
+      lifecycles = told.lifecycles;
+      lifecycleCheck = sampleOf(told.projects);
+    }
+    return {
+      served: true,
+      numbered: numbered(),
+      projects,
+      index: { ...index.health(), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
+      ...(lifecycleCheck.length > 0 ? { lifecycleCheck } : {}),
+    };
   }
 
   return {
@@ -270,10 +331,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
 
     /** `{ask: "positionNext"}` → `{n}`: the next position number, above every one written and every one handed out before. */
     positionNext() {
-      const floor = topPosition();
-      // Two statements, no await between them: atomic in the object (see the module note).
-      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", floor + 1, floor);
-      return { served: true, n: finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? floor + 1 };
+      return { served: true, n: counters.next("pos", topPosition()) };
     },
 
     /** `{ask: "positionHeld", id, path}` → `{held}`: whether a position note other than `path` holds `id`. */
@@ -291,10 +349,7 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
       // Taken when the counter already handed it out (a stamp in flight); otherwise reserved on the spot (the counter
       // moves up to it), so a hand-typed number and a counter ask racing for one number never both get it. No await
       // between the statements: atomic in the object.
-      const handed = finite(all(sql.exec("SELECT v FROM ws_project_ids WHERE k = 'pos'"))[0]?.v) ?? 0;
-      if (handed >= n) return { served: true, held: true };
-      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('pos', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?)", n, n);
-      return { served: true, held: false };
+      return { served: true, held: !counters.claim("pos", n) };
     },
 
     projectIdNext({ floor = 0, label }) {
@@ -302,30 +357,28 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
       const own = labelOf(label);
       const kept = all(sql.exec("SELECT count(*) AS c FROM ws_project_ids WHERE k LIKE 'label:%'"))[0]?.c ?? 0;
       if (own !== null && kept < MAX_LABELS) sql.exec("INSERT OR IGNORE INTO ws_project_ids (k, v) VALUES (?, 1)", LABEL_KEY + own);
-      // Two statements, no await between them: atomic in the object (see the module note).
-      sql.exec("INSERT INTO ws_project_ids (k, v) VALUES ('last', ?) ON CONFLICT(k) DO UPDATE SET v = max(v, ?) + 1", least + 1, least);
-      return { served: true, n: last() };
+      return { served: true, n: counters.next("last", least) };
     },
 
     projectIds({ roots, label, purpose }, sees) {
       const listed = [];
       const dryRun = purpose === "preview";
-      const found = projects(rootsOf(roots), dryRun);
+      const byPath = liveNotes();
+      const found = projects(byPath, rootsOf(roots), dryRun);
       // Judged over every project, whoever asks: the time alone is kept, and `projectList` says it.
-      if (!dryRun && found.every(({ properties }) => projectIdNumber(properties[PROJECT_ID_KEY]) !== null)) {
+      if (!dryRun && purpose !== "list" && found.every(({ id }) => id !== null)) {
         sql.exec("INSERT INTO ws_project_ids (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", NUMBERED_KEY, now());
       }
-      for (const { path, properties } of found) {
+      for (const { path, id } of found) {
         if (!sees(path)) continue;
-        const value = properties[PROJECT_ID_KEY];
-        listed.push({ path, created: created(path), id: projectIdNumber(value) === null ? null : String(value).trim() });
+        listed.push({ path, created: created(path), id });
       }
       listed.sort((a, b) => (a.created ?? Infinity) - (b.created ?? Infinity) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
       const result = { served: true, projects: listed };
       if (dryRun || purpose === "list" || (purpose === "backfill" && !listed.some(row => row.id === null))) return result;
       // Count hidden IDs and IDs outside the project folders too. Never send their paths.
       const own = isOwn(ownLabels(label));
-      const top = (index?.holders() ?? idHolders()).reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
+      const top = (index?.holders() ?? idHolders(byPath)).reduce((high, { id }) => (own(id) ? Math.max(high, projectIdNumber(id) ?? 0) : high), 0);
       return { ...result, last: last(), top };
     },
 
@@ -339,49 +392,9 @@ export function projectIdAsks({ sql, notes, parsed, stale, read, preview, index 
       return { served: true, paths };
     },
 
-    projectList({ label, index: switched, sheets: wanted = true, ids = null }, sees) {
-      const own = isOwn(ownLabels(label));
-      const only = wanted === false && Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, IDS_ASKED) : null;
-      const listed = (holders) => holders.filter(({ path, id }) => sees(path) && own(id));
-      const mode = index === null ? "off" : projectIndexMode(switched);
-      if (mode === "off") return { served: true, numbered: numbered(), projects: listed(idHolders()) };
-      if (mode === "serve") {
-        const indexed = index.holders(only);
-        if (indexed !== null && wanted === false) return { served: true, numbered: numbered(), projects: listed(indexed), index: { answered: "index" } };
-        if (indexed !== null) {
-          const { projects, lifecycles } = withLifecycles(listed(indexed), sees);
-          return { served: true, numbered: numbered(), projects, index: { ...index.health(), lifecycles, answered: "index" } };
-        }
-        return { served: true, numbered: numbered(), projects: listed(idHolders()), index: { ...index.health(), answered: "fallback" } };
-      }
-      const projects = listed(idHolders());
-      const indexed = index.holders();
-      if (indexed !== null) {
-        const shadow = listed(indexed);
-        const key = ({ path, id, updatedAt }) => `${path}\u0000${id}\u0000${updatedAt}`;
-        const old = new Set(projects.map(key));
-        const fresh = new Set(shadow.map(key));
-        const missing = projects.filter((row) => !fresh.has(key(row))).map(({ path }) => path).slice(0, 20);
-        const extra = shadow.filter((row) => !old.has(key(row))).map(({ path }) => path).slice(0, 20);
-        index.parity(missing.length === 0 && extra.length === 0, { listed: projects.length, indexed: shadow.length, missing, extra });
-      }
-      // The lifecycles the index would serve: counted, and a few handed to the gateway to check against the sheets as
-      // stored (`lifecycleCheck`), never returned as the answer's own.
-      let lifecycles;
-      let lifecycleCheck = [];
-      if (indexed !== null) {
-        const told = withLifecycles(listed(indexed), sees);
-        lifecycles = told.lifecycles;
-        lifecycleCheck = sampleOf(told.projects);
-      }
-      return {
-        served: true,
-        numbered: numbered(),
-        projects,
-        index: { ...index.health(), ...(lifecycles === undefined ? {} : { lifecycles }), answered: indexed === null ? "old, index not ready" : "old, compared" },
-        ...(lifecycleCheck.length > 0 ? { lifecycleCheck } : {}),
-      };
-    },
+    // Object keys are private to the synchronous projection below.
+    projectList: (fields, sees) => numberedRows(fields, sees),
+    workspaceIndex: readWorkspaceIndex({ sql, catalog, index, numberedRows, withLifecycles, stale, parsed, read }),
 
     /**
      * `{ask: "projectSheetsHeld", folder, paths, label?, index}` → `{held: [{path, etag}]}`: of these lifecycle sheets, those `projectList`

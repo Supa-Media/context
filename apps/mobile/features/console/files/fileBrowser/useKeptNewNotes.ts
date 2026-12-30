@@ -30,6 +30,8 @@ export interface KeptNewNotes {
    * opening the old name follows the words instead of showing another note as Saved over them.
    */
   takeMoved: (path: string) => string | null;
+  /** Read the rows again: words left this device with no note open for it to show in. */
+  again: () => void;
 }
 
 /** What storage holds under a kept note's path: nothing of ours, part of our words, or all there is to do is done. */
@@ -177,6 +179,8 @@ export function useKeptNewNotes(deps: {
     await again();
   }, [readKept, reconcile, workspaceId]);
 
+  const again = useCallback(() => void reread().catch(() => {}), [reread]);
+
   // Again after the draft's own debounce, which is when a change just made reaches the device.
   useEffect(() => {
     if (!ready) return;
@@ -214,5 +218,5 @@ export function useKeptNewNotes(deps: {
     return to;
   }, [workspaceId]);
 
-  return useMemo(() => ({ rows, names, readNames, takeMoved }), [rows, names, readNames, takeMoved]);
+  return useMemo(() => ({ rows, names, readNames, again, takeMoved }), [rows, names, readNames, again, takeMoved]);
 }

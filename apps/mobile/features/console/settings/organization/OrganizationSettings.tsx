@@ -10,7 +10,7 @@ import { space } from "../../../design/tokens";
 import { MCP_ENDPOINT } from "../../placeholderData";
 import type { ConsoleContext } from "../../types";
 import { ApprovalReview } from "./ApprovalReview";
-import { OrganizationFolder } from "./OrganizationFolder";
+import { OrganizationFolder } from "./OrganizationFolderEntry";
 import {
   positionName,
   requestAuthority,

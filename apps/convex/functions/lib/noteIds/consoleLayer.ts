@@ -14,6 +14,12 @@
  * retire.
  */
 
+import { narrowNote } from "../../../../mcp/src/controlPlane/noteIds.js";
+import { READS_AS_CHAT } from "../../../../mcp/src/privacy/engine.js";
+import { clearanceOf } from "../clearance";
+import { audienceOfNames } from "../pinnedReaders";
+import type { ConsoleWorkspaceRouting } from "../rowWatch/consoleRouting";
+import { ObjectLacksCall } from "../rowWatch/objectDoor";
 import { objectFirst } from "../rowWatch/objectFirst";
 import { internal } from "../../../_generated/api";
 import type { Id } from "../../../_generated/dataModel";
@@ -30,13 +36,73 @@ export type ConsoleIdLayoutHooks = {
   removed: (note: { path: string; key: string; at: number }) => Promise<unknown>;
 };
 
+type ReadRoute = {
+  routing: Pick<ConsoleWorkspaceRouting, "home" | "lookupRows" | "indexKeys">;
+  readiness: { notesHome?: "object" | "dual"; notesBehind?: true; notesBackfilledAt?: number };
+  args: { scope: "private" | "team"; actorUserId?: Id<"users">; grantedNames?: string[]; operation: { kind: string } };
+  moves: Promise<readonly unknown[]>;
+};
+
+/** A user's note opens, after the job and website path lenses. The object's own reader
+ * judges each path. A miss is final, including a private note and a revoked share.
+ * The private projection uses a separate workspace-wide metadata call, never the viewer lookup.
+ * Writes and other service operations use the original lookup to place creates and chat homes. */
+function objectRead(route: ReadRoute | undefined, ordinary: Lookup, guarded: Lookup): Lookup {
+  if (!route) return ordinary;
+  const { args, routing, readiness, moves } = route;
+  const indexing = args.operation.kind === "projectIndex" && args.scope === "private" &&
+    args.actorUserId === undefined && !args.grantedNames?.length;
+  if (!indexing && (!args.actorUserId || (args.operation.kind !== "read" && args.operation.kind !== "readMany"))) return ordinary;
+  const { lookupRows, indexKeys } = routing;
+  if (routing.home !== "object" || !lookupRows || (indexing && !indexKeys) || readiness.notesHome !== "object" ||
+      readiness.notesBehind || readiness.notesBackfilledAt === undefined) return guarded;
+  const groups = [...clearanceOf(args.scope, args.grantedNames).names];
+  if (groups.includes(READS_AS_CHAT)) return guarded;
+  const audience = audienceOfNames(groups);
+  const reader = { scope: args.scope, groups, audience, ...(audience === "member" ? { userId: args.actorUserId } : {}) };
+  let oldGateway = false;
+  return async (paths) => {
+    if (oldGateway || (await moves).length) return guarded(paths);
+    if (!paths.length) return { keyed: true, notes: {}, texHomes: {} };
+    const busy = () => new Error("Workspace is updating. Try again shortly.");
+    let answer: { served?: boolean; behind?: boolean; rows?: Record<string, unknown>[] } | null;
+    try {
+      const result = indexing && indexKeys ? await indexKeys(paths) : await lookupRows({ ...reader, paths });
+      answer = result as typeof answer;
+    } catch (error) {
+      // Convex rolls out before the gateway. Only an unknown operation can
+      // hand this window back, and the old copy must still be current.
+      if (!indexing || !(error instanceof ObjectLacksCall)) throw error;
+      oldGateway = true;
+      return guarded(paths);
+    }
+    if (indexing && answer?.served !== true) throw busy();
+    const rows = answer?.rows;
+    if (answer?.behind || !Array.isArray(rows) || rows.length !== paths.length) throw busy();
+    const notes = new Map<string, unknown>();
+    for (const [i, path] of paths.entries()) {
+      const row = rows[i];
+      if (!row || row.path !== path) throw busy();
+      if (row.found === false) continue;
+      if (row.found !== true) throw busy();
+      const entry = row.kind === "folder" ? { state: "folder" } :
+        narrowNote({ state: "keyed", key: row.key, noteId: row.noteId, etag: row.etag, size: row.size });
+      if (entry === null) throw busy();
+      notes.set(path, entry);
+    }
+    return { keyed: true, notes: Object.fromEntries(notes), texHomes: {} };
+  };
+}
+
 /**
  * The hooks for this workspace's store. Every workspace is keyed
  * (`notes-by-id.md`), so there is no store without them.
  */
-export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">): ConsoleIdLayoutHooks {
-  const lookup: Lookup = async (paths) => {
-    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths });
+export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces">, route?: ReadRoute): ConsoleIdLayoutHooks {
+  const lookup = async (paths: string[], requireCurrentCopy = false): ReturnType<Lookup> => {
+    // All console stores use keyed rows. The capability probe never names a note.
+    if (paths.length === 1 && paths[0] === ".context/keyed-probe") return { keyed: true, notes: {}, texHomes: {} };
+    const noted = await ctx.runQuery(internal.functions.noteIdsKeyed.notesFor, { workspaceId, paths, ...(requireCurrentCopy ? { requireCurrentCopy } : {}) });
     return {
       keyed: noted.keyed,
       notes: Object.fromEntries(noted.notes.map((entry) => [entry.path, entry])),
@@ -44,8 +110,8 @@ export function consoleIdLayoutHooks(ctx: ActionCtx, workspaceId: Id<"workspaces
     };
   };
   return {
-    lookup,
-    lookupRead: parallelReads(lookup),
+    lookup: (paths) => lookup(paths),
+    lookupRead: parallelReads(objectRead(route, lookup, (paths) => lookup(paths, true))),
     wrote: async (record) =>
       await ctx.runMutation(internal.functions.noteIdsKeyed.recordKeyed, {
         workspaceId,

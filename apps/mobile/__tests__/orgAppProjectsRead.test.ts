@@ -55,3 +55,25 @@ test("a first read that fails says so, and Try again reads it", async () => {
   await act(async () => read.again());
   expect(read.projects.kind).toBe("ready");
 });
+
+test.each(["folder_query_refused", "query_budget_exceeded"])("a %s refresh drops the previous chart records", async (message) => {
+  loadProjects.mockResolvedValueOnce([NOTE]).mockRejectedValueOnce(new Error(message));
+  await draw();
+  expect(read.projects.kind).toBe("ready");
+  jest.setSystemTime(Date.now() + AGAIN_AFTER);
+  await act(async () => changed());
+  expect(read.projects.kind).toBe("failed");
+});
+
+test("a superseded request cannot refill the chart cache after a refusal", async () => {
+  let finish!: (notes: ListNote[]) => void;
+  loadProjects.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockRejectedValueOnce(new Error("folder_query_refused")).mockResolvedValue(null);
+  await draw();
+  await act(async () => read.again());
+  await act(async () => finish([NOTE]));
+  expect(read.projects.kind).toBe("failed");
+  jest.setSystemTime(Date.now() + AGAIN_AFTER);
+  await act(async () => changed());
+  expect(read.projects.kind).toBe("failed");
+});

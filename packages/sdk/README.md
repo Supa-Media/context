@@ -27,6 +27,45 @@ Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens o
 
 [Projects](../projects/manifest.js) declares two views and maps each action to an MCP tool and a declared permission. The [gateway catalog](../../apps/mcp/src/apps/catalog.js) selects the bundled apps. A manifest alone grants no permissions, registers no handlers and runs no migrations. Its index declarations describe projections over existing data.
 
+### Register server actions and save hooks
+
+Declare each action's ID, permission and MCP route once. The [Projects declarations](../shared/src/texContract/appActions.cjs) serve both the manifest and the Tex client. A dedicated tool can require `tier: "private"`. An action carried by `write_note` uses `family: "write"` and the existing note write gate. The gateway checks the target workspace's switches, the caller's authority and workspace admission before the app runs.
+
+Keep the [catalog](../../apps/mcp/src/apps/bindings/catalog.js) safe for Convex. Bind schemas there and executable code separately in [server bindings](../../apps/mcp/src/apps/bindings). Missing and undeclared handlers fail registration. Only bundled code can subscribe to a save. The optional `hooks` array accepts `checkSave`, `prepareSave`, `sheetSaved`, `appSaved` and `toolSaved`. These require `notes.write`. Up to eight handlers run per stage in catalog order. A refusal stops validation. Prepared follow-up work runs once per confirmed save, and integrity checks continue when the UI or tools are hidden.
+
+A [gateway budget](../../apps/mcp/src/apps/budget.js) limits ordinary action and hook invocations to 64 read requests and 8 mutations through the covered store methods. Nested views share the remaining allowance. Read actions receive zero note mutations. Private maintenance actions get 512 and 128 respectively, with stricter pass limits inside Projects. The workspace object also enforces SQL budgets. These checks support reviewed code and do not sandbox arbitrary plugins.
+
+### Register settings and views
+
+Declare the existing host surfaces under `ui`. Each surface names one of the app's views. A folder role follows the workspace folder even after the owner renames it. The host registers reviewed components by app and view ID. Workspace files cannot introduce a renderer.
+
+```ts
+import { registerUI } from "@context/sdk/ui.js"
+
+const app = defineApp({
+  ...directory,
+  ui: {
+    description: "Show the team directory.",
+    offMeans: "The folder opens as ordinary files. All notes stay in place.",
+    surfaces: [{ id: "folder", role: "team", view: "list" }],
+  },
+})
+const catalog = registerUI([app])
+const binding = catalog.folder("team")
+```
+
+`catalog.settings` supplies the existing Plugins screen. An app with actions also declares `ui.tools.description` and `ui.tools.offMeans`. The SDK generates a separate tools switch using the declared MCP names. The [Projects presentation](../projects/presentation.js) supplies these declarations to both the full manifest and the console, keeping query code outside web startup.
+
+### Upgrade an installation
+
+`installationRecord(app, saved)` from `@context/sdk/installation.js` validates a saved record and returns the current record. A new install starts on the current schema. To add declared surfaces to an older installation, increment `schemaVersion` and declare the binding step. Projects uses this upgrade.
+
+```js
+migrations: [{ from: 1, to: 2, bind: ["folder", "controller"] }]
+```
+
+A workspace that skipped releases follows each consecutive step, up to 16. Missing steps, unknown fields, incompatible indexes, changed bindings and newer releases or schemas block reinstallation. The only migration operation adds declared view bindings. It cannot read or rewrite notes, change permissions or execute code. Reading compatibility leaves settings untouched. Re-enabling commits the complete record and switch together using the host's conditional settings write where available. Removing an app retains its record and separate tools preference.
+
 ## Record audio
 
 Use one import on iPhone, Android, Context desktop and the web. The SDK
@@ -49,6 +88,24 @@ Use `createDictation()` from `@context/sdk/recordings` for temporary speech
 input. The SDK selects the driver. The app shows partial text, commits final
 phrases to the active draft and waits for completion before sending.
 See [message dictation](../recordings/README.md#message-dictation).
+
+## Read a note by path
+
+Use the signed-in workspace transport for one note or a batch of up to 50 paths.
+The host handles grants, timeouts, response validation and explicit gateway handoffs.
+The operations keep no completed answers.
+
+```js
+import { readNote, readNotes } from "@context/sdk/operations"
+
+const opened = await readNote.call(send, { path: "team/plan.md" })
+const batch = await readNotes.call(send, { paths: ["team/a.md", "team/b.md"], plain: true })
+```
+
+Use `peek: true` for a preview or `background: true` for an edit without a read
+receipt. Choose only one. A batch with `plain: true` requests stored Markdown.
+For MCP, use `readNote.mcp({ path })` or `readNotes.mcp({ paths })` with local
+Markdown addresses. MCP uses its own read semantics and rejects app-only modes.
 
 ## Query a folder
 
@@ -190,6 +247,24 @@ SQLite reads and writes. HTTP 429 or MCP `query_budget_exceeded` /
 folder and refresh. Never fall back to listing everything or resending a save.
 See [cost reporting and limits](../../docs/decisions/observability/call-counts.md#sdk-database-budgets).
 
+### Read a complete folder within a budget
+
+Use `readNoteRows` with an authenticated page reader. Give each operation its own budget and reuse it across related reads in that operation.
+
+```ts
+import { createReadBudget, readNoteRows } from "@context/sdk/readNoteRows.js"
+import { queryNotes } from "@context/sdk/operations.js"
+
+const budget = createReadBudget({ attempts: 12, rows: 800, bytes: 1024 * 1024 })
+const rows = await readNoteRows(input => queryNotes.call(send, input), {
+  folder: "products", select: ["title", "price"], limit: 100,
+}, budget)
+```
+
+The defaults allow 64 page attempts, 2,000 returned rows and 3 MiB of UTF-8 JSON. Each operation can retry `retry_query` twice and restart once after `stale_cursor`. Failed attempts and discarded pages still count. A repeated cursor, invalid row, partial response or refusal rejects the whole read. Only a terminal page with `nextCursor: null` releases the rows. Callers that need just one page or an aggregate should continue using `queryNotes`.
+
+This budget counts SDK calls and decoded responses. Transport retries such as grant renewal and database work have their own limits. An operation combining two projections may raise the total row and byte limits to 4,000 rows and 6 MiB. The 64-attempt ceiling still applies.
+
 ### Read a Projects folder
 
 ```ts
@@ -204,7 +279,64 @@ Projects owns directory reads, lifecycle diagnosis and workflow rules. The older
 
 The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 
-The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+The helper reads up to 100 rows per page using the default operation budget. The controller shares the larger two-projection budget with a single workspace index read, counting every returned row before filtering. An individual project covered by the folder query needs no workspace index call. Only `incomplete_properties` permits replacing the folder result with a visibly partial index result. A refusal or budget error stops the read. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
+
+### Workspace indexes and installed apps
+
+Declare a workspace index in the app manifest. The gateway and workspace
+object both resolve the declaration from the bundled catalog. A caller can
+request only the app ID, index ID and version. No per-app reader is required.
+
+```js
+const alerts = {
+  id: "alerts", version: 1, scope: "workspace",
+  where: { field: "priority", op: "equals", value: "urgent" },
+  fields: ["title", "status"],
+  orderBy: { field: "updatedAt", direction: "desc" },
+  include: [],
+};
+```
+
+Use `present` to match a non-null property, `equals` to match a string
+without coercion, or `workspaceId` on `id` for a numbered ID under the
+current or a previous workspace prefix. Project up to 32 named properties
+or use `["*"]` for the folder listing's full cached metadata. Order by
+`path` or `updatedAt` in either direction. Ties use ascending path.
+`include: ["lifecycle"]` requests the current visible sheet where known.
+A workspace index requires `notes.read` and cannot act as a local folder
+view. Increment its version when changing its contract.
+
+```js
+import { workspaceIndex } from "@context/sdk/workspaceIndex.js";
+import { projectsApp } from "@context/projects/manifest.js";
+
+const directory = workspaceIndex(projectsApp, "workspace");
+const notes = await directory.read(send);
+```
+
+The signed-in host supplies `send(path, request)` and returns `{ status, body }`.
+One settings read checks installation before discovery. Selection and
+projection share one synchronous object request and its
+[database budget](../../docs/decisions/observability/call-counts.md).
+The gateway rechecks visibility of each note and sheet. A complete snapshot
+fits in 2,000 rows and 3 MiB including the envelope. Treat refusal, overload,
+version mismatch and incomplete answers as errors. A null result means the
+host or workspace lacks this transport.
+
+The numbered ID selector reuses existing indexed data. Additional property
+selectors share durable change tracking, with up to 16 distinct predicates
+per catalog. A changed selector set rebuilds from cached facts in batches
+of up to 128 keys per request. Until complete, it withholds the entire
+answer. Retry later. A warm request fetches the selected notes’ cached metadata
+in batches of up to 32 after checking candidate visibility.
+
+Projects is bundled and on by default. Removing it hides the folder views,
+workspace index and declared MCP tools. It preserves files, settings, prior
+tool opt-outs and save-time integrity checks. Reinstall checks the saved
+schema and index versions. An incompatible version requires a migration
+before enablement. Opening a list never assigns IDs. An owner can explicitly
+run `project_ids` and continue with its returned cursor. See
+[project IDs](../../docs/decisions/app-and-console/project-ids.md).
 
 ## Edit a property
 

@@ -154,3 +154,13 @@ test("legacy SDK callers can still load a Projects view on demand", async () => 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].app, "projects");
 });
+
+test("Projects bounds a stream of unique short pages", async () => {
+  let calls = 0;
+  await assert.rejects(queryProjects(async () => {
+    const n = ++calls;
+    return page([{ ...direct, noteId: String(n), path: folder + "/" + n + ".md" }],
+      n < 66 ? n + "." + "a".repeat(64) : null);
+  }, folder), /query_budget_exceeded/);
+  assert.equal(calls, 64);
+});

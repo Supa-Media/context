@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { toolWriteNote } from "../src/tools/notes/write.js";
-import { toolProjectIds } from "../src/tools/projectIds.js";
+import { toolProjectIds } from "../src/projects/actions/number.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
 import { parseSheet } from "../src/sheets/csv.js";
@@ -342,4 +342,37 @@ test("builder-owned execution and joint evidence gathering preserve approval bou
   assert.deepEqual(copy("Engineer").map(r => r.approvers), ["Review", "", "", "Release"]);
   assert.deepEqual(copy("Engineer").map(r => r.state), ["active", "waiting", "waiting", "waiting"]);
   assert.equal(copy("Engineer")[0].approved, "");
+});
+
+test("lifecycle previews check one hundred projects per call, including existing files", async () => {
+  const { store, objects } = memoryStore();
+  for (let i = 0; i < 104; i++) {
+    objects.set("projects/" + i + "/about.md", { text: "# Project" });
+    objects.set("projects/" + i + "/lifecycle.csv", { text: TEMPLATE });
+  }
+  const get = store.get;
+  let reads = 0;
+  const source = { ...store, get: path => { reads++; return get(path); } };
+  const first = await fillLifecyclesPage(source, { roots: ["projects"], dryRun: true });
+  assert.equal(reads, 100);
+  assert.equal(first.had, 100);
+  assert.match(first.after, /^100\.[0-9a-f]{64}$/);
+  const rest = await fillLifecyclesPage(source, { roots: ["projects"], dryRun: true, after: first.after });
+  assert.equal(rest.had, 4);
+  assert.equal(rest.after, undefined);
+  assert.equal(reads, 104);
+});
+
+test("automatic lifecycle creation bounds ancestor probes and declines oversized templates before decoding", async () => {
+  let reads = 0;
+  const store = { get: async () => { reads++; return null; }, put: () => assert.fail("unexpected write") };
+  const root = "sub/".repeat(40) + "projects";
+  const deep = root + "/draft/about.md";
+  const result = await writeLifecycleBeside(store, deep, { roots: [root], rules: RULES });
+  assert.equal(result.skipped, "budget");
+  assert.equal(reads, 16);
+  store.get = async path => path === "projects/lifecycle.csv"
+    ? { size: 4 * 1024 * 1024 + 1, text: () => assert.fail("oversized template decoded") }
+    : null;
+  assert.deepEqual(await writeLifecycleBeside(store, "projects/draft/about.md", { rules: RULES }), { skipped: "budget" });
 });

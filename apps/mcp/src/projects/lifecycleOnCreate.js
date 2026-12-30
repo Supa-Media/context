@@ -25,6 +25,9 @@
  * projects made before.
  */
 
+import { conditionalNotes } from "../apps/atomic.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
+import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES, PASS_CHECKS, PROJECT_PAGE } from "./pass.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
 import { isEncryptedNote } from "../encryption.js";
@@ -56,7 +59,7 @@ function expandOwner(cell, owner, builder) {
   }).filter(Boolean))].join("; ");
 }
 /** A backfill pass stops starting projects after this long, and says to call again. */
-export const LIFECYCLE_BUDGET_MS = 20_000;
+export const LIFECYCLE_BUDGET_MS = PASS_MS;
 
 /** A structured line: the workspace and counts, never a path or a word of a note. */
 function said(store, event, fields = {}) {
@@ -187,10 +190,11 @@ export function withOwner(text, owner) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS } = {}) {
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget = passBudget(Date.now, PASS_MS, 16) } = {}) {
   const target = lifecyclePathFor(path, roots);
   if (target === null || typeof store?.put !== "function") return null;
   try {
+    if (!budget.read()) return { skipped: "budget" };
     if ((await store.get(target)) !== null) return { skipped: "exists", path: target };
     // The copy is seen as the front note is, never more widely: its folder's tier where that is the note's, else
     // pinned private as the note is (a private note in a team folder), before its bytes land, as `write.js` does.
@@ -209,9 +213,12 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       // Only one the writer may see, and no narrower than the copy, so no template's words reach anyone new.
       if (!canSee(candidate, scope, rules, overrides)) continue;
       if (shown === "team" && visibilityOf(candidate, rules) !== "team") continue;
+      if (!budget.read()) return { skipped: "budget" };
       const found = await store.get(candidate);
       if (found === null) continue;
+      if (!budget.live() || !budget.fits(found.size)) return { skipped: "budget" };
       const text = await found.text();
+      if (!budget.consume(text)) return { skipped: "budget" };
       if (isEncryptedNote(text)) continue;
       const copy = lifecycleCopy(text, { owner, builder });
       if (copy !== null) {
@@ -223,8 +230,9 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       said(store, "lifecycle_skipped", { reason: "no_template" });
       return { skipped: "no_template", path: target };
     }
+    if (!budget.live()) return { skipped: "budget" };
     if (pin) await persistExactVisibility(store, target, "private");
-    const put = await store.put(target, template, { onlyIf: { absent: true }, tier: shown });
+    const put = await conditionalNotes(store, projectsApp).create(target, template, shown);
     if (!put) return { skipped: "exists", path: target };
     said(store, "lifecycle_written", { by: scope });
     return { wrote: target };
@@ -240,6 +248,7 @@ export function lifecycleLine(result) {
   if (result === null || result === undefined) return null;
   if ("wrote" in result) return `lifecycle: ${result.wrote} written from the template, brief step active`;
   if (result.skipped === "no_template") return `lifecycle: none written, no lifecycle.csv above ${result.path} to copy`;
+  if (result.skipped === "budget") return "lifecycle: no copy made within the template lookup limit. Check the nearest template before running a lifecycle backfill.";
   if (result.skipped === "visibility") return `lifecycle: none written, ${result.path} would not be seen as this note is`;
   return null;
 }
@@ -249,32 +258,65 @@ export function lifecycleLine(result) {
  * caller may see, outside the archive, whose folder has no `lifecycle.csv`, gets the copy. `dryRun` counts and writes
  * nothing. `{served: false}` where the workspace's projects cannot be listed.
  */
-export async function fillLifecyclesPage(store, { roots, rules = [], overrides, dryRun = false, budgetMs = LIFECYCLE_BUDGET_MS, now = Date.now } = {}) {
+export async function fillLifecyclesPage(store, { roots, rules = [], overrides, dryRun = false, budgetMs = LIFECYCLE_BUDGET_MS, now = Date.now, after } = {}) {
   const empty = { served: false, total: 0, had: 0, written: 0, skipped: 0, left: 0 };
   if (typeof store?.objectFacts !== "function") return empty;
-  const answer = await store.objectFacts({ ask: "projectIds", roots, purpose: dryRun ? "preview" : "list" });
+  if (!validAfter(after)) return { served: false, error: "stale_cursor" };
+  const budget = passBudget(now, budgetMs);
+  if (!budget.read()) return stopped();
+  roots ??= await projectRootsOf(store);
+  if (!budget.read()) return stopped();
+  const answer = await store.objectFacts({ ask: "projectIds", surface: "mcp", roots, lifecyclePass: !dryRun, purpose: dryRun ? "preview" : "list" });
+  if (answer?.error) return { served: false, error: answer.error };
   if (!answer || !Array.isArray(answer.projects)) return empty;
-  const projects = answer.projects.filter((project) => lifecyclePathFor(project.path, roots) !== null);
-  const result = { served: true, total: projects.length, had: 0, written: 0, skipped: 0, left: 0 };
-  const missing = [];
-  for (const project of projects) {
-    if ((await store.get(lifecyclePathFor(project.path, roots)).catch(() => null)) !== null) result.had += 1;
-    else missing.push(project);
+  if (answer.projects.length > PROJECT_PAGE) return { served: false, error: "project_list_too_large" };
+  const projects = answer.projects.filter(project => lifecyclePathFor(project.path, roots) !== null);
+  const order = await passOrder(store, projects, dryRun ? "previewSheets" : "sheets", after);
+  if (order.error) return { served: false, error: order.error };
+  const result = { served: true, total: 0, had: 0, written: 0, skipped: 0, left: 0 };
+  let attempts = 0;
+  let i = order.start;
+  // Probe and create in the same bounded pass. The conditional create still
+  // checks for a concurrent save. A failed probe is never evidence of absence.
+  for (; i < projects.length; i++) {
+    if (i - order.start >= PASS_CHECKS || attempts >= PASS_WRITES || !budget.read()) break;
+    const { path } = projects[i];
+    try {
+      if (await store.get(lifecyclePathFor(path, roots))) {
+        result.had++;
+        continue;
+      }
+      if (dryRun) {
+        result.left++;
+        continue;
+      }
+      if (!budget.read()) break;
+      attempts++;
+      const front = await store.get(path);
+      if (!front) {
+        result.skipped++;
+        continue;
+      }
+      if (!budget.live() || !budget.fits(front.size)) break;
+      const text = await front.text();
+      if (!budget.consume(text)) break;
+      const properties = isEncryptedNote(text) ? null : noteProperties(text);
+      const done = await writeLifecycleBeside(store, path, { scope: "private", rules, overrides, tier: effectiveVisibility(path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots, budget });
+      if (done?.skipped === "budget") break;
+      if (done?.wrote) result.written++;
+      else if (done?.skipped === "exists") result.had++;
+      else result.skipped++;
+    } catch {
+      if (dryRun) return { served: false, error: "unavailable" };
+      result.skipped++;
+    }
   }
-  result.left = missing.length;
+  result.total = i - order.start;
+  if (i < projects.length) {
+    if (!result.total) return stopped();
+    result.after = order.cursor(i);
+  }
   if (dryRun) return result;
-  const started = now();
-  for (const project of missing) {
-    if (now() - started > budgetMs) break;
-    result.left -= 1;
-    const front = await store.get(project.path).catch(() => null);
-    const text = front === null ? null : await front.text();
-    const properties = typeof text === "string" && !isEncryptedNote(text) ? noteProperties(text) : null;
-    const done = await writeLifecycleBeside(store, project.path, { scope: "private", rules, overrides, tier: effectiveVisibility(project.path, rules, overrides), owner: ownerIn(properties), builder: ownerIn(properties, "builder"), roots });
-    if (done !== null && "wrote" in done) result.written += 1;
-    else if (done?.skipped === "exists") result.had += 1;
-    else result.skipped += 1;
-  }
   said(store, "lifecycles_backfill", { total: result.total, had: result.had, written: result.written, skipped: result.skipped, left: result.left });
   return result;
 }
@@ -288,7 +330,7 @@ export async function projectsMissingFields(store, { roots, sees = () => true } 
   const answer = await store.objectFacts({ ask: "projectIds", roots, purpose: "list" }).catch(() => null);
   const paths = (Array.isArray(answer?.projects) ? answer.projects : []).map((project) => project.path).filter((path) => projectFieldsApply(path) && sees(path));
   if (paths.length === 0) return [];
-  const props = await store.objectFacts({ ask: "props", paths }).catch(() => null);
+  const props = await store.objectFacts({ ask: "props", projectList: true, paths }).catch(() => null);
   const byPath = new Map((Array.isArray(props?.props) ? props.props : []).map((entry) => [entry.path, entry]));
   const found = [];
   for (const path of paths) {

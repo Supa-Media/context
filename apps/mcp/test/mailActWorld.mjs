@@ -69,7 +69,7 @@ globalThis.fetch = async (input) => {
   return url.endsWith("/gateway/note-ids/lookup") ? Response.json({ keyed: true, notes: {}, texHomes: {} }) : Response.json({ error: "not_found" }, { status: 404 });
 };
 
-export async function actWorld({ on = true, settings = {}, capabilities = { conditionalWrite: true } } = {}) {
+export async function actWorld({ founderHandle = "", builderParent = "", links = [], on = true, settings = {}, capabilities = { conditionalWrite: true } } = {}) {
   const env = { GATEWAY_SECRET: SECRET, CONTROL_PLANE_URL: "https://control.invalid", CONTROL_PLANE_SECRET: "x".repeat(40), CONTEXT_ORG_CORE: "on", CONTEXT_AUTHORITY_PREVIEW_WORKSPACE: "*", ...(on ? MAIL_ROWS_ON : {}), ...settings };
   const ns = namespace(env);
   env.WORKSPACE_STORE = ns;
@@ -143,11 +143,11 @@ export async function actWorld({ on = true, settings = {}, capabilities = { cond
   await put("bots/nora/birch/about.md", card("Birch", "birch"));
   // One conversation already there, so the folder is.
   await put("inbox/mail/direct/bot-atlas--bot-birch.md", mailNote("Mail between atlas and birch", [{ at: "2026-12-21T10:00:00.000Z", from: "atlas", to: "birch", text: "[topic: Deploy] Ship it?" }]));
-  await put("organization/positions/founder/about.md", seat(1, "human", "unora", "Founder"));
-  await put("organization/positions/builder/about.md", seat(2, "bot", "atlas", "Builder"));
+  await put("organization/positions/founder/about.md", seat(1, "human", "unora", "Founder").replace("title:", founderHandle ? `holder: "${founderHandle}"\ntitle:` : "title:"));
+  await put("organization/positions/builder/about.md", seat(2, "bot", "atlas", "Builder").replace("title:", builderParent ? "reports_to: " + builderParent + "\ntitle:" : "title:"));
   await put("organization/positions/reviewer/about.md", seat(3, "bot", "birch", "Reviewer"));
 
-  workspaceDecisionLedger(team.sql).create("chart", { links: [] });
+  workspaceDecisionLedger(team.sql).create("chart", { links });
 
   /** One call as the app makes it: the bearer's session, its store, then the route. `null` is "not an act". */
   const called = async (who, body, work, headers = {}) => {

@@ -27,6 +27,7 @@ test/personHolds.test.mjs
 test/recentEvents.test.mjs
 test/workWake.test.mjs
 test/finishedAsks.test.mjs
+test/withdrawApprovals.test.mjs
 test/settleComment.test.mjs
 test/asksList.test.mjs
 test/interactionHints.test.mjs
@@ -456,6 +457,7 @@ test/projectsFromTable.test.mjs
 test/projectSheets.test.mjs
 test/projectIds.test.mjs
 test/projectsApp.test.mjs
+test/projectSaveHooks.test.mjs
 test/planningClose.test.mjs
 test/positionNumbering.test.mjs
 test/objectPositionNext.test.mjs
@@ -466,6 +468,7 @@ test/lifecycleRouting.test.mjs
 test/lifecycleUnknownRoute.test.mjs
 test/lifecycleDarkRelay.test.mjs
 test/projectListRoute.test.mjs
+test/workspaceIndex.test.mjs
 test/folderNotesRoute.test.mjs
 test/trashListRoute.test.mjs
 test/treeManifestRoute.test.mjs

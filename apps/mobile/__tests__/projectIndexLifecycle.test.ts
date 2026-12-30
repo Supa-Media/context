@@ -23,6 +23,7 @@ import { projectListItems } from "../features/console/files/folderPage/projects/
 import {
   INDEXED_WAIT_MS,
   indexedAt,
+  lastIndexedAt,
   indexedSettled,
   ownSheetOf,
   readingIndexed,
@@ -316,4 +317,71 @@ test("signing out forgets every answer", () => {
   expect(indexedAt(source, SHEET)).toBeDefined();
   forgetPageCache();
   expect(indexedAt(source, SHEET)).toBeUndefined();
+});
+
+test.each(["folder_query_refused", "query_budget_exceeded"])("a %s refresh clears outside records and remembered sheets", async message => {
+  const loadProjects = jest.fn<() => Promise<ListNote[]>>()
+    .mockResolvedValueOnce([note(told("done"))]).mockRejectedValueOnce(new Error(message));
+  const { source, signal } = sourceWith({ state: "done", loadProjects });
+  let found: readonly ListNote[] = [];
+  mount(() => {
+    found = useOutsideProjectsState(source, true).notes;
+    return null;
+  });
+  await settle();
+  expect(found).toHaveLength(1);
+  expect(indexedAt(source, SHEET)).toBeDefined();
+  await act(async () => signal());
+  expect(found).toHaveLength(0);
+  expect(lastIndexedAt(source, SHEET)?.body.kind).toBe("locked");
+  expect(loadProjects).toHaveBeenCalledTimes(2);
+});
+
+test("turning the workspace index off hides rows and forgets its sheets", async () => {
+  const loadProjects = jest.fn(async () => [note(told("done"))]);
+  const { source, signal } = sourceWith({ state: "done", loadProjects });
+  let choose!: (on: boolean) => void;
+  let found: readonly ListNote[] = [];
+  mount(() => {
+    const [on, set] = useState(true);
+    choose = set;
+    found = useOutsideProjectsState(source, on).notes;
+    return null;
+  });
+  await settle();
+  expect(found).toHaveLength(1);
+  await act(async () => choose(false));
+  await act(async () => signal());
+  expect(found).toHaveLength(0);
+  expect(lastIndexedAt(source, SHEET)).toBeUndefined();
+  expect(loadProjects).toHaveBeenCalledTimes(1);
+});
+
+test("a refused index does not fan out to reading each visible project's lifecycle", async () => {
+  const { source, readBody } = sourceWith({
+    state: "done",
+    loadProjects: async () => { throw new Error("query_budget_exceeded"); },
+  });
+  mount(() => {
+    useOutsideProjectsState(source, true);
+    useCardLifecycle(source, "areas/ops", "folder");
+    return null;
+  });
+  await settle();
+  expect(readBody).not.toHaveBeenCalled();
+});
+
+test("a continuously changing index can request only one immediate follow-up", async () => {
+  let calls = 0;
+  const { source, signal } = sourceWith({
+    state: "done",
+    loadProjects: async () => {
+      await Promise.resolve();
+      if (++calls < 5) signal();
+      return [note(told("done"))];
+    },
+  });
+  mount(() => { useOutsideProjectsState(source, true); return null; });
+  await settle();
+  expect(calls).toBe(2);
 });

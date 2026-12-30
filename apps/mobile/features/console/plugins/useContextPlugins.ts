@@ -45,6 +45,7 @@ export function useContextPlugins(options: {
     bucket lands after the new one and silently describes the wrong workspace.
   */
   const requested = useRef(0);
+  const loadedFor = useRef(workspaceId);
 
   const apply = useCallback(
     (result: {
@@ -54,7 +55,9 @@ export function useContextPlugins(options: {
     }) => {
       setView({
         state: "ready",
-        plugins: result.plugins,
+        plugins: result.plugins.filter(plugin => !result.plugins.some(parent =>
+          parent.id === "context-app-" + plugin.id.slice("context-".length) && !parent.enabled
+        )),
         settingsError: result.settingsError,
         canManage: result.canManage,
       });
@@ -63,6 +66,7 @@ export function useContextPlugins(options: {
   );
 
   useEffect(() => {
+    loadedFor.current = workspaceId;
     requested.current += 1;
     const ticket = requested.current;
     setPending(undefined);
@@ -106,10 +110,8 @@ export function useContextPlugins(options: {
         } catch (error) {
           if (ticket !== requested.current) return;
           const failure = describeQueryFailure(error, "that plugin");
-          setView({
-            state: "failed",
-            reason: [failure.headline, failure.detail].filter(Boolean).join(" — "),
-          });
+          const changeError = [failure.headline, failure.detail].filter(Boolean).join(" — ");
+          setView((last) => ({ state: "failed", reason: changeError, previous: last.state === "ready" ? last.plugins : undefined }));
         } finally {
           if (ticket === requested.current) setPending(undefined);
         }
@@ -118,6 +120,7 @@ export function useContextPlugins(options: {
     [apply, set, workspaceId],
   );
 
+  if (loadedFor.current !== workspaceId) return { state: "loading" };
   if (view.state !== "ready") return view;
   // No controls while one is in flight: two switches pressed in the same second
   // are two read-modify-writes of one file, and the loser of that race is a

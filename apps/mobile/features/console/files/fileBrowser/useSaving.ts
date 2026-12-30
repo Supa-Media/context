@@ -332,7 +332,7 @@ export function useSaving(deps: SavingDeps) {
           if (saveRuns.current.get(path) !== mine) return;
           inFlight.current.delete(path);
           owed.current.delete(path);
-          if (firstSave !== undefined) firstSave.sending = false;
+          if (firstSave !== undefined) Object.assign(firstSave, { sending: false, unanswered: (firstSave.unanswered ?? 0) + 1 });
           gaveUp = true;
           saveLedger.gaveUp(path, { base: expectedEtag, text });
           // Bump past `mine` so the write, if it ever lands, cannot come back
@@ -381,6 +381,8 @@ export function useSaving(deps: SavingDeps) {
               has been asked of it since.
             */
             if (!gaveUp) return;
+            if (unsentCreates.current.get(path) === firstSave && !inFlight.current.has(path)) unsentCreates.current.delete(path);
+            if (firstSave !== undefined) firstSave.storedAt = result.etag;
             saveLedger.landed(path, { base: expectedEtag, etag: result.etag, text });
             saveLedger.settleAbandoned(path);
             offlineRef.current.rememberBody({ path, text, etag: result.etag });
@@ -410,6 +412,7 @@ export function useSaving(deps: SavingDeps) {
           const created = expectedEtag === null ? unsentCreates.current.get(path) : undefined;
           if (created !== undefined) {
             unsentCreates.current.delete(path);
+            created.storedAt = result.etag;
             created.landed();
           }
           // And anybody sharing this note right now, so their next save is

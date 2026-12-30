@@ -5,6 +5,7 @@ export { propertyEdit, patchProperties } from "./propertyEdit.js";
 export { isWritableProperty, whyNotWritable } from "./writable.js";
 export { noteProperties } from "./properties.js";
 export { queryNotes } from "./queryNotes.js";
+export { readNote, readNotes } from "./noteReads.js";
 export { queryProjects } from "./projectDirectory.js";
 
 /** The host supplies a signed-in /app/bots/run transport. The gateway checks authority. */

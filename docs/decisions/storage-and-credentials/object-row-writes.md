@@ -439,6 +439,13 @@ carries the version the app read, which for a note with editing history is not i
 never read again after the move: that could hold somebody else's words the app has not seen, and its next save would
 write over them.
 
+Every screen does the same (2026-12-30): a project's tasks, the org chart's Publish and the admin AI notes move and
+delete through `useEntryMoves`, and a picture a note names is read through `useReadNoteImage` (`POST
+/files/attachment`), each with Convex second. Copy and Duplicate
+no longer wait for the live tree's socket either. A picture's gateway read is given 20 seconds, bytes included. `newNoteActions.test.ts` fails on a screen that uses one of those Convex
+actions bare. Still only Convex's, and so still blind to a note made since its copy stopped: submitting and changing a
+form, a picture from a web address, a sound uploaded to a scene, removing a note's lock, a folder's or group's access, and what the object defers.
+
 A move answers only once its writes are durable (decided by the owner, 2026-11-04). The object's wait for that,
 about 45 ms in production (`inside:move_commit`), is the floor of every move and archive, and answering before it
 (`allowUnconfirmed`, or a reply before `storage.sync()`) would confirm a move a crash could still lose. Moves get faster

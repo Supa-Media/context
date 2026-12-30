@@ -10,7 +10,8 @@
  *  3. an existing workspace gets nothing: a second layout is refused and the seeded staff persona's workspace,
  *     made before starters, has none.
  *  4. with `screenshots`, a third person who types their username on the real page and waits in the app sees the five
- *     folders and "Start here" arrive in the sidebar without reloading (Dev2, 2026-12-30: they did not).
+ *     folders and "Start here" arrive in the sidebar without reloading (Dev2, 2026-12-30: they did not);
+ *  5. and "Start here" is open, with nothing pressed (Dev2, 2026-12-30).
  * With `screenshots`, each new workspace's starter is also shot at phone and desktop width.
  *
  * Everything it makes is removed at the end. Logs carry check names and the starter note's own words, never an
@@ -241,6 +242,9 @@ async function walkFirstRun(role) {
       await pause(400);
     }
     const live = await drawn(page);
+    // The app opens on the note by itself (Dev2, 2026-12-30): its own words, in the page, with nothing pressed.
+    const opened = await page.getByText("This is your space for notes", { exact: false }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    console.log(`      ${((Date.now() - claimed) / 1000).toFixed(1)}s after Continue: "Start here" ${opened ? "is" : "is not"} open`);
     await page.screenshot({ path: `${shots}/${role}-sidebar.png` });
     const workspace = (await convex.query(ref("functions/workspaces:listMyWorkspaces"), {})).find((w) => w.kind === "personal");
     const binding = workspace ? await convex.query(ref("functions/storage:getStorageBinding"), { workspaceId: workspace.workspaceId }) : null;
@@ -251,6 +255,7 @@ async function walkFirstRun(role) {
     console.log(`      after a reload: ${(await drawn(page)).join(", ") || "none"}`);
     await page.screenshot({ path: `${shots}/${role}-reloaded.png` });
     check("4 a new person sees the folders and the note arrive without reloading", live.length === SIDEBAR.length, `never drawn: ${SIDEBAR.filter((row) => !live.includes(row)).join(", ") || "none"}`);
+    check("5 a new person's app opens on the note by itself", opened, "nothing opened it");
   } finally {
     await browser.close();
   }

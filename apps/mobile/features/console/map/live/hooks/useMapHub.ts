@@ -9,17 +9,18 @@ import type { MapHub } from "../types";
 
 /**
  * The all-workspaces hub for the map, or null when it is not drawn (one
- * workspace, the demo, the screenshot fixture). Members are asked for only
- * while it is: one `listMembers` per workspace, as `useQueries`, so a list
- * that fails leaves that workspace's people line out rather than the page.
+ * workspace, the demo, the screenshot fixture). Reuse the selected workspace's
+ * live member topic. Ask only for other memberships while the map is open.
+ * The pinned visitor workspace has no membership to read.
  */
 export function useMapHub(
   data: ConsoleData,
   enabled: boolean,
   working: ReadonlyArray<{ name: string; bot?: string; workspaceId?: string }>,
 ): MapHub | null {
-  const ids = useMemo(() => (enabled ? data.contexts.map((c) => c.id) : []), [enabled, data.contexts]);
-  const key = ids.join(",");
+  const ids = useMemo(() => enabled ? data.contexts.filter(c => !c.pinned).map(c => c.id) : [], [enabled, data.contexts]);
+  const selected = data.selectedContextId;
+  const key = ids.filter(id => id !== selected).join(",");
   const spec = useMemo<RequestForQueries>(() => {
     if (key === "") return EMPTY_QUERY_SPEC;
     const out: RequestForQueries = {};
@@ -34,6 +35,10 @@ export function useMapHub(
   // it says does.
   const members = new Map<string, HubMember[]>();
   for (const id of ids) {
+    if (id === selected) {
+      if (!data.members.loading && !data.members.failure) members.set(id, data.members.members);
+      continue;
+    }
     const rows = results[id];
     if (Array.isArray(rows)) members.set(id, rows as HubMember[]);
   }

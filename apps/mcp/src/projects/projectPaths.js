@@ -38,19 +38,7 @@ const FRONT = new Set(FRONT_ORDER);
 /** `SUPA-12`, `CONTEXT-LC-3`: a label, a dash, the number. */
 const ID = /^([A-Za-z][A-Za-z0-9-]{0,63})-(\d{1,9})$/;
 
-/**
- * The workspace's name as an id's label: `supa` → `SUPA`, `context-lc` → `CONTEXT-LC`; `P` with no name, and `P` before
- * a name that starts with a digit (`3m` → `P3M`), since an id's label starts with a letter (`lists/projectId.js`).
- */
-export function projectIdPrefix(slug) {
-  const label = String(slug ?? "")
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
-  return label === "" ? "P" : /^[0-9]/.test(label) ? `P${label}` : label;
-}
+export { workspaceIdPrefix as projectIdPrefix } from "../lists/projectId.js";
 
 export const formatProjectId = (prefix, n) => `${prefix}-${n}`;
 

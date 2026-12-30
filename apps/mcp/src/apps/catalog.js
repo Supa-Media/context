@@ -1,7 +1,5 @@
-import { projectTools } from "../projects/appTools.js";
-
-// Only reviewed, bundled apps. A customer's notes cannot register server code.
-export const bundledApps = Object.freeze([projectTools]);
+import { bundledApps } from "./bindings/catalog.js";
+export { bundledApps };
 
 // Historical metric labels for clients still migrating. Unknown app IDs may
 // query, but cannot add a series, change a budget or grant any access.

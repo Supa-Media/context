@@ -181,6 +181,7 @@ async fn device_check(shell: &Arc<Shell>) -> bool {
     {
         return false;
     }
+    let mut last = None;
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(18) {
         tokio::time::sleep(Duration::from_millis(150)).await;
@@ -189,8 +190,15 @@ async fn device_check(shell: &Arc<Shell>) -> bool {
         };
         let result=window::ask(&view,r#"(() => {
             if (window.deviceCheck !== undefined) return window.deviceCheck;
-            if (!document.querySelector("dialog[open]")) return null;
-            window.deviceCheck = null;
+            if (!document.querySelector("dialog[open]")) return {
+                local: location.href === "tauri://localhost/",
+                desktop: !!window.contextLocalDesktop,
+                bridge: !!window.__TAURI_INTERNALS__,
+                script: !!document.querySelector("script[src]"),
+                rendered: !!document.querySelector('#root > *'),
+                error: !!document.querySelector('[role="alert"]'),
+            };
+            window.deviceCheck = {writing:true};
             const call = (op,args) => window.__TAURI_INTERNALS__.invoke("device_request", {op,args});
             (async () => {
                 const {id} = await call("create",{name:"Verification"});
@@ -202,8 +210,12 @@ async fn device_check(shell: &Arc<Shell>) -> bool {
             })().catch(()=>{window.deviceCheck=false});
             return null;
         })()"#).await;
-        if let Some(Value::Bool(ok)) = result {
-            return ok;
+        if result != last {
+            println!("[smoke] device {result:?}");
+            last = result;
+        }
+        if let Some(Value::Bool(ok)) = &last {
+            return *ok;
         }
     }
     false
