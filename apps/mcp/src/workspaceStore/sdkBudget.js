@@ -2,7 +2,7 @@
 // One minute of burst capacity. Refill continuously, including after an
 // oversize call. Charge completed work to the NEXT admission, never interrupt
 // a transaction, turn a successful save into a refusal or return a partial page.
-import { queryApps } from "../../../../packages/sdk/queryNotes.js";
+import { costLabel } from "../apps/catalog.js";
 
 const limits = {
   manifest: { calls: 600, read: 150000, written: 5000, statements: 20000 },
@@ -18,7 +18,7 @@ const refused = () => ({
 export function sdkBudget(meter, record, now = Date.now) {
   const buckets = new Map();
   function start(op, label, query) {
-    const app = queryApps.includes(query?.app) ? query.app : op === "properties" && label === "app" ? "tables" : "unknown";
+    const app = costLabel(query?.app, op === "properties" && label === "app" ? "tables" : "unknown");
     const action = op !== "facts" ? op : query?.aggregate ? "aggregate" : query?.linksTo ? "references"
       : query?.diagnose ? "diagnose" : query?.cursor ? "continue" : "query";
     const surface = label === "app" || label === "mcp" ? label : "other";

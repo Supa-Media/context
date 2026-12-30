@@ -2,6 +2,26 @@
 
 Use this workspace package for new user-facing operations in Context. The host supplies the signed-in transport and workspace. The gateway continues to decide access, validate inputs and record the operation. An SDK definition grants no access.
 
+## Declare an app
+
+`defineApp` validates and freezes a copy of a plain data manifest. For example, a read-only directory can describe the fields it needs and give its view a stable ID.
+
+```ts
+import { defineApp } from "@context/sdk/app"
+
+const directory = defineApp({
+  id: "team_directory", name: "Team directory", version: "1.0.0", schemaVersion: 1,
+  permissions: ["notes.read"],
+  indexes: [{ id: "list", version: 1, fields: ["title", "owner"] }],
+  actions: [],
+  views: [{ id: "list" }],
+})
+```
+
+Use a lowercase letter followed by up to 31 lowercase letters, digits, hyphens or underscores for the app ID. Pass it as `app` to `createDataClient` for cost reporting. The gateway groups unrecognized IDs under `unknown`. Changing the ID cannot grant access or reset a workspace budget.
+
+[Projects](../projects/manifest.js) declares two views and maps each action to an MCP tool and a declared permission. The [gateway catalog](../../apps/mcp/src/apps/catalog.js) selects the bundled apps. A manifest alone grants no permissions, registers no handlers and runs no migrations. Its index declarations describe projections over existing data.
+
 ## Record audio
 
 Use one import on iPhone, Android, Context desktop and the web. The SDK
@@ -168,15 +188,16 @@ See [cost reporting and limits](../../docs/decisions/observability/call-counts.m
 ### Read a Projects folder
 
 ```ts
-import { queryNotes, queryProjects } from "@context/sdk"
+import { queryProjects } from "@context/projects"
+import { queryNotes } from "@context/sdk/operations"
 
 const rows = await queryProjects(input => queryNotes.call(send, input), "projects")
 const list = await queryProjects(input => queryNotes.call(send, input), "projects", "list")
 ```
 
-Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
+Projects owns directory reads, lifecycle diagnosis and workflow rules. The older SDK imports remain available for compatibility. Use `"list"` for the main directory. It selects display fields without requesting lifecycle diagnosis. The console separately reads folder status definitions and the workspace project index for lifecycle sheets, alternate front notes and projects elsewhere. Offline devices can use their mirror.
 
-The helper uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
+The default controller view uses the existing folder query with `diagnose: true` to request a read-only assessment of each visible lifecycle. It preserves each row’s `noteId`, path, selected properties and optional `diagnosis`. The caller checks project IDs against the workspace’s current and previous labels. No action runs when the directory opens.
 
 The helper reads up to 100 rows per page, retries `retry_query` twice per page and restarts once on `stale_cursor`, discarding the old results. An invalid page or persistent error rejects the whole read. Show the error and offer a retry. For MCP, pass each input to `queryNotes.mcp(input)`, return the successful page from `structuredContent` and throw on errors.
 

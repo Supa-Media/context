@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { queryNotes, queryProjects } from "../packages/sdk/index.js";
+import { queryNotes } from "../packages/sdk/operations.js";
+import { queryProjects } from "../packages/projects/projectDirectory.js";
 import { translateV2Params } from "../apps/mcp/src/tools/v2/translate.js";
 
 const folder = "work/projects";
@@ -107,4 +108,19 @@ test("the list asks SDK and MCP for the same display fields, without diagnosis, 
     return pages[index++];
   }, input), folder, "list");
   assert.deepEqual(rows, [direct, child]);
+});
+
+test("the legacy SDK paths re-export the same Projects implementations", async () => {
+  const projects = await import("../packages/projects/index.js");
+  const data = await import("../packages/sdk/data.js");
+  const ops = await import("../packages/sdk/operations.js");
+  const old = await import("../packages/sdk/projectDirectory.js");
+  const diagnosis = await import("../packages/sdk/diagnoseProject.js");
+  const workflow = await import("../packages/projects/workflow.js");
+  const previous = await import("../packages/sdk/workflow.js");
+  for (const module of [projects, data, ops, old]) assert.equal(module.queryProjects, queryProjects);
+  assert.equal(data.diagnoseProject, projects.diagnoseProject);
+  assert.equal(diagnosis.diagnoseProject, projects.diagnoseProject);
+  assert.equal(previous.workflow, workflow.workflow);
+  assert.equal(previous.diagnoseWorkflow, workflow.diagnoseWorkflow);
 });

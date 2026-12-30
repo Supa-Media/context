@@ -1,0 +1,13 @@
+{
+  "name": "@context/projects",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Projects folder views, workflow and lifecycle diagnosis",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "dependencies": {
+    "@context/sdk": "workspace:*",
+    "@context/shared": "workspace:*"
+  }
+}

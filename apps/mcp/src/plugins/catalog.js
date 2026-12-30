@@ -1,3 +1,4 @@
+import { appPlugins } from "../apps/tools.js";
 /**
  * The Context plugins that ship with the product.
  *
@@ -52,7 +53,7 @@
 export const CONTEXT_PLUGIN_PREFIX = "context-";
 
 /**
- * The version every built-in manifest carries.
+ * The default for built-ins without their own app version.
  *
  * One number for the set, deliberately. These do not ship independently of each
  * other — they ship when the gateway ships — so a per-plugin version would be a
@@ -70,11 +71,11 @@ const BUILTIN_VERSION = "1.0.0";
  * person needs before turning something off is what it costs, and every entry
  * here says what stays behind (which is always: their files, untouched).
  */
-function contextPlugin({ id, name, description, tools = [], surfaces, offMeans, defaultEnabled = true }) {
+function contextPlugin({ id, name, version = BUILTIN_VERSION, description, tools = [], surfaces, offMeans, defaultEnabled = true }) {
   return Object.freeze({
     id: `${CONTEXT_PLUGIN_PREFIX}${id}`,
     name,
-    version: BUILTIN_VERSION,
+    version,
     minAppVersion: "0.0.0",
     description,
     author: "Context",
@@ -91,7 +92,7 @@ function contextPlugin({ id, name, description, tools = [], surfaces, offMeans, 
 }
 
 /**
- * The five, in the order the console lists them: most-used first.
+ * Built-ins, in the order the console lists them: most-used first.
  *
  * A feature belongs here when turning it off removes a *capability* and nothing
  * else. Notes, privacy, search, audit, storage and encryption are deliberately
@@ -180,6 +181,7 @@ export const CONTEXT_PLUGINS = Object.freeze([
     offMeans:
       "The two contact tools disappear from connected clients, so an AI client can no longer list the people you correspond with or read one of their pages. Every contact page stays exactly where it is, still readable as an ordinary note and still shown in the console; the connected accounts that build them keep running, so turn one off under Email or Chats if that is what you meant.",
   }),
+  ...appPlugins.map(contextPlugin),
 ]);
 
 /** Every built-in id, for callers that only need the names. */
@@ -221,7 +223,7 @@ export function pluginForTool(toolName) {
 /**
  * An id a bucket is not allowed to use.
  *
- * Deliberately the whole prefix rather than the five ids in use: a plugin added
+ * Deliberately the whole prefix rather than the current ids: a plugin added
  * here later must not be shadowable by a folder somebody synced in before it
  * existed, and a check against the current five would have exactly that hole
  * for exactly as long as nobody noticed.

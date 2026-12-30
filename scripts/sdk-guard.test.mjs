@@ -103,6 +103,18 @@ test("the folder query requires the read binding, the route and the actual fetch
   assert.throws(() => inspectSdk({ entries: inventory(defs) }), /missing tool:list_notes.query/);
 });
 
+test("the folder query cannot lose app attribution or widen the MCP schema", () => {
+  const definitions = structuredClone(baseToolDefinitions());
+  const fields = definitions.find(d => d.name === "list_notes").inputSchema.properties.query.properties;
+  for (const app of [undefined, { type: "string" }, { ...fields.app, enum: ["projects"] }]) {
+    fields.app = app;
+    assert.throws(() => inventory(definitions), /query app ID/);
+  }
+  const [edit, query, ...rest] = sdkBindings;
+  const drop = { ...query, mcp: ({ app, ...input }) => query.mcp(input) };
+  assert.throws(() => inspectSdk({ bindings: [edit, drop, ...rest] }), /missing MCP mapping/);
+});
+
 test("bot controls send the same bot and version through MCP and the console", () => {
   for (const binding of sdkBindings.filter(entry => entry.id.startsWith("bots."))) {
     const op = binding.id.slice(5);

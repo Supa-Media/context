@@ -1,3 +1,4 @@
+import { appTool } from "../apps/tools.js";
 /**
  * `callToolForSession` — the one path from a client's tool call to a tool: cross-context routing,
  * the per-call scope refusals, argument validation, and then `callTool`. Read off THIS FILE by
@@ -777,9 +778,10 @@ async function routeToolCall(params, store, session, routed, options = {}) {
     workspace whose owner turned forms off is refused with that owner's setting
     and not with the caller's.
   */
-  if (pluginForTool(params?.name)) {
+  const switchName = appTool(params?.name, args)?.name ?? params?.name;
+  if (pluginForTool(switchName)) {
     const off = await disabledToolNames(targetStore);
-    if (off.has(params?.name)) return toolError(disabledToolRefusal(params?.name));
+    if (off.has(switchName)) return toolError(disabledToolRefusal(switchName));
   }
 
   // A note's version names its workspace and note: one from anywhere else is refused, never rerouted (`etagPlace.js`).

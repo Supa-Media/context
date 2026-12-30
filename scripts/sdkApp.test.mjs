@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import ts from "typescript";
+import { defineApp } from "../packages/sdk/app.js";
+import { queryNotes } from "../packages/sdk/queryNotes.js";
+
+const manifest = () => ({
+  id: "team_work", name: "Team work", version: "1.0.0", schemaVersion: 1,
+  permissions: ["notes.read"],
+  indexes: [{ id: "by_owner", version: 1, fields: ["title", "owner"] }],
+  actions: [{ id: "list_ids", mcp: { tool: "project_ids" }, permission: "notes.read" }],
+  views: [{ id: "list" }],
+});
+
+test("defineApp takes a deeply immutable, serializable snapshot and leaves the caller's data alone", () => {
+  const input = manifest();
+  const app = defineApp(input);
+  input.actions[0].mcp.tool = "changed";
+  input.indexes[0].fields.push("extra");
+  input.permissions.push("notes.write");
+  assert.deepEqual(app, manifest());
+  assert.deepEqual(defineApp(JSON.parse(JSON.stringify(app))), app);
+  assert.throws(() => { app.id = "another"; }, TypeError);
+  assert.throws(() => { app.actions[0].mcp.tool = "other"; }, TypeError);
+  assert.throws(() => app.indexes[0].fields.pop(), TypeError);
+  assert.throws(() => app.permissions.push("notes.write"), TypeError);
+  assert.throws(() => { app.views[0].id = "edit"; }, TypeError);
+});
+
+test("the manifest accepts only explicit data and declared permissions", () => {
+  const { actions, indexes } = manifest();
+  for (const invalid of [
+    { name: "  " }, { version: "1.0" }, { version: "01.0.0" }, { schemaVersion: 0 },
+    { schemaVersion: 1.5 }, { onLoad() {} }, { permissions: ["notes.admin"] },
+    { permissions: ["notes.write"] }, { permissions: ["notes.read", "notes.read"] },
+    { actions: [{ ...actions[0], mcp: { tool: "read", run() {} } }] },
+    { actions: [{ ...actions[0], mcp: { tool: "unsafe/path" } }] },
+    { indexes: [{ ...indexes[0], fields: [] }] }, { indexes: [{ ...indexes[0], fields: ["x", "x"] }] },
+    { indexes: [{ ...indexes[0], version: -1 }] }, { views: [{ id: "" }] }, { views: new Array(1) },
+    { views: Array.from({ length: 65 }, (_, i) => ({ id: "v" + i })) },
+  ]) assert.throws(() => defineApp({ ...manifest(), ...invalid }), TypeError);
+  for (const key of ["actions", "indexes", "views"]) {
+    const input = manifest();
+    input[key].push(input[key][0]);
+    assert.throws(() => defineApp(input), TypeError);
+  }
+  const input = manifest();
+  Object.defineProperty(input.actions[0].mcp, "tool", { get: () => assert.fail("accessor invoked") });
+  assert.throws(() => defineApp(input), TypeError);
+});
+
+test("queries accept new app IDs and retain legacy attribution without shipping a catalog", () => {
+  const schema = queryNotes.schema.properties.app;
+  assert.equal(schema.enum, undefined);
+  assert.equal(schema.minLength, 1);
+  assert.equal(schema.maxLength, 32);
+  for (const app of ["projects", "bots", "areas", "organization", "mail", "meetings", "tex", "calendar", "tables", "team_work-2", "a".repeat(32)]) {
+    const input = { folder: "work", app: defineApp({ ...manifest(), id: app }).id };
+    assert.equal(queryNotes.request(input).query.app, app);
+    assert.equal(queryNotes.mcp(input).arguments.args.query.app, app);
+  }
+  for (const app of ["", "a".repeat(33), "01", "a/b", "a.b", "Apps", "a\n", {}, null, ["projects"]]) {
+    assert.throws(() => defineApp({ ...manifest(), id: app }), TypeError);
+    assert.throws(() => queryNotes.request({ folder: "work", app }), TypeError);
+  }
+});
+
+test("only the legacy SDK re-exports may depend on Projects", () => {
+  const sdk = new URL("../packages/sdk/", import.meta.url);
+  const shims = new Set(["projectDirectory", "diagnoseProject", "workflow"]);
+  function inspect(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules") continue;
+      if (entry.isDirectory()) {
+        inspect(new URL(entry.name + "/", dir));
+        continue;
+      }
+      if (!/\.[cm]?[jt]sx?$/.test(entry.name)) continue;
+      const file = new URL(entry.name, dir);
+      const name = file.href.slice(sdk.href.length).replace(/(?:\.d)?\.[jt]s$/, "");
+      const text = readFileSync(file, "utf8");
+      if (shims.has(name)) {
+        const source = ts.createSourceFile(entry.name, text, ts.ScriptTarget.Latest);
+        assert.equal(source.statements.length, 1, entry.name);
+        const [statement] = source.statements;
+        assert.ok(ts.isExportDeclaration(statement), entry.name);
+        assert.equal(statement.moduleSpecifier?.text, "../projects/" + name + ".js");
+        continue;
+      }
+      for (const { fileName: dep } of ts.preProcessFile(text, true, true).importedFiles) {
+        const message = entry.name + " must not import " + dep;
+        assert.doesNotMatch(dep, /(^|\/)projects(\/|$)/, message);
+        const target = dep.split("/").at(-1).replace(/\.js$/, "");
+        if (shims.has(target)) {
+          assert.ok((name === "data" && dep === "./diagnoseProject.js") ||
+            (["data", "operations"].includes(name) && dep === "./projectDirectory.js"), message);
+        }
+      }
+    }
+  }
+  inspect(sdk);
+});

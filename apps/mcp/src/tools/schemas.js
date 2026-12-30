@@ -32,7 +32,7 @@ import { dreamToolDefinitions } from "./schemas/dreams.js";
 import { runModelToolDefinitions } from "./schemas/runModel.js";
 import { texLineToolDefinitions } from "./schemas/texLine.js";
 import { fillDatesToolDefinitions } from "./schemas/fillDates.js";
-import { projectIdsToolDefinitions } from "./schemas/projectIds.js";
+import { appToolDefinitions } from "../apps/tools.js";
 import { mailArchiveToolDefinitions } from "./schemas/mailArchive.js";
 import { convertPagesToolDefinitions } from "./schemas/convertPages.js";
 import { asksToolDefinitions } from "./schemas/asks.js";
@@ -69,7 +69,7 @@ export function baseToolDefinitions() {
     ...runModelToolDefinitions(),
     ...texDevToolDefinitions(),
     ...fillDatesToolDefinitions(),
-    ...projectIdsToolDefinitions(),
+    ...appToolDefinitions(),
     projectAuthorityDefinition,
     ...mailArchiveToolDefinitions(),
     ...convertPagesToolDefinitions(),
