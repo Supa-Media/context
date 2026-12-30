@@ -125,6 +125,12 @@ test("away from its object, a workspace's rows are the control plane's to order"
   assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
 });
 
+test("an order dragged just before a workspace moves onto its object lands with the move's last copy", () => {
+  const w = world();
+  w.rows.snapshot({ epoch: "e", last: true, mode: "merge", rows: [{ ...ROWS[1], sort: "custom", order: 30, at: 5 }] });
+  assert.deepEqual([w.held("in").sort, w.held("in").order], ["custom", 30]);
+});
+
 test("a level sent again writes only the rows whose place changed", async () => {
   const w = world();
   await w.arrange({ folder: "projects", order: ["projects/a.md", "projects/b.md", "projects/launch"], sort: "custom" });

@@ -309,10 +309,9 @@ export function workspaceRows(sql) {
      * older than the object's own write to it keeps the fields the object wrote (see `originate`). Where the object is
      * the workspace's home, a row it holds keeps its order and Sort setting against every push (see `arrange`).
      */
-    put(rows) {
+    put(rows, { keepArranged = this.home() === HOMES.OBJECT } = {}) {
       if (!Array.isArray(rows) || rows.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
       let kept = 0;
-      const here = this.home() === HOMES.OBJECT;
       for (const row of rows.map(checkRow)) {
         const held = heldRow(row.id);
         if (held && Number(held.at) > row.at) continue;
@@ -329,7 +328,7 @@ export function workspaceRows(sql) {
             path, held.path, row.at, held.path, held.path,
           );
         }
-        writeRow(row, held, owned, here ? held : null);
+        writeRow(row, held, owned, keepArranged ? held : null);
         this.treeLog?.row(placeOf(held), { path, kind: owned?.has("kind") ? held.kind : row.kind });
         kept += 1;
       }
@@ -453,7 +452,9 @@ export function workspaceRows(sql) {
      * any row the copy does not name. `merge`: each page is an ordinary `put`.
      */
     snapshot({ epoch, last = false, rows: page, mode = "replace" } = {}) {
-      if (mode === "merge") return { ...this.put(page), swapped: false };
+      // A merge is the last copy as a workspace moves onto its object (`workspaceObjects.ts` `setHomeFor`): an order
+      // dragged just before the move is only in it, so it is taken.
+      if (mode === "merge") return { ...this.put(page, { keepArranged: false }), swapped: false };
       if (mode !== "replace" || !text(epoch, 64)) throw new WorkspaceRowRefused("a snapshot needs its epoch and a mode");
       if (!Array.isArray(page) || page.length > MAX_ROWS_PER_PUT) throw new WorkspaceRowRefused("rows come as a list of at most " + MAX_ROWS_PER_PUT);
       for (const row of page.map(checkRow)) {
@@ -466,6 +467,7 @@ export function workspaceRows(sql) {
       const held = new Map(all(sql.exec("SELECT * FROM ws_rows WHERE own_at > 0")).map((row) => [row.id, row]));
       // How the rows are drawn is the object's own where it is the home, whatever the copy says (`arrange`).
       const arranged = new Map(
+        // full-scan-ok: a whole copy replaces every row, and this reads the ones it is about to drop
         this.home() === HOMES.OBJECT ? all(sql.exec("SELECT id, ord, sort FROM ws_rows")).map((row) => [row.id, row]) : [],
       );
       sql.exec("DELETE FROM ws_rows");
