@@ -15,8 +15,8 @@ export function meetingMonths(ctx, { dryRun, configured }) {
   if (!set || set.pending.some(p => p.base === "team" && p.at >= ctx.now - PENDING_TTL_MS) || set.accounts) return refused("BUSY");
   const ops = treeOps(ctx.sql, { mintId: ctx.mintId });
   const legacy = (ops.jobs().inbox ?? "inbox") + "/meetings";
-  // full-scan-ok: one manual migration, bounded result includes differently cased roots and any renamed job.
   const rows = ctx.sql.exec(
+    // full-scan-ok: manual migration must include case variants and renamed jobs, result capped at 5001.
     "SELECT path, kind, role, archive_of FROM ws_rows WHERE gone = 0 AND (instr(path, '/') = 0 OR role = 'meetings' OR lower(path) LIKE 'meetings/%' OR lower(path) = lower(?) OR lower(substr(path, 1, ?)) = lower(?)) LIMIT 5001",
     legacy, Array.from(legacy).length + 1, legacy + "/",
   ).toArray();

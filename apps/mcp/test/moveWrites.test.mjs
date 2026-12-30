@@ -626,3 +626,24 @@ test("an empty personal tree gets an explicit private destination, a twin blocks
   assert.equal(clean.rows.byPath("meetings").role, "meetings");
   assert.equal(clean.access.set().rows.find(r => r.path === "meetings").base, "private");
 });
+
+test("meeting migration refuses a shared descendant, a collision or an unrelated untagged tree", async () => {
+  for (const scenario of ["grant", "collision", "ordinary"]) {
+    const { store, mirror } = await ready();
+    store.rows.setHome("object");
+    const name = "2026-01-03-sync-ffmt0td1.md";
+    const path = "inbox/meetings/" + name;
+    store.rows.put([
+      { id: "old", path: "inbox/meetings", kind: "folder", at: 1 },
+      { id: "note", path, kind: "file", storageKey: "notes/one.md", etag: "one", at: 1 },
+      ...(scenario === "grant" ? [] : [{ id: "extra", kind: "file", storageKey: "notes/two.md", etag: "two", at: 1,
+        path: "inbox/meetings/" + (scenario === "collision" ? "2026-01/" + name : "journal.md") }]),
+    ]);
+    await push(store, setOf(6, scenario === "grant" ? [
+      { token: "note", kind: "file", path, base: "private", grantees: [{ kind: "user", id: U1, role: "view" }] },
+    ] : []));
+    assert.equal((await migrateMeetings(store, false)).ok, false, scenario);
+    assert.equal(pathOf(store, "note"), path);
+    assert.equal(mirror.count(), 0);
+  }
+});

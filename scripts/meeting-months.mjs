@@ -7,7 +7,7 @@ const dryRun = process.env.DRY_RUN !== "false";
 let cursor;
 for (let page = 0; ; page++) {
   if (page >= 2000) throw new Error("Page limit reached");
-  const reply = spawnSync("npx", ["convex", "run", "functions/meetingMonths:run", JSON.stringify({ dryRun, cursor })], { encoding: "utf8" });
+  const reply = spawnSync("npx", ["convex", "run", "functions/folderNumbers:run", JSON.stringify({ meetingMonths: true, dryRun, cursor })], { encoding: "utf8" });
   if (reply.status !== 0) throw new Error("Could not process page " + page);
   let data;
   try { data = JSON.parse(reply.stdout); } catch { throw new Error("Expected a page of counts"); }

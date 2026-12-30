@@ -36,8 +36,9 @@ export function meetingPlan(legacy, configured, rows, rules) {
   // item before adopting such a tree, including manually grouped dates.
   if (old && !old.role) {
     const children = [...paths.values()].filter(r => r !== old);
-    if (!children.some(r => r.kind === "file") || children.some(r => {
+    if (!children.some(r => r.kind === "file" && !r.path.includes("/untitled-")) || children.some(r => {
       const name = r.path.split("/").pop() ?? "";
+      if (r.kind === "file" && /^(\d{4}-\d{2})\/untitled-\1-\d{2}\.md$/.test(r.path.slice(legacy.length + 1))) return false;
       return r.kind === "folder"
         ? !/^(?:\d{4}(?:-\d{2})?|\d{2}|\d{4}-\d{2}-\d{2}-to-\d{2}|[a-z]{3}-\d{2}(?:-to-\d{2})?)$/.test(name)
         : !/^\d{4}-\d{2}-\d{2}-[^/]+-[0-9abcdefghjkmnpqrstvwxyz]{8}\.md$/.test(name);

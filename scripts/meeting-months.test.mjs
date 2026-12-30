@@ -10,9 +10,9 @@ test("meeting-months.yml defaults to preview, pages counts only and stops on fai
   const output = join(dir, "out");
   writeFileSync(join(dir, "npx"), `#!/bin/sh
 case "$4" in
-  '{"dryRun":true}') echo '{"files":3,"changed":1,"review":0,"skipped":0,"failed":0,"cursor":"hidden","done":false}';;
-  '{"dryRun":true,"cursor":"hidden"}') echo '{"files":2,"changed":1,"review":1,"skipped":0,"failed":0,"done":true}';;
-  '{"dryRun":false}') echo '{"files":0,"changed":0,"review":0,"skipped":0,"failed":1,"done":false}';;
+  '{"meetingMonths":true,"dryRun":true}') echo '{"files":3,"changed":1,"review":0,"skipped":0,"failed":0,"cursor":"hidden","done":false}';;
+  '{"meetingMonths":true,"dryRun":true,"cursor":"hidden"}') echo '{"files":2,"changed":1,"review":1,"skipped":0,"failed":0,"done":true}';;
+  '{"meetingMonths":true,"dryRun":false}') echo '{"files":0,"changed":0,"review":0,"skipped":0,"failed":1,"done":false}';;
   *) exit 1;;
 esac`, { mode: 0o755 });
   const run = dry => spawnSync(process.execPath, [new URL("./meeting-months.mjs", import.meta.url).pathname], {
