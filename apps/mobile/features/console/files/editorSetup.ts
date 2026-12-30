@@ -29,6 +29,7 @@ import {
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { startCompletion, type CompletionSource } from "@codemirror/autocomplete";
+import { footRoom } from "./footRoom";
 import { typingSoon } from "./livePreview/typingSoon";
 import { parseOpening } from "./livePreview/parseOpening";
 import {
@@ -699,6 +700,7 @@ export function editorExtensions(options: {
     typedMarks,
     history(),
     EditorView.lineWrapping,
+    footRoom(),
     placeholder(EDITOR_PLACEHOLDER),
     // A new note's "Title" and the line under it (board 3). See `untitledTitle.ts`.
     untitledTitle(),

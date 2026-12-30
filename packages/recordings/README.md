@@ -220,3 +220,46 @@ local support, an optional `toText(audio, signal)` enables a final-only
 fallback. When `requiresConsent` is true, check current dictation consent
 before opening and enforce it at the service. The fallback removes the
 temporary file before upload. A cancelled request must honor the abort signal.
+
+### Live signals
+
+Pass `onIntensity({ mic, system, atMs })` when calling `createRecordings` in
+`@context/sdk/recordings`. Values are normalized from 0 to 1. A missing input
+is null. The callback is ephemeral and does not write to the note or spool.
+
+Listen with `session.subscribe`. A `partial` event replaces the previous draft,
+including an empty string to clear it. Only `saved` is durable. On supported Macs
+the native recorder revises the open clip while recording. The Mac menu bar's
+Voice model command selects multilingual Parakeet v3, English v2 or Apple
+Speech. The model downloads on first authorized use or explicit selection.
+An unavailable model leaves Apple Speech in place. Apple-only meeting capture
+delivers final segments without native partials. Audio stays local for both.
+
+A local-only microphone session can use the two streams together. Here
+`scope` belongs to the signed-in owner and workspace. Wire the returned
+cleanup function to Stop and screen teardown.
+
+```ts
+import { createRecordings, type RecordingScope } from "@context/sdk/recordings";
+
+async function listen(scope: RecordingScope, meter: (value: number | null) => void,
+                      draft: (words: string) => void) {
+  const sdk = await createRecordings({
+    ...scope,
+    onIntensity: ({ mic }) => meter(mic),
+  });
+  const take = await sdk.start({
+    sources: ["microphone"],
+    locale: "en",
+    transcription: { mode: "local-only" },
+  });
+  const unsubscribe = take.subscribe(event => {
+    if (event.type === "partial") draft(event.text);
+  });
+  return async () => {
+    try { await take.stop(); }
+    finally { unsubscribe(); meter(null); draft(""); }
+    return sdk.transcript(take.id);
+  };
+}
+```

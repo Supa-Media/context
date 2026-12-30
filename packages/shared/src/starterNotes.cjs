@@ -1,13 +1,13 @@
 "use strict";
 
 /**
- * The starter notes a new personal workspace opens with (SUPA-205; brief: @supa
- * projects/context-starter-notes/brief.md): "Start here", which says what the space and its five folders are for
- * (asked for by Dev2, 2026-12-29), and the three to write in.
+ * The one starter note a new personal workspace opens with: "Start here", which says what the space and its five
+ * folders are for (Dev2, 2026-12-29: "the only note that should be here is the guide").
  *
- * The three's words are Sayo's, approved 2026-12-09 1:26 PM ET: change none of them here without a new yes.
- * A web sign-up gets the plain three; a Tex sign-up gets the same three in Tex's words, and the gateway fills
- * "What I'm working on" and "People" from that person's own about note once Tex has one (`fillStarter`).
+ * From 2026-12-10 to 2026-12-29 a new workspace also opened with three notes to write in: "What I'm working on",
+ * "People" and "Ask Tex" (SUPA-205). Nobody is given those any more. Whoever has them keeps them, working as they
+ * did, so their words stay here: the app knows them by these paths, and the gateway still fills an untouched pair
+ * from the person's own about note (`apps/mcp/src/notes/starterFill.js`).
  *
  * Each starter is a regular note at the workspace's root: the person may edit, move or delete it like any other.
  * Its front matter names it a starter and which words it carries (`starter: web` or `starter: tex`), which is what
@@ -31,7 +31,7 @@ const WORK = "What I'm working on";
 const PEOPLE = "People";
 const ASK = "Ask Tex";
 
-/** In the order they are laid down. `path` is the note's key at the workspace's root. */
+/** Every starter there has been; only the first is laid now (`starterFiles`). `path` is its key at the workspace's root. */
 const STARTERS = Object.freeze([
   Object.freeze({ id: "welcome", title: WELCOME, path: `${WELCOME}.md` }),
   Object.freeze({ id: "work", title: WORK, path: `${WORK}.md` }),
@@ -73,7 +73,7 @@ Make a note with what's on your plate this week, one line each. Then ask Tex, yo
 This note is only here to help you start. Edit it or move it to trash any time.
 `;
 
-/** The first line of each of the three, exactly as approved. Links name the other starters by title. */
+/** The first line of each of the older three, exactly as they were laid. Links name the other starters by title. */
 const FIRST_LINE = Object.freeze({
   web: Object.freeze({
     work: "Put what is on your plate this week here, one line each. Tex reads this note when you ask it something.",
@@ -129,11 +129,11 @@ function renderStarter(id, kind, items = []) {
 }
 
 /**
- * Every starter for a sign-up kind, with no facts: what a new workspace is laid out with. A layout of the person's
- * own folders gets no "Start here", which would describe folders that are not there.
+ * What a new workspace is laid out with: "Start here", and nothing else. A layout of the person's own folders gets
+ * no note, because this one would describe folders that are not there.
  */
 function starterFiles(kind, { standardFolders }) {
-  return STARTERS.filter((starter) => standardFolders || starter.id !== "welcome").map((starter) => ({ key: starter.path, body: renderStarter(starter.id, kind) }));
+  return STARTERS.filter((starter) => standardFolders && starter.id === "welcome").map((starter) => ({ key: starter.path, body: renderStarter(starter.id, kind) }));
 }
 
 /** The starter kind a note's text carries in its front matter (`web` or `tex`), or null for any other note. Any line ends. */

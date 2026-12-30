@@ -6,6 +6,7 @@ fn main() {
     }
     println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     let src = "../ios/MeetingSpeech.swift";
+    println!("cargo:rerun-if-changed=Voice.swift");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let arch = if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" {
         "arm64"
@@ -26,6 +27,7 @@ fn main() {
             "-target",
             &format!("{arch}-apple-macosx12.0"),
             src,
+            "Voice.swift",
             "../ios/DraftSpeech.swift",
             "-module-cache-path",
         ])
@@ -48,7 +50,7 @@ fn main() {
     let runtime = path.parent().unwrap().join("../lib/swift/macosx");
     println!("cargo:rustc-link-search=native={}", runtime.display());
     println!("cargo:rustc-link-search=native=/usr/lib/swift");
-    for name in ["Speech", "AVFoundation", "Foundation"] {
+    for name in ["Speech", "AVFoundation", "Foundation", "AppKit"] {
         println!("cargo:rustc-link-lib=framework={name}");
     }
 }

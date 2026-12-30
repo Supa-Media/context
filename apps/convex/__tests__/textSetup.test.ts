@@ -340,7 +340,7 @@ describe("storage", () => {
     await drainScheduled(t);
   });
 
-  test("a texted layout asks for the starter notes in Tex's words when the owner has them (SUPA-205)", async () => {
+  test("a texted layout asks for the starter note, marked tex, when the owner has them (SUPA-205)", async () => {
     vi.stubEnv(MANAGED_R2_ACCOUNT_ID_ENV_VAR, ACCOUNT_ID);
     vi.stubGlobal("fetch", async () => {
       throw new Error("offline");

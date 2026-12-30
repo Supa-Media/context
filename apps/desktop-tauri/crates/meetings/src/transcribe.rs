@@ -4,6 +4,7 @@
 mod binding;
 mod checkpoint;
 mod deliver;
+mod preview;
 mod recording_queue;
 
 use std::collections::{HashMap, HashSet};
@@ -57,6 +58,7 @@ enum Closed {
 
 #[derive(Default)]
 struct Meeting {
+    drafts: HashMap<Channel, preview::Draft>,
     lost: bool,
     receipts: bool,
     // In-memory cursor only. Never a receipt or a reason to discard a clip.
@@ -185,6 +187,7 @@ impl Courier {
             if meeting.closed == Some(Closed::NoTranscription) {
                 return;
             }
+            meeting.drafts.remove(&frame.channel);
             let next = meeting.sent.entry(frame.channel).or_default();
             let piece = Piece::of(session, *next, &frame);
             *next += 1;
@@ -261,6 +264,7 @@ impl Courier {
         }
         if let Some(meeting) = state.meetings.get_mut(session) {
             meeting.open = false;
+            meeting.drafts.clear();
         }
         drop(state);
         let _ = self.wake.send(Wake::Now);

@@ -12,7 +12,7 @@ import { GENERIC_PREVIEW, NOTE_LINK_PREVIEW, previewFor, previewForNote, preview
 import { isSitePictureRequest, sitePictureResponse } from "./sitePictures"; // and its pictures
 import { isSitePageRequest, sitePageResponse } from "./sitePages"; // any site's page, kept per Publish
 import { downloadResponse, route, type RouteDecision } from "./route";
-import { isPlatformHost, SITE_MISSING_HTML } from "./site";
+import { isPlatformHost } from "./site";
 import { checkPublishedCleanSite, shortLinkSlugIn } from "./cleanUrls";
 import { isCleanUrlsEnvOn } from "@context/shared/src/cleanUrls.cjs";
 import { siteResponse } from "./siteWorker";
@@ -322,14 +322,7 @@ async function respond(
         // redirected here, is no page of the site, and 404'd every short link
         // from 2026-12-19. The app opens the link, or says "Nothing here".
         if (published === "missing" && shortLinkSlugIn(decision.routePath) === null) {
-          return new Response(SITE_MISSING_HTML, {
-            status: 404,
-            headers: {
-              "Content-Type": "text/html; charset=utf-8",
-              "Cache-Control": "no-store",
-              "X-Robots-Tag": "noindex",
-            },
-          });
+          return notFoundResponse();
         }
         return await respond(
           { kind: "proxy", upstream: "expo", path: decision.path },

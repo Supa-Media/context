@@ -61,7 +61,7 @@ export async function completeManagedProvisioningHandler(
     const laysOut = workspace?.kind === "personal";
     /*
       This layout is the one a new personal workspace actually gets, web and Tex sign-ups alike, so the starter
-      notes are decided here too, for the person who made it (SUPA-205). `applyStructure` is refused after it.
+      note is decided here too, for the person who made it (SUPA-205). `applyStructure` is refused after it.
     */
     const starters = laysOut && workspace !== null ? await startersFor(ctx, workspace.createdBy, workspace) : null;
     if (laysOut) {
