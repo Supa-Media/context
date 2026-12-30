@@ -303,7 +303,7 @@ Stay on your computer, and use Context in your browser. The iPhone app can’t p
 
 Your notes are now inside a folder called \`Imports\`, and they’re private until you share them.
 
-**Pictures don’t show inside your notes yet.** They arrive as files in \`attachments\`. Files over 4.5 MB, like long recordings, are skipped, so keep the ZIP.
+**Pictures don’t open in Context yet.** Your notes keep all their words, but a note that had a picture says “Image not found” in its place. Files over 4.5 MB, like long recordings, are skipped. Your ZIP still has all of them, so keep it.
 
 ## 3. Check that it all came over
 
@@ -348,7 +348,7 @@ Yes. Context does not charge for an account.
 
 ### Do I own my notes?
 
-Yes. They’re plain Markdown, and you can download them as folders whenever you want. Images and attachments are not included in that download, so keep your Mem ZIP.
+Yes. They’re plain Markdown, and you can download them as folders whenever you want. Images download separately.
 
 ### Can ChatGPT and Claude read my notes?
 
