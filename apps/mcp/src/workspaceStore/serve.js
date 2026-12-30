@@ -305,6 +305,7 @@ export async function serveWorkspaceStore(store, request, timing = {}) {
   }
   // Write ops: the change and its mirror entry land in one transaction; they check and pin their workspace themselves (`serveWrites.js`).
   // `timing` is the object's `fetch`'s view of the call (`serveWrites.js` `timesOf`).
+  if (op === "ws.write.folderJob" && await waitForMarks(store.marks ?? null)) return Response.json({ behind: true });
   if (isWriteOp(op)) return await serveWrites(store, op, fields, undefined, undefined, timing);
   try {
     rows.pinWorkspace(fields.workspaceId);

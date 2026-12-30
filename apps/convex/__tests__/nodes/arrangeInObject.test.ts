@@ -58,6 +58,10 @@ describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
     await expect(jobs()).rejects.toThrow();
     w.hold(false);
     expect((await jobs()).jobs.find(row => row.job === "projects")?.path).toBe("Kings/inner");
+    store.marks.open("pending-narrowing", 60_000);
+    await expect(jobs()).rejects.toThrow();
+    await expect(assign("Kings")).rejects.toThrow();
+    expect(store.rows.get(["in"])[0]?.role).toBe("projects");
   });
 
   test("a drag orders notes Convex never had a row for, and Sort is kept on the folder", async () => {
