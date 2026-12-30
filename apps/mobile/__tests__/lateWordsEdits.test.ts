@@ -57,4 +57,16 @@ describe("edits to words already handed to the room", () => {
       expect(merge(combined, variant)).toBe(combined);
     }
   });
+
+  test.each(["", " ", "  ", "   ", " \t", "\t", "\n", "  \n"])("replay preserves trailing spacing %j", (space) => {
+    const value = (n: string) => `value ${n}${space}${space ? "here" : ""}\n`;
+    const agreed = value("1"), combined = value("10 15");
+    const merge = (shown: string, incoming: string) =>
+      withLateWords({ agreed, shown, incoming, own: [agreed, shown] })?.text ?? incoming;
+    expect(merge(value("10"), value("15"))).toBe(combined);
+    for (const variant of [value("10"), value("15")]) {
+      expect(merge(variant, combined)).toBe(combined);
+      expect(merge(combined, variant)).toBe(combined);
+    }
+  });
 });

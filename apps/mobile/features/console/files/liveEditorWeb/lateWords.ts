@@ -216,19 +216,26 @@ function competingEdits(from: string, shown: string, incoming: string) {
   function align(edits: WordEdit[], other: Hunk[]): WordEdit[] {
     const byStart = new Map(other.map((h) => [h.from, h]));
     const result: WordEdit[] = [];
-    for (const next of edits) {
-      const drop = result.at(-2), first = result.at(-1);
-      if (drop?.kind === "delete" && first?.kind === "insert" && next.kind === "insert") {
-        const peer = byStart.get(drop.at);
-        const end = drop.at + drop.count;
-        if (peer?.to === end && first.at === drop.at && next.at === end + 1 && from[end] === " " &&
-            /^\S+$/.test(first.text) && /^\S+$/.test(peer.text) && next.text === peer.text + " " &&
-            /^\S+$/.test(from.slice(drop.at, end))) {
-          first.text += " " + peer.text;
-          continue;
-        }
+    for (let i = 0; i < edits.length; ++i) {
+      const drop = edits[i]!, first = edits[i + 1];
+      result.push(drop);
+      if (drop.kind !== "delete" || first?.kind !== "insert" || first.at !== drop.at) continue;
+      const peer = byStart.get(drop.at);
+      const end = drop.at + drop.count;
+      if (peer?.to !== end || !/^\S+$/.test(first.text) || !/^\S+$/.test(peer.text) || !/^\S+$/.test(from.slice(drop.at, end))) continue;
+      // A run of spaces can split the second word and its separator into several
+      // edits. Fold only an exact reconstruction with the original spacing intact.
+      let at = end, extra = "";
+      for (let j = i + 2; j < edits.length; ++j) {
+        const part = edits[j]!;
+        if (part.kind !== "insert" || !/^\s*$/.test(from.slice(at, part.at))) break;
+        extra += from.slice(at, part.at) + part.text;
+        at = part.at;
+        if (extra !== " " + peer.text + from.slice(end, at)) continue;
+        result.push({ ...first, text: first.text + " " + peer.text });
+        i = j;
+        break;
       }
-      result.push(next);
     }
     return result;
   }
