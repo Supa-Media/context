@@ -144,7 +144,7 @@ export function relabelled<T extends { path: string; label: string }>(
  * `null` when nothing should change. Shared with the control plane, whose
  * rename rewrites the heading as part of the move (`linkedHeading.ts`).
  */
-export { retitled } from "@context/shared/src/linkedHeading";
+export { retitled } from "@context/shared/src/linkedHeading.cjs";
 
 /**
  * Whether an edit made on this device changed the note's title.

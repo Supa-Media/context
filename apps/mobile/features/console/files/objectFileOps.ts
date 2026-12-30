@@ -66,7 +66,8 @@ export function objectRestore(target: ObjectMoveTarget, body: ObjectRestoreBody)
   return sendObjectMove(target, "/files/restore", body);
 }
 
-export type ObjectMoveBody = { from: string; to: string; expectedEtag?: string };
+/** `followHeading`: the note's first heading becomes its new name inside the move (`apps/mcp/src/live/moveFollow.js`). */
+export type ObjectMoveBody = { from: string; to: string; expectedEtag?: string; followHeading?: boolean };
 
 /** A move or rename. The object leaves some to Convex (`409 not_object`), which answer `null` like any fallback. */
 export function objectMove(target: ObjectMoveTarget, body: ObjectMoveBody): Promise<ObjectMoved | null> {

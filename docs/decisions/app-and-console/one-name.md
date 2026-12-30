@@ -49,6 +49,18 @@ alone. The console asks for it only when the note on screen holds no typing the
 move must carry. One rule for both sides lives in
 `packages/shared/src/linkedHeading.ts`.
 
+Where the workspace's object serves the app, the gateway makes the move and the
+heading step (`apps/mcp/src/live/moveFollow.js`, `followHeading` on
+`POST /files/move`, 2026-12-30): the text is read before the move, and written
+after it only if nothing was saved in between. Until then every rename went to
+the control plane for its heading. Once its copy of the tree stopped
+(`files.tree-copy-stopped`) it had never heard of a note made since, so naming
+a new note was refused as "That file does not exist." and it stayed
+`untitled-<date>`. A rename that came from the title has its heading already,
+and does not ask. Sending renames back to the control plane brings that bug
+back; `untitledTitleAdoption.test.ts` ("the object renames it") and
+`apps/mcp/test/fileOpsRename.test.mjs` fail.
+
 Tests: `apps/convex/__tests__/fileOps/followHeading.test.ts` (a later write
 wins), `apps/mobile/__tests__/linkedTitleRename.test.ts` (no second heading
 write from the console).

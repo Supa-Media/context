@@ -21,7 +21,7 @@ import { freeName } from "@context/shared/src/freeName.cjs";
 import { folderRole } from "@context/shared/src/folderRoles.cjs";
 import { restoreTarget } from "@context/shared/src/archiveMirror.cjs";
 import { archiveFolderNow } from "./jobIcons/jobFoldersNow";
-import { withoutSortPrefix as sharedWithoutSortPrefix } from "@context/shared/src/linkedHeading";
+import { withoutSortPrefix as sharedWithoutSortPrefix } from "@context/shared/src/linkedHeading.cjs";
 
 /** The folder a path sits in. `""` is the root. */
 export function parentPath(path: string): string {

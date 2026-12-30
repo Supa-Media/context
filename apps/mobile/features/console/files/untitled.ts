@@ -122,5 +122,5 @@ export function nextUntitledPath(path: string): string {
  * shared with the control plane's rename (`linkedHeading.ts`), which rewrites
  * the heading as part of the move.
  */
-export { titleFor } from "@context/shared/src/linkedHeading";
+export { titleFor } from "@context/shared/src/linkedHeading.cjs";
 

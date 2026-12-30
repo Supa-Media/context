@@ -31,6 +31,7 @@ import {
 } from "../paths";
 import { namesIn } from "../tree";
 import { applyNoteCreate } from "../optimistic";
+import { retitled } from "../linkedTitle";
 import { asAnotherName, collision, folderLabel } from "./copy";
 import { moveToFreeName } from "./moveToFreeName";
 import { crossOut } from "../crossedOut";
@@ -193,6 +194,7 @@ export function useRowCommands(deps: RowCommandsDeps) {
           path: from,
           held: editorRef.current.draft !== editorRef.current.baseline ? editorRef.current.draft : null,
         } : null;
+        const needsHeading = hold !== null && hold.held === null && retitled(from, destination, editorRef.current.draft) !== null;
         if (hold !== null) renamingRef.current = hold;
         const settleDraft = (committed: boolean) => {
           if (!currentContext()) return;
@@ -210,9 +212,10 @@ export function useRowCommands(deps: RowCommandsDeps) {
         void run(async () => {
           // The heading follows the new name inside the move, on the server,
           // unless typing the move has to carry would be written under it
-          // (`lib/fileOps/followHeading.ts`; a second write from here raced the
-          // editor for the same line, 2026-10-14).
-          await moveEntry({ workspaceId: workspaceId!, from, to: destination, followHeading: hold?.held == null });
+          // (`live/moveFollow.js` in the gateway; a second write from here
+          // raced the editor for the same line, 2026-10-14). A rename that came
+          // from the title has its heading already, and asks for nothing.
+          await moveEntry({ workspaceId: workspaceId!, from, to: destination, followHeading: hold === null || needsHeading });
           return {
             ...result, message,
             ...(undoMessage === undefined ? {} : {
