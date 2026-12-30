@@ -180,8 +180,8 @@ export function coreToolDefinitions() {
       name: "read_note",
       title: "Read note",
       description:
-        "Read one of the user's notes in full — the paths come from orient, list_notes, or " +
-        "search_notes. Returns its content and an etag; pass that etag back to write_note so a " +
+        "Read a note by path and get its content and etag. " +
+        "Get paths from orient, list_notes, or search_notes. Pass that etag back to write_note so a " +
         "concurrent edit is detected instead of silently overwritten. " +
         "Pass mail: true to read only the note's mail (what agents working on it sent each other) instead of the note: " +
         "with your mailbox, just what is new for you; mail: \"all\" for all of it. " +
