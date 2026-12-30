@@ -325,8 +325,8 @@ function halfLiteral(state: EditorState, from: number, to: number): TransactionS
   return { changes: near.changes.compose(rest.changes), selection: { anchor: first ? rest.changes.mapPos(near.state.selection.main.head) : from } };
 }
 
-/** Marks in a pasted line, which cannot sit as they are among words already in bold. */
-const MARKED = /[*_~=]/;
+/** A pasted line with formatting in it, whose marks cannot sit as they are among words already in bold: not `2 * 3`, nor an address. */
+const isMarked = (text: string): boolean => /[*~=]/.test(text) && unitsOf(text).some((unit) => unit.style !== 0);
 
 /**
  * Two pieces of Markdown one after the other, each still read as it is on its
@@ -417,7 +417,7 @@ const byLetters = EditorState.transactionFilter.of((transaction: Transaction) =>
   const settled = (spec: TransactionSpec): TransactionSpec => ({ ...spec, userEvent: eventOf(transaction), scrollIntoView: true });
   const [fromLiteral, toLiteral] = [literal(state, part.from), literal(state, part.to)];
   const pasting = transaction.isUserEvent("input.paste");
-  const marked = pasting && MARKED.test(insert);
+  const marked = pasting && !insert.includes("\n") && isMarked(insert);
   const styled = marked && stylesAt(state, part.from).length > 0;
   if (pasting && (insert.includes("\n") || (marked && !styled && part.from === part.to)) && !fromLiteral && !toLiteral) {
     const apart = pastedApart(state, part.from, part.to, insert);
