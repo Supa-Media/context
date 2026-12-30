@@ -1,22 +1,22 @@
 import { effectivePolicy } from "./decisionDelegation.js";
-import { organizationFiles } from "./organizationFiles.js";
-import { grantsForFiles } from "./authorityBinding.js";
+import { organizationFiles } from "../organization/organizationFiles.js";
+import { grantsForFiles } from "../organization/authorityBinding.js";
 import { chartView, decisionId, reviewCandidates } from "./authorityReviews.js";
 import { sandboxGateOf } from "../labSandbox/policy.js";
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { ensure, publishChart, readRecord, saveRecord } from "./authorityChart.js";
-import { readDecisionStep, requireDecisionAccess, decisionWriteback } from "./decisionWriteback.js";
+import { readDecisionStep, requireDecisionAccess, decisionWriteback } from "../apps/bindings/decisions.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { decisionRoute } from "./decisionRoute.js";
 import { prepareDecision } from "./prepareDecision.js";
-import { deliverResume } from "./deliverResume.js";
-import { positionByIdOrAlias } from "./positionIds.js";
+import { deliverResume } from "../botRunner/deliverResume.js";
+import { positionByIdOrAlias } from "../organization/positionIds.js";
 import { reviewAction, reviewsFor, touchesReviews } from "./reviewAction.js";
-import { positionCards } from "./positionCards.js";
+import { positionCards } from "../organization/positionCards.js";
 import { orgRouting } from "../workspaceStore/positionMail.js";
-import { simulateOrganization } from "./orgSim/action.js";
+import { simulateOrganization } from "../organization/orgSim/action.js";
 import { factJobs } from "../tree/facts.js";
 
 function seatOf(files, asked) {

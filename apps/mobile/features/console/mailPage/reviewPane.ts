@@ -2,7 +2,7 @@
  * A position review opened from the Owed tab (SUPA-236, `@supa projects/organization-and-authority/position-approvals/
  * brief.md`, the mock under "Mocks"): what the review says, who works it now, and the one way to decide it, a vote on the
  * current revision. Read with `project_authority { action: "read", id: "rv-…" }` and decided with `vote`, the same calls
- * an agent makes over MCP (`apps/mcp/src/projects/reviewAction.js`). Pure: no React, no network.
+ * an agent makes over MCP (`apps/mcp/src/approvals/reviewAction.js`). Pure: no React, no network.
  *
  * What a review answer holds: ids, the topic, positions, revisions, signer lines ("bot-b for pos-2"), times and, when
  * the reader can open it, the path of the note (and thread) being reviewed. Never a message's words. The gateway decides who may read and vote; nothing here widens that.

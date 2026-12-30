@@ -51,10 +51,10 @@ import { ProjectLimit } from "./projectWork.js";
 import { PROJECT_PAGE, PROJECT_BYTES, projectSize } from "../projects/limits.js";
 import { readWorkspaceIndex } from "./workspaceIndex.js";
 import { projectIndexMode } from "./projectIndex.js";
-import { areaKey } from "../projects/areaKey.js";
+import { areaKey } from "../areas/areaKey.js";
 import { lifecycleCandidatesOf } from "./projectSheets.js";
-import { positionNumber } from "../projects/positionIds.js";
-import { positionSlugOf } from "../projects/positionPaths.js";
+import { positionNumber } from "../organization/positionIds.js";
+import { positionSlugOf } from "../organization/positionPaths.js";
 import { frontNoteOf, isProjectId, placeIsProject, projectIdLabel, projectIdNumber, projectPlace, projectRoots, PROJECT_ID_KEY } from "../projects/projectPaths.js";
 
 import { atomicCounters } from "./atomicCounters.js";

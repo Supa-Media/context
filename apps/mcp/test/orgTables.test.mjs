@@ -18,7 +18,7 @@ import { orgAreasAsk, orgChart, orgChartFacts, seatsFromNotes } from "../src/wor
 import { seatsFromTables } from "../src/workspaceStore/orgTables.js";
 import { workspaceClient } from "../src/workspaceStore/api.js";
 import { noteProperties } from "../src/lists/properties.js";
-import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
+import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
 import { durableSqlite } from "./durableSqlite.mjs";
 
 const position = (pos, actor, more = "") => `---\npos: ${pos}\nkind: bot\ntitle: T ${pos}\nactor: ${actor}\nreports_to: lead\n${more}---\n# Position\n`;

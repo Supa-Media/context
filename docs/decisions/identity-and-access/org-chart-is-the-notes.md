@@ -17,7 +17,7 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
 - The gateway reads them through `organizationFiles.js`, as the reader sees
   them; the workspace object reads its own notes' front matter through its
   facts (`workspaceStore/orgChart.js`). Both run one parser,
-  `projects/positionsFromNotes.js`, so the two can never disagree about a seat.
+  `organization/positionsFromNotes.js`, so the two can never disagree about a seat.
 - The `ws_decisions` row `chart` keeps only what is not structure: the decision
   grants an owner sets (`links`, `rules`, `authorizedHumans`), who published
   them, and their version. A chart read answers those grants with the seats
@@ -57,7 +57,7 @@ owner, an editor, a bot or a bot's helper. There is no publish step for seats.
   or an area whose page, that reader may not open (`orgChart.js` `seatsSeen`,
   `orgLive.test.mjs`).
 - **Showing the chart takes the areas from the tables** (`ask: "orgAreas"`,
-  `projects/organizationFiles.js`), in one call. It used to list the areas and
+  `organization/organizationFiles.js`), in one call. It used to list the areas and
   open each page. A position's note is still opened, because an edit needs its
   exact version. A call that votes, opens a decision or publishes reads the area
   pages themselves. A page the object can't read (sealed, or too long) is

@@ -13,9 +13,9 @@ holder:
    history (`workspaceStore/positionMail.js`, `positionAsks` and
    `positionHistory`), served only to the bot the chart names now.
 2. **Its signature.** A vote for the position is signed only by the grant bound
-   to the actor the chart names now (`projects/decisionSigner.js`).
+   to the actor the chart names now (`approvals/decisionSigner.js`).
 3. **What it signs for others.** An Acts for link works only while both ends are
-   held (`projects/positionGraph.js`, `actsFor`); an assistant's named powers
+   held (`organization/positionGraph.js`, `actsFor`); an assistant's named powers
    ride on that link.
 
 So when a position note is saved with someone else in the position, or nobody,

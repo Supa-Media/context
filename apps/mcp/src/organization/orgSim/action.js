@@ -7,7 +7,7 @@
  *
  * Read-only: nothing is stored, sent or decided. `fork` runs the same asks again with one change, side by side.
  */
-import { loadDecisionPolicy } from "../decisionPolicy.js";
+import { loadDecisionPolicy } from "../../approvals/decisionPolicy.js";
 import { CALIBRATED_DEFAULTS, calibrateFromScorecards, demand } from "./calibrate.js";
 import { forkDay } from "./backtest.js";
 import { HOUR, simulate } from "./engine.js";

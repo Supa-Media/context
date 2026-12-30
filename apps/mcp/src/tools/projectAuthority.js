@@ -11,7 +11,7 @@ export function mayCallProjectAuthority(session, args) {
 }
 
 export async function runProjectAuthority(session, store, args, { markdownReads = false } = {}) {
-  const { authorityAction } = await import("../projects/authorityAction.js");
+  const { authorityAction } = await import("../approvals/authorityAction.js");
   return authorityAction({ session, store, args, markdownReads });
 }
 

@@ -9,8 +9,8 @@
  *
  * Nothing in orgSim is changed: this calls it with its own options.
  */
-import { demand } from "../../../apps/mcp/src/projects/orgSim/calibrate.js";
-import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { demand } from "../../../apps/mcp/src/organization/orgSim/calibrate.js";
+import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { luckOf, seeded } from "./clock.mjs";
 import { asPractised } from "./closing.mjs";
 import { Closeness, messagesOf, personOf } from "./contact.mjs";

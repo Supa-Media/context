@@ -1,7 +1,7 @@
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
-import { MARKDOWN_READS_FLAG } from "./markdownRead.js";
+import { MARKDOWN_READS_FLAG } from "../notes/markdownRead.js";
 import { flagOn } from "../flags.js";
 import { phase } from "../mcp/phase.js";
 

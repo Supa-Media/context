@@ -1,0 +1,44 @@
+# Each app's gateway code has its own folder
+
+SUPA-542, 2026-12-30. Dev2 asked for Projects to become an app Context can run
+without, and for the tangled code to be sorted once for every app. Until this
+date `apps/mcp/src/projects` also held the org chart, approvals, bot and area
+code, and more than 50 other gateway files read it for reasons that had nothing
+to do with projects.
+
+| Folder in `apps/mcp/src` | Owner | Holds |
+|---|---|---|
+| `projects/` | Projects | Creating, numbering, save rules, lifecycle steps, and reading or writing an approval into `lifecycle.csv` |
+| `organization/` | Organization | Positions, the chart, assistants' powers, policy paths, the simulator |
+| `approvals/` | Shared | Approval policies, votes, quorum, routing and the decision record |
+| `areas/` | Areas | How an `area:` line is compared |
+| `asks/` | Shared | Rules about asks, and the sheet that keeps `ask_lead` answers |
+| `botRunner/` | Bots | Running a bot, and waking one when an approval clears its step |
+
+- **`organization/`, `approvals/`, `areas/` and `asks/` never import
+  `projects/`.** An approval reads and writes its step through
+  `apps/bindings/decisions.js`, the one place that names Projects for it.
+- **What still crosses is listed and only shrinks.** Position numbers and the
+  `ask_lead` sheet's check run inside Projects' save hooks, so taking Projects
+  out today would stop both. They need a host save stage of their own.
+- **`approvals/` and `organization/` still read each other.** An approval asks
+  the chart who owns an area, and the simulator replays approvals. That is
+  Organization's extraction to settle, after Projects passes.
+
+`apps/mcp/test/appFolders.test.mjs` fails when an import breaks these lines.
+Reversing it puts one app's code back in another's folder, and removing the
+second app then breaks the first.
+
+## The workspace object's files, by owner
+
+`apps/mcp/src/workspaceStore` is one folder and stays one for now. These labels
+say who owns the files that name an app, so the database work sorts them once.
+
+| Owner | Files |
+|---|---|
+| Projects | `project*`, `ownedProjects`, `assigneeRoutes`, `lifecycle*`, `ownSteps` |
+| Organization | `org*`, `position*`, `actorLinks`, `cutOver`, `commentRoles` |
+| Shared approvals and obligations | `decisionLedger`, `obligations`, `obligationLog` |
+| Areas | `areaRoutines` |
+| Bots | `bot*`, `darkRelay`, `serveBotCheck` |
+| Mail | `mail*`, `texInbox`, `threadMail`, `privateOwnerMail` |

@@ -1,5 +1,5 @@
 // A stuck bot's question, answered by its lead or a stand-in (`src/tools/notes/askLead.js`,
-// `src/projects/decisionSheet.js`; docs/decisions/app-and-console/ask-lead.md).
+// `src/asks/decisionSheet.js`; docs/decisions/app-and-console/ask-lead.md).
 //
 // Sabotage: each of these, tried, fails the test named after it.
 //  1. The `RESERVED` branch of `ask` skipped → "a stand-in is never started for".
@@ -15,7 +15,7 @@ import comments from "../../../packages/shared/src/comments.cjs";
 import mail from "../../../packages/shared/src/mail.cjs";
 import mailThreads from "../../../packages/shared/src/texShared/mailThreads.cjs";
 import { PrivacyOverrides } from "../src/privacy/engine.js";
-import { DECISIONS, decisionRowsProblem, HEADER, readRun, sameQuestion, writeRun } from "../src/projects/decisionSheet.js";
+import { DECISIONS, decisionRowsProblem, HEADER, readRun, sameQuestion, writeRun } from "../src/asks/decisionSheet.js";
 import { parseSheet, serializeSheet } from "../src/sheets/csv.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { callTool } from "../src/tools/dispatch.js";

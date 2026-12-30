@@ -6,8 +6,8 @@ import { enqueue } from "../../../infra/bot-runner/src/ledger.js";
 
 import { actorFor } from "../src/context/identity.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
-import { authorityAction } from "../src/projects/authorityAction.js";
-import { decisionReviews, scheduleDecisionSweep } from "../src/projects/decisionSweep.js";
+import { authorityAction } from "../src/approvals/authorityAction.js";
+import { decisionReviews, scheduleDecisionSweep } from "../src/approvals/decisionSweep.js";
 import { decisionRow } from "../src/projects/decisionPatch.js";
 import { sessionFromPayload } from "../src/session.js";
 import { callToolForSession } from "../src/tools/session.js";

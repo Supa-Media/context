@@ -2,7 +2,7 @@
 // which itself imports that writer.
 import { afterProjectEdit } from "../../../../packages/projects/save.js";
 import { stampProjectIdAfterSave } from "./projectIds.js";
-import { stampPositionNumberAfterSave } from "./positionNumbering.js";
+import { stampPositionNumberAfterSave } from "../organization/positionNumbering.js";
 import { closePlanningAfterAppSave, closePlanningAfterTool } from "./planningClose.js";
 
 export function appSaved(store, session, { path, committed, previous, access, mode, callTool }) {

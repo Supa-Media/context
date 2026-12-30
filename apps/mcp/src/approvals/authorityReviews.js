@@ -1,5 +1,5 @@
 import { effectivePolicy } from "./decisionDelegation.js";
-import { readDecisionStep, requireDecisionAccess } from "./decisionWriteback.js";
+import { readDecisionStep, requireDecisionAccess } from "../apps/bindings/decisions.js";
 import { loadDecisionPolicy } from "./decisionPolicy.js";
 import { parsePolicy } from "./approvalPolicy.js";
 import { readRecord } from "./authorityChart.js";

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { noteProperties } from "../src/lists/properties.js";
-import { positionsFromNotes } from "../src/projects/positionsFromNotes.js";
+import { positionsFromNotes } from "../src/organization/positionsFromNotes.js";
 import { positionMemorySave } from "../src/tools/notes/positionMemorySave.js";
 import { orgGuideSection } from "../src/orient/orgGuide.js";
 import { toolRemember } from "../src/tools/notes/remember.js";

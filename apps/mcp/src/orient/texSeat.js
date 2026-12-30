@@ -9,8 +9,8 @@
  * about a shared one, would never be told (found on a preview, 2026-12-24). A position note it may not open says nothing.
  */
 import { canSee } from "../privacy/engine.js";
-import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../projects/positionPaths.js";
-import { positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { isPositionNotePath, POSITIONS_ROOT, preferFolders } from "../organization/positionPaths.js";
+import { positionsFromNotes } from "../organization/positionsFromNotes.js";
 import { speakerOf, speakersOf } from "../tools/notes/botCards.js";
 import { texSeated } from "../tools/notes/personSeat.js";
 import { factProps } from "../tree/facts.js";

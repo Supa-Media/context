@@ -15,7 +15,7 @@
  * off again, nobody is asked this way and what was kept waits unread; resolving its thread still clears it.
  */
 
-import { orgCoreOn } from "../projects/orgCore.js";
+import { orgCoreOn } from "../organization/orgCore.js";
 import { isRole, roleAskKey, roleThreadOf, roleWho } from "./commentRoleKeys.js";
 import { obligationId, obligations } from "./obligations.js";
 import { TEX } from "./texInbox.js";
