@@ -40,7 +40,6 @@ jest.mock("expo-router", () => ({
 const { ThemeProvider } = require("../features/design/theme") as typeof import("../features/design/theme");
 const { BotsPageFixture } = require("../features/e2e/BotsPageFixture") as typeof import("../features/e2e/BotsPageFixture");
 
-let closeCurrent: (() => void) | null = null;
 const mounted: Array<() => void> = [];
 afterEach(async () => {
   while (mounted.length > 0) {
@@ -49,7 +48,6 @@ afterEach(async () => {
       close();
     });
   }
-  closeCurrent = null;
 });
 
 async function open(url: string, width = 390) {
@@ -70,7 +68,6 @@ async function open(url: string, width = 390) {
     container.remove();
   };
   mounted.push(close);
-  closeCurrent = close;
   return container;
 }
 
