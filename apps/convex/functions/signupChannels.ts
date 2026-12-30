@@ -28,7 +28,7 @@
  */
 
 import { v } from "convex/values";
-import { normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type SignupSite, type TextedSource } from "@context/shared";
+import { isSignupSite, normalizeEmail, refTokenOf, signupChannelOf, TEXTED_SOURCES, type FirstTouch, type InvitedAs, type SignupFacts, type SignupSite, type TextedSource } from "@context/shared";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -36,7 +36,7 @@ import { query } from "../_generated/server";
 import { internalMutation, mutation } from "./lib/rowWatch/mutations";
 import { getAuthUserId } from "./lib/signedIn";
 import { hasLiveInvite } from "./lib/referrals";
-import { firstTouchValidator, signupSiteValidator } from "./lib/waitlistCampaign";
+import { firstTouchValidator } from "./lib/waitlistCampaign";
 
 export const textedSourceValidator = v.union(...TEXTED_SOURCES.map((source) => v.literal(source)));
 
@@ -170,14 +170,15 @@ export async function recordSignupChannel(
  * no-op, so an old account can never be given one.
  */
 export const fromApp = mutation({
-  args: { touch: firstTouchValidator, site: v.optional(signupSiteValidator) },
+  args: { touch: firstTouchValidator, site: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, { touch, site }) => {
     const userId = (await getAuthUserId(ctx)) as Id<"users"> | null;
     if (userId === null) return null;
     const user = await ctx.db.get(userId);
     if (user === null || Date.now() - user._creationTime > FROM_APP_WINDOW_MS) return null;
-    await recordSignupChannel(ctx, userId, { touch, ...(site === undefined ? {} : { site }) });
+    const cleanSite = isSignupSite(site) ? site : undefined;
+    await recordSignupChannel(ctx, userId, { touch, ...(cleanSite === undefined ? {} : { site: cleanSite }) });
     return null;
   },
 });

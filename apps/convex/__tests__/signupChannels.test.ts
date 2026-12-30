@@ -105,6 +105,14 @@ describe("a sign-up's channel", () => {
     expect(row?.touch).toEqual({ referrer: "https://www.google.com", source: "google", medium: "organic", path: "/a" });
   });
 
+  test("an unknown site is dropped, not refused, and the touch still names the channel", async () => {
+    const t = setupTest();
+    const userId = await createUser(t, "badsite@example.invalid");
+    await asUser(t, userId).mutation(api.functions.signupChannels.fromApp, { touch: { referrer: "https://www.google.com", path: "/" }, site: "https://evil.example" });
+    const rows = await channelsOf(t, userId);
+    expect(rows.map((row) => [row.channel, row.site])).toEqual([["search", undefined]]);
+  });
+
   test("a channel is written once: a later touch never changes it", async () => {
     const t = setupTest();
     const userId = await createUser(t, "once@example.invalid");

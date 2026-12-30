@@ -27,7 +27,7 @@ import { arm, dataNamespace, dataObject, guestRules, NOW, noteId, RULES, roleOf,
 import { R2Store } from "../src/store/r2.js";
 import { parseSheet } from "../src/sheets/csv.js";
 import { readFileSync } from "node:fs";
-import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
+import { ONBOARDING_CAPABILITIES, REF_TOKEN, SIGNUP_CHANNELS, SIGNUP_SITES, usageReadsSince, usageRows, usageWorkspaceOf, USAGE_SHEETS } from "../src/data/sync/runUsage.js";
 import { usagePersonId } from "../src/usage/person.js";
 import { writeSignupTotal } from "../src/data/sync/signupTotal.js";
 import { deriveSearchQualityKey, searchMac } from "../src/search/quality.js";
@@ -520,6 +520,9 @@ test("the gateway's channel list is the shared classifier's", () => {
   const listed = /export const SIGNUP_CHANNELS = \[([^\]]*)\]/.exec(shared)?.[1];
   assert.ok(listed, "SIGNUP_CHANNELS is still a literal list");
   assert.deepEqual([...SIGNUP_CHANNELS], [...listed.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
+  const sites = /export const SIGNUP_SITES = \[([^\]]*)\]/.exec(shared)?.[1];
+  assert.ok(sites, "SIGNUP_SITES is still a literal list");
+  assert.deepEqual([...SIGNUP_SITES], [...sites.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]));
 });
 
 test("a sign-up's ref token: context.lc?ref=x-contextdotlc with no referrer is kept as its own column, beside the coarse channel", async () => {

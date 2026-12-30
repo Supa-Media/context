@@ -52,7 +52,7 @@ test("a held sign-up the run no longer exports is filled, its other cells kept; 
     { firstDay: [{ userId: "uOld", at: NOW - 20 * DAY, aiAt: NOW - 20 * DAY + 5 * MINUTE }, { userId: "uUnknown", at: NOW - 20 * DAY }] },
     { held: [{ person, day, channel: "tex", day1_active: "1", ref: "x-contextdotlc" }] },
   );
-  assert.deepEqual([...rows.values()], [{ person, day, channel: "tex", day1_active: "1", ref: "x-contextdotlc", ai_day1: "1", ai_minutes: "5", staff: "0" }]);
+  assert.deepEqual([...rows.values()], [{ person, day, channel: "tex", day1_active: "1", ref: "x-contextdotlc", site: "", referrer: "", utm_source: "", utm_medium: "", path: "", ai_day1: "1", ai_minutes: "5", staff: "0" }]);
 });
 
 test("a connection once written stays, and an older control plane's export clears nothing", async () => {
