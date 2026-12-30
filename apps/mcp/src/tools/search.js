@@ -50,7 +50,7 @@ function logStepTimes(steps) {
   console.log(JSON.stringify({ event: "step_times", total: end, steps: steps.map((row) => [row.node, typeof row.at === "number" ? row.at - start : null, row.ms]) }));
 }
 
-/** A search step's phase name: `search_` and its id in snake case, e.g. `rerankWords` is `search_rerank_words`. */
+/** A search step's phase name: `search_` and its id in snake case, e.g. `someStep` is `search_some_step`. */
 export function searchStepPhase(node) {
   return `search_${String(node).replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 }
@@ -66,8 +66,7 @@ export async function findNotes(store, scope, rules, overrides, query, prefix = 
     const keep = (row) => {
       if (row && typeof row.node === "string" && typeof row.ms === "number") {
         steps.push(row);
-        // The same step's time in the MCP entry point too, as `phase:search_<step>` (`rerankWords` is
-        // `search_rerank_words`), so a slow search's tail splits by step (embed, words, rerank, snippets...) in
+        // The same step's time in the MCP entry point too, as `phase:search_<step>`, so a slow search's tail splits by step (embed, words, rerank, snippets...) in
         // `mcp_entry`, which the timings workflow reads, and not only in a log line nobody aggregates.
         if (row.ok !== false) phaseSpent(store, searchStepPhase(row.node), row.ms);
       }

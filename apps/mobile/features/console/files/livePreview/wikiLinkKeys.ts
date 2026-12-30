@@ -1,5 +1,6 @@
 /**
- * Backspace and Delete beside a wiki link step into it rather than eat it.
+ * With Show Markdown on, Backspace and Delete beside a wiki link step into it
+ * rather than eat it. With it off they delete by letter (`writing/keepStyles.ts`).
  *
  * A link with no alias is drawn as its note's name, and a caret at either edge
  * no longer shows its source (`wikiLinkSpans` in `reveal.ts`). So the caret
@@ -14,6 +15,7 @@
 
 import { EditorSelection, Prec, type EditorState } from "@codemirror/state";
 import { keymap, type Command } from "@codemirror/view";
+import { symbolsHidden } from "./symbols";
 
 const BEFORE = /(?:^|[^!])\[\[[^[\]]+\]\]$/;
 const AFTER = /^\[\[[^[\]]+\]\]/;
@@ -33,6 +35,8 @@ export function wikiLinkStep(state: EditorState, back: boolean): number | null {
 
 function step(back: boolean): Command {
   return (view) => {
+    // With Show Markdown off there is no source to step into, only letters to delete.
+    if (symbolsHidden(view.state)) return false;
     const to = wikiLinkStep(view.state, back);
     if (to === null) return false;
     view.dispatch({ selection: EditorSelection.cursor(to) });

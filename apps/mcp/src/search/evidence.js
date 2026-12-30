@@ -77,9 +77,6 @@ export function queryTerms(query) {
   return [...new Set(words(query).filter((word) => word.length >= MIN_TERM_LENGTH && !FILLER_WORDS.has(word)))];
 }
 
-/** The name a hit goes by (`noteName.js`). A key may carry `@name/` in front, which is a workspace, not a folder. */
-export const fileStem = (key) => noteName(String(key ?? ""));
-
 /**
  * The name a hit is weighed by for `query`: its folder's name and its file's, or its file's alone where only the folder
  * says any of it. Every note in `book-club/` holds "book club", so the folder counts for the note that stands for it
