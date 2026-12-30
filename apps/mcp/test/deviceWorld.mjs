@@ -1,0 +1,63 @@
+// Gateway + device relay in memory. Only identity lookups and socket transport are fakes.
+import { handleDeviceWorkspace } from "../src/http/deviceWorkspace.js";
+import { deviceRelay } from "../src/workspaceStore/deviceRelay.js";
+
+export function deviceWorld(deps = {}) {
+  const people = new Map(["owner", "reader", "other"].map((userId) => [
+    userId, { userId, role: userId === "owner" ? "owner" : "member", personalWorkspaceId: "ws_" + userId, at: 1 },
+  ]));
+  const sockets = [];
+  const calls = [];
+  const config = { home: "object", live: true, time: Date.now() };
+  const state = {
+    acceptWebSocket: (ws, tags) => sockets.push(Object.assign(ws, { tags })),
+    getWebSockets: (tag) => sockets.filter((ws) => ws.tags.includes(tag)),
+  };
+  const store = {
+    rows: { workspaceId: () => "ws_team" },
+    members: {
+      home: () => config.home, getMeta: () => ({ kind: "shared", slug: "team" }),
+      member: (id) => people.get(id) ?? null, list: () => ({ rows: Array.from(people.values()) }),
+    },
+    reach: (id) => ({ call: async () => ({ all: id === "ws_owner", live: config.live ? ["grant_mac"] : [] }) }),
+  };
+  const profilesFor = async () => new Map([...people.keys()].map((id) => [id, { handle: id }]));
+  const relay = deviceRelay(state, store, profilesFor, {
+    now: () => config.time, timeoutMs: 200,
+    pair: () => [{}, {
+      readyState: 1, sent: [], send(value) { this.sent.push(value); },
+      serializeAttachment(value) { this.data = structuredClone(value); },
+      deserializeAttachment() { return structuredClone(this.data); },
+      close(code) { this.readyState = 3; this.code = code; },
+    }],
+    upgraded: () => new Response("opened"),
+    ...deps,
+  });
+  const env = { WORKSPACE_STORE: {
+    idFromName: (name) => name,
+    get: (name) => ({ fetch: (req) => { calls.push({ name, req }); return relay.fetch(req); } }),
+  } };
+  const request = async (operation, { grant = {}, headers = {}, body = {}, slug = null } = {}) => {
+    const host = ["audience", "socket"].includes(operation);
+    const controlPlane = { resolveSession: async () => ({
+      grantId: "grant_mac", clientId: host ? "mcp_desktop" : "context_console",
+      actorUserId: host ? "owner" : "reader", defaultWorkspaceId: "ws_team",
+      scopes: host ? ["context:write", "context:private"] : ["context:read"],
+      workspaces: [{ workspaceId: "ws_team", slug: "team", role: host ? "owner" : "member", kind: "shared", grantedNames: [] }],
+      expiresAt: Date.now() + 3600000, ...grant,
+    }) };
+    const origin = "https://gateway.test";
+    const path = "/device-workspace/" + operation;
+    const req = new Request(origin + path, {
+      method: host ? "GET" : "POST",
+      headers: {
+        Authorization: "Bearer cat_mac_" + "0".repeat(32),
+        ...(operation === "socket" ? { Upgrade: "websocket", "x-device-id": "mac", "x-share-id": "share", "x-reader-id": "reader", "x-workspace-id": "ws_team" } : {}),
+        ...headers,
+      },
+      body: host ? undefined : JSON.stringify({ workspaceId: "ws_team", shareId: "share", command: { op: "list" }, ...body }),
+    });
+    return await handleDeviceWorkspace(req, env, { path, slug, origin }, { controlPlane });
+  };
+  return { relay, request, config, people, sockets, calls };
+}

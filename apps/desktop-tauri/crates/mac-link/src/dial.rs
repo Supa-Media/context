@@ -39,6 +39,44 @@ pub struct Dialler {
 impl Dialler {
     pub async fn dial(&self, gateway: &str, token: &str) -> Result<Socket, Failed> {
         let url = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        self.open(url, token, &[]).await
+    }
+
+    /// Shares use a separate socket. The messages protocol and job permissions
+    /// never accept workspace reads.
+    pub async fn workspace(
+        &self,
+        gateway: &str,
+        token: &str,
+        workspace: &str,
+        reader: &str,
+        machine: &str,
+        share: &str,
+    ) -> Result<Socket, Failed> {
+        let base = socket_url(gateway).ok_or(Failed::Unreachable)?;
+        let url = format!(
+            "{}/device-workspace/socket",
+            base.strip_suffix(SOCKET_PATH).ok_or(Failed::Unreachable)?
+        );
+        self.open(
+            url,
+            token,
+            &[
+                ("x-workspace-id", workspace),
+                ("x-reader-id", reader),
+                ("x-device-id", machine),
+                ("x-share-id", share),
+            ],
+        )
+        .await
+    }
+
+    async fn open(
+        &self,
+        url: String,
+        token: &str,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Socket, Failed> {
         let tls = match self.tls.get() {
             Some(tls) => tls,
             None => {
@@ -54,6 +92,12 @@ impl Dialler {
         request
             .headers_mut()
             .insert(USER_AGENT, HeaderValue::from_static("Context Desktop"));
+        for &(key, value) in headers {
+            request.headers_mut().insert(
+                key,
+                HeaderValue::from_str(value).map_err(|_| Failed::NotAllowed)?,
+            );
+        }
         let limits = WebSocketConfig {
             max_message_size: Some(MAX_FRAME),
             max_frame_size: Some(MAX_FRAME),
