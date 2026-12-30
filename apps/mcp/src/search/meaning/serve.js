@@ -37,6 +37,7 @@ import { createD1Client } from "../d1/client.js";
 import { passageSnippets } from "../d1/passages.js";
 import { phase } from "../../mcp/phase.js";
 import { addEvidence, answerHits, closeMeaning, dropProbes, lowerByPath, meaningBudget, mergeLists } from "../stages.js";
+import { searchRouteAllowed } from "../../searchSplitFlags.js";
 
 /**
  * The closeness below which a match is noise rather than "the same topic".
@@ -106,10 +107,23 @@ export function meaningSearchable(store) {
 /** Why meaning search is not asked here, as a code, or `null` when it is. */
 export function meaningGate(store) {
   if (vectorizeAnswers(store)) return null;
-  if (!store?.objectMeaning) return "no_object_index";
+  if (!store?.objectMeaning && !store?.searchSplit) return "no_object_index";
   if (store?.meaningOn !== true) return "switch_off";
   if (typeof store?.ai?.run !== "function") return "no_model";
   return null;
+}
+
+/** Whether one meaning match passes the score floor, prefix, archive and live access predicates. */
+function keepsMeaningMatch(match, { floor, prefix, isVisible }) {
+  return (
+    match.score >= floor &&
+    match.path.endsWith(".md") &&
+    match.path !== ACTIVITY_PATH &&
+    !isPlumbing(match.path) &&
+    !leftOutOfSearch(match.path, prefix) &&
+    (!prefix || match.path.startsWith(prefix)) &&
+    isVisible(match.path)
+  );
 }
 
 /**
@@ -144,6 +158,7 @@ export async function meaningMatches(
 ) {
   const floor = typeof minScore === "number" ? minScore : searchSettingsOf(store).minScore;
   if (typeof query !== "string" || !query.trim()) return null;
+  if (store && typeof store === "object") store.meaningBusy = false;
   const gate = meaningGate(store);
   if (gate !== null) {
     logMeaningSkipped(store, gate);
@@ -159,24 +174,36 @@ export async function meaningMatches(
     // answers to a group can see some notes indexed as `private` (a group
     // note's tier), so asks for every tier and lets `isVisible` decide.
     const tiers = scope === "private" || grantedGroups ? null : ["team"];
-    // The workspace's object first, where it holds the notes and has built its index; Vectorize otherwise.
-    // Vectorize only where it takes writes: an object-only store has no index there worth asking.
-    const raw = await phase(store, "meaning_query", async () => (await objectMeaningMatches(store, vector, { tiers, prefix })) ?? (vectorizeAnswers(store) ? await createMeaningClient(store.meaningIndex, { fetchImpl }).query(vector, { tiers }) : null));
+    const raw = await phase(store, "meaning_query", async () => {
+      if (store?.searchSplit && typeof store.searchSplit.meaning === "function" && searchRouteAllowed(store)) {
+        // Routed to the workspace's SearchStore (SUPA-461 PR 3); it authorizes before any match or snippet leaves.
+        let answer;
+        try {
+          answer = await store.searchSplit.meaning({ vector, scope, prefix, chars: searchSettingsOf(store).snippetChars });
+        } catch {
+          answer = null;
+        }
+        if (!answer || answer.served !== true || answer.busy === true) {
+          store.meaningBusy = true;
+          logMeaningSkipped(store, answer?.reason ?? "search_split_busy");
+          return null;
+        }
+        return Array.isArray(answer.matches) ? answer.matches : [];
+      }
+      // The workspace's object first, where it holds the notes and has built its index; Vectorize otherwise.
+      // Vectorize only where it takes writes: an object-only store has no index there worth asking.
+      const fromObject = await objectMeaningMatches(store, vector, { tiers, prefix });
+      if (fromObject !== null) return fromObject;
+      if (store?.searchRollback === true && store.meaningBusy === true) return null;
+      return vectorizeAnswers(store) ? await createMeaningClient(store.meaningIndex, { fetchImpl }).query(vector, { tiers }) : null;
+    });
     if (raw === null) {
-      logMeaningSkipped(store, "object_not_built");
+      if (store?.meaningBusy !== true) logMeaningSkipped(store, "object_not_built");
       return null;
     }
-    return rankMeaningMatches(raw).filter(
-      (match) =>
-        match.score >= floor &&
-        match.path.endsWith(".md") &&
-        match.path !== ACTIVITY_PATH &&
-        !isPlumbing(match.path) &&
-        !leftOutOfSearch(match.path, prefix) &&
-        (!prefix || match.path.startsWith(prefix)) &&
-        isVisible(match.path),
-    );
+    return rankMeaningMatches(raw).filter((match) => keepsMeaningMatch(match, { floor, prefix, isVisible }));
   } catch (error) {
+    if ((searchRouteAllowed(store) && store?.searchSplit) || store?.searchRollback === true) store.meaningBusy = true;
     try {
       console.error(
         JSON.stringify({
@@ -255,6 +282,10 @@ function projectionOf(store) {
 async function snippetsFor(store, reading, chars, given) {
   const read = async (entries) =>
     Promise.all(entries.map(async (entry) => [entry, await meaningSnippet(store, entry.meaning, chars)]));
+  // A match from SearchStore carries its snippet, read from the authorized copy at the same text etag.
+  if (!given && reading.length > 0 && reading.every((entry) => entry.meaning?.snippet && typeof entry.meaning.snippet === "object")) {
+    return new Map(reading.map((entry) => [entry, entry.meaning.snippet]));
+  }
   // Notes held in the workspace's object: every snippet in one call to it, beside the text (the search database's
   // one statement took about 170 ms there, and a read of each note two calls each; production, 2026-11-03).
   if (!given && store?.objectMeaning) {
@@ -327,7 +358,8 @@ export async function withMeaning(store, found, matches, { keyField = "key", ext
   const ranked = lowerByPath(addEvidence(merged, query, ranking, keyField), ranking);
   const budgeted = meaningBudget(words, ranked, { extraNotes: typeof extraNotes === "number" ? extraNotes : settings.extraNotes, ranking });
   const read = await readMeaningOnly(store, budgeted, typeof snippetChars === "number" ? snippetChars : settings.snippetChars, projection);
-  return answerHits(words, read, { keyField, query, meaning: matches ? (matches.length ? "on" : "none") : "off" });
+  const answer = answerHits(words, read, { keyField, query, meaning: matches ? (matches.length ? "on" : "none") : "off" });
+  return store?.meaningBusy === true ? { ...answer, meaningBusy: true } : answer;
 }
 
 /**

@@ -43,6 +43,7 @@ export async function searchVisibleNotes(store, scope, rules, overrides, query, 
    * whole context. @seyi's projection held 9,129 notes mid-backfill while every
    * search answered nothing (2026-10-08).
    */
+  if (found.busy === true) return found;
   if (found.hits.length === 0 && !found.projectionOnly && (found.indexIncomplete || found.degraded) && seen.started && store.searchIndex?.state !== "ready") {
     const partial = await rescueFromProjection(store, scope, rules, overrides, query, prefix, { filling: true, apart });
     if (partial.hits.length > 0) return { ...partial, indexIncomplete: true, matchCountIsFloor: true };
@@ -133,13 +134,30 @@ async function searchWithinBudget(store, scope, rules, overrides, query, prefix,
   // The workspace's object first, where it holds the notes and has caught up its own word index
   // (`objectSearch.js`): one call to the object instead of the search database's round trip.
   let fromObject = null;
-  if (store.objectSearch) {
+  if (store.objectSearch || store.searchSplit) {
     const objectSpan = trace.span("object");
     // Marked in flight, so the meaning warm-up waits for it rather than holding the object first (`wordsFirst.js`).
     fromObject = await wordSearchAsked(store, objectSearchAnswer(store, scope, rules, overrides, query, prefix, trace, { apart, wordStats, contentWords }));
     objectSpan();
   }
   if (fromObject !== null) {
+    if (fromObject.busy === true) {
+      trace.set("indexed", false);
+      trace.set("fast", false);
+      trace.set("busy", true);
+      logSearchTrace(trace);
+      return {
+        hits: [],
+        matchCount: 0,
+        matchCountIsFloor: true,
+        indexIncomplete: true,
+        reducedRecall: false,
+        reducedRecallNotes: [],
+        degraded: false,
+        busy: true,
+        error: fromObject.error,
+      };
+    }
     trace.set("indexed", true);
     trace.set("fast", true);
     trace.set("hits", fromObject.hits.length);
