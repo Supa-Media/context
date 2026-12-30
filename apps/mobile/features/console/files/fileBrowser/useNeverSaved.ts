@@ -6,29 +6,38 @@
  * 2026-12-30). Words in it are saved first, so the trash or the archive has them and Undo brings them back; one nobody
  * wrote in is dropped, as leaving it does.
  */
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
+import { ConvexError } from "convex/values";
 import { keepable } from "../../../offline/keptNew";
 import { toFileError } from "../browser";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
 import type { OfflineQueueValues } from "./useOfflineQueue";
 import { isBlankNewNote } from "./unsentNotes";
+import { isUntitled } from "../untitled";
 
 type NeverSavedDeps =
-  & Pick<FileActionsValues, "workspaceId" | "writeNote">
+  & Pick<FileActionsValues, "readNote" | "workspaceGenerationRef" | "workspaceId" | "writeNote">
   & Pick<BrowserStateValues, "editorRef" | "unsentCreates">
-  & Pick<OfflineQueueValues, "offlineRef">;
+  & Pick<OfflineQueueValues, "kept" | "offlineRef">;
 
-/** How often, and how many times, a first save already on its way is looked at. */
+/** How often, and how many times, a first save already on its way is looked at: as long as the save itself is given. */
 const LOOK_MS = 250;
-const LOOKS = 40;
+const LOOKS = 120;
 
-export function useNeverSaved({ editorRef, offlineRef, unsentCreates, workspaceId, writeNote }: NeverSavedDeps) {
+const notNow = () => new Error("That did not work. Try again.");
+
+export function useNeverSaved(deps: NeverSavedDeps) {
+  const { editorRef, kept: keptNotes, offlineRef, readNote, unsentCreates, workspaceGenerationRef, workspaceId, writeNote } = deps;
+
+  const rows = useRef(keptNotes);
+  rows.current = keptNotes;
+
   /** Drop the new note open at `path` if nobody wrote in it. Answers whether that was all there was to do. */
-  const dropBlank = useCallback((path: string, close: () => void): boolean => {
+  const dropBlank = useCallback((path: string, close: () => void = () => {}): boolean => {
     const unsent = unsentCreates.current.get(path);
     const shown = editorRef.current;
-    if (unsent === undefined || unsent.sending === true || shown.path !== path || !isBlankNewNote(path, shown.draft)) return false;
+    if (unsent === undefined || unsent.sending === true || shown.path !== path || shown.etag !== null || !isBlankNewNote(path, shown.draft)) return false;
     close();
     unsentCreates.current.delete(path);
     unsent.discard();
@@ -38,39 +47,78 @@ export function useNeverSaved({ editorRef, offlineRef, unsentCreates, workspaceI
 
   /**
    * Called on the press, while the editor still holds the words. What it answers is run before the note is moved: it
-   * saves a note at `path`, or the open one inside it, that no save has made yet, and says whether it did.
+   * saves a note at `path`, or the open one inside it, that no save has made yet, and does nothing for any other. It
+   * throws where the note could not be saved, or this device can't tell, and then nothing may be moved.
    */
-  const firstSave = useCallback((path: string) => {
+  const firstSave = useCallback((path: string): (() => Promise<void>) => {
     const shown = editorRef.current;
-    const at = shown.path?.startsWith(`${path}/`) === true ? shown.path : path;
+    const inside = shown.path !== null && shown.path.startsWith(`${path}/`);
+    const at = inside ? shown.path! : path;
+    if (inside && dropBlank(at)) return async () => {};
+    const notes = unsentCreates.current;
+    const unsent = notes.get(at);
+    // Open with a version, it was saved, whatever is still noted about it here.
+    if ((shown.path === at && shown.etag !== null) || (unsent === undefined && !isUntitled(at))) return async () => {};
     const typed = shown.path === at ? shown.draft : undefined;
-    return async (): Promise<boolean> => {
-      const notes = unsentCreates.current;
-      const unsent = notes.get(at);
-      for (let look = 0; unsent?.sending === true && notes.get(at) === unsent && look < LOOKS; look += 1) {
+    // The device and the workspace of the press, wherever the person is by the time a save answers.
+    const device = offlineRef.current;
+    const epoch = workspaceGenerationRef.current.epoch;
+    const here = () => workspaceGenerationRef.current.epoch === epoch;
+    /** Put `text` in the note this device saved there, over its version. A save still finishing may move that once. */
+    const bring = async (text: string, stored: { text: string; etag: string }, tries = 3): Promise<void> => {
+      if (stored.text === text) return;
+      try {
+        await writeNote({ workspaceId: workspaceId!, path: at, text, expectedEtag: stored.etag });
+      } catch (error) {
+        if (tries <= 1 || toFileError(error).code !== "CONFLICT") throw error;
+        await bring(text, await readNote({ workspaceId: workspaceId!, path: at }), tries - 1);
+      }
+    };
+    return async () => {
+      for (let look = 0; here() && unsent?.sending === true && notes.get(at) === unsent; look += 1) {
+        if (look === LOOKS) throw notNow();
         await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
       }
-      // It landed: an ordinary note now.
-      if (notes.get(at) !== unsent) return false;
-      const kept = await offlineRef.current.savedDraft(at).catch(() => null);
+      // Its notes are put away with the workspace, which says nothing about whether the save landed.
+      if (!here()) throw notNow();
+      if (notes.get(at) !== unsent) {
+        // It landed. Words typed while it was out are not in it.
+        if (typed !== undefined && typed !== unsent?.sent) await bring(typed, await readNote({ workspaceId: workspaceId!, path: at }));
+        rows.current.again();
+        return;
+      }
+      const kept = await device.savedDraft(at).catch(() => null);
       const text = typed ?? kept?.text ?? unsent?.sent;
-      if (text === undefined) return false;
-      if (unsent === undefined && (kept === null || kept.baseEtag !== null || !keepable(at, kept.text))) return false;
+      if (text === undefined) return;
+      if (unsent === undefined && (kept === null || kept.baseEtag !== null || !keepable(at, kept.text))) return;
       // What it opens with again if this is refused.
       if (unsent !== undefined) unsent.sent = text;
       try {
         await writeNote({ workspaceId: workspaceId!, path: at, text });
       } catch (error) {
-        // Left by an earlier tab and stored after all. Never for one this tab made: the name is somebody else's note.
-        if (unsent === undefined && toFileError(error).code === "CONFLICT") return false;
-        throw error;
+        const { code } = toFileError(error);
+        // Missing is what a folder nobody may add to is called; it must not read as a note already gone.
+        if (code === "FILE_NOT_FOUND") {
+          throw unsent === undefined ? notNow() : new ConvexError({ code: "UNKNOWN", message: toFileError(unsent.refusal()).message });
+        }
+        if (code !== "CONFLICT") throw error;
+        const stored = await readNote({ workspaceId: workspaceId!, path: at }).catch(() => null);
+        if (stored === null) throw error;
+        // Ours, saved after all with the answer lost, or somebody else's note under that name.
+        const ours = stored.text === text || (!isBlankNewNote(at, stored.text) && text.startsWith(stored.text.trimEnd()));
+        // One this tab never made: the note listed under that name is the one that was picked.
+        if (!ours && unsent === undefined) return;
+        if (!ours) throw error;
+        await bring(text, stored);
       }
-      notes.delete(at);
-      unsent?.landed();
-      offlineRef.current.forgetDraft(at);
-      return true;
+      if (here() && notes.get(at) === unsent) {
+        notes.delete(at);
+        unsent?.landed();
+      }
+      device.forgetDraft(at);
+      if (here()) rows.current.again();
     };
-  }, [editorRef, offlineRef, unsentCreates, workspaceId, writeNote]);
+  }, [dropBlank, editorRef, offlineRef, readNote, unsentCreates, workspaceGenerationRef, workspaceId, writeNote]);
 
   return { dropBlank, firstSave };
 }

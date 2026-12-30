@@ -97,7 +97,7 @@ type RowCommandsDeps =
     | "setNotice"
     | "setSelectedPath"
   >
-  & Pick<OfflineQueueValues, "listings" | "offlineRef">
+  & Pick<OfflineQueueValues, "kept" | "listings" | "offlineRef">
   & Pick<OpenNoteValues, "followRename" | "select">
   & Pick<RunOperationValues, "run">
   & Pick<QueuedOpsValues, "viaQueue">

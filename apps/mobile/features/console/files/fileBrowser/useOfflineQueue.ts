@@ -108,6 +108,8 @@ export function useOfflineQueue(deps: OfflineQueueDeps) {
       here before the next read of the folder, or the open note would be taken
       for a deleted one and closed under the person typing in it.
     */
+    // Saved by the queue, it is an ordinary note now.
+    unsentCreates.current.delete(result.path);
     if (result.created === true) {
       drawLocally((listed) => applyNoteCreate(listed, result.path));
     }

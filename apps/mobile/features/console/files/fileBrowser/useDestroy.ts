@@ -60,7 +60,8 @@ export function useDestroy(deps: DestroyDeps) {
       let undone = false;
       const landed = run(
         async () => {
-          if (!(await save()) && typed !== null) await writeHeld(typed.path, typed.text);
+          await save();
+          if (typed !== null) await writeHeld(typed.path, typed.text);
           trash = (await trashEntry({ workspaceId, path })).to;
           return { touched: [path, trash], drawn: true };
         },

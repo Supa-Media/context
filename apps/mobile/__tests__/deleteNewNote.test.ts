@@ -305,5 +305,168 @@ describe("deleting a new note its server has never heard of", () => {
     expect(said).toEqual([]);
     expect(calls).toEqual([`write ${path}`, `trash ${path}`]);
     expect(files.get(`.context/trash/s/${path}`)).toBe("# \n\nBuy milk\n");
+    expect(rows()).toEqual([FROM]);
+  });
+
+  /* What the review of the first version found. */
+  const wait = async (ms: number) => {
+    await act(async () => { jest.advanceTimersByTime(ms); });
+    await settle();
+  };
+  const net = async (on: boolean) => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => on });
+    await act(async () => { window.dispatchEvent(new Event(on ? "online" : "offline")); });
+    await settle();
+  };
+  const conflict = () => new ConvexError({ code: "CONFLICT", message: "Changed." });
+  /** Writes held until each is let go, and judged only then. */
+  const late = () => {
+    const held: (() => void)[] = [];
+    writes = ({ path, text, expectedEtag }) => new Promise((done, fail) => {
+      held.push(() => {
+        if (expectedEtag === undefined ? files.has(path) : !files.has(path)) return fail(conflict());
+        files.set(path, text);
+        done({ kind: "written", path, etag: `etag:${path}`, bytes: 1, conflictCheck: "conditional", forms: { created: [], occupied: [] } });
+      });
+    });
+    return async (which: number) => { await act(async () => { held[which]!(); }); await settle(); };
+  };
+
+  test("first saved by the offline queue, it is an ordinary note: deleted, not made again", async () => {
+    const path = await newNote();
+    await net(false);
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    await net(true);
+    await wait(5_000);
+    expect(files.get(path)).toBe("# \n\nBuy milk\n");
+    calls = [];
+    await type("# \n");
+    await wait(3_000);
+    calls = [];
+    await press(path);
+    expect(calls).toEqual([`trash ${path}`]);
+    expect(said).toEqual([]);
+  });
+
+  test("first saved after we stopped waiting, it is an ordinary note too", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    await wait(31_000);
+    await land(0);
+    await wait(2_000);
+    writes = null;
+    calls = [];
+    await press(path);
+    expect(calls).toEqual([`trash ${path}`]);
+  });
+
+  test("saved with the answer lost, it is ours: deleted, not refused", async () => {
+    const path = await newNote();
+    writes = async ({ path: at, text }) => { files.set(at, text); throw new TypeError("Network request failed"); };
+    await type("# \n\nBuy milk\n");
+    await wait(3_000);
+    writes = null;
+    await press(path);
+    expect(files.get(`.context/trash/s/${path}`)).toBe("# \n\nBuy milk\n");
+    expect(rows()).toEqual([FROM]);
+  });
+
+  test("under a name somebody else's note has, theirs is neither written over nor moved", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    files.set(path, "theirs");
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    // Leaving the workspace puts its unsaved notes away, which is not the save landing.
+    await act(async () => { switchWorkspace("w2"); });
+    await settle();
+    writes = null;
+    await wait(1_000);
+    await land(0);
+    expect(files.get(path)).toBe("theirs");
+    expect(calls).toEqual([`write ${path}`]);
+  });
+
+  test("leaving for another workspace while it saves touches no words kept there", async () => {
+    // Words another workspace has on this device, under the same name.
+    await act(async () => { switchWorkspace("w2"); });
+    await settle();
+    await act(async () => { browser.toggleFolder(FOLDER); });
+    await settle();
+    writes = async () => { throw new TypeError("Network request failed"); };
+    const path = await newNote();
+    await type("# \n\nKept in the other\n");
+    await wait(3_000);
+    await act(async () => { switchWorkspace("w1"); });
+    await settle();
+    await open(FROM);
+    const land = late();
+    expect(await newNote()).toBe(path);
+    await type("# \n\nBuy milk\n");
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    await act(async () => { switchWorkspace("w2"); });
+    await settle();
+    await land(0);
+    await wait(3_000);
+    expect(JSON.stringify({ ...localStorage })).toContain("Kept in the other");
+  });
+
+  test("words typed while its first save is out are in the archive", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await type("# \n\nBuy milk and eggs\n");
+    await act(async () => { browser.archive(path); });
+    await settle();
+    writes = null;
+    await land(0);
+    await wait(1_000);
+    expect(files.get(`4-archive/${path}`)).toBe("# \n\nBuy milk and eggs\n");
+  });
+
+  test("a first save slower than ten seconds is still waited for, and leaves no row", async () => {
+    const path = await newNote();
+    const land = late();
+    await type("# \n\nBuy milk\n");
+    await act(async () => { void browser.save(); });
+    await settle();
+    await act(async () => { browser.destroy(path); });
+    await settle();
+    for (let n = 0; n < 60; n += 1) await wait(250);
+    expect(calls).toEqual([`write ${path}`]);
+    await land(0);
+    await wait(3_000);
+    expect(calls).toEqual([`write ${path}`, `trash ${path}`]);
+    expect(rows()).toEqual([FROM]);
+  });
+
+  test("in a folder you can't add to, says it didn't go", async () => {
+    const path = await newNote();
+    await type("# \n\nBuy milk\n");
+    writes = async () => { throw new ConvexError({ code: "FILE_NOT_FOUND", message: "That file does not exist." }); };
+    await press(path);
+    expect(browser.toasts.map((toast) => toast.message)).toEqual([expect.stringContaining("Couldn't move")]);
+    expect(rows()).toContain(path);
+  });
+
+  test("blank among several, or inside a folder, it is never written", async () => {
+    let path = await newNote();
+    await act(async () => { browser.archiveMany([FROM, path]); });
+    await settle();
+    expect(calls).toEqual([`archive ${FROM}`]);
+    calls = [];
+    path = await newNote();
+    await act(async () => { browser.destroy(FOLDER); });
+    await settle();
+    expect(calls).toEqual([`trash ${FOLDER}`]);
   });
 });
