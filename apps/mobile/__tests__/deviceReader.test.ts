@@ -68,7 +68,7 @@ test("offline, ended and missing answers are distinct and never fall back to clo
 });
 
 test("abort and non-HTTPS prevent a request", async () => {
-  const send = jest.fn<typeof fetch>();
+  const send = jest.fn(async () => response({}));
   const stop = new AbortController();
   stop.abort();
   await request(send).list(stop.signal);
