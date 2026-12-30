@@ -538,7 +538,7 @@ describe("emptying the trash once Convex's copy has stopped", () => {
     });
     // The copy received the first page but the caller never got that response.
     expect(await mirror(ids.slice(0, 400))).toMatchObject({ applied: true });
-    const receipt = await f.t.run(ctx => ctx.db.get(record));
+    const receipt = (await erasures(f)).find(row => row._id === record);
     expect(receipt?.objectPending).toBe(true);
     expect(receipt?.keys.slice().sort()).toEqual(keysOf(files.slice(0, 400)).sort());
     expect(await f.t.query(internal.functions.trash.pendingErasures, { workspaceId: f.ws })).toEqual([]);
