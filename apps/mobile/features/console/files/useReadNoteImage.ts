@@ -1,3 +1,4 @@
+import { SCENE_SOUND_LEAF } from "@context/shared/src/sceneSounds";
 import { useCallback, useRef } from "react";
 import type { Id } from "@context/convex/_generated/dataModel";
 import { useConsoleGrant } from "../../agent/useConsoleGrant";
@@ -26,7 +27,8 @@ export function useReadNoteImage(action: Read) {
     const deadline = setTimeout(() => slow.abort(), GATEWAY_MS);
     try {
       let refused = false;
-      const picture = await noteFiles(MCP_ENDPOINT, async (refresh) => (await now.current.mint({ workspaceId }, refresh)).accessToken, () => { refused = true; })?.read(notePath, leaf, slow.signal);
+      // Scene sounds have their own note check. The attachment gateway does not handle them.
+      const picture = SCENE_SOUND_LEAF.test(leaf) ? null : await noteFiles(MCP_ENDPOINT, async (refresh) => (await now.current.mint({ workspaceId }, refresh)).accessToken, () => { refused = true; })?.read(notePath, leaf, slow.signal);
       // The attachment route deliberately also returns 404 when access is denied.
       if (refused) return null;
       // Only a picture is served as what it is; a sound or a file is Convex's to name, as it was.

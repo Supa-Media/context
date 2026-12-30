@@ -127,6 +127,14 @@ describe("a picture in a note", () => {
   const read = () => readImage(WS, asked.notePath, asked.leaf);
   const bytes = new Uint8Array([1, 2, 3]).buffer;
 
+  test("a scene sound uses its note-gated reader directly", async () => {
+    const leaf = "sound-0123456789abcdef.mp3";
+    mockAnswers = () => ({ bytes, contentType: "audio/mpeg" });
+    expect(await readImage(WS, asked.notePath, leaf)).toBe("data:audio/mpeg;base64,AQID");
+    expect(sent).toEqual([]);
+    expect(mockConvex).toEqual([{ name: "functions/files:readNoteImage", args: { ...asked, leaf } }]);
+  });
+
   test("is read through the gateway, by the note that names it", async () => {
     reply = () => ({ status: 200, blob: async () => ({ type: "image/png", bytes }) });
     expect(await read()).toBe("data:image/png;base64,AQID");
@@ -135,7 +143,6 @@ describe("a picture in a note", () => {
   });
 
   test.each([
-
     ["it is not a picture", () => ({ status: 200, blob: async () => ({ type: "application/octet-stream", bytes }) })],
   ])("is Convex's when %s", async (_why, answer) => {
     reply = answer;
