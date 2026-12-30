@@ -39,6 +39,7 @@ export function useExplorer({
   onOverlayChange,
   pickProp,
   onPickChange,
+  settingUp,
   activity,
   agents,
   frame,
@@ -50,6 +51,7 @@ export function useExplorer({
   onOverlayChange: ExplorerProps["onOverlayChange"];
   pickProp: ExplorerProps["pick"];
   onPickChange: ExplorerProps["onPickChange"];
+  settingUp: ExplorerProps["settingUp"];
   activity: ExplorerProps["activity"];
   agents: ExplorerProps["agents"];
   frame: ReturnType<typeof useFrame>;
@@ -155,8 +157,9 @@ export function useExplorer({
         expanded: files.expanded,
         selectedPath: files.selectedPath,
         workspaceSort,
+        settingUp,
       }),
-    [workspaceSort, files.expanded, files.listings, files.selectedPath],
+    [settingUp, workspaceSort, files.expanded, files.listings, files.selectedPath],
   );
 
   const { shown, rows, pickedRows, onPick } = useTreePick({

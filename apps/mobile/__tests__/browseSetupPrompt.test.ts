@@ -346,13 +346,9 @@ describe("a layout on its way is not a broken context", () => {
     // Where a note would be — in place of "Choose a note", not stretched
     // across the notice band above it.
     expect(container.textContent).not.toMatch(/Choose a note/);
-    // The standard folders and the first note, each still on its way.
-    for (const row of ["projects", "areas", "resources", "archive", "index.md"]) {
-      expect(find(container, `browse-laying-out-${row}`)).not.toBeNull();
-    }
-    expect(container.querySelector('[aria-label="written"]')).toBeNull();
-    // One # for the line, and none on the chips: six turned together here.
-    expect(find(container, "browse-laying-out-busy")).not.toBeNull();
+    // Nor an offer to add the five folders already on their way.
+    expect(find(container, "browse-main-folders")).toBeNull();
+    // One # to the page: six turned together here.
     expect(container.innerHTML.split(HASH_STROKES[0]).length - 1).toBe(1);
     expect(container.textContent).not.toMatch(/privacy\.md is missing/);
     expect(find(container, "console-setup-prompt")).toBeNull();
@@ -386,7 +382,7 @@ describe("a layout on its way is not a broken context", () => {
     container.remove();
   });
 
-  test("when it lands written, the rows tick, and then the card goes", () => {
+  test("when it lands written, the page says so, and then it goes", () => {
     jest.useFakeTimers();
     try {
       const container = document.createElement("div");
@@ -396,13 +392,10 @@ describe("a layout on its way is not a broken context", () => {
         act(() => root.render(createElement(BrowsePane, { data, onOpenSettings: () => {} } as never)));
       render(emptyContextConsole({ scaffoldQueuedAt: Date.now(), manifestUsable: false }));
       // Landed, and the root on screen is still the one read before it: the
-      // card stays, ticked, and the warning stays away.
+      // page says they are ready, and the warning and the offer stay away.
       render(emptyContextConsole({ scaffoldReason: "created", manifestUsable: false }));
       expect(find(container, "browse-laying-out")?.textContent).toMatch(/folders are ready/);
-      // Every row ticked — the folders and the first note alike.
-      const rows = container.querySelectorAll('[data-testid^="browse-laying-out-"]').length;
-      expect(rows).toBeGreaterThan(1);
-      expect(container.querySelectorAll('[aria-label="written"]')).toHaveLength(rows);
+      expect(find(container, "browse-main-folders")).toBeNull();
       expect(container.textContent).not.toMatch(/privacy\.md is missing/);
       act(() => {
         jest.advanceTimersByTime(LAYOUT_LANDED_MS);

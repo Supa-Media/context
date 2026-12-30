@@ -18,7 +18,7 @@ import type { ConsoleData, selectedContext } from "../../types";
 import { ChannelDayView } from "../../communications/ChannelDayView";
 import type { classifyCommsPath } from "../../communications/paths";
 import { Empty } from "./Empty";
-import { LayingOutPage } from "./LayingOutFolders";
+import { LayingOutPage } from "./LayingOutPage";
 import { UnreadableNote } from "./UnreadableNote";
 import { DidntOpenNote, didntOpenOnScreen } from "./DidntOpenNote";
 import { NotFoundPage } from "./NotFoundPage";
@@ -427,18 +427,8 @@ export function BrowseDocument({
       */
       (pendingNote == null && files.opening === null) || (holding && compact && landing !== null) ? (
         layingOut !== null ? (
-          /*
-            The folders "Start fresh" promised, being written — drawn here,
-            where a note would be, in the column beside the sidebar. It was a
-            card in the notice band first, which spanned the whole pane and
-            pushed the workspace it was announcing off the screen.
-          */
-          <LayingOutPage
-            contextLabel={contextLabel}
-            done={layingOut === "done"}
-            standard={current?.structureTemplate !== "custom"}
-            shared={current?.kind === "shared"}
-          />
+          // The folders "Start fresh" promised, being written, where a note would be.
+          <LayingOutPage done={layingOut === "done"} shared={current?.kind === "shared"} />
         ) : !compact ? (
           <Empty />
         ) : landing === null && !onNotes ? null : (
