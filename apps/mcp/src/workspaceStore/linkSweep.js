@@ -43,20 +43,20 @@ const RETRY_MS = 5 * 60 * 1000;
 function loggedMove(sql, from, dest) {
   const folders = [];
   for (let at = from; at !== ""; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) folders.push(at);
-  const marks = folders.map(() => "?").join(",");
+  // One JSON parameter, not one per folder: a deep path can have more folders than a statement's bound-parameter cap.
+  const marks = JSON.stringify(folders);
   const rows = all(
     sql.exec(
-      `SELECT src, dst, lost FROM ws_move_log WHERE src IN (${marks})
-       UNION ALL SELECT src, dst, 1 AS lost FROM ws_move_lost WHERE src IN (${marks})
-       UNION ALL SELECT src, dst, lost FROM ws_move_old WHERE src IN (${marks})`,
-      ...folders, ...folders, ...folders,
+      `SELECT src, dst, lost FROM ws_move_log WHERE src IN (SELECT value FROM json_each(?))
+       UNION ALL SELECT src, dst, 1 AS lost FROM ws_move_lost WHERE src IN (SELECT value FROM json_each(?))
+       UNION ALL SELECT src, dst, lost FROM ws_move_old WHERE src IN (SELECT value FROM json_each(?))`,
+      marks, marks, marks,
     ),
   );
-  return rows.some((row) => {
-    if (Number(row.lost) === 1) return true;
-    if (row.dst === null) return false;
-    return `${row.dst}${from.slice(row.src.length)}` === dest;
-  });
+  // A lost row still names the move it saw; one to another place is not this pair's move.
+  if (rows.some((row) => row.dst !== null && `${row.dst}${from.slice(row.src.length)}` === dest)) return true;
+  // With an old log's history missing or pruned, "not found" is unknown, not "never held": the repair falls back.
+  return stateOf(sql, "history") === 1 ? false : null;
 }
 
 /**
@@ -148,6 +148,15 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
     sql.exec("INSERT OR IGNORE INTO ws_move_old (seq, src, dst, lost, at) SELECT seq, src, dst, 1, at FROM ws_move_lost"); // full-scan-ok: whole lost list, once when the log empties
     sql.exec("DELETE FROM ws_move_log");
     sql.exec("DELETE FROM ws_move_lost");
+    // Bound the emptied history: older than the log's own week, or past twice its row cap. Once a row is let go,
+    // a move missing from the history is unknown, and the repair falls back to the queue time against the start.
+    const hi = Number(all(sql.exec("SELECT MAX(seq) AS hi FROM ws_move_old"))[0]?.hi ?? 0);
+    const expired = all(sql.exec("SELECT 1 AS hit FROM ws_move_old WHERE at < ? LIMIT 1", now() - LOG_KEPT_MS))[0];
+    if (hi > LOG_ROWS * 2 || expired !== undefined) {
+      if (hi > LOG_ROWS * 2) sql.exec("DELETE FROM ws_move_old WHERE seq <= ?", hi - LOG_ROWS * 2);
+      if (expired !== undefined) sql.exec("DELETE FROM ws_move_old WHERE at < ?", now() - LOG_KEPT_MS);
+      setState(sql, "history", 0);
+    }
     setState(sql, "base", seq);
     setState(sql, "settled", seq);
     setState(sql, "early", 0);

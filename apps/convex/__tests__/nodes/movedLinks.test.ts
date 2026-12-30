@@ -324,6 +324,35 @@ describe("links follow a move by the log", () => {
     expect(w.opens("projects/x.md")).toEqual([y, y]);
   });
 
+  test("a lost row to another place in emptied history does not make a queued move look logged: the pre-log link is still followed", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[projects/a/y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" }, { flag: "off" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    w.restart("on");
+    // The log has emptied a lost row from the old name to another place: it is history, not this move.
+    w.raw.sql.exec("INSERT INTO ws_move_old (seq, src, dst, lost, at) VALUES (1, 'projects/a/y.md', 'projects/a/z.md', 1, ?)", Date.now());
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('base', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('seq', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('settled', 1) ON CONFLICT(name) DO UPDATE SET value = 1");
+    await settle(w);
+    expect(w.opens("projects/x.md")).toEqual([y, y]);
+  });
+
+  test("with no history of emptied rows, an unmatched move falls back to the queue time and start", async () => {
+    const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md)\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n", "projects/c/about.md": "C\n" });
+    const y = w.idAt("projects/a/y.md");
+    await w.move("projects/a/y.md", "projects/b/y.md");
+    const queued = (await w.queue()).find((entry) => entry.pairs.some((pair) => pair.from === "projects/a/y.md"));
+    expect(queued).toBeDefined();
+    // An object whose log started before this change has no emptied history: the row is gone and history is unknown.
+    emptyLog(w, queued!.createdAt + 1_000);
+    w.raw.sql.exec("DELETE FROM ws_move_old");
+    w.raw.sql.exec("INSERT INTO ws_move_state (name, value) VALUES ('history', 0) ON CONFLICT(name) DO UPDATE SET value = 0");
+    await settle(w);
+    // The queue time reads before the start, the old fallback says pre-log, and the old path is empty.
+    expect(w.opens("projects/x.md")).toEqual([y]);
+  });
+
   test("a move the log held and emptied, with no start time stored, is not pre-log: the path link stays as written", async () => {
     const w = await movedWorld({ "projects/x.md": "[y](/projects/a/y.md) [[y]]\n", "projects/a/y.md": "Y\n", "projects/b/about.md": "B\n" });
     await w.move("projects/a/y.md", "projects/b/y.md");

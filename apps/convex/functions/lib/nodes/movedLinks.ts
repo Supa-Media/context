@@ -31,7 +31,7 @@ type Saved = { served: boolean; saved: boolean; reason?: string; path?: string; 
 /** The object's link calls, as the store carries them (`apps/mcp/src/store/workspaceRouting.js`). */
 export type LinksInObject = {
   waiting: (fields: { skip?: string[]; since?: number; of?: string[] }) => Promise<Waiting>;
-  live: (fields: { at: number; paths: string[]; to?: string[] }) => Promise<{ served: boolean; live: boolean[]; logged?: boolean[] }>;
+  live: (fields: { at: number; paths: string[]; to?: string[] }) => Promise<{ served: boolean; live: boolean[]; logged?: (boolean | null)[] }>;
   settle: (fields: { base: number; losses: number; notes: unknown[] }) => Promise<{ served: boolean; stale: string[] }>;
   save: (fields: Record<string, unknown>) => Promise<Saved>;
   expire: () => Promise<{ served: boolean }>;

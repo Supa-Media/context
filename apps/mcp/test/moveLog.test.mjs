@@ -398,6 +398,16 @@ test("a batch is played out folders first, and whatever never finds its place is
   ]);
 });
 
+test("emptied history older than a week is let go, and missing rows say unknown rather than never held", async () => {
+  const w = await world(base);
+  await w.move(T, "inbox/old/t.md");
+  w.raw.sql.exec("INSERT OR REPLACE INTO ws_move_old (seq, src, dst, lost, at) VALUES (999999, 'a/old.md', 'b/new.md', 0, ?)", Date.now() - LOG_KEPT_MS - 1);
+  await w.repair();
+  assert.equal(w.stats().rows, 0);
+  assert.equal(Number(w.raw.sql.exec("SELECT COUNT(*) AS n FROM ws_move_old WHERE seq = 999999").toArray()[0].n), 0, "an expired row is let go");
+  assert.equal(Number(w.raw.sql.exec("SELECT value FROM ws_move_state WHERE name = 'history'").toArray()[0]?.value ?? -1), 0, "history is no longer complete");
+});
+
 /* --- saves ---------------------------------------------------------------------------------------------------------- */
 
 test("an edit read by its changed lines says of every link what the whole text would", () => {

@@ -102,9 +102,11 @@ export function pairsNow(pairs: readonly Pair[], movedOn: readonly string[], que
       for (let index = 0; index < ask.length; index += 1) {
         const [from] = ask[index]!;
         if (!unknown.has(from)) continue;
-        // A move the log held and emptied is not from before the log. An object that did not answer `logged` falls
-        // back to the clock comparison this change replaces.
-        const wasLogged = logged !== null ? logged[index] === true : !earlyByClock;
+        // A move the log held and emptied is not from before the log. An object that did not answer `logged`, or
+        // answered that it cannot know (null: its history of emptied rows is missing or pruned), falls back to the
+        // clock comparison this change replaces.
+        const said = logged !== null ? logged[index] : undefined;
+        const wasLogged = typeof said === "boolean" ? said : !earlyByClock;
         if (wasLogged) unlogged.delete(from);
         else unlogged.add(from);
       }

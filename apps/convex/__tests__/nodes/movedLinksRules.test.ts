@@ -156,7 +156,7 @@ describe("where a renamed note's name leads now", () => {
 
 describe("a queued move against the log's start", () => {
   const PAIR = [{ from: "a/foo.md", to: "b/foo.md" }];
-  const answering = (logged: boolean | undefined) =>
+  const answering = (logged: boolean | null | undefined) =>
     ({
       live: async ({ paths }: { paths: string[] }) => ({
         served: true,
@@ -179,12 +179,14 @@ describe("a queued move against the log's start", () => {
     expect([...pairs.renames()]).toEqual([]);
   });
 
-  test("an object that does not answer whether it held the move falls back to the queue time and start", async () => {
-    for (const [queuedAt, started, pre] of [[500, 1_000, true], [1_500, 1_000, false], [5_000, undefined, false], [5_000, 0, false]] as const) {
-      const pairs = pairsNow(PAIR, [], queuedAt);
-      pairs.follow({ moved: [], base: 5, tip: 5, ...(started === undefined ? {} : { started }) });
-      expect([...(await pairs.beforeLog(answering(undefined)))], `${queuedAt} against ${started}`).toEqual(pre ? [["a/foo.md", "b/foo.md"]] : []);
-      expect([...pairs.renames()]).toEqual(pre ? [] : [["a/foo.md", "b/foo.md"]]);
+  test("an object that cannot say whether it held the move falls back to the queue time and start", async () => {
+    for (const said of [undefined, null] as const) {
+      for (const [queuedAt, started, pre] of [[500, 1_000, true], [1_500, 1_000, false], [5_000, undefined, false], [5_000, 0, false]] as const) {
+        const pairs = pairsNow(PAIR, [], queuedAt);
+        pairs.follow({ moved: [], base: 5, tip: 5, ...(started === undefined ? {} : { started }) });
+        expect([...(await pairs.beforeLog(answering(said)))], `${said} ${queuedAt} against ${started}`).toEqual(pre ? [["a/foo.md", "b/foo.md"]] : []);
+        expect([...pairs.renames()]).toEqual(pre ? [] : [["a/foo.md", "b/foo.md"]]);
+      }
     }
   });
 });
