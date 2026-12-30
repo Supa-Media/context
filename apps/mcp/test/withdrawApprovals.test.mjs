@@ -60,3 +60,23 @@ test("only unambiguous subjects are eligible", () => {
   assert.deepEqual(approvalTarget("Review app#42: example"), { pull: "app#42" });
   assert.deepEqual(approvalTarget("Approval for https://github.com/company/app/pull/42"), { pull: "company/app#42" });
 });
+
+test("an opted-in interactive grant can withdraw only after escalation and loses access on revocation", async () => {
+  const w = await actWorld({ builderParent: "pos-1", settings: { CONTEXT_FOUR_MESSAGES: "on" } });
+  await w.put("organization/policies/company/asks.md", "---\npolicy: asks\nenforced: true\napprovals_closed_by: [person_asked, asker]\nescalation_withdrawals: true\n---\n");
+  const path = "inbox/mail/direct/pos-2--pos-3.md";
+  const request = (topic, hours) => ({ at: new Date(Date.now() - hours * 3600000).toISOString(), from: "birch", to: "role:pos-2", text: "[topic: " + topic + "] Ready?", mailKind: "ask", approval: true });
+  await w.put(path, mailNote("Review", [request("First", 50), request("Second", 48), request("Recent", 1)]));
+  const tool = async args => JSON.parse((await w.tool("noraAi", "asks", { context: "@team", ...args })).text.split("\n")[0]);
+  const listed = await tool({ op: "list" });
+  const items = [...listed.you, ...listed.directs, ...listed.team];
+  const close = async topic => (await tool({ op: "close", asks: [items.find(x => x.topic === topic).ask], reason: "Superseded" })).results[0].outcome;
+  const allow = on => tool({ op: "teach", withdrawals: "@connection", on });
+  assert.equal(await close("First"), "refused");
+  assert.equal((await allow(true)).on, true);
+  assert.equal(await close("Recent"), "refused");
+  assert.equal(await close("First"), "closed");
+  assert.match(w.textAt(path), /Closed without an answer/);
+  assert.equal((await allow(false)).on, false);
+  assert.equal(await close("Second"), "refused");
+});

@@ -145,10 +145,10 @@ export async function open(store, session, acting, { asIs = false } = {}) {
     }, bot !== null || replies.some((each) => each.resolve === true));
   return {
     acting,
-    policy: (said, { op, reason }) => {
+    policy: (said, { op, reason, driven }) => {
       const { source, path: note, thread, topic, asker: from, owedBy, position, since, due_at, approval } = said;
       const { bot = null, person = store.actor.userId, power = null, rule = null } = acting ?? {};
-      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval }, { op, bot, person, withdrawal: !rule && !store.actor.helper, names: acting === null ? speakersOf(able) : [], power, rule, reason });
+      return policy.refuse({ source, note, thread, topic, from, owedBy, position, since, due_at, approval, escalatedToMe: said.escalatedToMe, escalatedSeats: said.escalatedSeats }, { op, bot, person, driven, withdrawal: !rule && !store.actor.helper, names: acting === null ? speakersOf(able) : [], power, rule, reason });
     },
     by: bot ?? store.actor.userId,
     // As the asker's wake names the closer: a bot, or a person's handle, never an account id.
@@ -178,7 +178,7 @@ function refusalOf(act, said, how) {
   if (!act.mayEdit(said.path)) return readOnlyFor(act, said, "close", SAID.readOnly);
   if (said.open && how.fits !== undefined && said.approval) return SAID.ruleApproval;
   if (said.open && how.fits !== undefined && !how.fits.has(said.ask)) return SAID.rule;
-  return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason }) : null;
+  return said.open ? act.policy(said, { op: how.kind === "reply" ? "answer" : "close", reason: how.reason, driven: how.driven }) : null;
 }
 
 /** What each group of one note's asks came to as its lines were written, every line of the note in one save. */
@@ -294,7 +294,7 @@ async function ruleOver(act, asks) {
   return { fits: new Set(found.map(([ask]) => ask)), say: found[0]?.[1].say ?? "" };
 }
 
-export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false, withdrawal = null } = {}) {
+export async function closeAsks(store, session, { asks, reason, cant = false, acting = null, wakeAsker = false, quiet = false, withdrawal = null, driven = false } = {}) {
   if (!Array.isArray(asks) || asks.length < 1 || asks.length > MAX_ASKS || !asks.every((ask) => text(ask))) return { problem: SAID.asks };
   const as = actingOf(acting);
   if (as === false) return { problem: SAY.unreadable };
@@ -325,10 +325,13 @@ export async function closeAsks(store, session, { asks, reason, cant = false, ac
     // Somebody else still owes an answer here: an `ack` leaves the thread as it stands, where a close would end theirs.
     const shared = said.owing.some((ask) => !batch.has(ask));
     const line = shared ? { text: `${said.approval ? lead : "Closed one ask here"}: ${words}`, reply_to: said.thread, kind: "ack" } : { close: said.thread, reason: said.approval ? `${lead}: ${words}`.slice(0, MAX_REASON) : words };
-    if (said.approval) line[AS_IS] = true;
+    if (said.approval) {
+      line[AS_IS] = true;
+      if (!shared && said.waitingTurn && !quiet) line[ESCALATION] = said.waitingTurn;
+    }
     return { mail: line, told: true, wake: true };
   };
-  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, quiet, withdrawal, ...(rule === null ? {} : { fits: rule.fits }) });
+  return await settle(act, [...new Set(asks)], { kind: "close", reason: words, tell, wakeAsker, quiet, withdrawal, driven, ...(rule === null ? {} : { fits: rule.fits }) });
 }
 
 /**

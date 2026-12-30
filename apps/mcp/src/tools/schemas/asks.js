@@ -21,7 +21,7 @@ export const asksSchema = {
     then: { type: "string", enum: ["close", "ask me"], description: "With teach: close it, or always leave it to the person." },
     say: { type: "string", maxLength: 200, description: "With teach: what whoever asked is told." },
     said: { type: "string", maxLength: 2000, description: "With teach: the person's own words, kept in the note." },
-    withdrawals: { type: "string", minLength: 1, maxLength: 40, description: "With teach only, name your own current EA and set on true to allow closing your approval mail without voting. Set on false to revoke." },
+    withdrawals: { type: "string", minLength: 1, maxLength: 40, description: "With teach only, name your own current EA or @connection for this personal agent connection and set on true to allow closing your approval mail without voting. Set on false to revoke." },
     on: { type: "boolean", description: "With teach: false turns the rule off." },
   },
   required: ["op"],

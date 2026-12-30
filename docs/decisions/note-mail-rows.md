@@ -423,3 +423,11 @@ to their current mail assistant's name. Revoke with `on: false`. Consent lives
 in the workspace object for that account and pair of positions. Check current
 holders and live mail powers on use. This delegates only the party's ability
 to close approval mail without answering.
+
+Where the company asks policy sets `escalation_withdrawals: true`, a lead
+can also use `op: teach`, `withdrawals: "@connection"`, `on: true` for their
+own interactive connection. Use `on: false` to revoke it. It applies to
+threads sharing that connection in that workspace. The gateway cannot
+attest live user presence. A bot, helper or scheduled job cannot use this
+permission. Only approval mail already escalated to that lead is eligible.
+Their opted-in EA can withdraw on the same chain through its own consent.

@@ -69,6 +69,7 @@ export function askPolicyOf(properties) {
     reason: isTrue(properties.reason_required),
     leaveReason: isTrue(properties.left_for_you_needs_reason),
     // A misspelled name leaves the two closest: a typo never opens an approval up.
+    escalationWithdrawals: isTrue(properties.escalation_withdrawals),
     approvals: properties.approvals_closed_by === undefined ? ["editors"] : listOf(properties.approvals_closed_by, WHO, CLOSEST),
     unanswered: unansweredOf(properties),
     answerMinutes: answerMinutesOf(properties.bots_answer_within_minutes),
@@ -133,7 +134,10 @@ export function askRefusal(policy, chart, ask, actor, now = Date.now()) {
       (policy.approvals.includes("person_asked") && party(ask.position ?? ask.owedBy) === seat) ||
       (policy.approvals.includes("asker") && party(ask.from) === seat)
     ));
-  if (actor.op !== "reopen" && ask.approval === true && !is(policy.approvals) && !delegated())
+  const escalated = policy.escalationWithdrawals && actor.op === "close" && actor.withdrawal && ask.source === "mail" &&
+    ((actor.driven && !actor.bot && ask.escalatedToMe) ||
+      (actor.bot && chart?.delegates?.some(({ seat, bot }) => bot === actor.bot && ask.escalatedSeats?.includes(seat))));
+  if (actor.op !== "reopen" && ask.approval === true && !is(policy.approvals) && !delegated() && !escalated)
     return { setting: "approvals_closed_by", say: `this ask is an approval, so only ${names(policy.approvals)} can ${actor.op} it. ${actor.op === "answer" ? "Leave it for them, and start a new thread if you have something to add" : instead}` };
   if (actor.op === "close" && !is(policy.close)) return { setting: "who_can_close", say: `only ${names(policy.close)} can close this ask. ${instead}` };
   if (actor.op === "reopen" && !is(policy.reopen)) return { setting: "who_can_reopen", say: `only ${names(policy.reopen)} can reopen this ask. Ask one of them to` };

@@ -73,7 +73,8 @@ async function settleFor(store, session, { op, asks, reason, from }) {
   const bots = typeof helper === "string" ? [helper] : (await boundBotsOf(store)).map((each) => each.bot);
   const bot = from === undefined ? (bots[0] ?? null) : from;
   if (from === undefined ? bots.length > 1 : !bots.includes(from)) return toolError(LEAVE_SAY.from);
-  const done = await (op === "reopen" ? reopenAsks : closeAsks)(store, session, { asks, reason, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
+  const driven = op === "close" && bot === null && await connectionAllowed(store, session);
+  const done = await (op === "reopen" ? reopenAsks : closeAsks)(store, session, { asks, reason, driven, acting: bot === null ? null : { person: null, bot, power: null, rule: null, ruleName: null } });
   return done.problem === undefined ? toolText(JSON.stringify({ results: done.results })) : toolError(done.problem);
 }
 
@@ -95,12 +96,13 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   const reader = objectReader(store?.objectReading ?? {});
   if (reader === null || reader.judged.audience !== "member" || reader.judged.setupRead) return toolError("This connection can't list asks here.");
   if (consent) {
-    const { grantId, userId } = store.actor ?? {};
-    if (!grantId || !userId || !session || !hasScope(session, SCOPE_WRITE) || session.helper || store.actor.helper ||
-        session.labSandbox || session.texChatId || TEX_FOR_ONE.has(session.actorClientId) || botOfClient(session.actorClientId) || helperOfClient(session.actorClientId)) return toolError("Use your own write connection.");
     if (typeof args.on !== "boolean" || (args.on && !args.withdrawals)) return toolError("Use on true with your EA's mail name in withdrawals, or on false to revoke.");
-    const binding = await reader.client.mail.bound({ ...reader.judged, grantId }).catch(() => null);
-    if (!binding?.served || !Array.isArray(binding.bots) || binding.bots.length || !isPersonConnection(store, { bots: await boundBotsOf(store), helper: store.actor.helper })) return toolError("Use your own connection, separate from any bot.");
+    if (!await personal(store, session, reader)) return toolError("Use your own write connection, separate from any bot.");
+    const { grantId, userId } = store.actor;
+    if (args.withdrawals === "@connection") {
+      const result = await store.objectBots.position("withdrawals", { by: userId, human: true, ref: grantId, as: args.on ? "enable" : "disable" });
+      return result?.ok ? toolText(JSON.stringify(result)) : toolError(BUSY);
+    }
     const result = await store.objectBots.position("withdrawals", { by: userId, human: true, as: args.on ? "on" : "off", to: args.on ? args.withdrawals : null });
     return result?.ok ? toolText(JSON.stringify(result)) : toolError("Could not change your preference. Check your current EA's mail name.");
   }
@@ -130,4 +132,20 @@ export async function toolAsks(store, scope, rules, overrides, args, session = n
   runAskRulesBehind(store, session, { person: whose, asks: rest.you });
   const elsewhere = args.for !== undefined || rest.counts.you > 0 ? [] : sharedElsewhere(store);
   return toolText(JSON.stringify({ ...rest, ...(elsewhere.length > 0 ? { elsewhere } : {}) }));
+}
+
+async function personal(store, session, reader) {
+    if (!reader?.client?.mail?.bound) return false;
+    const { grantId, userId } = store.actor ?? {};
+    if (!grantId || !userId || !session || !hasScope(session, SCOPE_WRITE) || session.helper || store.actor.helper ||
+        session.labSandbox || session.texChatId || TEX_FOR_ONE.has(session.actorClientId) || botOfClient(session.actorClientId) || helperOfClient(session.actorClientId)) return false;
+    const binding = await reader.client.mail.bound({ ...reader.judged, grantId }).catch(() => null);
+    if (!binding?.served || !Array.isArray(binding.bots) || binding.bots.length || !isPersonConnection(store, { bots: await boundBotsOf(store), helper: store.actor.helper })) return false;
+    return true;
+}
+
+async function connectionAllowed(store, session) {
+  if (!await personal(store, session, objectReader(store.objectReading ?? {}))) return false;
+  const answer = await store.objectBots?.position?.("withdrawals", { by: store.actor.userId, human: true, ref: store.actor.grantId, as: "check" });
+  return answer?.ok === true && answer.on === true;
 }

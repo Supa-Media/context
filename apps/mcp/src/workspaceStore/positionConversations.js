@@ -20,7 +20,7 @@
  * reference, or one the acting position does not work, is the same bare "stale", so nothing about a hidden thread or
  * position leaks. Kept here: references, ids, names and times; never a message's words.
  */
-import { delegates } from "./asks/withdrawals.js";
+import { connectionPreference, delegates } from "./asks/withdrawals.js";
 import { actingLabel, assistantWithPower } from "../projects/assistantPowers.js";
 import { DIRECT_FOLDER } from "../mail/botPairs.js";
 import { obligations } from "./obligations.js";
@@ -295,6 +295,7 @@ export function servePositionMail(sql, bots, fields, { sees, pathOf, routing = f
   // The org chart's positions and links, for the mail-reach check on every bot send (`mail/mailReach.js`): ids,
   // kinds, holders' names and parents only.
   if (action === "withdrawals") {
+    if (human && !fields.seatRun && fields.ref) return connectionPreference(sql, fields);
     if (!human || fields.seatRun || !fields.as || !["on", "off"].includes(fields.as) || (fields.as === "on" && !fields.to)) return { ok: false, error: "access" };
     return delegates(sql, chart(sql), now, { by, to: fields.as === "on" ? fields.to : null });
   }

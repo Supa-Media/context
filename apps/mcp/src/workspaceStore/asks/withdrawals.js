@@ -26,3 +26,13 @@ export function delegates(sql, chart, now, change = null) {
   }
   return allowed;
 }
+
+// An interactive connection can be revoked independently of the EA. The grant
+// identifier is supplied by the gateway, never passed as a tool argument.
+export function connectionPreference(sql, { by, ref, as }) {
+  if (!ref || typeof ref !== "string" || !["enable", "disable", "check"].includes(as)) return { ok: false };
+  sql.exec("CREATE TABLE IF NOT EXISTS ws_ask_connections (person TEXT, connection_id TEXT, PRIMARY KEY (person, connection_id))");
+  if (as === "enable") sql.exec("INSERT OR IGNORE INTO ws_ask_connections VALUES (?, ?)", by, ref);
+  if (as === "disable") sql.exec("DELETE FROM ws_ask_connections WHERE person = ? AND connection_id = ?", by, ref);
+  return { ok: true, on: sql.exec("SELECT 1 FROM ws_ask_connections WHERE person = ? AND connection_id = ?", by, ref).toArray().length === 1 };
+}

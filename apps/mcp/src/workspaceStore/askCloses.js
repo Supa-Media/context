@@ -129,6 +129,7 @@ export function describe(ctx, ask) {
   return {
     ask,
     found: true,
+    ...(chain.length && mail ? { escalatedSeats: chain.slice(1).map(seat => seat.id), waitingTurn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null } : {}),
     ...(reached(ctx.reader, chain) ? {
       escalatedToMe: true,
       turn: thread?.state === "waiting" ? { since: thread.since, who: thread.waiting_on, waitOnly: row === null } : null,
