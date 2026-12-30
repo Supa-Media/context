@@ -98,7 +98,7 @@ function namespace() {
 }
 
 const SECRET = "gateway-secret-for-tests-only-0123456789";
-const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
+const RULES = { etag: "m.1", accessVersion: 1, folders: [{ prefix: "meetings", visibility: "team" }, { prefix: "areas", visibility: "team" }, { prefix: "projects", visibility: "team" }, { prefix: "organization", visibility: "team" }], notes: [{ path: "todo.md", visibility: "team" }, { path: "areas/secret.md", visibility: "private" }] };
 const PWID = "pAlice";
 const USER = "uAlice";
 const SLUG = "alice";
@@ -698,3 +698,10 @@ test("MCP refuses a cell that would also reformat the page body", { skip }, with
   assert.equal(await stored(w, TODO_KEY), initial);
 }));
 test("front matter query pages agree through SDK and MCP, including prices, ties, child pages and visibility", { skip }, withBucket(() => checkNoteQuery({ world, send, answer, PWID, USER, SLUG, SECRET_KEY, open, stored, save, TODO_KEY })));
+
+test("a mobile meeting cannot inherit team access", { skip }, withBucket(async () => {
+  const w = await world();
+  const path = "meetings/2026-09/2026-09-06-call-12345678.md";
+  const text = "---\ntype: meeting\nmeeting-id: mtg_12345678\n---\n# Call\n";
+  assert.deepEqual(await save(w, { path, text }), NOT_SERVED);
+}));

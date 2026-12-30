@@ -18,7 +18,7 @@ import { requireWorkspaceRole, workspaceNotFound } from "../workspaceAuth";
   `normalizeMeetingFolder` refuses is an offer the meeting write then rejects,
   so a setting validated any other way could be saved and silently ignored.
 */
-import { MEETINGS_FOLDER, normalizeMeetingFolder } from "../../../../../packages/meetings/src/paths.js";
+import { normalizeMeetingFolder } from "../../../../../packages/meetings/src/paths.js";
 
 export async function setMeetingsFolderHandler(
   ctx: MutationCtx,
@@ -43,23 +43,18 @@ export async function setMeetingsFolderHandler(
     });
   }
 
-  /*
-    `null` clears the choice rather than storing the default's spelling. A
-    stored "0-inbox/meetings" would stop following the default if it ever
-    moved, which is how a person who never expressed a preference ends up
-    pinned to an old one.
-  */
+  // Older clients can still reset the destination or confirm the fixed folder.
   const folder =
-    args.folder === null ? null : normalizeMeetingFolder(args.folder);
-  if (args.folder !== null && folder === null) {
+    args.folder === null ? "meetings" : normalizeMeetingFolder(args.folder);
+  if (folder !== "meetings") {
     throw new ConvexError({
       code: "MEETINGS_FOLDER_INVALID",
-      message: "Use a folder inside this context — not the root, and not a note.",
+      message: "Personal meetings are saved in Meetings by month.",
     });
   }
 
   await ctx.db.patch(args.workspaceId, {
-    meetingsFolder: folder ?? undefined,
+    meetingsFolder: folder,
     meetingsSetupPending: undefined,
     meetingsCreatingAt: undefined,
     meetingsInitialBinding: undefined,
@@ -70,8 +65,8 @@ export async function setMeetingsFolderHandler(
     workspaceId: args.workspaceId,
     actorUserId: actorId,
     action: "meetings.folder_set",
-    details: { meetingsFolder: folder ?? MEETINGS_FOLDER },
+    details: { meetingsFolder: folder },
   });
 
-  return { folder: folder ?? MEETINGS_FOLDER };
+  return { folder: folder };
 }

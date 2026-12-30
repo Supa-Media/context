@@ -1,5 +1,5 @@
 import { errorWords } from "../console/files/browser/errorWords";
-import type { MeetingDestination } from "./destination";
+import { INBOX_FOLDER, type MeetingDestination } from "./destination";
 import type { MeetingCheckpoint } from "./checkpoint";
 import type { MeetingContinuation } from "./record";
 import { ERRORS, ROUTES } from "./protocol";
@@ -404,7 +404,7 @@ function contextRoute(to: MeetingAddress, route: string): string | null {
  */
 export function finalizeBody(to: MeetingAddress, session: MeetingSession): Record<string, unknown> {
   return {
-    ...(to === null ? {} : { folder: to.folder }),
+    ...(to === null ? {} : { folder: to.kind === "personalInbox" ? INBOX_FOLDER : to.folder }),
     ...(typeof session.endedAt !== "string" ? {} : { events: [{ type: "end", at: session.endedAt }] }),
     ...(session.recordedMs > 0 ? { recordedMs: session.recordedMs } : {}),
   };

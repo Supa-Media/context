@@ -600,6 +600,17 @@ describe("the checkpoint holds the same transcript guard finalize does", () => {
     };
   }
 
+  test("an old personal preference cannot redirect a checkpoint or its final save", async () => {
+    const notes = bucket();
+    const gateway = writerOver(notes) as unknown as import("../../features/meetings/gateway").MeetingsGateway;
+    const mine = recording([fakeSegment("mtg_abcdefghjkmnpqrstv-0", 0, "mine so far")]);
+    const to = { kind: "personalInbox", contextSlug: "me", folder: "projects" } as const;
+    const checkpoint = await gateway.checkpoint!(to, mine, null);
+    expect(checkpoint?.path).toMatch(/^meetings\/2026-09\//);
+    await gateway.finalize(to, { ...mine, state: "finalizing" }, null, checkpoint);
+    expect(onlyNote(notes).path).toBe(checkpoint?.path);
+  });
+
   test("healing an old note respects redactions and refuses foreign speech", async () => {
     const notes = bucket();
     const gateway = writerOver(notes) as unknown as {

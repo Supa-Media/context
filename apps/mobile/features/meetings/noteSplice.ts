@@ -41,7 +41,7 @@ type ReadNote = (args: { workspaceId: string; path: string }) => Promise<{
 export function createNoteSplicer(options: {
   readNote?: ReadNote;
   writeNote: (args: { workspaceId: string; path: string; text: string; expectedEtag?: string }) => Promise<{ path: string }>;
-  resolveWorkspaceId: (contextSlug: string | null) => string | null;
+  workspaceFor: (to: MeetingAddress) => string | null;
   now: () => string;
   pathFor: (session: MeetingSession, to: MeetingAddress) => string;
 }) {
@@ -258,7 +258,7 @@ export function createNoteSplicer(options: {
     current?: () => boolean,
   ): Promise<MeetingCheckpoint | null> {
     if (options.readNote === undefined || session.transcript.length === 0) return null;
-    const workspaceId = options.resolveWorkspaceId(to?.contextSlug ?? null);
+    const workspaceId = options.workspaceFor(to);
     if (workspaceId === null) return null;
     // Refuse before any words reach the note: a checkpoint is a write too.
     assertOwnTranscript(session);

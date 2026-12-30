@@ -1,7 +1,5 @@
 /**
- * The folder the person picked, end to end: filed where they pointed it
- * rather than into the inbox, refused folders, idempotent retries that claim
- * a path and release it.
+ * Personal monthly filing, refused folders and claim retries.
  *
  * Split out of meetings.test.mjs; see fixtures.mjs for the shared harness and
  * constants. Section 16 of the original file, run against the same
@@ -39,18 +37,10 @@ import { withServedTree } from "../servedTree.mjs";
 /** @param {(label: string, ok: boolean) => void} check */
 export async function runMeetingFolderChecks(check, harness) {
   const { env, recorder, neighbour, s3, controlPlane, opened, rawRecord, finalized, notePath, receipt, written } = harness;
-  /* ------------ 16. the folder the person picked, end to end --------------- */
-
-  /*
-    A phone can ask where a meeting's notes should go, and until now the gateway
-    built the inbox path from a module constant and consulted nothing: a person
-    who picked a folder got the inbox anyway, silently. Everything below is that
-    control actually reaching the bucket, and the four ways it must not misfire.
-  */
-
+  // Verify both the destination and the acknowledgement on stale client requests.
   check(
     "a finalize that names no folder says nothing about one",
-    finalized.body?.folderRejected === undefined && notePath.startsWith("inbox/meetings/")
+    finalized.body?.folderRejected === undefined && notePath.startsWith("meetings/")
   );
 
   // `notes` here is a placeholder these fixtures are not testing — they are
@@ -76,16 +66,16 @@ export async function runMeetingFolderChecks(check, harness) {
     body: { folder: "2-areas/team" },
   });
   const filedPath = filed.body?.notePath || "";
-  check("a finalize can name the folder the person picked", filed.status === 200 && filed.body?.state === "complete");
+  check("a stale folder cannot redirect a personal recording", filed.status === 200 && filed.body?.state === "complete");
   check(
     "...and the note lands in it, dumped straight in rather than under a date tree",
-    filedPath === `2-areas/team/2026-09-06-filed-by-hand-${SESSION_FILED.slice(-8)}.md`
+    filedPath === `meetings/2026-09/2026-09-06-filed-by-hand-${SESSION_FILED.slice(-8)}.md`
   );
   check("...carrying what the person typed", (recorder.get(filedPath)?.body || "").includes("filed where the person pointed it"));
-  check("...and the ack claims nothing was refused", filed.body?.folderRejected === undefined);
+  check("...and the ack reports the ignored preference", filed.body?.folderRejected === true);
   check(
     "...and nothing was filed into the inbox on the way",
-    !keysIn(recorder, "inbox/meetings/").includes(filedPath)
+    keysIn(recorder, "inbox/meetings/").length === 0
   );
 
   /*
@@ -102,7 +92,7 @@ export async function runMeetingFolderChecks(check, harness) {
     filedAgain.status === 200 && filedAgain.body?.notePath === filedPath
   );
   check("...writing nothing at the folder the retry named", keysIn(recorder, "1-projects/somewhere-else/").length === 0);
-  check("...so the meeting is still exactly one note", keysIn(recorder, "2-areas/team/").length === 1);
+  check("...so the meeting is still exactly one note", keysIn(recorder, "2-areas/team/").length === 0 && keysIn(recorder, "meetings/").filter(k => k.endsWith(SESSION_FILED.slice(-8) + ".md")).length === 1);
   /*
     And it SAYS so. Answering 200 with the first note's path and no flag is
     correct about the meeting and silent about the request: the client asked for
@@ -121,7 +111,7 @@ export async function runMeetingFolderChecks(check, harness) {
     one window where a second folder could fork a meeting into two notes.
   */
   await openFor(SESSION_RECLAIMED, "Half written", "2026-09-06T11:00:00.000Z");
-  harness.failPut = (url) => (url.includes("/meet-recorder/2-areas/archive/") ? 500 : null);
+  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
   const claimed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RECLAIMED}/finalize`, {
     body: { folder: "2-areas/archive" },
   });
@@ -135,10 +125,10 @@ export async function runMeetingFolderChecks(check, harness) {
   });
   check(
     "the retry lands on the path the first finalize claimed, not the folder it just named",
-    reclaimed.status === 200 && reclaimed.body?.notePath?.startsWith("2-areas/archive/")
+    reclaimed.status === 200 && reclaimed.body?.notePath?.startsWith("meetings/2026-09/")
   );
   check("...leaving nothing behind at the second folder", keysIn(recorder, "3-resources/").length === 0);
-  check("...and exactly one note at the first", keysIn(recorder, "2-areas/archive/").length === 1);
+  check("...and exactly one note at the first", keysIn(recorder, "meetings/").filter(k => k.endsWith(SESSION_RECLAIMED.slice(-8) + ".md")).length === 1);
   /*
     A *transient* failure keeps the claim, which is the property the claim
     exists for — and the client is still told that the folder it named on the
@@ -163,29 +153,29 @@ export async function runMeetingFolderChecks(check, harness) {
     stopping it. Both notes would look correct, which is what makes it the trap.
   */
   await openFor(SESSION_RETITLED, "Standup", "2026-09-06T13:00:00.000Z");
-  harness.failPut = (url) => (url.includes("/meet-recorder/inbox/meetings/") ? 500 : null);
+  harness.failPut = (url) => (url.includes("/meet-recorder/meetings/") ? 500 : null);
   const halfNamed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RETITLED}/finalize`, {});
   check(
     "a finalize whose note write fails has claimed a path under the first title",
     halfNamed.status === 503 && halfNamed.body?.error === "meeting_unavailable"
   );
   harness.failPut = null;
-  const inboxBeforeRetitle = keysIn(recorder, "inbox/meetings/").length;
+  const inboxBeforeRetitle = keysIn(recorder, "meetings/").length;
   const renamed = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_RETITLED}/finalize`, {
     body: { title: "Quarterly planning with the whole team" },
   });
   check(
     "a re-finalize with a changed title rewrites one note rather than adding a second",
     renamed.status === 200 &&
-      renamed.body?.notePath === `inbox/meetings/2026-09-06-standup-${SESSION_RETITLED.slice(-8)}.md`
+      renamed.body?.notePath === `meetings/2026-09/2026-09-06-standup-${SESSION_RETITLED.slice(-8)}.md`
   );
   check(
     "...so the rename adds no second key to the bucket",
-    keysIn(recorder, "inbox/meetings/").length === inboxBeforeRetitle + 1
+    keysIn(recorder, "meetings/").length === inboxBeforeRetitle + 1
   );
   check(
     "...and nothing is filed under the new title's slug",
-    !keysIn(recorder, "inbox/meetings/").some((key) => key.includes("quarterly-planning"))
+    !keysIn(recorder, "meetings/").some((key) => key.includes("quarterly-planning"))
   );
 
   /*
@@ -196,7 +186,7 @@ export async function runMeetingFolderChecks(check, harness) {
     and the ack says so, because a fallback nobody is told about is the silent
     wrong destination this whole change exists to close.
   */
-  const inboxBefore = keysIn(recorder, "inbox/meetings/").length;
+  const inboxBefore = keysIn(recorder, "meetings/").length;
   await openFor(SESSION_ESCAPING, "Aimed outside", "2026-09-06T12:00:00.000Z");
   const escaping = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_ESCAPING}/finalize`, {
     body: { folder: "../../shhh-2026" },
@@ -205,8 +195,8 @@ export async function runMeetingFolderChecks(check, harness) {
     "a folder that tries to leave the bucket does not lose the meeting",
     escaping.status === 200 && escaping.body?.state === "complete"
   );
-  check("...it is filed at the default instead", escaping.body?.notePath?.startsWith("inbox/meetings/") === true);
-  check("...and exactly one note appears there", keysIn(recorder, "inbox/meetings/").length === inboxBefore + 1);
+  check("...it is filed at the default instead", escaping.body?.notePath?.startsWith("meetings/") === true);
+  check("...and exactly one note appears there", keysIn(recorder, "meetings/").length === inboxBefore + 1);
   check("...the client is told its folder was not used", escaping.body?.folderRejected === true);
   check(
     "...and is not read its own value back",
@@ -223,7 +213,7 @@ export async function runMeetingFolderChecks(check, harness) {
   });
   check(
     "a folder naming a dot-prefixed path is refused the same way",
-    plumbing.body?.folderRejected === true && plumbing.body?.notePath?.startsWith("inbox/meetings/") === true
+    plumbing.body?.folderRejected === true && plumbing.body?.notePath?.startsWith("meetings/") === true
   );
   check(
     "...so no meeting is filed where `isPlumbing` would hide it from its own owner",
@@ -244,7 +234,7 @@ export async function runMeetingFolderChecks(check, harness) {
     fallback above, so this class bypassed it completely — a meeting parked for
     good over a folder name a real vault could have.
   */
-  const dottedBefore = keysIn(recorder, "inbox/meetings/").length;
+  const dottedBefore = keysIn(recorder, "meetings/").length;
   await openFor(SESSION_DOTTED, "Aimed at a dotted name", "2026-09-06T16:00:00.000Z");
   const dotted = await meetingRequest(env, TOKEN_OWNER, `/meetings/sessions/${SESSION_DOTTED}/finalize`, {
     body: { folder: "1-projects/foo..bar" },
@@ -255,8 +245,8 @@ export async function runMeetingFolderChecks(check, harness) {
   );
   check(
     "...it falls back like every other folder this gateway will not file into",
-    dotted.body?.notePath?.startsWith("inbox/meetings/") === true &&
-      keysIn(recorder, "inbox/meetings/").length === dottedBefore + 1
+    dotted.body?.notePath?.startsWith("meetings/") === true &&
+      keysIn(recorder, "meetings/").length === dottedBefore + 1
   );
   check("...and the client is told", dotted.body?.folderRejected === true);
   check(
@@ -297,7 +287,7 @@ export async function runMeetingFolderChecks(check, harness) {
     Four shapes measured, all accepted by the folder validator and all refused
     by `assertSafeKey`: `%2e%2e`, `%2E%2E`, `ok/%2e%2e`, `%2e`.
   */
-  const encodedBefore = keysIn(recorder, "inbox/meetings/").length;
+  const encodedBefore = keysIn(recorder, "meetings/").length;
   await openFor(SESSION_ENCODED, "Aimed at an encoded name", "2026-09-06T17:00:00.000Z");
   const encoded = await meetingRequest(
     env,
@@ -311,8 +301,8 @@ export async function runMeetingFolderChecks(check, harness) {
   );
   check(
     "...it falls back like every other folder this gateway will not file into",
-    encoded.body?.notePath?.startsWith("inbox/meetings/") === true &&
-      keysIn(recorder, "inbox/meetings/").length === encodedBefore + 1
+    encoded.body?.notePath?.startsWith("meetings/") === true &&
+      keysIn(recorder, "meetings/").length === encodedBefore + 1
   );
   check("...and the client is told", encoded.body?.folderRejected === true);
   check(
@@ -338,7 +328,7 @@ export async function runMeetingFolderChecks(check, harness) {
     This check is the end the person sees: a fallback and a flag, not a refusal
     that blames the clock.
   */
-  const spacedBefore = keysIn(recorder, "inbox/meetings/").length;
+  const spacedBefore = keysIn(recorder, "meetings/").length;
   await openFor(SESSION_SPACED, "Aimed at a spaced name", "2026-09-06T18:00:00.000Z");
   const spaced = await meetingRequest(
     env,
@@ -350,17 +340,11 @@ export async function runMeetingFolderChecks(check, harness) {
     "a folder that normalizes to a whitespace segment falls back, and does not blame the clock",
     spaced.status === 200 &&
       spaced.body?.folderRejected === true &&
-      keysIn(recorder, "inbox/meetings/").length === spacedBefore + 1
+      keysIn(recorder, "meetings/").length === spacedBefore + 1
   );
 
   /*
-    THE TIER IS THE PATH'S, AND A CLIENT-NAMED FOLDER DOES NOT BUY A WIDER ONE.
-    `1-projects` defaults to `team` in this context's manifest, so a folder
-    argument is now a way to ask for a destination whose folder rule differs
-    from the inbox's. A personal connection's meeting is still private, with the
-    exact override written before the content — the note's tier is decided by
-    `privacy.md` and the connection's scope, exactly as `write_note`'s is.
-  */
+    Asking for a shared folder cannot make a personal recording visible to the team.
   await openFor(SESSION_TEAM_DEFAULT, "Filed in a team folder", "2026-09-06T14:00:00.000Z");
   const inTeamFolder = await meetingRequest(
     env,
@@ -369,13 +353,13 @@ export async function runMeetingFolderChecks(check, harness) {
     { body: { folder: "1-projects/notes" } }
   );
   const teamFolderPath = inTeamFolder.body?.notePath || "";
-  check("a personal connection can file into a team-default folder", inTeamFolder.status === 200);
+  check("a personal recording stays in Meetings despite a team folder request", inTeamFolder.status === 200 && teamFolderPath.startsWith("meetings/2026-09/"));
   check(
     "...and the note is still private, because the tier is the connection's and not the folder's",
     (await callTool(env, TOKEN_OWNER, "read_meeting", { path: teamFolderPath })).includes("visibility: private")
   );
   check(
-    "...so a team connection cannot read a meeting filed into its own folder",
+    "...so a team connection cannot read the redirected recording",
     (await callTool(env, TOKEN_MEMBER, "read_meeting", { path: teamFolderPath })) === "not found"
   );
 

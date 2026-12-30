@@ -184,3 +184,16 @@ describe("an exception that outlived its note", () => {
     expect(canSee("2-areas/review.md", "team", state.rules, state.overrides)).toBe(true);
   });
 });
+
+test("a mobile recording cannot inherit a shared month even for its owner", async () => {
+  const f = await keyedBucket({ "meetings/2026-09/example.md": "# Example" });
+  const path = "meetings/2026-09/2026-09-06-call-12345678.md";
+  const clearance = clearanceOf("private");
+  await setFolderVisibility(f.store, { path: "meetings/2026-09", visibility: "team", clearance });
+  const text = "---\ntype: meeting\nmeeting-id: mtg_12345678\n---\n# Call\n";
+  await expect(writeFile(f.store, { path, text, clearance, now: Date.now() })).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(await liveAt(f, path)).toBe(false);
+  await setFolderVisibility(f.store, { path: "meetings/2026-09", visibility: "private", clearance });
+  await writeFile(f.store, { path, text, clearance, now: Date.now() });
+  expect(await liveAt(f, path)).toBe(true);
+});
