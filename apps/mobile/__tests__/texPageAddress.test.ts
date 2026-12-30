@@ -46,7 +46,7 @@ jest.mock("expo-router", () => ({
   useNavigation: () => ({ getState: () => ({ index: mockNav.index }) }),
 }));
 jest.mock("convex/react", () => ({
-  useQueries: (spec: object) => ("binding" in spec ? { binding: mockAuth.binding } : {}),
+  useQueries: (spec: object) => ("binding" in spec ? { binding: mockAuth.binding, messages: mockAuth.messages } : {}),
   useConvex: () => undefined,
   useConvexAuth: () => ({ isLoading: false, isAuthenticated: mockAuth.signedIn }),
   useAction: () => async () => null,
@@ -56,11 +56,11 @@ jest.mock("../features/agent/useConsoleGrant", () => ({ useConsoleGrant: () => a
 jest.mock("../features/tex/useTexComputer", () => ({ useTexComputer: () => ({ phase: "idle" }) }));
 jest.mock("../features/tex/page/texPageSource", () => ({ gatewaySource: () => mockHomedSource() }));
 
-const mockAuth: { signedIn: boolean; binding: unknown } = { signedIn: true, binding: { status: "connected" } };
+const mockAuth: { signedIn: boolean; binding: unknown; messages: unknown } = { signedIn: true, binding: { status: "connected" }, messages: [] };
 
 import { fixtureSource } from "../features/tex/page/texPageFixture";
 import type { TexPageSource } from "../features/tex/page/texPageSource";
-import { markResumeAsked, resetResumeAsked } from "../features/onboarding/resume";
+import { markResumeAsked, resetResumeAsked, sessionEntry } from "../features/onboarding/resume";
 import { TexPageScreen } from "../features/tex/page/TexPageScreen";
 
 const asked: string[] = [];
@@ -94,6 +94,7 @@ beforeEach(() => {
   asked.length = 0;
   mockAuth.signedIn = true;
   mockAuth.binding = { status: "connected" };
+  mockAuth.messages = [];
   resetResumeAsked();
 });
 afterEach(() => {
@@ -168,6 +169,21 @@ describe("a workspace with nowhere to keep notes yet", () => {
     markResumeAsked();
     await open({ handle: "@nora" });
     expect(mockRedirected).toEqual([]);
+  });
+
+  test("not when the console's front door would not ask: it would only drop them there", async () => {
+    mockAuth.binding = null;
+    // Setting up (`/welcome`), or a link to a note, was this session's first page.
+    sessionEntry("/welcome");
+    await open({ handle: "@nora" });
+    expect(mockRedirected).toEqual([]);
+    // Said Later on another device this week, or the account has not answered yet.
+    resetResumeAsked();
+    for (const messages of [[{ message: "resume-storage", workspaceId: null, variant: null, seenAt: Date.now() }], undefined]) {
+      mockAuth.messages = messages;
+      await open({ handle: "@nora" });
+      expect(mockRedirected).toEqual([]);
+    }
   });
 
   test("a deeper link keeps its address", async () => {

@@ -110,6 +110,11 @@ export function sessionEntry(pathname: string): "front" | "deep" {
   return entry;
 }
 
+/** Whether the front door can no longer ask: this sign-in was asked, or the session was judged to have come in by a link. */
+export function frontDoorSpent(): boolean {
+  return resumeAsked() || entry === "deep";
+}
+
 /*
   Where "asked since this sign-in" lives.
 
