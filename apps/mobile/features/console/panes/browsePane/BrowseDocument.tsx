@@ -603,6 +603,7 @@ export function BrowseDocument({
         onTitleCaret={files.setTitleCaret}
         titleNote={files.titleEdit?.path === files.editor.path ? files.titleEdit.note : null}
         titleFocus={files.titleFocus}
+        onTrash={files.canEdit && !files.editor.readOnly && files.editor.path !== null ? () => files.destroy(files.editor.path!) : undefined}
         // In the trash: read-only, Restore the way back (`trashed.tsx`).
         trashed={trashedViewOf(files, people)}
         nameEdit={trashedViewOf(files) === undefined ? noteNameEdit(files, files.editor.path, files.editor.readOnly) : undefined}

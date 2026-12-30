@@ -1,4 +1,4 @@
-/** Types for `starterNotes.cjs`: the starter notes a new personal workspace opens with (SUPA-205). */
+/** Types for `starterNotes.cjs`: the starter note a new personal workspace opens with, and the three it used to (SUPA-205). */
 
 export type StarterKind = "web" | "tex";
 export type StarterId = "welcome" | "work" | "people" | "ask";
