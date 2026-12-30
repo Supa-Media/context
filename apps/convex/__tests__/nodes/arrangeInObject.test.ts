@@ -27,6 +27,7 @@ async function stoppedWorld() {
   w.env.WORKSPACE_STORE.get(`workspace:${w.workspaceId}`);
   const { rows } = w.stores.get(`workspace:${w.workspaceId}`)!;
   rows.pinWorkspace(w.workspaceId);
+  rows.setHome("object");
   rows.put([
     { id: "d", path: "Kings", kind: "folder", at: 1 },
     { id: "in", path: "Kings/inner", kind: "folder", at: 1, sort: "name-desc" },
