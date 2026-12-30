@@ -86,9 +86,9 @@ export function asTyped(text: string, name: string): string {
 export function unreachedCopy(names: readonly string[], people: readonly Mentionable[]): string | null {
   if (names.length === 0) return null;
   const rows = mentionRows(people, false).filter((row) => !row.disabled);
-  const meant = [...new Set(names.flatMap((name) => filterRows(rows, name).slice(0, 2).map((row) => `@${row.pick}`)))];
+  const meant = [...new Set(names.flatMap((name) => filterRows(rows, name).map((row) => `@${row.pick}`)))];
   const nobody = `No one here is called ${orList(names.map((name) => `@${name}`))}.`;
-  return meant.length === 0 ? nobody : `${nobody} Did you mean ${orList(meant)}?`;
+  return meant.length === 0 ? nobody : `${nobody} Did you mean ${orList(meant.length > 3 ? [...meant.slice(0, 3), "someone else"] : meant)}?`;
 }
 
 const orList = (words: readonly string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`);

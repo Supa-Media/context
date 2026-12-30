@@ -89,6 +89,10 @@ describe("a name nobody here has", () => {
   test("part of a name is answered with the tag that reaches them, never with nobody alone", () => {
     expect(unreachedCopy(["muse"], PEOPLE)).toBe("No one here is called @muse. Did you mean @muse-wren?");
     expect(unreachedCopy(["steve", "Wren"], PEOPLE)).toBe("No one here is called @steve or @Wren. Did you mean @muse-wren?");
+    // A long list of matches never passes for the whole of it.
+    const many = ["a", "b", "c", "d"].map((each) => ({ handle: `@steve-${each}`, name: `Steve ${each}` }));
+    expect(unreachedCopy(["steve"], many.slice(0, 3))).toBe("No one here is called @steve. Did you mean @steve-a, @steve-b or @steve-c?");
+    expect(unreachedCopy(["steve"], many)).toBe("No one here is called @steve. Did you mean @steve-a, @steve-b, @steve-c or someone else?");
     // Never someone who can't open the note.
     expect(unreachedCopy(["ad"], PEOPLE)).toBe("No one here is called @ad.");
   });

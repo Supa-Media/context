@@ -231,8 +231,15 @@ function fillLine(line: HTMLElement, copy: ReturnType<typeof refusalCopy>, nobod
   line.replaceChildren();
   line.hidden = copy === null && nobody === null && !asksNobody;
   if (copy !== null) line.append(document.createTextNode(`${copy.lead} `), el("span", "cm-refusal-hint", copy.hint));
-  else if (nobody !== null) line.append(el("span", "cm-refusal-hint", nobody));
+  else if (nobody !== null) line.append(nobodyLine(nobody));
   else if (asksNobody) line.append(el("span", "cm-refusal-hint", NO_ONE_TAGGED));
+}
+
+/** Its tags stay whole where they fit: a tag broken at its dash can't be read back into the box. */
+function nobodyLine(copy: string): HTMLElement {
+  const hint = el("span", "cm-refusal-hint");
+  for (const part of copy.split(/(@[\w-]+(?:\.[\w-]+)*[.?,]?)/)) hint.append(part.startsWith("@") ? el("span", "cm-refusal-tag", part) : document.createTextNode(part));
+  return hint;
 }
 
 /** The input's text with each refused `@mention` in its own underlined span. */

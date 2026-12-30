@@ -97,7 +97,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-mhint svg { width: 12px; height: 12px; }
 .cm-mhint-no { color: ${colors.critText}; }
 .cm-mopt-no { cursor: default; }
-.cm-mopt-none { padding: 6px 8px; line-height: 1.35; color: ${colors.muted}; overflow-wrap: anywhere; }
+.cm-mopt-none { box-sizing: border-box; padding: 6px 8px; line-height: 1.35; color: ${colors.muted}; overflow-wrap: anywhere; }
 .cm-mopt-no .cm-mname { color: ${colors.muted}; font-weight: 500; }
 .cm-mopt-no .cm-cmt-av { opacity: 0.55; }
 .cm-mention .cm-cav { width: 18px; height: 18px; font-size: 10px; }
@@ -116,6 +116,7 @@ export function popoverStyles(colors: PopoverPalette, font: string | undefined):
 .cm-refused { text-decoration: underline wavy ${colors.critText}; text-underline-offset: 3px; }
 .cm-cw .cm-refusal { margin: -2px 10px 10px; padding: 0; line-height: 1.35; }
 .cm-refusal-hint { color: ${colors.muted}; }
+.cm-refusal-tag { display: inline-block; max-width: 100%; vertical-align: bottom; overflow-wrap: anywhere; }
 .cm-cwbox {
   display: flex; align-items: center; gap: 6px; box-sizing: border-box;
   margin: 8px; padding: 4px 4px 4px 10px;
