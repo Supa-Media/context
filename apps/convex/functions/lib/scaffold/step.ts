@@ -33,7 +33,7 @@ export interface StructureChoice {
   template: "para" | "custom";
   folders: CustomFolder[];
   kind?: "personal" | "shared";
-  /** The three starter notes after a fresh layout, and in whose words; absent for none (`lib/workspaces/starters.ts`). */
+  /** The starter notes after a fresh layout, and in whose words; absent for none (`lib/workspaces/starters.ts`). */
   starters?: "web" | "tex";
 }
 
@@ -128,7 +128,8 @@ export async function scaffoldStep(
   }
   // Only beside a layout laid into an empty bucket just now: never into a workspace that held anything.
   if (result.reason === "created" && options.structure.starters !== undefined && options.structure.kind === "personal") {
-    const laid = await layStarterNotes(store, options.structure.starters, (event, details) =>
+    const layout = { standardFolders: options.structure.template === "para" };
+    const laid = await layStarterNotes(store, options.structure.starters, layout, (event, details) =>
       console.log(JSON.stringify({ event, workspaceId: options.workspaceId, ...details })),
     );
     result.written.push(...laid.written);
