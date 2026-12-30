@@ -14,9 +14,11 @@
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
  * 4. **That its fourteen sheets are owners only**, by both of the workspace's renderings (member and guest): each must
- *    be `private`, and none sealed. A sheet anyone else could open stops the source before anything is read, so
+ *    be `private`, and none sealed. A core sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
- *    path is checked before anything is read, and only then is it skipped.
+ *    path is checked before anything is read, and only then is it skipped. The optional performance.csv is checked on
+ *    every run, including a missing path, but an open or unreadable path withholds only its export and write: the core
+ *    sheets still run and the run reports it as partial.
  *
  * Then it reads what happened since its last rows (`controlPlane.usageExport`), puts every account id through the
  * person MAC (`usage/person.js`), and merges each sheet by its key, as every sync does. No name, address, path or
@@ -572,12 +574,15 @@ async function runUsageOnce(deps) {
     rowOf[name] = row.row;
   }
   // Treat the optional performance file separately so widening that file alone cannot
-  // stop other private sheets. No performance request or sheet read without both checks.
+  // stop other private sheets. Its path is still checked by both renderings, even when
+  // missing; no performance request or sheet read without that check passing.
   const requested = !absent.has("performance");
-  const performance = requested && !!rowOf.performance?.key && (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
+  const performanceAllowed = (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
+  const performance = requested && !!rowOf.performance?.key && performanceAllowed;
+  const performanceIssue = !performanceAllowed || (requested && !rowOf.performance?.key);
   const present = names.filter((name) => name !== "performance" && !absent.has(name));
 
-  // 4. Owners only, every sheet (a missing optional one too: its path is checked before anything is read), every run.
+  // 4. Owners only, every core sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
   try {
     only = await ownersOnly(client, names.filter((name) => name !== "performance").map((name) => pathOf[name]));
@@ -681,7 +686,7 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
-  if (requested && !performance) said.push("Performance sheet unavailable. Check its location and make it owners only.");
+  if (performanceIssue) said.push("Performance sheet unavailable. Check its location and make it owners only.");
   if (performance) {
     const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
       path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });

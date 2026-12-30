@@ -351,8 +351,11 @@ owners who may not read the report. Tests: `apps/mcp/test/dataSyncUsage.test.mjs
   comes back `partial`, not `ok`, and says so, with the columns to make it.
   This holds for every optional sheet. One removed on purpose to turn its
   count off reads "Partly synced" every hour, which is expected. Its path is still checked owners only
-  before anything is read, so a loosened path stops the source as it stops the
-  others.
+  before anything is read; for every optional sheet except `performance.csv`,
+  a loosened path stops the source as it stops the others. A loosened or
+  unreadable `performance.csv` path, present or missing, withholds only that
+  report's export and write and is reported separately, while the core sheets
+  still run and keep their full checks.
 
 **What a simplification would cost.** Counting refusals as failed in
 `calls.csv` instead would move Request errors, which counts server failures

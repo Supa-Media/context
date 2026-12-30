@@ -73,15 +73,17 @@ export async function usageWorld({ rules = USAGE_RULES, named = "alice", exporte
   w.toolReads = [];
   w.guestReads = [];
   w.stretchReads = [];
+  w.performanceReads = [];
   w.env.DATA_SYNC = w.data = dataNamespace({ env: w.env }, {
     now: () => w.clock.now,
     personKey: KEY,
-    usageExport: async (since, bugsSince, toolsSince, guestChats, guestStretch) => {
+    usageExport: async (since, bugsSince, toolsSince, guestChats, guestStretch, performance) => {
       w.reads.push(since);
       w.bugReads.push(bugsSince);
       w.toolReads.push(toolsSince);
       w.guestReads.push(guestChats);
       w.stretchReads.push(guestStretch);
+      w.performanceReads.push(performance);
       await duringExport?.(w);
       return structuredClone(exported);
     },
