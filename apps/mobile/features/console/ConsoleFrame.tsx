@@ -16,7 +16,7 @@ import { SwitcherMenu } from "./SwitcherMenu";
 import { useReferralMenu } from "../referrals/useReferralMenu";
 import { WhatsNewHost, type WhatsNewEntry } from "./whatsNew/WhatsNewHost";
 import { QuietBoundary } from "../app/QuietBoundary";
-import { SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
+import { SharedEntryContext, SharedInboxHost, type SharedEntry } from "./shared/SharedInboxHost";
 import { SHARED_HREF } from "./shared/sharedInbox";
 import { onShared, sharedFrameSlots } from "./shared/sharedSlots";
 import { TimeZoneSync } from "./routines/TimeZoneSync";
@@ -654,7 +654,7 @@ export function ConsoleFrame({
           })}
         >
           <EditorRegion browse={browsing || sharedHere} failure={data.failure} phone={phone}>
-            {children}
+            <SharedEntryContext.Provider value={sharedEntry}>{children}</SharedEntryContext.Provider>
           </EditorRegion>
         </NavBandProvider>
 

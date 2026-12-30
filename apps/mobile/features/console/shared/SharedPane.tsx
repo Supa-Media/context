@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@context/convex/_generated/api";
 
@@ -11,7 +11,7 @@ import { PersonFace } from "../faces/PersonFace";
 import { atName } from "../format";
 import { SharedNoteView } from "./SharedNoteView";
 import { SharedGrantView } from "./SharedGrantView";
-import { useSharedSeenAt, useSharedWithMe } from "./useSharedWithMe";
+import { SharedEntryContext } from "./SharedInboxHost";
 import { openKeyOf, type GrantTarget } from "./sharedGrant";
 import { groupByDay, itemTitle, placeLabel, rowWhen, sharedItemHref, sharedItemKey, sharerFace, sharerLabel, shortWhen, type SharedItem } from "./sharedInbox";
 
@@ -48,8 +48,7 @@ export function SharedPane({
   /** Go to another address: a link inside an open note follows the share's own page. */
   onGo: (href: string) => void;
 }) {
-  const { items, failed, retry } = useSharedWithMe();
-  const seenAt = useSharedSeenAt();
+  const { items, seenAt, onRetry } = useContext(SharedEntryContext);
   const markSeen = useMutation(api.functions.sharedInbox.markSharedSeen);
   const count = items?.length;
 
@@ -90,7 +89,7 @@ export function SharedPane({
         if (item !== undefined) onOpen(sharedItemHref(item));
       }}
       onBack={onBack}
-      onRetry={failed ? retry : undefined}
+      onRetry={onRetry}
     />
   );
 }
