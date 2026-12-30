@@ -16,6 +16,7 @@
  *   rerankStep not cutting the list back                       "a note crowded out…" fails
  *   answerStep keeping the merge's `crossWorkspace`            "a spare note climbs on…" fails
  *   visibleStep ignoring `leaves`                              "a spare note climbs on…" fails
+ *   toolSearchNotes not passing `leaves`                       "a search aimed nowhere…" fails
  *   fuseStep dropping `private` from spare notes               "a spare note climbs on…" fails
  *   answerStep leaving `spare` in                              "a note crowded out…" fails
  *   rerankStep without its timer                               "a model slower than rerankWait…" fails
@@ -26,7 +27,7 @@ import { RERANK_MODEL, byAnswer, forgetRerankScores, readOpenings, rerankNotes, 
 import { SEARCH_NODES } from "../src/search/config/nodes.js";
 import { laySavePhase } from "../src/mcp/phase.js";
 import { mcpEntry } from "../src/mcp/mcpEntryPoint.js";
-import { findNotes } from "../src/tools/search.js";
+import { findNotes, toolSearchNotes } from "../src/tools/search.js";
 import { withPrivacyAuthority } from "../src/store/privacyAuthority.js";
 import { withServedTree } from "./servedTree.mjs";
 import searchConfig from "../src/search/config/searchConfig.cjs";
@@ -242,6 +243,19 @@ test("a spare note climbs on with what the merge knew of it, and a note the sear
   const left = await search({ leaves: (path) => path === "held/right.md" });
   assert.ok(!seen.some((text) => text.includes("The one asked about")), "it is never read");
   assert.deepEqual([keys(left.hits), left.matchCount], [keys(unread.hits), unread.matchCount - 1], "and leaves no gap");
+});
+
+test("a search aimed nowhere leaves a bot position's records out before the reread", async () => {
+  const seen = [];
+  const files = { "a.md": "# A\n\nrenewal a", "b.md": "# B\n\nrenewal b", "organization/positions/lead/lessons/renewal.md": "# Lesson\n\nrenewal lesson" };
+  const store = withPrivacyAuthority(
+    withServedTree(scanned(files, { env: { CONTEXT_ORG_CORE: "on" }, actor: { workspaceSlug: "acme" }, ai: aiScoring((text) => (seen.push(text), 0.5)) })),
+    { rules: { etag: "r", accessVersion: 1, folders: [], notes: [] } },
+  );
+  const { content } = await toolSearchNotes(store, "private", [], new Map(), "renewal");
+  assert.match(content[0].text, /^2 matching notes\n/);
+  assert.equal(seen.length, 2);
+  assert.ok(![content[0].text, ...seen].some((text) => /lesson/i.test(text)));
 });
 
 test("an opening is read only while the person may see the note there", async () => {
