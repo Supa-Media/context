@@ -19,7 +19,7 @@
  */
 
 import { titleCoverage, queryTerms, words } from "./evidence.js";
-import { ownName } from "./noteName.js";
+import { fileNameOf, folderOf, ownName } from "./noteName.js";
 import { stem } from "./text.js";
 import { toNameMatchExpression } from "./d1/query.js";
 
@@ -52,20 +52,33 @@ export function nameMatchExpression(query) {
 export function namedShare(query, hit) {
   const terms = queryTerms(query);
   if (terms.length < NAMED_MIN_TERMS) return 0;
-  const share = titleCoverage(query, { key: hit.key ?? hit.path, title: hit.title });
+  const path = hit.key ?? hit.path;
+  // A folder's name helps a note named for the question and never lifts one alone. Every note in `book-club/` holds
+  // "book club", so a query naming the folder and something in it was answered by the folder's first notes. So the
+  // folder counts only for the note that stands for it, or beside a word that is the note's own.
+  const own = new Set(words(`${hit.title ?? ""} ${fileNameOf(path)}`).map(stem));
+  const folder = new Set(words(folderOf(path)).map(stem));
+  const ownTerms = terms.filter((term) => own.has(stem(term)));
+  const folderCounts = ownName(path) !== fileNameOf(path) || ownTerms.some((term) => !folder.has(stem(term)));
+  const share = folderCounts ? titleCoverage(query, { key: path, title: hit.title }) : ownTerms.length / terms.length;
   return share >= NAMED_MIN_SHARE && share * terms.length >= NAMED_MIN_TERMS ? share : 0;
 }
 
+/** The words of a name that say something of it: none of one or two letters, no bare number. */
+const tellingWords = (text) => words(text).filter((word) => word.length > 2 && !/^\d+$/.test(word));
+
 /**
- * How closely a note's own name (`ownName`) is what the query says, from 0.5 to 1: half, and half the share of the
- * name's words the query holds. "code guide" is `code-guide.md` before `code-guide-review-2081-round-two.md`,
- * whose name says both words and more the person did not. Short words and bare numbers are not counted.
+ * How closely a note's title or its own name (`ownName`), whichever is closer, is what the query says, from 0.5 to 1:
+ * half, and half the share of its words the query holds. "code guide" is `code-guide.md` before
+ * `code-guide-review-2081-round-two.md`, whose name says both words and more the person did not.
  */
-function closeness(query, path) {
-  const own = words(ownName(path)).filter((word) => word.length > 2 && !/^\d+$/.test(word));
-  if (own.length === 0) return 0.5;
+function closeness(query, hit) {
   const asked = new Set(queryTerms(query).map(stem));
-  return 0.5 + (0.5 * own.filter((word) => asked.has(stem(word))).length) / own.length;
+  const held = [hit.title, ownName(hit.key ?? hit.path)].map((name) => {
+    const own = tellingWords(name);
+    return own.length === 0 ? 0 : own.filter((word) => asked.has(stem(word))).length / own.length;
+  });
+  return 0.5 + 0.5 * Math.max(...held);
 }
 
 /**
@@ -83,7 +96,7 @@ export function liftNamed(query, hits, named) {
   const seen = new Set(hits.map((hit) => hit.path));
   const candidates = [...hits, ...named.filter((hit) => !seen.has(hit.path))];
   const lifted = candidates
-    .map((hit, order) => ({ hit, order, share: namedShare(query, hit) * closeness(query, hit.key ?? hit.path) }))
+    .map((hit, order) => ({ hit, order, share: namedShare(query, hit) * closeness(query, hit) }))
     .filter((entry) => entry.share > 0)
     .sort((a, b) => b.share - a.share || a.order - b.order);
   if (lifted.length === 0) return { hits, lifted: 0 };

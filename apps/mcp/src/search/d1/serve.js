@@ -388,7 +388,8 @@ export async function answerFromProjection(
   const lift = loose ? { hits: visible, lifted: 0 } : liftNamed(query, visible, named);
   // Then the logs and the archive after every other note, each part in its order: a search's list is cut to a depth
   // and ranked by place, so a hundred run notes quoting a project's name pushed the project off it (`priors.js`).
-  visible = logsLast(lift.hits);
+  // Not where every hit is loose: there a hit's place is all that says how many of the words it holds.
+  visible = loose ? lift.hits : logsLast(lift.hits);
 
   if (visible.length === 0) {
     // A ready projection's miss is the answer: the bucket index it used to

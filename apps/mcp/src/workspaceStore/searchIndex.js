@@ -24,7 +24,7 @@ import { FTS_TABLE, ftsTableFor, projectNote } from "../search/d1/project.js";
 import { rankedRows, rankedSearchParams, rankedSearchSql, searchParams, searchSql, withWholeLines } from "../search/d1/query.js";
 import { fieldWordCounts } from "../search/sharedWords.js";
 import { fileNameOf, noteName } from "../search/noteName.js";
-import { notePrior } from "../search/priors.js";
+import { isLog } from "../search/priors.js";
 import { searchesArchive } from "../search/priors.js";
 import { parsedRules } from "./parsedRules.js";
 import { TEX_TABLES, texObjects } from "../texStore/objects.js";
@@ -68,7 +68,7 @@ const MAX_STAT_TERMS = 24;
 const MAX_LIMIT = 500;
 /** Held paths looked at, and notes renamed, by one call of `nameByFolder`. */
 const NAME_LOOKS = 500;
-const NAME_WRITES = 32;
+const NAME_WRITES = 8;
 /** Longest match expression or prefix taken. */
 const MAX_TEXT = 4096;
 
@@ -252,7 +252,7 @@ export function workspaceSearch(sql, { rows, objects, together = (work) => work(
     const from = meta("names_by_folder") ?? "";
     if (from === "done") return;
     const paths = all(sql.exec("SELECT path FROM ws_search_held WHERE path > ? ORDER BY path LIMIT ?", from, NAME_LOOKS)).map((row) => row.path);
-    const unnamed = paths.filter((path) => noteName(path) !== fileNameOf(path) && notePrior(path) === 1);
+    const unnamed = paths.filter((path) => noteName(path) !== fileNameOf(path) && !isLog(path));
     for (const path of unnamed.slice(0, NAME_WRITES)) nameFirstChunk(path);
     if (unnamed.length > NAME_WRITES) setMeta("names_by_folder", unnamed[NAME_WRITES - 1]);
     else setMeta("names_by_folder", paths.length < NAME_LOOKS ? "done" : paths.at(-1));

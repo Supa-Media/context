@@ -19,7 +19,7 @@ export function fileNameOf(path) {
 }
 
 /** The folder a note is directly in, or `""` at the top of a workspace (`@name/` is a workspace, not a folder). */
-function folderOf(path) {
+export function folderOf(path) {
   const folder = typeof path === "string" ? (path.split("/").at(-2) ?? "") : "";
   return folder.startsWith("@") ? "" : folder;
 }
