@@ -95,9 +95,13 @@ export function isLog(path) {
   return segments.slice(0, -1).some((segment) => LOG_FOLDERS_ANYWHERE.includes(segment.toLowerCase()));
 }
 
-/** `hits` with the logs and archived notes (`isLog`) after the rest, each part in its order. */
+/**
+ * `hits` with what bots and Tex wrote as they ran, the activity log and archived notes after the rest, each part in its
+ * order. A person's own email, messages and calendar (`INBOX_LOG_FOLDERS`) keep their places: the list is cut to a depth
+ * after this, and an email with exactly the asked title must still be on it.
+ */
 export function logsLast(hits) {
-  const low = (hit) => isLog(hit.key ?? hit.path);
+  const low = (hit) => isLog(hit.key ?? hit.path) && topLevelRole(withoutWorkspace(hit.key ?? hit.path).split("/")[0]) !== "inbox";
   return hits.some(low) ? [...hits.filter((hit) => !low(hit)), ...hits.filter(low)] : hits;
 }
 

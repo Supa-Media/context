@@ -106,7 +106,10 @@ test("the title weight is a fifth of a rank-0 hit and the phrase bonus half of o
   assert.equal(PHRASE_BONUS, 1 / 122);
 });
 
-test("a project's notes are named by its folder", () => {
+test("a project's note is named by its folder, and another note there only beside a word of its own", () => {
   assert.equal(titleCoverage("instant pages project", { key: "projects/instant-pages/about.md", title: "Reopen saved project pages safely" }), 1);
-  assert.equal(titleCoverage("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), 1);
+  assert.equal(titleCoverage("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), 0, "every note there holds the folder's name: it is no evidence alone");
+  assert.equal(titleCoverage("instant pages brief", { key: "projects/instant-pages/brief.md", title: "Overview" }), 1);
+  assert.equal(hasPhrase("instant pages", { key: "projects/instant-pages/brief.md", title: "Brief" }), false);
+  assert.equal(hasPhrase("instant pages", { key: "projects/instant-pages/about.md", title: "Reopen saved pages safely" }), true);
 });

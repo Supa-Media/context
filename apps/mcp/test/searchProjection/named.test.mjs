@@ -99,4 +99,13 @@ async function runCloseNameChecks(check) {
 
   const loose = await ask({ "inbox/sessions/s1.md": "# Session\n\nzebra turbine calibration procedure\n", ...many(12, (n) => `areas/n${n}.md`, (n) => `# Area ${n}\n\nthe procedure\n`) }, "zebra turbine calibration procedure xylophone");
   check("where no note holds every word, a log holding most of them stays first", loose[0] === "inbox/sessions/s1.md");
+
+  const mail = await ask({ "inbox/email/dentist-appointment.md": "# Dentist appointment\n\nTuesday at ten.\n", ...many(12, (n) => `areas/n${n}.md`, (n) => `# Area ${n}\n\n${"The dentist moved the appointment. ".repeat(6)}\n`) }, "dentist appointment");
+  check("a person's own email with exactly the asked title stays on the page", mail[0] === "inbox/email/dentist-appointment.md");
+
+  const typed = await ask({ "notes/2081.md": "# Why we started the lantern\n\nA story.\n", "notes/lantern-started-late.md": "# Late\n\nWhy we started the lantern late.\n" }, "why we started the lantern");
+  check("a title typed exactly, fillers and all, leads a name holding only its telling words", typed[0] === "notes/2081.md");
+
+  const whole = await ask({ "notes/a.md": "# Review of lantern search speed after the December index change\n\nBody.\n", "notes/lantern-search-speed.md": "# Numbers\n\nA review of lantern search speed.\n" }, "lantern search speed review");
+  check("a name holding every word leads a closer one that lacks a word", whole[0] === "notes/a.md");
 }
