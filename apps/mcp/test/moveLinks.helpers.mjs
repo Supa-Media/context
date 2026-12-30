@@ -139,7 +139,7 @@ export async function world(notes = {}, { flag = "on", ledger = [], rules = {} }
             replay.back(note.path, wire.saved) !== note.path ||
             read.rows.some((row) => row.seq > wire.saved && (under(note.path, row.from) || (row.to !== null && under(note.path, row.to))));
           const plan = (live) => isEncryptedNote(note.text)
-            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip), targets: [] }
+            ? { text: null, changed: 0, record: movedOwn ? sealedRecord(read.tip) : sealedWaiting(wire, read.tip, (pin, since) => replay.forward(pin, since)), targets: [] }
             : settleNote({ place: note.path, note: wire, text: note.text, replay, tip: read.tip, live });
           plan((path) => (asked.push(path), false));
           const { live } = await client.links.live({ at: read.tip, paths: asked });

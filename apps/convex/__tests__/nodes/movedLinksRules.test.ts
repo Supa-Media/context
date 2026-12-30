@@ -163,7 +163,38 @@ describe("a sealed note the log reached", () => {
     const done = await repair(links);
     expect(done).toMatchObject({ notes: 0, links: 0, failed: 0 });
     expect(calls.settled).toHaveLength(1);
-    expect(calls.settled[0]!.record).toEqual({ saved: 1, flag: 1, links: [["i./m.md", { mark: true }]] });
+    expect(calls.settled[0]!.record).toEqual({
+      saved: 1,
+      flag: 1,
+      links: [
+        ["i./t.md", { since: 1, pin: "inbox/t.md" }],
+        ["i./m.md", { mark: true }],
+      ],
+    });
+  });
+
+  test("a pinned target restored elsewhere is carried on the record, and one erased is left alone", async () => {
+    const held = note("a/n.md", sealed, {
+      record: {
+        saved: 0,
+        flag: 0,
+        links: [
+          ["i./t.md", { since: 0, pin: ".context/trash/t.md" }],
+          ["i./gone.md", { since: 0, pin: ".context/trash/gone.md" }],
+        ],
+      },
+    });
+    const { links, calls } = object([held], { rows: [row(1, ".context/trash/t.md", "restored/t.md"), row(2, ".context/trash/gone.md", null)] });
+    await repair(links);
+    expect(calls.settled).toHaveLength(1);
+    expect(calls.settled[0]!.record).toEqual({
+      saved: 2,
+      flag: 0,
+      links: [
+        ["i./t.md", { since: 2, pin: "restored/t.md" }],
+        ["i./gone.md", { mark: true }],
+      ],
+    });
   });
 
   test("by its own move while sealed leaves every link alone", async () => {

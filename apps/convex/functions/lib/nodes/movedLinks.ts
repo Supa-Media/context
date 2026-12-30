@@ -110,7 +110,12 @@ export async function repairMovedLinks(
       // while sealed leaves every link it holds alone if it is decrypted later; a row that reached it only through a
       // link's target leaves its flag and marks and lets its links be numbered at decryption.
       if (isEncryptedNote(note.text)) {
-        return { text: null, changed: 0, record: movedOwn(note.path, wire.saved) ? sealedRecord(tip) : sealedWaiting(wire, tip), targets: [] };
+        return {
+          text: null,
+          changed: 0,
+          record: movedOwn(note.path, wire.saved) ? sealedRecord(tip) : sealedWaiting(wire, tip, (pin, since) => replay.forward(pin, since)),
+          targets: [],
+        };
       }
       return settleNote({
         place: note.path,

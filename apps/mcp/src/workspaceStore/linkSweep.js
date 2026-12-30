@@ -224,7 +224,7 @@ export function linkSweep(sql, { objects, numbers, current, busy, now = Date.now
         const next = isEncryptedNote(raw)
           ? movedSince(sql, key, record.saved)
             ? sealedRecord(tip)
-            : sealedWaiting(record, tip)
+            : sealedWaiting(record, tip, (pin, since) => numbers.replayNow().forward(pin, since))
           : settleNote({ place: path, note: record, text: indexableText(raw), replay: numbers.replayNow(), tip, live: isLive, rewrite: false }).record;
         writeRecord(sql, key, next);
       }

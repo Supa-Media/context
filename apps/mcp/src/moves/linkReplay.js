@@ -247,14 +247,22 @@ export const sealedRecord = (tip) => ({ saved: tip, flag: 2, links: new Map() })
 
 /**
  * What is kept of a sealed note the log reached only through a link's target (a target moved, trashed or restored), not
- * a move of the note itself: its leave-alone flag and marks stay, its pins and link numbers are let go (the ciphertext
- * cannot be read now; the links are numbered again at decryption), and it no longer waits on the row.
+ * a move of the note itself: its leave-alone flag and marks stay; a pinned link is carried to where its target now
+ * stands (`follow(pin, since)`, through the log) and is left alone when the log cannot tell (erased or a lost row);
+ * ordinary link numbers are let go (the ciphertext cannot be read now; they are numbered again at decryption), and the
+ * note no longer waits on the row.
  */
-export const sealedWaiting = (note, tip) => ({
-  saved: tip,
-  flag: note.flag,
-  links: new Map([...note.links].filter(([, state]) => state.mark === true)),
-});
+export const sealedWaiting = (note, tip, follow = (pin) => pin) => {
+  const links = new Map();
+  for (const [key, state] of note.links) {
+    if (state.mark === true) links.set(key, state);
+    else if (typeof state.pin === "string") {
+      const now = follow(state.pin, state.since);
+      links.set(key, typeof now === "string" && now !== "" ? { since: tip, pin: now } : { mark: true });
+    }
+  }
+  return { saved: tip, flag: note.flag, links };
+};
 
 /** A record as it crosses the wire, and back. */
 export const recordToWire = (note) => ({ saved: note.saved, flag: note.flag, links: [...note.links] });
