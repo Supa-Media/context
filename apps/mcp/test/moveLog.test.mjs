@@ -798,11 +798,13 @@ test("a sealed note's pinned target restored elsewhere keeps its identity throug
       for (let n = 0; n < 20 && w.stats().rows > 0; n += 1) (await new Promise((resolve) => setTimeout(resolve, 260)), w.raw.moveLinks.run());
     }
     await saveText(A, "[out](../../inbox/t.md)\n");
-    // After decryption the pinned target moves on: the link follows it, not the note at the old path.
+    // Decryption itself rewrites the pinned link to where its target went, not the note at the old path.
+    assert.equal(w.opens(A)[0], target, `${touch}: immediately after decryption`);
+    assert.notEqual(w.opens(A)[0], w.idAt(T), touch);
+    // And a later move of the target is followed too.
     await w.move("restored/t.md", "restored/u.md");
     await w.repair();
     assert.equal(w.opens(A)[0], target, touch);
-    assert.notEqual(w.opens(A)[0], w.idAt(T), touch);
   }
 });
 

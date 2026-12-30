@@ -34,7 +34,7 @@ export const isLinkCall = (op) => OPS.has(op);
 export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now }) {
   const waitingMoves = () => store().mirror?.unseenMoves(EVER) ?? [];
   const coming = () => (store()?.marks?.count() ?? 0) > 0;
-  const numbers = linkNumbers(sql, { coming });
+  const numbers = linkNumbers(sql, { coming, store });
   const sweep = linkSweep(sql, {
     objects: { head: (key) => store().objects.head(key), get: (key, options) => store().objects.get(key, options) },
     numbers,
@@ -56,7 +56,7 @@ export function moveLogLinks(sql, { store, on, arm = () => {}, now = Date.now })
     /** Whether a save would be judged by places or rules about to change: the object's own access changes already count here. */
     busy: () => coming() || waitingMoves().length > 0,
     beforePut: (key, bytes, old) => {
-      if (kept) numbers.beforePut(key, bytes, old);
+      if (kept) return numbers.beforePut(key, bytes, old);
     },
     removed: (key) => {
       if (kept && KEY.test(key)) sweep.forget(key);

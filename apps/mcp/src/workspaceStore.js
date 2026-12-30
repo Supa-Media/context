@@ -233,7 +233,7 @@ export class WorkspaceStore {
     const objects = texObjects(sql, {
       project: (key, saved) => store.facts.projectBody(key, saved),
       together: allOrNone(this.state.storage),
-      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old),
+      beforePut: (key, bytes, old) => moves?.beforePut(key, bytes, old) ?? undefined,
       // The project index reads a changed or deleted key again, marked in this same write (`workspaceStore/projectIndex.js`).
       onDelete: (key) => {
         moves?.removed(key);
