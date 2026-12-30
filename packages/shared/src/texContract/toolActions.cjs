@@ -17,6 +17,7 @@
  * are deliberately absent: an action name is listed to everybody, so mapping
  * one would publish what the mask hides.
  */
+const { isNotePath, withoutTextExtension } = require("../texShared/fileKinds.cjs");
 const { actionOf } = require("./toolContract.cjs");
 
 /** Top-level `write` fields, merged under the action's own `args`. */
@@ -147,9 +148,10 @@ const ACTIONS = {
         "Writes projects/<slug>/about.md with its SUPA-NNN id and lifecycle.csv; never overwrites a project already there.",
       take: (call) => {
         const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args : {};
-        const slug = typeof args.slug === "string"
-          ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/(?:about|overview|index|readme)\.md$/, "").replace(/\.md$/, "")
+        const name = typeof args.slug === "string"
+          ? args.slug.trim().toLowerCase().replace(/^projects\//, "").replace(/\/(?:about|overview|index|readme)\.md$/, "")
           : "";
+        const slug = isNotePath(name) ? withoutTextExtension(name) : name;
         // write_note's path is required; the handler names the real path from the slug and the workspace's projects folder.
         return { path: `projects/${/^[a-z0-9-]+$/.test(slug) ? slug : "new-project"}/about.md`, open_project: args };
       },

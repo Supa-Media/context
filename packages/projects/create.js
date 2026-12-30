@@ -87,7 +87,8 @@ export function projectPaths(slug, frontNotes) {
   const folder = `projects/${slug}`;
   const path = `${folder}/${frontNotes[0]}`;
   const single = folder + noteSuffix(frontNotes);
-  return { folder, path, candidates: [path, single, "archive/" + path, "archive/" + single] };
+  const current = [...frontNotes.map(name => folder + "/" + name), single];
+  return { folder, path, candidates: [...current, ...current.map(name => "archive/" + name)] };
 }
 
 export function createSchema() {

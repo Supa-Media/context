@@ -16,6 +16,7 @@ import { toolError, toolText } from "../results.js";
 import { toolWriteNote } from "./write.js";
 import { noteProperties } from "../../lists/properties.js";
 import { isResting } from "../../workspaceStore/projectSteps.js";
+import { takenInTree } from "../../tree/names.js";
 import { canSee } from "../../privacy/engine.js";
 import { hasNoInbox } from "../../projects/assigneeInbox.js";
 import { FRONT_NOTES } from "../../lists/grammar.js";
@@ -47,15 +48,25 @@ export async function toolOpenProject(store, scope, rules, overrides, args, opti
   if (read.error) return toolError(read.error);
   const { fields } = read;
   const { folder, path, candidates } = projectPaths(fields.slug, FRONT_NOTES);
-  for (const candidate of candidates) {
+  // Check the bounded set of names together, including alternate front notes.
+  // The final write must still be conditional because the tree can lag a save.
+  const unavailable = "Could not check for an existing project. Nothing was written. Try again.";
+  let candidate;
+  try {
+    const { files } = await takenInTree(store, candidates);
+    candidate = candidates.find(name => files.has(name));
+  } catch {
+    return toolError(unavailable);
+  }
+  if (candidate) {
+    if (!canSee(candidate, scope, rules, overrides)) return toolError("Cannot open a project here.");
     let id;
     try {
       const object = await store.get(candidate);
-      if (!object) continue;
-      if (!canSee(candidate, scope, rules, overrides)) return toolError("Cannot open a project here.");
+      if (!object) return toolError(unavailable);
       id = idOf(await object.text());
     } catch {
-      return toolError("Could not check for an existing project. Nothing was written. Try again.");
+      return toolError(unavailable);
     }
     return toolText(
       `already exists: ${candidate}${id ? ` (${id})` : ""}\nproject: ${folder}\n` +

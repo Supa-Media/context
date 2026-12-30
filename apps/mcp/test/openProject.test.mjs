@@ -177,21 +177,28 @@ test("project slugs strip only literal note suffixes and recognize every front n
   assert.doesNotMatch(projectAboutNote(readOpenProject({ ...request, status: "on hold" }).fields), /^assignee:/m);
 });
 
-test("a single-note project, including one in the archive, costs no jobs lookups or writes", async () => {
-  for (const path of ["projects/gate.md", "archive/projects/gate.md"]) {
+test("one batched name check and at most one body read for an existing project, including archived and alternate fronts", async () => {
+  for (const path of ["projects", "archive/projects"].flatMap(root =>
+    [".md", "/about.md", "/README.md", "/overview.md", "/index.md"].map(end => root + "/gate" + end))) {
     const { store, objects, overrides } = memoryStore();
     objects.set(path, { etag: "prior", text: "---\nid: SUPA-42\n---\n# Earlier" });
     const before = [...objects];
-    let lookups = 0;
+    let lookups = 0, names = 0;
+    const reads = [];
+    const get = store.get.bind(store);
+    store.get = key => { reads.push(key); return get(key); };
     const facts = store.treeFacts;
     store.treeFacts = async request => {
       if (request.ask === "jobs") lookups++;
+      if (request.ask === "names") names++;
       return facts(request);
     };
     const result = await open(store, overrides, request);
     assert.ok(textOf(result).startsWith("already exists: " + path + " (SUPA-42)"));
     assert.deepEqual([...objects], before);
     assert.equal(lookups, 0);
+    assert.equal(names, 1);
+    assert.deepEqual(reads, [path]);
   }
 });
 
@@ -215,6 +222,7 @@ test("a failed duplicate check never creates a project", async () => {
   for (const failed of ["get", "text"]) {
     const { store, objects, overrides } = memoryStore();
     const get = store.get.bind(store);
+    objects.set("archive/projects/gate.md", { etag: "prior", text: "# Existing" });
     const fail = () => { throw new Error("unavailable"); };
     store.get = async key => key !== "archive/projects/gate.md" ? get(key) : failed === "get" ? fail() : { text: fail };
     const result = await open(store, overrides, request);
@@ -227,6 +235,7 @@ test("a failed duplicate check never creates a project", async () => {
 test("a hidden duplicate is never read for its ID", async () => {
   const { store, objects, overrides } = memoryStore();
   const get = store.get.bind(store);
+  objects.set("archive/projects/gate.md", { etag: "prior", text: "# Existing" });
   let opened = false;
   store.get = async key => key === "archive/projects/gate.md" ? {
     text: async () => { opened = true; return "---\nid: SUPA-92\n---"; },
@@ -236,4 +245,16 @@ test("a hidden duplicate is never read for its ID", async () => {
   assert.equal(opened, false);
   assert.doesNotMatch(textOf(result), /archive|SUPA-92/);
   assert.ok(!objects.has("projects/gate/about.md"));
+});
+
+test("an unavailable names batch stops creation before reading a body or writing", async () => {
+  const { store, objects, overrides } = memoryStore();
+  const before = [...objects];
+  store.treeFacts = async () => ({ served: false });
+  let reads = 0;
+  store.get = async () => { reads++; return null; };
+  const result = await open(store, overrides, request);
+  assert.equal(result.isError, true);
+  assert.equal(reads, 0);
+  assert.deepEqual([...objects], before);
 });
