@@ -171,6 +171,7 @@ CONTEXT_BATCH_READS = "on"
 # Built in production first, from December 24, 2026.
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
+CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
 # Date keys on every note (src/notes/addedDates.js, t_t5rr): a save adds a missing created and modified, fill_dates
@@ -628,12 +629,11 @@ workers_dev = true
 
 [env.staging.vars]
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
+CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
-# Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"
@@ -834,12 +834,11 @@ DISABLE_GATEWAY_COUNTERS = "1"
 # Preview QA only (docs/decisions/data-and-metrics/usage-source.md): the usage source names the seeded fixture workspace Lumio (alpha owner, fixture data only), never `supa`.
 USAGE_WORKSPACE = "lumio"
 CONTEXT_AUTHORITY_PREVIEW_WORKSPACE = "*"
-# Grep's own index: kept, and grep answers from it (see production's, above).
 CONTEXT_GREP_INDEX = "on"
 CONTEXT_SEARCH_OUTBOX = "off"
+CONTEXT_MIRROR_WAITUNTIL = "off"
 CONTEXT_SEARCH_SPLIT_SERVE = "off"
 CONTEXT_SEARCH_SPLIT_ROLLBACK = "off"
-# Agent Mail from rows (SUPA-292), as in production.
 CONTEXT_MAIL_ROWS = "on"
 CONTEXT_FOUR_MESSAGES = "on"
 CONTEXT_HUMAN_CREED = "on"
