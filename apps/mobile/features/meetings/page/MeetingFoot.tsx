@@ -4,7 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Text } from "../../design/components/Text";
 import { fonts, radii, space, touchType } from "../../design/tokens";
-import { useColors, useTheme, useThemedStyles, type Colors } from "../../design/theme";
+import { useTheme, useThemedStyles, type Colors } from "../../design/theme";
 import { LiveMeters } from "../components/LiveMeters";
 import { LiveWaveform } from "../components/LiveWaveform";
 import { PauseKey } from "../components/PauseKey";

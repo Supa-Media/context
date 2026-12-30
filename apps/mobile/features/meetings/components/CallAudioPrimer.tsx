@@ -1,4 +1,4 @@
-import { Linking, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import { Button } from "../../design/components/Button";
 import { Dialog, DialogActions } from "../../design/components/Dialog";
 import { ListGroup, ListRow } from "../../design/components/ListRow";
