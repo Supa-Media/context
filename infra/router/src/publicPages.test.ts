@@ -402,7 +402,7 @@ describe("the look the pages share", () => {
   });
 
   it("opens only that closed set of files to a crawler", () => {
-    for (const path of ["/static/public/x.html", "/static/public/art/../page.js.map", "/static/public/", "/@seyi/style.css"]) {
+    for (const path of ["/static/public/x.html", "/static/public/art/../page.js.map", "/static/public/", "/@ada/style.css"]) {
       expect(isPageLookFile(path), path).toBe(false);
     }
   });
