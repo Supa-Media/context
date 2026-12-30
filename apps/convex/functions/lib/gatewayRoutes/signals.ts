@@ -330,10 +330,12 @@ export async function gatewayUsageHandler(
   try {
     let applied = 0;
     if (events.length > 0) {
+      // Daily and hourly counts now travel together. A rejected daily write
+      // must not suppress the independent hourly breakdown.
       const result = await ctx.runMutation(internal.functions.usage.record, {
         events,
         surface: "mcp",
-      });
+      }).catch(() => ({ applied: 0 }));
       applied += result.applied;
     }
     if (people.length > 0) {
