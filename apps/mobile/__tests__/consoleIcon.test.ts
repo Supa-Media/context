@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { act, createElement, useEffect, type EffectCallback } from "react";
 import { createRoot } from "react-dom/client";
+import { gatewayNoteIcon } from "../features/console/files/gatewayNoteIcon";
 import { emptyEditor } from "../features/console/files/editor";
 import { useConsoleIcon } from "../features/console/useConsoleIcon.web";
 
@@ -116,12 +117,11 @@ test("a capitalized property replaces the shell touch icon and releases its loca
 });
 
 test("a live note reads its icon through the same workspace gateway and respects a refusal", async () => {
-  const { gatewayNoteIcon } = await import("../features/console/files/gatewayNoteIcon");
   const root = createRoot(document.createElement("div"));
   const loadNoteIcon = gatewayNoteIcon("https://gateway.test/mcp", async () => "test");
   const original = globalThis.fetch;
   const ask = jest.fn<typeof fetch>();
-  globalThis.fetch = ask;
+  globalThis.fetch = ask as typeof fetch;
   const visit = (leaf: string) => {
     function LiveNote() {
       const path = "areas/weekly.md";
