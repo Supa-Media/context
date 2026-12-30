@@ -2,7 +2,7 @@
  * One hourly run of the Context usage source (`docs/decisions/data-and-metrics/usage-source.md`):
  * Context-wide activity, by person ids nobody can turn back into an account, written into the one workspace this
  * deployment's config names (`USAGE_WORKSPACE`, a slug; decided by the owner, 2026-11-25: "Only @supa, named in
- * gateway config"), in fourteen sheets only its owners can open (plus, where made, a totals-only one outside its folder, `usageCounts.js`): four of activity, the app's own vitals, one row per bug report people
+ * gateway config"), in sheets only its owners can open (plus, where made, a totals-only one outside its folder, `usageCounts.js`): four of activity, the app's own vitals, one row per bug report people
  * sent, from the app or by texting Tex (decided by the owner, 2026-11-25: "user reported bugs going into a sheet"), and one row
  * per outbound connector call (`connector-calls.csv`, the Call success metric), from its own unsampled dataset, and
  * Tex onboarding's events and each recent sign-up's life rung (`onboarding.csv`, `rungs.csv`).
@@ -13,10 +13,10 @@
  * 2. **That the person who armed it is still an owner**, by the workspace object's own members.
  * 3. **That the source still is one**: its `about.md` by note id, in a source folder of the Data folder, saying
  *    `source: usage`.
- * 4. **That its fourteen sheets are owners only**, by both of the workspace's renderings (member and guest): each must
+ * 4. **That its sheets are owners only**, by both of the workspace's renderings (member and guest): each must
  *    be `private`, and none sealed. A core sheet anyone else could open stops the source before anything is read, so
  *    loosening a sheet or its folder never publishes a row. This holds for an optional sheet that is missing too: its
- *    path is checked before anything is read, and only then is it skipped. The optional performance.csv is checked on
+ *    path is checked before anything is read, and only then is it skipped. The optional performance and daily write reports are checked on
  *    every run, including a missing path, but an open or unreadable path withholds only its export and write: the core
  *    sheets still run and the run reports it as partial.
  *
@@ -25,7 +25,7 @@
  * word reaches a sheet: the export never carried one.
  */
 
-import { usageAppSheets, writePerformance } from "./usageAppSheets.js";
+import { usageAppSheets, writeOptionalReport } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -90,7 +90,7 @@ const RETURNING_DAYS = 7;
 export const ONBOARDING_CAPABILITIES = Object.freeze(["habit", "calendar", "email", "checkins", "connectors", "logins", "knows_context"]);
 
 /**
- * The fourteen sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
+ * The sheets: their file, key, date column, columns and how long each keeps its rows. An `optional` sheet was
  * added after the source was armed, so a deployment whose owners have not made it yet still runs the others: a missing
  * one is skipped (its path is still checked owners only), and the run says so.
  */
@@ -561,6 +561,7 @@ async function runUsageOnce(deps) {
   if (!isUsageAbout(about.text)) return stopped("Stopped: its about.md no longer says source: usage.");
 
   const names = Object.keys(USAGE_SHEETS);
+  const reports = ["performance", "dailyWrites"];
   const pathOf = Object.fromEntries(names.map((name) => [name, `${folder}/${USAGE_SHEETS[name].file}`]));
   const rowOf = {};
   const absent = new Set();
@@ -570,22 +571,26 @@ async function runUsageOnce(deps) {
       absent.add(name);
       continue;
     }
-    if (row.result && name !== "performance") return row.result;
+    if (row.result && !reports.includes(name)) return row.result;
     rowOf[name] = row.row;
   }
-  // Treat the optional performance file separately so widening that file alone cannot
-  // stop other private sheets. Its path is still checked by both renderings, even when
-  // missing; no performance request or sheet read without that check passing.
-  const requested = !absent.has("performance");
-  const performanceAllowed = (await ownersOnly(client, [pathOf.performance]).catch(() => null))?.ok === true;
-  const performance = requested && !!rowOf.performance?.key && performanceAllowed;
-  const performanceIssue = !performanceAllowed || (requested && !rowOf.performance?.key);
-  const present = names.filter((name) => name !== "performance" && !absent.has(name));
+  // Optional reports fail independently. Check both audiences, even for a missing
+  // path. Request a report only for its own existing private destination.
+  const requested = new Set();
+  const issues = [];
+  for (const name of reports) {
+    const access = await ownersOnly(client, [pathOf[name]]).catch(() => null);
+    if (!access?.ok || (!absent.has(name) && !rowOf[name]?.key)) {
+      const label = name === "performance" ? "Performance" : "Daily writes";
+      issues.push(label + " sheet unavailable. Check its location and make it owners only.");
+    } else if (!absent.has(name)) requested.add(name);
+  }
+  const present = names.filter((name) => !reports.includes(name) && !absent.has(name));
 
   // 4. Owners only, every core sheet (a missing optional one too: its path is checked before anything is read), every run.
   let only;
   try {
-    only = await ownersOnly(client, names.filter((name) => name !== "performance").map((name) => pathOf[name]));
+    only = await ownersOnly(client, names.filter((name) => !reports.includes(name)).map((name) => pathOf[name]));
   } catch {
     return failed(`Context couldn't check who can see these sheets just now; ${LATER}.`);
   }
@@ -619,7 +624,7 @@ async function runUsageOnce(deps) {
     const bugsSince = firstBugs ? now - FIRST_SINCE_MS : reach;
     // Tex's tool calls are asked for only once their sheet is there, from its newest row.
     const toolsSince = present.includes("toolCalls") ? toolsSinceOf(read.toolCalls.sheet.rows, now) : undefined;
-    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, ...(performance ? [true] : [])];
+    const asked = [since, bugsSince, toolsSince, present.includes("guestChats"), stretch ?? undefined, requested.has("performance") || undefined, requested.has("dailyWrites") || undefined];
     exported = typeof deps.usageExport === "function" ? await deps.usageExport(...asked) : await createControlPlane(env).usageExport(...asked);
   } catch {
     return failed(`Context couldn't read usage just now; ${LATER}.`);
@@ -686,14 +691,14 @@ async function runUsageOnce(deps) {
   // Sentences for what this run could not do, each once. A sheet not made yet makes the run partial: the others were written.
   const said = guestsOnly ? [cutSaid(exported)] : [];
   if (exported.guestStretchCut === true) said.push(STRETCH_CUT);
-  if (performanceIssue) said.push("Performance sheet unavailable. Check its location and make it owners only.");
-  if (performance) {
-    const result = await writePerformance({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
-      path: pathOf.performance, key: rowOf.performance?.key, hours: exported.performance?.rows });
+  said.push(...issues);
+  for (const name of requested) {
+    const result = await writeOptionalReport({ store, client, reader, workspaceId, armedBy: source.armedBy, now, ownersOnly,
+      path: pathOf[name], key: rowOf[name]?.key, name, data: exported[name]?.rows });
     if (result.error) said.push(result.error);
     else total += result.rows;
   }
-  for (const name of absent) if (name !== "performance") said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
+  for (const name of absent) if (!reports.includes(name)) said.push(`${USAGE_SHEETS[name].file} is missing, so ${USAGE_SHEETS[name].rows} weren't written. Make it with the columns ${USAGE_SHEETS[name].columns.map((c) => c.name).join(", ")}, owners only, or press Sync now.`);
   if (typeof exported.timingsError === "string" && exported.timingsError !== "") return failed(`Calls, connector calls and Tex replies weren't read: ${exported.timingsError}.`);
   if (said.length > 0) return { outcome: "partial", rows: total, path: folder, said: said.join(" ") };
   return { outcome: "ok", rows: total, path: folder };
