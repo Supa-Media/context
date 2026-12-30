@@ -1,3 +1,4 @@
+import { needsGrantLists } from "../../../features/agentSetup/useSetupConnections";
 import { useRef } from "react";
 import { Slot, useRouter, usePathname } from "expo-router";
 import { Avatar } from "../../../features/console/AccountBlock";
@@ -71,7 +72,7 @@ export default function ConsoleLayout() {
     auditOpen: openSettingsSection === "activity",
     sharingOpen: openSettingsSection === "sharing",
     // Browsing a note does not display an account-wide connection list.
-    deferConnections: route.kind === "context" && openSettingsSection === null && !mapOpen && !connectAgent,
+    deferConnections: !needsGrantLists(route, openSettingsSection, mapOpen),
     ...(route.kind === "context" ? { openSlug: route.slug } : {}),
   });
   const handledQuickNote = useRef(false);

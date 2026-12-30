@@ -1,3 +1,4 @@
+import { useSetupConnections } from "./useSetupConnections";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking } from "react-native";
 import { useQuery } from "convex/react";
@@ -29,6 +30,7 @@ const TICK_MS = 5_000;
  */
 export function AgentSetupOverlay({
   workspaceId,
+  contexts,
   slug,
   agent,
   onClose,
@@ -36,16 +38,19 @@ export function AgentSetupOverlay({
   onOpenNote,
 }: {
   workspaceId: string;
+  contexts: Parameters<typeof useSetupConnections>[0];
   slug: string;
   agent: SetupAgent;
   onClose: () => void;
   onSwitchAgent: (agent: SetupAgent) => void;
   onOpenNote?: (path: string) => void;
 }) {
-  const grants = useQuery(api.functions.grants.listGrants, {
+  const own = useSetupConnections(contexts);
+  const legacy = useQuery(api.functions.grants.listGrants, own.fallback ? {
     workspaceId: workspaceId as Id<"workspaces">,
     activeOnly: true,
-  }) as GrantFacts[] | undefined;
+  } : "skip") as GrantFacts[] | undefined;
+  const grants = own.grants?.filter(row => row.workspaceId === workspaceId) ?? legacy;
   const [progress, update] = useSetupProgress(workspaceId, agent);
   const other: SetupAgent = agent === "claude" ? "chatgpt" : "claude";
   const [otherProgress] = useSetupProgress(workspaceId, other);
