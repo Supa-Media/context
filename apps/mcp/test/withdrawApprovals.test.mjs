@@ -80,3 +80,22 @@ test("an opted-in interactive grant can withdraw only after escalation and loses
   assert.equal((await allow(false)).on, false);
   assert.equal(await close("Second"), "refused");
 });
+
+test("the person's own delegated bot also works before chart grants are in use", async () => {
+  const w = await actWorld({ founderHandle: "@nora", settings: { CONTEXT_DELEGATE_SEAT: "on" } });
+  await w.put("areas/about.md", "---\nrole: areas\n---\n\n# Areas\n");
+  await w.put("areas/people/nora.md", '---\nkind: person\nholder: "@nora"\ndelegate: Atlas\n---\n');
+  const consent = withdrawals => w.tool("noraAi", "asks", { context: "@team", op: "teach", on: true, withdrawals });
+  assert.ok((await consent("birch")).isError);
+  const granted = await consent("atlas");
+  assert.equal(granted.isError, false, granted.text);
+  assert.equal(JSON.parse(granted.text).bot, "atlas");
+});
+
+test("an expired chart grant cannot fall back to a person card", async () => {
+  const links = [{ from: "pos-2", to: "pos-1", areas: [], actions: [], exclusions: [], expiresAt: 1, powers: ["mail"], grantedBy: "pos-1" }];
+  const w = await actWorld({ links, founderHandle: "@nora", settings: { CONTEXT_DELEGATE_SEAT: "on" } });
+  await w.put("areas/about.md", "---\nrole: areas\n---\n\n# Areas\n");
+  await w.put("areas/people/nora.md", '---\nkind: person\nholder: "@nora"\ndelegate: Atlas\n---\n');
+  assert.ok((await w.tool("noraAi", "asks", { context: "@team", op: "teach", on: true, withdrawals: "atlas" })).isError);
+});
