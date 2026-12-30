@@ -172,11 +172,13 @@ export const keepCurrent = internalMutation({
   returns: v.null(),
   handler: async (ctx) => {
     // Each workspace's icons, emoji and forwarding: imported once, and their files written where owed.
-    for (const workspaceId of await liveBoundWorkspaces(ctx)) await requestSmallDataSync(ctx, workspaceId);
+    // Both passes share this mutation's snapshot. Scan storage bindings and archived accounts only once.
+    const ids = await liveBoundWorkspaces(ctx);
+    for (const workspaceId of ids) await requestSmallDataSync(ctx, workspaceId);
     if (await migrationPaused(ctx.db)) return null;
     // The pinned workspace's one-off move to "team means members", started here after a deploy (`pinnedAccounts.ts`).
     await startIfDue(ctx);
-    await startDueFactFills(ctx);
+    await startDueFactFills(ctx, ids);
     return null;
   },
 });
@@ -187,8 +189,7 @@ export const keepCurrent = internalMutation({
  * fills each change schedules, and the first fill of every tree
  * served before the facts existed.
  */
-async function startDueFactFills(ctx: MutationCtx): Promise<void> {
-  const ids = await liveBoundWorkspaces(ctx);
+async function startDueFactFills(ctx: MutationCtx, ids: Id<"workspaces">[]): Promise<void> {
   const now = Date.now();
   for (const workspaceId of ids) {
     if (!(await treeServesNow(ctx.db, workspaceId))) continue;

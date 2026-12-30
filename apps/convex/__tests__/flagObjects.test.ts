@@ -214,12 +214,15 @@ describe("flags in person objects", () => {
     await t.action(internal.functions.flagObjects.reconcile, {});
     const first = world.writes();
     expect(first).toBe(2);
-    await t.action(internal.functions.flagObjects.reconcile, {});
+    const needsCheck = () => t.query(internal.functions.flagObjects.switchedPeople, { after: null, limit: 50, skipCurrent: true });
+    expect(await needsCheck()).toEqual({ userIds: [], same: 2, next: null });
+    expect(await t.action(internal.functions.flagObjects.reconcile, {})).toMatchObject({ same: 2, pushed: 0 });
     expect(world.writes()).toBe(first);
     // A change whose push was lost is caught by the next pass.
     await staff.mutation(api.functions.featureFlags.setFlagMode, { flagId: "tex.sample", mode: "people" });
     await staff.mutation(api.functions.featureFlags.addFlagPerson, { flagId: "tex.sample", who: "ada@example.invalid" });
-    await t.action(internal.functions.flagObjects.reconcile, {});
+    expect(await needsCheck()).toEqual({ userIds: [ada.userId], same: 1, next: null });
+    expect(await t.action(internal.functions.flagObjects.reconcile, {})).toMatchObject({ same: 1, pushed: 1 });
     expect(world.writes()).toBe(first + 1);
     expect(world.flagsOf(ada.workspaceId)).toEqual(["tex.sample"]);
   });
