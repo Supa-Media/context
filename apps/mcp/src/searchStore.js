@@ -379,7 +379,7 @@ export class SearchStore {
   }
 
   /** Embeds pending passages in bounded groups; refuses marks per passage so one bad input never blocks the workspace. */
-  async embedPending(limit = 256) {
+  async embedPending(limit) {
     this.ensure(); return await embedPendingPassages(this, limit);
   }
   pendingEmbeddings() { this.ensure(); return pendingEmbeddingCount(this.sql); }
