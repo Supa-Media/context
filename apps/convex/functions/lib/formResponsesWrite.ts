@@ -25,6 +25,12 @@ export async function writeResponsesFile(
     try {
       const current = await readStartedCollaborationDocument(store, responsesPath);
       if (current !== null) {
+        // `rendered` was built from `stored`, not from `current.text`. Passing
+        // `current.etag` as the base would make `replaceText` treat the live
+        // text as the base and rebase `rendered` over it, silently dropping a
+        // response another submission committed since our read. Refuse and let
+        // the caller re-read and re-apply, as the conditional put below does.
+        if (current.text !== stored) return null;
         const replaced = await replaceCollaborationText(store, responsesPath, {
           documentId: current.documentId,
           expectedEtag: current.etag,
