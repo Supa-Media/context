@@ -2,19 +2,15 @@
 use crate::{dialogs, shell::Shell};
 use context_engine::device::Device;
 use serde_json::{json, Value};
-use std::{
-    borrow::Cow,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 use tauri::{
-    http::{Request, Response},
     ipc::CapabilityBuilder,
     webview::{NewWindowResponse, PermissionResponse},
     Manager, WebviewUrl, WebviewWindowBuilder,
 };
 
 const LABEL: &str = "device-workspaces";
-const URL: &str = "app://device/";
+const URL: &str = "tauri://localhost/";
 
 pub fn install(shell: &Shell) -> tauri::Result<()> {
     shell.app.manage(Mutex::new(Device::new(
@@ -35,9 +31,8 @@ pub fn show(shell: &Arc<Shell>) {
         let _ = window.set_focus();
         return;
     }
-    let url = url::Url::parse(URL).expect("constant app URL");
     let (x, y) = context_desktop_bridge::window::TRAFFIC_LIGHTS;
-    let opened = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::External(url))
+    let opened = WebviewWindowBuilder::new(&shell.app, LABEL, WebviewUrl::App("index.html".into()))
         .title("On this Mac")
         .inner_size(1100., 780.)
         .min_inner_size(940., 560.)
@@ -72,44 +67,6 @@ pub fn show(shell: &Arc<Shell>) {
             },
         );
     }
-}
-
-pub fn serve(
-    shell: Option<&Shell>,
-    label: &str,
-    request: &Request<Vec<u8>>,
-) -> Response<Cow<'static, [u8]>> {
-    let asset = || {
-        if label != LABEL || request.uri().host() != Some("device") || request.method() != "GET" {
-            return None;
-        }
-        let path = request.uri().path();
-        let (file, mime) = match path {
-            "/" => ("index.html", "text/html; charset=utf-8"),
-            "/main.js" => ("main.js", "text/javascript"),
-            "/main.css" | "/libron.css" | "/context-fonts.css" => (&path[1..], "text/css"),
-            "/spelling/en-US.aff"
-            | "/spelling/en-US.dic"
-            | "/spelling/en-GB.aff"
-            | "/spelling/en-GB.dic" => (&path[1..], "text/plain"),
-            p if p.ends_with(".woff2") && !p[1..].contains('/') => (&p[1..], "font/woff2"),
-            _ => return None,
-        };
-        let root = shell?.app.path().resource_dir().ok()?.join("device");
-        Some((std::fs::read(root.join(file)).ok()?, mime))
-    };
-    let (status, body, mime) = match asset() {
-        Some((body, mime)) => (200, body, mime),
-        None => (
-            404,
-            b"Local workspace files unavailable.".to_vec(),
-            "text/plain",
-        ),
-    };
-    Response::builder().status(status).header("content-type",mime)
-      .header("cache-control","no-store")
-      .header("content-security-policy","default-src 'none'; script-src 'self'; connect-src 'self' ipc:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-      .body(Cow::Owned(body)).expect("constant headers")
 }
 
 #[tauri::command]
