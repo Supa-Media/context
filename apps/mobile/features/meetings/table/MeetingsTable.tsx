@@ -12,7 +12,7 @@ import { PageTitle } from "../../design/components/PageTitle";
 import { TableHead, TableRow, type Column } from "../../design/components/Table";
 import { Text } from "../../design/components/Text";
 import { ViewSwitch } from "../../design/components/ViewSwitch";
-import { fonts, layout, pointerType, space, touchType } from "../../design/tokens";
+import { fonts, layout, pointerType, space } from "../../design/tokens";
 import { CutText } from "../../design/components/CutText";
 import { useThemedStyles, type Colors } from "../../design/theme";
 import { pageColumnWidth } from "../../app/columns";
