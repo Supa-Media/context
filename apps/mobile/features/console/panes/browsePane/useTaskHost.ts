@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAction } from "convex/react";
+import { useMoveAndTrash } from "../../files/useMoveAndTrash";
 import { useWriteNote } from "../../files/useWriteNote";
 import { api } from "@context/convex/_generated/api";
 import type { Id } from "@context/convex/_generated/dataModel";
@@ -32,8 +33,7 @@ export function useTaskHost(
   setDialog: (dialog: Dialog) => void,
 ): TaskHost | undefined {
   const writeNote = useWriteNote();
-  const moveEntry = useAction(api.functions.files.moveEntry);
-  const trashEntry = useAction(api.functions.files.trashEntry);
+  const { moveEntry, trashEntry } = useMoveAndTrash();
   const createDirectory = useAction(api.functions.files.createDirectory);
   const { canEdit, canShare, say, ensureListing, copyShareLink, openLinkPaths, mayMove } = files;
   const setProperties = source?.setProperties;
