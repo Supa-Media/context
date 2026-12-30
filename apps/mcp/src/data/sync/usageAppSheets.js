@@ -43,6 +43,21 @@ export const usageAppSheets = {
   },
 };
 
+export async function requestedReports({ client, ownersOnly, reports, pathOf, rowOf, absent }) {
+  // Optional reports fail independently. Check both audiences, even for a missing
+  // path. Request a report only for its own existing private destination.
+  const requested = new Set();
+  const issues = [];
+  for (const name of reports) {
+    const access = await ownersOnly(client, [pathOf[name]]).catch(() => null);
+    if (!access?.ok || (!absent.has(name) && !rowOf[name]?.key)) {
+      const label = name === "performance" ? "Performance" : "Daily writes";
+      issues.push(label + " sheet unavailable. Check its location and make it owners only.");
+    } else if (!absent.has(name)) requested.add(name);
+  }
+  return { requested, issues };
+}
+
 // Last, after the core sheets and routing. A bad optional report cannot stop those.
 export async function writeOptionalReport({ store, client, reader, workspaceId, armedBy, now, ownersOnly, path, key, name, data }) {
   const daily = name === "dailyWrites";

@@ -25,7 +25,7 @@
  * word reaches a sheet: the export never carried one.
  */
 
-import { usageAppSheets, writeOptionalReport } from "./usageAppSheets.js";
+import { usageAppSheets, requestedReports, writeOptionalReport } from "./usageAppSheets.js";
 import { effectiveVisibility, sealedCovers } from "../../privacy/engine.js";
 import { parsedRules } from "../../workspaceStore/parsedRules.js";
 import { createControlPlane } from "../../controlPlane.js";
@@ -574,17 +574,7 @@ async function runUsageOnce(deps) {
     if (row.result && !reports.includes(name)) return row.result;
     rowOf[name] = row.row;
   }
-  // Optional reports fail independently. Check both audiences, even for a missing
-  // path. Request a report only for its own existing private destination.
-  const requested = new Set();
-  const issues = [];
-  for (const name of reports) {
-    const access = await ownersOnly(client, [pathOf[name]]).catch(() => null);
-    if (!access?.ok || (!absent.has(name) && !rowOf[name]?.key)) {
-      const label = name === "performance" ? "Performance" : "Daily writes";
-      issues.push(label + " sheet unavailable. Check its location and make it owners only.");
-    } else if (!absent.has(name)) requested.add(name);
-  }
+  const { requested, issues } = await requestedReports({ client, ownersOnly, reports, pathOf, rowOf, absent });
   const present = names.filter((name) => !reports.includes(name) && !absent.has(name));
 
   // 4. Owners only, every core sheet (a missing optional one too: its path is checked before anything is read), every run.
