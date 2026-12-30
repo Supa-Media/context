@@ -49,6 +49,10 @@ describe("the tree's copy has stopped", { timeout: 60_000 }, () => {
     const jobs = () => w.me.action(api.functions.builtInFolders.jobs, { workspaceId });
     const assign = (path: string) => w.me.action(api.functions.builtInFolders.setJob, { workspaceId, job: "projects", path });
     await assign("Kings/inner");
+    // A later change to the stop flag must never bring the old setting back.
+    await w.t.run(async (ctx) => {
+      for (const flag of await ctx.db.query("featureFlags").collect()) await ctx.db.delete(flag._id);
+    });
     const settings = await jobs();
     expect(settings.jobs.find(row => row.job === "projects")?.path).toBe("Kings/inner");
     expect(settings.folders).toContain("Kings/inner");
