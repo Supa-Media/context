@@ -204,6 +204,12 @@ function noteDidntOpen(data: ConsoleData, at: string): ConsoleData {
   return { ...data, files: { ...data.files, editor, selectedPath: path, didntOpen: path, opening: at === "note-trying" ? path : null } };
 }
 
+/** A new workspace whose folders are being written (`LayingOutFolders`): empty, with nothing open. */
+function settingUp(data: ConsoleData): ConsoleData {
+  const empty = { path: "", folderDefault: "private" as const, entries: [], truncated: false, manifestUsable: false };
+  return { ...data, demo: false, storage: { ...data.storage, scaffoldQueuedAt: Date.now() } as ConsoleData["storage"], files: { ...data.files, listings: { "": empty }, selectedPath: null, opening: null } };
+}
+
 export function FixtureScreen({ params }: { params: FixtureParams }) {
   if (first(params.screen) === "collaboration") return <CollaborationFixture user={first(params.user)} note={first(params.note)} />;
   if (first(params.screen) === "agent-mail-page") return <AgentMailPageFixture sheet={first(params.open) as FixtureSheet | undefined} />;
@@ -351,6 +357,8 @@ export function FixtureScreen({ params }: { params: FixtureParams }) {
               // Somebody who has just joined, over a folder's page or a note (`BrowseNotices`).
               : first(params.at) === "welcome-folder" || first(params.at) === "welcome-note"
                 ? { data: (d: ConsoleData) => justJoined(d, first(params.at) === "welcome-folder") }
+              : first(params.at) === "setting-up"
+                ? { data: settingUp }
               : first(params.at) === "working-now"
                 ? { data: workingNow }
               : first(params.at) === "activity"

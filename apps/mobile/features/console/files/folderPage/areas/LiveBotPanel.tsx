@@ -3,6 +3,7 @@
  * and stays on the page. Drawn only where the page names its workspace; elsewhere (a fixture, a test) the plain panel.
  */
 
+import { LoadingGroup } from "../../../../design/components/LoadingGroup";
 import { useMailIO } from "../../../mailPage/useMailIO";
 import { BotPanel, type BotPanelProps } from "./BotPanel";
 import { BotLookupsScope, type BotLookups } from "./botHealth";
@@ -19,7 +20,10 @@ export function AnyBotPanel({ workspaceId, lookups, ...props }: AnyBotPanelProps
   // page's lookups go with it, since the side panel is drawn outside the page (`botHealth.tsx`).
   return (
     <BotLookupsScope lookups={lookups}>
-      {workspaceId === undefined || workspaceId === "" ? <BotPanel key={props.bot.slug} {...props} /> : <Live key={props.bot.slug} {...props} workspaceId={workspaceId} />}
+      {/* Its settings, its projects and its work each load on their own: one # between them. */}
+      <LoadingGroup>
+        {workspaceId === undefined || workspaceId === "" ? <BotPanel key={props.bot.slug} {...props} /> : <Live key={props.bot.slug} {...props} workspaceId={workspaceId} />}
+      </LoadingGroup>
     </BotLookupsScope>
   );
 }
