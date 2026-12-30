@@ -325,3 +325,28 @@ describe("Harness review fixes", () => {
     expect(strip(legacyPanel.container.textContent)).toContain(warning);
   });
 });
+
+describe("own Claude credential target", () => {
+  test("own Claude credential keeps the saved key-backed previous as the Claude target", async () => {
+    const io = fakeIO(status("idle", 0));
+    const current = runSettings({ ...CARD, harness: "codex", model: "gpt-5.4", claude_model: "z-ai/glm-5.4", claude_billing: "openrouter-key" });
+    const shared = { claude: { count: 2, healthy: 2, nextAt: null, models: ["claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"] }, codex: { count: 2, healthy: 2, nextAt: null }, google: { count: 1, healthy: 1, nextAt: null, models: ["gemini-4-neon-medium"] } };
+    const own = { claude: true, codex: true, google: false };
+    const tested: string[] = [];
+    const { container } = await panel({ props: { ...CARD, harness: "codex", model: "gpt-5.4", claude_model: "z-ai/glm-5.4", claude_billing: "openrouter-key", environment: "bot-dev" }, run: { ...io, managed: async data => {
+      if (data.op === "status") return { revision: "r1", connected: true, current, previous: "z-ai/glm-5.4", claudeTarget: "claude-haiku-5-5", shared, own, environment: "bot-dev", canChange: true };
+      if (data.op === "models") return { models: ["gpt-5.4", "gpt-5.4-mini"] };
+      if (data.op === "test") {
+        tested.push(String(data.model));
+        return { testId: "demo", revision: "r1", tries: [{ id: "claude", name: "Claude Code", harness: "claude-code", model: data.model }, { id: "codex", name: "Codex", harness: "codex" }], cardHadFallbacks: true, sharedOnly: false, oldMain: "codex", newMain: "claude" };
+      }
+      return { error: "unexpected" };
+    } } });
+    await press(one("bot-run-row-harness", container));
+    await choose(container, "claude-code");
+    expect(strip(container.textContent)).toContain("Restore z-ai/glm-5.4 with the previous account.");
+    expect(one("managed-apply").textContent).toBe("Test connection");
+    await press(one("managed-apply", container));
+    expect(tested).toEqual(["z-ai/glm-5.4"]);
+  });
+});

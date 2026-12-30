@@ -52,7 +52,11 @@ export function ManagedHarness({
   const ownHere = sharedMode ? info.own?.[providerId] === true : false;
   const codex = target === "codex";
   const current = info.current ?? run;
-  const chosen = codex ? model : target === "claude-code" ? (sharedMode ? model || info.claudeTarget || info.previous : info.previous) : sharedMode && !ownHere ? model : undefined;
+  const chosen = codex
+    ? model
+    : target === "claude-code"
+      ? (sharedMode ? (ownHere ? info.previous : model || info.claudeTarget || info.previous) : info.previous)
+      : sharedMode && !ownHere ? model : undefined;
   const size = compact ? "lg" : "sm";
   // The approved mock draws every control at 44px or more, on desktop and phone alike.
   const controlSize = sharedMode ? "lg" : size;
@@ -94,6 +98,9 @@ export function ManagedHarness({
       return rows.includes(saved.model) && saved.harness === "codex" ? saved.model : rows[0] ?? "";
     }
     if (which === "claude-code") {
+      // A bot with its own Claude credential returns to that credential and its previous model; only the shared
+      // Claude path uses the plan's Anthropic target.
+      if (status.own?.claude === true) return status.previous ?? (saved.harness === "claude-code" ? saved.model : "");
       const rows = status.shared?.claude?.models ?? [];
       const wanted = status.claudeTarget ?? status.previous ?? (saved.harness === "claude-code" ? saved.model : "");
       if (rows.length === 0) return wanted;

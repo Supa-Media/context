@@ -11,6 +11,7 @@ import { harnessInjection, openCredential } from "./credential.js";
 import { claudeConnected, disconnectClaude } from "./ownSignIn.js";
 import { environmentLoginState, ownSignInPresent } from "./environmentSignIns.js";
 import {
+  CLAUDE_PLAN_MODELS,
   PROVIDER_BY_HARNESS,
   chooseFor,
   clearSharedProbe,
@@ -64,6 +65,7 @@ export function validSwitchAsk(a) {
     return typeof a.loginId === "string" && /^[a-f0-9-]{8,64}$/.test(a.loginId);
   if (a.op === "disconnect" || (a.op === "status" && a.harness !== undefined && a.loginId === undefined)) return ["codex", "claude-code"].includes(a.harness);
   if (a.op === "test") return shared.CLOUD_HARNESSES.includes(a.harness) && typeof a.model === "string" && (!!shared.modelOf(a.model) || (a.harness === "claude-code" && shared.isOpenRouterId(a.model)));
+  if (a.op === "models") return a.harness === "codex" || a.harness === "claude-code";
   return a.harness === "codex";
 }
 
@@ -292,6 +294,7 @@ export async function switchAct(ask, store, session, env, card, person) {
           return refuse(words.message, words.retryAt !== undefined ? { retryAt: words.retryAt } : {});
         }
         if (op === "models") {
+          if (harness === "claude-code") return ok({ models: [...CLAUDE_PLAN_MODELS] });
           if (harness !== "codex") return refuse("Choose a model available on this Claude plan.");
           let diagnostic;
           const report = (message) => { diagnostic = message; };

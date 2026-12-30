@@ -600,6 +600,9 @@ test("subscription cards keep a saved key-backed claude_model for previous and g
   assert.equal(status.previous, "z-ai/glm-5.4");
   assert.equal(status.claudeTarget, "claude-haiku-5-5");
   assert.ok(status.shared.claude.models.includes("claude-haiku-5-5"));
+  const models = await codex.app({ op: "models", bot: "ledger", harness: "claude-code" });
+  assert.equal(models.status, 200, JSON.stringify(models.body));
+  assert.ok(models.body.models.includes("claude-haiku-5-5"));
   const tested = await codex.app({ op: "test", bot: "ledger", harness: "claude-code", model: status.claudeTarget });
   assert.equal(tested.status, 200, JSON.stringify(tested.body));
   const switched = await codex.app({ op: "switch", bot: "ledger", testId: tested.body.testId, revision: tested.body.revision });
