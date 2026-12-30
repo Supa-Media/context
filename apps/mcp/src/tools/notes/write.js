@@ -466,7 +466,7 @@ async function writeNote(writer, scope, rules, overrides, args, options, specula
         replace(store, path, {
           expectedEtag, onlyCurrent: true, text: content,
           ...(options.selectedPath ? { propertySurface: "mcp" } : {}),
-          ...(options.projectMaintenance ? { projectMaintenance: true } : {}),
+          ...(options.maintenanceApp ? { maintenanceApp: options.maintenanceApp } : {}),
         }),
       );
     } catch (error) {

@@ -37,6 +37,7 @@ import { heldFolderJobs, folderSurvey } from "./jobsAnswer.js";
 import { botCardFacts } from "./botCardFacts.js";
 import { dateFactAsks } from "./dateFacts.js";
 import { PROJECT_BYTES, projectSize } from "../projects/limits.js";
+import { indexCatalog } from "../apps/indexCatalog.js";
 import { projectWork, ProjectLimit } from "./projectWork.js";
 import { projectIdAsks } from "./projectIdFacts.js";
 import { SWEEP_KEYS, projectIndex } from "./projectIndex.js";
@@ -109,7 +110,7 @@ function pathList(value, cap) {
  * The facts half of a workspace object. `sql` is the object's SQLite; `objects` is its key store
  * (`texStore/objects.js`), whose `objects` table the stale check joins.
  */
-export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
+export function workspaceFacts(sql, objects, { followsMoves = false, catalog = indexCatalog } = {}) {
   for (const statement of SCHEMA) sql.exec(statement);
   if (all(sql.exec("SELECT 1 FROM pragma_table_info('ws_facts') WHERE name = 'place'")).length === 0) {
     sql.exec("ALTER TABLE ws_facts ADD COLUMN place TEXT");
@@ -306,7 +307,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
   const isProject = (path) => path.endsWith("/about.md") && path.startsWith(`${projectsRoot()}/`);
   // Which notes hold a project id and each project's columns, kept as they change (`projectIndex.js`, SUPA-310, SUPA-474).
   const unread = unreadNotes(sql);
-  const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work });
+  const index = projectIndex({ sql, objects, read, unread, sheets, isProject, work, filters: catalog.filters });
   const linksOfMove = moveLinks({ sql, index, unread, read, sweep: SWEEP_KEYS });
   const table = projectRows({ sql, index, sheets, root: projectsRoot });
 
@@ -335,7 +336,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
     // `dates` and `dateGaps`: what a note's date properties are filled from (`dateFacts.js`).
     ...dateFactAsks({ sql, key: KEY, notes, current, catchUp, parsed, stale, read }),
     // `projectIdNext`, `projectIds`, `projectIdFind`, `projectList`: the workspace's project id counter and its projects (`projectIdFacts.js`).
-    ...projectIdAsks({ sql, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
+    ...projectIdAsks({ sql, catalog, notes, parsed, stale, read, preview, work, index, sheets, table, root: projectsRoot }),
     // `botCard`: which bot a check-in is for, over every card here (`botCardFacts.js`, SUPA-365).
     ...botCardFacts({ sql, objects, notes, parsed, stale, local, read, areasRoot: () => jobsFor(() => true).jobs.areas }),
     // `mail`: every note the reader may see that holds mail, for the app's Mail page (`mailIndex.js`).
@@ -525,7 +526,7 @@ export function workspaceFacts(sql, objects, { followsMoves = false } = {}) {
  * The asks a workspace object answers itself. Every other ask is the control plane's. `forwarding` is answered from
  * the ledger copy beside these (`forwardingRows.js`), not from the notes.
  */
-export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
+export const OBJECT_FACT_ASKS = new Set(["queryNotes", "props", "links", "neighbors", "jobs", "folderSurvey", "forwarding", "dates", "dateGaps", "rememberZone", "mail", "projectIdNext", "positionNext", "positionHeld", "projectIds", "projectIdFind", "projectList", "workspaceIndex", "projectIndexParity", "areaProjects", "projectSheetsHeld", "botCard", "orgAreas"]);
 
 /**
  * The asks the control plane's own readers make through the door (`ws.facts.rows`): unfiltered, like the control

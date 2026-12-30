@@ -17,16 +17,16 @@
  * touched.
  */
 
-import { validAfter } from "../projects/pass.js";
-import { fillProjectIdsPage } from "../projects/projectIds.js";
-import { fillLifecyclesPage } from "../projects/lifecycleOnCreate.js";
-import { projectIdIn, PROJECT_ID_KEY } from "../projects/projectPaths.js";
-import { setNoteProperty } from "../lists/setProperty.js";
-import { normalizePath } from "../notes/paths.js";
-import { isNotePath } from "../../../../packages/shared/src/fileKinds.cjs";
-import { openNote } from "./notes/setArea.js";
-import { toolWriteNote } from "./notes/write.js";
-import { toolError, toolText } from "./results.js";
+import { validAfter } from "../pass.js";
+import { fillProjectIdsPage } from "../projectIds.js";
+import { fillLifecyclesPage } from "../lifecycleOnCreate.js";
+import { projectIdIn, PROJECT_ID_KEY } from "../projectPaths.js";
+import { setNoteProperty } from "../../lists/setProperty.js";
+import { normalizePath } from "../../notes/paths.js";
+import { isNotePath } from "../../../../../packages/shared/src/fileKinds.cjs";
+import { openNote } from "../../tools/notes/setArea.js";
+import { toolWriteNote } from "../../tools/notes/write.js";
+import { toolError, toolText } from "../../tools/results.js";
 
 const NOT_YOURS = "Not run: only the owner can number the projects across a context, from a connection with full access.";
 
@@ -51,7 +51,7 @@ async function giveOneId(store, scope, rules, overrides, raw) {
     const content = set.text.replace(new RegExp(`^${PROJECT_ID_KEY}: ${ASKING}$`, "m"), `${PROJECT_ID_KEY}:`);
     const written = await toolWriteNote(store, scope, rules, overrides, { path, content, ...(opened.etag ? { expected_etag: opened.etag } : {}) }, {
       requirePrepared: text => projectIdIn(text) !== null,
-      projectMaintenance: true,
+      maintenanceApp: "projects",
     });
     if (written.isError && textOf(written).startsWith("conflict") && attempt === 0) continue;
     if (written.isError) return toolError(`${path}: ${textOf(written)}`);

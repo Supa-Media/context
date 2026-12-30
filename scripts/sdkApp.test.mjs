@@ -159,3 +159,18 @@ test("importing SDK operations does not eagerly load the Projects manifest or vi
     assert.ok(!visited.has(new URL("../packages/projects/" + name + ".js", import.meta.url).href), name);
   }
 });
+
+test("manifest save stages and MCP routes are bounded data with explicit permissions", () => {
+  const input = { ...manifest(), permissions: ["notes.read", "notes.write"], hooks: ["checkSave"] };
+  const app = defineApp(input);
+  input.hooks.push("appSaved");
+  assert.deepEqual(app.hooks, ["checkSave"]);
+  assert.ok(Object.isFrozen(app.hooks));
+  for (const hooks of [["unknown"], ["appSaved", "appSaved"], [() => {}]]) {
+    assert.throws(() => defineApp({ ...input, hooks }), TypeError);
+  }
+  assert.throws(() => defineApp({ ...manifest(), hooks: ["checkSave"] }), TypeError);
+  for (const mcp of [{ family: "write" }, { tier: "team" }, { family: "manage", carrier: "write_note" }]) {
+    assert.throws(() => defineApp({ ...input, actions: [{ ...input.actions[0], mcp: { tool: "read", ...mcp } }] }), TypeError);
+  }
+});

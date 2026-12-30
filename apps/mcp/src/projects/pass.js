@@ -3,16 +3,16 @@
 
 import { PROJECT_PAGE } from "./limits.js";
 export { PROJECT_PAGE };
-export const PASS_WRITES = 32;
+export { MAX_BATCH_WRITES as PASS_WRITES } from "../apps/limits.js";
 export const PASS_CHECKS = 100;
 export const PASS_MS = 20_000;
 export const stopped = () => ({ served: false, error: "query_budget_exceeded" });
 export const validAfter = after => after === undefined ||
   (typeof after === "string" && /^[1-9]\d{0,3}\.[0-9a-f]{64}$/.test(after));
 
-export function passBudget(now, budgetMs) {
+export function passBudget(now, budgetMs, maxReads = 256) {
   const end = now() + Math.min(PASS_MS, budgetMs);
-  let reads = 256;
+  let reads = Math.min(256, maxReads);
   let bytes = 4 * 1024 * 1024;
   return {
     live: () => now() < end,

@@ -1,3 +1,4 @@
+import { positionNumberForWrite } from "./positionNumbering.js";
 import { checkProjectSave, prepareProjectSave } from "../../../../packages/projects/save.js";
 import { phase } from "../mcp/phase.js";
 import { recordLifecycleActivity } from "../workspaceStore/lifecycleActivity.js";
@@ -18,23 +19,18 @@ export function checkSave(store, { path, previous, content, sheet, options }) {
   });
 }
 
-export async function prepareSave(store, { path, previous, content, as, mailbox, access }, stampOtherFields) {
+export async function prepareSave(store, { path, previous, content, as, mailbox, access }) {
   const prepared = await prepareProjectSave(content, {
     assignId: text => phase(store, "write_project_id", () => projectIdForWrite(store, path, text, previous)),
-    stampOtherFields,
+    stampOtherFields: text => phase(store, "write_position_number", () => positionNumberForWrite(store, path, text, previous)),
     fillOwner: (asked, numbered) => phase(store, "write_project_fields", () =>
       newProjectFields(store, path, { before: previous, asked, content: numbered, as, mailbox })),
   });
   if (!prepared.startLifecycle) return { content: prepared.content };
-  // Only the host can supply the final saved content, tier and seal. Reuse
-  // the same delivery even when two callers observe the commit at once.
-  let delivery;
   return {
     content: prepared.content,
-    afterCommit({ tier, sealed, content }) {
-      return delivery ??= phase(store, "write_lifecycle", () =>
-        newProjectLines(store, path, { ...access, tier, sealed, content }));
-    },
+    afterCommit: ({ tier, sealed, content }) => phase(store, "write_lifecycle", () =>
+      newProjectLines(store, path, { ...access, tier, sealed, content })),
   };
 }
 

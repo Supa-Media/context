@@ -1,11 +1,13 @@
 // Workspace indexes are registered, versioned readers, never client-supplied
 // field scans. Only a complete, matching snapshot can replace a cached view.
+export const INDEX_ROWS = 2000;
+export const INDEX_BYTES = 3 * 1024 * 1024;
 export const INDEX_PATH = "/files/index";
 // Measure the envelope and one row at a time. Never allocate a second
 // complete JSON snapshot just to reject it.
 function checkSize(value) {
-  if (value.notes.length > 2000) throw new Error("query_budget_exceeded");
-  let remaining = 3 * 1024 * 1024 - Math.max(0, value.notes.length - 1);
+  if (value.notes.length > INDEX_ROWS) throw new Error("query_budget_exceeded");
+  let remaining = INDEX_BYTES - Math.max(0, value.notes.length - 1);
   const encoder = new TextEncoder();
   function charge(item) {
     const json = JSON.stringify(item);

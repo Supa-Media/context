@@ -94,3 +94,58 @@ test("only a whole app save stamps IDs. Planning watches changed text including 
     assert.deepEqual(calls, expected);
   }
 });
+
+test("generic host registers only declared stages, bounds fan-out and forwards content in order", async () => {
+  const { bindStages } = await import("../src/apps/server.js");
+  const app = (id) => ({ manifest: { id, hooks: ["checkSave"] } });
+  const a = app("a"), b = app("b");
+  const append = id => ({ checkSave: (_store, save) => ({ content: save.content + id }) });
+  const bind = handlers => bindStages([a, b], ["checkSave"], handlers);
+  assert.throws(() => bind({ a: append("a") }), /Missing/);
+  assert.throws(() => bind({ a: append("a"), b: { ...append("b"), other() {} } }), /Undeclared/);
+  assert.throws(() => bindStages(Array.from({ length: 9 }, (_, i) => app("app" + i)), ["checkSave"],
+    Object.fromEntries(Array.from({ length: 9 }, (_, i) => ["app" + i, append(i)]))), /Too many/);
+  const { savePipeline } = await import("../src/apps/saveHooks.js");
+  const order = bind({ b: append("b"), a: append("a") });
+  assert.deepEqual(await savePipeline(order).checkNoteSave({}, { content: "x" }), { content: "xab" });
+  const refuse = bind({ a: { checkSave: () => ({ refusal: "stop" }) }, b: { checkSave: () => assert.fail() } });
+  assert.deepEqual(await savePipeline(refuse).checkNoteSave({}, { content: "x" }), { refusal: "stop" });
+});
+
+test("one app invocation bounds attempts across nested store views and denied writes never reach storage", async () => {
+  const { boundedStore } = await import("../src/apps/budget.js");
+  const calls = [];
+  const raw = {
+    get: async () => { calls.push("get"); throw new Error("failed read"); },
+    oneWrite: outer => Object.create(outer, { get: { value: async () => calls.push("view") } }),
+    put: async () => calls.push("put"),
+    replaceInObject: async () => calls.push("replace"),
+  };
+  const store = boundedStore(raw, { reads: 2, writes: 1 });
+  await assert.rejects(store.get("a"), /failed read/);
+  const nested = store.oneWrite(store);
+  await nested.get("b");
+  await assert.rejects(boundedStore(nested).get("c"), /limit/);
+  const watched = Object.create(nested);
+  watched.put = (...args) => nested.put(...args);
+  await watched.put("a", "ok");
+  await assert.rejects(store.replaceInObject("b", {}), /limit/);
+  assert.deepEqual(calls, ["get", "view", "put"]);
+  await raw.put("ok");
+});
+
+test("a declared read action cannot mutate notes, even inside a write action's store view", async () => {
+  const { actionStore, boundedStore } = await import("../src/apps/budget.js");
+  let mutations = 0;
+  const parent = boundedStore({
+    get: async () => "note",
+    put: async () => mutations++,
+    replaceInObject: async () => mutations++,
+    oneWrite: outer => Object.create(outer),
+  });
+  const read = actionStore(parent, { permission: "notes.read" });
+  assert.equal(await read.get("path"), "note");
+  await assert.rejects(read.put("path", "other"), /limit/);
+  await assert.rejects(read.oneWrite(read).replaceInObject("path", {}), /limit/);
+  assert.equal(mutations, 0);
+});

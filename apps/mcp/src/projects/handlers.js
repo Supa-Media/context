@@ -1,5 +1,5 @@
-import { toolProjectIds } from "../tools/projectIds.js";
-import { toolOpenProject } from "../tools/notes/openProject.js";
+import { toolProjectIds } from "./actions/number.js";
+import { toolOpenProject } from "./actions/create.js";
 
 export const projectHandlers = {
   create: ({ store, scope, rules, overrides, args, options }) =>

@@ -4,6 +4,7 @@
  * definition carries. Moved verbatim out of `src/index.js`.
  */
 
+import { privateAppTools } from "../apps/tools.js";
 import { baseToolDefinitions } from "./schemas.js";
 
 /**
@@ -60,8 +61,7 @@ export const PRIVATE_TIER_ONLY_TOOLS = new Set([
   "dream_now",
   // Filling date properties across the whole context writes many notes at once: the owner's (`tools/fillDates.js`).
   "fill_dates",
-  // Numbering every project writes an id into each project note at once: the owner's (`tools/projectIds.js`).
-  "project_ids",
+  ...privateAppTools,
   // Archiving agent mail rewrites every mail note at once: the owner's (`tools/mailArchive.js`).
   "mail_archive",
   // Turning every page into a note rewrites and renames many at once: the owner's (`tools/convertPages.js`).

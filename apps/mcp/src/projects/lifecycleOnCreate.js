@@ -25,6 +25,8 @@
  * projects made before.
  */
 
+import { conditionalNotes } from "../apps/atomic.js";
+import { projectsApp } from "../../../../packages/projects/manifest.js";
 import { passBudget, passOrder, stopped, validAfter, PASS_MS, PASS_WRITES, PASS_CHECKS, PROJECT_PAGE } from "./pass.js";
 import { noteProperties } from "../lists/properties.js";
 import { setNoteProperty } from "../lists/setProperty.js";
@@ -188,11 +190,11 @@ export function withOwner(text, owner) {
  *
  * @returns {Promise<{wrote: string} | {skipped: string, path?: string} | null>} null where `path` gets none at all
  */
-export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget } = {}) {
+export async function writeLifecycleBeside(store, path, { scope = "private", rules = [], overrides, tier, owner = null, builder = null, roots = DEFAULT_PROJECT_ROOTS, budget = passBudget(Date.now, PASS_MS, 16) } = {}) {
   const target = lifecyclePathFor(path, roots);
   if (target === null || typeof store?.put !== "function") return null;
   try {
-    if (budget && !budget.read()) return { skipped: "budget" };
+    if (!budget.read()) return { skipped: "budget" };
     if ((await store.get(target)) !== null) return { skipped: "exists", path: target };
     // The copy is seen as the front note is, never more widely: its folder's tier where that is the note's, else
     // pinned private as the note is (a private note in a team folder), before its bytes land, as `write.js` does.
@@ -211,12 +213,12 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       // Only one the writer may see, and no narrower than the copy, so no template's words reach anyone new.
       if (!canSee(candidate, scope, rules, overrides)) continue;
       if (shown === "team" && visibilityOf(candidate, rules) !== "team") continue;
-      if (budget && !budget.read()) return { skipped: "budget" };
+      if (!budget.read()) return { skipped: "budget" };
       const found = await store.get(candidate);
       if (found === null) continue;
-      if (budget && (!budget.live() || !budget.fits(found.size))) return { skipped: "budget" };
+      if (!budget.live() || !budget.fits(found.size)) return { skipped: "budget" };
       const text = await found.text();
-      if (budget && !budget.consume(text)) return { skipped: "budget" };
+      if (!budget.consume(text)) return { skipped: "budget" };
       if (isEncryptedNote(text)) continue;
       const copy = lifecycleCopy(text, { owner, builder });
       if (copy !== null) {
@@ -228,9 +230,9 @@ export async function writeLifecycleBeside(store, path, { scope = "private", rul
       said(store, "lifecycle_skipped", { reason: "no_template" });
       return { skipped: "no_template", path: target };
     }
-    if (budget && !budget.live()) return { skipped: "budget" };
+    if (!budget.live()) return { skipped: "budget" };
     if (pin) await persistExactVisibility(store, target, "private");
-    const put = await store.put(target, template, { onlyIf: { absent: true }, tier: shown });
+    const put = await conditionalNotes(store, projectsApp).create(target, template, shown);
     if (!put) return { skipped: "exists", path: target };
     said(store, "lifecycle_written", { by: scope });
     return { wrote: target };
@@ -246,6 +248,7 @@ export function lifecycleLine(result) {
   if (result === null || result === undefined) return null;
   if ("wrote" in result) return `lifecycle: ${result.wrote} written from the template, brief step active`;
   if (result.skipped === "no_template") return `lifecycle: none written, no lifecycle.csv above ${result.path} to copy`;
+  if (result.skipped === "budget") return "lifecycle: no copy made within the template lookup limit. Check the nearest template before running a lifecycle backfill.";
   if (result.skipped === "visibility") return `lifecycle: none written, ${result.path} would not be seen as this note is`;
   return null;
 }

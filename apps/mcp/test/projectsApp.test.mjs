@@ -124,7 +124,7 @@ test("discovery and help do not suggest disabled actions", async () => {
 
 test("the write carrier and Projects agree on the note for each supported slug form", async () => {
   const { translateV2Params } = await import("../src/tools/v2/translate.js");
-  const { readOpenProject } = await import("../src/tools/notes/openProject.js");
+  const { readOpenProject } = await import("../src/projects/actions/create.js");
   for (const slug of ["build-cmd", "Build-Cmd.md", "projects/Build-Cmd/about.md", "build-cmd/overview.md",
     "projects/build-cmd/README.md", "build-cmd/index.md"]) {
     const args = { slug, title: "Build", priority: "P1", builder: "Wren" };
@@ -142,7 +142,8 @@ test("removal and reinstall share one record, keep data and preserve an owner's 
   let writes = 0;
   store.put = async (key, value) => { writes++; return put(key, value); };
   const installed = await setPluginEnabled(store, id, false);
-  const record = { version: projectsApp.version, schemaVersion: 1, indexes: { workspace: 1, controller: 1, list: 1 } };
+  const record = { version: projectsApp.version, schemaVersion: 2, indexes: { workspace: 1, controller: 1, list: 1 },
+    bindings: { folder: "list", controller: "controller" } };
   assert.deepEqual(installed.apps.projects, record);
   await setPluginEnabled(store, id, false);
   assert.equal(writes, 1);
@@ -175,4 +176,88 @@ test("reinstall will not downgrade an incompatible schema or replace unreadable 
   await store.put(ENABLEMENT_KEY, '{"version":20}');
   await assert.rejects(setPluginEnabled(store, "context-app-projects", true), /Repair/);
   assert.equal(await (await store.get(ENABLEMENT_KEY)).text(), '{"version":20}');
+});
+
+test("re-enabling a v1 installation upgrades only the settings object, once and conditionally", async () => {
+  const app = "context-app-projects";
+  const legacy = { version: "0.1.0", schemaVersion: 1, indexes: { workspace: 1, controller: 1, list: 1 } };
+  const other = { version: "99.0.0", settings: { untouched: true } };
+  let text = JSON.stringify({ version: 1, disabled: [app, "context-projects"], apps: { projects: legacy, other } });
+  let writes = 0;
+  let conflict = true;
+  const store = {
+    capabilities: { conditionalWrite: true },
+    async get(key) {
+      assert.equal(key, ENABLEMENT_KEY);
+      return { etag: "old", text: async () => text };
+    },
+    async put(key, body, options) {
+      assert.equal(key, ENABLEMENT_KEY);
+      assert.deepEqual(options, { onlyIf: { etagMatches: "old" } });
+      writes++;
+      if (conflict) return null;
+      text = body;
+      return { etag: "new" };
+    },
+  };
+  const { resolveContextPlugins } = await import("../src/plugins/enablement.js");
+  await resolveContextPlugins(store);
+  assert.equal(writes, 0);
+  await assert.rejects(setPluginEnabled(store, app, true), /changed/);
+  assert.deepEqual(JSON.parse(text).apps.projects, legacy);
+  conflict = false;
+  const next = await setPluginEnabled(store, app, true);
+  assert.deepEqual(next.apps.projects, { ...legacy, schemaVersion: 2, version: projectsApp.version,
+    bindings: { folder: "list", controller: "controller" } });
+  assert.deepEqual(next.apps.other, other);
+  assert.deepEqual(next.disabled, ["context-projects"]);
+  await setPluginEnabled(store, app, true);
+  assert.equal(writes, 2);
+});
+
+test("gateway actions require an exact shipped handler, private tier and workspace admission", async () => {
+  const { bindActions } = await import("../src/apps/server.js");
+  const { runAppTool } = await import("../src/apps/run.js");
+  const { appTool, privateAppTools } = await import("../src/apps/tools.js");
+  const tools = [{ manifest: projectsApp }];
+  const fake = { create: () => 1, number: () => 2 };
+  assert.throws(() => bindActions(tools, { projects: { create: fake.create } }), /Missing/);
+  assert.throws(() => bindActions(tools, { projects: { ...fake, other() {} } }), /Undeclared/);
+  const number = appTool("project_ids");
+  assert.ok(privateAppTools.includes(number.name));
+  const calls = [];
+  const store = {
+    objectReading: { client: { facts: async input => { calls.push(input); return { served: true, admitted: false }; } } },
+    objectFacts: () => assert.fail("executed despite denied admission"),
+  };
+  for (const scope of ["team", "private"]) {
+    const result = await runAppTool(number, { scope, store, args: {} });
+    assert.equal(result.isError, true);
+    if (scope === "team") assert.equal(calls.length, 0);
+  }
+  assert.deepEqual(calls, [{ ask: "appAction", app: "projects", action: "number" }]);
+  await assert.rejects(runAppTool({ ...number, action: "create" }, { scope: "private", store }), /Unregistered/);
+});
+
+test("a real object-backed session admits each app action once and an identical retry creates no second ID", async t => {
+  try {
+    await import("node:sqlite");
+  } catch (error) {
+    if (error.code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw error;
+    return t.skip("node:sqlite unavailable");
+  }
+  const { inWorld } = await import("./planningCloseWorld.mjs");
+  const calls = [];
+  const analytics = { writeDataPoint: ({ blobs }) => {
+    if (blobs?.[0] === "sdk" && blobs[4] === "projects") calls.push(blobs.slice(1, 4));
+  } };
+  await inWorld({ notes: {}, env: { CALL_COUNTS: analytics } }, async w => {
+    const input = { action: "open_project", args: { slug: "draft", title: "Draft", builder: "Forge", priority: "P1" } };
+    const first = await w.write(input);
+    assert.match(first.text, /opened project: projects\/draft\/about.md \(ALICE-1\)/);
+    const again = await w.write(input);
+    assert.match(again.text, /already exists: projects\/draft\/about.md \(ALICE-1\)/);
+    assert.deepEqual(calls.filter(([op]) => op === "actionWrite"), Array(2).fill(["actionWrite", "mcp", "admitted"]));
+    assert.equal(calls.filter(([op]) => op === "maintenance").length, 1);
+  });
 });

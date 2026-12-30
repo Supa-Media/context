@@ -52,7 +52,7 @@
  * tools away.
  */
 
-import { installationFor, parentOfTools, installationRecord, compatible } from "../apps/installations.js";
+import { installationFor, parentOfTools, installationRecord, savedInstallation, compatible } from "../apps/installations.js";
 import { CONTEXT_PLUGINS, contextPluginById } from "./catalog.js";
 
 /** Beside the managed installs, and deliberately not inside `.obsidian/`. */
@@ -192,7 +192,7 @@ export function withDecision(decisions, id, enabled) {
   const next = { enabled: strip(base.enabled), disabled: strip(base.disabled), ...(base.apps ? { apps: base.apps } : {}) };
   const app = installationFor(id);
   if (app) {
-    const previous = base.apps?.[app.id];
+    const previous = savedInstallation(base, app.id);
     const record = !enabled && previous !== undefined ? previous : installationRecord(app, previous);
     next.apps = { ...base.apps, [app.id]: record };
   }

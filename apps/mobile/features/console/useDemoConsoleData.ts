@@ -9,6 +9,7 @@ import { useDemoFileBrowser } from "./files/useDemoFileBrowser";
 import { viewerIdentity } from "./identity";
 import type { ConsoleInvitation, ConsoleMember } from "./members/members";
 import type { ConsoleAuditEvent } from "./advanced/advanced";
+import { appViews } from "./plugins/appViews";
 import { REGISTRY_PAGE } from "./plugins/lifecycle";
 import type { ConsolePlugin } from "./plugins/plugins";
 import type { ConsoleShare } from "./shares/shares";
@@ -52,7 +53,7 @@ import type {
 /**
  * The Context plugins, as the gateway's catalogue declares them.
  *
- * Copied rather than imported: the landing page is a static demo and must not
+ * App rows come from bundled presentations. For the other rows, the landing page is a static demo and must not
  * pull the gateway's module into a web bundle for a handful of rows. Copied
  * *faithfully*, though — these ids, names and consequences are the real ones,
  * so the demo cannot show a product that does not exist.
@@ -130,31 +131,9 @@ export const DEMO_CONTEXT_PLUGINS = [
     offMeans:
       "The two contact tools disappear from connected clients, so an AI client can no longer list the people you correspond with or read one of their pages. Every contact page stays exactly where it is, still readable as an ordinary note and still shown in the console; the connected accounts that build them keep running, so turn one off under Email or Chats if that is what you meant.",
   },
-  {
-    id: "context-app-projects",
-    name: "Projects",
-    description: "Show the Projects list, board and lifecycle views in this workspace.",
-    version: "0.1.0",
-    author: "Context",
-    enabled: true,
-    defaultEnabled: true,
-    tools: [],
-    surfaces: ["Console", "Connected assistants"],
-    offMeans: "The folder shows ordinary files. Assistant tools for creating and numbering projects turn off. Notes, IDs, sheets and existing automations stay in place.",
-  },
-  {
-    id: "context-projects",
-    name: "Projects tools",
-    description: "Let connected assistants create projects and number existing ones.",
-    version: "0.1.0",
-    author: "Context",
-    enabled: true,
-    defaultEnabled: true,
-    tools: ["open_project", "project_ids"],
-    surfaces: ["Connected assistants"],
-    offMeans:
-      "Assistants lose the create and number tools. Projects, ordinary note editing and existing files stay available.",
-  },
+  ...appViews.settings.map(row => ({
+    ...row, id: "context-" + row.id, author: "Context", enabled: true, defaultEnabled: true,
+  })),
 ];
 
 const DEMO_PLUGINS: ConsolePlugin[] = [
