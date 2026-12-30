@@ -77,6 +77,8 @@ export interface ContextMoveProgress {
    */
   skipped: readonly { path: string; reason: "encrypted" | "too_large" }[];
   error?: string;
+  /** The viewer started it, and it stopped for something trying again can get past: the app may take it up by itself. */
+  resumable?: boolean;
 }
 
 /**

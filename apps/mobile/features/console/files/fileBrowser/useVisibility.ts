@@ -19,6 +19,7 @@ import { onBucketWrite } from "../bucketWrites";
 import { ancestorsOf, parentPath } from "../paths";
 import { findEntry } from "../tree";
 import { isGroupVisibility } from "../types";
+import { lineName } from "../quietLines";
 import type { ScopeVisibility } from "../scope";
 import type { BrowserStateValues } from "./useBrowserState";
 import type { FileActionsValues } from "./useFileActions";
@@ -36,12 +37,12 @@ type VisibilityDeps =
   >
   & Pick<BrowserStateValues, "expanded" | "selectedPath" | "setExpanded" | "setNotice">
   & Pick<OfflineQueueValues, "listings" | "listingsRef">
-  & Pick<ListingsValues, "ensureListing" | "refresh" | "reportRefreshFailure">
+  & Pick<ListingsValues, "ensureListing" | "refresh">
   & Pick<RunOperationValues, "run">;
 
 export function useVisibility(deps: VisibilityDeps) {
   const {
-    ensureListing, expanded, listings, listingsRef, refresh, reportRefreshFailure, run,
+    ensureListing, expanded, listings, listingsRef, refresh, run,
     selectedPath, setDirectoryVisibility, setExpanded, setNoteVisibility, setNotice,
     updateStorageLayoutAction, workspaceId,
   } = deps;
@@ -83,7 +84,7 @@ export function useVisibility(deps: VisibilityDeps) {
       // write, and Members moves through here (`scopeGuard`).
       if (current !== undefined && isGroupVisibility(current) && !current.startsWith("@#")) {
         setNotice(
-          `${path} is shared with ${current}. Changing that is not something this control can do.`,
+          `${lineName(path)} is shared with ${current}. Change that in its group settings.`,
         );
         return false;
       }
@@ -102,7 +103,7 @@ export function useVisibility(deps: VisibilityDeps) {
         }
         await setNoteVisibility(args);
         return { touched: [path] };
-      });
+      }, undefined, undefined, { doing: "share" });
     },
     [listings, run, setDirectoryVisibility, setNoteVisibility, workspaceId],
   );
@@ -197,9 +198,9 @@ export function useVisibility(deps: VisibilityDeps) {
       const stale = ["", ...ancestorsOf(write.path)].filter(
         (folder) => folder === parent || held[folder] !== undefined,
       );
-      void refresh([...new Set(stale)]).catch(reportRefreshFailure);
+      void refresh([...new Set(stale)]).catch(() => {});
     });
-  }, [refresh, reportRefreshFailure, workspaceId]);
+  }, [refresh, workspaceId]);
 
   return { setVisibility, updateStorageLayout };
 }

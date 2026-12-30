@@ -10,6 +10,7 @@
  * before.
  */
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { Notice, NoticeKind } from "../quietLines";
 import type { ToastSpec } from "../../../design/components/Toast";
 import type { Clipboard } from "../clipboard";
 import { editorReducer, emptyEditor } from "../editor";
@@ -121,7 +122,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
   }, []);
   const [editor, dispatch] = useReducer(editorReducer, emptyEditor);
   const [clipboard, setClipboard] = useState<Clipboard | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [said, setSaid] = useState<Notice | null>(null);
   /** The note whose read came back unreadable (`../unreadable.ts`), or null. */
   const [unreadable, setUnreadable] = useState<string | null>(null);
   /** The note the server never got to in time, every try spent (`DidntOpenNote`), or null. */
@@ -185,10 +186,23 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
     is what decides when the undo goes away.
   */
   const nextToastId = useRef(0);
-  const dismissToast = useCallback(
-    (id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)),
-    [],
-  );
+  const dismissToast = useCallback((id: string) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+    setSaid((current) => (current?.id === id ? null : current));
+  }, []);
+  /**
+   * Say what went wrong, or `null` to take it back: one quiet line for eight seconds (`quietLines.ts`). Said again, it
+   * is a new line with its own eight seconds. How one thing is coming along is the same line, its words changing.
+   */
+  const setNotice = useCallback((text: string | null, kind: NoticeKind = "problem") => {
+    nextToastId.current += 1;
+    const id = `notice-${nextToastId.current}`;
+    setSaid((now) => (text === null ? null : { id: kind === "done" && now?.kind === "done" ? now.id : id, kind, text }));
+  }, []);
+  /** Take a notice back if it is still the one being said. */
+  const unsayNotice = useCallback((text: string) => {
+    setSaid((current) => (current?.text === text ? null : current));
+  }, []);
 
   /**
    * Say something transient that is nobody's operation.
@@ -199,6 +213,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
    * identity, for the reason that counter's own comment gives.
    */
   const say = useCallback((message: string, undo?: () => void) => {
+    setSaid(null);
     nextToastId.current += 1;
     setToasts([{ id: `say-${nextToastId.current}`, message, ...(undo === undefined ? {} : { undo }) }]);
   }, []);
@@ -298,7 +313,7 @@ export function useBrowserState(scope: { current: { epoch: number } }) {
     ...onlineMoves, bucketListings, setListings, listedAtRef, nextListingStamp, drawLocally, drawRemoval, indexedPaths, setIndexedPaths, expanded,
     setExpanded, selectedPath, setSelectedPath, navigations, setNavigations, renamed, noteRenamed,
     opening, setOpening,
-    settleOpening, editor, dispatch, clipboard, setClipboard, notice, setNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,
+    settleOpening, editor, dispatch, clipboard, setClipboard, notice: said?.text ?? null, said, setNotice, unsayNotice, unreadable, setUnreadable, didntOpen, setDidntOpen, notFound, setNotFound, toasts,
     setToasts,
     busy, setBusy, loading, setLoading, editorRef, collaborationPaths, renamingRef, unsentCreates, selectedPathRef, besideRef, shownNotePath,
     nextToastId, dismissToast, say, saveRuns, saveTimers, saveLedger: saveLedger.current, operationRun, openRun, autosaveNowRef,

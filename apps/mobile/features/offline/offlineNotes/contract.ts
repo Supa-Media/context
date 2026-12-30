@@ -96,6 +96,8 @@ export interface OfflineNotes {
   savedDraft: (path: string) => Promise<Draft | null>;
   /** Untitled notes whose words are on this device and whose first save nothing has confirmed. */
   keptNewNotes: () => Promise<Draft[]>;
+  /** Words a save failed for after their note was left, from this visit or an earlier one. */
+  unsentDrafts: () => Promise<Draft[]>;
   /** Every path words on this device are filed under (drafts and the queue): no new or moved note may take one. */
   draftPaths: () => Promise<string[]>;
   /**
@@ -118,6 +120,13 @@ export interface OfflineNotes {
    * waits for the typing to pause. Refused where other words are already filed under that path.
    */
   storeDraft: (draft: Draft) => Promise<void>;
+  /** Whether words may still be sent from here: not once the person has signed out, or begun to. */
+  maySave: () => boolean;
+  /**
+   * Keep words whose save failed after their note was left, marked `unsent` for `unsentDrafts`, and answer what is kept:
+   * more than was given where the note's draft has gone on from it, `null` where it holds something else.
+   */
+  keepUnsent: (draft: Draft) => Promise<string | null>;
   forgetDraft: (path: string) => void;
   /**
    * A save of `written` landed. The device copy goes only if it holds nothing
