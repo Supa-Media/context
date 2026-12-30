@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { launchBrowser, measureAll } from './load-speed-browser.mjs';
-import { judge, loadBaseline } from './load-speed-gate.mjs';
+import { judge, loadBaseline, parseGateArgs } from './load-speed-gate.mjs';
 
 const require = createRequire(new URL('../apps/mobile/package.json', import.meta.url));
 let playwright;
@@ -48,4 +48,12 @@ test('the checked-in baseline passes current-main pages and fails a deliberately
     await new Promise(resolve => fast.server.close(resolve));
     await new Promise(resolve => delayed.server.close(resolve));
   }
+});
+
+test('the gate accepts a like-for-like baseline file alongside the default baseline', () => {
+  assert.deepEqual(parseGateArgs(['config.json']), { configPath: 'config.json', outputPath: undefined, baselinePath: null });
+  assert.deepEqual(parseGateArgs(['config.json', 'out.json', '--baseline', 'base.json']), { configPath: 'config.json', outputPath: 'out.json', baselinePath: 'base.json' });
+  assert.throws(() => parseGateArgs([]), /Usage/);
+  assert.throws(() => parseGateArgs(['config.json', '--baseline']), /Usage/);
+  assert.throws(() => parseGateArgs(['config.json', '--unknown']), /Unknown option/);
 });

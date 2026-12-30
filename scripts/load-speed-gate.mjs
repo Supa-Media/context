@@ -38,11 +38,30 @@ export async function measureAndJudge(config, baseline = null, allowance = ALLOW
   } finally { await browser.close(); }
 }
 
+export function parseGateArgs(args) {
+  const usage = 'Usage: node scripts/load-speed-gate.mjs config.json [output.json] [--baseline baseline.json]';
+  let configPath;
+  let outputPath;
+  let baselinePath = null;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--baseline') {
+      baselinePath = args[++i];
+      if (!baselinePath) throw new Error(usage);
+    } else if (arg.startsWith('--')) {
+      throw new Error(`Unknown option ${arg}. ${usage}`);
+    } else if (configPath === undefined) configPath = arg;
+    else if (outputPath === undefined) outputPath = arg;
+    else throw new Error(usage);
+  }
+  if (configPath === undefined) throw new Error(usage);
+  return { configPath, outputPath, baselinePath };
+}
+
 async function main() {
-  const [configPath, outputPath] = process.argv.slice(2);
-  if (!configPath) throw new Error('Usage: node scripts/load-speed-gate.mjs config.json [output.json]');
+  const { configPath, outputPath, baselinePath } = parseGateArgs(process.argv.slice(2));
   const config = JSON.parse(await readFile(configPath, 'utf8'));
-  const result = await measureAndJudge(config);
+  const result = await measureAndJudge(config, baselinePath === null ? null : await loadBaseline(baselinePath));
   if (outputPath) await writeFile(outputPath, JSON.stringify({ ...result.measured, gate: { ok: result.ok, allowance: result.allowance, errors: result.errors } }, null, 2) + '\n', { mode: 0o600 });
   console.log(result.report);
   process.exitCode = result.ok ? 0 : 1;

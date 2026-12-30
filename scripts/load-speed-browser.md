@@ -46,9 +46,13 @@ an element that moves after it is visible still counts.
 recorded 2026-12-29T15:25-15:28Z (median first content and median arrival gap,
 in ms, for project, bot and note pages on phone and desktop). The budget is
 10% above each number. `node scripts/load-speed-gate.mjs <config.json>
-[output.json]` measures three cold runs per page and device with real Chromium,
-compares them with that baseline, writes the measurements and exits non-zero
-when any metric is over budget. `PLAYWRIGHT_CHROMIUM_EXECUTABLE` may name a
-local browser build. The gate's own test serves an unchanged fixture page and a
-deliberately delayed build in Chromium: the unchanged page passes the checked-in
-baseline and the delayed page fails the 10% budget.
+[output.json] [--baseline baseline.json]` measures three cold runs per page and
+device with real Chromium, compares them with that baseline, writes the
+measurements and exits non-zero when any metric is over budget. The default is
+the checked-in baseline; `--baseline` takes measurements captured in the same
+environment and session on pinned current main, for a like-for-like comparison
+when absolute first-content times move with host load.
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` may name a local browser build. The gate's own
+test serves an unchanged fixture page and a deliberately delayed build in
+Chromium: the unchanged page passes the checked-in baseline and the delayed
+page fails the 10% budget.
