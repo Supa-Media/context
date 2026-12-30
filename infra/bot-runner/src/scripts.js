@@ -260,6 +260,8 @@ export function runEnvOf(run, extra, worker) {
     THREAD_RESUME: restartRetryOf(worker?.THREAD_RESUME),
     // SUPA-501: each code helper gets its own worktree (`worktrees.mjs`), on unless "0" or "off".
     HELPER_WORKTREES: helperWorktrees.worktreesOff(worker?.HELPER_WORKTREES) ? "0" : "1",
+    // SUPA-520: leave full runs to GitHub, the runner Worker's BOT_LEAVE_FULL_RUNS: only "0" turns it off; a note value cannot.
+    BOT_LEAVE_FULL_RUNS: worker?.BOT_LEAVE_FULL_RUNS === "0" ? "0" : "1",
     CHECKOUT_TRIAL: "", CHECKOUT_UNTIL: "",
     HELPER_WORKTREE_BASE: `${HOME}/work`,
     ...(helperWorktreeMaxMiBOf(worker) ? { HELPER_WORKTREE_MAX_MIB: helperWorktreeMaxMiBOf(worker) } : {}),
