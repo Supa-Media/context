@@ -12,7 +12,7 @@
  *  4. with `screenshots`, a third person who types their username on the real page and waits in the app sees the five
  *     folders and "Start here" arrive in the sidebar without reloading (Dev2, 2026-12-30: they did not);
  *  5. and "Start here" is open, with nothing pressed (Dev2, 2026-12-30);
- *  6. a folder unpacked from another app's export (notes, collection indexes and attachments, as Mem writes it) comes in
+ *  6. with `screenshots`, a folder unpacked from another app's export (notes, collection indexes and attachments, as Mem writes it) comes in
  *     through Settings, Storage, Import: every file lands, a note keeps its words, and a link in an index opens its
  *     note. /guides/moving-from-mem tells people to do exactly this.
  * With `screenshots`, each new workspace's starter is also shot at phone and desktop width.
@@ -304,16 +304,18 @@ async function walkImport(ws) {
     await page.getByTestId("settings-vault-upload").click();
     const done = await page.getByText("Import complete", { exact: true }).waitFor({ timeout: 90_000 }).then(() => true, () => false);
     await shoot("4-done");
-    check("6 an exported folder comes in through Settings", done, "the page never said Import complete");
+    check("6 an exported folder comes in through Settings", done, done ? "" : "the page never said Import complete");
+    const all = await page.getByText("4 files uploaded", { exact: true }).isVisible().catch(() => false);
+    check("6 every file in it lands", all, all ? "" : "some were skipped");
     const note = await read(ws.convex, ws.workspaceId, `Imports/${EXPORT}/notes/Kitchen remodel.md`);
-    check("6 an imported note keeps its words", note !== null && body(note.text) === body(KITCHEN), note === null ? "missing" : "changed");
+    check("6 an imported note keeps its words", note !== null && body(note.text) === body(KITCHEN), note === null ? "missing" : body(note.text) === body(KITCHEN) ? "" : "changed");
     await open(`Imports/${EXPORT}/collections/Home.md`);
     await shoot("5-index");
     await page.getByText("Kitchen remodel", { exact: true }).last().click();
     const followed = await page.getByText("Paint the cabinets green", { exact: false }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
     await pause(4000);
     await shoot("6-note");
-    check("6 a link in an imported index opens its note", followed, "the note never opened");
+    check("6 a link in an imported index opens its note", followed, followed ? "" : "the note never opened");
     await open(`Imports/${EXPORT}/attachments/plan.png`);
     await shoot("7-picture");
   } finally {
