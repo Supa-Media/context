@@ -74,9 +74,14 @@ export function readsAs(store, session) {
   return (name, args) => callToolForSession({ name, arguments: args }, store, own);
 }
 
-/** Tex's Worker over the gateway's `TEXTING` binding, when it has the run methods; null without it. */
+/**
+ * Tex's Worker over the gateway's `TEXTING` binding, when it has the run methods; null without it. Only staging binds
+ * `NOTE_RUNS`, and then it is the one asked: a run calls back into the gateway that started it, and staging's `TEXTING`
+ * is bound to production's gateway, which refuses staging's grants (`wrangler.toml`, env staging).
+ */
 export function texWorker(env, method) {
-  return typeof env?.TEXTING?.[method] === "function" && typeof env.TEXTING.runWired === "function" ? env.TEXTING : null;
+  const worker = env?.NOTE_RUNS ?? env?.TEXTING;
+  return typeof worker?.[method] === "function" && typeof worker.runWired === "function" ? worker : null;
 }
 
 /** Whether Tex's config has `run` ("note" or "mail") on, as Tex's Worker answers it; false without the Worker. */

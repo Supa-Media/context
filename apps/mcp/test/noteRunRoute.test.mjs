@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { handleNoteRun, handleNoteRuns, NOTE_RUN_PATH, NOTE_RUNS_READ_PATH } from "../src/http/noteRunDoor.js";
+import { handleNoteRun, handleNoteRuns, NOTE_RUN_PATH, NOTE_RUNS_READ_PATH, texWorker } from "../src/http/noteRunDoor.js";
 import { texWorkerFor } from "./noteRunWorkerStub.mjs";
 
 const NOW = 1_800_000_000_000;
@@ -530,5 +530,21 @@ describe("the route is registered beside the app's chat", () => {
     const { APP_ROUTES } = await import("../src/http/appRoutes.js");
     assert.equal(APP_ROUTES.get(NOTE_RUN_PATH), handleNoteRun);
     assert.equal(APP_ROUTES.get(NOTE_RUNS_READ_PATH), handleNoteRuns);
+  });
+});
+
+describe("the Worker a run is asked of", () => {
+  const worker = () => ({ noteRun() {}, runWired() {} });
+
+  it("is TEXTING, or NOTE_RUNS where an environment binds one", () => {
+    const TEXTING = worker();
+    const NOTE_RUNS = worker();
+    assert.equal(texWorker({ TEXTING }, "noteRun"), TEXTING);
+    assert.equal(texWorker({ TEXTING, NOTE_RUNS }, "noteRun"), NOTE_RUNS);
+  });
+
+  it("is nobody when NOTE_RUNS lacks the method: a run never falls back to a Tex that calls another gateway", () => {
+    assert.equal(texWorker({ TEXTING: worker(), NOTE_RUNS: { runWired() {} } }, "noteRun"), null);
+    assert.equal(texWorker({}, "noteRun"), null);
   });
 });

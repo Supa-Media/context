@@ -804,6 +804,16 @@ binding = "TEXTING"
 service = "context-agent-staging"
 entrypoint = "TexRoutines"
 
+# Tex in a note's comments and mail calls back into the gateway that started the
+# run, with that person's grant. The Worker above calls production's gateway,
+# which refuses staging's grants, so these runs go to the Tex bound to this
+# gateway (same code, deployed with it). Staging only: elsewhere `TEXTING` is
+# already that Worker (`texWorker`, src/http/noteRunDoor.js).
+[[env.staging.services]]
+binding = "NOTE_RUNS"
+service = "context-agent-fresh"
+entrypoint = "TexRoutines"
+
 [[env.staging.services]]
 binding = "TEX_EVAL_HTTP"
 service = "context-tex-eval-staging"
