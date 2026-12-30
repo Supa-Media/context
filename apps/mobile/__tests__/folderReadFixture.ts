@@ -119,7 +119,12 @@ export const row = (note: ListNote) => ({
   ...(note.text === undefined ? {} : { text: note.text }),
 });
 
-export function makeSource(fixture: Fixture, queue: FolderReadQueue, recorder: Recorder, options: { latencyMs?: number; hold?: Map<string, Promise<void>>; failOnce?: Set<string>; visible?: (note: ListNote) => boolean } = {}): FolderListSource {
+export function makeSource(
+  fixture: Fixture,
+  queue: FolderReadQueue,
+  recorder: Recorder,
+  options: { latencyMs?: number; hold?: Map<string, Promise<void>>; failOnce?: Set<string>; visible?: (note: ListNote) => boolean; deviceFirst?: boolean } = {},
+): FolderListSource {
   const latency = options.latencyMs ?? 0;
   const held = options.hold ?? new Map<string, Promise<void>>();
   const failOnce = options.failOnce ?? new Set<string>();
@@ -179,6 +184,7 @@ export function makeSource(fixture: Fixture, queue: FolderReadQueue, recorder: R
     online: () => true,
     openMirror: async () => null,
     needed: async () => () => new Set<string>(),
+    ...(options.deviceFirst ? { deviceFirst: true } : {}),
     io: {
       folderNotes: (folder, _subfolders, _cursor, depth) =>
         work(`folder:${folder}:${depth ?? "all"}`, "folder", () => {

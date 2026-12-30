@@ -154,7 +154,7 @@ export function useFolderLists(
         // gateway with (a person's hourly grants ran out): a slow or failed gateway is never
         // asked again through the control plane, which reaches the same object (Dev2, 2026-12-16, @supa: a page that
         // timed out at 8 seconds asked it twice, through Convex the second time).
-        folderNotes: async (folder, subfolders, cursor, depth) => {
+        folderNotes: async (folder, subfolders, cursor, depth, signal) => {
           const url = folderNotesUrl(MCP_ENDPOINT);
           const gateway = url === null ? null : await folderGateway();
           const answer =
@@ -172,6 +172,7 @@ export function useFolderLists(
                   // The Projects page asks for the index's answer beside this (`loadProjects`); any other folder's sheets come whole.
                   indexed: depth !== undefined,
                   timeoutMs: FOLDER_PAGE_TIMEOUT_MS,
+                  ...(signal === undefined ? {} : { signal }),
                 });
           if (answer === null) throw new Error("folder_notes_unavailable");
           if ("page" in answer) return answer.page;
@@ -220,7 +221,11 @@ export function useFolderLists(
     const loadProjects = async () =>
       offline.current
         ? null
-        : queue.run(`projects:${workspaceId}`, { priority: "page" }, () => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken })));
+        : queue.run(
+            `projects:${workspaceId}`,
+            { priority: "page", epoch: source.changeEpoch?.() ?? 0 },
+            () => folderGateway().then((gateway) => gateway.projectNotesThroughGateway({ mcpEndpoint: MCP_ENDPOINT, token: gatewayToken })),
+          );
     const isOffline = () => offline.current;
     const queryNotes: NonNullable<FolderListSource["queryNotes"]> = async (input) => {
       if (isOffline()) throw new Error("offline");

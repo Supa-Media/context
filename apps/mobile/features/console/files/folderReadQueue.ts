@@ -94,7 +94,8 @@ interface Job {
   readonly epoch: number;
   readonly seq: number;
   readonly enqueuedAt: number;
-  readonly task: () => Promise<unknown>;
+  readonly task: (signal: AbortSignal) => Promise<unknown>;
+  readonly controller: AbortController;
   readonly waiters: Set<Waiter>;
   state: "queued" | "running" | "settled";
 }
@@ -123,8 +124,8 @@ export class FolderReadQueue {
   }
 
   /** Run `task` under `key`: joined, bounded, priority-ordered and cancellable when enabled; direct when off. */
-  run<T>(key: string, options: FolderReadOptions | undefined, task: () => Promise<T>): Promise<T> {
-    if (!this.enabled) return task();
+  run<T>(key: string, options: FolderReadOptions | undefined, task: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    if (!this.enabled) return task(new AbortController().signal);
     if (options?.signal?.aborted === true) return Promise.reject(new ReadCancelled());
     activeQueues.add(this);
     const priority = options?.priority === "readAhead" ? READ_AHEAD : PAGE;
@@ -142,7 +143,17 @@ export class FolderReadQueue {
       if (existing.state === "queued") this.drop(existing);
       else if (this.jobs.get(key) === existing) this.jobs.delete(key);
     }
-    const job: Job = { key, priority, epoch, seq: (this.seq += 1), enqueuedAt: this.now(), task, waiters: new Set(), state: "queued" };
+    const job: Job = {
+      key,
+      priority,
+      epoch,
+      seq: (this.seq += 1),
+      enqueuedAt: this.now(),
+      task,
+      controller: new AbortController(),
+      waiters: new Set(),
+      state: "queued",
+    };
     this.jobs.set(key, job);
     this.waiting.push(job);
     if (this.waiting.length > this.counters.maxQueued) this.counters.maxQueued = this.waiting.length;
@@ -162,6 +173,7 @@ export class FolderReadQueue {
         this.counters.cancelled += 1;
         waiter.reject(new ReadCancelled());
       }
+      this.abandon(job);
     }
     this.jobs.clear();
   }
@@ -183,8 +195,9 @@ export class FolderReadQueue {
         const onAbort = () => {
           if (!job.waiters.delete(waiter)) return;
           this.counters.cancelled += 1;
-          if (job.state === "queued" && job.waiters.size === 0) this.drop(job);
           reject(new ReadCancelled());
+          if (job.state === "queued" && job.waiters.size === 0) this.drop(job);
+          else if (job.state === "running" && job.waiters.size === 0) this.abandon(job);
         };
         waiter.onAbort = onAbort;
         if (signal.aborted) {
@@ -210,6 +223,17 @@ export class FolderReadQueue {
     }
   }
 
+  /** Release a running job's slot and tell its task to stop when its last waiter left. */
+  private abandon(job: Job): void {
+    if (job.state !== "running") return;
+    job.state = "settled";
+    job.controller.abort();
+    this.active = Math.max(0, this.active - 1);
+    this.running.delete(job);
+    if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
+    this.pump();
+  }
+
   private pump(): void {
     while (this.active < this.limit && this.waiting.length > 0) {
       const at = this.pick();
@@ -222,7 +246,7 @@ export class FolderReadQueue {
       if (this.active > this.counters.peak) this.counters.peak = this.active;
       let running: Promise<unknown>;
       try {
-        running = Promise.resolve(job.task());
+        running = Promise.resolve(job.task(job.controller.signal));
       } catch (error) {
         running = Promise.reject(error);
       }
@@ -254,6 +278,7 @@ export class FolderReadQueue {
   }
 
   private settle(job: Job, ok: boolean, value: unknown): void {
+    if (job.state !== "running") return;
     this.active -= 1;
     this.running.delete(job);
     job.state = "settled";

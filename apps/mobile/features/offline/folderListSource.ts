@@ -114,7 +114,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     changeCount += 1;
     for (const listener of [...listeners]) listener();
   };
-  const runRead = <T>(key: string, options: FolderReadOptions | undefined, task: () => Promise<T>): Promise<T> =>
+  const runRead = <T>(key: string, options: FolderReadOptions | undefined, task: (signal: AbortSignal) => Promise<T>): Promise<T> =>
     queue.run(
       key,
       {
@@ -135,6 +135,8 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
   */
   const answered = new Map<string, { list: Listed; at: number }>();
   const asking = new Map<string, { epoch: number; promise: Promise<Listed> }>();
+  /** The newest epoch asked per list: an older request that settles late never changes shared state. */
+  const latestEpoch = new Map<string, number>();
   const stale = () => {
     for (const each of answered.values()) each.at = 0;
   };
@@ -175,10 +177,16 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
     const runEpoch = options?.epoch ?? changeCount;
     const running = asking.get(key);
     if (running !== undefined && running.epoch >= runEpoch) return running.promise;
+    const latest = latestEpoch.get(key);
+    if (latest === undefined || runEpoch > latest) latestEpoch.set(key, runEpoch);
     const entry: { epoch: number; promise: Promise<Listed> } = { epoch: runEpoch, promise: Promise.resolve({ notes: [], complete: false }) };
-    const request = runRead(`load:${key}`, { ...(options ?? {}), epoch: runEpoch }, () => tableListNotes(io, folder, subfolders, depth)).then(
+    const request = runRead(`load:${key}`, { ...(options ?? {}), epoch: runEpoch }, (signal) => tableListNotes(io, folder, subfolders, depth, signal)).then(
       (answer) => {
         if (asking.get(key) === entry) asking.delete(key);
+        // A newer request superseded this one: answer its own caller without touching shared state or the epoch.
+        if (latestEpoch.get(key) !== entry.epoch) {
+          return interrupted(answer) && keepsCompleteTree() ? (lastComplete.get(key) ?? answer) : answer;
+        }
         const list = keepComplete(key, answer);
         const before = answered.get(key);
         // Never cache an unavailable empty answer for LIST_REFRESH_MS: the next open should ask again.
@@ -188,7 +196,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       },
       (error: unknown) => {
         if (asking.get(key) === entry) asking.delete(key);
-        if (isServerRefusal(error)) lastComplete.delete(key);
+        if (latestEpoch.get(key) === entry.epoch && isServerRefusal(error)) lastComplete.delete(key);
         throw error;
       },
     );
@@ -241,7 +249,7 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
           // One query a page; where the server cannot answer yet the List is
           // drawn incomplete rather than read note by note from the bucket —
           // or, where it answered completely before, as it did then.
-          return keepComplete(key, await runRead(`load:${key}`, options, () => tableListNotes(io, folder, subfolders, depth)));
+          return keepComplete(key, await runRead(`load:${key}`, options, (signal) => tableListNotes(io, folder, subfolders, depth, signal)));
         } catch (error) {
           if (isReadCancelled(error)) throw error;
           // The last complete answer this session, where there is one: what the server said a moment ago.
@@ -266,9 +274,9 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
       };
       if (!online()) return device();
       try {
-        const answer = await runRead(`abouts:${folder}`, options, async () => {
+        const answer = await runRead(`abouts:${folder}`, options, async (signal) => {
           const quick = io.aboutNotes === undefined ? null : await io.aboutNotes(folder);
-          return quick ?? aboutsOf(await tableListNotes(io, folder, true));
+          return quick ?? aboutsOf(await tableListNotes(io, folder, true, undefined, signal));
         });
         return keepComplete(key, answer);
       } catch (error) {
@@ -296,9 +304,11 @@ export function folderListSource({ workspaceId, scope, canEdit, io, openMirror, 
         try {
           // A gateway that failed throws here, to the device's copy: never the control plane, which asks the same object.
           // The gateway's parent reads join the shared queue (`frontNotesThroughGateway`), so `loadFront` is not queued
-          // again here (that would nest one queue slot inside another and could exhaust the limit).
-          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, { ...(options ?? {}), queue });
-          const front = quick ?? (await runRead(`fronts-server:${JSON.stringify([...folders].sort())}`, options, () => serverFrontNotes(io, folders)));
+          // again here (that would nest one queue slot inside another and could exhaust the limit). They carry this
+          // source's change epoch so a read after a write never joins a pre-change parent job.
+          const frontOptions: FrontNotesOptions = { ...(options ?? {}), queue, epoch: options?.epoch ?? changeCount };
+          const quick = io.frontNotes === undefined ? null : await io.frontNotes(folders, frontOptions);
+          const front = quick ?? (await runRead(`fronts-server:${JSON.stringify([...folders].sort())}`, frontOptions, () => serverFrontNotes(io, folders)));
           lastFront.set(key, front);
           return front;
         } catch (error) {

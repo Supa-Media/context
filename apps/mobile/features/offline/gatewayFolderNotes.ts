@@ -99,6 +99,7 @@ export async function folderPageThroughGateway(options: {
   indexed?: boolean;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }): Promise<GatewayFolderPage> {
   const level = options.depth !== undefined;
   const body = JSON.stringify({
@@ -119,7 +120,14 @@ export async function folderPageThroughGateway(options: {
       throw error;
     }
   };
-  const answer = await postWithGrant({ url: options.url, token, body, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}), ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}) });
+  const answer = await postWithGrant({
+    url: options.url,
+    token,
+    body,
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  });
   if (ungranted || answer?.status === 409) return { handedBack: true };
   const page = answer?.status === 200 ? folderNotesAnswer(answer.body) : null;
   return page === null ? null : { page };
@@ -188,7 +196,7 @@ export async function frontNotesThroughGateway(options: {
   };
   const pages = await Promise.all(
     parents.map(async (parent) => {
-      const load = () =>
+      const load = (signal?: AbortSignal) =>
         folderPageThroughGateway({
           url: options.url,
           token: options.token,
@@ -199,8 +207,12 @@ export async function frontNotesThroughGateway(options: {
           fronts: true,
           words: true,
           fetchImpl: options.fetchImpl,
+          ...(signal === undefined ? {} : { signal }),
         });
-      const answer = options.queue === undefined ? await load() : await options.queue.run(`front-parent:${parent}`, readOptions, load);
+      const answer =
+        options.queue === undefined
+          ? await load(options.signal)
+          : await options.queue.run(`front-parent:${parent}`, readOptions, (signal) => load(signal));
       // A gateway that failed is not asked again through the control plane, which reaches the same object.
       if (answer === null) throw new Error("front_notes_unavailable");
       const page = "page" in answer ? answer.page : null;

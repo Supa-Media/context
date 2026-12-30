@@ -21,13 +21,20 @@ export async function postWithGrant(options: {
   body: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  signal?: AbortSignal;
   /** How the answer's body is read. Absent: as JSON. */
   read?: (response: Response) => Promise<unknown>;
 }): Promise<{ status: number; body: unknown } | null> {
   const doFetch = options.fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== "function") return null;
   const send = async (token: string): Promise<{ status: number; body: unknown } | null> => {
+    if (options.signal?.aborted === true) return null;
     const abort = typeof AbortController === "function" ? new AbortController() : null;
+    const onExternalAbort = () => abort?.abort();
+    if (abort !== null && options.signal !== undefined) {
+      if (options.signal.aborted) abort.abort();
+      else options.signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
     const deadline = setTimeout(() => abort?.abort(), options.timeoutMs ?? GATEWAY_FOLDER_NOTES_TIMEOUT_MS);
     try {
       const response = await doFetch(options.url, {
@@ -42,6 +49,7 @@ export async function postWithGrant(options: {
       return null;
     } finally {
       clearTimeout(deadline);
+      if (abort !== null && options.signal !== undefined) options.signal.removeEventListener("abort", onExternalAbort);
     }
   };
 
