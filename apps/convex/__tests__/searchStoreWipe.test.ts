@@ -128,7 +128,7 @@ describe("the SearchStore wipe door", () => {
     expect(sql.exec("SELECT COUNT(*) AS n FROM ss_word_chunks").toArray()[0].n).toBe(0);
   });
 
-  test("a deployment without the SearchStore binding answers empty, and a store that fails or stays non-empty answers 502", async () => {
+  test("a deployment without the SearchStore binding answers unavailable, and a store that fails or stays non-empty answers 502", async () => {
     const { t, workspaceId, otherId, env, controlPlane } = await world();
     await t.mutation(internal.functions.texStoreTickets.mint, {
       hashedTicket: await hashToken("good"),
@@ -137,8 +137,8 @@ describe("the SearchStore wipe door", () => {
       now: Date.now(),
     });
     const noBinding = await callDoor({ GATEWAY_SECRET: TEST_GATEWAY_SECRET }, controlPlane, { ...auth, "x-search-ticket": "good" });
-    expect(noBinding.status).toBe(200);
-    expect(await noBinding.json()).toEqual({ ok: true, wiped: true, empty: true, absent: true });
+    expect(noBinding.status).toBe(503);
+    expect(await noBinding.json()).toEqual({ ok: false, empty: false });
 
     const failed = await callDoor(
       { ...env, SEARCH_STORE: { idFromName: (n: string) => n, get: () => ({ fetch: async () => new Response("{}", { status: 503 }) }) } },
@@ -199,6 +199,18 @@ describe("the control plane's retrying wipe", () => {
       expect(await pendingWipes(t)).toEqual([]);
     } finally {
       logged.mockRestore();
+    }
+  });
+
+  test("missing gateway configuration cannot certify erasure and schedules another attempt", async () => {
+    const { t, workspaceId } = await world();
+    vi.stubEnv("STORAGE_MOVER_ORIGIN", undefined);
+    vi.stubEnv("GATEWAY_SECRET", undefined);
+    try {
+      await t.action(internal.functions.texStoreWipe.wipeWorkspace, { workspaceId, attempt: 0 });
+      expect(await pendingWipes(t)).toEqual([{ name: "functions/texStoreWipe:wipeWorkspace", args: { workspaceId, attempt: 1 } }]);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

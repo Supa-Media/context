@@ -54,12 +54,12 @@ async function wipeTexOwner(ctx: ActionCtx, owner: string, workspaceId: Id<"work
   }
 }
 
-/** One workspace's SearchStore wipe; `true` when the copy is verified empty or there is no SearchStore to reach. */
+/** One workspace's SearchStore wipe; `true` when the copy is verified empty. */
 async function wipeSearchStore(ctx: ActionCtx, workspaceId: Id<"workspaces">, attempt: number): Promise<boolean> {
   const run = consoleSearchStoreWipe(ctx, workspaceId);
-  // A deployment that cannot reach a gateway has no SearchStore objects either: nothing was ever kept in one.
-  if (run === null) return true;
   try {
+    // A missing binding or gateway setting may be temporary. Keep the retry until verified.
+    if (run === null) throw new Error("SEARCH_STORE_UNAVAILABLE");
     const answer = await run();
     if (answer.empty !== true) throw new Error("SEARCH_STORE_NOT_EMPTY");
     console.log(JSON.stringify({ event: "search_store_wiped", workspaceId }));

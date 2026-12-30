@@ -37,8 +37,8 @@ export async function handleSearchStoreWipe(request, env, { controlPlane = null 
   if (opened === null || typeof opened.workspaceId !== "string" || opened.workspaceId === "") return json({ error: "forbidden" }, 403);
   if (!Array.isArray(opened.owners) || !opened.owners.includes(`person:${opened.workspaceId}`)) return json({ error: "forbidden" }, 403);
   const stub = searchStoreStub(env, opened.workspaceId);
-  // A deployment without the binding has no SearchStore object, so no copy exists.
-  if (stub === null) return json({ ok: true, wiped: true, empty: true, absent: true });
+  // A missing binding says nothing about data written by an earlier deployment.
+  if (stub === null) return json({ ok: false, empty: false }, 503);
   let answer;
   try {
     const response = await stub.fetch(
