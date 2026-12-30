@@ -8,7 +8,7 @@
  * `holder` is a bot's mail name, null for nobody, or "elsewhere" for somebody who isn't on the runner, whose projects
  * are left alone. The day's own mail needs three bots or more. `size` is S, M, L or null when nobody wrote one.
  */
-import { sampleLatency } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { sampleLatency } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { seeded } from "./clock.mjs";
 import { FLEET, pieceOfWork, randomDay } from "./days.mjs";
 import { ASSUMED, PRACTICE } from "./org.mjs";

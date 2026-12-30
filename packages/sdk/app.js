@@ -48,6 +48,49 @@ function workspaceDeclaration(index) {
   });
 }
 
+const versionOrNone = n => n === null || versionNumber(n);
+
+// `from: null` adds an index and `to: null` retires one.
+function indexChange(item) {
+  const change = record(item, ["id", "from", "to"]);
+  check(identifier(change.id) && versionOrNone(change.from) && versionOrNone(change.to), "migration index");
+  check(change.from !== null || change.to !== null, "migration index");
+  return Object.freeze(change);
+}
+
+function migrationSteps(app) {
+  const bound = new Set();
+  const steps = list("migrations", app.migrations, 16, item => {
+    const kinds = ["bind", "indexes"].filter(key => item != null && Object.hasOwn(item, key));
+    const step = record(item, ["from", "to", ...kinds]);
+    check(kinds.length && versionNumber(step.from) && step.to === step.from + 1 && step.to <= app.schemaVersion, "migration");
+    if (kinds.includes("bind")) step.bind = list("bind", step.bind, 16, id => {
+      check(!bound.has(id) && app.ui?.surfaces.some(s => s.id === id), "migration surface");
+      bound.add(id);
+      return id;
+    });
+    if (kinds.includes("indexes")) step.indexes = list("migration indexes", step.indexes, 32, indexChange);
+    check(kinds.every(key => step[key].length), "migration");
+    return Object.freeze(step);
+  }, step => step.from);
+  // Followed in order, the changes must end at the versions declared now. A
+  // version only goes up, even past a retirement, so an old caller asking for
+  // a number can never be given a later declaration that reused it.
+  const reached = new Map();
+  const highest = new Map();
+  for (const { indexes = [] } of [...steps].sort((a, b) => a.from - b.from)) {
+    for (const { id, from, to } of indexes) {
+      check(!reached.has(id) || reached.get(id) === from, "migration index");
+      const top = Math.max(highest.get(id) ?? 0, from ?? 0);
+      check(to === null || to > top, "migration index");
+      highest.set(id, Math.max(top, to ?? 0));
+      reached.set(id, to);
+    }
+  }
+  for (const [id, to] of reached) check((app.indexes.find(index => index.id === id)?.version ?? null) === to, "migration index");
+  return steps;
+}
+
 /** Validate and snapshot an app's declarations. Only the host can grant access. */
 export function defineApp(input) {
   const app = record(input, ["id", "name", "version", "schemaVersion", "permissions", "indexes", "actions", "views",
@@ -129,20 +172,7 @@ export function defineApp(input) {
     });
     app.ui = Object.freeze(ui);
   }
-  if (Object.hasOwn(app, "migrations")) {
-    const bound = new Set();
-    app.migrations = list("migrations", app.migrations, 16, item => {
-      const step = record(item, ["from", "to", "bind"]);
-      check(versionNumber(step.from) && step.to === step.from + 1 && step.to <= app.schemaVersion, "migration");
-      step.bind = list("bind", step.bind, 16, id => {
-        check(!bound.has(id) && app.ui?.surfaces.some(s => s.id === id), "migration surface");
-        bound.add(id);
-        return id;
-      });
-      check(step.bind.length, "migration");
-      return Object.freeze(step);
-    }, step => step.from);
-  }
+  if (Object.hasOwn(app, "migrations")) app.migrations = migrationSteps(app);
   return Object.freeze(app);
 }
 

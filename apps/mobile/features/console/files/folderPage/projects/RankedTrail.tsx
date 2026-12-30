@@ -7,18 +7,22 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import type { Anchor } from "../../../../design/components/popoverPlacement";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { Text } from "../../../../design/components/Text";
-import { space } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
-import { useHoverTitle } from "../../../../design/useHoverTitle";
+import {
+  space,
+  StatusWords,
+  Text,
+  useHoverTitle,
+  useThemedStyles,
+  type Anchor,
+  type Colors,
+  type Column,
+  type StatusTone,
+} from "@context/sdk/screens";
 import { OwnerFace, type Face } from "../Glyphs";
 import { ownerLabel, type OwnerChoice } from "../items";
 import type { FolderItem } from "../model";
 import { faceFor } from "../taskFace";
 import { assigneeOf, ownersOf } from "../taskProps";
-import type { Column } from "../../../../design/components/Table";
 import { prRefsOf, prUrl, type PrWritten } from "./prState";
 import { sheetPrsOf, withLinePrs } from "./sheetPrs";
 import { isProjectId } from "./projectIds";

@@ -14,8 +14,8 @@
  * `since` (when a holder took a seat, so a new holder sees no role mail from before: `former-position-holders.md`) is
  * history, not structure: `ws_seat_since` records the first time this object read each (seat, holder) pair.
  */
-import { isPositionNotePath, preferFolders } from "../projects/positionPaths.js";
-import { isLinkedActor, positionsFromNotes } from "../projects/positionsFromNotes.js";
+import { isPositionNotePath, preferFolders } from "../organization/positionPaths.js";
+import { isLinkedActor, positionsFromNotes } from "../organization/positionsFromNotes.js";
 import { linkedActors, prepareActorLinks, TEXT_VERSION } from "./actorLinks.js";
 import { lookedUp } from "./askedOnce.js";
 import { workspaceFacts } from "./facts.js";
@@ -124,7 +124,7 @@ export function seatsSeen(sql, seats, sees) {
 
 /**
  * `{ask: "orgAreas"}`: every area the reader may see with the position it names and its metrics, from the chart's
- * tables, for the gateway's reading of the chart (`projects/organizationFiles.js`). `unread` is the areas it must open
+ * tables, for the gateway's reading of the chart (`organization/organizationFiles.js`). `unread` is the areas it must open
  * itself.
  */
 export function orgAreasAsk(sql, sees) {

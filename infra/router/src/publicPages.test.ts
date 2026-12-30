@@ -99,6 +99,8 @@ describe("/sitemap.xml", () => {
         "https://context.lc/guides/meeting-notes.md",
         "https://context.lc/guides/websites",
         "https://context.lc/guides/websites.md",
+        "https://context.lc/guides/moving-from-mem",
+        "https://context.lc/guides/moving-from-mem.md",
         "https://context.lc/guides/claude-code",
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration",
@@ -207,6 +209,7 @@ describe("/llms.txt", () => {
         "https://context.lc/guides/claude-code.md",
         "https://context.lc/guides/mcp-configuration.md",
         "https://context.lc/guides/meeting-notes.md",
+        "https://context.lc/guides/moving-from-mem.md",
         "https://context.lc/guides/start-here.md",
         "https://context.lc/guides/websites.md",
         "https://context.lc/guides/where-notes-go.md",
@@ -218,7 +221,8 @@ describe("/llms.txt", () => {
       ].sort(),
     );
     for (const link of links) expect(SITEMAP_PATHS).toContain(link!.slice("https://context.lc".length));
-    expect(LLMS_TEXT).not.toMatch(FORBIDDEN);
+    // The one line that has to name Mem is the guide for people leaving it.
+    expect(LLMS_TEXT.replace(/^- \[Move from Mem to Context\].*$/m, "")).not.toMatch(FORBIDDEN);
   });
 });
 
@@ -257,13 +261,12 @@ describe("the homepage a crawler reads", () => {
     expect(html).not.toMatch(/Notion|Obsidian|\bTex\b/);
   });
 
-  it("names the MCP endpoint and OAuth in every description a card reads", async () => {
-    expect(HOME_DESCRIPTION).toContain("https://mcp.context.lc/mcp");
-    expect(HOME_DESCRIPTION).toMatch(/\bMCP\b/);
-    expect(HOME_DESCRIPTION).toMatch(/\bOAuth\b/);
-    expect(HOME_DESCRIPTION.length).toBeLessThanOrEqual(200);
+  it("gives every card the same description, short enough for a search result, and names the endpoint in the page", async () => {
+    expect(HOME_DESCRIPTION).toMatch(/\bMCP server\b/);
+    expect(HOME_DESCRIPTION.length).toBeLessThanOrEqual(170);
     expect(HOME_DESCRIPTION).not.toMatch(FORBIDDEN);
     const html = await (await get("https://context.lc/", OAI_SEARCHBOT)).text();
+    expect(html).toContain("https://mcp.context.lc/mcp");
     for (const tag of [
       `<meta name="description" content="${HOME_DESCRIPTION}">`,
       `<meta property="og:description" content="${HOME_DESCRIPTION}">`,
@@ -396,7 +399,8 @@ describe("/shared-ai-memory", () => {
 
   it("makes no claim the guardrails rule out", async () => {
     const html = await (await get("https://context.lc/shared-ai-memory", BROWSER)).text();
-    expect(html.slice(html.indexOf("<main>"), html.indexOf("</main>"))).not.toMatch(FORBIDDEN);
+    // The page's own words. The cards under Keep reading are other guides', and one of them is about Mem.
+    expect(html.slice(html.indexOf("<main>"), html.indexOf("<h2>Keep reading</h2>"))).not.toMatch(FORBIDDEN);
     expect(html).not.toMatch(/\$\d|per month|\/mo\b|notes? limit|up to [\d,]+ notes/i);
     expect(html).toContain("Context does not charge for an account. Anyone can sign up with an email or a phone number.");
     expect(html).not.toMatch(/waitlist|invite only/i);
@@ -433,7 +437,7 @@ describe("the look the pages share", () => {
   it("links every card on /guides to a page that answers", async () => {
     const html = renderGuidesIndexHtml();
     const cards = [...html.matchAll(/<a class="card[^"]*" href="([^"]+)"/g)].map((match) => match[1]!);
-    expect(cards).toHaveLength(11);
+    expect(cards).toHaveLength(12);
     for (const path of [...cards, "/guides/start-here"]) {
       const response = await get(`https://context.lc${path}`, BROWSER);
       expect(response.status, path).toBe(200);

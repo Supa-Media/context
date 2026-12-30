@@ -12,10 +12,10 @@
  * (`projects/lifecycle.csv`): brief, fields, code, ux, qa, live; ux and qa are the builder's own subagents, so they
  * take minutes and wait on nobody.
  */
-import { decisionRoute } from "../decisionRoute.js";
-import { replayStep } from "../dependencyReplay.js";
+import { decisionRoute } from "../../approvals/decisionRoute.js";
+import { replayStep } from "../../approvals/dependencyReplay.js";
 import { positionGraph } from "../positionGraph.js";
-import { parsePolicy } from "../approvalPolicy.js";
+import { parsePolicy } from "../../approvals/approvalPolicy.js";
 import { assistantWithPower } from "../assistantPowers.js";
 
 export const MIN = 60_000;

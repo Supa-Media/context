@@ -10,10 +10,8 @@
  */
 
 import { StyleSheet } from "react-native";
-import { StatusWords } from "../../../../design/components/StatusWords";
+import { StatusWords, Text, useThemedStyles, type Colors } from "@context/sdk/screens";
 import { projectsLook } from "../projectsLook";
-import { Text } from "../../../../design/components/Text";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
 import { useMemo } from "react";
 import type { FolderListSource } from "../../listBlock/model";
 import { currentSteps, lifecycleCandidates, parseLifecycle, projectPause, trackLabel } from "./lifecycle";

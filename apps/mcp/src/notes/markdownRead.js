@@ -21,7 +21,7 @@
 import { loadPrivacyState } from "../privacy/state.js";
 import { canSee } from "../privacy/engine.js";
 import { getWithLegacyFallback } from "../storageLayout.js";
-import { openStoredNote } from "../notes/sealing.js";
+import { openStoredNote } from "./sealing.js";
 import { toolError, toolText } from "../tools/results.js";
 
 /** The rollback switch: `off` sends these reads back through `read_note`. */

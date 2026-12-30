@@ -1,5 +1,5 @@
 /**
- * The policy simulator (`apps/mcp/src/projects/orgSim`) and the runner simulator, joined (asked for by Dev,
+ * The policy simulator (`apps/mcp/src/organization/orgSim`) and the runner simulator, joined (asked for by Dev,
  * 2026-12-23: "changes in policy affect how many asks / mail messages affect projects finished and the quality").
  *
  * Each knows half. The policy simulator runs projects through the real approval code and says who is asked what and
@@ -9,8 +9,8 @@
  *
  * Nothing in orgSim is changed: this calls it with its own options.
  */
-import { demand } from "../../../apps/mcp/src/projects/orgSim/calibrate.js";
-import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { demand } from "../../../apps/mcp/src/organization/orgSim/calibrate.js";
+import { HOUR, MAX_ASKS, SCOPE_FACTOR, rng, sampleLatency, simulate } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { luckOf, seeded } from "./clock.mjs";
 import { asPractised } from "./closing.mjs";
 import { Closeness, messagesOf, personOf } from "./contact.mjs";

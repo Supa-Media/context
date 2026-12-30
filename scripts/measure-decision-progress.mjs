@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { routingMetrics } from "../apps/mcp/src/projects/routingMetrics.js";
+import { routingMetrics } from "../apps/mcp/src/approvals/routingMetrics.js";
 
 const HELP = `Usage: node scripts/measure-decision-progress.mjs < observations.json
 

@@ -3,13 +3,13 @@
  * search for, and how to use the app. The three search guides' words were
  * approved under SUPA-328, so a wording change goes through that project
  * first (Dev2 approved the ChatGPT, Gemini CLI and VS Code steps with the
- * design, 2026-12-29); the other four are in `guideWords.ts`. The markdown is the only source:
+ * design, 2026-12-29); the others are in `guideWords.ts`. The markdown is the only source:
  * `publicPages.ts` serves it as it is at `/guides/<slug>.md` and rendered at
  * `/guides/<slug>`, and lists both in the sitemap.
  */
 
 import { MCP_ENDPOINT } from "./agentFront";
-import { MAKE_A_WEBSITE, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
+import { MAKE_A_WEBSITE, MOVE_FROM_MEM, START_HERE, TAKE_MEETING_NOTES, WHERE_NOTES_GO } from "./guideWords";
 
 export interface GuidePage {
   /** The address, without the origin. The markdown is at the same path plus `.md`. */
@@ -17,7 +17,14 @@ export interface GuidePage {
   /** The search title and description. The page's own heading is in the markdown. */
   title: string;
   description: string;
+  /**
+   * The guide's words. A `## Questions` section with `###` questions, and
+   * numbered `## 1. …` headings, also become its question and step data
+   * (`structuredData.ts`).
+   */
   markdown: string;
+  /** Where the steps are when the headings have no numbers: the heading over a numbered list, or the headings that are steps. */
+  steps?: string | readonly string[];
 }
 
 const SHARE_WITH_CLAUDE_CODE = `# How to share notes between Claude Code and your other AI tools
@@ -245,6 +252,7 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     title: "Start here: what Context is and how to use it",
     description: "Context is a place for less chaos. What it is, what we believe, and four things to do first.",
     markdown: START_HERE,
+    steps: "Do these four things first",
   },
   {
     path: "/guides/where-notes-go",
@@ -266,6 +274,13 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     markdown: MAKE_A_WEBSITE,
   },
   {
+    path: "/guides/moving-from-mem",
+    title: "Mem alternative: how to move from Mem to Context",
+    description:
+      "Mem shuts down on January 15, 2027. How to export your Mem notes, import them into Context for free, and let Claude or ChatGPT read them.",
+    markdown: MOVE_FROM_MEM,
+  },
+  {
     path: "/guides/claude-code",
     title: "How to share notes between Claude Code and other AI tools",
     description:
@@ -278,6 +293,16 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
     description:
       "Add one address to Claude, Claude Code, Codex, Grok Build and other AI tools, sign in to the same Context account, and they all read and write the same notes.",
     markdown: CONNECT_EVERY_TOOL,
+    steps: [
+      "Claude Code",
+      "Claude on the web or desktop",
+      "ChatGPT",
+      "Codex CLI",
+      "Gemini CLI",
+      "VS Code",
+      "Grok Build (formerly Cursor) and other tools",
+      "Check that it works",
+    ],
   },
   {
     path: "/guides/zero-curation",

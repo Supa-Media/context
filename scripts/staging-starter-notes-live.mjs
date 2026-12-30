@@ -11,7 +11,10 @@
  *     made before starters, has none.
  *  4. with `screenshots`, a third person who types their username on the real page and waits in the app sees the five
  *     folders and "Start here" arrive in the sidebar without reloading (Dev2, 2026-12-30: they did not);
- *  5. and "Start here" is open, with nothing pressed (Dev2, 2026-12-30).
+ *  5. and "Start here" is open, with nothing pressed (Dev2, 2026-12-30);
+ *  6. with `screenshots`, a folder unpacked from another app's export (notes, collection indexes and attachments, as Mem writes it) comes in
+ *     through Settings, Storage, Import: every file lands, a note keeps its words, and a link in an index opens its
+ *     note. /guides/moving-from-mem tells people to do exactly this.
  * With `screenshots`, each new workspace's starter is also shot at phone and desktop width.
  *
  * Everything it makes is removed at the end. Logs carry check names and the starter note's own words, never an
@@ -20,8 +23,10 @@
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { starterFiles, STARTERS } from "../packages/shared/src/starterNotes.cjs";
@@ -145,7 +150,7 @@ async function freshWorkspace(role, touchPath) {
   }
   assert.ok(index, `the ${role}'s layout did not complete`);
   await pause(3000);
-  return { role, convex, workspaceId, tokens };
+  return { role, convex, workspaceId, tokens, handle };
 }
 
 async function read(convex, workspaceId, path) {
@@ -261,6 +266,63 @@ async function walkFirstRun(role) {
   }
 }
 
+const EXPORT = "mem-export";
+const KITCHEN = "# Kitchen remodel\n\nPaint the cabinets green before the counters go in.\n\n![The plan](../attachments/plan.png)\n";
+
+/** An unpacked export, laid out the way Mem's help page describes one (help.mem.ai/migration/save-a-copy). */
+function memExport() {
+  const root = join(mkdtempSync(join(tmpdir(), "import-")), EXPORT);
+  for (const folder of ["notes", "collections", "attachments"]) mkdirSync(join(root, folder), { recursive: true });
+  writeFileSync(join(root, "notes", "Kitchen remodel.md"), KITCHEN);
+  writeFileSync(join(root, "notes", "Paint colors.md"), "# Paint colors\n\nSage for the cabinets.\n");
+  writeFileSync(join(root, "collections", "Home.md"), "# Home\n\n- [Kitchen remodel](<../notes/Kitchen remodel.md>)\n- [Paint colors](../notes/Paint%20colors.md)\n");
+  copyFileSync(new URL("../infra/router/src/favicon-192.png", import.meta.url), join(root, "attachments", "plan.png"));
+  return root;
+}
+
+/** Import that folder on the real Settings page, then follow a link from its index to a note. */
+async function walkImport(ws) {
+  const { browser, page } = await openSignedIn(ws.tokens, { width: 1440, height: 900 });
+  const shoot = (name) => page.screenshot({ path: `${shots}/import-${name}.png` });
+  const open = async (path) => {
+    await page.goto(`${APP}/console/@${ws.handle}?note=${encodeURIComponent(path)}`, { waitUntil: "domcontentloaded" });
+    await pause(8000);
+  };
+  try {
+    await page.goto(`${APP}/console/@${ws.handle}`, { waitUntil: "domcontentloaded" });
+    await page.getByText("Skip for now", { exact: true }).click({ timeout: 15_000 }).catch(() => {});
+    await page.goto(`${APP}/console/@${ws.handle}?settings=storage`, { waitUntil: "domcontentloaded" });
+    const start = page.getByTestId("settings-vault-open");
+    await start.waitFor({ timeout: 30_000 });
+    await shoot("1-storage");
+    await start.click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("settings-vault-folder").click()]);
+    await shoot("2-choices");
+    await chooser.setFiles(memExport());
+    await page.getByTestId("settings-vault-upload").waitFor({ timeout: 15_000 });
+    await shoot("3-ready");
+    await page.getByTestId("settings-vault-upload").click();
+    const done = await page.getByText("Import complete", { exact: true }).waitFor({ timeout: 90_000 }).then(() => true, () => false);
+    await shoot("4-done");
+    check("6 an exported folder comes in through Settings", done, done ? "" : "the page never said Import complete");
+    const all = await page.getByText("4 files uploaded", { exact: true }).isVisible().catch(() => false);
+    check("6 every file in it lands", all, all ? "" : "some were skipped");
+    const note = await read(ws.convex, ws.workspaceId, `Imports/${EXPORT}/notes/Kitchen remodel.md`);
+    check("6 an imported note keeps its words", note !== null && body(note.text) === body(KITCHEN), note === null ? "missing" : body(note.text) === body(KITCHEN) ? "" : "changed");
+    await open(`Imports/${EXPORT}/collections/Home.md`);
+    await shoot("5-index");
+    await page.getByText("Kitchen remodel", { exact: true }).last().click();
+    const followed = await page.getByText("Paint the cabinets green", { exact: false }).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+    await pause(4000);
+    await shoot("6-note");
+    check("6 a link in an imported index opens its note", followed, followed ? "" : "the note never opened");
+    await open(`Imports/${EXPORT}/attachments/plan.png`);
+    await shoot("7-picture");
+  } finally {
+    await browser.close();
+  }
+}
+
 async function screenshot(ws) {
   if (shots === null) return;
   try {
@@ -305,6 +367,7 @@ try {
   const web = await freshWorkspace("web", "/");
   expectLaid("1 web sign-up", await starters(web), "web");
   await screenshot(web);
+  if (shots !== null) await walkImport(web).catch((error) => check("6 the import could be walked", false, reasonOf(error)));
 
   // Check 2: a Tex sign-up.
   const tex = await freshWorkspace("tex", "/texts");

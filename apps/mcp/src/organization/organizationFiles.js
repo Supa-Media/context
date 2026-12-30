@@ -5,7 +5,7 @@ import { canSee } from "../privacy/engine.js";
 import { loadPrivacyState } from "../privacy/state.js";
 import { hasScope, SCOPE_READ } from "../session.js";
 import { readNoteForGateway } from "../tools/dispatch.js";
-import { readMarkdownForGateway } from "./markdownRead.js";
+import { readMarkdownForGateway } from "../notes/markdownRead.js";
 import { factJobs } from "../tree/facts.js";
 import { folderEntries } from "../tree/level.js";
 import { organizationPermissions } from "./organizationPermission.js";

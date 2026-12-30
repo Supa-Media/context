@@ -7,8 +7,8 @@
  * The guard keeps a bot from writing its own answer by hand or by habit. It is not a security boundary: see
  * `projects/seatSteps.js`, which guards a seat's check the same way for the same reason.
  */
+import { cellText } from "../sheets/cells.js";
 import { parseSheet } from "../sheets/csv.js";
-import { cellOf, seatStepProblem } from "./seatSteps.js";
 
 /** The organization's sheet. A project fewer people see keeps its own, `<project>/decisions.csv`. */
 export const DECISIONS = "organization/decisions.csv";
@@ -48,20 +48,16 @@ export function decisionRowsProblem(path, previous, next) {
   const refuse = (why) => `nothing was written: ${why}. Rows here are written by write action ask_lead alone. To overturn an answer, write what holds instead in its overturned cell, with rows { update: { match: { id }, set: { overturned } } }.`;
   if (after.tooLarge || after.errors.length) return refuse("this sheet would not read back whole");
   if (before && (before.tooLarge || before.errors.length)) return null;
-  const old = new Map((before?.rows ?? []).map((row) => [cellOf(row, "id"), row]));
+  const old = new Map((before?.rows ?? []).map((row) => [cellText(row, "id"), row]));
   const seen = new Set();
   for (const row of after.rows) {
-    const id = cellOf(row, "id");
+    const id = cellText(row, "id");
     const was = old.get(id);
     if (was === undefined || seen.has(id)) return refuse(`${id || "a row with no id"} is not an answer ask_lead recorded`);
     seen.add(id);
-    const changed = Object.keys(was).find((name) => name !== "overturned" && cellOf(was, name) !== cellOf(row, name));
+    const changed = Object.keys(was).find((name) => name !== "overturned" && cellText(was, name) !== cellText(row, name));
     if (changed !== undefined) return refuse(`${id} would have another ${changed}`);
   }
   const dropped = [...old.keys()].find((id) => !seen.has(id));
   return dropped === undefined ? null : refuse(`${dropped} would be dropped`);
 }
-
-/** What an ordinary save may not write in the sheets one action keeps, or null. The action itself says so in `options`. */
-export const ownRowsProblem = (path, previous, next, { seatCheck, askLead }) =>
-  (seatCheck === true ? null : seatStepProblem(path, previous, next)) ?? (askLead === true ? null : decisionRowsProblem(path, previous, next));

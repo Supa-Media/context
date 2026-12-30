@@ -36,6 +36,7 @@ interface Card {
 const CARDS: readonly Card[] = [
   { path: "/guides/where-notes-go", topic: "basics", art: "folders", title: "Where your notes go", line: "Five folders, and what belongs in each. None of it is required." },
   { path: "/guides/zero-curation", topic: "basics", art: "explain", title: "Stop re-explaining your project", line: "A new chat can read what the last one saved.", date: "Dec 27" },
+  { path: "/guides/moving-from-mem", topic: "basics", art: "moving", title: "Move from Mem to Context", line: "Mem closes on January 15, 2027. Bring your notes with you.", date: "Dec 30" },
   { path: "/shared-ai-memory", topic: "basics", art: "memory", title: "Shared AI memory", line: "What it means, and how one set of notes does it.", date: "Dec 26" },
   { path: "/guides/meeting-notes", topic: "make", art: "meeting", title: "Take meeting notes", line: "Record a meeting, find the notes after, and share them." },
   { path: "/guides/websites", topic: "make", art: "website", title: "Make a website", line: "Turn a folder into a site, and have your AI design it." },
@@ -87,7 +88,9 @@ function topicSection(name: TopicName): string {
 }
 
 /** The four questions people ask first. They live here since the homepage's redesign. */
-const QUESTIONS = `### What is Context.LC?
+export const GUIDE_QUESTIONS = `## Questions
+
+### What is Context.LC?
 
 One place for notes, sheets and meetings that you share with other people. Record a meeting, write a note, keep a sheet, and pick who sees each one.
 
@@ -110,7 +113,7 @@ const TEX_DRAWS = `<picture><source media="(prefers-reduced-motion: reduce)" src
 /** `/guides`. */
 export function guidesFrontHtml(head: string): string {
   const names = Object.keys(TOPICS) as TopicName[];
-  const questions = markdownToHtml(QUESTIONS).replace(/<h3>[\s\S]*?(?=<h3>|$)/g, (block) => `<div>${block.trim()}</div>`);
+  const questions = markdownToHtml(GUIDE_QUESTIONS).replace(/<h2[\s\S]*?<\/h2>/, "").replace(/<h3>[\s\S]*?(?=<h3>|$)/g, (block) => `<div>${block.trim()}</div>`);
   return pageHtml({
     head,
     main: `<main class="wrap"><header class="top"><h1>Guides</h1><p>How to use Context, and get your AI tools reading the same notes.</p></header>

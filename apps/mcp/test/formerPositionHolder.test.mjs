@@ -11,8 +11,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { actorFor } from "../src/context/identity.js";
 import { resolveSession } from "../src/session.js";
-import { signDecisionVote } from "../src/projects/decisionSigner.js";
-import { positionGraph } from "../src/projects/positionGraph.js";
+import { signDecisionVote } from "../src/approvals/decisionSigner.js";
+import { positionGraph } from "../src/organization/positionGraph.js";
 import { canSee } from "../src/privacy/engine.js";
 
 const scope = Object.freeze({

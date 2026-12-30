@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { replayStep } from "../src/projects/dependencyReplay.js";
+import { replayStep } from "../src/approvals/dependencyReplay.js";
 
 const args = {
   workspace: "w",

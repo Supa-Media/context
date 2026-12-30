@@ -1,4 +1,4 @@
-import { assistantWithPower } from "../../projects/assistantPowers.js";
+import { assistantWithPower } from "../../organization/assistantPowers.js";
 
 // Only the authenticated person's own preference. Bind to both seats and both
 // holders so changing the org chart cannot transfer consent to a replacement.

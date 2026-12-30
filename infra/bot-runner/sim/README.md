@@ -186,7 +186,7 @@ covers. The command still exits 0: a person reads the verdict.
 
 ## Projects and pull requests, with the policies (`sim:org`)
 
-`pnpm sim:org` joins this simulator to the policy simulator (`apps/mcp/src/projects/orgSim`), for how many projects
+`pnpm sim:org` joins this simulator to the policy simulator (`apps/mcp/src/organization/orgSim`), for how many projects
 finish and pull requests merge in a day, a week and a month, at what cost and how good they are (asked for by Dev,
 2026-12-23).
 

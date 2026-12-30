@@ -1,15 +1,28 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ProgressRing } from "../../../../design/components/ProgressRing";
-import { useHoverTitle } from "../../../../design/useHoverTitle";
+import {
+  areasType,
+  columnBox,
+  ListRow,
+  nextSort,
+  PickedName,
+  pointerType,
+  PressRow,
+  ProgressRing,
+  radii,
+  RowFact,
+  space,
+  StatusWords,
+  TABLE_ROW,
+  TableHead,
+  Text,
+  useHoverTitle,
+  useThemedStyles,
+  type Colors,
+  type Column,
+  type Sorted,
+  type StatusTone,
+} from "@context/sdk/screens";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { ListRow, RowFact } from "../../../../design/components/ListRow";
-import { PickedName } from "../../../../design/components/PickedName";
-import { PressRow } from "../../../../design/components/PressRow";
-import { TableHead, columnBox, nextSort, TABLE_ROW, type Column, type Sorted } from "../../../../design/components/Table";
-import { Text } from "../../../../design/components/Text";
-import { StatusWords, type StatusTone } from "../../../../design/components/StatusWords";
-import { areasType, radii, space, pointerType } from "../../../../design/tokens";
-import { useThemedStyles, type Colors } from "../../../../design/theme";
 import type { FolderItem } from "../model";
 import { assigneeOf } from "../taskProps";
 

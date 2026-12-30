@@ -13,7 +13,7 @@
  */
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOUR, MIN, sampleLatency } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { HOUR, MIN, sampleLatency } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { luckOf } from "./clock.mjs";
 import { ASSUMED } from "./org.mjs";
 

@@ -21,6 +21,7 @@ import { noteCardResponse, signedNotePreviewResponse } from "./noteLinkCards";
 import { homeSiteHandle, isHomeDocument, retiredHomePageRedirect, withHomeSite } from "./homeSite";
 import { notFoundResponse, publicPageResponse } from "./publicPages";
 import { writingResponse } from "./writing";
+import { withBingVerification } from "./bingVerification";
 import { indexNowKeyResponse } from "./indexNow";
 import { firstTouchScriptResponse, withPublicFirstTouch } from "./publicFirstTouch";
 import { labRedirectResponse } from "./labRedirect";
@@ -68,7 +69,7 @@ export default {
     }
     // Staging, previews and workers.dev say noindex on everything (`icons.ts`).
     return withNoindex(
-      withSecurityHeaders(await platformResponse(request, url, env, ctx), url.pathname, env.CONVEX_ORIGIN),
+      withSecurityHeaders(await withBingVerification(await platformResponse(request, url, env, ctx), url, env), url.pathname, env.CONVEX_ORIGIN),
       url.hostname,
     );
   },

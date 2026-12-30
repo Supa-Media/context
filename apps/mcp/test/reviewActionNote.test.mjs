@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { reviewAction } from "../src/projects/reviewAction.js";
+import { reviewAction } from "../src/approvals/reviewAction.js";
 
 const ID = "rv-0123456789abcdef0123456789abcdef";
 function client(readable, view = { ok: true, id: ID, topic: "T", status: "pending", revision: 1, note: "projects/x/brief.md", thread: "t_1" }) {

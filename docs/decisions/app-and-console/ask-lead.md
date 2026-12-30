@@ -16,7 +16,7 @@ wait for one.
   however long. The bot says which it is, so the stand-in is told to hand back one that was called a choice, and once a
   question is known to be the lead's own, calling it a choice again changes nothing. No spending at all is the starting
   point, not a decision of Seyi's: the draft policy's $20 a project was never agreed.
-- **Every answer is a rule** in `organization/decisions.csv`, one row a question (`projects/decisionSheet.js`). The same
+- **Every answer is a rule** in `organization/decisions.csv`, one row a question (`asks/decisionSheet.js`). The same
   question from any project gets it back. A yes to a reserved question holds for that project and that one time.
 - **A person overturns one in its `overturned` cell,** which is always open and comes before the answer. Every other cell is
   written by `ask_lead` alone (`decisionRowsProblem`, `ownRowsProblem` in `tools/notes/write.js`). The app's editor, which is people,

@@ -12,8 +12,8 @@
  * Pure: the chart (seats read from the position notes, and `links`) and the note's front matter come in, a verdict goes out. Read on every send
  * (`tools/notes/mail.js`), so a chart change or a policy edit takes effect on the next line.
  */
-import { assistantsWithPower } from "../projects/assistantPowers.js";
-import { policyPaths } from "../projects/policyPaths.js";
+import { assistantsWithPower } from "../organization/assistantPowers.js";
+import { policyPaths } from "../organization/policyPaths.js";
 
 /** Where the mail policy is: under `organization/policies/`, or the old top-level `policies/` (`policyPaths.js`). */
 export const MAIL_POLICY_PATHS = policyPaths("company/mail.md");

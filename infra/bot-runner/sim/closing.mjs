@@ -11,7 +11,7 @@
  * So each project of a run is laid out again here, from the times the run itself gave it, with those waits added. What
  * is written in the policies, every brief approved before anything is built, is `briefsLate: 0`.
  */
-import { HOUR, sampleLatency } from "../../../apps/mcp/src/projects/orgSim/engine.js";
+import { HOUR, sampleLatency } from "../../../apps/mcp/src/organization/orgSim/engine.js";
 import { luckOf } from "./clock.mjs";
 
 const NAMED = /\bp\d+\b/;

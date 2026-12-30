@@ -1,9 +1,10 @@
 import { hasScope, SCOPE_READ, SCOPE_WRITE } from "../session.js";
 import { objectReader } from "../store/objectLookup.js";
 import { authorityPreviewEnabled, runProjectAuthority } from "../tools/projectAuthority.js";
-import { MARKDOWN_READS_FLAG } from "./markdownRead.js";
+import { MARKDOWN_READS_FLAG } from "../notes/markdownRead.js";
 import { flagOn } from "../flags.js";
 import { phase } from "../mcp/phase.js";
+import { NO_PROJECTS_APP } from "./noProjects.js";
 
 const LIMIT = 4;
 const scheduled = new WeakSet();
@@ -24,6 +25,7 @@ const REFUSALS = new Map([
   ["Failed verification requires repair", "verification_failed"],
   ["Policy unavailable", "policy_unavailable"],
   ["Policy revision is stale", "policy_changed"],
+  [NO_PROJECTS_APP, "projects_missing"],
 ]);
 
 const codeOf = (value) => (typeof value === "string" && /^[a-z_]{1,30}$/.test(value) ? value : "unknown");

@@ -1,10 +1,10 @@
 import botFolders from "../../../../packages/shared/src/botFolders.cjs";
 import botRunner from "../../../../packages/shared/src/botRunner.cjs";
-import { cardOnTex } from "../botRunner/onTex.js";
-import { callRunner, runnerBound } from "../botRunner/runnerClient.js";
-import { giveToTex } from "../botRunner/texBots.js";
-import { unifiedInbox } from "../botRunner/unified.js";
-import { callComputers, computersOn } from "../botRunner/machineRun.js";
+import { cardOnTex } from "./onTex.js";
+import { callRunner, runnerBound } from "./runnerClient.js";
+import { giveToTex } from "./texBots.js";
+import { unifiedInbox } from "./unified.js";
+import { callComputers, computersOn } from "./machineRun.js";
 import { botCards } from "../tools/notes/botCards.js";
 
 const { cardMailName, cardName, cardOwner, findBotCard, mailNameTaken } = botFolders;
