@@ -539,11 +539,33 @@ function looselyNamed(
   if (byName === undefined) return undefined;
   const wanted = looseName(name);
   if (wanted === "") return undefined;
-  const found: string[] = [];
+  const found = looseIndex(byName).get(wanted);
+  return found === undefined || found.length === 0 ? undefined : [...found];
+}
+
+/**
+ * A name with case, spaces, underscores and hyphens set aside → every path
+ * carrying it, built once per `indexByName` result.
+ *
+ * Without this, every loose bare link scans every note name in the workspace.
+ * The editor calls `resolveLink` on every keystroke, so a 26,000-note workspace
+ * spent tens of milliseconds per key on each link whose name was not an exact
+ * basename match, and the index was rebuilt twice per keystroke as well.
+ */
+const looseIndexes = new WeakMap<ReadonlyMap<string, string[]>, Map<string, string[]>>();
+
+function looseIndex(byName: ReadonlyMap<string, string[]>): Map<string, string[]> {
+  const cached = looseIndexes.get(byName);
+  if (cached !== undefined) return cached;
+  const index = new Map<string, string[]>();
   for (const [candidate, paths] of byName) {
-    if (looseName(candidate) === wanted) found.push(...paths);
+    const key = looseName(candidate);
+    const existing = index.get(key);
+    if (existing === undefined) index.set(key, [...paths]);
+    else existing.push(...paths);
   }
-  return found.length === 0 ? undefined : found;
+  looseIndexes.set(byName, index);
+  return index;
 }
 
 /**
@@ -610,6 +632,13 @@ export function pageCopyOriginal(path: string, archives: readonly string[] = [])
 }
 
 /**
+ * Name indexes by the path list they were built from. The editor's link
+ * decoration runs on every keystroke over the same list, and the list is
+ * replaced rather than edited when notes change; callers only read the map.
+ */
+const nameIndexes = new WeakMap<readonly string[], { archives: string; byName: Map<string, string[]> }[]>();
+
+/**
  * Basename → every path carrying it, for resolving bare links.
  *
  * Built once per operation over the note keys the caller can see, and handed to
@@ -618,6 +647,10 @@ export function pageCopyOriginal(path: string, archives: readonly string[] = [])
  * path it keeps (`pageCopyOriginal`), never under the copy's own path.
  */
 export function indexByName(paths: readonly string[], archives: readonly string[] = []): Map<string, string[]> {
+  const archivesKey = archives.join("\u0000");
+  const cached = nameIndexes.get(paths);
+  const hit = cached?.find((entry) => entry.archives === archivesKey);
+  if (hit !== undefined) return hit.byName;
   const byName = new Map<string, string[]>();
   for (const path of paths) {
     const live = pageCopyOriginal(path, archives) ?? path;
@@ -627,5 +660,8 @@ export function indexByName(paths: readonly string[], archives: readonly string[
       if (!existing.includes(live)) existing.push(live);
     } else byName.set(name, [live]);
   }
+  const entry = { archives: archivesKey, byName };
+  if (cached === undefined) nameIndexes.set(paths, [entry]);
+  else cached.push(entry);
   return byName;
 }

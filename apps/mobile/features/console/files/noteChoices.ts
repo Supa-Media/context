@@ -146,25 +146,61 @@ function isSubsequence(needle: string, haystack: string): boolean {
  * something somebody is reaching for at a `[[`, and it is the one candidate
  * guaranteed to rank first in every band.
  */
+interface Candidate {
+  readonly path: string;
+  readonly name: string;
+  nameWords: readonly string[] | null;
+  foldedPath: string | null;
+  pathWords: readonly string[] | null;
+}
+
+function candidateFor(path: string): Candidate {
+  return { path, name: fold(baseName(path)), nameWords: null, foldedPath: null, pathWords: null };
+}
+
+/** A prepared and path-sorted view of one note list; the list changes rarely, the typed query every key. */
+const preparedLists = new WeakMap<readonly string[], { sorted: readonly Candidate[] }>();
+
+function preparedList(paths: readonly string[]): readonly Candidate[] {
+  const cached = preparedLists.get(paths);
+  if (cached !== undefined) return cached.sorted;
+  const collator = new Intl.Collator(undefined, { numeric: true });
+  const sorted = paths.map(candidateFor).sort((a, b) => collator.compare(a.path, b.path));
+  preparedLists.set(paths, { sorted });
+  return sorted;
+}
+
+function bandOf(asked: NameQuery, candidate: Candidate): number {
+  const { needle, typed, compact } = asked;
+  const { name } = candidate;
+  if (needle === "" || name.startsWith(needle)) return 0;
+  if (name.includes(needle)) return 1;
+  const nameWords = (candidate.nameWords ??= wordsOf(name));
+  if (everyWordStarts(typed, nameWords)) return 2;
+  const folded = (candidate.foldedPath ??= fold(candidate.path.replace(/\.md$/, "")));
+  const pathWords = (candidate.pathWords ??= wordsOf(folded));
+  if (folded.includes(needle) || everyWordStarts(typed, pathWords)) return 3;
+  if (lettersInOrder(compact, nameWords)) return 4;
+  return -1;
+}
+
 export function noteChoices(
   query: string,
   paths: readonly string[],
   self: string | null,
 ): NoteChoice[] {
   const asked = nameQuery(query);
-  const banded: { band: number; path: string }[] = [];
-
-  for (const path of paths) {
-    if (path === self) continue;
-    const band = nameBand(asked, path);
+  const sorted = preparedList(paths);
+  const bands: string[][] = [[], [], [], [], []];
+  for (const candidate of sorted) {
+    if (candidate.path === self) continue;
+    const band = bandOf(asked, candidate);
     if (band < 0) continue;
-    banded.push({ band, path });
+    const bucket = bands[band]!;
+    if (bucket.length < MAX_CHOICES) bucket.push(candidate.path);
+    if (bands[0]!.length >= MAX_CHOICES) break;
   }
-
-  banded.sort((a, b) =>
-    a.band === b.band ? a.path.localeCompare(b.path, undefined, { numeric: true }) : a.band - b.band,
-  );
-  return banded.slice(0, MAX_CHOICES).map(({ path }) => ({
+  return bands.flat().slice(0, MAX_CHOICES).map((path) => ({
     label: baseName(path),
     folder: folderOf(path),
     insert: path.replace(/\.md$/, ""),
@@ -190,14 +226,5 @@ export function nameQuery(query: string): NameQuery {
  * suggestions find is a name the search bar finds, in the same order.
  */
 export function nameBand(asked: NameQuery, path: string): number {
-  const { needle, typed, compact } = asked;
-  const name = fold(baseName(path));
-  if (needle === "" || name.startsWith(needle)) return 0;
-  if (name.includes(needle)) return 1;
-  const nameWords = wordsOf(name);
-  if (everyWordStarts(typed, nameWords)) return 2;
-  const folded = fold(path.replace(/\.md$/, ""));
-  if (folded.includes(needle) || everyWordStarts(typed, wordsOf(folded))) return 3;
-  if (lettersInOrder(compact, nameWords)) return 4;
-  return -1;
+  return bandOf(asked, candidateFor(path));
 }
