@@ -180,4 +180,4 @@ so it files notes by `indexName` too and lists logs last too (`indexWordChunks`,
 `searchStoreServe.js`). A copy made before that gets the names from its alarm, a hundred notes at a time out of the text it
 holds, and answers meanwhile (`nameWordPassages`); raising `SCHEMA_LAYOUT` instead would empty the copy, and its searches
 would answer busy until it was filled again. **Tests:** "the new store ranks word hits as the old one does…" and "a copy
-made before it held folder names…" (`searchSplitRouting.test.mjs`).
+made before it held folder names…" (`searchSplitFindings.test.mjs`).
